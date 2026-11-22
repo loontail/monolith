@@ -128,6 +128,8 @@ pub enum AdapterError {
     NotSignedIn,
     #[error("identity checks are unavailable: {0}")]
     IdentityUnavailable(String),
+    #[error("{0}")]
+    LogoutRefused(String),
     #[error(transparent)]
     Auth(#[from] AuthError),
     #[error(transparent)]
@@ -162,6 +164,7 @@ impl AdapterError {
             AdapterError::Identity(_) => "identityMismatch",
             AdapterError::IdentityChanged(_) => "identityChanged",
             AdapterError::IdentityUnavailable(_) => "identityUnavailable",
+            AdapterError::LogoutRefused(_) => "logoutRefused",
             AdapterError::Auth(AuthError::StillRunning(_)) => "authStillRunning",
             AdapterError::Auth(_) => "authFailed",
             AdapterError::Locked(LockError::ConversationOpen(_)) => "conversationOpen",
@@ -545,6 +548,8 @@ impl ClaudeAdapter {
         );
         config.cols = cols;
         config.rows = rows;
+        // The sign-in terminal's output is never parsed (brief §3.2): bytes go to the view.
+        config.parse_output = false;
         let (pty, console) =
             console::spawn(config, &self.config.conpty, make_sink).map_err(|e| AdapterError::Spawn(e.to_string()))?;
         Ok(TerminalProcess { pty, console })

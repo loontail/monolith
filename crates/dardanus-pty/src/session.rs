@@ -252,10 +252,11 @@ pub(crate) fn start(
     thread::Builder::new().name(format!("pty-writer-{pid}")).spawn(move || write_input(input, pid))?;
     let (tx, rx) = mpsc::channel::<Msg>();
     {
-        let (shared, tx, answer) = (Arc::clone(shared), tx.clone(), config.answer_osc7501);
+        let (shared, tx, answer, parse) =
+            (Arc::clone(shared), tx.clone(), config.answer_osc7501, config.parse_output);
         thread::Builder::new()
             .name(format!("pty-reader-{pid}"))
-            .spawn(move || read_output(output, &tx, &shared, answer))?;
+            .spawn(move || read_output(output, &tx, &shared, answer, parse))?;
     }
     {
         let shared = Arc::clone(shared);
@@ -296,7 +297,7 @@ impl ProbeBudget {
     }
 }
 
-fn read_output(mut pipe: File, tx: &Sender<Msg>, shared: &Shared, answer: bool) {
+fn read_output(mut pipe: File, tx: &Sender<Msg>, shared: &Shared, answer: bool, parse: bool) {
     let pid = shared.pid;
     let mut filter = Filter::new();
     let mut budget = ProbeBudget::new();
@@ -314,7 +315,11 @@ fn read_output(mut pipe: File, tx: &Sender<Msg>, shared: &Shared, answer: bool) 
         };
         let mut output = Vec::with_capacity(n);
         let mut found = Vec::new();
-        filter.feed(&buf[..n], &mut output, &mut found);
+        if parse {
+            filter.feed(&buf[..n], &mut output, &mut found);
+        } else {
+            output.extend_from_slice(&buf[..n]);
+        }
         if answer {
             for _ in found.iter().filter(|f| **f == Found::Probe) {
                 if budget.allow(Instant::now()) {

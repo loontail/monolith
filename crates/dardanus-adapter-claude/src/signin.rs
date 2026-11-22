@@ -122,6 +122,13 @@ impl ClaudeAdapter {
     /// plain `claude` (the CLI shows its theme, trust and login screens); a re-login runs
     /// `claude auth login` (B2 CLN-17). No method flag is passed: the CLI's own chooser
     /// stays (hard constraint 1). The environment is the profile's, without the bridge.
+    ///
+    /// Plain `claude` ends at the TUI prompt, where the user could start an agent, so it
+    /// gets a generated `--settings` file in `runtime\login-<id>\` (no hooks, plugin,
+    /// statusline or bridge; the provider guard, the retention pin and the deny rules for
+    /// other profiles and accounts) and the deny rules on `--disallowedTools`. The caller
+    /// removes the folder when the terminal ends ([`Self::remove_login_runtime`]; the
+    /// startup sweep catches leftovers). `claude auth login` runs no agent and gets none.
     pub fn login_command(&self, profile: &Profile, relogin: bool) -> Result<CommandSpec, AdapterError> {
         let cli = self.resolve_cli_blocking()?;
         let base = self.base_env()?;
@@ -132,8 +139,46 @@ impl ClaudeAdapter {
         };
         if relogin {
             spec.args = vec!["auth".into(), "login".into()];
+            return Ok(spec);
         }
+        let others = self.other_profile_ids(&profile.id);
+        let (other_account_dirs, other_account_files) = self.other_accounts(profile, &base);
+        let user_profile = self.user_profile_dir();
+        let account = match (&profile.home_dir, &user_profile) {
+            (Some(dir), _) => crate::plugin::OwnAccount::Profile { config_dir: dir },
+            (None, Some(home)) => crate::plugin::OwnAccount::Default { user_profile: home },
+            (None, None) => return Err(AdapterError::Invalid("USERPROFILE is not set".into())),
+        };
+        let session = login_runtime_id(&profile.id);
+        let plan = crate::plugin::SessionPlan {
+            paths: &self.config.paths,
+            session: &session,
+            profile: &profile.id,
+            account,
+            other_profiles: &others,
+            other_account_dirs: &other_account_dirs,
+            other_account_files: &other_account_files,
+            relay_exe: &self.config.relay_exe,
+            bridge_port: None,
+            otel_port: None,
+            managed_cleanup: false,
+            decision_timeout_s: crate::plugin::DEFAULT_DECISION_TIMEOUT_S,
+        };
+        let generated = crate::plugin::generate_session(&plan)?;
+        let mut args = generated.disallowed_tools_args();
+        args.extend(generated.args.iter().cloned());
+        spec.args = args;
         Ok(spec)
+    }
+
+    /// The login terminal's generated folder (`runtime\login-<id>\`).
+    pub fn login_runtime_dir(&self, id: &ProfileId) -> PathBuf {
+        self.config.paths.session_runtime(&login_runtime_id(id))
+    }
+
+    /// Removes the login terminal's generated folder (after the terminal ended).
+    pub fn remove_login_runtime(&self, id: &ProfileId) -> bool {
+        crate::session::remove_runtime_dir(&self.login_runtime_dir(id))
     }
 
     /// The folder the profile's CLI commands run in (`profiles\<id>\login\`).
@@ -236,9 +281,27 @@ impl ClaudeAdapter {
     /// `claude auth logout` with the profile's environment, on the user's click, then
     /// `auth status` to confirm. The CLI also removes the profile's MCP logins and plugin
     /// secrets (B2 CLI-38); the UI says so before.
+    ///
+    /// Refused unless the environment carries the profile's own Dardanus-created
+    /// `CLAUDE_CONFIG_DIR` (`profiles\<id>\claude`): without it the CLI would sign out the
+    /// user's machine-wide login (the adopted default login is only forgotten, never
+    /// logged out).
     pub async fn logout(self: &Arc<Self>, profile: &Profile) -> Result<LogoutOutcome, AdapterError> {
-        let cli = self.resolve_cli().await?;
         let env = self.profile_env(profile)?;
+        let own = self.config.paths.profile_config_dir(&profile.id);
+        let env_dir = env
+            .pairs()
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("CLAUDE_CONFIG_DIR"))
+            .map(|(_, v)| PathBuf::from(v));
+        let own_folder = env_dir.is_some_and(|d| auth::paths_equivalent(&d, &own))
+            && profile.home_dir.as_deref().is_some_and(|h| auth::paths_equivalent(h, &own));
+        if profile.id.is_default() || !own_folder {
+            return Err(AdapterError::LogoutRefused(
+                "claude auth logout runs only for a Dardanus profile with its own folder; it would sign out the login your terminal and editor use".into(),
+            ));
+        }
+        let cli = self.resolve_cli().await?;
         let cwd = self.login_dir(&profile.id)?;
         let hold = self.cli_lock(&profile.id).await?;
         let runner = Arc::clone(&self.runner);
@@ -301,6 +364,10 @@ impl ClaudeAdapter {
             .map_err(|e| AdapterError::Io(format!("cannot delete {}: {e}", root.display())))?;
         Ok(true)
     }
+}
+
+fn login_runtime_id(id: &ProfileId) -> dardanus_core::SessionId {
+    dardanus_core::SessionId::new(format!("login-{id}"))
 }
 
 /// Builds the verdict for an observation.

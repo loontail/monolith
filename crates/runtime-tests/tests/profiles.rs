@@ -45,8 +45,23 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     assert!(config_dir.join("settings.json").is_file(), "retention pin written");
     assert!(!config_dir.join(".claude.json").exists(), "never seeded");
 
+    let other = h.adapter.new_profile("Other", "#abc", Timestamp(1)).unwrap();
     let spec = h.adapter.login_command(&profile, false).unwrap();
-    assert!(spec.args.is_empty(), "no login method is chosen for the user");
+    // No login method is chosen for the user: only the deny rules and the generated
+    // settings (review finding 20).
+    let settings_at = spec.args.iter().position(|a| a == "--settings").expect("--settings");
+    assert_eq!(spec.args[0], "--disallowedTools");
+    assert_eq!(settings_at, spec.args.len() - 2);
+    assert!(!spec.args.iter().any(|a| a.contains("login") && a.starts_with("--")), "{:?}", spec.args);
+    let settings_file = std::path::PathBuf::from(&spec.args[settings_at + 1]);
+    assert!(settings_file.starts_with(h.adapter.login_runtime_dir(&profile.id)));
+    let settings: serde_json::Value = serde_json::from_slice(&std::fs::read(&settings_file).unwrap()).unwrap();
+    assert!(settings.get("statusLine").is_none() && settings.get("enabledPlugins").is_none(), "no bridge");
+    assert_eq!(settings["cleanupPeriodDays"], 3650);
+    assert_eq!(settings["env"]["ANTHROPIC_API_KEY"], "");
+    let deny: Vec<String> = serde_json::from_value(settings["permissions"]["deny"].clone()).unwrap();
+    assert!(deny.iter().any(|r| r.contains(&format!("/profiles/{}/**", other.id))), "{deny:?}");
+    assert!(!h.adapter.login_runtime_dir(&profile.id).join("plugin").exists());
     assert_eq!(spec.cwd.as_deref(), Some(h.paths.profile_root(&profile.id).join("login").as_path()));
     let get = |n: &str| spec.env.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
     assert_eq!(get("CLAUDE_CONFIG_DIR"), Some(config_dir.display().to_string()));
@@ -71,6 +86,13 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     term.pty.write(b"\x03").unwrap();
     let events = collect(&rx, &mut out, |_, e| e.iter().any(|x| matches!(x, PtyEvent::Exited(_))));
     assert!(events.contains(&PtyEvent::Exited(Some(1))), "{events:?}");
+    // The sign-in terminal's output is not parsed: no title, bell or status events.
+    assert!(
+        events.iter().all(|e| matches!(e, PtyEvent::Exited(_))),
+        "only the exit is reported: {events:?}"
+    );
+    assert!(h.adapter.remove_login_runtime(&profile.id));
+    assert!(!h.adapter.login_runtime_dir(&profile.id).exists());
 
     let check = h.adapter.check_sign_in(&profile).await.unwrap();
     assert_eq!(check.verdict, SignInVerdict::NotSignedIn);
@@ -172,6 +194,19 @@ async fn logout_reports_the_cli_result_and_removal_deletes_only_dardanus_folders
     let err = h.adapter.remove_profile_files(&foreign).unwrap_err();
     assert_eq!(err.code(), "refused");
     assert!(h.paths.profile_root(&foreign.id).exists());
+
+    // Review finding 15: `auth logout` never runs without the profile's own folder in
+    // CLAUDE_CONFIG_DIR (it would sign out the machine-wide login).
+    let runs = h.log_events("start").len();
+    assert_eq!(h.adapter.logout(&foreign).await.unwrap_err().code(), "logoutRefused");
+    let found = h.adapter.detect_default_login().await.unwrap();
+    let default = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
+    let runs = runs + 1; // the detection's auth status
+    assert_eq!(h.adapter.logout(&default).await.unwrap_err().code(), "logoutRefused");
+    let mut persisted = default.clone();
+    persisted.home_dir = Some(h.tmp.path().join("persisted"));
+    assert_eq!(h.adapter.logout(&persisted).await.unwrap_err().code(), "logoutRefused");
+    assert_eq!(h.log_events("start").len(), runs, "no CLI ran for a refused logout");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
