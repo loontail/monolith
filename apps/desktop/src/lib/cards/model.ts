@@ -256,6 +256,36 @@ export function elicitationPayload(
   };
 }
 
+/**
+ * What the card is about, in one line: the tool for permissions, the first question, the
+ * plan's first line, the MCP server of an elicitation. Raw tool names (AskUserQuestion,
+ * ExitPlanMode) are not shown as titles.
+ */
+export function cardHeadline(
+  request: Pick<InteractionRequest, 'kind' | 'title' | 'payload' | 'form'>,
+): string {
+  switch (cardKind(request.kind)) {
+    case 'permission':
+      return permissionPayload(request).tool;
+    case 'question': {
+      const props = asObj(asObj(request.form ?? null)?.properties);
+      const first = props ? asObj(Object.values(props)[0]) : null;
+      return asStr(first?.title) ?? request.title;
+    }
+    case 'plan': {
+      const line = planText(request)
+        .split(/\r?\n/u)
+        .map((l) => l.replace(/^#+\s*/u, '').trim())
+        .find((l) => l !== '');
+      return line ? (line.length > 120 ? `${line.slice(0, 119)}…` : line) : request.title;
+    }
+    case 'elicitation':
+      return elicitationPayload(request).server;
+    default:
+      return request.title;
+  }
+}
+
 /** Requests whose kind this build cannot show get only "Answer in terminal". */
 export function needsTerminal(request: Pick<InteractionRequest, 'kind' | 'options'>): boolean {
   return cardKind(request.kind) === 'other' || request.options.length === 0;

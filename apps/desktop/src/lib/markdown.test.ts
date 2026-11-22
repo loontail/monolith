@@ -36,7 +36,10 @@ describe('markdown for plan cards (brief 9.2)', () => {
     );
     expect(blocks.map((b) => b.t)).toEqual(['heading', 'list', 'list', 'code', 'quote', 'table', 'hr']);
     expect(blocks[1]).toMatchObject({ t: 'list', ordered: true, start: 1 });
-    expect((blocks[2] as Extract<Block, { t: 'list' }>).items.map((i) => i.checked)).toEqual([true, false]);
+    const tasks = (blocks[2] as Extract<Block, { t: 'list' }>).items;
+    expect(tasks.map((i) => i.checked)).toEqual([true, false]);
+    // The checkbox is the item's state, not text.
+    expect(tasks[0]?.blocks).toEqual([{ t: 'p', children: [{ t: 'text', text: 'done' }] }]);
     expect(blocks[3]).toEqual({ t: 'code', lang: 'ts', text: 'let a = 1 < 2;' });
   });
 

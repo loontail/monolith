@@ -2,7 +2,7 @@
   // Inbox in the title bar (R3): a badge with the number of waiting interactions and a
   // popover whose rows only open the card in its chat (brief 8.4: no decisions from here).
   import Inbox from '@lucide/svelte/icons/inbox';
-  import { cardKind, permissionPayload, toolSummary, type CardKind } from '$lib/cards/model';
+  import { cardHeadline, cardKind, permissionPayload, toolSummary, type CardKind } from '$lib/cards/model';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import * as Popover from '$lib/components/ui/popover/index.js';
@@ -31,7 +31,7 @@
 
   function line(entry: CardEntry): string {
     const kind = cardKind(entry.request.kind);
-    if (kind !== 'permission') return entry.request.title;
+    if (kind !== 'permission') return cardHeadline(entry.request);
     const p = permissionPayload(entry.request);
     const summary = toolSummary(p.tool, p.input);
     return summary ? `${p.tool}: ${summary}` : p.tool;

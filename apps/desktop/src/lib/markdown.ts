@@ -109,6 +109,8 @@ function blocks(tokens: readonly Token[]): Block[] {
     switch (token.type) {
       case 'space':
       case 'def':
+      case 'checkbox':
+        // Task checkboxes are carried by the list item (`checked`).
         break;
       case 'heading': {
         const h = token as Tokens.Heading;

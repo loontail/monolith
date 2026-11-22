@@ -286,7 +286,8 @@
         </div>
       {/if}
 
-      <div class="flex min-h-0 flex-1 gap-3" bind:this={area}>
+      <!-- The terminal keeps at least ~8 rows; the card stack scrolls instead. -->
+      <div class="flex min-h-40 flex-1 gap-3" bind:this={area}>
         {#if mode !== 'chat'}{@render terminalPane()}{/if}
         {#if mode !== 'terminal'}
           {#if sessions.available}

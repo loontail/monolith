@@ -20,6 +20,7 @@
   import { editDiffs } from '$lib/cards/diff';
   import {
     answerFor,
+    cardHeadline,
     cardKind,
     elicitationPayload,
     HAND_BACK,
@@ -123,13 +124,7 @@
     sessions.focusRequest = null;
   });
 
-  let title = $derived(
-    kind === 'permission'
-      ? perm.tool
-      : kind === 'elicitation'
-        ? (elicitation?.server ?? request.title)
-        : request.title,
-  );
+  let title = $derived(cardHeadline(request));
   let answeredLabel = $derived(request.options.find((o) => o.id === entry.answeredWith)?.label ?? null);
 
   async function choose(view: OptionView): Promise<void> {

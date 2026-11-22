@@ -4,6 +4,7 @@ import type { InteractionOption, InteractionRequest } from '$lib/runtime/types';
 import { diffCounts, diffLines, editDiffs, foldContext, splitLines } from './diff';
 import {
   answerFor,
+  cardHeadline,
   cardKind,
   HAND_BACK,
   isAnswerable,
@@ -147,6 +148,30 @@ describe('card options (brief 8.4)', () => {
     expect(needsTerminal(req({ kind: { type: 'auth' }, options: [opt('a', 'allowOnce')] }))).toBe(true);
     expect(needsTerminal(req({ options: [] }))).toBe(true);
     expect(needsTerminal(req({ options: [opt('a', 'allowOnce')] }))).toBe(false);
+  });
+});
+
+describe('headlines', () => {
+  it('names each card by what it asks, not by the raw tool', () => {
+    expect(cardHeadline(req())).toBe('Bash');
+    const question = req({
+      kind: { type: 'question' },
+      title: 'AskUserQuestion',
+      form: { properties: { q0: { title: 'Pick one?' } } },
+    });
+    expect(cardHeadline(question)).toBe('Pick one?');
+    const plan = req({
+      kind: { type: 'planApproval' },
+      title: 'ExitPlanMode',
+      payload: { toolInput: { plan: '\n# Plan: X\nbody' } },
+    });
+    expect(cardHeadline(plan)).toBe('Plan: X');
+    expect(
+      cardHeadline(req({ kind: { type: 'elicitation' }, title: 't', payload: { mcpServerName: 'gh' } })),
+    ).toBe('gh');
+    expect(cardHeadline(req({ kind: { type: 'planApproval' }, title: 'ExitPlanMode', payload: null }))).toBe(
+      'ExitPlanMode',
+    );
   });
 });
 

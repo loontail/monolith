@@ -51,7 +51,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex max-w-[680px] flex-col gap-4">
   {#each fields as field (field.key)}
     {@const id = `${idPrefix}-${field.key}`}
     {@const error = showErrors ? errors[field.key] : undefined}

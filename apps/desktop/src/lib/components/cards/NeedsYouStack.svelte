@@ -15,7 +15,7 @@
 
 {#if session.cards.length > 0}
   <section
-    class="flex max-h-[min(58vh,640px)] shrink-0 flex-col gap-2 overflow-y-auto"
+    class="flex max-h-[min(50vh,560px)] shrink-0 flex-col gap-2 overflow-y-auto"
     aria-label={t('card.stack')}
   >
     <div class="flex items-center gap-2 px-1">
