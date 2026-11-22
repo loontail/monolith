@@ -2,7 +2,12 @@
   // The highlighter loads once, on the first code block shown ($lib/chat/highlight).
   type Highlighter = typeof import('$lib/chat/highlight');
   let loading: Promise<Highlighter> | null = null;
-  const load = () => (loading ??= import('$lib/chat/highlight'));
+  const load = () =>
+    (loading ??= import('$lib/chat/highlight').catch((e: unknown) => {
+      // A failed load stays plain and is tried again by the next code block.
+      loading = null;
+      throw e;
+    }));
 </script>
 
 <script lang="ts">
@@ -32,9 +37,13 @@
       return;
     }
     let gone = false;
-    void load().then((h) => {
-      if (!gone) runs = h.highlight(language, code);
-    });
+    load()
+      .then((h) => {
+        if (!gone) runs = h.highlight(language, code);
+      })
+      .catch(() => {
+        // Plain mono: the text is all there.
+      });
     return () => {
       gone = true;
     };

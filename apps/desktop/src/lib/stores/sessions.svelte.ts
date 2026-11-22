@@ -138,6 +138,8 @@ export interface SessionHooks {
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
   projectOf(id: SessionId): ProjectId | null;
+  /** The chat's stored title ('' when it has none yet). */
+  titleOf?(id: SessionId): string;
 }
 
 export interface StartRequest {
@@ -578,6 +580,7 @@ export class SessionsStore {
       this.#title(session, raw);
       const event = chatEvent(raw);
       if (!event) continue;
+      if (event.type === 'userPrompt') this.#untitled(session, event.text);
       this.#onEvent(session, event);
       const list = chat.get(session) ?? [];
       list.push(event);
@@ -592,6 +595,23 @@ export class SessionsStore {
     const p = raw.payload as Record<string, Value> | null;
     const title = typeof p?.title === 'string' ? p.title.trim() : '';
     if (!title) return;
+    session.title = title;
+    this.#hooks.patchSession(session.id, { title });
+  }
+
+  /**
+   * A chat without a title takes the first line of its first prompt (chat-structured.md
+   * 4, as the runtime stores it), shown at once instead of after the next list reload.
+   */
+  #untitled(session: LiveSession, text: string): void {
+    if (session.title || (this.#hooks.titleOf?.(session.id) ?? 'x') !== '') return;
+    const line =
+      text
+        .split(/\r?\n/u)
+        .find((l) => l.trim() !== '')
+        ?.trim() ?? '';
+    if (!line) return;
+    const title = [...line].slice(0, 80).join('');
     session.title = title;
     this.#hooks.patchSession(session.id, { title });
   }

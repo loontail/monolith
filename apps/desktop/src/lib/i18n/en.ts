@@ -444,6 +444,7 @@ export const en = {
   'chat.needsYou': '{count} requests need you',
 
   'user.copy': 'Copy message',
+  'user.notSent': 'Not sent: Claude Code did not take this message.',
   'user.attachment': 'Attached image {name}',
 
   'code.copy': 'Copy',

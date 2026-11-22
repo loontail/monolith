@@ -86,7 +86,7 @@
     if (!open) sessions.cancelTrust();
   }}
 >
-  <AlertDialog.Content class="gap-0 p-0 sm:max-w-[580px]" data-trust-dialog>
+  <AlertDialog.Content class="grid-cols-[minmax(0,1fr)] gap-0 p-0 sm:max-w-[580px]" data-trust-dialog>
     {#if prompt}
       <div class="flex items-start gap-3.5 px-6 pt-6 pb-4">
         <span

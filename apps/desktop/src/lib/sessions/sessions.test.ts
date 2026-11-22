@@ -597,3 +597,36 @@ describe('SessionsStore', () => {
     expect(store.get('s1')?.attached).toBe(false);
   });
 });
+
+describe('live facts found with the runtime', () => {
+  it('titles an untitled chat with the first line of its first prompt', async () => {
+    const { rt, emit } = runtime();
+    const h = { ...hooks(), titleOf: vi.fn(() => '') };
+    const store = new SessionsStore(() => rt, h, noFrames);
+    await store.open('s1');
+    emit([event('userPrompt', { text: '\n  Fix the build\nand the docs' })]);
+    expect(store.get('s1')?.title).toBe('Fix the build');
+    expect(h.patchSession).toHaveBeenCalledWith('s1', { title: 'Fix the build' });
+    emit([event('userPrompt', { text: 'Second prompt' })]);
+    expect(store.get('s1')?.title).toBe('Fix the build');
+  });
+
+  it('leaves a stored title alone', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, { ...hooks(), titleOf: () => 'Named' }, noFrames);
+    await store.open('s1');
+    emit([event('userPrompt', { text: 'hello' })]);
+    expect(store.get('s1')?.title).toBeNull();
+  });
+
+  it('marks a message the runtime could not write', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', { text: 'hi' }, { itemId: 'u9' }),
+      event('warning', { code: 'inputNotSent', itemId: 'u9' }),
+    ]);
+    expect(store.get('s1')?.timeline.items[0]).toMatchObject({ kind: 'user', notSent: true });
+  });
+});

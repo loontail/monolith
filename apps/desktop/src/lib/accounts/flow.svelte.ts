@@ -217,6 +217,8 @@ export class AddAccountFlow {
     if (signInOutcome(event.profile) === 'notYet')
       this.step = { ...step, profile: event.profile, ended: true, handle: null, needsConsole: true };
     else this.#settle(event.profile);
+    // The runtime checked the sign-in: the account lists show the new state.
+    void this.#hooks.changed();
   }
 
   /** [Open sign-in console]: the browser login ends; the console shows in the dialog. */
@@ -269,7 +271,10 @@ export class AddAccountFlow {
     const step = this.step;
     if (step.name !== 'signIn' || step.mode !== 'console') return;
     if (event.type === 'exited') this.step = { ...step, ended: true };
-    else if (event.type === 'signIn') this.#settle(event.profile);
+    else if (event.type === 'signIn') {
+      this.#settle(event.profile);
+      void this.#hooks.changed();
+    }
   }
 
   /** [Check sign-in]. */
