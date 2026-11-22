@@ -653,8 +653,9 @@ export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deseriali
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Deserialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "bundledConptyMissing", "providerVariablesIgnored",
-	 *  "parentSessionMarkers", "devCliOverride", "databaseUnavailable".
+	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
+	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+	 *  "databaseUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -664,8 +665,9 @@ export type RuntimeWarning_Deserialize = {
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning_Serialize = {
 	/**
-	 *  "bridgeUnavailable", "relayMissing", "bundledConptyMissing", "providerVariablesIgnored",
-	 *  "parentSessionMarkers", "devCliOverride", "databaseUnavailable".
+	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
+	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+	 *  "databaseUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */

@@ -8,7 +8,7 @@
 //! possible. A bridge that fails to start is an app warning; sessions then refuse to
 //! start with that reason.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -26,7 +26,8 @@ use crate::store::StoreHandle;
 use crate::terminals::TerminalRegistry;
 
 /// The relay that ships next to `dardanus.exe` (bundle `externalBin`; `pnpm dev` and
-/// `cargo build` put the workspace build there).
+/// `cargo build` put the workspace build there). At startup it is copied to
+/// `<DARDANUS_HOME>\bin\` ([`install_relay`]) and sessions use that copy.
 pub const RELAY_FILE: &str = "dardanus-relay.exe";
 /// Settings key of the per-installation salt of the identity pins' e-mail hashes.
 const SALT_KEY: &str = "identity.salt";
@@ -142,8 +143,9 @@ impl From<AdapterError> for CommandError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeWarning {
-    /// "bridgeUnavailable", "relayMissing", "bundledConptyMissing", "providerVariablesIgnored",
-    /// "parentSessionMarkers", "devCliOverride", "databaseUnavailable".
+    /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
+    /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
+    /// "databaseUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -168,10 +170,21 @@ impl Runtime {
     pub fn start(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
         let mut warnings = Vec::new();
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
-        let relay = exe_dir.join(RELAY_FILE);
-        if !relay.is_file() {
-            warn(&mut warnings, "relayMissing", Some(relay.display().to_string()));
-        }
+        let shipped = exe_dir.join(RELAY_FILE);
+        let relay = if !shipped.is_file() {
+            warn(&mut warnings, "relayMissing", Some(shipped.display().to_string()));
+            shipped
+        } else {
+            match install_relay(&shipped, &paths.bin()) {
+                Ok(installed) => installed,
+                Err(e) => {
+                    // Sessions still work with the shipped copy; a path with spaces may
+                    // then turn the statusline off.
+                    warn(&mut warnings, "relayNotInstalled", Some(e.to_string()));
+                    shipped
+                }
+            }
+        };
         let conpty = ConptyPreference::beside_current_exe();
         if let ConptyPreference::Bundled(dll) = &conpty
             && !bundled_files_present(dll)
@@ -279,6 +292,58 @@ impl Runtime {
             }
         });
     }
+}
+
+fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 << 10];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
+
+/// Copies the shipped relay to `<bin>\dardanus-relay.exe` (brief §7: the statusline
+/// command has path rules, A.5, and `<DARDANUS_HOME>\bin` has no spaces in the usual
+/// case). An existing copy is kept only when its SHA-256 equals the shipped file's;
+/// otherwise it is replaced (written next to it, checked, then renamed over it).
+pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
+    let want = sha256_file(shipped)?;
+    std::fs::create_dir_all(bin)?;
+    let target = bin.join(RELAY_FILE);
+    let is_plain_file = std::fs::symlink_metadata(&target).is_ok_and(|m| m.is_file() && !m.file_type().is_symlink());
+    if is_plain_file && sha256_file(&target).ok() == Some(want) {
+        return Ok(target);
+    }
+    let tmp = bin.join(format!("{RELAY_FILE}.{}.tmp", std::process::id()));
+    let result = (|| {
+        std::fs::copy(shipped, &tmp)?;
+        if sha256_file(&tmp)? != want {
+            return Err(std::io::Error::other("the copied relay does not match the shipped one"));
+        }
+        if std::fs::symlink_metadata(&target).is_ok_and(|m| m.file_type().is_symlink()) {
+            std::fs::remove_file(&target)?;
+        }
+        std::fs::rename(&tmp, &target)?;
+        if sha256_file(&target)? != want {
+            return Err(std::io::Error::other("the installed relay does not match the shipped one"));
+        }
+        Ok(target.clone())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    if result.is_ok() {
+        tracing::info!(relay = %target.display(), "relay installed");
+    }
+    result
 }
 
 /// Startup pass over the store: expire cards left open, mark sessions that were running
@@ -412,6 +477,33 @@ mod tests {
         assert_eq!(e.kind, CommandErrorKind::Unavailable);
         let json = serde_json::to_value(CommandError::refused("x", "y")).unwrap();
         assert_eq!(json, serde_json::json!({ "kind": "refused", "code": "x", "message": "y" }));
+    }
+
+    /// Review finding 6: the relay runs from `<DARDANUS_HOME>\bin`; a copy that differs
+    /// from the shipped file is replaced, an equal one kept.
+    #[test]
+    fn the_relay_is_installed_into_bin_and_verified_by_hash() {
+        let tmp = tempfile::tempdir().unwrap();
+        let shipped = tmp.path().join("app dir with spaces").join(RELAY_FILE);
+        std::fs::create_dir_all(shipped.parent().unwrap()).unwrap();
+        std::fs::write(&shipped, b"MZ relay v1").unwrap();
+        let bin = tmp.path().join("home").join("bin");
+        let installed = install_relay(&shipped, &bin).unwrap();
+        assert_eq!(installed, bin.join(RELAY_FILE));
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
+        let stamp = std::fs::metadata(&installed).unwrap().modified().unwrap();
+        // Same bytes: kept as it is.
+        assert_eq!(install_relay(&shipped, &bin).unwrap(), installed);
+        assert_eq!(std::fs::metadata(&installed).unwrap().modified().unwrap(), stamp);
+        // A tampered or older copy is replaced.
+        std::fs::write(&installed, b"MZ tampered").unwrap();
+        install_relay(&shipped, &bin).unwrap();
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v1");
+        std::fs::write(&shipped, b"MZ relay v2").unwrap();
+        install_relay(&shipped, &bin).unwrap();
+        assert_eq!(std::fs::read(&installed).unwrap(), b"MZ relay v2");
+        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1, "no temporary file left");
+        assert!(install_relay(&tmp.path().join("missing.exe"), &bin).is_err());
     }
 
     #[test]
