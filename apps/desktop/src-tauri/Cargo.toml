@@ -20,6 +20,10 @@ tauri-build.workspace = true
 [dependencies]
 dardanus-core = { workspace = true, features = ["specta"] }
 dardanus-store.workspace = true
+dardanus-adapter-claude.workspace = true
+dardanus-pty.workspace = true
+futures-util.workspace = true
+tokio.workspace = true
 tauri.workspace = true
 tauri-specta.workspace = true
 specta.workspace = true

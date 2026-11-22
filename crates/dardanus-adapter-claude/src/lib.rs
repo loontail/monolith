@@ -1,30 +1,53 @@
-//! dardanus-adapter-claude: the static parts of the Claude Code adapter.
+//! dardanus-adapter-claude: the Claude Code adapter.
 //!
-//! Pure or narrowly scoped modules the session runtime calls (docs/brief.md §4-§5,
-//! Appendix A and B, corrected by docs/research/verification-2026-11-22*):
+//! Static parts (docs/brief.md §4-§5, Appendix A and B, corrected by
+//! docs/research/verification-2026-11-22*):
 //!
 //! - [`detect`]: install candidates, `claude --version` with a clean environment, version gate.
 //! - [`env`]: the Appendix B child environment built from the user's default block.
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
+//! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, mod, `--settings` file).
 //! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
 //!
-//! Nothing here reads credential or account files, writes to a PTY, or talks to the
-//! network (hard constraints 2, 4 and 12).
+//! Runtime (docs/design/session-runtime.md):
+//!
+//! - [`adapter`]: [`ClaudeAdapter`] and the `AgentAdapter` implementation; start/resume.
+//! - [`session`]: [`ClaudeSession`], the per-session event pipeline, input, answers, stop.
+//! - [`hub`]: the app-wide bridge and the dispatcher that routes its messages by session.
+//! - [`locks`]: conversation locks, the per-profile cap, per-profile CLI serialization.
+//! - [`console`]: pseudo-console spawns with the bundled ConPTY and the inbox fallback.
+//! - [`signin`]: add profile, login command, "Check sign-in", default-login adoption,
+//!   logout, removal.
+//!
+//! Nothing here reads credential or account files or talks to the network (hard
+//! constraints 2 and 12). PTY writes happen only in [`session`], from user actions
+//! (hard constraint 4); bridge input never writes or answers (hard constraint 11).
 
+pub mod adapter;
 pub mod auth;
+pub mod console;
 pub mod detect;
 pub mod env;
 pub mod gate;
+pub mod hub;
+pub mod identity;
+pub mod locks;
 pub mod mapper;
 pub mod platform;
 pub mod plugin;
 pub mod profiles;
 pub mod runner;
+pub mod session;
+pub mod signin;
+
+pub use adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest, SharedAdapter};
+pub use hub::BridgeHub;
+pub use session::{ClaudeSession, SessionOptions};
 
 /// The provider id of this adapter.
 pub const PROVIDER_ID: &str = "claude";

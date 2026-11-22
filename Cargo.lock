@@ -539,15 +539,20 @@ dependencies = [
 name = "dardanus-adapter-claude"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "dardanus-bridge",
  "dardanus-core",
  "dardanus-pty",
+ "futures-core",
+ "getrandom 0.4.3",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "uuid",
  "windows",
 ]
 
@@ -588,8 +593,11 @@ name = "dardanus-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dardanus-adapter-claude",
  "dardanus-core",
+ "dardanus-pty",
  "dardanus-store",
+ "futures-util",
  "serde",
  "serde_json",
  "specta",
@@ -599,6 +607,7 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
@@ -2962,6 +2971,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
 dependencies = [
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "runtime-tests"
+version = "0.1.0"
+dependencies = [
+ "dardanus-adapter-claude",
+ "dardanus-bridge",
+ "dardanus-core",
+ "dardanus-pty",
+ "futures-core",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "windows",
 ]
 
 [[package]]

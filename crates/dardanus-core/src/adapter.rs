@@ -85,7 +85,9 @@ pub enum UserInput {
 #[serde(rename_all = "camelCase", tag = "type", content = "value")]
 pub enum SendOutcome {
     Sent,
-    /// The vendor queues it while it works.
+    /// The session is working. Depending on the adapter's queue policy the text was
+    /// written and the vendor queues it, or nothing was written and the draft stays for
+    /// the user to send after the turn (no automatic sending either way).
     Queued,
     /// The input gate held it: nothing was written (the draft stays, brief 4.2).
     Held(String),
@@ -108,6 +110,11 @@ impl std::fmt::Debug for PtyHandle {
 }
 
 pub type EventStream = Pin<Box<dyn Stream<Item = Event> + Send>>;
+
+/// Raw terminal output of a PTY session, in frames for the terminal emulator. Never
+/// persisted and never logged (brief 3.2); the terminal view keeps its own bounded
+/// scrollback.
+pub type OutputStream = Pin<Box<dyn Stream<Item = Vec<u8>> + Send>>;
 
 #[async_trait::async_trait]
 pub trait AgentAdapter: Send + Sync {
@@ -134,11 +141,24 @@ pub trait SessionHandle: Send + Sync {
     fn events(&self) -> EventStream;
     /// Present for the PTY transport.
     fn pty(&self) -> Option<PtyHandle>;
+    /// Additive: the PTY transport's terminal output, taken once by the terminal view
+    /// (`None` afterwards and for transports without a terminal). Output produced before
+    /// it is taken is kept for the taker.
+    fn take_output(&self) -> Option<OutputStream> {
+        None
+    }
     /// PTY: through the input gate.
     async fn send_input(&self, input: UserInput) -> Result<SendOutcome>;
     async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> Result<()>;
     /// Esc while working (PTY) or the transport's interrupt.
     async fn interrupt(&self) -> Result<()>;
-    /// Graceful stop on a user action, then termination (brief 6.5).
+    /// Graceful stop on a user action (brief 6.5): the vendor's own exit sequence, sent
+    /// once, then a bounded wait. A process that does not exit is left running; ending it
+    /// is a second, explicit user action ([`SessionHandle::terminate`]).
     async fn stop(&self) -> Result<()>;
+    /// Additive: ends the process tree at once (the second click after a graceful stop
+    /// that did not finish, B2 CLN-92). Defaults to `stop`.
+    async fn terminate(&self) -> Result<()> {
+        self.stop().await
+    }
 }

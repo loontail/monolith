@@ -1,0 +1,47 @@
+[package]
+name = "runtime-tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Dev-only: end-to-end tests of the Claude session runtime against fake-claude, the relay and the real bridge (never the real CLI)"
+autobins = false
+
+# The two executables the runtime starts, built from their crates' sources so that cargo
+# hands the tests their fresh paths (CARGO_BIN_EXE_*); see README.md. Never shipped.
+[[bin]]
+name = "rt-fake-claude"
+path = "../fake-claude/src/main.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rt-relay"
+path = "../dardanus-relay/src/main.rs"
+test = false
+doc = false
+bench = false
+
+# fake-claude's own dependencies (the relay is std only).
+[dependencies]
+serde_json.workspace = true
+uuid.workspace = true
+regex.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[dev-dependencies]
+dardanus-adapter-claude.workspace = true
+dardanus-bridge.workspace = true
+dardanus-core.workspace = true
+dardanus-pty.workspace = true
+futures-core.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

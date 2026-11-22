@@ -1,0 +1,466 @@
+//! The session runtime's app state (brief §6.2-§6.6): one `ClaudeAdapter`, the app-wide
+//! bridge, the session and terminal registries and the store.
+//!
+//! Startup order (brief §5.6, §6.4): the stale-runtime sweep has run in `lib.rs`; here the
+//! interactions left open by a previous run are expired, sessions recorded as running are
+//! marked exited, the archive pass runs (a documented TODO, see
+//! docs/design/session-runtime.md), and only then is the bridge started and any launch
+//! possible. A bridge that fails to start is an app warning; sessions then refuse to
+//! start with that reason.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
+use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
+use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
+use dardanus_adapter_claude::identity;
+use dardanus_core::{CoreError, Paths, SessionStatus};
+use dardanus_store::{InteractionState, SessionFilter, Store, StoreError};
+use serde::Serialize;
+use tauri::State;
+
+use crate::sessions::SessionRegistry;
+use crate::store::StoreHandle;
+use crate::terminals::TerminalRegistry;
+
+/// The relay that ships next to `dardanus.exe` (bundle `externalBin`; `pnpm dev` and
+/// `cargo build` put the workspace build there).
+pub const RELAY_FILE: &str = "dardanus-relay.exe";
+/// Settings key of the per-installation salt of the identity pins' e-mail hashes.
+const SALT_KEY: &str = "identity.salt";
+/// Debug builds only: run sessions with this executable (fake-claude) instead of the
+/// installed CLI. The version gate still applies.
+#[cfg(debug_assertions)]
+const DEV_CLI_OVERRIDE: &str = "DARDANUS_DEV_CLAUDE_EXE";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CommandErrorKind {
+    InvalidValue,
+    NotFound,
+    /// Refused by a rule (identity check, version gate, locks, policy); `code` says which.
+    Refused,
+    /// A needed part is not there (the bridge, the CLI, the database).
+    Unavailable,
+    /// The CLI failed.
+    Cli,
+    Storage,
+    Platform,
+}
+
+/// The error of every runtime command. `code` is stable (e.g. "identityMismatch",
+/// "belowGate", "profileBusy", "conversationOpen", "notSignedIn", "bridgeUnavailable");
+/// the UI words the message from it and shows `message` as the detail.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type, thiserror::Error)]
+#[serde(rename_all = "camelCase")]
+#[error("{message}")]
+pub struct CommandError {
+    pub kind: CommandErrorKind,
+    pub code: Option<String>,
+    pub message: String,
+}
+
+impl CommandError {
+    pub fn new(kind: CommandErrorKind, code: Option<&str>, message: impl Into<String>) -> CommandError {
+        CommandError { kind, code: code.map(str::to_string), message: message.into() }
+    }
+
+    pub fn invalid(message: impl Into<String>) -> CommandError {
+        CommandError::new(CommandErrorKind::InvalidValue, None, message)
+    }
+
+    pub fn not_found(message: impl Into<String>) -> CommandError {
+        CommandError::new(CommandErrorKind::NotFound, None, message)
+    }
+
+    pub fn refused(code: &str, message: impl Into<String>) -> CommandError {
+        CommandError::new(CommandErrorKind::Refused, Some(code), message)
+    }
+
+    pub fn join(e: tauri::Error) -> CommandError {
+        tracing::error!(error = %e, "background task failed");
+        CommandError::new(CommandErrorKind::Platform, None, "background task failed")
+    }
+
+    pub fn from_adapter(e: AdapterError) -> CommandError {
+        let code = e.code();
+        let kind = match code {
+            "invalid" => CommandErrorKind::InvalidValue,
+            "bridgeUnavailable" | "noInstallation" => CommandErrorKind::Unavailable,
+            "authFailed" | "authStillRunning" | "versionUnreadable" => CommandErrorKind::Cli,
+            "io" | "spawnFailed" | "runtimeFiles" | "profileFiles" | "environment" | "bridge" => {
+                CommandErrorKind::Platform
+            }
+            _ => CommandErrorKind::Refused,
+        };
+        CommandError::new(kind, Some(code), e.to_string())
+    }
+
+    /// From a vendor-neutral `CoreError` (`<code>: <message>` when an adapter set a code).
+    pub fn from_core(e: CoreError) -> CommandError {
+        let code = error_code(&e).map(str::to_string);
+        let kind = match &e {
+            CoreError::Invalid(_) => CommandErrorKind::InvalidValue,
+            CoreError::NotFound(_) => CommandErrorKind::NotFound,
+            CoreError::Policy(_) | CoreError::Unsupported(_) => CommandErrorKind::Refused,
+            CoreError::Vendor(_) => CommandErrorKind::Cli,
+            CoreError::Io(_) => CommandErrorKind::Platform,
+        };
+        let text = match &e {
+            CoreError::Invalid(t)
+            | CoreError::NotFound(t)
+            | CoreError::Policy(t)
+            | CoreError::Unsupported(t)
+            | CoreError::Vendor(t)
+            | CoreError::Io(t) => t.clone(),
+        };
+        let message = match &code {
+            Some(c) => text.strip_prefix(&format!("{c}: ")).unwrap_or(&text).to_string(),
+            None => text,
+        };
+        let kind = if code.as_deref() == Some("bridgeUnavailable") { CommandErrorKind::Unavailable } else { kind };
+        CommandError { kind, code, message }
+    }
+}
+
+impl From<StoreError> for CommandError {
+    fn from(e: StoreError) -> Self {
+        tracing::error!(error = %e, "store call failed");
+        CommandError::new(CommandErrorKind::Storage, None, e.to_string())
+    }
+}
+
+impl From<AdapterError> for CommandError {
+    fn from(e: AdapterError) -> Self {
+        CommandError::from_adapter(e)
+    }
+}
+
+/// A runtime problem for the status bar; the UI words it from `code`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeWarning {
+    /// "bridgeUnavailable", "relayMissing", "bundledConptyMissing", "providerVariablesIgnored",
+    /// "parentSessionMarkers", "devCliOverride", "databaseUnavailable".
+    pub code: String,
+    /// Names or paths only, never values.
+    pub detail: Option<String>,
+}
+
+pub struct Runtime {
+    pub store: Arc<StoreHandle>,
+    pub adapter: Arc<ClaudeAdapter>,
+    pub sessions: SessionRegistry,
+    pub terminals: TerminalRegistry,
+    pub warnings: Mutex<Vec<RuntimeWarning>>,
+    pub relay: PathBuf,
+}
+
+fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
+    tracing::warn!(code, detail = detail.as_deref().unwrap_or(""), "runtime warning");
+    list.push(RuntimeWarning { code: code.to_string(), detail });
+}
+
+impl Runtime {
+    /// Builds the runtime (blocking: starts the bridge on the async runtime).
+    pub fn start(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
+        let mut warnings = Vec::new();
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
+        let relay = exe_dir.join(RELAY_FILE);
+        if !relay.is_file() {
+            warn(&mut warnings, "relayMissing", Some(relay.display().to_string()));
+        }
+        let conpty = ConptyPreference::beside_current_exe();
+        if let ConptyPreference::Bundled(dll) = &conpty
+            && !bundled_files_present(dll)
+        {
+            warn(&mut warnings, "bundledConptyMissing", Some(dll.display().to_string()));
+        }
+
+        match store.as_ref() {
+            StoreHandle::Sqlite(db) => startup_pass(db),
+            StoreHandle::Memory { .. } => warn(&mut warnings, "databaseUnavailable", None),
+        }
+        let salt = identity_salt(&store);
+
+        let hub = match tauri::async_runtime::block_on(BridgeHub::start(bridge_config())) {
+            Ok(hub) => {
+                tracing::info!(port = hub.port(), "bridge listening on 127.0.0.1");
+                Ok(hub)
+            }
+            Err(e) => {
+                warn(&mut warnings, "bridgeUnavailable", Some(e.to_string()));
+                Err(e.to_string())
+            }
+        };
+        if let Ok(hub) = &hub
+            && let Some(mut faults) = hub.take_faults()
+        {
+            tauri::async_runtime::spawn(async move {
+                // Counted and logged by the hub (reason codes only); drained here.
+                while faults.recv().await.is_some() {}
+            });
+        }
+
+        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), relay.clone(), salt);
+        config.conpty = conpty;
+        #[cfg(debug_assertions)]
+        if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
+            let exe = PathBuf::from(exe);
+            warn(&mut warnings, "devCliOverride", Some(exe.display().to_string()));
+            config.exe_override = Some(exe);
+            config.min_exe_bytes = 0;
+        }
+        let adapter = Arc::new(ClaudeAdapter::new(config, hub));
+
+        if let Ok(env) = adapter.neutral_env() {
+            let notices = env.notices();
+            if !notices.provider.is_empty() {
+                warn(&mut warnings, "providerVariablesIgnored", Some(notices.provider.join(", ")));
+            }
+        }
+        let own: Vec<(String, String)> =
+            std::env::vars_os().map(|(k, _)| (k.to_string_lossy().into_owned(), String::new())).collect();
+        let markers = dardanus_adapter_claude::env::own_process_markers(&own);
+        if !markers.is_empty() {
+            warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
+        }
+
+        Arc::new(Runtime {
+            store,
+            adapter,
+            sessions: SessionRegistry::default(),
+            terminals: TerminalRegistry::default(),
+            warnings: Mutex::new(warnings),
+            relay,
+        })
+    }
+
+    pub fn db(&self) -> Result<&Store, CommandError> {
+        match self.store.as_ref() {
+            StoreHandle::Sqlite(db) => Ok(db),
+            StoreHandle::Memory { .. } => Err(CommandError::new(
+                CommandErrorKind::Unavailable,
+                Some("databaseUnavailable"),
+                "the database is not available; profiles and sessions cannot be saved",
+            )),
+        }
+    }
+
+    /// On app exit: the user's quit stops every session gracefully (the CLI's own exit
+    /// keys), waits a little, then the job objects end what is left (brief §6.5, §6.6).
+    pub fn shutdown_blocking(self: &Arc<Self>) {
+        let live = self.sessions.all();
+        for t in self.terminals.all() {
+            t.close();
+        }
+        if live.is_empty() {
+            return;
+        }
+        tracing::info!(sessions = live.len(), "stopping sessions on exit");
+        tauri::async_runtime::block_on(async move {
+            let mut tasks = Vec::new();
+            for s in &live {
+                let h = Arc::clone(&s.handle);
+                tasks.push(tauri::async_runtime::spawn(async move {
+                    let _ = h.stop().await;
+                }));
+            }
+            let _ = tokio::time::timeout(Duration::from_secs(5), async {
+                for t in tasks {
+                    let _ = t.await;
+                }
+            })
+            .await;
+            for s in &live {
+                let _ = tokio::time::timeout(Duration::from_secs(2), s.handle.terminate()).await;
+            }
+        });
+    }
+}
+
+/// Startup pass over the store: expire cards left open, mark sessions that were running
+/// as exited. The archive pass (brief §5.6) is not implemented yet (TODO, documented).
+fn startup_pass(db: &Store) {
+    match db.open_interactions(None) {
+        Ok(open) => {
+            for req in &open {
+                if let Err(e) = db.upsert_interaction(req, InteractionState::Expired) {
+                    tracing::warn!(error = %e, "cannot expire an interaction");
+                }
+            }
+            if !open.is_empty() {
+                tracing::info!(count = open.len(), "expired interactions left open by the last run");
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "cannot read open interactions"),
+    }
+    match db.list_sessions(&SessionFilter { include_archived: true, ..SessionFilter::default() }) {
+        Ok(rows) => {
+            for row in rows {
+                let running = !matches!(row.session.status, SessionStatus::Exited | SessionStatus::Failed);
+                if running && let Err(e) = db.set_session_status(&row.session.id, SessionStatus::Exited) {
+                    tracing::warn!(error = %e, "cannot mark a stale session exited");
+                }
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
+    }
+    tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
+}
+
+/// The salt of the e-mail hashes, created once per installation.
+fn identity_salt(store: &StoreHandle) -> String {
+    if let Ok(Some(v)) = store.setting_get(SALT_KEY)
+        && let Some(s) = v.as_str()
+        && s.len() >= 32
+    {
+        return s.to_string();
+    }
+    let salt = identity::new_salt().unwrap_or_else(|_| "dardanus-unsalted".to_string());
+    if let Err(e) = store.setting_set(SALT_KEY, &serde_json::Value::String(salt.clone())) {
+        tracing::warn!(error = %e, "cannot save the identity salt; pins made now will not match after a restart");
+    }
+    salt
+}
+
+// ---------------------------------------------------------------------------------------
+// Status commands
+// ---------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CliInfo {
+    /// The executable sessions start (absolute), if one passes the gate.
+    pub selected: Option<String>,
+    pub version: Option<String>,
+    /// The minimum version Dardanus accepts.
+    pub gate: String,
+    pub meets_gate: bool,
+    /// Why no install is usable.
+    pub problem: Option<String>,
+    /// Every install found, in detection order (path, version, source, gate result).
+    pub candidates: Vec<dardanus_core::InstallCandidate>,
+    /// A debug-build executable override is active (fake-claude).
+    pub override_active: bool,
+}
+
+/// The installed CLI: every candidate, the one launched, its version and the gate.
+#[tauri::command]
+#[specta::specta]
+pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandError> {
+    let s = rt.adapter.cli_status().await;
+    Ok(CliInfo {
+        selected: s.selected.map(|p| p.display().to_string()),
+        version: s.version,
+        gate: s.gate,
+        meets_gate: s.meets_gate,
+        problem: s.problem,
+        candidates: s.installation.candidates,
+        override_active: s.override_active,
+    })
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeStatus {
+    /// The loopback bridge's port, when it runs.
+    pub bridge_port: Option<u16>,
+    /// Requests the bridge refused since start (reason codes are in the log).
+    pub bridge_rejected: u64,
+    pub bundled_conpty: bool,
+    pub relay_present: bool,
+    pub running_sessions: u32,
+    pub warnings: Vec<RuntimeWarning>,
+}
+
+/// Bridge, native helpers, running sessions and runtime warnings.
+#[tauri::command]
+#[specta::specta]
+pub async fn runtime_status(rt: State<'_, Arc<Runtime>>) -> Result<RuntimeStatus, CommandError> {
+    let hub = rt.adapter.hub();
+    let bundled = match &rt.adapter.config().conpty {
+        ConptyPreference::Bundled(dll) => bundled_files_present(dll),
+        ConptyPreference::Inbox => false,
+    };
+    Ok(RuntimeStatus {
+        bridge_port: hub.map(|h| h.port()),
+        bridge_rejected: hub.map_or(0, |h| h.rejected_total()),
+        bundled_conpty: bundled,
+        relay_present: rt.relay.is_file(),
+        running_sessions: u32::try_from(rt.sessions.all().len()).unwrap_or(u32::MAX),
+        warnings: rt.warnings.lock().map(|w| w.clone()).unwrap_or_default(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_errors_keep_their_codes() {
+        let e = CommandError::from_core(CoreError::Policy("profileBusy: profile x already runs 4 sessions".into()));
+        assert_eq!(e.kind, CommandErrorKind::Refused);
+        assert_eq!(e.code.as_deref(), Some("profileBusy"));
+        assert_eq!(e.message, "profile x already runs 4 sessions");
+        let e = CommandError::from_core(CoreError::Io("plain".into()));
+        assert_eq!(e.kind, CommandErrorKind::Platform);
+        assert_eq!(e.code, None);
+        let e = CommandError::from_adapter(AdapterError::BridgeUnavailable("bind failed".into()));
+        assert_eq!(e.kind, CommandErrorKind::Unavailable);
+        let json = serde_json::to_value(CommandError::refused("x", "y")).unwrap();
+        assert_eq!(json, serde_json::json!({ "kind": "refused", "code": "x", "message": "y" }));
+    }
+
+    #[test]
+    fn the_startup_pass_expires_cards_and_stale_sessions() {
+        use dardanus_core::*;
+        let db = Store::open_in_memory().unwrap();
+        let profile = Profile {
+            id: ProfileId::new("ab12cd34"),
+            provider_id: ProviderId::new("claude"),
+            label: "P".into(),
+            color: "#fff".into(),
+            home_dir: None,
+            env_allowlist: vec![],
+            identity_pin: None,
+            policy_flags: PolicyFlags::default(),
+            created_at: Timestamp(1),
+        };
+        db.upsert_profile(&profile).unwrap();
+        let project = Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\p"), repo: None };
+        db.upsert_project(&project).unwrap();
+        let session = Session {
+            id: SessionId::new("s1"),
+            provider_id: ProviderId::new("claude"),
+            profile_id: profile.id.clone(),
+            project_id: project.id.clone(),
+            worktree_id: None,
+            transport: TransportKind::Pty,
+            vendor_sessions: vec![],
+            title: String::new(),
+            status: SessionStatus::Working,
+            parent_session_id: None,
+            created_at: Timestamp(1),
+            archived: false,
+        };
+        db.upsert_session(&session).unwrap();
+        let req = InteractionRequest {
+            id: RequestId::new("r1"),
+            session_id: session.id.clone(),
+            item_id: None,
+            kind: InteractionKind::Permission,
+            title: "Bash".into(),
+            payload: serde_json::json!({}),
+            options: vec![],
+            form: None,
+            expires_at: None,
+        };
+        db.upsert_interaction(&req, InteractionState::Open).unwrap();
+        startup_pass(&db);
+        assert!(db.open_interactions(None).unwrap().is_empty());
+        assert_eq!(db.get_session(&session.id).unwrap().unwrap().status, SessionStatus::Exited);
+    }
+}
