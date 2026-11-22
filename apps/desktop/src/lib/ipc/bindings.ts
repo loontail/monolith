@@ -5,6 +5,7 @@
 
 import { invoke as __TAURI_INVOKE, Channel } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
@@ -144,6 +145,17 @@ export const commands = {
 	 *  terminal": no decision, the TUI's own dialog takes over.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
+	/**
+	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
+	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
+	 *  `false` cancels (the window stays open, nothing is sent).
+	 */
+	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+};
+
+/** Events */
+export const events = {
+	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
 
 /* Types */
@@ -644,8 +656,23 @@ export type ProjectItem = {
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
+/**
+ *  Emitted (event name `quit-requested`) when the user closes the window or quits while
+ *  sessions run; the close was prevented. Answer with `app_quit`.
+ */
+export type QuitRequested = {
+	sessions: RunningSession[],
+};
+
 /**  An open interaction request (approval, question, plan, elicitation). */
 export type RequestId = string;
+
+/**  One running session in the quit dialog. */
+export type RunningSession = {
+	sessionId: SessionId,
+	title: string,
+	status: SessionStatus,
+};
 
 export type RuntimeStatus = RuntimeStatus_Serialize | RuntimeStatus_Deserialize;
 
@@ -969,4 +996,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

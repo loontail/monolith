@@ -17,6 +17,7 @@ mod paths;
 mod platform;
 mod profiles;
 mod projects;
+mod quit;
 mod runtime;
 mod sessions;
 mod settings;
@@ -117,6 +118,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         .manage(Arc::clone(&runtime))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
+            specta.mount_events(app);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone()) {
                 tracing::error!("{e:#}");
@@ -126,10 +128,18 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         })
         .build(tauri::generate_context!())
         .context("cannot build the Tauri app")?;
-    let code = app.run_return(move |_app, event| {
-        if let tauri::RunEvent::Exit = event {
-            runtime.shutdown_blocking();
+    let code = app.run_return(move |app, event| match event {
+        // Closing the window or quitting while sessions run asks the user first (quit.rs).
+        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
+            if label == window::MAIN_LABEL && quit::intercept(app, &runtime) =>
+        {
+            api.prevent_close();
         }
+        tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
+            api.prevent_exit();
+        }
+        tauri::RunEvent::Exit => runtime.shutdown_blocking(),
+        _ => {}
     });
     tracing::info!(code, "Dardanus exiting");
     drop(log_guard);

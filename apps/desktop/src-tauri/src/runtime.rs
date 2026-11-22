@@ -9,6 +9,7 @@
 //! start with that reason.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -163,6 +164,8 @@ pub struct Runtime {
     pub profile_ops: Arc<ProfileOps>,
     /// Debug builds: the main webview accepts CDP (`DARDANUS_DEV_CDP=1`).
     pub cdp: bool,
+    /// The user confirmed quitting with running sessions (quit.rs).
+    pub quit_confirmed: AtomicBool,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -265,6 +268,7 @@ impl Runtime {
             relay,
             profile_ops: Arc::default(),
             cdp,
+            quit_confirmed: AtomicBool::new(false),
         })
     }
 
@@ -281,6 +285,7 @@ impl Runtime {
             relay: paths.bin().join(RELAY_FILE),
             profile_ops: Arc::default(),
             cdp: false,
+            quit_confirmed: AtomicBool::new(false),
         })
     }
 
@@ -308,8 +313,10 @@ impl Runtime {
         }
     }
 
-    /// On app exit: the user's quit stops every session gracefully (the CLI's own exit
-    /// keys), waits a little, then the job objects end what is left (brief §6.5, §6.6).
+    /// On app exit. A quit the user confirmed has already stopped the sessions with the
+    /// CLI's exit keys (`app_quit`, quit.rs). Any other exit writes nothing to a session
+    /// (no user asked for it, hard constraint 4): the pseudo consoles and job objects end
+    /// what is left (brief §6.5, §6.6). Sign-in terminals are closed.
     pub fn shutdown_blocking(self: &Arc<Self>) {
         let live = self.sessions.all();
         for t in self.terminals.all() {
@@ -318,21 +325,8 @@ impl Runtime {
         if live.is_empty() {
             return;
         }
-        tracing::info!(sessions = live.len(), "stopping sessions on exit");
+        tracing::info!(sessions = live.len(), "ending the remaining sessions on exit");
         tauri::async_runtime::block_on(async move {
-            let mut tasks = Vec::new();
-            for s in &live {
-                let h = Arc::clone(&s.handle);
-                tasks.push(tauri::async_runtime::spawn(async move {
-                    let _ = h.stop().await;
-                }));
-            }
-            let _ = tokio::time::timeout(Duration::from_secs(5), async {
-                for t in tasks {
-                    let _ = t.await;
-                }
-            })
-            .await;
             for s in &live {
                 let _ = tokio::time::timeout(Duration::from_secs(2), s.handle.terminate()).await;
             }

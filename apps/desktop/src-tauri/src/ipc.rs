@@ -13,7 +13,7 @@ use dardanus_store::{SessionFilter, StoreError};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
-use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
+use tauri_specta::{Builder, ErrorHandlingMode, collect_commands, collect_events};
 
 use crate::links;
 use crate::paths;
@@ -423,7 +423,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::session_stop,
             crate::sessions::interactions_open,
             crate::sessions::interaction_answer,
+            crate::quit::app_quit,
         ])
+        .events(collect_events![crate::quit::QuitRequested])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -520,6 +522,8 @@ mod tests {
             "sessionStop",
             "interactionsOpen",
             "interactionAnswer",
+            "appQuit",
+            "quitRequested",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

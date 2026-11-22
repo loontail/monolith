@@ -71,11 +71,11 @@ impl LiveSession {
         }
     }
 
-    fn has_exited(&self) -> bool {
+    pub(crate) fn has_exited(&self) -> bool {
         *self.exited.borrow()
     }
 
-    async fn wait_exited(&self, timeout: Duration) -> bool {
+    pub(crate) async fn wait_exited(&self, timeout: Duration) -> bool {
         let mut rx = self.exited.subscribe();
         if *rx.borrow() {
             return true;
