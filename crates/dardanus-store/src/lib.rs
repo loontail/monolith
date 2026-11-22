@@ -160,7 +160,7 @@ impl Store {
         Ok(out)
     }
 
-    // Settings: small JSON values by key (e.g. "ui.language", "ui.theme").
+    // Settings: small JSON values by key (e.g. "ui.theme").
     pub fn setting_get(&self, key: &str) -> Result<Option<serde_json::Value>> {
         let conn = self.lock();
         let text: Option<String> =

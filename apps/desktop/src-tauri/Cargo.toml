@@ -31,7 +31,6 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
-sys-locale.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Features on top of the workspace list: ShellExecuteW (open_external_url) and the

@@ -3,10 +3,8 @@ import type { SessionListItem, SettingKey, Value } from '$lib/ipc/client';
 import { groupSessions, safeColor } from '$lib/sessions';
 import { AppStore, type AppApi } from './app.svelte';
 import {
-  DEFAULT_LANGUAGE,
   DEFAULT_THEME,
   effectiveTheme,
-  parseLanguage,
   parseTheme,
   SettingsStore,
   type SettingsApi,
@@ -27,28 +25,27 @@ function settingsApi(stored: Partial<Record<SettingKey, Value>> = {}) {
 }
 
 describe('SettingsStore', () => {
-  it('starts on the defaults: dark theme, system language', () => {
+  it('starts on the default: the dark (black) theme', () => {
     const store = new SettingsStore(settingsApi().api);
     expect(store.theme).toBe('dark');
-    expect(store.language).toBe('system');
     expect(DEFAULT_THEME).toBe('dark');
-    expect(DEFAULT_LANGUAGE).toBe('system');
   });
 
   it('loads stored values and ignores invalid ones', async () => {
-    const store = new SettingsStore(settingsApi({ 'ui.theme': 'light', 'ui.language': 'klingon' }).api);
-    await store.load();
-    expect(store.theme).toBe('light');
-    expect(store.language).toBe('system');
-    expect(store.loaded).toBe(true);
+    const light = new SettingsStore(settingsApi({ 'ui.theme': 'light' }).api);
+    await light.load();
+    expect(light.theme).toBe('light');
+    expect(light.loaded).toBe(true);
+    const neon = new SettingsStore(settingsApi({ 'ui.theme': 'neon' }).api);
+    await neon.load();
+    expect(neon.theme).toBe('dark');
   });
 
   it('persists changes through settings_set', async () => {
     const { api, values, settingsSet } = settingsApi();
     const store = new SettingsStore(api);
-    expect(await store.setLanguage('ru')).toBe(true);
     expect(await store.setTheme('system')).toBe(true);
-    expect(settingsSet).toHaveBeenCalledWith('ui.language', 'ru');
+    expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
     expect(values.get('ui.theme')).toBe('system');
     expect(store.saveError).toBeNull();
   });
@@ -69,8 +66,7 @@ describe('SettingsStore', () => {
     expect(parseTheme('dark')).toBe('dark');
     expect(parseTheme('neon')).toBeNull();
     expect(parseTheme(1)).toBeNull();
-    expect(parseLanguage('ru')).toBe('ru');
-    expect(parseLanguage(null)).toBeNull();
+    expect(parseTheme(null)).toBeNull();
   });
 
   it('resolves the effective theme', () => {
@@ -122,7 +118,6 @@ describe('AppStore', () => {
           version: '0.1.0',
           debug: true,
           dataRoot: 'D:\\dh',
-          osLocale: 'ru-RU',
           storage: 'memory',
           warnings: [{ code: 'settingsNotSaved', detail: null }],
           build: { target: 't', profile: 'debug', tauriVersion: '2', webviewVersion: null },
@@ -133,7 +128,7 @@ describe('AppStore', () => {
     };
     const store = new AppStore(api);
     await store.load();
-    expect(store.info?.osLocale).toBe('ru-RU');
+    expect(store.info?.version).toBe('0.1.0');
     expect(store.warnings).toHaveLength(1);
     expect(store.sessions).toEqual([]);
     expect(store.unreachable).toBe(false);

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { i18n, resolveLocale } from '$lib/i18n/index.svelte';
   import { shortcutFor } from '$lib/keys';
   import { app, links, settings, ui } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
@@ -28,12 +27,6 @@
 
   $effect(() => {
     document.documentElement.dataset.theme = effectiveTheme(settings.theme, prefersDark);
-  });
-
-  $effect(() => {
-    const locale = resolveLocale(settings.language, app.info?.osLocale ?? navigator.language);
-    i18n.locale = locale;
-    document.documentElement.lang = locale;
   });
 
   function onkeydown(event: KeyboardEvent): void {

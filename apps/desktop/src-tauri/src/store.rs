@@ -115,7 +115,7 @@ mod tests {
         let store = StoreHandle::open(&paths);
         let expected = if SQLITE_STORE_ENABLED { StoreMode::Sqlite } else { StoreMode::Memory };
         assert_eq!(store.mode(), expected);
-        store.setting_set("ui.language", &Value::from("ru")).unwrap();
-        assert_eq!(store.setting_get("ui.language").unwrap(), Some(Value::from("ru")));
+        store.setting_set("ui.theme", &Value::from("light")).unwrap();
+        assert_eq!(store.setting_get("ui.theme").unwrap(), Some(Value::from("light")));
     }
 }

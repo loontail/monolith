@@ -39,7 +39,6 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 regex = "1.13.2"
 getrandom = "0.4.3"
-sys-locale = "0.3.2"
 tempfile = "3.27.0"
 windows = { version = "0.62", features = [
     "Win32_Foundation",

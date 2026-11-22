@@ -24,7 +24,6 @@ pub struct AppState {
     pub paths: Paths,
     pub store: Arc<StoreHandle>,
     pub warnings: Vec<AppWarning>,
-    pub os_locale: Option<String>,
 }
 
 /// Errors the UI can tell apart; the message is plain text for logs and details.
@@ -103,8 +102,6 @@ pub struct AppInfo {
     pub debug: bool,
     /// The data root (DARDANUS_HOME or the LocalAppData default).
     pub data_root: String,
-    /// BCP 47 tag of the OS UI language, e.g. "ru-RU".
-    pub os_locale: Option<String>,
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,
@@ -143,7 +140,6 @@ pub fn app_info_for(state: &AppState) -> AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         debug: cfg!(debug_assertions),
         data_root: state.paths.root.to_string_lossy().into_owned(),
-        os_locale: state.os_locale.clone(),
         storage: match state.store.mode() {
             StoreMode::Sqlite => StorageMode::Database,
             StoreMode::Memory | StoreMode::MemoryAfterError => StorageMode::Memory,
@@ -315,11 +311,9 @@ mod tests {
             paths: Paths { root: std::path::PathBuf::from(r"D:\dh") },
             store: Arc::new(StoreHandle::memory(false)),
             warnings: vec![AppWarning { code: WarningCode::SettingsNotSaved, detail: None }],
-            os_locale: Some("ru-RU".into()),
         };
         let info = app_info_for(&state);
         assert_eq!(info.storage, StorageMode::Memory);
-        assert_eq!(info.os_locale.as_deref(), Some("ru-RU"));
         assert_eq!(info.data_root, r"D:\dh");
         assert_eq!(info.warnings.len(), 1);
         assert!(!info.build.target.is_empty());

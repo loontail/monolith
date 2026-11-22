@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { i18n, LANGUAGE_NAMES, resolveLocale, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { LanguageSetting } from '$lib/i18n/index.svelte';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { app, settings, ui } from '$lib/stores';
-  import { LANGUAGE_SETTINGS, THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
+  import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
   import { SETTINGS_SECTIONS, type SettingsSection } from '$lib/stores/ui.svelte';
   import ExternalLink from './ExternalLink.svelte';
   import Icon from './Icon.svelte';
@@ -35,19 +34,7 @@
     system: 'settings.theme.system',
   };
 
-  let osLanguage = $derived(LANGUAGE_NAMES[resolveLocale('system', app.info?.osLocale)]);
   let persisted = $derived(app.info?.storage === 'database');
-
-  function languageLabel(language: LanguageSetting): string {
-    return language === 'system'
-      ? t('settings.language.systemWith', { language: osLanguage })
-      : LANGUAGE_NAMES[language];
-  }
-
-  function onLanguageChange(event: Event & { currentTarget: HTMLSelectElement }): void {
-    const value = LANGUAGE_SETTINGS.find((l) => l === event.currentTarget.value);
-    if (value) void settings.setLanguage(value);
-  }
 </script>
 
 <section class="settings" aria-labelledby="settings-title">
@@ -96,15 +83,6 @@
             {/each}
           </div>
         </fieldset>
-
-        <div class="field">
-          <label for="language-select" class="legend">{t('settings.language')}</label>
-          <select id="language-select" value={settings.language} onchange={onLanguageChange}>
-            {#each LANGUAGE_SETTINGS as language (language)}
-              <option value={language}>{languageLabel(language)}</option>
-            {/each}
-          </select>
-        </div>
 
         <p class="note">{persisted ? t('settings.saved') : t('settings.notPersisted')}</p>
       {:else if ui.section === 'about'}
@@ -241,8 +219,7 @@
     padding: 0;
     border: 0;
   }
-  legend,
-  .legend {
+  legend {
     display: block;
     margin-bottom: 10px;
     font-size: var(--fs-sm);
@@ -320,13 +297,6 @@
     background: linear-gradient(90deg, #ff6f61 15%, #c8453a 15% 30%, #eef3f7 30%);
   }
 
-  select {
-    min-width: 260px;
-    padding: 6px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-  }
   .note {
     margin: 0;
     font-size: var(--fs-sm);

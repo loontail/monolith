@@ -1,5 +1,6 @@
-// English UI strings: the reference dictionary. Every other locale must have exactly
-// these keys and the same {placeholders} (checked by i18n.test.ts and by the type).
+// English UI strings: the reference dictionary and, for now, the only one (docs/design/ui-v2.md
+// R12). A future locale must have exactly these keys and the same {placeholders} (checked by
+// i18n.test.ts and by the type).
 
 export const en = {
   'app.name': 'Dardanus',
@@ -85,9 +86,6 @@ export const en = {
   'settings.theme.dark': 'Dark',
   'settings.theme.light': 'Light',
   'settings.theme.system': 'Same as Windows',
-  'settings.language': 'Language',
-  'settings.language.system': 'Same as Windows',
-  'settings.language.systemWith': 'Same as Windows ({language})',
   'settings.saved': 'Applies right away.',
   'settings.notPersisted': 'Kept until you close Dardanus.',
 
@@ -111,7 +109,6 @@ export const en = {
   'cmd.openSettings': 'Open settings',
   'cmd.openAbout': 'About Dardanus',
   'cmd.theme': 'Theme: {name}',
-  'cmd.language': 'Language: {name}',
   'cmd.togglePane': 'Show or hide pane: {pane}',
 
   'link.title': 'Open this link in your browser?',

@@ -34,8 +34,6 @@ export type AppInfo_Deserialize = {
 	debug: boolean,
 	/**  The data root (DARDANUS_HOME or the LocalAppData default). */
 	dataRoot: string,
-	/**  BCP 47 tag of the OS UI language, e.g. "ru-RU". */
-	osLocale?: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
@@ -47,8 +45,6 @@ export type AppInfo_Serialize = {
 	debug: boolean,
 	/**  The data root (DARDANUS_HOME or the LocalAppData default). */
 	dataRoot: string,
-	/**  BCP 47 tag of the OS UI language, e.g. "ru-RU". */
-	osLocale: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
@@ -275,8 +271,6 @@ export type Session_Serialize = {
 };
 
 export type SettingKey = 
-/**  "system" (follow the OS locale), "en" or "ru". */
-"ui.language" | 
 /**  "dark" (the default), "light" or "system". */
 "ui.theme";
 

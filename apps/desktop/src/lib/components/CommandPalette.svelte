@@ -1,9 +1,9 @@
 <script lang="ts">
   import { filterCommands, type Command } from '$lib/commands';
-  import { i18n, LANGUAGE_NAMES, type MessageKey } from '$lib/i18n/index.svelte';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { SHORTCUT_LABELS } from '$lib/keys';
   import { settings, ui } from '$lib/stores';
-  import { LANGUAGE_SETTINGS, THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
+  import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
   import { PANES, type Pane } from '$lib/stores/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -39,13 +39,6 @@
       id: `theme-${theme}`,
       label: t('cmd.theme', { name: t(themeLabel[theme]) }),
       run: () => void settings.setTheme(theme),
-    })),
-    ...LANGUAGE_SETTINGS.map((language) => ({
-      id: `language-${language}`,
-      label: t('cmd.language', {
-        name: language === 'system' ? t('settings.language.system') : LANGUAGE_NAMES[language],
-      }),
-      run: () => void settings.setLanguage(language),
     })),
     ...PANES.map((pane) => ({
       id: `pane-${pane}`,

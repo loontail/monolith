@@ -6,9 +6,6 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 pub enum SettingKey {
-    /// "system" (follow the OS locale), "en" or "ru".
-    #[serde(rename = "ui.language")]
-    UiLanguage,
     /// "dark" (the default), "light" or "system".
     #[serde(rename = "ui.theme")]
     UiTheme,
@@ -17,14 +14,12 @@ pub enum SettingKey {
 impl SettingKey {
     pub fn as_str(self) -> &'static str {
         match self {
-            SettingKey::UiLanguage => "ui.language",
             SettingKey::UiTheme => "ui.theme",
         }
     }
 
     fn allowed(self) -> &'static [&'static str] {
         match self {
-            SettingKey::UiLanguage => &["system", "en", "ru"],
             SettingKey::UiTheme => &["dark", "light", "system"],
         }
     }
@@ -46,10 +41,12 @@ mod tests {
     #[test]
     fn keys_serialize_as_dotted_names() {
         assert_eq!(serde_json::to_string(&SettingKey::UiTheme).unwrap(), "\"ui.theme\"");
-        let key: SettingKey = serde_json::from_str("\"ui.language\"").unwrap();
-        assert_eq!(key, SettingKey::UiLanguage);
-        assert_eq!(key.as_str(), "ui.language");
+        let key: SettingKey = serde_json::from_str("\"ui.theme\"").unwrap();
+        assert_eq!(key, SettingKey::UiTheme);
+        assert_eq!(key.as_str(), "ui.theme");
         assert!(serde_json::from_str::<SettingKey>("\"ui.other\"").is_err());
+        // The UI is English only (docs/design/ui-v2.md R12): the language key is gone.
+        assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
     }
 
     #[test]
@@ -57,8 +54,7 @@ mod tests {
         assert!(SettingKey::UiTheme.validate(&Value::from("light")).is_ok());
         assert!(SettingKey::UiTheme.validate(&Value::from("neon")).is_err());
         assert!(SettingKey::UiTheme.validate(&Value::from(1)).is_err());
-        assert!(SettingKey::UiLanguage.validate(&Value::from("ru")).is_ok());
-        assert!(SettingKey::UiLanguage.validate(&Value::from("RU")).is_err());
-        assert!(SettingKey::UiLanguage.validate(&Value::Null).is_err());
+        assert!(SettingKey::UiTheme.validate(&Value::from("Dark")).is_err());
+        assert!(SettingKey::UiTheme.validate(&Value::Null).is_err());
     }
 }
