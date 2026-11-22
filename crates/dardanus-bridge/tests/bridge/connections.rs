@@ -85,10 +85,11 @@ async fn slow_heads_are_closed_after_the_header_timeout() {
 #[tokio::test(flavor = "multi_thread")]
 async fn idle_keep_alive_connections_are_closed() {
     let mut h = Harness::with_config(config()).await;
+    // Measured from before the request: the idle timer starts after its response.
+    let started = Instant::now();
     let mut stream = h.idle_connection().await;
-    let idle_since = Instant::now();
     let got = read_until_closed(&mut stream, WAIT).await.expect("closed by the server");
-    assert!(idle_since.elapsed() + SLACK >= SHORT, "closed after {:?}", idle_since.elapsed());
+    assert!(started.elapsed() >= SHORT, "closed after {:?}", started.elapsed());
     assert!(got.is_empty());
 }
 
