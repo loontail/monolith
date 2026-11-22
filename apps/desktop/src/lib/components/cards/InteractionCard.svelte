@@ -1,9 +1,10 @@
 <script lang="ts">
-  // One interaction card (brief 8.4, docs/design/ui-sessions.md 4). It always shows the
+  // One interaction card (brief 8.4, docs/design/chat-structured.md 3). It always shows the
   // complete request before any decision; its buttons are exactly the runtime's options
-  // ("always" ones with their scope named exactly) plus "Answer in terminal". A card is
-  // answerable only while its request is open; then it turns read-only. Nothing here
-  // answers on its own, and no shortcut answers a card that does not have focus.
+  // ("always" ones with their scope named exactly). There is no hand-back to a terminal: a
+  // request nobody answers is denied by the CLI. A card is answerable only while its
+  // request is open; then it turns read-only. Nothing here answers on its own, and no
+  // shortcut answers a card that does not have focus.
   import Braces from '@lucide/svelte/icons/braces';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
@@ -13,19 +14,18 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessageSquareText from '@lucide/svelte/icons/message-square-text';
   import ShieldQuestion from '@lucide/svelte/icons/shield-question';
-  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
   import Users from '@lucide/svelte/icons/users';
   import { untrack, type Component } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { editDiffs } from '$lib/cards/diff';
   import {
     answerFor,
+    cannotAnswer,
     cardHeadline,
     cardKind,
     elicitationPayload,
-    HAND_BACK,
     isAnswerable,
-    needsTerminal,
     optionGroups,
     permissionPayload,
     planText,
@@ -37,7 +37,7 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { links, sessions, ui } from '$lib/stores';
+  import { links, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -60,11 +60,10 @@
     question: CircleHelp,
     plan: ClipboardList,
     elicitation: MessageSquareText,
-    other: SquareTerminal,
+    other: Puzzle,
   };
   const statusText: Record<Exclude<CardStatus, 'open' | 'sending' | 'answered'>, MessageKey> = {
-    handedBack: 'card.status.handedBack',
-    answeredInTerminal: 'card.status.answeredInTerminal',
+    closed: 'card.status.closed',
     expired: 'card.status.expired',
     sessionEnded: 'card.status.sessionEnded',
   };
@@ -72,11 +71,11 @@
   let request = $derived(entry.request);
   let kind = $derived(cardKind(request.kind));
   let groups = $derived(optionGroups(request));
-  let terminalOnly = $derived(needsTerminal(request));
+  let unanswerable = $derived(cannotAnswer(request));
 
   let now = $state(Date.now());
   let expired = $derived(request.expiresAt !== null && request.expiresAt <= now);
-  let answerable = $derived(isAnswerable(entry.status, request.expiresAt, now) && !terminalOnly);
+  let answerable = $derived(isAnswerable(entry.status, request.expiresAt, now) && !unanswerable);
   let sending = $derived(entry.status === 'sending');
   let shownStatus = $derived<CardStatus>(entry.status === 'open' && expired ? 'expired' : entry.status);
   let readOnly = $derived(shownStatus !== 'open' && shownStatus !== 'sending');
@@ -141,12 +140,8 @@
       links.request(elicitation.url);
   }
 
-  async function handBack(): Promise<void> {
-    if (entry.status !== 'open') return;
-    const ok = await sessions.answer(request.id, HAND_BACK);
-    // The TUI's own dialog takes over: make sure the terminal is in view.
-    if (ok && ui.chatMode === 'chat') ui.chatMode = 'terminal';
-  }
+  // A read-only plan can be opened again to re-read it.
+  let planOpen = $state(false);
 
   function tone(view: OptionView): 'default' | 'outline' | 'destructive' | 'ghost' {
     if (view.tone === 'primary') return 'default';
@@ -218,7 +213,26 @@
   </header>
 
   {#if readOnly}
-    <!-- Nothing more: the request can no longer be answered here. -->
+    {#if kind === 'plan' && plan}
+      <div class="px-4 pb-2.5">
+        <button
+          type="button"
+          class="flex items-center gap-1 rounded-md py-0.5 pr-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+          aria-expanded={planOpen}
+          onclick={() => (planOpen = !planOpen)}
+        >
+          <ChevronRight class={cn('size-3.5 transition-transform duration-150', planOpen && 'rotate-90')} />
+          {t('card.plan.show')}
+        </button>
+        {#if planOpen}
+          <div
+            class="mt-1.5 max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3"
+          >
+            <Markdown text={plan} compact />
+          </div>
+        {/if}
+      </div>
+    {/if}
   {:else}
     <div class="flex flex-col gap-3 px-4 pb-3">
       {#if kind === 'permission'}
@@ -277,7 +291,7 @@
         </div>
       {:else if kind === 'plan'}
         <div class="max-h-96 overflow-y-auto rounded-lg border border-border bg-background px-4 py-3">
-          {#if plan}<Markdown text={plan} />{:else}<p class="text-[12.5px] text-muted-foreground">
+          {#if plan}<Markdown text={plan} compact />{:else}<p class="text-[12.5px] text-muted-foreground">
               {t('card.plan.empty')}
             </p>{/if}
         </div>
@@ -335,7 +349,7 @@
         </p>
       {/if}
 
-      {#if groups.always.length > 0 && !terminalOnly}
+      {#if groups.always.length > 0 && !unanswerable}
         <div class="flex flex-col gap-1">
           {#each groups.always as view (view.option.id)}
             <button
@@ -353,7 +367,7 @@
       {/if}
 
       <div class="flex flex-wrap items-center gap-1.5">
-        {#if !terminalOnly}
+        {#if !unanswerable}
           {#each groups.main as view (view.option.id)}
             <Button
               size="sm"
@@ -381,10 +395,6 @@
             class="size-4 animate-spin text-muted-foreground"
             aria-label={t('card.sending')}
           />{/if}
-        <Button size="sm" variant="ghost" disabled={entry.status !== 'open'} onclick={() => void handBack()}>
-          <SquareTerminal />
-          {t('card.answerInTerminal')}
-        </Button>
       </div>
     </div>
   {/if}

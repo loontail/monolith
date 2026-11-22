@@ -5,8 +5,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { ProjectId } from '$lib/ipc/client';
 
 export type SettingsSection = 'general' | 'accounts' | 'projects' | 'commandLine' | 'about';
-export type ChatMode = 'terminal' | 'chat' | 'split';
-export type PanelTab = 'changes' | 'files' | 'plan' | 'tasks' | 'usage';
+export type PanelTab = 'changes' | 'todos' | 'usage';
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'general',
@@ -15,8 +14,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'commandLine',
   'about',
 ];
-export const CHAT_MODES: readonly ChatMode[] = ['terminal', 'chat', 'split'];
-export const PANEL_TABS: readonly PanelTab[] = ['changes', 'files', 'plan', 'tasks', 'usage'];
+export const PANEL_TABS: readonly PanelTab[] = ['changes', 'todos', 'usage'];
 
 export class UiStore {
   sidebarOpen = $state(true);
@@ -29,8 +27,7 @@ export class UiStore {
   chatId = $state<string | null>(null);
   /** The project the home composer starts a chat in. */
   composerProjectId = $state<ProjectId | null>(null);
-  chatMode = $state<ChatMode>('terminal');
-  /** A terminal has keyboard focus: its keys belong to the PTY (brief 8.7). */
+  /** The sign-in console has keyboard focus: its keys belong to the CLI (brief 8.7). */
   terminalFocused = $state(false);
   panelOpen = $state(false);
   panelTab = $state<PanelTab>('changes');

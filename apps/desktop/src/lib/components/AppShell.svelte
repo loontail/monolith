@@ -17,6 +17,7 @@
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
+  import TrustDialog from './chat/TrustDialog.svelte';
 
   let prefersDark = $state(true);
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
@@ -37,7 +38,7 @@
     };
   });
 
-  /** Loads the core's facts, then re-attaches running chats (a UI reload keeps them). */
+  /** Loads the core's facts and the open cards (a UI reload keeps running chats). */
   async function start(): Promise<void> {
     // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before
     // anything loads. The whole branch is dropped from production builds.
@@ -49,7 +50,7 @@
       }
     }
     await app.load();
-    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.restore()]);
+    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.refreshCards(null)]);
   }
 
   // The theme lives in the settings store; no inline script (CSP script-src 'self').
@@ -66,7 +67,7 @@
   });
 
   function onkeydown(event: KeyboardEvent): void {
-    // While a terminal has focus only the reserved Ctrl+Shift chords act (brief 8.7).
+    // While the sign-in console has focus only the reserved Ctrl+Shift chords act (brief 8.7).
     const shortcut = shortcutFor(event, ui.terminalFocused);
     if (!shortcut || shortcut === 'escape') return;
     event.preventDefault();
@@ -105,5 +106,6 @@
   <AddAccountDialog />
   <LinkDialog />
   <QuitDialog />
+  <TrustDialog />
   <Notices />
 </Tooltip.Provider>

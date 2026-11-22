@@ -1,13 +1,11 @@
-// One xterm.js terminal bound to a TerminalSource (docs/design/ui-sessions.md 2). The
-// controller outlives the component that shows it: switching chats moves its element out
-// of the page and back, so scrollback and state survive, and WebGL is released while it is
-// hidden (brief 11). Output is batched per frame; input is only what the user typed or
-// pasted into the focused terminal.
+// One xterm.js terminal bound to a TerminalSource: the sign-in console of the add-account
+// dialog (docs/design/chat-structured.md 6). It uses the DOM renderer (a short sign-in
+// screen needs no WebGL). Output is batched per frame; input is only what the user typed
+// or pasted into the focused terminal.
 
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
-import type { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xterm/xterm';
 import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
@@ -16,28 +14,21 @@ import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
 import { findLinks } from './links';
 import { RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS } from './theme';
 
-export type Renderer = 'webgl' | 'dom';
-
 export interface ControllerHooks {
   /** A link the user activated; the caller shows the confirm dialog. */
   onLink(url: string): void;
   /** Title, bell, exit and sign-in events of the source. */
   onEvent?(event: TerminalEvent): void;
   onFocusChange?(focused: boolean): void;
-  /** The renderer in use changed (WebGL, or the DOM fallback). */
-  onRenderer?(renderer: Renderer): void;
 }
 
 export class TerminalController {
   readonly source: TerminalSource;
   readonly term: Terminal;
   readonly host: HTMLDivElement;
-  renderer: Renderer = 'dom';
 
   #hooks: ControllerHooks;
   #fit = new FitAddon();
-  #webgl: WebglAddon | null = null;
-  #wantWebgl = true;
   #opened = false;
   #mounted = false;
   #observer: ResizeObserver | null = null;
@@ -90,7 +81,7 @@ export class TerminalController {
         if (this.#replaying === 0 && /^[\x00-\x7f]*$/.test(data)) this.source.write(data);
       }),
       this.term.onResize(({ cols, rows }) => {
-        // Exposed for scripts/ui-snapshot.mjs (cell positions under the WebGL renderer).
+        // Exposed for scripts/ui-snapshot.mjs (cell positions).
         this.host.dataset.cols = String(cols);
         this.host.dataset.rows = String(rows);
         this.source.resize(cols, rows);
@@ -132,7 +123,6 @@ export class TerminalController {
         this.fit();
       });
     }
-    void this.#loadWebgl();
     this.#observer = new ResizeObserver(() => this.#scheduleFit());
     this.#observer.observe(container);
     this.fit();
@@ -145,9 +135,6 @@ export class TerminalController {
     this.#observer = null;
     if (this.#resizeTimer) clearTimeout(this.#resizeTimer);
     this.#resizeTimer = null;
-    // Hidden terminals give their WebGL context back (brief 11).
-    this.#webgl?.dispose();
-    this.#webgl = null;
     this.host.remove();
     if (this.term.textarea === document.activeElement) this.#hooks.onFocusChange?.(false);
   }
@@ -193,33 +180,6 @@ export class TerminalController {
       this.#resizeTimer = null;
       this.fit();
     }, RESIZE_DEBOUNCE_MS);
-  }
-
-  async #loadWebgl(): Promise<void> {
-    if (!this.#wantWebgl || this.#webgl || !this.#opened) return;
-    try {
-      const { WebglAddon } = await import('@xterm/addon-webgl');
-      if (!this.#mounted || this.#disposed || this.#webgl) return;
-      const addon = new WebglAddon();
-      addon.onContextLoss(() => {
-        addon.dispose();
-        if (this.#webgl === addon) this.#webgl = null;
-        this.#setRenderer('dom');
-      });
-      this.term.loadAddon(addon);
-      this.#webgl = addon;
-      this.#setRenderer('webgl');
-    } catch {
-      // No WebGL2 (or it failed to start): the DOM renderer stays, for good.
-      this.#wantWebgl = false;
-      this.#setRenderer('dom');
-    }
-  }
-
-  #setRenderer(renderer: Renderer): void {
-    this.renderer = renderer;
-    this.host.dataset.renderer = renderer;
-    this.#hooks.onRenderer?.(renderer);
   }
 
   #copySelection(): void {

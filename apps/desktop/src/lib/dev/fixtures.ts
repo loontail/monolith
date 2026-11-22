@@ -178,7 +178,7 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: null,
-      transport: 'pty',
+      transport: 'streamJson',
       vendorSessions: [],
       title: chat.title,
       status: chat.status,

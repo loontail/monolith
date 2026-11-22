@@ -1,29 +1,33 @@
-// The interfaces the sessions UI is built against (docs/design/ui-sessions.md). The IPC of
-// the session runtime (docs/design/session-runtime.md) implements them; until it lands the
-// app uses `notConnected` (everything unavailable), and debug builds can swap in the dev
-// mocks ($lib/dev). Components never call the core for these directly.
+// The interfaces the UI is built against. Chats run on the structured transport
+// (docs/design/chat-structured.md, ADR 0008); the desktop IPC ($lib/runtime/ipc)
+// implements them; `notConnected` answers everything with `unavailable`; debug builds can
+// swap in the dev mocks ($lib/dev). Components never call the core for these directly.
 //
-// Every method that writes to a PTY (TerminalSource.write, SessionPort.sendText, interrupt,
-// stop, InteractionPort.answer) is called only from a user action in the window: a key in
-// the focused terminal, Enter in the composer, a click (hard constraint 4).
+// Every method that reaches a CLI process (SessionPort.send, interrupt, stop, resume,
+// setModel, setPermissionMode, InteractionPort.answer, TrustPort.accept, the sign-in
+// starts, TerminalSource.write) is called only from a user action in the window: a key in
+// the composer or the focused login console, a click (hard constraint 4).
 
 import type {
+  ChatOptions,
+  ChatSendResult,
   CliInfo,
-  RuntimeStatus,
   DefaultLoginView,
   InteractionAnswer,
   InteractionRequest,
+  OutgoingMessage,
+  PermissionMode,
   ProfileId,
   ProfileView,
   ProjectId,
   RequestId,
   Result,
-  SendResult,
+  RuntimeStatus,
   SessionEvent,
   SessionId,
-  StopResult,
+  SignInEvent,
   TerminalEvent,
-  TerminalInfo,
+  TrustStatus,
 } from './types';
 
 /** The user confirmed that a profile now signs in to another account than its pin. */
@@ -38,9 +42,8 @@ export interface TerminalSize {
 }
 
 /**
- * One terminal as a view sees it. Output that arrives before a view attaches (between
- * `session_start` and the chat view mounting, or a replayed scrollback) is kept and
- * delivered first, in order.
+ * One terminal as a view sees it (only the sign-in console has one now). Output that
+ * arrives before the view attaches is kept and delivered first, in order.
  */
 export interface TerminalSource {
   /** The runtime's terminal id, once known. */
@@ -50,43 +53,45 @@ export interface TerminalSource {
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
   /**
-   * Delivers output (raw bytes, `InvokeResponseBody::Raw` -> ArrayBuffer) and terminal
-   * events to one view. `replay` marks scrollback replayed by `terminal_attach`: the view
-   * must not send xterm.js's automatic answers to queries inside it. Returns the detach
-   * function; detaching keeps the source running.
+   * Delivers output (raw bytes) and terminal events to one view. `replay` marks scrollback
+   * replayed by `terminal_attach`: the view must not answer queries inside it. Returns the
+   * detach function; detaching keeps the source running.
    */
   attach(
     onOutput: (chunk: ArrayBuffer, replay: boolean) => void,
     onEvent?: (event: TerminalEvent) => void,
   ): () => void;
-  /** -> `terminal_close`: a login terminal's process ends; a session terminal detaches. */
+  /** -> `terminal_close`: the login process ends. */
   close(): void;
+}
+
+/** A running browser sign-in (`claude auth login` without a console). */
+export interface SignInHandle {
+  /** Ends the login process ([Cancel], or the switch to the console). */
+  cancel(): void;
 }
 
 /** Session events arrive in batches (one channel per session). */
 export type EventsHandler = (batch: SessionEvent[]) => void;
-
-export interface StartedSession {
-  sessionId: SessionId;
-  terminal: TerminalSource;
-}
 
 export interface ProfilePort {
   /** -> `profiles_list` */
   list(): Promise<Result<ProfileView[]>>;
   /** -> `profile_create(label, color)`: state `needsSignIn`. */
   create(label: string, color: string): Promise<Result<ProfileView>>;
-  /** -> `profile_login_start(profileId, cols, rows, onOutput, onEvents)` */
-  loginStart(profileId: ProfileId, size: TerminalSize): Promise<Result<TerminalSource>>;
   /**
-   * -> `terminal_attach(terminalId, ...)` for a login terminal that is still open (the UI
-   * was reloaded while signing in): the same sign-in continues, nothing new starts.
+   * The sign-in without a console (chat-structured.md 6): `claude auth login` with the
+   * profile's environment; the CLI opens the browser itself. When it ends the runtime runs
+   * `auth status` and reports `signIn`. Nothing reads or relays codes or tokens.
    */
+  signIn(profileId: ProfileId, onEvent: (event: SignInEvent) => void): Promise<Result<SignInHandle>>;
+  /** The fallback: the CLI's sign-in in an embedded console (`profile_login_start`). */
+  loginStart(profileId: ProfileId, size: TerminalSize): Promise<Result<TerminalSource>>;
+  /** -> `terminal_attach` for a login console still open after a UI reload. */
   loginAttach(terminalId: string): Promise<Result<TerminalSource>>;
   /**
    * -> `profile_check_sign_in`. `confirm` is the user's explicit "use the new account" on an
-   * `identityChanged` view (null otherwise); the adapter turns it into what the command
-   * takes (today a bool, later the view's fingerprint echoed back).
+   * `identityChanged` view (null otherwise).
    */
   checkSignIn(profileId: ProfileId, confirm: IdentityConfirm | null): Promise<Result<ProfileView>>;
   /** -> `profile_adopt_default_detect()`: stores nothing. */
@@ -102,33 +107,51 @@ export interface ProfilePort {
 }
 
 export interface SessionPort {
-  /** -> `session_start(projectId, profileId, cols, rows, onOutput, onEvents)` */
+  /**
+   * -> `session_start(projectId, profileId, options, onEvents)`. Refused with code
+   * `trustRequired` while the folder is not trusted (TrustPort).
+   */
   start(
     projectId: ProjectId,
     profileId: ProfileId,
-    size: TerminalSize,
+    options: ChatOptions,
     onEvents: EventsHandler,
-  ): Promise<Result<StartedSession>>;
-  /** -> `session_resume(sessionId, cols, rows, onOutput, onEvents)` */
-  resume(sessionId: SessionId, size: TerminalSize, onEvents: EventsHandler): Promise<Result<StartedSession>>;
-  /** -> `terminals_list()`: what to re-attach after a UI reload. */
-  terminals(): Promise<Result<TerminalInfo[]>>;
-  /** -> `terminal_attach(terminalId, onOutput, onEvents)`: replays the scrollback first. */
-  attachTerminal(terminalId: string): Promise<Result<TerminalSource>>;
-  /** -> `session_attach_events(sessionId, afterSeq, onEvents)`: true while running. */
-  attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
-  /** -> `session_send_text(sessionId, text)`: through the input gate. */
-  sendText(sessionId: SessionId, text: string): Promise<Result<SendResult>>;
-  /** -> `session_interrupt(sessionId)`: one Esc, only while a turn runs. */
+  ): Promise<Result<{ sessionId: SessionId }>>;
+  /**
+   * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the
+   * CLI queues it; sent to a chat whose process ended, the runtime resumes it first.
+   */
+  send(sessionId: SessionId, message: OutgoingMessage): Promise<Result<ChatSendResult>>;
+  /** -> `session_interrupt(sessionId)`: only while a turn runs. */
   interrupt(sessionId: SessionId): Promise<Result<null>>;
-  /** -> `session_stop(sessionId, force)` */
-  stop(sessionId: SessionId, force: boolean): Promise<Result<StopResult>>;
+  /** -> `session_stop(sessionId)`: the process ends; the next message resumes the chat. */
+  stop(sessionId: SessionId): Promise<Result<null>>;
+  /** [Retry] after an error: the process starts again with `--resume`, nothing is sent. */
+  resume(sessionId: SessionId, options: ChatOptions): Promise<Result<null>>;
+  /** -> `session_set_model`: now where supported, otherwise on the next resume. */
+  setModel(sessionId: SessionId, model: string | null): Promise<Result<null>>;
+  /** -> `session_set_permission_mode`: now where supported, otherwise on the next resume. */
+  setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<null>>;
+  /**
+   * -> `session_attach_events(sessionId, afterSeq, onEvents)`: stored events after
+   * `afterSeq` first, then live ones (transient deltas live only). True while running.
+   */
+  attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
+  /** -> `chat_rename(sessionId, title)` */
+  rename(sessionId: SessionId, title: string): Promise<Result<null>>;
+}
+
+export interface TrustPort {
+  /** -> `project_trust_status(projectId)`: what the folder will run, and its fingerprint. */
+  status(projectId: ProjectId): Promise<Result<TrustStatus>>;
+  /** -> `project_trust_accept(projectId, fingerprint)`: only on "Trust this folder". */
+  accept(projectId: ProjectId, fingerprint: string): Promise<Result<null>>;
 }
 
 export interface InteractionPort {
   /** -> `interactions_open(sessionId | null)`: one session's cards, or all (the Inbox). */
   open(sessionId: SessionId | null): Promise<Result<InteractionRequest[]>>;
-  /** -> `interaction_answer(requestId, answer)`; `optionId: null` = answer in terminal. */
+  /** -> `interaction_answer(requestId, answer)`; `optionId: null` = Deny with the message. */
   answer(requestId: RequestId, answer: InteractionAnswer): Promise<Result<null>>;
 }
 
@@ -144,6 +167,7 @@ export interface Runtime {
   readonly available: boolean;
   readonly profiles: ProfilePort;
   readonly sessions: SessionPort;
+  readonly trust: TrustPort;
   readonly interactions: InteractionPort;
   readonly cli: CliPort;
 }

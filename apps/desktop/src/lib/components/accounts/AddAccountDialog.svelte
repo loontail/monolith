@@ -1,9 +1,12 @@
 <script lang="ts">
-  // Add account (docs/design/ui-sessions.md 1): identity, then the CLI's own sign-in in an
-  // embedded terminal, then the result. The user does everything in the terminal; nothing
-  // here types into it or answers its screens (hard constraints 4, 10). No e-mail is shown.
+  // Add account (docs/design/ui-sessions.md 1, chat-structured.md 6): identity, then the
+  // CLI's own sign-in in the browser it opens (the embedded console only as a fallback,
+  // inside this dialog), then the result. Nothing here reads codes or tokens, types into the
+  // console or answers its screens (hard constraints 2, 4, 10). No e-mail is shown.
   import Check from '@lucide/svelte/icons/check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Globe from '@lucide/svelte/icons/globe';
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
@@ -19,18 +22,27 @@
   import { sizeFor } from '$lib/terminal/theme';
   import { cn } from '$lib/utils';
   import ProfileAvatar from '../ProfileAvatar.svelte';
-  import Terminal from '../Terminal.svelte';
+  // The console (xterm.js) is only the fallback: it loads when it is first shown.
+  const loadTerminal = () => import('../Terminal.svelte');
 
   const t = i18n.t;
   const flow = accounts.flow;
 
   let step = $derived(flow.step);
-  let wide = $derived(step.name === 'signIn');
+  let wide = $derived(step.name === 'signIn' && step.mode === 'console');
   let termBox: HTMLElement | undefined = $state();
 
-  // The sign-in step opens its login terminal once the box has a size.
+  // The console of the sign-in step opens once its box has a size.
   $effect(() => {
-    if (step.name !== 'signIn' || step.terminal || flow.busy || flow.error || !termBox) return;
+    if (
+      step.name !== 'signIn' ||
+      step.mode !== 'console' ||
+      step.terminal ||
+      flow.busy ||
+      flow.error ||
+      !termBox
+    )
+      return;
     const rect = termBox.getBoundingClientRect();
     void flow.openTerminal(sizeFor(rect.width || 920, rect.height || 420));
   });
@@ -183,6 +195,85 @@
             {t('addAccount.continue')}
           </Button>
         </footer>
+      {:else if step.name === 'signIn' && step.mode === 'browser'}
+        <header class="flex items-start gap-3 px-6 pt-6 pb-2">
+          <ProfileAvatar label={step.profile.profile.label} color={step.profile.profile.color} size={28} />
+          <div class="min-w-0 flex-1">
+            <DialogPrimitive.Title class="text-[16px] leading-6 font-semibold text-foreground">
+              {t('addAccount.signIn.title', { label: step.profile.profile.label })}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Description
+              class="mt-0.5 flex items-start gap-1.5 text-[12.5px] leading-5 text-muted-foreground"
+            >
+              <ShieldCheck class="mt-0.5 size-3.5 shrink-0" />
+              {t('signIn.browser.privacy')}
+            </DialogPrimitive.Description>
+          </div>
+        </header>
+        <div class="flex flex-col items-center px-8 pt-6 pb-7 text-center" data-signin-browser>
+          <span class="relative grid size-16 place-items-center">
+            {#if !step.ended && !step.needsConsole && !flow.error}
+              <span
+                class="absolute inset-0 animate-spin rounded-full border-2 border-border border-t-foreground/70 [animation-duration:1.4s]"
+                aria-hidden="true"
+              ></span>
+            {:else}
+              <span class="absolute inset-0 rounded-full border-2 border-border" aria-hidden="true"></span>
+            {/if}
+            <Globe class="size-6 text-foreground" />
+          </span>
+          <h3 class="mt-5 text-[17px] leading-6 font-semibold text-foreground">
+            {t('signIn.browser.title')}
+          </h3>
+          <p class="mt-1.5 max-w-[380px] text-[13px] leading-5 text-muted-foreground">
+            {t('signIn.browser.body', { label: step.profile.profile.label })}
+          </p>
+          <p class="mt-4 flex min-h-5 items-center gap-2 text-[12.5px]" role="status">
+            {#if flow.error}
+              <CircleAlert class="size-3.5 shrink-0 text-state-error" />
+              <span class="text-state-error select-text">
+                {t('addAccount.error', { message: flow.error.message })}
+              </span>
+            {:else if step.needsConsole}
+              <SquareTerminal class="size-3.5 shrink-0 text-state-attention" />
+              <span class="text-body">{t('signIn.browser.needsConsole')}</span>
+            {:else if step.ended}
+              <span class="text-muted-foreground">{t('signIn.browser.ended')}</span>
+            {:else if step.notYet}
+              <span class="text-muted-foreground">{t('signIn.browser.notYet')}</span>
+            {:else if flow.busy === 'browser'}
+              <LoaderCircle class="size-3.5 animate-spin text-muted-foreground" />
+              <span class="text-muted-foreground">{t('signIn.browser.starting')}</span>
+            {:else}
+              <span class="text-faint">{t('signIn.browser.waiting')}</span>
+            {/if}
+          </p>
+        </div>
+        <footer class="flex items-center gap-2 border-t border-border px-6 py-3.5">
+          <Button
+            variant={step.needsConsole ? 'default' : 'ghost'}
+            size="sm"
+            class={step.needsConsole ? '' : 'text-muted-foreground'}
+            onclick={() => flow.openConsole()}
+          >
+            <SquareTerminal />{t('signIn.console.open')}
+          </Button>
+          <span class="flex-1"></span>
+          <Button variant="ghost" onclick={() => flow.cancel()}>{t('common.cancel')}</Button>
+          {#if step.ended || flow.error}
+            <Button variant="outline" disabled={!!flow.busy} onclick={() => flow.tryAgain()}>
+              <RotateCw />{t('addAccount.tryAgain')}
+            </Button>
+          {/if}
+          <Button
+            variant={step.needsConsole ? 'outline' : 'default'}
+            disabled={!!flow.busy}
+            onclick={() => void flow.checkSignIn()}
+          >
+            {#if flow.busy === 'check'}<LoaderCircle class="animate-spin" />{/if}
+            {t('addAccount.check')}
+          </Button>
+        </footer>
       {:else if step.name === 'signIn'}
         <header class="flex items-start gap-3 px-6 pt-5 pb-3">
           <ProfileAvatar label={step.profile.profile.label} color={step.profile.profile.color} size={28} />
@@ -200,12 +291,14 @@
         </header>
         <div class="flex min-h-0 flex-1 flex-col px-6" bind:this={termBox}>
           {#if step.terminal}
-            <Terminal
-              source={step.terminal}
-              autofocus
-              label={t('addAccount.signIn.terminal')}
-              onEvent={(event) => flow.onTerminalEvent(event)}
-            />
+            {#await loadTerminal() then { default: Terminal }}
+              <Terminal
+                source={step.terminal}
+                autofocus
+                label={t('addAccount.signIn.terminal')}
+                onEvent={(event) => flow.onTerminalEvent(event)}
+              />
+            {/await}
           {:else}
             <div
               class="flex min-h-0 flex-1 items-center justify-center gap-2.5 rounded-xl border border-border bg-black text-[13px] text-muted-foreground"

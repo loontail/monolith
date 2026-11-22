@@ -23,6 +23,7 @@ export const win = new WindowStore();
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
   patchSession: (id, patch) => app.patchSession(id, patch),
+  projectOf: (id) => app.chat(id)?.session.projectId ?? null,
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);

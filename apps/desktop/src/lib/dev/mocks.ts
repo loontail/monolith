@@ -1,30 +1,31 @@
-// DEV ONLY: an in-memory core for looking at every sessions-UI state without a CLI
+// DEV ONLY: an in-memory core for looking at every chat state without a CLI
 // (scripts/ui-snapshot.mjs). Loaded only from AppShell inside `if (import.meta.env.DEV)`
 // and only when the page URL carries `?devMocks=<flags>`, so production builds contain none
-// of it (checked by scripts/check-mocks-absent.mjs on the built assets).
+// of it (checked by scripts/check-dev-mocks.mjs on the built assets).
 //
-// Flags (comma-separated): see FLAGS below. Timers here only simulate the CLI's own pace;
-// there is no PTY behind any of it.
+// Flags (comma-separated): see FLAGS below. Timers here only simulate the CLI's own pace
+// (a reply that streams, a sign-in that finishes in the browser); there is no process.
 
 import type { Api, SessionListItem, Value } from '$lib/ipc/client';
 import { bindings, useApi } from '$lib/ipc/client';
-import type { Profile_Serialize, SessionListItem_Serialize } from '$lib/ipc/bindings';
+import type { EventKind, Profile_Serialize, SessionListItem_Serialize } from '$lib/ipc/bindings';
 import { useRuntime } from '$lib/runtime';
-import type { EventsHandler, Runtime, StartedSession, TerminalSize } from '$lib/runtime/ports';
+import type { EventsHandler, Runtime, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type {
+  ChatSendResult,
   CliInfo,
   CommandError,
   InteractionRequest,
   ProfileView,
   Result,
-  SendResult,
   SessionEvent,
   SessionId,
   SessionStatus,
-  TerminalInfo,
+  TrustStatus,
 } from '$lib/runtime/types';
 import { ui } from '$lib/stores';
+import { cardHistory, demoHistory, longHistory, reply, Script, type MockEvent } from './chatScripts';
 import {
   baseViews,
   CHATS,
@@ -41,7 +42,7 @@ import {
   writeCard,
   type MockChat,
 } from './fixtures';
-import { encode, floodChunk, loginScreen, sessionScreen } from './sampleAnsi';
+import { encode, loginScreen } from './sampleAnsi';
 
 /** Every flag the mocks understand (unknown ones are ignored). */
 export const FLAGS = [
@@ -51,10 +52,17 @@ export const FLAGS = [
   'signin-mismatch', // Check sign-in finds a Console sign-in
   'signin-changed', // Check sign-in finds another account than the pin
   'signin-notyet', // Check sign-in finds no sign-in yet
-  'running', // m1 and m2 run (default when a chat flag is given)
-  'working', // m1 is mid-turn
-  'starting', // m1 has just started (no SessionStart yet)
-  'bridge-silent', // m1 reports bridgeSilent
+  'signin-auto', // the browser sign-in finishes by itself after a moment
+  'signin-console', // the CLI asks for a console during the browser sign-in
+  'signin-nobrowser', // the runtime has no browser sign-in
+  'demo', // m1 has a long, rich history (every kind of row)
+  'long', // m1 has about 2,000 messages
+  'working', // m1 streams a reply (slowly) when opened
+  'starting', // m1 has just started (no init event yet)
+  'error', // m5 stopped with an error (Retry)
+  'trust', // starts and sends are refused until the folder is trusted
+  'trust-changed', // the folder was trusted before with another fingerprint
+  'trust-empty', // a folder that runs nothing on its own
   'card-permission',
   'card-edit',
   'card-write',
@@ -67,13 +75,10 @@ export const FLAGS = [
   'refusal-identity',
   'refusal-bridge',
   'refusal-signin',
-  'send-held',
-  'send-kept',
-  'send-written',
-  'stop-stuck',
+  'action-error', // model and mode changes fail
   'cli-old',
   'cli-missing',
-  'flood',
+  'perf', // m1: long history plus a fast, endless stream (rAF budget)
 ] as const;
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -84,6 +89,7 @@ const fail = (code: string, message: string, kind: CommandError['kind'] = 'refus
   error: { kind, code, message },
 });
 const later = (ms: number, run: () => void) => setTimeout(run, ms);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const REFUSALS: Readonly<Record<string, [string, string, CommandError['kind']]>> = {
   'refusal-cli': [
@@ -105,111 +111,173 @@ const REFUSALS: Readonly<Record<string, [string, string, CommandError['kind']]>>
   'refusal-signin': ['notSignedIn', 'The profile Work has no sign-in yet.', 'refused'],
 };
 
+/** Kinds the generated EventKind has as variants; the others go as `other`. */
+const VARIANTS = new Set([
+  'processStarted',
+  'vendorSessionStarted',
+  'statusChanged',
+  'userPrompt',
+  'agentText',
+  'toolCallStarted',
+  'toolCallFinished',
+  'toolCallFailed',
+  'interactionOpened',
+  'interactionAnswered',
+  'interactionClosed',
+  'subagentStarted',
+  'subagentStopped',
+  'taskListChanged',
+  'turnCompleted',
+  'turnFailed',
+  'processExited',
+  'warning',
+]);
+
+const kindOf = (name: string): EventKind =>
+  (VARIANTS.has(name) ? { type: name } : { type: 'other', value: name }) as EventKind;
+
+const SLASH = [
+  'compact',
+  'review',
+  'init',
+  'context',
+  'cost',
+  'memory',
+  'pr-comments',
+  'security-review',
+  'todos',
+];
+
+/** What a started CLI reports first (the init event). */
+function initPayload(id: string): Record<string, Value> {
+  return {
+    vendorSessionId: `vendor-${id}`,
+    model: 'claude-opus-4-5',
+    permissionMode: 'default',
+    cwd: PROJECTS[0]?.path ?? '',
+    tools: ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch'],
+    slashCommands: SLASH,
+    mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
+    apiKeySource: 'none',
+  };
+}
+
+function initScript(id: string): Script {
+  return new Script(`${id}-init`)
+    .add('processStarted', { pid: 4242 }, 0)
+    .add('vendorSessionStarted', initPayload(id), 300);
+}
+
 class MockSession {
-  terminal: BufferedTerminal | null = null;
   handlers: EventsHandler[] = [];
   seq = 0;
   events: SessionEvent[] = [];
-  status: SessionStatus = { state: 'idle' };
   running = false;
+  state: string = 'idle';
   cards: InteractionRequest[] = [];
-  line = '';
+  #timers: ReturnType<typeof setTimeout>[] = [];
+  #replies = 0;
+  lastTs: number;
 
   constructor(
     readonly chat: MockChat,
     readonly world: MockWorld,
-  ) {}
+  ) {
+    this.lastTs = world.now - chat.minutesAgo * 60_000 - 3_600_000;
+  }
 
-  emit(kind: SessionEvent['kind'], payload: Record<string, Value> = {}): void {
-    const event: SessionEvent = {
-      seq: ++this.seq,
-      ts: Date.now(),
+  #event(e: MockEvent, ts: number): SessionEvent {
+    return {
+      seq: e.transient ? 0 : ++this.seq,
+      ts,
       sessionId: this.chat.id,
       turnId: null,
-      itemId: null,
-      kind,
-      payload,
-      source: 'app',
+      itemId: e.itemId ?? null,
+      kind: kindOf(e.kind),
+      payload: e.payload,
+      source: 'stream',
       raw: null,
     };
-    this.events.push(event);
+  }
+
+  #track(e: MockEvent): void {
+    if (e.kind === 'statusChanged') {
+      this.state = String(e.payload.state);
+      this.chat.status = (
+        this.state === 'needsYou'
+          ? { state: 'blocked', kind: 'permission' }
+          : this.state === 'error'
+            ? { state: 'failed' }
+            : { state: this.state }
+      ) as SessionStatus;
+    }
+    if (e.kind === 'interactionOpened') this.cards.push(e.payload.request as unknown as InteractionRequest);
+    if (e.kind === 'interactionAnswered' || e.kind === 'interactionClosed')
+      this.cards = this.cards.filter((c) => c.id !== e.payload.requestId);
+  }
+
+  /** Stores a script as history (it replays on attach), with times spread to the past. */
+  record(script: Script): void {
+    for (const e of script.events) {
+      this.lastTs += e.delay;
+      this.#track(e);
+      if (e.transient) continue;
+      this.events.push(this.#event(e, this.lastTs));
+    }
+  }
+
+  emit(kind: string, payload: Record<string, Value>, extra: Partial<MockEvent> = {}): void {
+    const e: MockEvent = { kind, payload, delay: 0, ...extra };
+    this.#track(e);
+    const event = this.#event(e, Date.now());
+    if (!e.transient) this.events.push(event);
     for (const handler of this.handlers) handler([event]);
   }
 
-  setStatus(status: SessionStatus): void {
-    this.status = status;
-    this.chat.status = status;
-    this.emit({ type: 'statusChanged' }, { status: status as unknown as Value });
+  /** Plays a script live, at its own pace. */
+  play(script: Script, scale = 1): void {
+    let at = 0;
+    for (const e of script.events) {
+      at += e.delay * scale;
+      this.#timers.push(later(at, () => this.emit(e.kind, e.payload, e)));
+    }
   }
 
-  out(text: string): void {
-    this.terminal?.push(encode(text));
+  stopPlaying(): void {
+    for (const timer of this.#timers) clearTimeout(timer);
+    this.#timers = [];
   }
 
-  openTerminal(): BufferedTerminal {
-    const terminal = new BufferedTerminal(
-      {
-        // Local echo, so typing in the mock terminal visibly does something.
-        write: (data) => {
-          for (const ch of data) {
-            if (ch === '\r') {
-              this.out(`\r\n\x1b[2m(mock) you typed: ${this.line}\x1b[0m\r\n> `);
-              this.line = '';
-            } else if (ch === '\x7f') {
-              if (this.line) {
-                this.line = this.line.slice(0, -1);
-                this.out('\b \b');
-              }
-            } else if (ch >= ' ') {
-              this.line += ch;
-              this.out(ch);
-            }
-          }
-        },
-        resize: () => {},
-        close: () => {},
-      },
-      `term-${this.chat.id}`,
-    );
-    this.terminal = terminal;
-    return terminal;
+  init(): void {
+    this.emit('vendorSessionStarted', {
+      vendorSessionId: `vendor-${this.chat.id}`,
+      model: 'claude-opus-4-5',
+      permissionMode: 'default',
+      cwd: PROJECTS.find((p) => p.id === this.chat.projectId)?.path ?? 'C:\\src',
+      tools: ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch'],
+      slashCommands: SLASH,
+      mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
+      apiKeySource: 'none',
+    });
   }
 
-  /** A started CLI: the screen, then the session reports itself ready. */
-  boot(flags: Set<string>, quick: boolean): void {
+  boot(): void {
     this.running = true;
-    this.emit({ type: 'processStarted' }, { cliVersion: '2.1.330', pid: 4242, resumed: false });
-    this.status = { state: 'starting' };
-    this.emit({ type: 'statusChanged' }, { status: { state: 'starting' } });
-    const ready = () => {
-      this.out(sessionScreen(this.chat.title));
-      this.emit({ type: 'other', value: 'terminalTitle' }, { title: this.chat.title });
-      if (flags.has('starting')) return;
-      if (flags.has('bridge-silent')) {
-        this.emit({ type: 'warning' }, { code: 'bridgeSilent', message: 'no SessionStart after 10 s' });
-        return;
-      }
-      this.emit({ type: 'vendorSessionStarted' }, { source: 'startup' });
-      if (this.cards.length > 0) {
-        for (const card of this.cards)
-          this.emit({ type: 'interactionOpened' }, { request: card as unknown as Value });
-        this.setStatus({ state: 'blocked', kind: 'permission' });
-      } else if (flags.has('working') && this.chat.id === 'm1') this.setStatus({ state: 'working' });
-      else this.setStatus({ state: 'idle' });
-    };
-    if (quick) ready();
-    else later(700, ready);
+    this.emit('processStarted', { pid: 4242 });
+    this.emit('statusChanged', { state: 'starting' });
   }
 
-  exit(code: number): void {
+  respond(text: string, slow = false): void {
+    this.play(reply(this.chat.id, ++this.#replies, text, { slow }));
+  }
+
+  exit(code: number, stop: boolean): void {
+    this.stopPlaying();
     this.running = false;
     for (const card of this.cards)
-      this.emit({ type: 'interactionClosed' }, { requestId: card.id, reason: 'sessionEnded' });
-    this.cards = [];
-    this.out(`\r\n\x1b[2m(mock) process exited with code ${code}\x1b[0m\r\n`);
-    this.emit({ type: 'processExited' }, { exitCode: code, stopRequested: code === 0 });
-    this.status = code === 0 ? { state: 'exited' } : { state: 'failed' };
-    this.chat.status = this.status;
+      this.emit('interactionClosed', { requestId: card.id, reason: 'sessionEnded' });
+    this.emit('processExited', { exitCode: code, stopRequested: stop });
+    this.emit('statusChanged', { state: code === 0 || stop ? 'exited' : 'error' });
   }
 }
 
@@ -219,16 +287,16 @@ class MockWorld {
   views: ProfileView[];
   chats: MockChat[];
   readonly sessions = new Map<SessionId, MockSession>();
+  trusted = new Set<string>();
   #nextId = 1;
 
   constructor(flags: Set<string>) {
     this.flags = flags;
     this.views = flags.has('empty') ? [] : baseViews(this.now, flags.has('accounts'));
     this.chats = flags.has('empty') ? [] : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
-    const chatFlag = [...flags].some(
-      (f) => f.startsWith('card') || ['running', 'working', 'starting', 'bridge-silent', 'flood'].includes(f),
-    );
-    if (chatFlag && !flags.has('empty')) this.#startRunning();
+    if (!flags.has('trust') && !flags.has('trust-changed') && !flags.has('trust-empty'))
+      for (const p of PROJECTS) this.trusted.add(p.id);
+    if (!flags.has('empty')) this.#seed();
   }
 
   #session(chat: MockChat): MockSession {
@@ -240,45 +308,131 @@ class MockWorld {
     return s;
   }
 
-  #startRunning(): void {
-    const m1 = this.chats.find((c) => c.id === 'm1');
-    const m2 = this.chats.find((c) => c.id === 'm2');
-    if (!m1 || !m2) return;
-    const s1 = this.#session(m1);
-    s1.openTerminal();
-    s1.boot(this.flags, true);
-    const s2 = this.#session(m2);
-    const now = this.now;
+  /** Histories for the seeded chats; which ones run depends on the flags. */
+  #seed(): void {
     const f = this.flags;
-    if (f.has('card-permission')) s2.cards.push(permissionCard('m2', now));
-    if (f.has('card-edit')) s2.cards.push(editCard('m2', now));
-    if (f.has('card-write')) s2.cards.push(writeCard('m2', now));
-    if (f.has('card-question')) s2.cards.push(questionCard('m2', now));
-    if (f.has('card-plan')) s2.cards.push(planCard('m2', now));
-    if (f.has('card-elicitation')) s2.cards.push(elicitationCard('m2', now));
-    s2.openTerminal();
-    s2.boot(this.flags, true);
+    const byId = (id: string) => this.chats.find((c) => c.id === id) as MockChat;
+    const now = this.now;
+
+    const m1 = this.#session(byId('m1'));
+    m1.running = true;
+    if (f.has('starting')) {
+      m1.record(new Script('m1-start').add('processStarted', { pid: 4242 }, 0).status('starting'));
+    } else {
+      m1.record(initScript('m1'));
+      if (f.has('long') || f.has('perf')) m1.record(longHistory('m1'));
+      else
+        m1.record(
+          demoHistory('m1', {
+            permission: { ...permissionCard('m1', now), id: 'mr-demo-perm', expiresAt: null },
+          }),
+        );
+    }
+
+    const m2 = this.#session(byId('m2'));
+    const card = f.has('card-permission')
+      ? permissionCard('m2', now)
+      : f.has('card-edit')
+        ? editCard('m2', now)
+        : f.has('card-write')
+          ? writeCard('m2', now)
+          : f.has('card-question')
+            ? questionCard('m2', now)
+            : f.has('card-plan')
+              ? planCard('m2', now)
+              : f.has('card-elicitation')
+                ? elicitationCard('m2', now)
+                : null;
+    m2.record(initScript('m2'));
+    m2.record(cardHistory('m2', card));
+    if (card && f.has('card-question') && f.has('card-permission'))
+      m2.record(new Script('m2-more').card(questionCard('m2', now)));
     if (f.has('cards-closed')) {
+      const closed = new Script('m2-closed');
       const [a, b, c] = closedCards('m2', now);
       if (a && b && c) {
-        for (const card of [a, b, c])
-          s2.emit({ type: 'interactionOpened' }, { request: card as unknown as Value });
-        s2.emit(
-          { type: 'interactionAnswered' },
-          { requestId: a.id, optionId: 'allow-once', handedBack: false },
-        );
-        s2.emit({ type: 'interactionAnswered' }, { requestId: b.id, optionId: null, handedBack: true });
-        s2.emit({ type: 'interactionClosed' }, { requestId: c.id, reason: 'expired' });
+        closed.card(a).answered(a.id, 'allow-once', 400);
+        closed.card(b).add('interactionClosed', { requestId: b.id, reason: 'expired' }, 400);
+        closed.card(c).add('interactionClosed', { requestId: c.id, reason: 'closed' }, 400);
       }
+      m2.record(closed);
     }
-    if (f.has('flood')) {
-      let i = 0;
+    m2.running = true;
+
+    // m3: an old chat, not running (the next message resumes it).
+    const m3 = this.#session(byId('m3'));
+    const s3 = new Script('m3');
+    s3.status('idle', 0).user('Sketch the Usage pane: context, tokens and plan limits.');
+    s3.text('A first sketch: context as a bar, tokens as a small table, plan limits with “as of” times.');
+    s3.turn(6_100, 600, 300, 9_000, 0.03);
+    s3.add('processExited', { exitCode: 0, stopRequested: false }, 60_000).status('exited');
+    m3.record(s3);
+
+    // m4: exited cleanly; m5: stopped with an error.
+    const m4 = this.#session(byId('m4'));
+    m4.record(
+      new Script('m4')
+        .status('idle', 0)
+        .user('Fix the flaky store migration test.')
+        .text('Fixed: the test now waits for the WAL checkpoint.')
+        .turn(31_000, 900, 500, 14_000, 0.09)
+        .add('processExited', { exitCode: 0, stopRequested: true }, 4000)
+        .status('exited'),
+    );
+    const m5 = this.#session(byId('m5'));
+    const s5 = new Script('m5').status('idle', 0).user('Research how the profile sign-in flow works.');
+    s5.tool('Bash', 'bash', { command: 'claude auth status --json' }, null);
+    s5.add('processExited', { exitCode: 1, stopRequested: false }, 2000);
+    s5.add(
+      'statusChanged',
+      {
+        state: 'error',
+        reason: 'exit 1: the CLI stopped while reading its settings (unexpected end of JSON)',
+      },
+      10,
+    );
+    m5.record(s5);
+    if (!f.has('error')) {
+      // Without the flag m5 reads as stopped, not failed.
+      m5.chat.status = { state: 'failed' };
+    }
+  }
+
+  /** Live behaviour after the chat view attached (a reply that streams). */
+  #afterAttach(s: MockSession): void {
+    const f = this.flags;
+    if (s.chat.id !== 'm1' || s.handlers.length !== 1) return;
+    if (f.has('working')) {
+      s.emit(
+        'userPrompt',
+        {
+          text: 'Move the status-line parsing into its own function and add a case for rate_limits.',
+          attachments: [],
+        },
+        { itemId: 'm1-live' },
+      );
+      s.respond('Move the status-line parsing', true);
+    }
+    if (f.has('perf')) {
+      s.emit('userPrompt', { text: 'Stream something long.', attachments: [] }, { itemId: 'm1-perf' });
+      s.emit('statusChanged', { state: 'working' });
+      let n = 0;
       const pump = () => {
-        if (i >= 500) return;
-        for (let k = 0; k < 4; k++) s1.out(floodChunk(i++));
-        later(16, pump);
+        if (!s.running) return;
+        s.emit(
+          'agentTextDelta',
+          {
+            messageId: 'perf',
+            blockIndex: 1,
+            delta:
+              `Line ${n} of a long answer with \`code\` and **bold** text. ` + (n % 12 === 11 ? '\n\n' : ''),
+          },
+          { transient: true },
+        );
+        n++;
+        later(8, pump);
       };
-      later(500, pump);
+      later(200, pump);
     }
   }
 
@@ -322,14 +476,9 @@ class MockWorld {
       const [code, message, kind] = REFUSALS[refusal] as [string, string, CommandError['kind']];
       return fail(code, message, kind);
     };
-    const started = (s: MockSession, size: TerminalSize, onEvents: EventsHandler): Result<StartedSession> => {
-      void size;
-      s.handlers.push(onEvents);
-      const terminal = s.openTerminal();
-      s.boot(this.flags, false);
-      return ok({ sessionId: s.chat.id, terminal });
-    };
     const viewOf = (id: string) => this.views.find((v) => v.profile.id === id);
+    const untrusted = (projectId: string) =>
+      this.trusted.has(projectId) ? null : fail('trustRequired', 'The folder is not trusted yet.');
 
     return {
       available: true,
@@ -340,6 +489,31 @@ class MockWorld {
           const view = mockView(mockProfile(id, label, color, false, this.now), 'needsSignIn', this.now);
           this.views = [...this.views, view];
           return ok(view);
+        },
+        signIn: async (profileId, onEvent) => {
+          await wait(350);
+          if (this.flags.has('signin-nobrowser'))
+            return fail('notSupported', 'This runtime has no browser sign-in.', 'unavailable');
+          let live = true;
+          if (this.flags.has('signin-console'))
+            later(700, () => live && onEvent({ type: 'needsConsole', reason: 'tty' }));
+          if (this.flags.has('signin-auto'))
+            later(1800, () => {
+              if (!live) return;
+              const view = viewOf(profileId);
+              if (!view) return;
+              const next: ProfileView = {
+                ...view,
+                signIn: 'signedIn',
+                loginExpiresAt: this.now + 30 * 24 * 60 * 60_000,
+                profile: mockProfile(view.profile.id, view.profile.label, view.profile.color, true, this.now),
+              };
+              this.views = this.views.map((v) => (v.profile.id === profileId ? next : v));
+              onEvent({ type: 'exited', exitCode: 0 });
+              onEvent({ type: 'signIn', profile: next });
+            });
+          const handle: SignInHandle = { cancel: () => (live = false) };
+          return ok(handle);
         },
         loginStart: async (profileId) => {
           const terminal = new BufferedTerminal(
@@ -364,6 +538,7 @@ class MockWorld {
         checkSignIn: async (profileId, confirm) => {
           const view = viewOf(profileId);
           if (!view) return fail('notFound', 'No such profile.', 'notFound');
+          await wait(300);
           let next: ProfileView;
           if (this.flags.has('signin-mismatch'))
             next = {
@@ -378,6 +553,7 @@ class MockWorld {
               signIn: 'identityChanged',
               message:
                 'This profile was pinned to another organization; the CLI now reports a different one.',
+              pendingIdentity: 'mock-fingerprint',
             };
           else if (this.flags.has('signin-notyet') && view.signIn !== 'signedIn')
             next = { ...view, signIn: 'needsSignIn' };
@@ -395,7 +571,7 @@ class MockWorld {
           return ok(next);
         },
         adoptDefaultDetect: async () => {
-          await new Promise((r) => setTimeout(r, 250));
+          await wait(250);
           return ok({
             signIn: this.flags.has('no-existing') ? 'signedOut' : 'signedIn',
             message: null,
@@ -429,9 +605,9 @@ class MockWorld {
         },
       },
       sessions: {
-        start: async (projectId, profileId, size, onEvents) => {
-          await new Promise((r) => setTimeout(r, 200));
-          const refused = refuse();
+        start: async (projectId, profileId, _options, onEvents) => {
+          await wait(200);
+          const refused = refuse() ?? untrusted(projectId);
           if (refused) return refused;
           const chat: MockChat = {
             id: `mnew${this.#nextId++}`,
@@ -442,94 +618,148 @@ class MockWorld {
             minutesAgo: 0,
           };
           this.chats = [chat, ...this.chats];
-          return started(this.#session(chat), size, onEvents);
+          const s = this.#session(chat);
+          s.handlers.push(onEvents);
+          s.boot();
+          return ok({ sessionId: chat.id });
         },
-        resume: async (sessionId, size, onEvents) => {
-          await new Promise((r) => setTimeout(r, 200));
+        send: async (sessionId, message) => {
+          const s = this.sessions.get(sessionId);
+          if (!s) return fail('notFound', 'No such chat.', 'notFound');
+          await wait(120);
+          const refused = refuse() ?? untrusted(s.chat.projectId);
+          if (refused) return refused;
+          const resumed = !s.running;
+          if (resumed) s.boot();
+          const queued = s.state === 'working';
+          const itemId = `${sessionId}-live-${this.#nextId++}`;
+          s.emit(
+            'userPrompt',
+            {
+              text: message.text,
+              attachments: message.attachments.map((a) => ({
+                kind: 'image',
+                name: a.name,
+                mediaType: a.mediaType,
+              })),
+            },
+            { itemId },
+          );
+          if (s.chat.title === 'New chat') {
+            s.chat.title = message.text.slice(0, 48) || 'New chat';
+            s.emit('titleChanged', { title: s.chat.title });
+          }
+          if (!queued) {
+            later(resumed ? 500 : 60, () => {
+              if (resumed || s.state === 'starting') s.init();
+              s.respond(message.text);
+            });
+          }
+          return ok<ChatSendResult>({ itemId, queued, resumed });
+        },
+        interrupt: async (sessionId) => {
+          const s = this.sessions.get(sessionId);
+          if (!s || (s.state !== 'working' && s.state !== 'needsYou'))
+            return fail('noTurnRunning', 'No turn is running.');
+          s.stopPlaying();
+          s.emit('turnFailed', { subtype: 'interrupted', message: 'Interrupted by the user' });
+          s.emit('statusChanged', { state: 'idle' });
+          return ok(null);
+        },
+        stop: async (sessionId) => {
+          const s = this.sessions.get(sessionId);
+          if (!s?.running) return fail('notRunning', 'The chat is not running.');
+          await wait(300);
+          s.exit(0, true);
+          return ok(null);
+        },
+        resume: async (sessionId) => {
+          const s = this.sessions.get(sessionId);
+          if (!s) return fail('notFound', 'No such chat.', 'notFound');
+          await wait(400);
           const refused = refuse();
           if (refused) return refused;
-          const chat = this.chats.find((c) => c.id === sessionId);
-          if (!chat) return fail('nothingToResume', 'Nothing to resume.', 'notFound');
-          return started(this.#session(chat), size, onEvents);
+          s.boot();
+          later(500, () => {
+            s.init();
+            s.emit('statusChanged', { state: 'idle' });
+          });
+          return ok(null);
         },
-        terminals: async () =>
-          ok(
-            [...this.sessions.values()]
-              .filter((s) => s.terminal)
-              .map((s): TerminalInfo => ({
-                terminalId: s.terminal?.id ?? '',
-                kind: { type: 'session', sessionId: s.chat.id },
-                ended: !s.running,
-              })),
-          ),
-        attachTerminal: async (terminalId) => {
-          const s = [...this.sessions.values()].find((x) => x.terminal?.id === terminalId);
-          if (!s?.terminal) return fail('terminalClosed', 'No such terminal.', 'notFound');
-          return ok(s.terminal);
+        setModel: async () => {
+          await wait(150);
+          return this.flags.has('action-error')
+            ? fail(
+                'notSupported',
+                'This CLI cannot change the model while running; it applies on the next resume.',
+              )
+            : ok(null);
+        },
+        setPermissionMode: async () => {
+          await wait(150);
+          return this.flags.has('action-error')
+            ? fail('notSupported', 'The mode change was refused.')
+            : ok(null);
         },
         attachEvents: async (sessionId, afterSeq, onEvents) => {
           const s = this.sessions.get(sessionId);
           if (!s) return ok(false);
           onEvents(s.events.filter((e) => e.seq > afterSeq));
           s.handlers.push(onEvents);
+          this.#afterAttach(s);
           return ok(s.running);
         },
-        sendText: async (sessionId, text) => {
+        rename: async (sessionId, title) => {
           const s = this.sessions.get(sessionId);
-          if (!s?.running)
-            return ok<SendResult>({ outcome: 'held', written: false, reason: 'notRunning', warnings: [] });
-          if (this.flags.has('send-held'))
-            return ok<SendResult>({ outcome: 'held', written: false, reason: 'dialog', warnings: [] });
-          if (this.flags.has('send-written'))
-            return ok<SendResult>({
-              outcome: 'held',
-              written: true,
-              reason: 'terminalBlocked',
-              warnings: [],
-            });
-          if (this.flags.has('send-kept') || s.status.state === 'working')
-            return ok<SendResult>({
-              outcome: 'queued',
-              written: this.flags.has('send-kept') ? false : true,
-              reason: null,
-              warnings: [],
-            });
-          if (s.status.state !== 'idle')
-            return ok<SendResult>({
-              outcome: 'held',
-              written: false,
-              reason: s.cards.length ? 'decisionOpen' : 'notStarted',
-              warnings: [],
-            });
-          s.out(`\r\n> ${text.replace(/\n/g, '\r\n  ')}\r\n`);
-          s.emit({ type: 'userPrompt' }, { prompt: text });
-          s.setStatus({ state: 'working' });
-          later(1500, () => {
-            s.out('\x1b[32m▸\x1b[0m Done (mock): nothing was run.\r\n> ');
-            s.emit({ type: 'turnCompleted' });
-            s.setStatus({ state: 'idle' });
-          });
-          return ok<SendResult>({
-            outcome: 'sent',
-            written: true,
-            reason: null,
-            warnings: text.startsWith('!') ? ['shellMode'] : [],
-          });
-        },
-        interrupt: async (sessionId) => {
-          const s = this.sessions.get(sessionId);
-          if (s?.status.state !== 'working') return fail('noTurnRunning', 'No turn is running.');
-          s.out('\r\n\x1b[2m(mock) interrupted\x1b[0m\r\n> ');
-          s.setStatus({ state: 'idle' });
+          if (s) s.chat.title = title;
           return ok(null);
         },
-        stop: async (sessionId, force) => {
-          const s = this.sessions.get(sessionId);
-          if (!s?.running) return fail('notRunning', 'The chat is not running.');
-          await new Promise((r) => setTimeout(r, 300));
-          if (this.flags.has('stop-stuck') && !force) return ok({ exited: false });
-          s.exit(force ? 1 : 0);
-          return ok({ exited: true });
+      },
+      trust: {
+        status: async (projectId) => {
+          await wait(250);
+          const status: TrustStatus = {
+            trusted: this.trusted.has(projectId),
+            fingerprint: `fp-${projectId}`,
+            changed: this.flags.has('trust-changed'),
+            items: this.flags.has('trust-empty')
+              ? []
+              : [
+                  {
+                    kind: 'hook',
+                    name: 'PreToolUse',
+                    detail: 'node .claude/hooks/check-paths.js',
+                    source: '.claude/settings.json',
+                  },
+                  {
+                    kind: 'hook',
+                    name: 'SessionStart',
+                    detail: 'pwsh -File scripts/dev-env.ps1',
+                    source: '.claude/settings.json',
+                  },
+                  {
+                    kind: 'mcpServer',
+                    name: 'issue-tracker',
+                    detail: 'npx -y @acme/tracker-mcp',
+                    source: '.mcp.json',
+                  },
+                  {
+                    kind: 'plugin',
+                    name: 'formatter@acme-tools',
+                    detail: null,
+                    source: '.claude/settings.json',
+                  },
+                  { kind: 'env', name: 'RUST_LOG', detail: null, source: '.claude/settings.local.json' },
+                  { kind: 'env', name: 'NODE_OPTIONS', detail: null, source: '.claude/settings.json' },
+                  { kind: 'claudeMd', name: 'CLAUDE.md', detail: null, source: 'CLAUDE.md' },
+                ],
+          };
+          return ok(status);
+        },
+        accept: async (projectId) => {
+          await wait(200);
+          this.trusted.add(projectId);
+          return ok(null);
         },
       },
       interactions: {
@@ -542,16 +772,17 @@ class MockWorld {
         answer: async (requestId, answer) => {
           const s = [...this.sessions.values()].find((x) => x.cards.some((c) => c.id === requestId));
           if (!s) return fail('notOpen', 'The request is no longer open.');
-          await new Promise((r) => setTimeout(r, 250));
-          s.cards = s.cards.filter((c) => c.id !== requestId);
-          s.emit(
-            { type: 'interactionAnswered' },
-            { requestId, optionId: answer.optionId, handedBack: answer.optionId === null },
-          );
-          if (s.cards.length === 0)
-            s.setStatus(
-              answer.optionId === null ? { state: 'blocked', kind: 'dialog' } : { state: 'working' },
-            );
+          await wait(250);
+          s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+          if (s.cards.length === 0) {
+            s.emit('statusChanged', { state: 'working' });
+            const allowed = answer.optionId !== null && !/deny|decline|keep/u.test(answer.optionId);
+            const rest = new Script(`${s.chat.id}-after`);
+            if (allowed) rest.text('Allowed. The tests pass: **41 passed**, none failed.', { stream: true });
+            else rest.text('Understood — I won’t run it. Tell me what to do instead.', { stream: true });
+            rest.turn(5_200, 300, 120, 8_000, 0.02).status('idle', 20);
+            s.play(rest);
+          }
           return ok(null);
         },
       },
@@ -561,15 +792,10 @@ class MockWorld {
           ok({
             bridgePort: 51234,
             bridgeRejected: 0,
-            bundledConpty: !this.flags.has('runtime-warnings'),
+            bundledConpty: true,
             relayPresent: true,
             runningSessions: [...this.sessions.values()].filter((s) => s.running).length,
-            warnings: this.flags.has('runtime-warnings')
-              ? [
-                  { code: 'bundledConptyMissing', detail: null },
-                  { code: 'devCliOverride', detail: 'fake-claude.exe' },
-                ]
-              : [],
+            warnings: [],
           }),
       },
     };
@@ -608,7 +834,7 @@ class MockWorld {
   }
 }
 
-/** Puts the mocks behind `api` and the runtime, then applies `open:<id>` / `mode:<m>`. */
+/** Puts the mocks behind `api` and the runtime, then applies `open:<id>` / `panel:<tab>`. */
 export async function installDevMocks(scenario: string): Promise<void> {
   if (!import.meta.env.DEV) return;
   const flags = new Set(
@@ -626,9 +852,13 @@ export async function installDevMocks(scenario: string): Promise<void> {
       const chat = world.chats.find((c) => c.id === id);
       if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
     }
-    if (flag.startsWith('mode:')) {
-      const mode = flag.slice(5);
-      if (mode === 'terminal' || mode === 'chat' || mode === 'split') ui.chatMode = mode;
+    if (flag.startsWith('panel:')) {
+      const tab = flag.slice(6);
+      if (tab === 'changes' || tab === 'todos' || tab === 'usage')
+        queueMicrotask(() => {
+          ui.panelTab = tab;
+          ui.panelOpen = true;
+        });
     }
   }
 }

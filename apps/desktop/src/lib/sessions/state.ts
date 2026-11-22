@@ -1,46 +1,54 @@
-// What a session's state and a refused start look like (docs/design/ui-sessions.md 5).
-// Each state carries text and an icon, never hue alone; refusals say exactly why and offer
-// at most one action, which is always a user click.
+// What a chat's state and a refused start look like (docs/design/chat-structured.md 5,
+// docs/design/ui-sessions.md 5). Each state carries text and an icon, never hue alone;
+// refusals say exactly why and offer at most one action, which is always a user click.
 
+import { chatStateOf, type ChatState } from '$lib/chat/events';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { CommandError, SessionStatus } from '$lib/runtime/types';
+import type { CommandError } from '$lib/runtime/types';
 
-export type SessionPill = 'starting' | 'working' | 'needsYou' | 'idle' | 'error' | 'exited' | 'stopped';
+export type SessionPill = 'starting' | 'working' | 'needsYou' | 'idle' | 'error' | 'exited';
+
+/**
+ * The pill of a chat: its live state while a process runs; without one it is "not
+ * running" (the next message resumes it), unless it failed.
+ */
+export function pillOf(state: ChatState | null, running: boolean): SessionPill {
+  if (state === 'error') return 'error';
+  if (state === 'starting') return 'starting';
+  if (!running) return 'exited';
+  switch (state) {
+    case 'working':
+      return 'working';
+    case 'needsYou':
+      return 'needsYou';
+    case 'exited':
+      return 'exited';
+    default:
+      return 'idle';
+  }
+}
 
 export interface PillFacts {
-  /** The live status (statusChanged events), else the stored one. */
-  status: SessionStatus;
-  /** A process is attached in this run. */
+  /** A stored or reported status (`{ state }`), in either vocabulary. */
+  status: { state: string };
   running: boolean;
   exitCode: number | null;
 }
 
+/** The pill from stored facts (the quit dialog, the sidebar). */
 export function sessionPill({ status, running, exitCode }: PillFacts): SessionPill {
-  switch (status.state) {
-    case 'starting':
-      return 'starting';
-    case 'working':
-    case 'background':
-      return running ? 'working' : 'stopped';
-    case 'blocked':
-      return running ? 'needsYou' : 'stopped';
-    case 'failed':
-      return 'error';
-    case 'exited':
-      return exitCode !== null && exitCode !== 0 ? 'error' : 'exited';
-    default:
-      return running ? 'idle' : 'stopped';
-  }
+  const state = chatStateOf(status.state);
+  if (state === 'exited' && exitCode !== null && exitCode !== 0) return 'error';
+  return pillOf(state, running);
 }
 
 export const PILL_LABEL: Readonly<Record<SessionPill, MessageKey>> = {
-  starting: 'session.state.starting',
+  starting: 'session.state.startingShort',
   working: 'session.state.working',
   needsYou: 'session.state.needsYou',
   idle: 'session.state.idle',
   error: 'session.state.error',
-  exited: 'session.state.exited',
-  stopped: 'session.state.stopped',
+  exited: 'session.state.stopped',
 };
 
 export type RefusalKind =
@@ -52,6 +60,7 @@ export type RefusalKind =
   | 'notSignedIn'
   | 'removed'
   | 'busy'
+  | 'apiKey'
   | 'other';
 
 export interface Refusal {
@@ -65,12 +74,14 @@ export interface Refusal {
 
 const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   runtimeMissing: 'runtimeMissing',
+  transportPending: 'runtimeMissing',
   noInstallation: 'cliMissing',
   installRejected: 'cliMissing',
   belowGate: 'belowGate',
   versionUnreadable: 'belowGate',
   identityMismatch: 'identity',
   identityChanged: 'identity',
+  identityFingerprintMismatch: 'identity',
   authFailed: 'identity',
   bridgeUnavailable: 'bridge',
   bridge: 'bridge',
@@ -78,6 +89,8 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   profileRemoved: 'removed',
   profileBusy: 'busy',
   conversationOpen: 'busy',
+  apiKeySource: 'apiKey',
+  apiKeyInUse: 'apiKey',
 };
 
 const COPY: Readonly<
@@ -95,10 +108,16 @@ const COPY: Readonly<
   notSignedIn: { title: 'refusal.notSignedIn.title', body: 'refusal.notSignedIn.body', action: 'signIn' },
   removed: { title: 'refusal.removed.title', body: 'refusal.removed.body', action: null },
   busy: { title: 'refusal.busy.title', body: 'refusal.busy.body', action: null },
+  apiKey: { title: 'refusal.apiKey.title', body: 'refusal.apiKey.body', action: null },
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };
 
 export function refusalOf(error: CommandError): Refusal {
   const kind = (error.code && KIND_BY_CODE[error.code]) || 'other';
   return { kind, ...COPY[kind], detail: error.message };
+}
+
+/** A start, send or resume the folder's trust gate refused (chat-structured.md 1). */
+export function needsTrust(error: CommandError | null): boolean {
+  return error?.code === 'trustRequired' || error?.code === 'trustChanged';
 }
