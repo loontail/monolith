@@ -12,8 +12,15 @@ Set-StrictMode -Version 3.0
 $script:GateVersion = [version]'2.1.327'
 
 # Appendix B.2: removed from the base environment (names compared case-insensitively).
-$script:RemovePrefixes = @('CLAUDE_', 'ANTHROPIC_', 'OTEL_', 'VSCODE_', 'TERM_PROGRAM')
-$script:RemoveNames = @('CLAUDECODE', 'AI_AGENT', 'ENABLE_IDE_INTEGRATION', 'TERMINAL_EMULATOR', 'WT_SESSION', 'WT_PROFILE_ID')
+$script:RemovePrefixes = @('CLAUDE_', 'ANTHROPIC_', 'OTEL_', 'VSCODE_', 'TERM_PROGRAM', 'CCR_')
+$script:RemoveNames = @(
+    'CLAUDECODE', 'AI_AGENT', 'ENABLE_IDE_INTEGRATION', 'TERMINAL_EMULATOR', 'WT_SESSION', 'WT_PROFILE_ID',
+    # B2 (OTEL-24, ENV-86): beta tracing and trace-context variables that export or link
+    # telemetry outside Dardanus's control; CCR_* hosting variables (above) carry identity.
+    'ENABLE_BETA_TRACING_DETAILED', 'BETA_TRACING_ENDPOINT', 'ENABLE_ENHANCED_TELEMETRY_BETA', 'TRACEPARENT', 'TRACESTATE'
+)
+# B2 (SET-20): the user's or organization's choice to keep no transcripts is passed on.
+$script:KeepFromBase = @('CLAUDE_CODE_SKIP_PROMPT_HISTORY')
 
 # Appendix B.4: must never be present in a child environment. DISABLE_AUTOUPDATER is
 # the only one B.2's prefixes do not already strip, so it is stripped explicitly
@@ -44,8 +51,10 @@ $script:AssignAllowNames = @(
 
 # Appendix B.5: provider variables blanked through the per-session --settings file.
 $script:ProviderGuardNames = @(
-    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
-    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS',
+    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+    # B2 (ENV-60..64, CLO-30): provider switches and header injection the brief's list missed.
+    'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_MANTLE'
 )
 
 # Subcommands of claude 2.1.330 (`claude --help` plus documented daemon/remote-control).
@@ -59,8 +68,14 @@ $script:ClaudeSubcommands = @(
 # --settings must not bring them into a dev session (brief 3.2, 3.3, 5.3).
 $script:ForbiddenSettingsKeys = @(
     'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper',
-    'forceLoginMethod', 'forceLoginOrgUUID'
+    'forceLoginMethod', 'forceLoginOrgUUID',
+    # B2 (SET-13, CLI-25): keys that auto-answer, skip or expire CLI dialogs or override
+    # the user's usage-limit choice (brief 3.4).
+    'skipDangerousModePermissionPrompt', 'skipAutoPermissionPrompt', 'askUserQuestionTimeout',
+    'dialogExpiry', 'autoContinueAtUsageLimit'
 )
+# Keys under "permissions" that a caller's --settings may not set (SET-13, CLM-17).
+$script:ForbiddenPermissionKeys = @('denyInsteadOfPrompting', 'allowDangerouslySkipPermissions')
 
 # A real claude.exe is a large native binary; launchers and shims (bun, scoop,
 # chocolatey) are small executables that start it as a grandchild.
@@ -261,6 +276,7 @@ function Get-UserDefaultEnvironment {
 
 function Test-RemovedName([string]$Name) {
     $upper = $Name.ToUpperInvariant()
+    if ($script:KeepFromBase -contains $upper) { return $false }
     foreach ($prefix in $script:RemovePrefixes) {
         if ($upper.StartsWith($prefix, [StringComparison]::Ordinal)) { return $true }
     }
@@ -694,7 +710,17 @@ function New-DevSettingsGuardJson([string]$UserSettingsJson) {
     $settings = if ($UserSettingsJson) { ConvertFrom-JsonToDictionary $UserSettingsJson } else { @{} }
     foreach ($key in @($settings.Keys)) {
         foreach ($forbidden in $script:ForbiddenSettingsKeys) {
-            if ([string]$key -ieq $forbidden) { throw "Refusing --settings with '$key' (credential or login key; brief 3.2, 5.3)." }
+            if ([string]$key -ieq $forbidden) { throw "Refusing --settings with '$key' (credential, login or dialog-answering key; brief 3.2, 3.4, 5.3)." }
+        }
+    }
+    $permKey = @($settings.Keys | Where-Object { [string]$_ -ieq 'permissions' })
+    foreach ($pk in $permKey) {
+        $perms = $settings[$pk]
+        if ($perms -is [System.Collections.IDictionary]) {
+            foreach ($key in @($perms.Keys)) {
+                if ($script:ForbiddenPermissionKeys -contains [string]$key) { throw "Refusing --settings with permissions.$key (brief 3.4, 3.7)." }
+                if ([string]$key -ieq 'defaultMode' -and [string]$perms[$key] -ieq 'bypassPermissions') { throw 'Refusing --settings with permissions.defaultMode bypassPermissions (brief 3.7).' }
+            }
         }
     }
     $envKey = @($settings.Keys | Where-Object { [string]$_ -ieq 'env' })
