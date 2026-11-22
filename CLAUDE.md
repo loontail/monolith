@@ -31,7 +31,7 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 
 ## Dev loop
 - Scripts: `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`.
-- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] -- <command> ...` (`-ShowEnvironment` lists names).
+- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only.
 - Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
 - Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
 - From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; gate `scripts/check.ps1`.

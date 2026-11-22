@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# Recorded fixtures keep their exact bytes (CRLF and ANSI sequences included)
+fixtures/** -text
+
 # cmd.exe needs CRLF in batch files
 *.cmd text eol=crlf
 *.bat text eol=crlf

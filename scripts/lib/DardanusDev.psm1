@@ -1,7 +1,9 @@
 # Shared helpers for Dardanus development scripts (Windows PowerShell 5.1 and PowerShell 7).
 #
-# Implements the spawn-environment rules of docs/brief.md Appendix B for every real
-# `claude` (and the dev app) started during development, plus dev-profile paths.
+# Implements docs/brief.md Appendix B (spawn environment) and the real-CLI run protocol
+# of brief 10.1 for every real `claude` (and the dev app) started during development.
+# Children are started with an explicit environment block and an explicitly quoted
+# command line; this process's own environment and location are never changed.
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
 
 Set-StrictMode -Version 3.0
@@ -13,12 +15,15 @@ $script:GateVersion = [version]'2.1.327'
 $script:RemovePrefixes = @('CLAUDE_', 'ANTHROPIC_', 'OTEL_', 'VSCODE_', 'TERM_PROGRAM')
 $script:RemoveNames = @('CLAUDECODE', 'AI_AGENT', 'ENABLE_IDE_INTEGRATION', 'TERMINAL_EMULATOR', 'WT_SESSION', 'WT_PROFILE_ID')
 
-# Appendix B.4: must never be present in a child environment.
+# Appendix B.4: must never be present in a child environment. DISABLE_AUTOUPDATER is
+# the only one B.2's prefixes do not already strip, so it is stripped explicitly
+# (brief A.12: never set it) instead of aborting the run.
 $script:NeverSet = @(
     'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_AGENT_SDK_VERSION', 'ANTHROPIC_CUSTOM_HEADERS',
     'CLAUDE_CODE_ATTRIBUTION_HEADER', 'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
     'CLAUDE_CODE_FORCE_SESSION_PERSISTENCE', 'DISABLE_AUTOUPDATER'
 )
+$script:StripFromBase = @('DISABLE_AUTOUPDATER')
 
 # Markers a parent Claude Code session or IDE terminal exports (Appendix B.2); asserted absent.
 $script:ParentMarkers = @(
@@ -28,22 +33,34 @@ $script:ParentMarkers = @(
     'CLAUDE_PID', 'AI_AGENT', 'ENABLE_IDE_INTEGRATION', 'TERMINAL_EMULATOR', 'WT_SESSION', 'WT_PROFILE_ID'
 )
 
-# Extra NAME=VALUE assignments must not reintroduce markers, credentials, provider or
-# endpoint switches, or OTEL content logging (Appendix B.3/B.4, brief A.6 and 9.3:
-# tokens never travel on command lines).
-$script:AssignDenyPatterns = @(
-    '^ANTHROPIC_', '^CLAUDECODE$', '^CLAUDE_CODE_OAUTH_', '^CLAUDE_CODE_USE_',
-    '^CLAUDE_CODE_ENTRYPOINT$', '^CLAUDE_CODE_CHILD_', '^CLAUDE_CODE_SESSION_',
-    '^CLAUDE_CODE_MESSAGING_', '^CLAUDE_CODE_SSE_PORT$', '^CLAUDE_CODE_EXECPATH$',
-    '^CLAUDE_CODE_ENABLE_TASKS$', '^CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING$',
-    '^CLAUDE_AGENT_SDK_', '^CLAUDE_PID$', '^CLAUDE_CONFIG_DIR$', '^CLAUDE_CODE_TMPDIR$',
-    '^VSCODE_', '^TERM_PROGRAM', '^TERMINAL_EMULATOR$', '^WT_', '^AI_AGENT$', '^ENABLE_IDE_INTEGRATION$',
-    '^OTEL_LOG_(USER_PROMPTS|ASSISTANT_RESPONSES|TOOL_DETAILS|TOOL_CONTENT|RAW_API_BODIES)$',
-    '^OTEL_EXPORTER_OTLP_(.+_)?HEADERS$',
-    '(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|KEY)($|_)'
+# Appendix B.3: extra variables come from an allowlist of non-secret names only.
+$script:AssignAllowNames = @(
+    'CLAUDE_CODE_GIT_BASH_PATH', 'CLAUDE_CODE_BS_AS_CTRL_BACKSPACE', 'CLAUDE_CODE_NO_FLICKER',
+    'CLAUDE_CODE_DISABLE_TERMINAL_TITLE', 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS', 'CLAUDE_CODE_ENABLE_TELEMETRY',
+    'OTEL_METRICS_EXPORTER', 'OTEL_LOGS_EXPORTER', 'OTEL_EXPORTER_OTLP_PROTOCOL', 'OTEL_EXPORTER_OTLP_ENDPOINT',
+    'OTEL_METRIC_EXPORT_INTERVAL', 'OTEL_LOGS_EXPORT_INTERVAL', 'OTEL_METRICS_INCLUDE_ENTRYPOINT',
+    'OTEL_LOG_MANAGED_SETTINGS', 'RUST_LOG', 'RUST_BACKTRACE', 'DARDANUS_HOME', 'DARDANUS_DEV_CDP'
 )
 
+# Appendix B.5: provider variables blanked through the per-session --settings file.
+$script:ProviderGuardNames = @(
+    'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
+    'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'
+)
+
+# Subcommands of claude 2.1.330 (`claude --help` plus documented daemon/remote-control).
+$script:ClaudeSubcommands = @(
+    'agents', 'attach', 'auth', 'auto-mode', 'daemon', 'doctor', 'gateway', 'import', 'install', 'kill',
+    'logs', 'mcp', 'plugin', 'plugins', 'purge', 'rc', 'remote-control', 'respawn', 'rm', 'setup-token',
+    'stop', 'ultrareview', 'update', 'upgrade'
+)
+
+# Profile id used for CLAUDE_CONFIG_DIR when no -ProfileId is given, so that a claude
+# started indirectly (by a harness or a wrapper) never lands in the default ~/.claude.
+$script:SandboxProfileId = 'sandbox'
+
 function Get-GateVersion { return $script:GateVersion }
+function Get-SandboxProfileId { return $script:SandboxProfileId }
 
 function Get-DardanusRepoRoot {
     # scripts\lib\DardanusDev.psm1 -> repository root
@@ -63,79 +80,23 @@ function Get-MapValue($Map, [string]$Name) {
     return $null
 }
 
-function Assert-DevProfileId([string]$Id) {
-    if ($Id -cnotmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
-        throw "Invalid dev profile id '$Id': use 1-32 lowercase letters, digits or dashes."
-    }
+function Get-JsonProperty($Object, [string]$Name) {
+    if ($null -eq $Object) { return $null }
+    $property = $Object.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
 }
 
-function Get-DevProfilePaths([string]$Id) {
-    Assert-DevProfileId $Id
-    $root = Join-Path (Join-Path (Get-DardanusDevRoot) 'profiles') $Id
-    return [pscustomobject]@{
-        Id        = $Id
-        Root      = $root
-        ConfigDir = Join-Path $root 'claude'
-        TmpDir    = Join-Path $root 'tmp'
-    }
-}
-
-function Initialize-ProtectedDirectory([string]$Path) {
-    # Brief 9.4: the current user SID and SYSTEM with full control, inheritance off.
-    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
-        New-Item -ItemType Directory -Path $Path -Force | Out-Null
-    }
-    if ((Get-Acl -LiteralPath $Path).AreAccessRulesProtected) { return }
-    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-    $system = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
-    $acl = New-Object System.Security.AccessControl.DirectorySecurity
-    $acl.SetAccessRuleProtection($true, $false)
-    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
-    foreach ($sid in @($user, $system)) {
-        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-            $sid,
-            [System.Security.AccessControl.FileSystemRights]::FullControl,
-            $inherit,
-            [System.Security.AccessControl.PropagationFlags]::None,
-            [System.Security.AccessControl.AccessControlType]::Allow)
-        $acl.AddAccessRule($rule)
-    }
-    Set-Acl -LiteralPath $Path -AclObject $acl
-}
-
-function Initialize-DevProfile([string]$Id) {
-    # Creates %LOCALAPPDATA%\Dardanus-dev\profiles\<id>\{claude,tmp} under a protected
-    # profiles\ folder and the profile's settings.json (brief 5.2 steps 1-2). Never
-    # writes .claude.json or anything credential-related.
-    $paths = Get-DevProfilePaths $Id
-    Initialize-ProtectedDirectory (Split-Path -Parent $paths.Root)
-    foreach ($dir in @($paths.Root, $paths.ConfigDir, $paths.TmpDir)) {
-        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
-            New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        }
-    }
-    $settings = Join-Path $paths.ConfigDir 'settings.json'
-    if (-not (Test-Path -LiteralPath $settings)) {
-        # Keep transcripts: the CLI's own startup sweep would delete old ones (brief 5.6).
-        $json = "{`n  `"cleanupPeriodDays`": 3650`n}`n"
-        [IO.File]::WriteAllText($settings, $json, (New-Object System.Text.UTF8Encoding($false)))
-    }
-    return $paths
-}
-
-function Get-UserDefaultEnvironment {
-    # Appendix B.1: the user's default environment block, i.e. what a fresh
-    # Explorer-launched process gets (CreateEnvironmentBlock with bInherit = FALSE),
-    # never this shell's environment.
-    if (-not ('Dardanus.Dev.UserEnvironment' -as [type])) {
-        Add-Type -TypeDefinition @'
+function Initialize-NativeHelpers {
+    if ('Dardanus.Dev.Native' -as [type]) { return }
+    Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 namespace Dardanus.Dev {
-    public static class UserEnvironment {
+    public static class Native {
         [DllImport("userenv.dll", SetLastError = true)]
         private static extern bool CreateEnvironmentBlock(out IntPtr environment, IntPtr token, bool inherit);
 
@@ -151,10 +112,14 @@ namespace Dardanus.Dev {
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr handle);
 
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetConsoleCtrlHandler(IntPtr handler, bool add);
+
         private const uint TokenQuery = 0x0008;
         private const uint TokenDuplicate = 0x0002;
 
-        public static Dictionary<string, string> GetDefault() {
+        // The user's default environment block: what a fresh Explorer-launched process gets.
+        public static Dictionary<string, string> GetDefaultEnvironment() {
             IntPtr token;
             if (!OpenProcessToken(GetCurrentProcess(), TokenQuery | TokenDuplicate, out token)) {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -182,11 +147,105 @@ namespace Dardanus.Dev {
                 CloseHandle(token);
             }
         }
+
+        // While a console child runs, this process ignores Ctrl+C so the child alone
+        // decides what Ctrl+C means. Set only after the child has started: the flag is
+        // inherited by processes created while it is on.
+        public static void IgnoreCtrlC(bool ignore) {
+            SetConsoleCtrlHandler(IntPtr.Zero, ignore);
+        }
     }
 }
 '@
+}
+
+function Assert-DevProfileId([string]$Id) {
+    if ($Id -cnotmatch '^[a-z0-9][a-z0-9-]{0,31}$') {
+        throw "Invalid dev profile id '$Id': use 1-32 lowercase letters, digits or dashes."
     }
-    Write-Output -NoEnumerate ([Dardanus.Dev.UserEnvironment]::GetDefault())
+}
+
+function Get-DevProfilePaths([string]$Id) {
+    Assert-DevProfileId $Id
+    $root = Join-Path (Join-Path (Get-DardanusDevRoot) 'profiles') $Id
+    return [pscustomobject]@{
+        Id        = $Id
+        Root      = $root
+        ConfigDir = Join-Path $root 'claude'
+        TmpDir    = Join-Path $root 'tmp'
+    }
+}
+
+function Test-ProtectedDirectoryAcl([string]$Path) {
+    # True when the DACL is protected and holds exactly: current user and SYSTEM,
+    # Allow, FullControl, inherited by subfolders and files.
+    $acl = Get-Acl -LiteralPath $Path
+    if (-not $acl.AreAccessRulesProtected) { return $false }
+    $expected = @([System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value, 'S-1-5-18')
+    $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+    if ($rules.Count -ne 2) { return $false }
+    $full = [System.Security.AccessControl.FileSystemRights]::FullControl
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $seen = @()
+    foreach ($rule in $rules) {
+        if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { return $false }
+        if ($expected -notcontains $rule.IdentityReference.Value) { return $false }
+        if (($rule.FileSystemRights -band $full) -ne $full) { return $false }
+        if ($rule.InheritanceFlags -ne $inherit) { return $false }
+        if ($rule.PropagationFlags -ne [System.Security.AccessControl.PropagationFlags]::None) { return $false }
+        $seen += $rule.IdentityReference.Value
+    }
+    return (@($seen | Sort-Object -Unique).Count -eq 2)
+}
+
+function Initialize-ProtectedDirectory([string]$Path) {
+    # Brief 9.4: the current user SID and SYSTEM with full control, inheritance off.
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+    }
+    if (Test-ProtectedDirectoryAcl $Path) { return }
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $system = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $inherit = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    foreach ($sid in @($user, $system)) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $sid,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            $inherit,
+            [System.Security.AccessControl.PropagationFlags]::None,
+            [System.Security.AccessControl.AccessControlType]::Allow)
+        $acl.AddAccessRule($rule)
+    }
+    Set-Acl -LiteralPath $Path -AclObject $acl
+    if (-not (Test-ProtectedDirectoryAcl $Path)) { throw "Could not apply the protected DACL to $Path." }
+}
+
+function Initialize-DevProfile([string]$Id) {
+    # Creates %LOCALAPPDATA%\Dardanus-dev\profiles\<id>\{claude,tmp} under a protected
+    # profiles\ folder and the profile's settings.json (brief 5.2 steps 1-2). Never
+    # writes .claude.json or anything credential-related.
+    $paths = Get-DevProfilePaths $Id
+    Initialize-ProtectedDirectory (Split-Path -Parent $paths.Root)
+    foreach ($dir in @($paths.Root, $paths.ConfigDir, $paths.TmpDir)) {
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        }
+    }
+    $settings = Join-Path $paths.ConfigDir 'settings.json'
+    if (-not (Test-Path -LiteralPath $settings)) {
+        # Keep transcripts: the CLI's own startup sweep would delete old ones (brief 5.6).
+        $json = "{`n  `"cleanupPeriodDays`": 3650`n}`n"
+        [IO.File]::WriteAllText($settings, $json, (New-Object System.Text.UTF8Encoding($false)))
+    }
+    return $paths
+}
+
+function Get-UserDefaultEnvironment {
+    # Appendix B.1: never this shell's environment.
+    Initialize-NativeHelpers
+    Write-Output -NoEnumerate ([Dardanus.Dev.Native]::GetDefaultEnvironment())
 }
 
 function Test-RemovedName([string]$Name) {
@@ -194,16 +253,12 @@ function Test-RemovedName([string]$Name) {
     foreach ($prefix in $script:RemovePrefixes) {
         if ($upper.StartsWith($prefix, [StringComparison]::Ordinal)) { return $true }
     }
-    return ($script:RemoveNames -contains $upper)
+    if ($script:RemoveNames -contains $upper) { return $true }
+    return ($script:StripFromBase -contains $upper)
 }
 
-function Test-AssignmentDenied([string]$Name) {
-    $upper = $Name.ToUpperInvariant()
-    if ($script:NeverSet -contains $upper) { return $true }
-    foreach ($pattern in $script:AssignDenyPatterns) {
-        if ($upper -match $pattern) { return $true }
-    }
-    return $false
+function Test-AssignmentAllowed([string]$Name) {
+    return ($script:AssignAllowNames -contains $Name.ToUpperInvariant())
 }
 
 function Assert-DardanusChildEnvironment($Vars) {
@@ -211,7 +266,7 @@ function Assert-DardanusChildEnvironment($Vars) {
         if ($Vars.ContainsKey($name)) { throw "The child environment must not contain $name (brief Appendix B)." }
     }
     foreach ($name in @($Vars.Keys)) {
-        if ($name -match '^(?i)(ANTHROPIC_|VSCODE_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_|CLAUDE_AGENT_SDK_)') {
+        if ($name -match '^(ANTHROPIC_|VSCODE_|CLAUDE_CODE_OAUTH_|CLAUDE_CODE_USE_|CLAUDE_AGENT_SDK_)') {
             throw "The child environment must not contain $name (brief Appendix B)."
         }
     }
@@ -222,96 +277,172 @@ function Assert-DardanusChildEnvironment($Vars) {
 
 function New-DardanusChildEnvironment {
     # Builds the child environment per Appendix B. Returns Variables (case-insensitive
-    # dictionary) and Removed (names dropped from the user's default environment).
+    # dictionary), Removed (names dropped from the user's default environment) and
+    # ProfileId (the dev profile whose CLAUDE_CONFIG_DIR is set).
     param(
         [string]$ProfileId,
         [string[]]$Assignments = @(),
         [string]$TermProgramVersion = '0.0.0-dev'
     )
+    if (-not $ProfileId) { $ProfileId = $script:SandboxProfileId }
     $base = Get-UserDefaultEnvironment
     $vars = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
     $removed = New-Object 'System.Collections.Generic.List[string]'
     foreach ($name in $base.Keys) {
         if (Test-RemovedName $name) { $removed.Add($name) } else { $vars[$name] = $base[$name] }
     }
-    if ($ProfileId) {
-        $paths = Get-DevProfilePaths $ProfileId
-        $vars['CLAUDE_CONFIG_DIR'] = $paths.ConfigDir
-        $vars['CLAUDE_CODE_TMPDIR'] = $paths.TmpDir
-    }
+    $paths = Get-DevProfilePaths $ProfileId
+    $vars['CLAUDE_CONFIG_DIR'] = $paths.ConfigDir
+    $vars['CLAUDE_CODE_TMPDIR'] = $paths.TmpDir
     $vars['TERM'] = 'xterm-256color'
     $vars['COLORTERM'] = 'truecolor'
     $vars['TERM_PROGRAM'] = 'Dardanus'
     $vars['TERM_PROGRAM_VERSION'] = $TermProgramVersion
-    foreach ($assignment in $Assignments) {
+    foreach ($assignment in @($Assignments)) {
         $eq = $assignment.IndexOf('=')
         if ($eq -lt 1) { throw "Expected NAME=VALUE, got '$assignment'." }
         $name = $assignment.Substring(0, $eq)
-        if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw "Invalid variable name '$name'." }
-        if (Test-AssignmentDenied $name) {
-            throw "Refusing to set $name (marker, credential, provider, token or content-logging variable; brief Appendix B)."
+        if (-not (Test-AssignmentAllowed $name)) {
+            throw ("Refusing to set {0}: only these non-secret names may be added (brief Appendix B.3): {1}" -f $name, ($script:AssignAllowNames -join ', '))
         }
         $vars[$name] = $assignment.Substring($eq + 1)
     }
     Assert-DardanusChildEnvironment $vars
-    return [pscustomobject]@{ Variables = $vars; Removed = $removed.ToArray() }
+    return [pscustomobject]@{ Variables = $vars; Removed = $removed.ToArray(); ProfileId = $ProfileId }
 }
 
 function Write-ProviderVariableNotice([string[]]$Removed) {
-    $provider = @($Removed | Where-Object { $_ -match '^(?i)(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)' })
+    $provider = @($Removed | Where-Object { $_ -match '^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)' })
     if ($provider.Count -gt 0) {
         Write-Warning ('Your user environment defines {0}; Dardanus does not pass these to sessions.' -f ($provider -join ', '))
+    }
+    if (@($Removed | Where-Object { $_ -ieq 'DISABLE_AUTOUPDATER' }).Count -gt 0) {
+        Write-Warning 'Your user environment defines DISABLE_AUTOUPDATER; Dardanus never sets it, so it is not passed on (brief A.12).'
     }
 }
 
 function Show-DardanusChildEnvironment($Child) {
     # Values are printed only for the names Dardanus itself sets.
     $visible = @('TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR')
-    'Child environment: {0} variables (values shown only for names Dardanus sets)' -f $Child.Variables.Count
-    foreach ($name in ($Child.Variables.Keys | Sort-Object)) {
+    'Child environment: {0} variables, dev profile {1} (values shown only for names Dardanus sets)' -f $Child.Variables.Count, $Child.ProfileId
+    foreach ($name in @($Child.Variables.Keys | Sort-Object)) {
         if ($visible -contains $name) { '  {0}={1}' -f $name, $Child.Variables[$name] } else { '  {0}' -f $name }
     }
-    $removedText = if ($Child.Removed.Count -gt 0) { ($Child.Removed | Sort-Object) -join ', ' } else { '(none)' }
+    $removedText = if ($Child.Removed.Count -gt 0) { (@($Child.Removed | Sort-Object)) -join ', ' } else { '(none)' }
     'Removed from the user environment: {0}' -f $removedText
 }
 
-function Set-ProcessEnvironment($Vars) {
-    # Replaces this process's environment so that children inherit exactly $Vars.
-    # Only for dedicated script processes (powershell -NoProfile -File ...).
-    $current = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
-    foreach ($key in @($current.Keys)) {
-        $name = [string]$key
-        if (-not $Vars.ContainsKey($name)) {
-            [Environment]::SetEnvironmentVariable($name, $null, [EnvironmentVariableTarget]::Process)
+function ConvertTo-CommandLineArgument([string]$Argument) {
+    # Quotes one argument for CommandLineToArgvW / the MSVC runtime.
+    if ($Argument.Length -gt 0 -and $Argument -notmatch '[\s"]') { return $Argument }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    $backslashes = 0
+    foreach ($ch in $Argument.ToCharArray()) {
+        if ($ch -eq [char]'\') { $backslashes++; continue }
+        if ($ch -eq [char]'"') {
+            [void]$sb.Append([char]'\', 2 * $backslashes + 1)
+            [void]$sb.Append([char]'"')
+            $backslashes = 0
+            continue
         }
+        if ($backslashes -gt 0) { [void]$sb.Append([char]'\', $backslashes); $backslashes = 0 }
+        [void]$sb.Append($ch)
     }
-    foreach ($name in $Vars.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $Vars[$name], [EnvironmentVariableTarget]::Process)
+    if ($backslashes -gt 0) { [void]$sb.Append([char]'\', 2 * $backslashes) }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function Join-CommandLine([string[]]$Arguments) {
+    return ((@($Arguments) | ForEach-Object { ConvertTo-CommandLineArgument $_ }) -join ' ')
+}
+
+function Invoke-ChildProcess {
+    # Starts FilePath with exactly $Environment (no inheritance from this process) and a
+    # correctly quoted command line. Interactive by default (shares this console; returns
+    # the exit code); -Capture redirects stdin/stdout/stderr and returns them.
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [Parameter(Mandatory = $true)]$Environment,
+        [Parameter(Mandatory = $true)][string]$WorkingDirectory,
+        [switch]$Capture
+    )
+    Initialize-NativeHelpers
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $FilePath
+    $psi.Arguments = Join-CommandLine $Arguments
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = $WorkingDirectory
+    $psi.Environment.Clear()
+    foreach ($name in $Environment.Keys) { $psi.Environment[$name] = $Environment[$name] }
+    if ($Capture) {
+        $utf8 = New-Object System.Text.UTF8Encoding($false)
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $utf8
+        $psi.StandardErrorEncoding = $utf8
+        $psi.CreateNoWindow = $true
+    }
+    $process = [System.Diagnostics.Process]::Start($psi)
+    try {
+        if ($Capture) {
+            $process.StandardInput.Close()
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+            return [pscustomobject]@{ ExitCode = $process.ExitCode; StdOut = $stdout.Result; StdErr = $stderr.Result }
+        }
+        [Dardanus.Dev.Native]::IgnoreCtrlC($true)
+        try { $process.WaitForExit() } finally { [Dardanus.Dev.Native]::IgnoreCtrlC($false) }
+        return $process.ExitCode
+    } finally {
+        $process.Dispose()
     }
 }
 
-function Resolve-CommandOnPath([string]$Name, $Vars) {
-    # Resolves a command against the child environment's Path and PATHEXT.
+function Resolve-CommandOnPath([string]$Name, $Environment) {
+    # Resolves a command like CreateProcess/cmd would, against the child's Path and
+    # PATHEXT, and accepts only .exe, .com, .cmd and .bat targets.
+    $pathext = @(((Get-MapValue $Environment 'PATHEXT') -split ';') | Where-Object { $_ })
+    if ($pathext.Count -eq 0) { $pathext = @('.COM', '.EXE', '.BAT', '.CMD') }
+    $ext = [IO.Path]::GetExtension($Name)
+    $suffixes = @()
+    if ($ext -and ($pathext -contains $ext)) { $suffixes = @('') } else { $suffixes = @('') + $pathext }
+    $dirs = @()
     if ($Name.IndexOfAny([char[]]@('\', '/')) -ge 0) {
-        $full = [IO.Path]::GetFullPath($Name)
-        if (Test-Path -LiteralPath $full -PathType Leaf) { return $full }
-        throw "File not found: $Name"
+        $dirs = @('')
+    } else {
+        $dirs = @(((Get-MapValue $Environment 'Path') -split ';') | ForEach-Object { $_.Trim().Trim('"') } | Where-Object { $_ })
     }
-    $extensions = @('')
-    if (-not [IO.Path]::HasExtension($Name)) {
-        $pathext = Get-MapValue $Vars 'PATHEXT'
-        $extensions = @(($pathext -split ';') | Where-Object { $_ })
-        if ($extensions.Count -eq 0) { $extensions = @('.COM', '.EXE', '.BAT', '.CMD') }
-    }
-    foreach ($dir in ((Get-MapValue $Vars 'Path') -split ';')) {
-        $dir = $dir.Trim().Trim('"')
-        if (-not $dir) { continue }
-        foreach ($ext in $extensions) {
-            try { $candidate = [IO.Path]::Combine($dir, $Name + $ext) } catch { continue }
-            if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    foreach ($dir in $dirs) {
+        foreach ($suffix in $suffixes) {
+            try {
+                $candidate = if ($dir) { [IO.Path]::Combine($dir, $Name + $suffix) } else { [IO.Path]::GetFullPath($Name + $suffix) }
+            } catch { continue }
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+            $candidateExt = [IO.Path]::GetExtension($candidate).ToLowerInvariant()
+            if (@('.exe', '.com', '.cmd', '.bat') -notcontains $candidateExt) {
+                if ($suffix -eq '' -and $ext) {
+                    throw "Refusing to run '$candidate': only .exe, .com, .cmd and .bat can be started (run scripts as 'powershell -NoProfile -File <script>')."
+                }
+                continue
+            }
+            return $candidate
         }
     }
     throw "'$Name' was not found on the user's PATH."
+}
+
+function Assert-BatchSafeArguments([string[]]$Arguments) {
+    # cmd.exe re-parses the arguments of .cmd/.bat targets; refuse its metacharacters.
+    foreach ($a in @($Arguments)) {
+        if ($a -match '[&|<>^%!"\r\n]') {
+            throw "Refusing to pass '$a' to a .cmd/.bat target: cmd.exe would interpret its special characters."
+        }
+    }
 }
 
 function Test-IsClaudeCommand([string]$Name) {
@@ -325,7 +456,31 @@ function Test-PathInside([string]$Child, [string]$Parent) {
     return $c.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Get-ClaudeInstallCandidates($Vars) {
+function Assert-ScratchWorkingDirectory([string]$Path) {
+    # Brief 10.1: real claude runs only in throwaway folders under
+    # %LOCALAPPDATA%\Dardanus-dev\scratch, reached without junctions or symlinks.
+    $devRoot = Get-DardanusDevRoot
+    $scratch = Join-Path $devRoot 'scratch'
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not (Test-PathInside $full $scratch)) {
+        throw "Refusing to run claude in '$full': use a throwaway folder under $scratch (brief 10.1)."
+    }
+    $dir = $full
+    while ($dir) {
+        if (Test-Path -LiteralPath $dir) {
+            $item = Get-Item -LiteralPath $dir -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "Refusing to run claude in '$full': '$dir' is a junction or symbolic link."
+            }
+        }
+        if ($dir.TrimEnd([char]'\') -ieq $devRoot.TrimEnd([char]'\')) { break }
+        $parent = Split-Path -Parent $dir
+        if (-not $parent -or $parent -eq $dir) { break }
+        $dir = $parent
+    }
+}
+
+function Get-ClaudeInstallCandidates($Environment) {
     # Brief A.12 detection: PATH order (real claude.exe files; npm claude.cmd shims are
     # mapped to the package's claude.exe), then the native install. Never returns shims.
     $result = New-Object 'System.Collections.Generic.List[string]'
@@ -338,7 +493,7 @@ function Get-ClaudeInstallCandidates($Vars) {
             if (-not $seen.ContainsKey($key)) { $seen[$key] = $true; $result.Add($full) }
         }
     }
-    foreach ($dir in ((Get-MapValue $Vars 'Path') -split ';')) {
+    foreach ($dir in ((Get-MapValue $Environment 'Path') -split ';')) {
         $dir = $dir.Trim().Trim('"')
         if (-not $dir) { continue }
         try {
@@ -348,48 +503,167 @@ function Get-ClaudeInstallCandidates($Vars) {
             }
         } catch { continue }
     }
-    $userProfile = Get-MapValue $Vars 'USERPROFILE'
+    $userProfile = Get-MapValue $Environment 'USERPROFILE'
     if ($userProfile) { & $add ([IO.Path]::Combine($userProfile, '.local\bin\claude.exe')) }
     return $result.ToArray()
 }
 
-function Get-ClaudeVersion([string]$Exe) {
-    # Runs '<exe> --version' with the current process environment; call
-    # Set-ProcessEnvironment first so the probe itself runs clean.
-    # Windows PowerShell 5.1 turns redirected native stderr into terminating errors under 'Stop'.
-    $ErrorActionPreference = 'Continue'
-    $output = (& $Exe --version 2>$null | Out-String)
-    if ($output -match '(\d+)\.(\d+)\.(\d+)') {
+function Get-ClaudeVersion {
+    param([string]$Exe, $Environment, [string]$WorkingDirectory)
+    $r = Invoke-ChildProcess -FilePath $Exe -Arguments @('--version') -Environment $Environment -WorkingDirectory $WorkingDirectory -Capture
+    if ($r.ExitCode -eq 0 -and $r.StdOut -match '(\d+)\.(\d+)\.(\d+)') {
         return [version]('{0}.{1}.{2}' -f $Matches[1], $Matches[2], $Matches[3])
     }
-    throw "Could not read the version of $Exe."
+    throw "Could not read the version of $Exe (exit $($r.ExitCode))."
 }
 
 function Select-ClaudeExecutable {
-    # Picks the first candidate at or above the gate (or the -Preferred path).
-    param($Vars, [string]$Preferred, [switch]$AllowBelowGate)
-    $candidates = @(if ($Preferred) { [IO.Path]::GetFullPath($Preferred) } else { Get-ClaudeInstallCandidates $Vars })
+    # Auto-detect: the first install at or above the gate. -AllowBelowGate (for
+    # --version/--help only) falls back to the first readable install below it.
+    param($Environment, [string]$Preferred, [switch]$AllowBelowGate, [string]$WorkingDirectory)
+    $explicit = [bool]$Preferred
+    $candidates = @(if ($explicit) { [IO.Path]::GetFullPath($Preferred) } else { Get-ClaudeInstallCandidates $Environment })
     if ($candidates.Count -eq 0) {
         throw 'No claude.exe found (PATH, the npm package, %USERPROFILE%\.local\bin).'
     }
-    $seen = @()
+    $below = New-Object 'System.Collections.Generic.List[object]'
+    $report = New-Object 'System.Collections.Generic.List[string]'
     foreach ($exe in $candidates) {
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "File not found: $exe" }
         if ([IO.Path]::GetExtension($exe) -ine '.exe') {
             throw "Refusing to launch '$exe': start the real claude.exe, not a shim (brief 6.5)."
         }
-        $version = Get-ClaudeVersion $exe
-        $seen += ('{0} ({1})' -f $exe, $version)
-        if ($AllowBelowGate -or $version -ge $script:GateVersion) {
-            return [pscustomobject]@{ Path = $exe; Version = $version }
+        try {
+            $version = Get-ClaudeVersion -Exe $exe -Environment $Environment -WorkingDirectory $WorkingDirectory
+        } catch {
+            if ($explicit) { throw }
+            $report.Add(('{0} (unreadable)' -f $exe))
+            continue
         }
+        $report.Add(('{0} ({1})' -f $exe, $version))
+        $entry = [pscustomobject]@{ Path = $exe; Version = $version }
+        if ($version -ge $script:GateVersion) { return $entry }
+        $below.Add($entry)
     }
-    throw ('No claude.exe at or above {0}. Found: {1}. Update Claude Code first (brief A.12).' -f $script:GateVersion, ($seen -join '; '))
+    if ($AllowBelowGate -and $below.Count -gt 0) { return $below[0] }
+    throw ('No claude.exe at or above {0}. Found: {1}. Update Claude Code first (brief A.12).' -f $script:GateVersion, ($report -join '; '))
 }
 
-Export-ModuleMember -Function Get-GateVersion, Get-DardanusRepoRoot, Get-DardanusDevRoot, Get-MapValue,
-    Assert-DevProfileId, Get-DevProfilePaths, Initialize-ProtectedDirectory, Initialize-DevProfile,
-    Get-UserDefaultEnvironment, Test-RemovedName, Test-AssignmentDenied, Assert-DardanusChildEnvironment,
-    New-DardanusChildEnvironment, Write-ProviderVariableNotice, Show-DardanusChildEnvironment,
-    Set-ProcessEnvironment, Resolve-CommandOnPath, Test-IsClaudeCommand, Test-PathInside,
-    Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable
+function Get-ClaudeInvocationKind([string[]]$Arguments) {
+    # 'info' (--version, or [subcommand ...] --help), 'subcommand', or 'session'.
+    $a = @($Arguments)
+    if ($a.Count -eq 1 -and @('--version', '-v') -ccontains $a[0]) { return 'info' }
+    if ($a.Count -ge 1 -and @('--help', '-h') -ccontains $a[$a.Count - 1]) {
+        $words = @()
+        if ($a.Count -gt 1) { $words = @($a[0..($a.Count - 2)]) }
+        if (@($words | Where-Object { $_ -cnotmatch '^[a-z][a-z-]*$' }).Count -eq 0) { return 'info' }
+    }
+    if ($a.Count -ge 1 -and $script:ClaudeSubcommands -ccontains $a[0]) { return 'subcommand' }
+    return 'session'
+}
+
+function ConvertFrom-JsonToDictionary([string]$Json) {
+    if ($PSVersionTable.PSVersion.Major -ge 6) { return (ConvertFrom-Json -InputObject $Json -AsHashtable) }
+    Add-Type -AssemblyName System.Web.Extensions
+    $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $serializer.MaxJsonLength = 8MB
+    $value = $serializer.DeserializeObject($Json)
+    if ($value -isnot [System.Collections.IDictionary]) { throw 'Settings JSON must be an object.' }
+    return $value
+}
+
+function ConvertTo-JsonText($Value) {
+    if ($PSVersionTable.PSVersion.Major -ge 6) { return (ConvertTo-Json -InputObject $Value -Depth 64) }
+    Add-Type -AssemblyName System.Web.Extensions
+    $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+    $serializer.MaxJsonLength = 8MB
+    return $serializer.Serialize($Value)
+}
+
+function Split-SettingsArgument([string[]]$Arguments, [string]$BaseDirectory) {
+    # Removes one --settings <value> / --settings=<value> from the claude arguments.
+    # Returns Rest (remaining arguments) and Settings (JSON text, or $null).
+    $rest = New-Object 'System.Collections.Generic.List[string]'
+    $settings = $null
+    $a = @($Arguments)
+    $i = 0
+    while ($i -lt $a.Count) {
+        $value = $null
+        if ($a[$i] -ceq '--settings') {
+            if ($i + 1 -ge $a.Count) { throw '--settings needs a value.' }
+            $value = $a[$i + 1]
+            $i += 2
+        } elseif ($a[$i].StartsWith('--settings=', [StringComparison]::Ordinal)) {
+            $value = $a[$i].Substring(11)
+            $i++
+        } else {
+            $rest.Add($a[$i])
+            $i++
+            continue
+        }
+        if ($null -ne $settings) { throw 'Pass --settings at most once.' }
+        if ($value.TrimStart().StartsWith('{')) {
+            $settings = $value
+        } else {
+            $file = if ([IO.Path]::IsPathRooted($value)) { $value } else { Join-Path $BaseDirectory $value }
+            $settings = [IO.File]::ReadAllText($file)
+        }
+    }
+    return [pscustomobject]@{ Rest = $rest.ToArray(); Settings = $settings }
+}
+
+function New-DevSettingsGuard([string]$UserSettingsJson) {
+    # Appendix B.5 and A.1 for dev sessions: one --settings file that pins retention and
+    # blanks provider variables, merged over any --settings the caller passed. Written to
+    # a protected %LOCALAPPDATA%\Dardanus-dev\runtime\dev-* folder; it holds no secrets.
+    $runtime = Join-Path (Get-DardanusDevRoot) 'runtime'
+    Initialize-ProtectedDirectory $runtime
+    Get-ChildItem -LiteralPath $runtime -Directory -Filter 'dev-*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    $settings = if ($UserSettingsJson) { ConvertFrom-JsonToDictionary $UserSettingsJson } else { @{} }
+    $envBlock = $null
+    if (([System.Collections.IDictionary]$settings).Contains('env')) { $envBlock = $settings['env'] }
+    if ($envBlock -isnot [System.Collections.IDictionary]) { $envBlock = @{} }
+    foreach ($name in $script:ProviderGuardNames) { $envBlock[$name] = '' }
+    $settings['env'] = $envBlock
+    $settings['cleanupPeriodDays'] = 3650
+    $dir = Join-Path $runtime ('dev-' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $file = Join-Path $dir 'settings.json'
+    [IO.File]::WriteAllText($file, (ConvertTo-JsonText $settings), (New-Object System.Text.UTF8Encoding($false)))
+    return [pscustomobject]@{ Directory = $dir; File = $file }
+}
+
+function Assert-DevProfileSignedIn {
+    # Brief 5.3 / Appendix B.6 for dev sessions: `claude auth status` with the exact
+    # child environment must report a claude.ai login in this profile's config folder.
+    # Only authMethod and configDirectory are read; nothing from the output is printed.
+    param([string]$Exe, $Environment, $Paths, [string]$WorkingDirectory)
+    $r = Invoke-ChildProcess -FilePath $Exe -Arguments @('auth', 'status', '--json') -Environment $Environment -WorkingDirectory $WorkingDirectory -Capture
+    $status = $null
+    try { $status = ConvertFrom-Json -InputObject $r.StdOut } catch { $status = $null }
+    if ($r.ExitCode -ne 0 -or $null -eq $status) {
+        throw ("Dev profile '{0}' is not signed in (claude auth status exit {1}). The user signs it in with scripts\login-profile.ps1 {0}." -f $Paths.Id, $r.ExitCode)
+    }
+    $method = [string](Get-JsonProperty $status 'authMethod')
+    $configDir = [string](Get-JsonProperty $status 'configDirectory')
+    if ($method -cne 'claude.ai') {
+        throw ("Dev profile '{0}' uses authMethod '{1}', not claude.ai; refusing to start (brief 5.3)." -f $Paths.Id, $method)
+    }
+    $separators = [char[]]@('\', '/')
+    $want = [IO.Path]::GetFullPath($Paths.ConfigDir).TrimEnd($separators)
+    $got = if ($configDir) { [IO.Path]::GetFullPath($configDir).TrimEnd($separators) } else { '' }
+    if ($got -ine $want) {
+        throw ("claude auth status reports configDirectory '{0}', expected '{1}'; refusing to start (brief 5.3)." -f $got, $want)
+    }
+}
+
+Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-DardanusRepoRoot, Get-DardanusDevRoot,
+    Get-MapValue, Get-JsonProperty, Assert-DevProfileId, Get-DevProfilePaths, Test-ProtectedDirectoryAcl,
+    Initialize-ProtectedDirectory, Initialize-DevProfile, Get-UserDefaultEnvironment, Test-RemovedName,
+    Test-AssignmentAllowed, Assert-DardanusChildEnvironment, New-DardanusChildEnvironment,
+    Write-ProviderVariableNotice, Show-DardanusChildEnvironment, ConvertTo-CommandLineArgument, Join-CommandLine,
+    Invoke-ChildProcess, Resolve-CommandOnPath, Assert-BatchSafeArguments, Test-IsClaudeCommand, Test-PathInside,
+    Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
+    Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuard, Assert-DevProfileSignedIn

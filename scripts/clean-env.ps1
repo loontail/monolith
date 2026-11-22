@@ -6,17 +6,26 @@
     The child environment starts from the user's default environment block (what a
     fresh Explorer-launched process gets), never from this shell: a Claude Code or
     VS Code terminal exports markers that must not reach a child `claude`. Vendor,
-    IDE and terminal markers and credential/provider variables are removed; TERM,
-    COLORTERM, TERM_PROGRAM=Dardanus and TERM_PROGRAM_VERSION are added and, with
-    -ProfileId, the dev profile's CLAUDE_CONFIG_DIR and CLAUDE_CODE_TMPDIR.
+    IDE and terminal markers, credential/provider variables and DISABLE_AUTOUPDATER
+    are removed; TERM, COLORTERM, TERM_PROGRAM=Dardanus, TERM_PROGRAM_VERSION and a
+    dev profile's CLAUDE_CONFIG_DIR and CLAUDE_CODE_TMPDIR are added. Without
+    -ProfileId the throwaway profile "sandbox" is used, so a claude started
+    indirectly (by a harness or wrapper) never reaches the default ~/.claude.
 
-    Every real `claude` started during development goes through this script with a
-    dev profile, in a throwaway working directory (brief 10.1). For `claude` the
-    script also refuses shims (.cmd/.ps1), CLIs below the version gate (unless
-    -AllowBelowGate) and working directories inside this repository.
+    The child gets exactly that environment block and a correctly quoted command line;
+    this shell's own environment and location are not changed.
+
+    A real `claude` (brief 10.1) additionally requires -ProfileId, a real claude.exe at
+    or above the version gate (shims are refused; -AllowBelowGate only for --version
+    and --help) and a working directory under %LOCALAPPDATA%\Dardanus-dev\scratch.
+    For a session (anything but --version/--help and subcommands such as `auth
+    status`) the profile must be signed in with authMethod claude.ai in its own config
+    folder (brief 5.3), and a generated --settings file pins cleanupPeriodDays and
+    blanks provider variables (Appendix B.5); a --settings you pass is merged into it.
 
 .NOTES
-    Usage (options first; NAME=VALUE pairs right before the command add variables):
+    Usage (options first; NAME=VALUE pairs right before the command add allowlisted
+    variables, Appendix B.3):
 
       powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-env.ps1
           [-ProfileId <id>] [-WorkingDirectory <dir>] [-AllowBelowGate] [-ShowEnvironment]
@@ -24,10 +33,10 @@
 
     Options are parsed by hand: Windows PowerShell 5.1 does not honor `--` for
     scripts with a param() block when they run through -File.
-    Windows PowerShell 5.1 drops empty-string arguments and does not escape embedded
-    double quotes when it calls native programs; avoid both in <args>.
-    Tokens and other secrets are refused as NAME=VALUE pairs (they must never appear
-    on a command line, brief 9.3).
+    powershell.exe -File itself still rewrites some arguments before this script sees
+    them (for example `-name:value` tokens and embedded double quotes); keep such text
+    out of <args>.
+    Arguments for .cmd/.bat targets must not contain cmd.exe metacharacters.
 
 .EXAMPLE
     scripts\clean-env.ps1 -ProfileId spike-a -- claude --version
@@ -75,7 +84,8 @@ while ($i -lt $argv.Count -and $argv[$i] -match '^[A-Za-z_][A-Za-z0-9_]*=') {
     $assignments.Add($argv[$i])
     $i++
 }
-$command = if ($i -lt $argv.Count) { $argv[$i] } else { $null }
+$command = $null
+if ($i -lt $argv.Count) { $command = $argv[$i] }
 $commandArgs = @()
 if ($i + 1 -lt $argv.Count) { $commandArgs = @($argv[($i + 1)..($argv.Count - 1)]) }
 
@@ -89,32 +99,42 @@ if ($showEnvironment) {
 }
 if (-not $command) { throw "No command given. $usage" }
 
+$callerDirectory = (Get-Location).ProviderPath
 $isClaude = Test-IsClaudeCommand $command
 if ($isClaude -and -not $profileId) {
     throw 'A real claude needs a dev profile: add -ProfileId <id> (brief 10.1; never the default ~/.claude).'
 }
-if ($profileId) { Initialize-DevProfile $profileId | Out-Null }
-
-# From here on this process and everything it starts run with the child environment.
-Set-ProcessEnvironment $child.Variables
-
-if ($isClaude) {
-    $preferred = $null
-    if ($command.IndexOfAny([char[]]@('\', '/')) -ge 0) { $preferred = $command }
-    $selected = Select-ClaudeExecutable -Vars $child.Variables -Preferred $preferred -AllowBelowGate:$allowBelowGate
-    $exe = $selected.Path
-    $cwd = if ($workingDirectory) { $workingDirectory } else { Join-Path (Get-DardanusDevRoot) 'scratch' }
-    if (Test-PathInside $cwd (Get-DardanusRepoRoot)) {
-        throw "Refusing to run claude inside this repository ($cwd). Use a throwaway folder under %LOCALAPPDATA%\Dardanus-dev\scratch (brief 10.1)."
+$paths = Initialize-DevProfile $child.ProfileId
+$runtime = $null
+$exitCode = 1
+try {
+    if ($isClaude) {
+        $kind = Get-ClaudeInvocationKind $commandArgs
+        if ($allowBelowGate -and $kind -ne 'info') {
+            throw '-AllowBelowGate is only for --version and --help; sessions and subcommands need a CLI at or above the gate.'
+        }
+        $cwd = if ($workingDirectory) { $workingDirectory } else { Join-Path (Get-DardanusDevRoot) 'scratch\DARDANUS-CANARY-0' }
+        $cwd = [IO.Path]::GetFullPath($cwd)
+        Assert-ScratchWorkingDirectory $cwd
+        if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
+        $preferred = $null
+        if ($command.IndexOfAny([char[]]@('\', '/')) -ge 0) { $preferred = $command }
+        $selected = Select-ClaudeExecutable -Environment $child.Variables -Preferred $preferred -AllowBelowGate:$allowBelowGate -WorkingDirectory $cwd
+        $exe = $selected.Path
+        if ($kind -eq 'session') {
+            Assert-DevProfileSignedIn -Exe $exe -Environment $child.Variables -Paths $paths -WorkingDirectory $cwd
+            $split = Split-SettingsArgument $commandArgs $callerDirectory
+            $runtime = New-DevSettingsGuard $split.Settings
+            $commandArgs = @('--settings', $runtime.File) + @($split.Rest)
+        }
+    } else {
+        $exe = Resolve-CommandOnPath $command $child.Variables
+        if (@('.cmd', '.bat') -contains [IO.Path]::GetExtension($exe).ToLowerInvariant()) { Assert-BatchSafeArguments $commandArgs }
+        $cwd = if ($workingDirectory) { [IO.Path]::GetFullPath($workingDirectory) } else { $callerDirectory }
+        if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
     }
-} else {
-    $exe = Resolve-CommandOnPath $command $child.Variables
-    $cwd = if ($workingDirectory) { $workingDirectory } else { (Get-Location).ProviderPath }
+    $exitCode = Invoke-ChildProcess -FilePath $exe -Arguments $commandArgs -Environment $child.Variables -WorkingDirectory $cwd
+} finally {
+    if ($runtime) { Remove-Item -LiteralPath $runtime.Directory -Recurse -Force -ErrorAction SilentlyContinue }
 }
-
-if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
-Set-Location -LiteralPath $cwd
-[Environment]::CurrentDirectory = (Get-Location).ProviderPath
-
-& $exe @commandArgs
-exit $LASTEXITCODE
+exit $exitCode

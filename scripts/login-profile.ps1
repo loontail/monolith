@@ -12,8 +12,9 @@
     for the profile.
 
     Nothing is recorded or parsed: the sign-in happens entirely inside Claude Code in this
-    window. The script refuses to run without an interactive console or from inside a
-    Claude Code session, so an agent cannot start it for you.
+    window. The script needs an interactive console, refuses to run inside a Claude Code
+    session and asks you to type the profile id before it starts, so an agent cannot run
+    the sign-in for you.
 
 .NOTES
     Usage:
@@ -48,6 +49,7 @@ while ($i -lt $argv.Count) {
 }
 if (-not $profileId) { throw "Missing profile id. $usage" }
 Assert-DevProfileId $profileId
+if ($profileId -ceq (Get-SandboxProfileId)) { throw "'$profileId' is reserved for indirect runs; pick another id." }
 
 # Sign-in needs a human at an interactive console (brief 0.4): never from an agent's shell.
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
@@ -60,13 +62,10 @@ if ($env:CLAUDECODE -or $env:CLAUDE_CODE_CHILD_SESSION) {
 $paths = Initialize-DevProfile $profileId
 $child = New-DardanusChildEnvironment -ProfileId $profileId
 Write-ProviderVariableNotice $child.Removed
-Set-ProcessEnvironment $child.Variables
-$selected = Select-ClaudeExecutable -Vars $child.Variables -Preferred $claude
 
 $cwd = Join-Path (Get-DardanusDevRoot) ('scratch\login-' + $profileId)
 if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
-Set-Location -LiteralPath $cwd
-[Environment]::CurrentDirectory = $cwd
+$selected = Select-ClaudeExecutable -Environment $child.Variables -Preferred $claude -WorkingDirectory $cwd
 
 Write-Host ''
 Write-Host ("Dardanus dev profile '{0}'" -f $profileId) -ForegroundColor Cyan
@@ -74,17 +73,21 @@ Write-Host ('  CLAUDE_CONFIG_DIR = {0}' -f $paths.ConfigDir)
 Write-Host ('  claude            = {0} ({1})' -f $selected.Path, $selected.Version)
 Write-Host ('  working folder    = {0}' -f $cwd)
 Write-Host ''
-Write-Host 'Claude Code starts now. In it:'
+Write-Host 'Claude Code starts next. In it:'
 Write-Host '  1. Finish the first-run screens (theme, trust for this scratch folder).'
 Write-Host '  2. Sign in with your Claude account (subscription). If no sign-in screen appears, type /login.'
 Write-Host '  3. When Claude Code says you are signed in, type /exit.'
 Write-Host ''
+$typed = Read-Host ("Type the profile id ({0}) to start, or anything else to cancel" -f $profileId)
+if ($typed -cne $profileId) {
+    Write-Host 'Cancelled.'
+    exit 1
+}
 
-& $selected.Path
-$claudeExit = $LASTEXITCODE
+$claudeExit = Invoke-ChildProcess -FilePath $selected.Path -Environment $child.Variables -WorkingDirectory $cwd
 
 Write-Host ''
 Write-Host 'Sign-in status of this profile (expect authMethod claude.ai and this configDirectory):' -ForegroundColor Cyan
-& $selected.Path auth status
+$null = Invoke-ChildProcess -FilePath $selected.Path -Arguments @('auth', 'status') -Environment $child.Variables -WorkingDirectory $cwd
 Write-Host ''
 Write-Host ('Done (claude exited with {0}). You can close this window.' -f $claudeExit)

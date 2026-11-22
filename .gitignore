@@ -14,8 +14,8 @@ apps/desktop/src-tauri/binaries/
 *.db-*
 *.log
 .env*
-.claude/settings.local.json
-.claude/worktrees/
+**/.claude/settings.local.json
+**/.claude/worktrees/
 *.pfx
 *.p12
 *.pem
