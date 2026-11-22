@@ -112,7 +112,7 @@
     if (counts.some((s) => !s.session.archived && chatState(s.session.status) === 'attention')) {
       list.push({
         id: 'needs-you',
-        label: t('cmd.filterState', { state: t('chat.state.attention').toLocaleLowerCase() }),
+        label: t('cmd.filterNeedsYou'),
         token: 'state:needs-you',
         icon: ListFilter,
       });

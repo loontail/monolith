@@ -188,7 +188,7 @@ export const en = {
   'cmd.theme': 'Theme: {name}',
   'cmd.about': 'About Dardanus',
   'cmd.filterAccount': 'Chats of {name}',
-  'cmd.filterState': 'Chats that are {state}',
+  'cmd.filterNeedsYou': 'Chats that need you',
   'cmd.filterArchived': 'Archived chats',
   'cmd.filterBackground': 'Background chats',
   'cmd.newChatIn': 'New chat in {name}',
