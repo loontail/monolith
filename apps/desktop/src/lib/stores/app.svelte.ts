@@ -52,6 +52,44 @@ export class AppStore {
     }
   }
 
+  async reloadSessions(): Promise<void> {
+    try {
+      const sessions = await this.#api.listSessions(true);
+      if (sessions.status === 'ok') this.sessions = sessions.data;
+    } catch {
+      this.unreachable = true;
+    }
+  }
+
+  async reloadProfiles(): Promise<void> {
+    try {
+      const profiles = await this.#api.listProfiles();
+      if (profiles.status === 'ok') this.profiles = profiles.data;
+    } catch {
+      this.unreachable = true;
+    }
+  }
+
+  /** Live facts of a running chat (status, title, open cards) between list reloads. */
+  patchSession(
+    id: string,
+    patch: { status?: SessionListItem['session']['status']; title?: string; openInteractions?: number },
+  ): void {
+    const index = this.sessions.findIndex((s) => s.session.id === id);
+    const item = this.sessions[index];
+    if (!item) return;
+    const session = { ...item.session };
+    if (patch.status) session.status = patch.status;
+    if (patch.title !== undefined && patch.title !== '') session.title = patch.title;
+    const next: SessionListItem = {
+      ...item,
+      session,
+      openInteractions: patch.openInteractions ?? item.openInteractions,
+      lastEventAt: Date.now(),
+    };
+    this.sessions = this.sessions.with(index, next);
+  }
+
   project(id: string): ProjectItem | undefined {
     return this.projects.find((p) => p.id === id);
   }

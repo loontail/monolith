@@ -14,8 +14,7 @@
   import type { Component } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
-  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-  import { defaultProfile, loginState, projectChatCount } from '$lib/chats';
+  import { projectChatCount } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
   import { app, notices, projects, settings, ui } from '$lib/stores';
@@ -25,7 +24,8 @@
   import ExternalLink from './ExternalLink.svelte';
   import IconButton from './IconButton.svelte';
   import Mark from './Mark.svelte';
-  import ProfileAvatar from './ProfileAvatar.svelte';
+  import AccountsSection from './accounts/AccountsSection.svelte';
+  import CliSection from './settings/CliSection.svelte';
 
   const t = i18n.t;
   const section: Record<SettingsSection, { label: MessageKey; icon: Component<{ class?: string }> }> = {
@@ -43,7 +43,6 @@
 
   let content: HTMLElement | null = $state(null);
   let persisted = $derived(app.info?.storage === 'database');
-  let current = $derived(defaultProfile(app.profiles, settings.defaultProfile));
 
   async function openLogs(): Promise<void> {
     try {
@@ -202,45 +201,7 @@
           </p>
         {:else if ui.section === 'accounts'}
           {@render heading(t('settings.accounts'), t('settings.accounts.body'))}
-          {#if app.profiles.length > 0}
-            <ul class="mb-4 divide-y divide-border overflow-hidden rounded-xl border border-border">
-              {#each app.profiles as profile (profile.id)}
-                <li class="flex items-center gap-3 px-3.5 py-3">
-                  <ProfileAvatar label={profile.label} color={profile.color} size={28} />
-                  <div class="min-w-0 flex-1">
-                    <p class="truncate text-[13px] font-medium text-foreground">{profile.label}</p>
-                    <p class="truncate text-[12px] text-muted-foreground">
-                      {loginState(profile) === 'signedIn' ? t('account.signedIn') : t('account.notSignedIn')}
-                    </p>
-                  </div>
-                  {#if current?.id === profile.id}
-                    <span
-                      class="rounded-full border border-border px-2 py-0.5 text-[11.5px] text-muted-foreground"
-                    >
-                      {t('settings.accounts.default')}
-                    </span>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {:else}
-            <p
-              class="mb-4 rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-[13px] text-muted-foreground"
-            >
-              {t('settings.accounts.empty')}
-            </p>
-          {/if}
-          <div class="flex items-center gap-3">
-            <Tooltip.Root>
-              <Tooltip.Trigger>
-                {#snippet child({ props })}
-                  <Button {...props} aria-disabled="true" variant="outline">{t('account.add')}</Button>
-                {/snippet}
-              </Tooltip.Trigger>
-              <Tooltip.Content side="top">{t('settings.accounts.addNote')}</Tooltip.Content>
-            </Tooltip.Root>
-            <p class="text-[12.5px] text-faint">{t('settings.accounts.addNote')}</p>
-          </div>
+          <AccountsSection />
         {:else if ui.section === 'projects'}
           {@render heading(t('settings.projects'), t('settings.projects.body'))}
           {#if app.projects.length > 0}
@@ -300,15 +261,7 @@
           <p class="mt-6 text-[12.5px] text-faint">{t('settings.projects.rulesNote')}</p>
         {:else if ui.section === 'commandLine'}
           {@render heading(t('settings.commandLine'), t('settings.cli.body'))}
-          <div class="flex items-start gap-3 rounded-xl border border-border px-4 py-3.5">
-            <SquareTerminal class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div>
-              <p class="text-[13px] font-medium text-foreground">{t('settings.cli.status')}</p>
-              <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
-                {t('settings.cli.statusNote')}
-              </p>
-            </div>
-          </div>
+          <CliSection />
         {:else}
           <div class="mb-6 flex items-center gap-4" style:--mark-whorl="var(--card)">
             <span class="grid size-14 place-items-center rounded-2xl border border-border bg-hover">

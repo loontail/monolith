@@ -6,7 +6,7 @@
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { api, type WarningCode } from '$lib/ipc/client';
-  import { app, notices, settings } from '$lib/stores';
+  import { app, cli, notices, settings } from '$lib/stores';
   import IconButton from './IconButton.svelte';
 
   const t = i18n.t;
@@ -15,6 +15,15 @@
     storageFailed: 'warning.storageFailed',
     foldersNotProtected: 'warning.foldersNotProtected',
     loggingDegraded: 'warning.loggingDegraded',
+  };
+  const runtimeText: Record<string, MessageKey> = {
+    bridgeUnavailable: 'warning.runtime.bridgeUnavailable',
+    relayMissing: 'warning.runtime.relayMissing',
+    bundledConptyMissing: 'warning.runtime.bundledConptyMissing',
+    providerVariablesIgnored: 'warning.runtime.providerVariablesIgnored',
+    parentSessionMarkers: 'warning.runtime.parentSessionMarkers',
+    devCliOverride: 'warning.runtime.devCliOverride',
+    databaseUnavailable: 'warning.runtime.databaseUnavailable',
   };
   /** Warnings whose details are in the log get a button that opens the logs folder. */
   const inLog: ReadonlySet<WarningCode> = new Set(['storageFailed', 'foldersNotProtected']);
@@ -31,6 +40,16 @@
       message: t(text[w.code]),
       logs: inLog.has(w.code),
     }));
+    for (const w of cli.runtime?.warnings ?? []) {
+      const key = runtimeText[w.code];
+      list.push({
+        id: `runtime-${w.code}`,
+        message: key
+          ? t(key, { detail: w.detail ?? '' })
+          : t('warning.runtime.other', { code: w.code, detail: w.detail ?? '' }),
+        logs: w.code === 'bridgeUnavailable',
+      });
+    }
     if (app.unreachable)
       list.push({ id: 'unreachable', message: t('warning.backendUnavailable'), logs: false });
     if (settings.saveError) {

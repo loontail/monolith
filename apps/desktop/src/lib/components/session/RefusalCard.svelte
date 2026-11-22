@@ -1,0 +1,98 @@
+<script lang="ts">
+  // Why a chat could not start (docs/design/ui-sessions.md 5): the exact reason from the
+  // runtime and at most one action, which only runs on the user's click. Never an offer to
+  // use another account (hard constraint 5).
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+  import UserCheck from '@lucide/svelte/icons/user-check';
+  import X from '@lucide/svelte/icons/x';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import type { CommandError } from '$lib/runtime/types';
+  import { refusalOf } from '$lib/sessions/state';
+  import { cli } from '$lib/stores';
+  import { cn } from '$lib/utils';
+
+  let {
+    error,
+    busy = false,
+    onSignIn,
+    onRetry,
+    onOpenCli,
+    onDismiss,
+    class: className,
+  }: {
+    error: CommandError;
+    busy?: boolean;
+    onSignIn?: () => void;
+    onRetry?: () => void;
+    onOpenCli?: () => void;
+    onDismiss?: () => void;
+    class?: string;
+  } = $props();
+
+  const t = i18n.t;
+  let refusal = $derived(refusalOf(error));
+</script>
+
+<div
+  class={cn(
+    'relative flex items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5',
+    className,
+  )}
+  role="alert"
+  data-refusal={refusal.kind}
+>
+  <span
+    class="grid size-9 shrink-0 place-items-center rounded-lg border border-state-error/30 bg-state-error/10 text-state-error"
+  >
+    <CircleAlert class="size-4" />
+  </span>
+  <div class="min-w-0 flex-1">
+    <p class="pr-6 text-[13.5px] leading-5 font-medium text-foreground">{t(refusal.title)}</p>
+    <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t(refusal.body)}</p>
+    {#if refusal.kind === 'belowGate' && cli.info}
+      <dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-[12.5px]">
+        <dt class="text-muted-foreground">{t('cli.installed')}</dt>
+        <dd class="font-mono text-foreground select-text">{cli.info.version ?? t('cli.unknownVersion')}</dd>
+        <dt class="text-muted-foreground">{t('cli.required')}</dt>
+        <dd class="font-mono text-foreground select-text">{t('cli.atLeast', { version: cli.info.gate })}</dd>
+      </dl>
+    {/if}
+    {#if refusal.detail && refusal.kind !== 'runtimeMissing'}
+      <p
+        class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
+      >
+        {refusal.detail}
+      </p>
+    {/if}
+    {#if refusal.action}
+      <div class="mt-3 flex gap-2">
+        {#if refusal.action === 'signIn' && onSignIn}
+          <Button size="sm" disabled={busy} onclick={onSignIn}>
+            <UserCheck />{t('refusal.action.signIn')}
+          </Button>
+        {:else if refusal.action === 'retry' && onRetry}
+          <Button size="sm" variant="outline" disabled={busy} onclick={onRetry}>
+            <RotateCw />{t('refusal.action.retry')}
+          </Button>
+        {:else if refusal.action === 'openCli' && onOpenCli}
+          <Button size="sm" variant="outline" onclick={onOpenCli}>
+            <SquareTerminal />{t('refusal.action.openCli')}
+          </Button>
+        {/if}
+      </div>
+    {/if}
+  </div>
+  {#if onDismiss}
+    <button
+      type="button"
+      class="absolute top-2.5 right-2.5 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+      aria-label={t('common.dismiss')}
+      onclick={onDismiss}
+    >
+      <X class="size-3.5" />
+    </button>
+  {/if}
+</div>

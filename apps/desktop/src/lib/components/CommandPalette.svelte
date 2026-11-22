@@ -15,6 +15,7 @@
   import Search from '@lucide/svelte/icons/search';
   import Settings from '@lucide/svelte/icons/settings';
   import SquarePen from '@lucide/svelte/icons/square-pen';
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import type { Component } from 'svelte';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
@@ -23,7 +24,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { SHORTCUT_KEYS } from '$lib/keys';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/palette';
-  import { app, projects, settings, ui } from '$lib/stores';
+  import { addAccount, app, projects, settings, ui } from '$lib/stores';
   import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Shortcut from './Shortcut.svelte';
@@ -90,6 +91,7 @@
       icon: theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon,
       run: () => void settings.setTheme(theme),
     })),
+    { id: 'add-account', label: t('cmd.addAccount'), icon: UserPlus, run: addAccount },
     { id: 'about', label: t('cmd.about'), icon: Info, run: () => ui.openSettings('about') },
   ]);
 

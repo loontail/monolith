@@ -4,8 +4,9 @@
   import { onMount } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor } from '$lib/keys';
-  import { app, settings, ui, win } from '$lib/stores';
+  import { accounts, app, cli, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
+  import AddAccountDialog from './accounts/AddAccountDialog.svelte';
   import ChatView from './ChatView.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import Home from './Home.svelte';
@@ -20,7 +21,7 @@
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
 
   onMount(() => {
-    void app.load();
+    void start();
     settings.load().catch(() => {
       // Unreachable core: AppStore.load reports it; the defaults stay.
     });
@@ -34,6 +35,21 @@
       stopWindow();
     };
   });
+
+  /** Loads the core's facts, then re-attaches running chats (a UI reload keeps them). */
+  async function start(): Promise<void> {
+    // Debug builds only: `?devMocks=<scenario>` swaps in the dev mocks ($lib/dev) before
+    // anything loads. The whole branch is dropped from production builds.
+    if (import.meta.env.DEV) {
+      const scenario = new URLSearchParams(window.location.search).get('devMocks');
+      if (scenario) {
+        const { installDevMocks } = await import('$lib/dev/mocks');
+        await installDevMocks(scenario);
+      }
+    }
+    await app.load();
+    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.restore()]);
+  }
 
   // The theme lives in the settings store; no inline script (CSP script-src 'self').
   $effect(() => {
@@ -49,8 +65,8 @@
   });
 
   function onkeydown(event: KeyboardEvent): void {
-    // No terminal exists yet; once it does, its focus state is passed here (brief 8.7).
-    const shortcut = shortcutFor(event, false);
+    // While a terminal has focus only the reserved Ctrl+Shift chords act (brief 8.7).
+    const shortcut = shortcutFor(event, ui.terminalFocused);
     if (!shortcut || shortcut === 'escape') return;
     event.preventDefault();
     if (shortcut === 'palette') ui.togglePalette();
@@ -85,6 +101,7 @@
   <CommandPalette />
   <SettingsDialog />
   <RemoveProjectDialog />
+  <AddAccountDialog />
   <LinkDialog />
   <Notices />
 </Tooltip.Provider>

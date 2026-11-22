@@ -8,7 +8,7 @@
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { SHORTCUT_KEYS } from '$lib/keys';
-  import { app, ui, win } from '$lib/stores';
+  import { app, cli, ui, win } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
   import InboxButton from './InboxButton.svelte';
@@ -63,6 +63,13 @@
           </Tooltip.Trigger>
           <Tooltip.Content side="bottom">
             {t('app.devTooltip', { version: app.info.version })}
+            {#if cli.info}
+              <span class="text-muted-foreground">
+                · {cli.info.version
+                  ? t('app.devTooltipCli', { version: cli.info.version })
+                  : t('app.devTooltipNoCli')}
+              </span>
+            {/if}
           </Tooltip.Content>
         </Tooltip.Root>
       {/if}

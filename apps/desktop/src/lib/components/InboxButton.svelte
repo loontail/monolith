@@ -1,18 +1,48 @@
 <script lang="ts">
   // Inbox in the title bar (R3): a badge with the number of waiting interactions and a
-  // popover whose rows open the chat (the interaction cards arrive with sessions, brief 8.4).
+  // popover whose rows only open the card in its chat (brief 8.4: no decisions from here).
   import Inbox from '@lucide/svelte/icons/inbox';
+  import { cardHeadline, cardKind, permissionPayload, toolSummary, type CardKind } from '$lib/cards/model';
+  import type { MessageKey } from '$lib/i18n/index.svelte';
+  import type { CardEntry } from '$lib/stores/sessions.svelte';
   import * as Popover from '$lib/components/ui/popover/index.js';
-  import { chatCounts, chatState } from '$lib/chats';
+  import { chatState } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, ui } from '$lib/stores';
+  import { app, sessions, ui } from '$lib/stores';
   import IconButton from './IconButton.svelte';
   import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
   let open = $state(false);
-  let count = $derived(chatCounts(app.sessions).inbox);
-  let waiting = $derived(app.sessions.filter((s) => !s.session.archived && s.openInteractions > 0));
+  const kindLabel: Record<CardKind, MessageKey> = {
+    permission: 'card.kind.permission',
+    question: 'card.kind.question',
+    plan: 'card.kind.plan',
+    elicitation: 'card.kind.elicitation',
+    other: 'card.kind.other',
+  };
+  let cards = $derived(sessions.inbox);
+  // Chats with open interactions this run has no cards for (not attached yet).
+  let withCards = $derived(new Set(cards.map((c) => c.request.sessionId)));
+  let waiting = $derived(
+    app.sessions.filter((s) => !s.session.archived && s.openInteractions > 0 && !withCards.has(s.session.id)),
+  );
+  let count = $derived(cards.length + waiting.reduce((n, s) => n + s.openInteractions, 0));
+
+  function line(entry: CardEntry): string {
+    const kind = cardKind(entry.request.kind);
+    if (kind !== 'permission') return cardHeadline(entry.request);
+    const p = permissionPayload(entry.request);
+    const summary = toolSummary(p.tool, p.input);
+    return summary ? `${p.tool}: ${summary}` : p.tool;
+  }
+
+  function openCard(entry: CardEntry): void {
+    const chat = app.chat(entry.request.sessionId);
+    if (chat) ui.openChat(chat.session.id, chat.session.projectId);
+    sessions.requestFocus(entry.request.id);
+    open = false;
+  }
 </script>
 
 <Popover.Root bind:open>
@@ -42,7 +72,7 @@
           {t('inbox.waiting', { count })}
         </span>{/if}
     </div>
-    {#if waiting.length === 0}
+    {#if cards.length === 0 && waiting.length === 0}
       <div class="flex flex-col items-center gap-1.5 px-6 pt-4 pb-7 text-center">
         <span class="mb-1 grid size-9 place-items-center rounded-full bg-hover text-muted-foreground">
           <Inbox class="size-4" />
@@ -52,6 +82,24 @@
       </div>
     {:else}
       <ul class="max-h-80 overflow-y-auto p-1 pt-0">
+        {#each cards as entry (entry.request.id)}
+          {@const chat = app.chat(entry.request.sessionId)}
+          <li>
+            <button
+              type="button"
+              class="flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-hover"
+              onclick={() => openCard(entry)}
+            >
+              <StateIcon state="attention" class="mt-0.5" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-[13px] text-foreground">{line(entry)}</span>
+                <span class="block truncate text-[12px] text-muted-foreground">
+                  {t(kindLabel[cardKind(entry.request.kind)])} · {chat?.session.title ?? ''}
+                </span>
+              </span>
+            </button>
+          </li>
+        {/each}
         {#each waiting as item (item.session.id)}
           <li>
             <button
