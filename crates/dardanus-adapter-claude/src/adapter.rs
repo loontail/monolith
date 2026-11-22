@@ -754,6 +754,7 @@ impl ClaudeAdapter {
             vendor_session: Some(vendor_id),
             account_dir,
             cpr_pending,
+            runtime_files: Some(generated),
             initial_events: initial,
             started_at,
         }))
