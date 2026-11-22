@@ -341,13 +341,51 @@ function New-DardanusChildEnvironment {
 }
 
 function Write-ProviderVariableNotice([string[]]$Removed) {
+    # Notices go to stderr so that a caller parsing the child's stdout (JSON) is not disturbed.
     $provider = @($Removed | Where-Object { $_ -match '^(ANTHROPIC_|CLAUDE_CODE_USE_|CLAUDE_CODE_OAUTH_)' })
     if ($provider.Count -gt 0) {
-        Write-Warning ('Your user environment defines {0}; Dardanus does not pass these to sessions.' -f ($provider -join ', '))
+        [Console]::Error.WriteLine(('WARNING: Your user environment defines {0}; Dardanus does not pass these to sessions.' -f ($provider -join ', ')))
     }
     if (@($Removed | Where-Object { $_ -ieq 'DISABLE_AUTOUPDATER' }).Count -gt 0) {
-        Write-Warning 'Your user environment defines DISABLE_AUTOUPDATER; Dardanus never sets it, so it is not passed on (brief A.12).'
+        [Console]::Error.WriteLine('WARNING: Your user environment defines DISABLE_AUTOUPDATER; Dardanus never sets it, so it is not passed on (brief A.12).')
     }
+}
+
+function Test-ClaudeLauncher([string]$Exe) {
+    # True when $Exe is not the real native claude.exe: not an .exe, an app execution
+    # alias (reparse point, WindowsApps), a small launcher, or a scoop/bun shim (brief 6.5, A.12).
+    if ([IO.Path]::GetExtension($Exe) -ine '.exe') { return $true }
+    $item = Get-Item -LiteralPath $Exe -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $true }
+    $windowsApps = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) 'Microsoft\WindowsApps'
+    if (Test-PathInside $Exe $windowsApps) { return $true }
+    if ($item.Length -lt $script:MinimumClaudeExeBytes) { return $true }
+    $dir = Split-Path -Parent $Exe
+    return ((Test-Path -LiteralPath (Join-Path $dir 'claude.shim')) -or (Test-Path -LiteralPath (Join-Path $dir 'claude.bunx')))
+}
+
+function Invoke-CapturedScript {
+    # Runs a PowerShell script in a child powershell.exe with this process's environment and
+    # returns ExitCode, StdOut and StdErr separately (for scripts that parse JSON output).
+    param([Parameter(Mandatory = $true)][string]$Script, [string[]]$Arguments = @(), [string]$WorkingDirectory = (Get-Location).ProviderPath)
+    $envMap = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
+    $current = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
+    foreach ($k in $current.Keys) { $envMap[[string]$k] = [string]$current[$k] }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    return Invoke-ChildProcess -FilePath $ps -Arguments (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Script) + @($Arguments)) -Environment $envMap -WorkingDirectory $WorkingDirectory -Capture
+}
+
+function ConvertFrom-JsonOutput([string]$Text) {
+    # Parses CLI JSON output that may be preceded by other lines: starts at the first line
+    # that begins with '{' or '['. Returns $null when nothing parses.
+    if (-not $Text) { return $null }
+    $lines = $Text -split "`r?`n"
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^\s*[\{\[]') {
+            try { return (($lines[$i..($lines.Count - 1)] -join "`n") | ConvertFrom-Json) } catch { return $null }
+        }
+    }
+    return $null
 }
 
 function Show-DardanusChildEnvironment($Child) {
@@ -570,10 +608,7 @@ function Select-ClaudeExecutable {
         if ([IO.Path]::GetExtension($exe) -ine '.exe') {
             throw "Refusing to launch '$exe': start the real claude.exe, not a shim (brief 6.5)."
         }
-        $dir = Split-Path -Parent $exe
-        $isLauncher = ((Get-Item -LiteralPath $exe).Length -lt $script:MinimumClaudeExeBytes) -or
-            (Test-Path -LiteralPath (Join-Path $dir 'claude.shim')) -or (Test-Path -LiteralPath (Join-Path $dir 'claude.bunx'))
-        if ($isLauncher) {
+        if (Test-ClaudeLauncher $exe) {
             if ($explicit) { throw "Refusing to launch '$exe': it is a launcher shim, not the real claude.exe (brief 6.5)." }
             $report.Add(('{0} (launcher shim, skipped)' -f $exe))
             continue
@@ -771,8 +806,7 @@ function Assert-DevProfileSignedIn {
     # Only authMethod and configDirectory are read; nothing from the output is printed.
     param([string]$Exe, $Environment, $Paths, [string]$WorkingDirectory)
     $r = Invoke-ChildProcess -FilePath $Exe -Arguments @('auth', 'status', '--json') -Environment $Environment -WorkingDirectory $WorkingDirectory -Capture
-    $status = $null
-    try { $status = ConvertFrom-Json -InputObject $r.StdOut } catch { $status = $null }
+    $status = ConvertFrom-JsonOutput $r.StdOut
     if ($r.ExitCode -ne 0 -or $null -eq $status) {
         throw ("Dev profile '{0}' is not signed in (claude auth status exit {1}). The user signs it in with scripts\login-profile.ps1 {0}." -f $Paths.Id, $r.ExitCode)
     }
@@ -797,4 +831,4 @@ Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-Dardanu
     Invoke-ChildProcess, Resolve-CommandOnPath, Assert-BatchSafeArguments, Test-IsClaudeCommand, Test-PathInside,
     Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
     Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuardJson, Assert-NoProjectSettings,
-    Test-BareFlag, Assert-DevProfileSignedIn
+    Test-BareFlag, Assert-DevProfileSignedIn, Test-ClaudeLauncher, Invoke-CapturedScript, ConvertFrom-JsonOutput

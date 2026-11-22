@@ -11,7 +11,6 @@
          new transcript lands, and the reported cost of the first turn.
       3. Archive copy-back in profile A: move A's transcript to an archive folder, check
          that --resume by id fails, copy it back, check that --resume by id works.
-    Memory paths and the title are recorded for the S4 notes by listing names only.
 
 .NOTES
     Usage: powershell -NoProfile -ExecutionPolicy Bypass -File spikes\s3-s4\run-s4.ps1 [spike-a] [spike-b]
@@ -29,11 +28,14 @@ $cwd = Join-Path (Get-DardanusDevRoot) 'scratch\DARDANUS-CANARY-s4'
 New-Item -ItemType Directory -Force $cwd | Out-Null
 
 function Invoke-Claude([string]$ProfileId, [string[]]$ClaudeArgs) {
-    $ErrorActionPreference = 'Continue'
-    $out = & powershell -NoProfile -ExecutionPolicy Bypass -File $cleanEnv -ProfileId $ProfileId -WorkingDirectory $cwd -- claude @ClaudeArgs 2>&1 | Out-String
-    $json = $null
-    try { $json = $out | ConvertFrom-Json } catch { }
-    return [pscustomobject]@{ Code = $LASTEXITCODE; Out = $out; Json = $json }
+    $r = Invoke-CapturedScript -Script $cleanEnv -Arguments (@('-ProfileId', $ProfileId, '-WorkingDirectory', $cwd, '--', 'claude') + $ClaudeArgs)
+    return [pscustomobject]@{ Code = $r.ExitCode; Out = $r.StdOut; Err = $r.StdErr; Json = (ConvertFrom-JsonOutput $r.StdOut) }
+}
+function Show-Result($R) {
+    $res = Get-JsonProperty $R.Json 'result'
+    if ($null -ne $res) { return ([string]$res).Trim() }
+    if ($R.Json) { return ('subtype={0}, is_error={1}' -f (Get-JsonProperty $R.Json 'subtype'), (Get-JsonProperty $R.Json 'is_error')) }
+    return (($R.Out + $R.Err).Trim() -split "`n")[0]
 }
 function Find-Transcript([string]$ProfileId, [string]$SessionId) {
     $proj = Join-Path (Get-DevProfilePaths $ProfileId).ConfigDir 'projects'
@@ -43,21 +45,20 @@ $common = @('--model', 'haiku', '--max-turns', '1', '--max-budget-usd', '0.1', '
 
 Write-Host "== 1. synthetic conversation in $a"
 $r1 = Invoke-Claude $a (@('-p', 'DARDANUS-CANARY-s4: remember the code word PELICAN for later and reply OK.') + $common)
-$sid = if ($r1.Json) { [string]$r1.Json.session_id } else { '' }
-Write-Host ("exit {0}, session_id={1}" -f $r1.Code, $sid)
+$sid = [string](Get-JsonProperty $r1.Json 'session_id')
+Write-Host ("exit {0}, session_id={1}, result={2}" -f $r1.Code, $sid, (Show-Result $r1))
 $t = if ($sid) { Find-Transcript $a $sid } else { $null }
 if (-not $t) { throw 'Transcript of the first turn not found; stopping.' }
 Write-Host ("transcript: {0}" -f ($t.FullName -replace [regex]::Escape($env:USERNAME), '<user>'))
 
 Write-Host "== 2. fork into $b by absolute .jsonl path"
 $r2 = Invoke-Claude $b (@('-p', 'What was the code word? Reply with it only.', '--resume', $t.FullName, '--fork-session') + $common)
-$sid2 = if ($r2.Json) { [string]$r2.Json.session_id } else { '' }
-Write-Host ("exit {0}, new session_id={1}, result={2}, cost_usd={3}" -f $r2.Code, $sid2, $(if ($r2.Json) { ([string]$r2.Json.result).Trim() } else { ($r2.Out.Trim() -split "`n")[0] }), $(if ($r2.Json) { $r2.Json.total_cost_usd } else { '?' }))
-if ($r2.Json -and $r2.Json.PSObject.Properties['usage']) { Write-Host ("usage: " + ($r2.Json.usage | ConvertTo-Json -Compress)) }
+$sid2 = [string](Get-JsonProperty $r2.Json 'session_id')
+Write-Host ("exit {0}, new session_id={1}, result={2}, cost_usd={3}" -f $r2.Code, $sid2, (Show-Result $r2), (Get-JsonProperty $r2.Json 'total_cost_usd'))
+$usage = Get-JsonProperty $r2.Json 'usage'
+if ($usage) { Write-Host ('usage: ' + ($usage | ConvertTo-Json -Compress)) }
 if ($sid2) {
-    $inB = Find-Transcript $b $sid2
-    $inA = Find-Transcript $a $sid2
-    Write-Host ("new transcript under {0}: {1}; under {2}: {3}" -f $b, [bool]$inB, $a, [bool]$inA)
+    Write-Host ("new transcript under {0}: {1}; under {2}: {3}" -f $b, [bool](Find-Transcript $b $sid2), $a, [bool](Find-Transcript $a $sid2))
 }
 
 Write-Host "== 3. archive copy-back in $a"
@@ -67,8 +68,8 @@ Move-Item -LiteralPath $t.FullName -Destination $archive
 $sidecar = Join-Path $t.DirectoryName $sid
 if (Test-Path -LiteralPath $sidecar) { Move-Item -LiteralPath $sidecar -Destination $archive }
 $r3 = Invoke-Claude $a (@('-p', 'Reply OK.', '--resume', $sid) + $common)
-Write-Host ("resume by id with the transcript archived: exit {0}" -f $r3.Code)
+Write-Host ("resume by id with the transcript archived: exit {0} ({1})" -f $r3.Code, (Show-Result $r3))
 Copy-Item -LiteralPath (Join-Path $archive "$sid.jsonl") -Destination $t.DirectoryName
 if (Test-Path -LiteralPath (Join-Path $archive $sid)) { Copy-Item -LiteralPath (Join-Path $archive $sid) -Destination $t.DirectoryName -Recurse }
 $r4 = Invoke-Claude $a (@('-p', 'What was the code word? Reply with it only.', '--resume', $sid) + $common)
-Write-Host ("resume by id after copy-back: exit {0}, result={1}" -f $r4.Code, $(if ($r4.Json) { ([string]$r4.Json.result).Trim() } else { ($r4.Out.Trim() -split "`n")[0] }))
+Write-Host ("resume by id after copy-back: exit {0}, result={1}" -f $r4.Code, (Show-Result $r4))

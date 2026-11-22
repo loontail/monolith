@@ -64,8 +64,10 @@ if (Get-Command cargo -ErrorAction SilentlyContinue) {
     $ErrorActionPreference = 'Stop'
 }
 if ($deny) { Report 'OK' 'cargo-deny' $deny } else { Report 'MISSING' 'cargo-deny' 'cargo install --locked cargo-deny' }
-$wv = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
-if (-not $wv) { $wv = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv }
+$wv = $null
+foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')) {
+    if (-not $wv) { try { $wv = Get-ItemPropertyValue -Path $key -Name 'pv' -ErrorAction Stop } catch { $wv = $null } }
+}
 if ($wv) { Report 'OK' 'WebView2 Runtime' $wv } else { Report 'MISSING' 'WebView2 Runtime' '' }
 
 # Claude Code installs (versions read with the clean environment of the sandbox profile)
@@ -76,6 +78,7 @@ if (-not (Test-Path -LiteralPath $scratch)) { New-Item -ItemType Directory -Path
 $installs = @(Get-ClaudeInstallCandidates $child.Variables)
 $atGate = @()
 foreach ($exe in $installs) {
+    if (Test-ClaudeLauncher $exe) { Report 'WARN' 'claude install' ('{0} (launcher or shim, not run)' -f $exe); continue }
     try { $v = Get-ClaudeVersion -Exe $exe -Environment $child.Variables -WorkingDirectory $scratch } catch { $v = $null }
     $state = if ($v -and $v -ge (Get-GateVersion)) { 'OK' } else { 'WARN' }
     if ($state -eq 'OK') { $atGate += $exe }
