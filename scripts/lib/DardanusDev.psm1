@@ -55,6 +55,17 @@ $script:ClaudeSubcommands = @(
     'stop', 'ultrareview', 'update', 'upgrade'
 )
 
+# Settings keys that run commands for credentials or force a login method; a caller's
+# --settings must not bring them into a dev session (brief 3.2, 3.3, 5.3).
+$script:ForbiddenSettingsKeys = @(
+    'apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper',
+    'forceLoginMethod', 'forceLoginOrgUUID'
+)
+
+# A real claude.exe is a large native binary; launchers and shims (bun, scoop,
+# chocolatey) are small executables that start it as a grandchild.
+$script:MinimumClaudeExeBytes = 20MB
+
 # Profile id used for CLAUDE_CONFIG_DIR when no -ProfileId is given, so that a claude
 # started indirectly (by a harness or a wrapper) never lands in the default ~/.claude.
 $script:SandboxProfileId = 'sandbox'
@@ -375,8 +386,14 @@ function Invoke-ChildProcess {
     $psi.Arguments = Join-CommandLine $Arguments
     $psi.UseShellExecute = $false
     $psi.WorkingDirectory = $WorkingDirectory
-    $psi.Environment.Clear()
-    foreach ($name in $Environment.Keys) { $psi.Environment[$name] = $Environment[$name] }
+    # .NET Framework throws on the first read of the environment when this process has
+    # two names that differ only in case (e.g. http_proxy and HTTP_PROXY); the backing
+    # dictionary is assigned before that, so a second read returns it.
+    try { $null = $psi.EnvironmentVariables } catch { }
+    $envMap = $psi.Environment
+    if ($null -eq $envMap) { throw 'Cannot build the child environment block.' }
+    $envMap.Clear()
+    foreach ($name in $Environment.Keys) { $envMap[$name] = $Environment[$name] }
     if ($Capture) {
         $utf8 = New-Object System.Text.UTF8Encoding($false)
         $psi.RedirectStandardInput = $true
@@ -403,9 +420,10 @@ function Invoke-ChildProcess {
     }
 }
 
-function Resolve-CommandOnPath([string]$Name, $Environment) {
+function Resolve-CommandOnPath([string]$Name, $Environment, [string]$BaseDirectory) {
     # Resolves a command like CreateProcess/cmd would, against the child's Path and
-    # PATHEXT, and accepts only .exe, .com, .cmd and .bat targets.
+    # PATHEXT (relative paths against $BaseDirectory), and accepts only .exe, .com,
+    # .cmd and .bat targets.
     $pathext = @(((Get-MapValue $Environment 'PATHEXT') -split ';') | Where-Object { $_ })
     if ($pathext.Count -eq 0) { $pathext = @('.COM', '.EXE', '.BAT', '.CMD') }
     $ext = [IO.Path]::GetExtension($Name)
@@ -420,7 +438,7 @@ function Resolve-CommandOnPath([string]$Name, $Environment) {
     foreach ($dir in $dirs) {
         foreach ($suffix in $suffixes) {
             try {
-                $candidate = if ($dir) { [IO.Path]::Combine($dir, $Name + $suffix) } else { [IO.Path]::GetFullPath($Name + $suffix) }
+                $candidate = if ($dir) { [IO.Path]::Combine($dir, $Name + $suffix) } else { [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $Name + $suffix)) }
             } catch { continue }
             if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
             $candidateExt = [IO.Path]::GetExtension($candidate).ToLowerInvariant()
@@ -520,9 +538,10 @@ function Get-ClaudeVersion {
 function Select-ClaudeExecutable {
     # Auto-detect: the first install at or above the gate. -AllowBelowGate (for
     # --version/--help only) falls back to the first readable install below it.
-    param($Environment, [string]$Preferred, [switch]$AllowBelowGate, [string]$WorkingDirectory)
+    param($Environment, [string]$Preferred, [switch]$AllowBelowGate, [string]$WorkingDirectory, [string]$BaseDirectory)
     $explicit = [bool]$Preferred
-    $candidates = @(if ($explicit) { [IO.Path]::GetFullPath($Preferred) } else { Get-ClaudeInstallCandidates $Environment })
+    if (-not $BaseDirectory) { $BaseDirectory = $WorkingDirectory }
+    $candidates = @(if ($explicit) { [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $Preferred)) } else { Get-ClaudeInstallCandidates $Environment })
     if ($candidates.Count -eq 0) {
         throw 'No claude.exe found (PATH, the npm package, %USERPROFILE%\.local\bin).'
     }
@@ -532,6 +551,14 @@ function Select-ClaudeExecutable {
         if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "File not found: $exe" }
         if ([IO.Path]::GetExtension($exe) -ine '.exe') {
             throw "Refusing to launch '$exe': start the real claude.exe, not a shim (brief 6.5)."
+        }
+        $dir = Split-Path -Parent $exe
+        $isLauncher = ((Get-Item -LiteralPath $exe).Length -lt $script:MinimumClaudeExeBytes) -or
+            (Test-Path -LiteralPath (Join-Path $dir 'claude.shim')) -or (Test-Path -LiteralPath (Join-Path $dir 'claude.bunx'))
+        if ($isLauncher) {
+            if ($explicit) { throw "Refusing to launch '$exe': it is a launcher shim, not the real claude.exe (brief 6.5)." }
+            $report.Add(('{0} (launcher shim, skipped)' -f $exe))
+            continue
         }
         try {
             $version = Get-ClaudeVersion -Exe $exe -Environment $Environment -WorkingDirectory $WorkingDirectory
@@ -550,7 +577,10 @@ function Select-ClaudeExecutable {
 }
 
 function Get-ClaudeInvocationKind([string[]]$Arguments) {
-    # 'info' (--version, or [subcommand ...] --help), 'subcommand', or 'session'.
+    # 'info' (--version, or [subcommand ...] --help), 'subcommand' (an allowlisted
+    # read-only or dev-profile maintenance subcommand), 'refused' (sign-in, install,
+    # update, session-hosting or cloud subcommands: those run only by the user or through
+    # a harness, brief 0.3/0.4), or 'session'.
     $a = @($Arguments)
     if ($a.Count -eq 1 -and @('--version', '-v') -ccontains $a[0]) { return 'info' }
     if ($a.Count -ge 1 -and @('--help', '-h') -ccontains $a[$a.Count - 1]) {
@@ -558,7 +588,17 @@ function Get-ClaudeInvocationKind([string[]]$Arguments) {
         if ($a.Count -gt 1) { $words = @($a[0..($a.Count - 2)]) }
         if (@($words | Where-Object { $_ -cnotmatch '^[a-z][a-z-]*$' }).Count -eq 0) { return 'info' }
     }
-    if ($a.Count -ge 1 -and $script:ClaudeSubcommands -ccontains $a[0]) { return 'subcommand' }
+    if ($a.Count -ge 1 -and $script:ClaudeSubcommands -ccontains $a[0]) {
+        $second = if ($a.Count -ge 2) { $a[1] } else { '' }
+        switch -CaseSensitive ($a[0]) {
+            'auth' { if ($second -ceq 'status') { return 'subcommand' } }
+            'agents' { if ($a -ccontains '--json') { return 'subcommand' } }
+            { $_ -ceq 'plugin' -or $_ -ceq 'plugins' } { if (@('validate', 'details', 'test', 'list') -ccontains $second) { return 'subcommand' } }
+            'mcp' { if (@('list', 'get') -ccontains $second) { return 'subcommand' } }
+            { @('doctor', 'purge', 'logs', 'stop', 'kill', 'rm') -ccontains $_ } { return 'subcommand' }
+        }
+        return 'refused'
+    }
     return 'session'
 }
 
@@ -572,12 +612,44 @@ function ConvertFrom-JsonToDictionary([string]$Json) {
     return $value
 }
 
+function Format-JsonValue($Value) {
+    # Minimal JSON writer for dictionaries, lists, strings, numbers, booleans and null.
+    # PowerShell stores its own objects in object-typed collections as PSObject
+    # wrappers, which JavaScriptSerializer cannot serialize, so values are unwrapped here.
+    if ($null -eq $Value) { return 'null' }
+    $v = $Value.PSObject.BaseObject
+    if ($v -is [string] -or $v -is [char]) {
+        $sb = New-Object System.Text.StringBuilder
+        [void]$sb.Append('"')
+        foreach ($ch in ([string]$v).ToCharArray()) {
+            $code = [int]$ch
+            if ($ch -eq [char]'"') { [void]$sb.Append('\"') }
+            elseif ($ch -eq [char]'\') { [void]$sb.Append('\\') }
+            elseif ($code -lt 0x20) { [void]$sb.Append(('\u{0:x4}' -f $code)) }
+            else { [void]$sb.Append($ch) }
+        }
+        [void]$sb.Append('"')
+        return $sb.ToString()
+    }
+    if ($v -is [bool]) { if ($v) { return 'true' } else { return 'false' } }
+    if ($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal] -or $v -is [single] -or
+        $v -is [int16] -or $v -is [byte] -or $v -is [uint32] -or $v -is [uint64]) {
+        return [Convert]::ToString($v, [Globalization.CultureInfo]::InvariantCulture)
+    }
+    if ($v -is [System.Collections.IDictionary]) {
+        $items = foreach ($key in @($v.Keys)) { (Format-JsonValue ([string]$key)) + ':' + (Format-JsonValue $v[$key]) }
+        return '{' + (@($items) -join ',') + '}'
+    }
+    if ($v -is [System.Collections.IEnumerable]) {
+        $items = foreach ($item in $v) { Format-JsonValue $item }
+        return '[' + (@($items) -join ',') + ']'
+    }
+    throw ("Cannot write a {0} as JSON." -f $v.GetType().FullName)
+}
+
 function ConvertTo-JsonText($Value) {
-    if ($PSVersionTable.PSVersion.Major -ge 6) { return (ConvertTo-Json -InputObject $Value -Depth 64) }
-    Add-Type -AssemblyName System.Web.Extensions
-    $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-    $serializer.MaxJsonLength = 8MB
-    return $serializer.Serialize($Value)
+    if ($PSVersionTable.PSVersion.Major -ge 6) { return (ConvertTo-Json -InputObject $Value -Depth 64 -Compress) }
+    return (Format-JsonValue $Value)
 }
 
 function Split-SettingsArgument([string[]]$Arguments, [string]$BaseDirectory) {
@@ -612,27 +684,57 @@ function Split-SettingsArgument([string[]]$Arguments, [string]$BaseDirectory) {
     return [pscustomobject]@{ Rest = $rest.ToArray(); Settings = $settings }
 }
 
-function New-DevSettingsGuard([string]$UserSettingsJson) {
-    # Appendix B.5 and A.1 for dev sessions: one --settings file that pins retention and
-    # blanks provider variables, merged over any --settings the caller passed. Written to
-    # a protected %LOCALAPPDATA%\Dardanus-dev\runtime\dev-* folder; it holds no secrets.
-    $runtime = Join-Path (Get-DardanusDevRoot) 'runtime'
-    Initialize-ProtectedDirectory $runtime
-    Get-ChildItem -LiteralPath $runtime -Directory -Filter 'dev-*' -ErrorAction SilentlyContinue |
-        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+function New-DevSettingsGuardJson([string]$UserSettingsJson) {
+    # Appendix B.5 and A.1 for dev sessions: inline --settings JSON that pins retention
+    # and blanks provider variables, merged over any --settings the caller passed. Inline
+    # (not a file) because background sessions re-read --settings when the supervisor
+    # restarts them. The caller's env block passes the same allowlist as NAME=VALUE
+    # (Appendix B.3) and credential/login keys are refused, so --settings cannot
+    # reintroduce what the environment rules remove. It holds no secrets.
     $settings = if ($UserSettingsJson) { ConvertFrom-JsonToDictionary $UserSettingsJson } else { @{} }
-    $envBlock = $null
-    if (([System.Collections.IDictionary]$settings).Contains('env')) { $envBlock = $settings['env'] }
-    if ($envBlock -isnot [System.Collections.IDictionary]) { $envBlock = @{} }
-    foreach ($name in $script:ProviderGuardNames) { $envBlock[$name] = '' }
-    $settings['env'] = $envBlock
+    foreach ($key in @($settings.Keys)) {
+        foreach ($forbidden in $script:ForbiddenSettingsKeys) {
+            if ([string]$key -ieq $forbidden) { throw "Refusing --settings with '$key' (credential or login key; brief 3.2, 5.3)." }
+        }
+    }
+    $envKey = @($settings.Keys | Where-Object { [string]$_ -ieq 'env' })
+    if ($envKey.Count -gt 1) { throw 'Refusing --settings with more than one env block.' }
+    $guarded = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+    if ($envKey.Count -eq 1) {
+        $userEnv = $settings[$envKey[0]]
+        if ($userEnv -isnot [System.Collections.IDictionary]) { throw 'The env block in --settings must be an object.' }
+        foreach ($name in @($userEnv.Keys)) {
+            if (-not (Test-AssignmentAllowed ([string]$name))) {
+                throw ("Refusing --settings env name {0}: only these may be added (brief Appendix B.3): {1}" -f $name, ($script:AssignAllowNames -join ', '))
+            }
+            if (@($guarded.Keys | Where-Object { $_ -ieq [string]$name }).Count -gt 0) { throw "Refusing --settings: env name $name appears twice." }
+            $guarded[[string]$name] = $userEnv[$name]
+        }
+        [void]$settings.Remove($envKey[0])
+    }
+    foreach ($name in $script:ProviderGuardNames) { $guarded[$name] = '' }
+    $settings['env'] = $guarded
     $settings['cleanupPeriodDays'] = 3650
-    $dir = Join-Path $runtime ('dev-' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    $file = Join-Path $dir 'settings.json'
-    [IO.File]::WriteAllText($file, (ConvertTo-JsonText $settings), (New-Object System.Text.UTF8Encoding($false)))
-    return [pscustomobject]@{ Directory = $dir; File = $file }
+    $json = ConvertTo-JsonText $settings
+    if ($json.Length -gt 30000) { throw 'The merged --settings JSON is too long for a command line; keep caller settings small.' }
+    return $json
+}
+
+function Assert-NoProjectSettings([string]$WorkingDirectory) {
+    # Scratch folders must not carry their own Claude Code settings: they could switch
+    # billing or endpoints around the guard (brief 4.4, Appendix B.5).
+    foreach ($name in @('settings.json', 'settings.local.json')) {
+        if (Test-Path -LiteralPath (Join-Path (Join-Path $WorkingDirectory '.claude') $name)) {
+            throw "Refusing to run claude in '$WorkingDirectory': it contains .claude\$name."
+        }
+    }
+}
+
+function Test-BareFlag([string[]]$Arguments) {
+    foreach ($a in @($Arguments)) {
+        if ($a -ceq '--bare' -or $a.StartsWith('--bare=', [StringComparison]::Ordinal)) { return $true }
+    }
+    return $false
 }
 
 function Assert-DevProfileSignedIn {
@@ -666,4 +768,5 @@ Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-Dardanu
     Write-ProviderVariableNotice, Show-DardanusChildEnvironment, ConvertTo-CommandLineArgument, Join-CommandLine,
     Invoke-ChildProcess, Resolve-CommandOnPath, Assert-BatchSafeArguments, Test-IsClaudeCommand, Test-PathInside,
     Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
-    Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuard, Assert-DevProfileSignedIn
+    Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuardJson, Assert-NoProjectSettings,
+    Test-BareFlag, Assert-DevProfileSignedIn

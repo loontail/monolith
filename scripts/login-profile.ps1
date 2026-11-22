@@ -13,8 +13,10 @@
 
     Nothing is recorded or parsed: the sign-in happens entirely inside Claude Code in this
     window. The script needs an interactive console, refuses to run inside a Claude Code
-    session and asks you to type the profile id before it starts, so an agent cannot run
-    the sign-in for you.
+    session and asks you to type the profile id before it starts. These checks stop
+    accidental runs from an agent's or harness's shell; they are no barrier against a
+    same-user process that deliberately hosts a pseudo console. The rule that counts is
+    the agent rule (brief 0.2, 0.4, 10.1): agents never run this script or /login.
 
 .NOTES
     Usage:
@@ -51,7 +53,8 @@ if (-not $profileId) { throw "Missing profile id. $usage" }
 Assert-DevProfileId $profileId
 if ($profileId -ceq (Get-SandboxProfileId)) { throw "'$profileId' is reserved for indirect runs; pick another id." }
 
-# Sign-in needs a human at an interactive console (brief 0.4): never from an agent's shell.
+# Sign-in needs a human at an interactive console (brief 0.4). These checks catch
+# accidental runs from an agent's shell; they are not a security boundary.
 if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
     throw 'Run this script yourself in an interactive PowerShell window.'
 }
@@ -64,6 +67,7 @@ $child = New-DardanusChildEnvironment -ProfileId $profileId
 Write-ProviderVariableNotice $child.Removed
 
 $cwd = Join-Path (Get-DardanusDevRoot) ('scratch\login-' + $profileId)
+Assert-ScratchWorkingDirectory $cwd
 if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
 $selected = Select-ClaudeExecutable -Environment $child.Variables -Preferred $claude -WorkingDirectory $cwd
 
