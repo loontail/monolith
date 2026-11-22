@@ -564,3 +564,35 @@ async fn model_and_mode_changes_use_control_requests_while_running() {
     assert_eq!(argv[pos("--model") + 1], "other-model");
     stop_and_check(&h, &chat, &mut rec).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_no_console_sign_in_runs_auth_login_and_reports_only_its_exit() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.adapter.new_profile("New", "#4f9fd5", dardanus_core::Timestamp(1)).unwrap();
+    let (adapter, p) = (std::sync::Arc::clone(&h.adapter), profile.clone());
+    let login = tokio::task::spawn_blocking(move || adapter.login_process(&p)).await.unwrap().unwrap();
+    let code = tokio::task::spawn_blocking(move || login.wait(Some(TIMEOUT))).await.unwrap();
+    assert_eq!(code, Some(0));
+    let runs = h.log_events("auth_login");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["method"], "default", "no method flag is chosen for the user");
+    assert_eq!(runs[0]["console"], false, "no console");
+    let start = h.log_events("start").into_iter().find(|l| l["argv"][0] == "auth").unwrap();
+    assert_eq!(start["argv"], json!(["auth", "login"]));
+    assert!(start["cwd"].as_str().unwrap().ends_with("login"), "{}", start["cwd"]);
+
+    // A CLI that needs a console fails without one: the dialog offers the console.
+    let tty = h.with_options(Options::default().knob("FAKE_CLAUDE_LOGIN", "tty"));
+    let p = profile.clone();
+    let login = tokio::task::spawn_blocking(move || tty.login_process(&p)).await.unwrap().unwrap();
+    let code = tokio::task::spawn_blocking(move || login.wait(Some(TIMEOUT))).await.unwrap();
+    assert_eq!(code, Some(1));
+
+    // Cancel ends it at once.
+    let slow = h.with_options(Options::default().knob("FAKE_CLAUDE_LOGIN_MS", "60000"));
+    let p = profile.clone();
+    let login = tokio::task::spawn_blocking(move || slow.login_process(&p)).await.unwrap().unwrap();
+    login.terminate();
+    let code = tokio::task::spawn_blocking(move || login.wait(Some(TIMEOUT))).await.unwrap();
+    assert!(code.is_some(), "the cancelled sign-in ended");
+}
