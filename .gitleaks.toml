@@ -1,0 +1,16 @@
+title = "Dardanus gitleaks config"
+
+[extend]
+useDefault = true
+
+# Fake secrets that the scrub-fixtures unit tests feed to the scrubber. Allowed only as
+# these exact values and only in that file.
+[[allowlists]]
+description = "scrub-fixtures test inputs"
+condition = "AND"
+paths = ['''crates/scrub-fixtures/src/lib\.rs''']
+regexTarget = "match"
+regexes = [
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLXZhbHVl''',
+]
