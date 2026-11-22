@@ -544,22 +544,40 @@ pub fn prepare_text(text: &str, typed_by_user: bool) -> Result<PreparedInput, Pr
 /// reports (`CSI I`, `CSI O`), colour replies (`OSC 4/10/11/12 ; ... BEL|ST`) and DCS
 /// replies (`DCS ... ST`, e.g. XTVERSION). Anything else, mouse reports and pastes
 /// included, counts as typing.
-pub fn is_terminal_reply(bytes: &[u8]) -> bool {
-    let mut i = 0;
-    if bytes.is_empty() {
-        return false;
-    }
-    while i < bytes.len() {
-        match reply_len(&bytes[i..]) {
-            Some(n) => i += n,
-            None => return false,
-        }
-    }
-    true
+///
+/// A cursor position report has the same bytes as a modified F1-F4 key (`CSI 1;5R` is
+/// both "row 1, column 5" and Ctrl+F3), so it counts as a reply only while the child has
+/// that many cursor position queries outstanding (`cpr_pending`, see [`cpr_queries`]).
+pub fn is_terminal_reply(bytes: &[u8], cpr_pending: u32) -> bool {
+    reply_scan(bytes).is_some_and(|cprs| cprs <= cpr_pending)
 }
 
-/// The length of one reply sequence at the start of `b`, if it is one.
-fn reply_len(b: &[u8]) -> Option<usize> {
+/// `Some(n)` when `bytes` hold only terminal replies, `n` of them cursor position
+/// reports; `None` when anything in them is not a reply.
+pub fn reply_scan(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let (mut i, mut cprs) = (0, 0u32);
+    while i < bytes.len() {
+        let (n, cpr) = reply_len(&bytes[i..])?;
+        i += n;
+        cprs += u32::from(cpr);
+    }
+    Some(cprs)
+}
+
+/// The cursor position queries in a chunk of the child's output (`CSI 6 n`, `CSI ? 6 n`,
+/// and the C1 form), for [`is_terminal_reply`].
+pub fn cpr_queries(output: &[u8]) -> u32 {
+    let count = |needle: &[u8]| output.windows(needle.len()).filter(|w| *w == needle).count();
+    let n = count(b"\x1b[6n") + count(b"\x1b[?6n") + count("\u{9b}6n".as_bytes()) + count("\u{9b}?6n".as_bytes());
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The length of one reply sequence at the start of `b`, if it is one, and whether it is
+/// a cursor position report.
+fn reply_len(b: &[u8]) -> Option<(usize, bool)> {
     if b.len() < 3 || b[0] != 0x1b {
         return None;
     }
@@ -576,6 +594,7 @@ fn reply_len(b: &[u8]) -> Option<usize> {
             let intermediate = rest.get(j).copied().filter(|c| *c == b'$');
             let final_at = j + usize::from(intermediate.is_some());
             let fin = *rest.get(final_at)?;
+            let cpr = (prefix, intermediate, fin) == (None, None, b'R');
             let ok = match (prefix, intermediate, fin) {
                 (Some(_), None, b'c') => true,
                 (None, None, b'R') => params.contains(&b';'),
@@ -587,7 +606,7 @@ fn reply_len(b: &[u8]) -> Option<usize> {
                 (None, None, b'I' | b'O') => params.is_empty(),
                 _ => false,
             };
-            ok.then_some(2 + final_at + 1)
+            ok.then_some((2 + final_at + 1, cpr))
         }
         b']' => {
             let rest = &b[2..];
@@ -599,9 +618,9 @@ fn reply_len(b: &[u8]) -> Option<usize> {
             if !matches!(num, "4" | "10" | "11" | "12") || rest.get(j) != Some(&b';') {
                 return None;
             }
-            string_end(&rest[j..]).map(|n| 2 + j + n)
+            string_end(&rest[j..]).map(|n| (2 + j + n, false))
         }
-        b'P' => string_end(&b[2..]).map(|n| 2 + n),
+        b'P' => string_end(&b[2..]).map(|n| (2 + n, false)),
         _ => None,
     }
 }
@@ -668,8 +687,18 @@ mod tests {
             b"\x1bP>|xterm.js(6.0.0)\x1b\\",
             b"\x1b[?1;2c\x1b[12;40R",
         ] {
-            assert!(is_terminal_reply(reply), "{reply:?} is a reply");
+            assert!(is_terminal_reply(reply, 1), "{reply:?} is a reply");
         }
+        // Review finding 4: `CSI 1;5R` is also Ctrl+F3. Without an outstanding cursor
+        // position query it is typing.
+        assert!(!is_terminal_reply(b"\x1b[1;5R", 0), "a modified F3 key");
+        assert!(is_terminal_reply(b"\x1b[1;5R", 1), "the answer to a CSI 6 n");
+        assert!(!is_terminal_reply(b"\x1b[1;5R\x1b[1;5R", 1), "two reports, one query");
+        assert_eq!(reply_scan(b"\x1b[?1;2c\x1b[3;7R\x1b[I"), Some(1));
+        assert!(is_terminal_reply(b"\x1b[?1;2c", 0), "DA1 needs no CPR budget");
+        assert_eq!(cpr_queries(b"a\x1b[6nb\x1b[?6n\x1b[5n"), 2);
+        assert_eq!(cpr_queries("\u{9b}6n".as_bytes()), 1);
+        assert_eq!(cpr_queries(b"\x1b[16n"), 0);
         for typing in [
             &b"a"[..],
             b"\r",
@@ -682,7 +711,7 @@ mod tests {
             b"\x03",
             b"",
         ] {
-            assert!(!is_terminal_reply(typing), "{typing:?} is typing");
+            assert!(!is_terminal_reply(typing, 8), "{typing:?} is typing");
         }
         assert_eq!(HoldReason::DecisionOpen.code(), "decisionOpen");
     }

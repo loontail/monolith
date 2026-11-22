@@ -16,6 +16,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -44,6 +45,8 @@ pub const KEY_CTRL_C: &[u8] = b"\x03";
 /// Gap between the two Ctrl+C presses of one Stop click, so the TUI reads two key
 /// presses instead of one two-byte chunk (verify in spike S1: presses and gap).
 pub const CTRL_C_GAP: Duration = Duration::from_millis(120);
+/// At most this many cursor position queries are remembered as unanswered.
+pub const MAX_PENDING_CPR: u32 = 16;
 /// Gap after the Esc that a Stop click sends first while a turn runs (B2 BG-09).
 pub const STOP_INTERRUPT_GAP: Duration = Duration::from_millis(400);
 
@@ -199,6 +202,8 @@ pub(crate) struct Shared {
     account_dir: Option<PathBuf>,
     /// The conversation this launch started or resumed (`--session-id` / `--resume`).
     launched_vendor: Option<String>,
+    /// Cursor position queries the CLI sent that the emulator has not answered yet.
+    cpr_pending: Arc<AtomicU32>,
 }
 
 /// Everything the adapter hands over once the process runs.
@@ -218,6 +223,8 @@ pub(crate) struct Launched {
     /// The profile's CLI config folder (`CLAUDE_CONFIG_DIR`, or `~\.claude` for the default
     /// login): reported transcript paths must lie in its `projects\` folder.
     pub account_dir: Option<PathBuf>,
+    /// Cursor position queries in the output not answered yet (the output sink counts).
+    pub cpr_pending: Arc<AtomicU32>,
     /// Published before anything else (ProcessStarted, a ConPTY fallback warning).
     pub initial_events: Vec<Event>,
     pub started_at: Timestamp,
@@ -275,6 +282,7 @@ impl ClaudeSession {
             cli_version: l.cli_version,
             account_dir: l.account_dir,
             launched_vendor: l.vendor_session,
+            cpr_pending: l.cpr_pending,
         });
         shared.bus.publish(l.initial_events);
         let task_shared = Arc::clone(&shared);
@@ -853,7 +861,17 @@ impl PtyIo for SessionPty {
         if bytes.is_empty() {
             return Ok(());
         }
-        if !gate::is_terminal_reply(bytes) {
+        // Replies to the CLI's own queries are not typing; a cursor position report counts
+        // as one only while a query is outstanding (it has the bytes of a modified F3).
+        let reply = gate::reply_scan(bytes).is_some_and(|cprs| {
+            cprs == 0
+                || self
+                    .shared
+                    .cpr_pending
+                    .fetch_update(Ordering::AcqRel, Ordering::Acquire, |p| p.checked_sub(cprs))
+                    .is_ok()
+        });
+        if !reply {
             lock(&self.shared.inner).gate.observe(Observation::UserTypedInTerminal, now());
         }
         self.shared.pty()?.write(bytes).map_err(|e| CoreError::Io(e.to_string()))
@@ -1126,6 +1144,7 @@ mod tests {
             cli_version: "2.1.330".into(),
             account_dir: Some(PathBuf::from(CONFIG)),
             launched_vendor: Some(LAUNCHED.into()),
+            cpr_pending: Arc::new(AtomicU32::new(0)),
         });
         let events = s.bus.subscribe();
         (s, events)

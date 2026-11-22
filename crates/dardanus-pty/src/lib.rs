@@ -35,6 +35,7 @@ mod frames;
 #[cfg_attr(not(windows), path = "unsupported.rs")]
 mod host;
 mod osc7501;
+pub mod replay;
 mod session;
 mod vt;
 

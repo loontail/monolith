@@ -617,12 +617,25 @@ impl ClaudeAdapter {
         config.cols = start.cols.max(1);
         config.rows = start.rows.max(1);
         let preference = self.config.conpty.clone();
+        // Cursor position queries the CLI sent and the emulator has not answered yet
+        // (`gate::is_terminal_reply`).
+        let cpr_pending = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let sink_cpr = Arc::clone(&cpr_pending);
         let spawned = tokio::task::spawn_blocking(move || {
             let make_sink = move || -> EventSink {
                 let out = out_tx.clone();
                 let ev = ev_tx.clone();
+                let cpr = Arc::clone(&sink_cpr);
                 Box::new(move |e| match e {
                     PtyEvent::Output(bytes) => {
+                        let n = crate::gate::cpr_queries(&bytes);
+                        if n > 0 {
+                            let _ = cpr.fetch_update(
+                                std::sync::atomic::Ordering::AcqRel,
+                                std::sync::atomic::Ordering::Acquire,
+                                |p| Some(p.saturating_add(n).min(session::MAX_PENDING_CPR)),
+                            );
+                        }
                         let _ = out.send(bytes);
                     }
                     other => {
@@ -679,6 +692,7 @@ impl ClaudeAdapter {
             cli_version: cli.version.to_string(),
             vendor_session: Some(vendor_id),
             account_dir,
+            cpr_pending,
             initial_events: initial,
             started_at,
         }))
