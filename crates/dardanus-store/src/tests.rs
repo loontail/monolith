@@ -1,0 +1,976 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use dardanus_core::{
+    BlockKind, EventKind, EventSource, IdentityPin, InteractionKind, InteractionOption, ItemId, OptionKind,
+    PolicyFlags, ProviderId, RateWindow, RepoInfo, RequestId, TransportKind, TurnId, VendorSessionRef,
+};
+use serde_json::json;
+
+use super::*;
+
+type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
+
+fn sid(id: &str) -> SessionId {
+    SessionId::new(id)
+}
+
+fn profile(id: &str, label: &str, created: i64) -> Profile {
+    Profile {
+        id: ProfileId::new(id),
+        provider_id: ProviderId::new("claude"),
+        label: label.to_string(),
+        color: "#4f9fd5".to_string(),
+        home_dir: Some(PathBuf::from(format!(r"D:\dardanus-test\profiles\{id}\claude"))),
+        env_allowlist: vec![("HTTPS_PROXY_NOTE".to_string(), "none".to_string())],
+        identity_pin: None,
+        policy_flags: PolicyFlags::default(),
+        created_at: Timestamp(created),
+    }
+}
+
+fn project(id: &str, path: &str) -> Project {
+    Project { id: ProjectId::new(id), path: PathBuf::from(path), repo: None }
+}
+
+fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
+    Session {
+        id: sid(id),
+        provider_id: ProviderId::new("claude"),
+        profile_id: ProfileId::new(profile),
+        project_id: ProjectId::new(project),
+        worktree_id: None,
+        transport: TransportKind::Pty,
+        vendor_sessions: vec![VendorSessionRef {
+            vendor_session_id: format!("vendor-{id}"),
+            transcript_path: Some(PathBuf::from(format!(r"D:\dardanus-test\{id}.jsonl"))),
+            started_at: Timestamp(created),
+        }],
+        title: format!("Session {id}"),
+        status: SessionStatus::Idle,
+        parent_session_id: None,
+        created_at: Timestamp(created),
+        archived: false,
+    }
+}
+
+fn event(session: &str, ts: i64, kind: EventKind) -> Event {
+    Event::new(sid(session), Timestamp(ts), kind, EventSource::Hook, json!({ "ts": ts }))
+}
+
+fn request(id: &str, session: &str) -> InteractionRequest {
+    InteractionRequest {
+        id: RequestId::new(id),
+        session_id: sid(session),
+        item_id: None,
+        kind: InteractionKind::Permission,
+        title: format!("Allow {id}?"),
+        payload: json!({ "tool_name": "Write", "tool_input": { "file_path": "src/main.rs" } }),
+        options: vec![InteractionOption {
+            id: "allow".to_string(),
+            label: "Allow once".to_string(),
+            kind: OptionKind::AllowOnce,
+            scope: None,
+            detail: None,
+        }],
+        form: None,
+        expires_at: None,
+    }
+}
+
+fn rate(profile: &str, window: RateWindow, used_pct: f64, observed: i64) -> RateLimit {
+    RateLimit {
+        profile_id: ProfileId::new(profile),
+        window,
+        used_pct,
+        resets_at: Some(Timestamp(observed + 18_000_000)),
+        observed_at: Timestamp(observed),
+    }
+}
+
+/// Profiles alpha ("Work") and beta ("Home"); projects p1 `C:\work\repo` and p2
+/// `D:\src\tool`; sessions s1 (alpha, p1), s2 (alpha, p2), s3 (beta, p1).
+fn seed(store: &Store) -> Result<()> {
+    store.upsert_profile(&profile("alpha", "Work", 10))?;
+    store.upsert_profile(&Profile { color: "#d58f4f".to_string(), ..profile("beta", "Home", 20) })?;
+    store.upsert_project(&project("p1", r"C:\work\repo"))?;
+    store.upsert_project(&project("p2", r"D:\src\tool"))?;
+    store.upsert_session(&session("s1", "alpha", "p1", 1000))?;
+    store.upsert_session(&session("s2", "alpha", "p2", 2000))?;
+    store.upsert_session(&session("s3", "beta", "p1", 3000))?;
+    Ok(())
+}
+
+fn seeded() -> Result<Store> {
+    let store = Store::open_in_memory()?;
+    seed(&store)?;
+    Ok(store)
+}
+
+fn count(store: &Store, sql: &str) -> i64 {
+    store.lock().query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+/// Appends a prompt event and indexes `text` for it.
+fn index(store: &Store, session: &str, ts: i64, text: &str) -> Result<u64> {
+    let mut ev = event(session, ts, EventKind::UserPrompt);
+    let seq = store.append_event(&mut ev)?;
+    store.index_text(&ev.session_id, seq, text)?;
+    Ok(seq)
+}
+
+/// FTS5's own check of the index against its external content table.
+fn assert_fts_consistent(store: &Store) -> TestResult {
+    store.lock().execute("INSERT INTO search_fts (search_fts, rank) VALUES ('integrity-check', 1)", [])?;
+    Ok(())
+}
+
+fn session_ids(rows: &[SessionRow]) -> Vec<&str> {
+    rows.iter().map(|row| row.session.id.as_str()).collect()
+}
+
+// Migrations and opening
+
+#[test]
+fn migrations_are_idempotent_and_versioned() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("dardanus.sqlite");
+    {
+        let store = Store::open(&path)?;
+        assert_eq!(store.schema_version()?, migrations::LATEST);
+        let conn = store.lock();
+        let mode: String = conn.pragma_query_value(None, "journal_mode", |row| row.get(0))?;
+        assert_eq!(mode, "wal");
+        let foreign_keys: i64 = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+        assert_eq!(foreign_keys, 1);
+        let synchronous: i64 = conn.pragma_query_value(None, "synchronous", |row| row.get(0))?;
+        assert_eq!(synchronous, 1, "NORMAL");
+        let app_id: i64 = conn.pragma_query_value(None, "application_id", |row| row.get(0))?;
+        assert_eq!(app_id, migrations::APPLICATION_ID);
+    }
+    let store = Store::open(&path)?;
+    assert_eq!(store.schema_version()?, migrations::LATEST);
+    assert_eq!(migrations::migrate(&mut store.lock())?, migrations::LATEST);
+    for table in [
+        "settings",
+        "profiles",
+        "projects",
+        "sessions",
+        "events",
+        "interactions",
+        "rate_limits",
+        "search_docs",
+        "search_fts",
+    ] {
+        let found =
+            count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));
+        assert_eq!(found, 1, "{table}");
+    }
+    assert_eq!(Store::open_in_memory()?.schema_version()?, migrations::LATEST);
+    Ok(())
+}
+
+#[test]
+fn failed_migration_rolls_back_to_previous_version() -> TestResult {
+    let mut conn = Connection::open_in_memory()?;
+    let broken = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER); SELECT no_such_function();"];
+    assert!(migrations::migrate_with(&mut conn, &broken).is_err());
+    assert_eq!(migrations::user_version(&conn)?, 1);
+    let half: i64 = conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'half_done'", [], |r| r.get(0))?;
+    assert_eq!(half, 0);
+    let fixed = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER);"];
+    assert_eq!(migrations::migrate_with(&mut conn, &fixed)?, 2);
+    Ok(())
+}
+
+#[test]
+fn refuses_a_newer_schema_without_touching_it() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("dardanus.sqlite");
+    drop(Store::open(&path)?);
+    let newer = i64::from(migrations::LATEST) + 1;
+    Connection::open(&path)?.pragma_update(None, "user_version", newer)?;
+    let refused = Store::open(&path);
+    assert!(matches!(refused, Err(StoreError::TooNew { found, supported })
+            if i64::from(found) == newer && supported == migrations::LATEST));
+    let version: i64 = Connection::open(&path)?.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    assert_eq!(version, newer);
+
+    let mut conn = Connection::open_in_memory()?;
+    conn.pragma_update(None, "user_version", 7)?;
+    assert!(matches!(
+        migrations::migrate_with(&mut conn, migrations::MIGRATIONS),
+        Err(StoreError::TooNew { found: 7, .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn refuses_a_database_of_another_application() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let tables = dir.path().join("tables.sqlite");
+    Connection::open(&tables)?.execute_batch("CREATE TABLE notes (body TEXT);")?;
+    assert!(matches!(Store::open(&tables), Err(StoreError::Invalid(_))));
+
+    let other_app = dir.path().join("other.sqlite");
+    Connection::open(&other_app)?.pragma_update(None, "application_id", 42)?;
+    assert!(matches!(Store::open(&other_app), Err(StoreError::Invalid(_))));
+    Ok(())
+}
+
+#[test]
+fn a_poisoned_mutex_is_recovered_and_the_open_transaction_rolled_back() -> TestResult {
+    let store = Arc::new(seeded()?);
+    let worker = Arc::clone(&store);
+    let joined = std::thread::spawn(move || {
+        let mut conn = worker.lock();
+        let tx = conn.transaction().unwrap();
+        tx.execute("INSERT INTO settings (key, value) VALUES ('half', '1')", []).unwrap();
+        panic!("poisoning the store mutex on purpose");
+    })
+    .join();
+    assert!(joined.is_err());
+    assert!(store.conn.is_poisoned());
+    assert_eq!(store.setting_get("half")?, None);
+    store.setting_set("after", &json!(true))?;
+    assert_eq!(store.setting_get("after")?, Some(json!(true)));
+    Ok(())
+}
+
+// Settings
+
+#[test]
+fn settings_round_trip() -> TestResult {
+    let store = Store::open_in_memory()?;
+    assert_eq!(store.setting_get("ui.theme")?, None);
+    store.setting_set("ui.theme", &json!("dark"))?;
+    assert_eq!(store.setting_get("ui.theme")?, Some(json!("dark")));
+    let nested = json!({ "mode": "light", "contrast": [1, 2.5, null], "label": "Тема" });
+    store.setting_set("ui.theme", &nested)?;
+    assert_eq!(store.setting_get("ui.theme")?, Some(nested));
+    store.setting_set("ui.language", &serde_json::Value::Null)?;
+    assert_eq!(store.setting_get("ui.language")?, Some(serde_json::Value::Null));
+    assert!(matches!(store.setting_set("", &json!(1)), Err(StoreError::Invalid(_))));
+    Ok(())
+}
+
+// Profiles
+
+#[test]
+fn profile_crud() -> TestResult {
+    let store = Store::open_in_memory()?;
+    let mut work = profile("work1234", "Work", 200);
+    let home = profile("default", "Home", 100);
+    store.upsert_profile(&work)?;
+    store.upsert_profile(&home)?;
+    assert_eq!(store.get_profile(&work.id)?, Some(work.clone()));
+    assert_eq!(store.list_profiles()?, vec![home.clone(), work.clone()]);
+
+    work.label = "Job".to_string();
+    work.color = "#ff0000".to_string();
+    work.identity_pin = Some(IdentityPin {
+        auth_method: "claude.ai".to_string(),
+        config_directory: PathBuf::from(r"D:\dardanus-test\profiles\work1234\claude"),
+        organization_id: Some("org-placeholder".to_string()),
+        email_hash: None,
+        pinned_at: Timestamp(300),
+    });
+    work.policy_flags.retention_days = Some(30);
+    store.upsert_profile(&work)?;
+    assert_eq!(store.get_profile(&work.id)?, Some(work.clone()));
+    assert_eq!(store.list_profiles()?.len(), 2);
+    assert_eq!(store.get_profile(&ProfileId::new("nobody"))?, None);
+    assert!(matches!(store.upsert_profile(&profile("Bad_Id", "Bad", 1)), Err(StoreError::Invalid(_))));
+    Ok(())
+}
+
+#[test]
+fn deleting_a_profile_needs_its_sessions_gone_and_drops_its_rate_limits() -> TestResult {
+    let store = seeded()?;
+    let alpha = ProfileId::new("alpha");
+    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
+    assert!(matches!(store.delete_profile(&alpha), Err(StoreError::Invalid(_))));
+    assert!(store.get_profile(&alpha)?.is_some());
+
+    store.delete_session(&sid("s1"))?;
+    store.delete_session(&sid("s2"))?;
+    store.delete_profile(&alpha)?;
+    assert_eq!(store.get_profile(&alpha)?, None);
+    assert!(store.rate_limits(&alpha)?.is_empty());
+    assert_eq!(count(&store, "SELECT count(*) FROM rate_limits"), 0);
+    store.delete_profile(&alpha)?;
+    assert_eq!(store.list_profiles()?.len(), 1);
+    Ok(())
+}
+
+// Projects
+
+#[test]
+fn project_crud_and_path_lookup() -> TestResult {
+    let store = Store::open_in_memory()?;
+    let repo = Project {
+        id: ProjectId::new("p1"),
+        path: PathBuf::from(r"C:\Work\Repo"),
+        repo: Some(RepoInfo {
+            root: PathBuf::from(r"C:\Work\Repo"),
+            branch: Some("main".to_string()),
+            head: Some("0123abcd".to_string()),
+        }),
+    };
+    store.upsert_project(&repo)?;
+    assert_eq!(store.get_project(&repo.id)?, Some(repo.clone()));
+    assert_eq!(store.find_project_by_path(Path::new(r"C:\Work\Repo"))?, Some(repo.clone()));
+    assert_eq!(store.find_project_by_path(Path::new(r"C:\Work\Other"))?, None);
+    assert_eq!(store.get_project(&ProjectId::new("nope"))?, None);
+
+    let moved = Project { path: PathBuf::from(r"D:\src\repo"), ..repo.clone() };
+    store.upsert_project(&moved)?;
+    assert_eq!(store.find_project_by_path(Path::new(r"C:\Work\Repo"))?, None);
+    assert_eq!(store.find_project_by_path(Path::new(r"D:\src\repo"))?, Some(moved.clone()));
+
+    let first = project("p0", r"C:\a");
+    store.upsert_project(&first)?;
+    assert_eq!(store.list_projects()?, vec![first, moved]);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn project_paths_compare_case_insensitively_on_windows() -> TestResult {
+    let store = Store::open_in_memory()?;
+    let repo = project("p1", r"C:\Work\Repo");
+    store.upsert_project(&repo)?;
+    for probe in [r"c:\work\repo", r"C:\WORK\REPO\", "C:/Work/Repo", r"\\?\C:\Work\Repo"] {
+        assert_eq!(store.find_project_by_path(Path::new(probe))?, Some(repo.clone()), "{probe}");
+    }
+    assert!(matches!(store.upsert_project(&project("p2", r"c:\work\REPO")), Err(StoreError::Invalid(_))));
+    let cyrillic = project("p3", r"D:\Проекты\Код");
+    store.upsert_project(&cyrillic)?;
+    assert_eq!(store.find_project_by_path(Path::new(r"d:\проекты\КОД"))?, Some(cyrillic));
+    Ok(())
+}
+
+// Sessions
+
+#[test]
+fn session_crud_and_updates() -> TestResult {
+    let store = seeded()?;
+    assert_eq!(store.get_session(&sid("s1"))?, Some(session("s1", "alpha", "p1", 1000)));
+    assert_eq!(store.get_session(&sid("nope"))?, None);
+
+    store.set_session_title(&sid("s1"), "Renamed")?;
+    store.set_session_status(&sid("s1"), SessionStatus::Blocked(BlockKind::Question))?;
+    store.set_session_archived(&sid("s2"), true)?;
+    let s1 = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(s1.title, "Renamed");
+    assert_eq!(s1.status, SessionStatus::Blocked(BlockKind::Question));
+    assert!(store.get_session(&sid("s2"))?.unwrap().archived);
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE status = 'blocked' AND title = 'Renamed'"), 1);
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE archived = 1"), 1);
+
+    for missing in [
+        store.set_session_title(&sid("nope"), "x"),
+        store.set_session_status(&sid("nope"), SessionStatus::Idle),
+        store.set_session_archived(&sid("nope"), true),
+    ] {
+        assert!(matches!(missing, Err(StoreError::NotFound(_))));
+    }
+
+    let mut s1 = s1;
+    s1.vendor_sessions.push(VendorSessionRef {
+        vendor_session_id: "vendor-s1-b".to_string(),
+        transcript_path: None,
+        started_at: Timestamp(1500),
+    });
+    s1.worktree_id = Some("wt-1".into());
+    s1.transport = TransportKind::StreamJson;
+    store.upsert_session(&s1)?;
+    let back = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(back, s1);
+    assert_eq!(back.current_vendor_session().map(|v| v.vendor_session_id.as_str()), Some("vendor-s1-b"));
+    Ok(())
+}
+
+#[test]
+fn session_references_are_checked_and_the_profile_is_fixed() -> TestResult {
+    let store = seeded()?;
+    assert!(matches!(store.upsert_session(&session("s9", "ghost", "p1", 1)), Err(StoreError::NotFound(_))));
+    assert!(matches!(store.upsert_session(&session("s9", "alpha", "ghost", 1)), Err(StoreError::NotFound(_))));
+    assert!(matches!(store.upsert_session(&session("s1", "beta", "p1", 1000)), Err(StoreError::Invalid(_))));
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().profile_id.as_str(), "alpha");
+    Ok(())
+}
+
+#[test]
+fn list_sessions_filters() -> TestResult {
+    let store = seeded()?;
+    store.set_session_archived(&sid("s2"), true)?;
+    let list = |profile: Option<&str>, project: Option<&str>, include_archived: bool| -> Result<Vec<String>> {
+        let filter = SessionFilter {
+            profile_id: profile.map(ProfileId::new),
+            project_id: project.map(ProjectId::new),
+            include_archived,
+        };
+        let mut ids: Vec<String> = store.list_sessions(&filter)?.into_iter().map(|row| row.session.id.0).collect();
+        ids.sort();
+        Ok(ids)
+    };
+    assert_eq!(list(None, None, false)?, ["s1", "s3"]);
+    assert_eq!(list(None, None, true)?, ["s1", "s2", "s3"]);
+    assert_eq!(list(Some("alpha"), None, false)?, ["s1"]);
+    assert_eq!(list(Some("alpha"), None, true)?, ["s1", "s2"]);
+    assert_eq!(list(None, Some("p1"), false)?, ["s1", "s3"]);
+    assert_eq!(list(Some("beta"), Some("p1"), false)?, ["s3"]);
+    assert!(list(Some("beta"), Some("p2"), true)?.is_empty());
+    assert!(list(Some("ghost"), None, true)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn list_sessions_projection_joins_counts_and_orders_by_activity() -> TestResult {
+    let store = seeded()?;
+    store.append_event(&mut event("s1", 5000, EventKind::UserPrompt))?;
+    store.append_event(&mut event("s1", 4000, EventKind::AgentText))?; // late, out of order
+    store.append_event(&mut event("s3", 7000, EventKind::UserPrompt))?;
+    store.upsert_interaction(&request("r1", "s1"), InteractionState::Open)?;
+    store.upsert_interaction(&request("r2", "s1"), InteractionState::Open)?;
+    store.upsert_interaction(&request("r3", "s1"), InteractionState::Answered)?;
+    store.upsert_interaction(&request("r4", "s3"), InteractionState::Expired)?;
+
+    let rows = store.list_sessions(&SessionFilter { include_archived: true, ..SessionFilter::default() })?;
+    assert_eq!(session_ids(&rows), ["s3", "s1", "s2"]);
+    let s1 = &rows[1];
+    assert_eq!(s1.project_path, PathBuf::from(r"C:\work\repo"));
+    assert_eq!((s1.profile_label.as_str(), s1.profile_color.as_str()), ("Work", "#4f9fd5"));
+    assert_eq!(s1.last_event_at, Some(Timestamp(5000)));
+    assert_eq!(s1.open_interactions, 2);
+    assert_eq!(s1.running_subagents, 0);
+    let s3 = &rows[0];
+    assert_eq!((s3.profile_label.as_str(), s3.profile_color.as_str()), ("Home", "#d58f4f"));
+    assert_eq!(s3.open_interactions, 0);
+    let s2 = &rows[2];
+    assert_eq!(s2.last_event_at, None);
+    assert_eq!(s2.project_path, PathBuf::from(r"D:\src\tool"));
+    Ok(())
+}
+
+#[test]
+fn delete_session_cascades_to_events_interactions_and_search() -> TestResult {
+    let store = seeded()?;
+    for ts in 1..=3 {
+        index(&store, "s1", ts, &format!("shared words number {ts}"))?;
+    }
+    index(&store, "s3", 9, "shared words elsewhere")?;
+    store.upsert_interaction(&request("r1", "s1"), InteractionState::Open)?;
+    store.upsert_interaction(&request("r3", "s3"), InteractionState::Open)?;
+    let mut child = session("s1-child", "alpha", "p1", 5000);
+    child.parent_session_id = Some(sid("s1"));
+    store.upsert_session(&child)?;
+
+    store.delete_session(&sid("s1"))?;
+    assert_eq!(store.get_session(&sid("s1"))?, None);
+    assert!(store.events_after(&sid("s1"), 0, 100)?.is_empty());
+    assert_eq!(count(&store, "SELECT count(*) FROM events WHERE session_id = 's1'"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE session_id = 's1'"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM search_docs WHERE session_id = 's1'"), 0);
+    let hits = store.search("shared", 10)?;
+    assert_eq!(hits.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s3"]);
+    assert_eq!(store.open_interactions(None)?.len(), 1);
+    assert_eq!(store.get_session(&sid("s1-child"))?.unwrap().parent_session_id, Some(sid("s1")));
+    assert_fts_consistent(&store)?;
+    store.delete_session(&sid("s1"))?;
+    Ok(())
+}
+
+// Event log
+
+#[test]
+fn events_round_trip_and_page_in_order() -> TestResult {
+    let store = seeded()?;
+    let mut first = Event {
+        seq: 99,
+        ts: Timestamp(10),
+        session_id: sid("s1"),
+        turn_id: Some(TurnId::new("turn-1")),
+        item_id: Some(ItemId::new("item-1")),
+        kind: EventKind::Other("vendor.custom".to_string()),
+        payload: json!({ "text": "hello", "nested": [1, { "a": null }], "ru": "привет" }),
+        source: EventSource::Mod,
+        raw: Some(json!({ "vendor": "shape" })),
+    };
+    assert_eq!(store.append_event(&mut first)?, 1);
+    assert_eq!(first.seq, 1);
+    for ts in 2..=25 {
+        let mut ev = event("s1", 10 + ts, EventKind::UserPrompt);
+        assert_eq!(store.append_event(&mut ev)?, ts as u64);
+    }
+
+    let page = store.events_after(&sid("s1"), 0, 10)?;
+    assert_eq!(page.iter().map(|e| e.seq).collect::<Vec<_>>(), (1..=10).collect::<Vec<u64>>());
+    assert_eq!(page[0], first);
+    assert_eq!(page[1].kind, EventKind::UserPrompt);
+    assert_eq!(page[1].raw, None);
+    let page = store.events_after(&sid("s1"), 10, 10)?;
+    assert_eq!(page.iter().map(|e| e.seq).collect::<Vec<_>>(), (11..=20).collect::<Vec<u64>>());
+    let page = store.events_after(&sid("s1"), 20, 10)?;
+    assert_eq!(page.iter().map(|e| e.seq).collect::<Vec<_>>(), (21..=25).collect::<Vec<u64>>());
+    assert!(store.events_after(&sid("s1"), 25, 10)?.is_empty());
+    assert!(store.events_after(&sid("s1"), u64::MAX, 10)?.is_empty());
+    assert!(store.events_after(&sid("s1"), 0, 0)?.is_empty());
+    assert!(store.events_after(&sid("s3"), 0, 10)?.is_empty());
+
+    let mut orphan = event("nope", 1, EventKind::Warning);
+    assert!(matches!(store.append_event(&mut orphan), Err(StoreError::NotFound(_))));
+    assert_eq!(orphan.seq, 0);
+    Ok(())
+}
+
+#[test]
+fn concurrent_appends_get_unique_contiguous_seqs() -> TestResult {
+    const THREADS: u64 = 8;
+    const PER_THREAD: u64 = 50;
+    let store = Arc::new(seeded()?);
+    let workers: Vec<_> = (0..THREADS)
+        .map(|t| {
+            let store = Arc::clone(&store);
+            std::thread::spawn(move || -> Result<Vec<u64>> {
+                let mut s1_seqs = Vec::new();
+                for i in 0..PER_THREAD {
+                    let session = if i % 2 == 0 { "s1" } else { "s3" };
+                    let mut ev = event(session, (t * 1000 + i) as i64, EventKind::AgentText);
+                    let seq = store.append_event(&mut ev)?;
+                    assert_eq!(ev.seq, seq);
+                    if session == "s1" {
+                        s1_seqs.push(seq);
+                    }
+                }
+                Ok(s1_seqs)
+            })
+        })
+        .collect();
+    let mut seqs = Vec::new();
+    for worker in workers {
+        seqs.extend(worker.join().expect("worker thread")?);
+    }
+    seqs.sort_unstable();
+    let expected: Vec<u64> = (1..=THREADS * PER_THREAD / 2).collect();
+    assert_eq!(seqs, expected);
+    let stored = store.events_after(&sid("s1"), 0, 1000)?;
+    assert_eq!(stored.iter().map(|e| e.seq).collect::<Vec<_>>(), expected);
+    assert_eq!(store.events_after(&sid("s3"), 0, 1000)?.len() as u64, THREADS * PER_THREAD / 2);
+    Ok(())
+}
+
+#[test]
+fn concurrent_appends_across_connections_to_one_file() -> TestResult {
+    const PER_THREAD: u64 = 25;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("dardanus.sqlite");
+    seed(&Store::open(&path)?)?;
+    let stores = [Arc::new(Store::open(&path)?), Arc::new(Store::open(&path)?)];
+    let workers: Vec<_> = (0..4)
+        .map(|t| {
+            let store = Arc::clone(&stores[t % 2]);
+            std::thread::spawn(move || -> Result<Vec<u64>> {
+                (0..PER_THREAD).map(|i| store.append_event(&mut event("s1", i as i64, EventKind::AgentText))).collect()
+            })
+        })
+        .collect();
+    let mut seqs = Vec::new();
+    for worker in workers {
+        seqs.extend(worker.join().expect("worker thread")?);
+    }
+    seqs.sort_unstable();
+    assert_eq!(seqs, (1..=4 * PER_THREAD).collect::<Vec<u64>>());
+    Ok(())
+}
+
+// Interactions
+
+#[test]
+fn interactions_projection() -> TestResult {
+    let store = seeded()?;
+    let mut full = request("r-a", "s1");
+    full.kind = InteractionKind::Other("vendor.elicit".to_string());
+    full.item_id = Some(ItemId::new("item-7"));
+    full.form = Some(json!({ "type": "object", "properties": { "name": { "type": "string" } } }));
+    full.expires_at = Some(Timestamp(9_999));
+    full.options.push(InteractionOption {
+        id: "always".to_string(),
+        label: "Allow for this project".to_string(),
+        kind: OptionKind::AllowAlways,
+        scope: Some("localSettings".to_string()),
+        detail: Some("Write(src/**)".to_string()),
+    });
+    let b = request("r-b", "s1");
+    let c = request("r-c", "s3");
+    store.upsert_interaction(&full, InteractionState::Open)?;
+    store.upsert_interaction(&b, InteractionState::Open)?;
+    store.upsert_interaction(&c, InteractionState::Open)?;
+    assert_eq!(store.open_interactions(None)?, vec![full.clone(), b.clone(), c.clone()]);
+    assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![full.clone(), b.clone()]);
+    assert!(store.open_interactions(Some(&sid("s2")))?.is_empty());
+
+    store.upsert_interaction(&full, InteractionState::Answered)?;
+    let b2 = InteractionRequest { title: "Allow r-b (updated)?".to_string(), ..b.clone() };
+    store.upsert_interaction(&b2, InteractionState::Open)?;
+    assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![b2.clone()]);
+
+    store.upsert_interaction(&b2, InteractionState::Expired)?;
+    store.upsert_interaction(&c, InteractionState::HandedBack)?;
+    assert!(store.open_interactions(None)?.is_empty());
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3);
+    assert_eq!(
+        count(&store, "SELECT count(*) FROM interactions WHERE state = 'handedBack' AND kind = 'permission'"),
+        1
+    );
+
+    let moved = InteractionRequest { session_id: sid("s3"), ..b2 };
+    assert!(matches!(store.upsert_interaction(&moved, InteractionState::Open), Err(StoreError::Invalid(_))));
+    assert!(matches!(
+        store.upsert_interaction(&request("r-x", "nope"), InteractionState::Open),
+        Err(StoreError::NotFound(_))
+    ));
+    Ok(())
+}
+
+// Rate limits
+
+#[test]
+fn rate_limits_keep_the_latest_observation() -> TestResult {
+    let store = seeded()?;
+    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 10.0, 1000))?;
+    store.upsert_rate_limit(&rate("alpha", RateWindow::SevenDay, 50.0, 1000))?;
+    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 20.0, 3000))?;
+    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 15.0, 2000))?; // older, arrives late
+    assert_eq!(
+        store.rate_limits(&ProfileId::new("alpha"))?,
+        vec![rate("alpha", RateWindow::FiveHour, 20.0, 3000), rate("alpha", RateWindow::SevenDay, 50.0, 1000)]
+    );
+    store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, 30.0, 3000))?; // same instant: the later write wins
+    store.upsert_rate_limit(&RateLimit { resets_at: None, ..rate("alpha", RateWindow::Other, 1.5, 10) })?;
+    let limits = store.rate_limits(&ProfileId::new("alpha"))?;
+    assert_eq!(
+        limits.iter().map(|l| l.window).collect::<Vec<_>>(),
+        [RateWindow::FiveHour, RateWindow::SevenDay, RateWindow::Other]
+    );
+    assert_eq!(limits[0].used_pct, 30.0);
+    assert_eq!(limits[2].resets_at, None);
+    assert!(store.rate_limits(&ProfileId::new("beta"))?.is_empty());
+
+    assert!(matches!(
+        store.upsert_rate_limit(&rate("alpha", RateWindow::FiveHour, f64::NAN, 9000)),
+        Err(StoreError::Invalid(_))
+    ));
+    assert!(matches!(
+        store.upsert_rate_limit(&rate("ghost", RateWindow::FiveHour, 1.0, 1)),
+        Err(StoreError::NotFound(_))
+    ));
+    Ok(())
+}
+
+// Search
+
+#[test]
+fn search_finds_ranks_and_highlights() -> TestResult {
+    let store = seeded()?;
+    let best = index(&store, "s1", 1, "Refactor the login form and fix the login button")?;
+    index(&store, "s3", 2, "Add a test for the login flow")?;
+    for (ts, text) in [(3, "Unrelated text about windows"), (4, "Build the release"), (5, "Update the docs")] {
+        index(&store, "s2", ts, text)?;
+    }
+
+    let hits = store.search("login", 10)?;
+    assert_eq!(hits.len(), 2);
+    assert_eq!((hits[0].session_id.as_str(), hits[0].event_seq), ("s1", best));
+    assert!(hits[0].rank < hits[1].rank, "{hits:?}");
+    assert!(hits[0].snippet.contains(&format!("{SNIPPET_MATCH_START}login{SNIPPET_MATCH_END}")), "{hits:?}");
+    assert_eq!(store.search("LOGIN", 10)?.len(), 2);
+    assert_eq!(store.search("refac", 10)?.len(), 1, "terms match as prefixes");
+    let both = store.search("login test", 10)?;
+    assert_eq!(both.iter().map(|h| h.session_id.as_str()).collect::<Vec<_>>(), ["s3"]);
+    assert_eq!(store.search("login", 1)?.len(), 1);
+    assert!(store.search("login", 0)?.is_empty());
+    assert!(store.search("nothing-like-this", 10)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn search_survives_hostile_queries() -> TestResult {
+    let store = seeded()?;
+    index(&store, "s1", 1, r#"Run "cargo test" (all) with NEAR-real data: foo*bar and AND/OR/NOT ^caret"#)?;
+    index(&store, "s3", 2, "Привет, мир! Ошибка сборки в модуле")?;
+    let long = "x ".repeat(5_000);
+    let hostile = [
+        "\"",
+        "\"\"",
+        "\"cargo",
+        "cargo\"",
+        "\"cargo test\"",
+        "NEAR(cargo test)",
+        "NEAR(cargo test, 2)",
+        "NEAR",
+        "*",
+        "**",
+        "cargo*",
+        "*cargo",
+        "c*a*r",
+        "(",
+        ")",
+        "(cargo",
+        "cargo)",
+        "((()))",
+        "cargo OR",
+        "OR",
+        "AND",
+        "NOT",
+        "NOT cargo",
+        "cargo AND NOT test",
+        "text:cargo",
+        "session_id:s1",
+        "search_fts:cargo",
+        "{text session_id}: cargo",
+        "^cargo",
+        "-cargo",
+        "+",
+        ":",
+        "'",
+        "\\",
+        "\0",
+        "cargo\0test",
+        "\u{2}cargo\u{3}",
+        "Привет\"",
+        "\"мир",
+        "ПРИВЕТ*",
+        "(Ошибка OR",
+        "😀",
+        "\u{301}",
+        "e\u{301}",
+        "\u{E000}",
+        long.as_str(),
+        "",
+        "   ",
+        "\t\n",
+    ];
+    for query in hostile {
+        store.search(query, 10).map_err(|e| format!("{query:?}: {e}"))?;
+    }
+    // Operators and syntax are plain text.
+    assert_eq!(store.search("NEAR", 10)?.len(), 1);
+    assert_eq!(store.search("AND/OR/NOT", 10)?.len(), 1);
+    assert_eq!(store.search("\"cargo test\"", 10)?.len(), 1);
+    assert_eq!(store.search("(all)", 10)?.len(), 1);
+    assert_eq!(store.search("foo*bar", 10)?.len(), 1);
+    assert_eq!(store.search("^caret", 10)?.len(), 1);
+    assert_eq!(store.search("(Ошибка сборки)", 10)?.len(), 1);
+    // OR is a word to find, not an operator: as an operator this would match.
+    assert!(store.search("cargo OR absentword", 10)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn fts_syntax_errors_are_recognized_for_the_fallback() -> TestResult {
+    let store = seeded()?;
+    index(&store, "s1", 1, "hello world")?;
+    let conn = store.lock();
+    let mut stmt = conn.prepare_cached(SEARCH_SQL)?;
+    for refused in ["\"unterminated", "hello AND", "NEAR(", "(hello", "nosuchcolumn:hello", "NEAR(hello world, x)"] {
+        match query_search(&mut stmt, refused, 10) {
+            Err(err) => assert!(is_match_refused(&err), "{refused}: {err}"),
+            Ok(rows) => panic!("{refused}: expected FTS5 to refuse it, got {rows:?}"),
+        }
+    }
+    assert_eq!(query_search(&mut stmt, "\"hello world\"", 10)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn search_folds_cyrillic_case() -> TestResult {
+    let store = seeded()?;
+    index(&store, "s3", 1, "Привет, мир! Ошибка сборки в модуле Ёлка")?;
+    for query in ["привет", "ПРИВЕТ", "ошиб", "сборки модуле", "ёлка", "ЁЛКА"] {
+        assert_eq!(store.search(query, 10)?.len(), 1, "{query}");
+    }
+    let hit = &store.search("привет", 10)?[0];
+    assert!(hit.snippet.contains(&format!("{SNIPPET_MATCH_START}Привет{SNIPPET_MATCH_END}")), "{hit:?}");
+    assert!(store.search("пока", 10)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn index_text_replaces_strips_markers_and_needs_the_event() -> TestResult {
+    let store = seeded()?;
+    let seq = index(&store, "s1", 1, "first draft")?;
+    store.index_text(&sid("s1"), seq, "second version")?;
+    assert!(store.search("first", 10)?.is_empty());
+    assert_eq!(store.search("second", 10)?.len(), 1);
+    assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 1);
+
+    store.index_text(&sid("s1"), seq, "pre\u{2}fake\u{3} marker")?;
+    let hit = &store.search("marker", 10)?[0];
+    assert_eq!(hit.snippet.matches(SNIPPET_MATCH_START).count(), 1, "{hit:?}");
+    assert_eq!(store.search("prefake", 10)?.len(), 1);
+
+    store.index_text(&sid("s1"), seq, "  \n ")?;
+    assert!(store.search("marker", 10)?.is_empty());
+    assert_eq!(count(&store, "SELECT count(*) FROM search_docs"), 0);
+
+    assert!(matches!(store.index_text(&sid("s1"), 999, "x"), Err(StoreError::NotFound(_))));
+    assert!(matches!(store.index_text(&sid("nope"), 1, "x"), Err(StoreError::NotFound(_))));
+    assert_fts_consistent(&store)?;
+    Ok(())
+}
+
+// Retention
+
+#[test]
+fn purge_respects_profile_and_time_and_never_reuses_seqs() -> TestResult {
+    let store = seeded()?;
+    for (session, ts) in [("s1", 100), ("s1", 200), ("s1", 300), ("s2", 150), ("s3", 100), ("s3", 400)] {
+        index(&store, session, ts, &format!("note {session} at {ts}"))?;
+    }
+    store.upsert_interaction(&request("r1", "s1"), InteractionState::Answered)?;
+    store.upsert_interaction(&request("r2", "s1"), InteractionState::Open)?;
+    store.upsert_interaction(&request("r3", "s3"), InteractionState::Expired)?;
+    let alpha = ProfileId::new("alpha");
+
+    assert_eq!(store.purge_older_than(&alpha, Timestamp(250))?, 3);
+    assert_eq!(store.events_after(&sid("s1"), 0, 10)?.iter().map(|e| e.ts.0).collect::<Vec<_>>(), [300]);
+    assert!(store.events_after(&sid("s2"), 0, 10)?.is_empty());
+    assert_eq!(store.events_after(&sid("s3"), 0, 10)?.len(), 2);
+    let mut found: Vec<String> = store.search("note", 10)?.into_iter().map(|h| h.snippet).collect();
+    found.sort();
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(found.iter().all(|s| !s.contains("s1 at 100") && !s.contains("s2 at 150")), "{found:?}");
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 3, "interactions are newer than 250");
+
+    let tomorrow = Timestamp(codec::now_ms() + 86_400_000);
+    assert_eq!(store.purge_older_than(&alpha, tomorrow)?, 1);
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions"), 2);
+    assert_eq!(store.open_interactions(Some(&sid("s1")))?, vec![request("r2", "s1")]);
+    assert_eq!(count(&store, "SELECT count(*) FROM interactions WHERE id = 'r3'"), 1, "beta untouched");
+    assert_eq!(store.events_after(&sid("s3"), 0, 10)?.len(), 2, "beta untouched");
+    assert_eq!(store.purge_older_than(&alpha, tomorrow)?, 0);
+
+    assert_eq!(store.append_event(&mut event("s1", 500, EventKind::UserPrompt))?, 4);
+    assert_eq!(store.append_event(&mut event("s2", 500, EventKind::UserPrompt))?, 2);
+    let rows = store.list_sessions(&SessionFilter { profile_id: Some(alpha), ..SessionFilter::default() })?;
+    assert!(rows.iter().all(|row| row.last_event_at == Some(Timestamp(500))));
+    assert!(store.get_session(&sid("s2"))?.is_some(), "sessions stay");
+    assert_fts_consistent(&store)?;
+    Ok(())
+}
+
+// Performance (brief 10.5 3c: search across accounts in under 200 ms over 1 000 chats)
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        self.0 >> 33
+    }
+}
+
+const SYLLABLES: [&str; 16] =
+    ["ka", "lo", "mi", "ne", "ru", "so", "ta", "vi", "ze", "po", "du", "fe", "gi", "ha", "jo", "el"];
+const COMMON: [&str; 12] = [
+    "error",
+    "login",
+    "refactor",
+    "test",
+    "function",
+    "build",
+    "fix",
+    "update",
+    "session",
+    "window",
+    "ошибка",
+    "сборка",
+];
+
+/// About `words` words: a fifth from a small common set, the rest from a skewed 4 096-word
+/// synthetic vocabulary, plus one token unique to the event.
+fn synthetic_text(rng: &mut Lcg, session: usize, event: usize, words: usize) -> String {
+    let mut out = Vec::with_capacity(words + 1);
+    for _ in 0..words {
+        let r = rng.next();
+        if r.is_multiple_of(5) {
+            out.push(COMMON[(r / 5 % 12) as usize].to_string());
+        } else {
+            let n = (rng.next() % 64) * (rng.next() % 64);
+            out.push((0..3).map(|i| SYLLABLES[((n >> (4 * i)) & 15) as usize]).collect::<String>());
+        }
+    }
+    out.push(format!("uniq{session}x{event}"));
+    out.join(" ")
+}
+
+#[test]
+fn search_over_1000_sessions_is_fast() -> TestResult {
+    const SESSIONS: usize = 1000;
+    const EVENTS: usize = 10;
+    const WORDS: usize = 40;
+    let dir = tempfile::tempdir()?;
+    let store = Store::open(&dir.path().join("perf.sqlite"))?;
+    store.upsert_profile(&profile("alpha", "Work", 1))?;
+    store.upsert_profile(&profile("beta", "Home", 2))?;
+    store.upsert_project(&project("p1", r"C:\work\repo"))?;
+
+    let started = Instant::now();
+    {
+        let mut conn = store.lock();
+        let tx = conn.transaction()?;
+        let mut rng = Lcg(42);
+        for s in 0..SESSIONS {
+            let id = format!("s{s}");
+            let owner = if s % 2 == 0 { "alpha" } else { "beta" };
+            write_session(&tx, &session(&id, owner, "p1", s as i64))?;
+            for e in 0..EVENTS {
+                let ev = event(&id, (s * EVENTS + e) as i64, EventKind::AgentText);
+                let seq = insert_event(&tx, &ev)?;
+                upsert_search_text(
+                    &tx,
+                    &ev.session_id,
+                    codec::to_i64(seq, "seq")?,
+                    &synthetic_text(&mut rng, s, e, WORDS),
+                )?;
+            }
+        }
+        tx.commit()?;
+    }
+    eprintln!("perf: indexed {} events of {SESSIONS} sessions in {:?}", SESSIONS * EVENTS, started.elapsed());
+
+    store.search("warmup", 50)?;
+    for (query, expect_hits) in [
+        ("error", Some(50)),
+        ("fix login", Some(50)),
+        ("uniq500x5", Some(1)),
+        ("ошибка", Some(50)),
+        ("e", None),
+        ("ka", None),
+        ("kalomi", None),
+        ("absent", Some(0)),
+        ("NEAR(error login)", None),
+    ] {
+        let t = Instant::now();
+        let hits = store.search(query, 50)?;
+        let took = t.elapsed();
+        eprintln!("perf: search {query:?} -> {} hits in {took:?}", hits.len());
+        if let Some(expected) = expect_hits {
+            assert_eq!(hits.len(), expected, "{query}");
+        }
+        assert!(took < Duration::from_millis(200), "search {query:?} took {took:?}");
+    }
+
+    let t = Instant::now();
+    let rows = store.list_sessions(&SessionFilter::default())?;
+    let took = t.elapsed();
+    eprintln!("perf: list_sessions -> {} rows in {took:?}", rows.len());
+    assert_eq!(rows.len(), SESSIONS);
+    assert!(took < Duration::from_millis(200), "list_sessions took {took:?}");
+    Ok(())
+}
