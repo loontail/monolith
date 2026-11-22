@@ -11,6 +11,7 @@ mod logging;
 mod navigation;
 mod paths;
 mod platform;
+mod projects;
 mod settings;
 mod store;
 mod webview_env;
@@ -84,7 +85,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
     export_dev_bindings(&specta);
 
     let webview_dir = paths::ui_webview_dir(&paths);
-    let state = AppState { paths, store: Arc::new(store), warnings, os_locale: sys_locale::get_locale() };
+    let state = AppState { paths, store: Arc::new(store), warnings };
 
     let app = tauri::Builder::default()
         .manage(state)

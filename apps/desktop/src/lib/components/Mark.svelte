@@ -1,13 +1,12 @@
 <script lang="ts">
   // The Dardanus glyph from the app icon (assets/icon/dardanus.svg) without its tile:
   // a coiled shell carrying a sea anemone. Colours follow the theme.
-  let { size = 24, unfurl = false }: { size?: number; unfurl?: boolean } = $props();
+  let { size = 24 }: { size?: number } = $props();
   const uid = $props.id();
 </script>
 
 <svg
   class="mark"
-  class:unfurl
   width={(size * 488) / 708}
   height={size}
   viewBox="268 188 488 708"
@@ -19,7 +18,7 @@
       <circle cx="512" cy="652" r="236" />
     </clipPath>
   </defs>
-  <g class="tentacles" fill="none" stroke-linecap="round" stroke-width="30">
+  <g fill="none" stroke-linecap="round" stroke-width="30">
     <path class="a" d="M447 372 C388.5 357.9 367.9 289.7 332.3 291.7" />
     <path class="b" d="M468.7 372 C454 315.4 386.3 298.2 387.8 263.4" />
     <path class="a" d="M490.3 372 C448 314.3 468.4 235.7 436.8 210.3" />
@@ -58,26 +57,9 @@
     fill: var(--coral);
   }
   .shell {
-    fill: var(--text);
+    fill: var(--foreground);
   }
   .whorl {
-    stroke: var(--mark-whorl, var(--bg));
-  }
-  .tentacles {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
-  }
-  .unfurl .tentacles {
-    animation: unfurl 900ms var(--ease) both;
-  }
-  @keyframes unfurl {
-    from {
-      transform: scale(0.55, 0.35);
-      opacity: 0;
-    }
-    to {
-      transform: none;
-      opacity: 1;
-    }
+    stroke: var(--mark-whorl, var(--background));
   }
 </style>

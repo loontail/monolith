@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { en } from './en';
-import { ru } from './ru';
-import { DICTIONARIES, LOCALES, format, i18n, placeholders, resolveLocale, translate } from './index.svelte';
+import { DICTIONARIES, LOCALES, format, i18n, placeholders, translate } from './index.svelte';
 
 describe('dictionaries', () => {
   const reference = Object.keys(en).sort();
 
-  it.each(LOCALES)('%s has exactly the English keys', (locale) => {
+  it('ships English only (docs/design/ui-v2.md R12)', () => {
+    expect(LOCALES).toEqual(['en']);
+    expect(Object.keys(DICTIONARIES)).toEqual(['en']);
+  });
+
+  it.each(LOCALES)('%s has exactly the reference keys', (locale) => {
     expect(Object.keys(DICTIONARIES[locale]).sort()).toEqual(reference);
   });
 
-  it.each(LOCALES)('%s uses the same placeholders as English', (locale) => {
+  it.each(LOCALES)('%s uses the reference placeholders', (locale) => {
     const dict = DICTIONARIES[locale];
     for (const key of reference as (keyof typeof en)[]) {
       expect(placeholders(dict[key]), key).toEqual(placeholders(en[key]));
@@ -24,36 +28,12 @@ describe('dictionaries', () => {
     }
   });
 
-  it('Russian is actually translated', () => {
-    const same = (Object.keys(en) as (keyof typeof en)[]).filter((k) => en[k] === ru[k]);
-    // Names, versions and shared technical words may stay identical.
-    expect(same.sort()).toEqual(['about.webview', 'app.name']);
-  });
-
   it('never carries markup (strings are rendered as text)', () => {
     for (const locale of LOCALES) {
       for (const [key, value] of Object.entries(DICTIONARIES[locale])) {
         expect(/<[a-z/]/i.test(value), `${locale}:${key}`).toBe(false);
       }
     }
-  });
-});
-
-describe('resolveLocale', () => {
-  it('follows an explicit choice', () => {
-    expect(resolveLocale('ru', 'en-US')).toBe('ru');
-    expect(resolveLocale('en', 'ru-RU')).toBe('en');
-  });
-
-  it('maps the OS locale for "system"', () => {
-    expect(resolveLocale('system', 'ru-RU')).toBe('ru');
-    expect(resolveLocale('system', 'ru')).toBe('ru');
-    expect(resolveLocale('system', 'RU_ru')).toBe('ru');
-    expect(resolveLocale('system', 'en-GB')).toBe('en');
-    expect(resolveLocale('system', 'uk-UA')).toBe('en');
-    expect(resolveLocale('system', 'rust')).toBe('en');
-    expect(resolveLocale('system', null)).toBe('en');
-    expect(resolveLocale('system', undefined)).toBe('en');
   });
 });
 
@@ -69,15 +49,9 @@ describe('format and translate', () => {
     expect(format('{x}', { x: '{y}', y: 'no' })).toBe('{y}');
   });
 
-  it('translates per locale', () => {
-    expect(translate('en', 'status.profiles', { count: 0 })).toBe('Profiles signed in: 0');
-    expect(translate('ru', 'status.profiles', { count: 0 })).toBe('Профилей с входом: 0');
-  });
-
-  it('the shared instance follows its locale', () => {
-    i18n.locale = 'ru';
-    expect(i18n.t('sidebar.newSession')).toBe('Новая сессия');
-    i18n.locale = 'en';
-    expect(i18n.t('sidebar.newSession')).toBe('New session');
+  it('translates through the shared instance', () => {
+    expect(translate('en', 'app.name')).toBe('Dardanus');
+    expect(i18n.locale).toBe('en');
+    expect(i18n.t('app.name')).toBe('Dardanus');
   });
 });

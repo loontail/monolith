@@ -43,7 +43,6 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 regex = "1.13.2"
 getrandom = "0.4.3"
 sha2 = "0.11.1"
-sys-locale = "0.3.2"
 # Bridge (versions proven in spikes/bridge-probe)
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 subtle = "2.6.1"

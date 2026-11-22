@@ -1,176 +1,246 @@
 /*
- * Dardanus visual identity: deep-sea blues with a living-coral accent (the hermit crab
- * and its anemones). Palette tokens per theme, semantic tokens used by components.
- * The theme is chosen by data-theme on <html> (set by the settings store).
+ * Dardanus visual system (docs/design/ui-v2.md 3): true black, monochrome chrome, a white
+ * primary action, colour only for state. Tokens follow the shadcn :root / .dark convention
+ * and reach Tailwind through @theme inline. The settings store puts .dark (and data-theme)
+ * on <html>; app.html starts dark so the first frame matches the black window.
  */
 
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Light theme. */
 :root {
-  --font-ui:
-    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
-  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', ui-monospace, monospace;
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --body: #262626;
+  --muted-foreground: #6b6b6b;
+  --faint: #a3a3a3;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f4f4f4;
+  --accent: #efefef;
+  --accent-foreground: #0a0a0a;
+  --destructive: #d92d20;
+  --border: rgb(0 0 0 / 8%);
+  --border-strong: rgb(0 0 0 / 14%);
+  --input: #f7f7f7;
+  --ring: rgb(0 0 0 / 40%);
+  --hover: rgb(0 0 0 / 4.5%);
+  --selected: rgb(0 0 0 / 7%);
+  --sidebar: #f7f7f7;
+  --sidebar-foreground: #0a0a0a;
+  --composer: #ffffff;
+  --scrollbar: rgb(0 0 0 / 14%);
+  --scrollbar-hover: rgb(0 0 0 / 26%);
+  --backdrop: rgb(0 0 0 / 28%);
+  --shadow-color: rgb(0 0 0 / 14%);
 
-  --fs-2xs: 10.5px;
-  --fs-xs: 11.5px;
-  --fs-sm: 12.5px;
-  --fs-md: 13.5px;
-  --fs-lg: 16px;
-  --fs-xl: 22px;
+  --state-working: #0a0a0a;
+  --state-attention: #b76e00;
+  --state-error: #d92d20;
+  --state-done: #1a7f37;
+  --state-idle: #a3a3a3;
 
-  --radius-sm: 4px;
-  --radius-md: 7px;
-  --radius-lg: 12px;
+  /* The brand mark keeps its coral; nothing else in the chrome uses it. */
+  --coral: #d9503f;
+  --coral-hi: #ec6a5a;
 
-  --sidebar-w: 272px;
-  --rail-w: 44px;
-  --pane-w: 320px;
-  --status-h: 26px;
-
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --radius: 8px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --sidebar-w: 264px;
+  --titlebar-h: 44px;
 }
 
-/* Dark: the default. */
-:root,
-:root[data-theme='dark'] {
+/* Black: the default. */
+.dark {
   color-scheme: dark;
-  --abyss: #08111c;
-  --trench: #0b1725;
-  --reef: #102034;
-  --current: #162b44;
-  --swell: #1c3653;
-  --kelp: #1d3348;
-  --foam: #dce7f0;
-  --silt: #8ea3b6;
-  --mist: #5f778b;
+  --background: #000000;
+  --foreground: #fafafa;
+  --body: #d4d4d4;
+  --muted-foreground: #a3a3a3;
+  --faint: #737373;
+  --card: #0f0f0f;
+  --card-foreground: #fafafa;
+  --popover: #141414;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #1c1c1c;
+  --secondary-foreground: #fafafa;
+  --muted: #1c1c1c;
+  --accent: #1c1c1c;
+  --accent-foreground: #fafafa;
+  --destructive: #f04438;
+  --border: rgb(255 255 255 / 8%);
+  --border-strong: rgb(255 255 255 / 14%);
+  --input: #141414;
+  --ring: rgb(255 255 255 / 40%);
+  --hover: rgb(255 255 255 / 5%);
+  --selected: rgb(255 255 255 / 8%);
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #fafafa;
+  --composer: #0f0f0f;
+  --scrollbar: rgb(255 255 255 / 10%);
+  --scrollbar-hover: rgb(255 255 255 / 20%);
+  --backdrop: rgb(0 0 0 / 60%);
+  --shadow-color: rgb(0 0 0 / 60%);
+
+  --state-working: #fafafa;
+  --state-attention: #f5a524;
+  --state-error: #f04438;
+  --state-done: #3fb950;
+  --state-idle: #737373;
+
   --coral: #ff6f61;
   --coral-hi: #ff9a8f;
-  --coral-ink: #200a07;
-  --glass: #5cc9b8;
-  --amber: #f0b45a;
-
-  --bg: var(--abyss);
-  --bg-sidebar: var(--trench);
-  --surface: var(--reef);
-  --surface-hover: var(--current);
-  --surface-active: var(--swell);
-  --border: var(--kelp);
-  --text: var(--foam);
-  --text-muted: var(--silt);
-  --text-faint: var(--mist);
-  --accent: var(--coral);
-  --accent-soft: rgb(255 111 97 / 14%);
-  --on-accent: var(--coral-ink);
-  --ok: var(--glass);
-  --warn: var(--amber);
-  --focus: var(--coral-hi);
-  --shadow: 0 18px 48px rgb(0 0 0 / 45%);
-  --backdrop: rgb(3 8 14 / 62%);
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-  --abyss: #eef3f7;
-  --trench: #e2eaf1;
-  --reef: #ffffff;
-  --current: #d8e4ee;
-  --swell: #cbdbe8;
-  --kelp: #c3d1dd;
-  --foam: #0f1f2e;
-  --silt: #48607a;
-  --mist: #6f869b;
-  --coral: #c8453a;
-  --coral-hi: #e0574b;
-  --coral-ink: #ffffff;
-  --glass: #1f8a7c;
-  --amber: #9a620f;
+@theme inline {
+  --font-sans: 'Geist Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
-  --accent-soft: rgb(200 69 58 / 11%);
-  --shadow: 0 18px 48px rgb(15 31 46 / 18%);
-  --backdrop: rgb(15 31 46 / 28%);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-body: var(--body);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-composer: var(--composer);
+  --color-state-working: var(--state-working);
+  --color-state-attention: var(--state-attention);
+  --color-state-error: var(--state-error);
+  --color-state-done: var(--state-done);
+  --color-state-idle: var(--state-idle);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-popover: 0 16px 48px var(--shadow-color);
+  --ease-standard: var(--ease);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--body);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'ss01' off;
+    overflow: hidden;
+    /* The chrome is not selectable; content opts in with .select-text (ui-v2 3). */
+    user-select: none;
+  }
+
+  button {
+    cursor: default;
+  }
+
+  input,
+  textarea,
+  [contenteditable='true'] {
+    user-select: text;
+  }
+
+  :focus {
+    outline: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  }
+
+  /* Thin, quiet, always usable (R13). */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hover);
+    background-clip: padding-box;
+  }
 }
 
-html,
-body {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-ui);
-  font-size: var(--fs-md);
-  line-height: 1.4;
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
-  user-select: none;
-}
-
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: default;
-}
-
-:focus {
-  outline: none;
-}
-
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
-
-::selection {
-  background: var(--accent-soft);
-}
-
-.mono {
-  font-family: var(--font-mono);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--surface-active);
-  border: 3px solid transparent;
-  border-radius: 10px;
-  background-clip: padding-box;
-}
-
+/* Reduced motion: a backstop for every transition and animation. */
 @media (prefers-reduced-motion: reduce) {
   *,
-  *::before,
-  *::after {
+  ::before,
+  ::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* Forced colours: keep focus visible where rings are drawn with box-shadow. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText !important;
+  }
+}
+
+/* Letter-spaced caps for section labels and the brand (11px, 0.16em). */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }

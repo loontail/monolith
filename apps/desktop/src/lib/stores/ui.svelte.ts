@@ -1,61 +1,78 @@
-// View state of the window: which view, which dock panes, the palette, sidebar filters.
+// View state of the window: sidebar, palette, settings dialog, the open chat and its
+// panels, and which projects are expanded.
 
-export type View = 'sessions' | 'settings';
-export type SettingsSection =
-  | 'profiles'
-  | 'vendors'
-  | 'projectRules'
-  | 'notifications'
-  | 'appearance'
-  | 'performance'
-  | 'integrations'
-  | 'experimental'
-  | 'about';
-export type Pane = 'changes' | 'files' | 'plan' | 'tasks' | 'usage' | 'terminal';
-export type Filter = 'account' | 'vendor' | 'status';
+import { SvelteSet } from 'svelte/reactivity';
+import type { ProjectId } from '$lib/ipc/client';
+
+export type SettingsSection = 'general' | 'accounts' | 'projects' | 'commandLine' | 'about';
+export type ChatMode = 'terminal' | 'chat' | 'split';
+export type PanelTab = 'changes' | 'files' | 'plan' | 'tasks' | 'usage';
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  'profiles',
-  'vendors',
-  'projectRules',
-  'notifications',
-  'appearance',
-  'performance',
-  'integrations',
-  'experimental',
+  'general',
+  'accounts',
+  'projects',
+  'commandLine',
   'about',
 ];
-export const PANES: readonly Pane[] = ['changes', 'files', 'plan', 'tasks', 'usage', 'terminal'];
-export const FILTERS: readonly Filter[] = ['account', 'vendor', 'status'];
+export const CHAT_MODES: readonly ChatMode[] = ['terminal', 'chat', 'split'];
+export const PANEL_TABS: readonly PanelTab[] = ['changes', 'files', 'plan', 'tasks', 'usage'];
 
 export class UiStore {
-  view = $state<View>('sessions');
-  section = $state<SettingsSection>('appearance');
-  /** Open dock panes, in the order they were opened. */
-  panes = $state<Pane[]>([]);
+  sidebarOpen = $state(true);
   paletteOpen = $state(false);
-  search = $state('');
-  filters = $state<Record<Filter, boolean>>({ account: false, vendor: false, status: false });
-
-  isPaneOpen(pane: Pane): boolean {
-    return this.panes.includes(pane);
-  }
-
-  togglePane(pane: Pane): void {
-    this.panes = this.isPaneOpen(pane) ? this.panes.filter((p) => p !== pane) : [...this.panes, pane];
-  }
+  /** The text the palette opens with (e.g. a filter token). */
+  paletteQuery = $state('');
+  settingsOpen = $state(false);
+  section = $state<SettingsSection>('general');
+  /** The open chat; null shows the home screen. */
+  chatId = $state<string | null>(null);
+  /** The project the home composer starts a chat in. */
+  composerProjectId = $state<ProjectId | null>(null);
+  chatMode = $state<ChatMode>('terminal');
+  panelOpen = $state(false);
+  panelTab = $state<PanelTab>('changes');
+  expanded = new SvelteSet<ProjectId>();
+  /** Projects whose chat list shows every chat, not only the first few. */
+  showAll = new SvelteSet<ProjectId>();
+  /** The project being renamed or removed (their dialogs). */
+  renaming = $state<ProjectId | null>(null);
+  removing = $state<ProjectId | null>(null);
 
   openSettings(section?: SettingsSection): void {
     if (section) this.section = section;
-    this.view = 'settings';
     this.paletteOpen = false;
+    this.settingsOpen = true;
   }
 
   closeSettings(): void {
-    this.view = 'sessions';
+    this.settingsOpen = false;
   }
 
-  toggleFilter(filter: Filter): void {
-    this.filters[filter] = !this.filters[filter];
+  openPalette(query = ''): void {
+    this.paletteQuery = query;
+    this.paletteOpen = true;
+  }
+
+  togglePalette(): void {
+    if (this.paletteOpen) this.paletteOpen = false;
+    else this.openPalette();
+  }
+
+  /** The home composer, in `projectId` when given. */
+  newChat(projectId?: ProjectId | null): void {
+    this.chatId = null;
+    this.panelOpen = false;
+    if (projectId !== undefined) this.composerProjectId = projectId;
+  }
+
+  openChat(id: string, projectId: ProjectId): void {
+    this.chatId = id;
+    this.expanded.add(projectId);
+  }
+
+  toggleExpanded(id: ProjectId): void {
+    if (this.expanded.has(id)) this.expanded.delete(id);
+    else this.expanded.add(id);
   }
 }

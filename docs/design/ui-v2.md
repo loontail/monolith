@@ -189,3 +189,20 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 - The sidebar filters move into the palette.
 - Inbox moves to the title bar.
 - UI language: English only for now; the i18n plumbing stays (user decision 2026-11-22).
+
+## 6. Deviations (implementation, task/p2-ui)
+
+Where the build differs from the sections above, and why:
+
+- **Command line (§2.6)** shows "Not checked yet" with a one-line note. Install detection (path, version, gate) belongs to the adapter work and has no IPC command yet, so the section has no facts to show.
+- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Dardanus), not from a live `claude auth status`, which needs the session runtime. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
+- **Default account:** the account chosen in the footer menu or the composer chip is saved as the new whitelisted setting `ui.defaultProfile` (a valid profile id), so the choice survives a restart.
+- **Project → account rules (§2.6)** have no working control yet, so Settings › Projects shows a one-line note instead of an empty editor.
+- **Rename** is inline in the sidebar row (Enter saves, Esc cancels). Rename in Settings › Projects closes the dialog and starts that inline rename.
+- **Remove from Dardanus** asks for confirmation first. While a project has chats the menu item is disabled and says so ("Has N chats; only empty projects can go"); archived chats count.
+- **Projects:** the core `Project` gained a `name` (serde default, so older rows read with an empty name and show the folder name). `project_add` also refuses Dardanus's own data folders (the data root and its data subfolders; a scratch folder inside the dev root stays allowed). The store reports a refused delete as the new `StoreError::InUse`; `delete_profile` keeps its `Invalid` error (store contract) and could be aligned later.
+- **Chat view (§2.5):** the header shows project, account and state (icon and text); the branch is left out until projects carry repo data. The view opens only for a chat that exists; the dev-only demo data (`crates/dardanus-store/examples/seed_ui_demo.rs`, data roots named `ui-demo*`) makes it visible before sessions exist. In a narrow chat column the Terminal | Chat | Split control shows icons only.
+- **Title bar:** the `DEV` tag tooltip shows the app version only; the CLI version joins it with install detection. The "N running" chip (§2.7) waits for the Tasks data. Windows 11 snap layouts do not appear on hover over the custom maximize button: that needs native caption-button hit testing, which a webview button cannot provide (snapping by dragging the bar works).
+- **Shortcuts:** Ctrl+Shift+N (new chat, brief 8.7) is added. Ctrl+K, Ctrl+B and Ctrl+, are not taken while a terminal has focus (brief 8.7); the reserved Ctrl+Shift chords always work.
+- **Theme at startup:** the window background is black and the page starts dark; with the Light theme saved, the first frame is black until the settings load (no inline script is allowed to apply it earlier).
+- **Fonts:** Geist Sans and Geist Mono are SIL OFL 1.1, which is not on the brief 12.4 license list. They ship as devDependencies bundled by Vite, so `scripts/check-npm-licenses.mjs` (production dependencies) does not see them; the About section credits the license. This needs the lead's decision on a reviewed exception.

@@ -1,0 +1,45 @@
+<script lang="ts">
+  // The outcome of an action the user just took, bottom right, for a few seconds.
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Info from '@lucide/svelte/icons/info';
+  import X from '@lucide/svelte/icons/x';
+  import { fly } from 'svelte/transition';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { notices } from '$lib/stores';
+  import { NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
+
+  const t = i18n.t;
+
+  function autoDismiss(_node: HTMLElement, notice: Notice) {
+    const timer = window.setTimeout(() => notices.dismiss(notice.id), NOTICE_MS);
+    return { destroy: () => window.clearTimeout(timer) };
+  }
+</script>
+
+<div
+  class="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2"
+>
+  {#each notices.items as notice (notice.id)}
+    <div
+      use:autoDismiss={notice}
+      transition:fly={{ y: 8, duration: 150 }}
+      role={notice.kind === 'error' ? 'alert' : 'status'}
+      class="pointer-events-auto flex items-start gap-2.5 rounded-xl border border-border-strong bg-popover py-2.5 pr-2 pl-3 text-[13px] text-body shadow-popover"
+    >
+      {#if notice.kind === 'error'}
+        <CircleAlert class="mt-0.5 size-4 shrink-0 text-state-error" />
+      {:else}
+        <Info class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      {/if}
+      <p class="min-w-0 flex-1 leading-5 select-text">{notice.text}</p>
+      <button
+        type="button"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+        aria-label={t('common.dismiss')}
+        onclick={() => notices.dismiss(notice.id)}
+      >
+        <X class="size-3.5" />
+      </button>
+    </div>
+  {/each}
+</div>

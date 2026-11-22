@@ -1,31 +1,16 @@
 <script lang="ts">
   // A link to the outside world. It never navigates: a click opens the confirm dialog,
   // which shows the full address before anything reaches the system browser.
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
   import { links } from '$lib/stores';
-  import Icon from './Icon.svelte';
 
   let { href, label }: { href: string; label: string } = $props();
 </script>
 
-<button type="button" class="external" onclick={() => links.request(href)}>
-  <span>{label}</span>
-  <Icon name="external" size={12} />
+<button
+  type="button"
+  class="inline-flex items-center gap-0.5 text-foreground underline decoration-border-strong underline-offset-[3px] transition-colors duration-150 hover:decoration-foreground"
+  onclick={() => links.request(href)}
+>
+  {label}<ArrowUpRight class="size-3 text-muted-foreground" />
 </button>
-
-<style>
-  .external {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-  }
-  .external:hover {
-    text-decoration-thickness: 2px;
-  }
-</style>
