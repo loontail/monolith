@@ -37,7 +37,7 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { sessions, ui } from '$lib/stores';
+  import { links, sessions, ui } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -134,7 +134,11 @@
       return;
     }
     const formValues = view.carriesForm ? toFormValues(form.fields, values) : null;
-    await sessions.answer(request.id, answerFor(view, formValues, message));
+    const ok = await sessions.answer(request.id, answerFor(view, formValues, message));
+    // A URL-mode elicitation's own option: the address opens only through the confirm
+    // dialog (brief 3.2), never directly.
+    if (ok && view.option.kind === 'custom' && elicitation?.mode === 'url' && elicitation.url)
+      links.request(elicitation.url);
   }
 
   async function handBack(): Promise<void> {
