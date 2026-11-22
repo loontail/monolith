@@ -44,6 +44,42 @@ pub fn auth_status(
     env: &ChildEnv,
     cwd: &Path,
 ) -> Result<AuthStatus, AuthError> {
+    auth_report(runner, exe, env, cwd).map(|r| r.status)
+}
+
+/// The account e-mail as `auth status` reported it. It is kept only long enough to hash
+/// it for the identity pin (brief §5.3) and is never stored, logged or shown; `Debug` is
+/// redacted and there is no `Display` or `Serialize`.
+pub struct AccountEmail(String);
+
+impl AccountEmail {
+    /// For hashing only ([`crate::identity::email_hash`]).
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for AccountEmail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AccountEmail([redacted])")
+    }
+}
+
+/// `auth status` with the account e-mail, when the CLI reports one (the field name is
+/// pending a CLI check, B2 CLI-33, ENV-68: verify in spike S3).
+#[derive(Debug)]
+pub struct AuthReport {
+    pub status: AuthStatus,
+    pub email: Option<AccountEmail>,
+}
+
+/// [`auth_status`] plus the reported e-mail (for the identity pin only).
+pub fn auth_report(
+    runner: &dyn CommandRunner,
+    exe: &Path,
+    env: &ChildEnv,
+    cwd: &Path,
+) -> Result<AuthReport, AuthError> {
     let request = RunRequest {
         program: exe.to_path_buf(),
         args: vec!["auth".into(), "status".into(), "--json".into()],
@@ -56,7 +92,24 @@ pub fn auth_status(
         RunError::Timeout(d) => AuthError::StillRunning(d),
         other => AuthError::Run(other.to_string()),
     })?;
-    parse_auth_status(&out.stdout, out.exit_code)
+    parse_auth_report(&out.stdout, out.exit_code)
+}
+
+/// [`parse_auth_status`] plus the e-mail: `email`, `emailAddress`, `accountEmail` or
+/// `userEmail` at the top level or inside an `account` or `user` object. Only a value
+/// with an `@` counts.
+pub fn parse_auth_report(stdout: &str, exit_code: Option<i32>) -> Result<AuthReport, AuthError> {
+    let status = parse_auth_status(stdout, exit_code)?;
+    let value = first_json_object(stdout).ok_or(AuthError::Unparseable(exit_code))?;
+    const KEYS: &[&str] = &["email", "emailAddress", "accountEmail", "userEmail"];
+    fn pick(v: &Value) -> Option<&str> {
+        KEYS.iter().find_map(|k| v.get(*k).and_then(Value::as_str)).map(str::trim)
+    }
+    let email = pick(&value)
+        .or_else(|| ["account", "user"].iter().find_map(|k| value.get(*k).filter(|v| v.is_object()).and_then(pick)))
+        .filter(|e| e.contains('@') && e.len() <= 320)
+        .map(|e| AccountEmail(e.to_string()));
+    Ok(AuthReport { status, email })
 }
 
 /// Serializes short CLI commands per profile (`auth status` is a writer, B2 CLN-19).
@@ -328,6 +381,21 @@ mod tests {
         assert_eq!(s.organization.as_deref(), Some("org-1"));
         assert_eq!(parse_auth_status("not json", Some(1)), Err(AuthError::Unparseable(Some(1))));
         assert_eq!(parse_auth_status("[1,2]", Some(0)), Err(AuthError::Unparseable(Some(0))));
+    }
+
+    #[test]
+    fn the_email_is_found_but_never_printed() {
+        let r = parse_auth_report(
+            "{\"loggedIn\":true,\"authMethod\":\"claude.ai\",\"account\":{\"emailAddress\":\"a@example.com\"}}",
+            Some(0),
+        )
+        .unwrap();
+        assert_eq!(r.email.as_ref().map(AccountEmail::expose), Some("a@example.com"));
+        assert!(!format!("{r:?}").contains("example.com"));
+        let r = parse_auth_report("{\"loggedIn\":true,\"email\":\"not-an-address\"}", Some(0)).unwrap();
+        assert!(r.email.is_none());
+        let r = parse_auth_report("{\"loggedIn\":false}", Some(1)).unwrap();
+        assert!(r.email.is_none());
     }
 
     #[test]

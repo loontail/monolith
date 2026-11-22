@@ -231,6 +231,12 @@ pub struct FileStamp {
 
 /// The file checks of A.12 / §6.5 (no process is started).
 pub fn check_launchable(path: &Path, roots: &SearchRoots) -> Result<FileStamp, Rejection> {
+    check_launchable_with(path, roots, MIN_EXE_BYTES)
+}
+
+/// [`check_launchable`] with another size floor. Only test configurations lower it (the
+/// workspace's fake-claude is a small executable); every other rule still applies.
+pub fn check_launchable_with(path: &Path, roots: &SearchRoots, min_exe_bytes: u64) -> Result<FileStamp, Rejection> {
     let meta = std::fs::symlink_metadata(path).map_err(|_| Rejection::Missing)?;
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
         return Err(Rejection::NotExe);
@@ -246,7 +252,7 @@ pub fn check_launchable(path: &Path, roots: &SearchRoots) -> Result<FileStamp, R
     if !meta.is_file() {
         return Err(Rejection::Missing);
     }
-    if meta.len() < MIN_EXE_BYTES {
+    if meta.len() < min_exe_bytes {
         return Err(Rejection::TooSmall(meta.len()));
     }
     if let Some(dir) = path.parent() {
@@ -334,11 +340,18 @@ impl VersionCache {
 pub struct Detector<R> {
     runner: R,
     cache: VersionCache,
+    min_exe_bytes: u64,
 }
 
 impl<R: CommandRunner> Detector<R> {
     pub fn new(runner: R) -> Detector<R> {
-        Detector { runner, cache: VersionCache::default() }
+        Detector { runner, cache: VersionCache::default(), min_exe_bytes: MIN_EXE_BYTES }
+    }
+
+    /// Lowers the launcher size floor ([`MIN_EXE_BYTES`]); test configurations only.
+    pub fn with_min_exe_bytes(mut self, min_exe_bytes: u64) -> Detector<R> {
+        self.min_exe_bytes = min_exe_bytes;
+        self
     }
 
     pub fn runner(&self) -> &R {
@@ -364,7 +377,7 @@ impl<R: CommandRunner> Detector<R> {
 
     fn describe(&self, c: &Candidate, roots: &SearchRoots, env: &ChildEnv, cwd: &Path) -> InstallCandidate {
         let source = c.source.as_str();
-        match check_launchable(&c.path, roots) {
+        match check_launchable_with(&c.path, roots, self.min_exe_bytes) {
             Err(reason) => {
                 tracing::debug!(path = %c.path.display(), %reason, "claude install candidate skipped");
                 InstallCandidate {
@@ -404,7 +417,7 @@ impl<R: CommandRunner> Detector<R> {
     /// The version of `exe` (launcher rules applied, cached).
     pub fn version(&self, exe: &Path, env: &ChildEnv, cwd: &Path) -> Result<Version, DetectError> {
         let roots = SearchRoots::from_env(env);
-        let stamp = check_launchable(exe, &roots)
+        let stamp = check_launchable_with(exe, &roots, self.min_exe_bytes)
             .map_err(|reason| DetectError::Rejected { path: exe.to_path_buf(), reason })?;
         self.version_for(exe, stamp, env, cwd)
             .map_err(|message| DetectError::Version { path: exe.to_path_buf(), message })

@@ -1,6 +1,6 @@
 # dardanus-adapter-claude
 
-The static parts of Dardanus's Claude Code adapter: pure or narrowly scoped modules that the session runtime calls. It hosts nothing itself. It never writes to a PTY, never reads credential or account files, and never talks to the network (brief §3, hard constraints 2, 4 and 12).
+Dardanus's Claude Code adapter: the static parts (pure or narrowly scoped modules) and the session runtime that hosts the CLI in a pseudo console (`ClaudeAdapter`, `ClaudeSession`). It never reads credential or account files and never talks to the network (brief §3, hard constraints 2 and 12). Only `session` writes to a PTY, and only bytes caused by a user action (hard constraint 4); nothing that arrives on the bridge writes, approves or changes settings (hard constraint 11). The flows are described in `docs/design/session-runtime.md`.
 
 The rules come from `docs/brief.md` §4-§5, §8.4, §9.3-§9.5 and Appendices A and B. Where `docs/research/verification-2026-11-22*` (B2) corrects the brief, the code follows B2. The code was ported from `scripts/lib/DardanusDev.psm1`, `spikes/bridge-probe` and `spikes/pty-probe`.
 
@@ -18,6 +18,18 @@ The rules come from `docs/brief.md` §4-§5, §8.4, §9.3-§9.5 and Appendices A
 | `platform` | Windows helpers: the protected DACL (current user and SYSTEM, full control, inheritance off) with read-back, the environment block, argument quoting and 8.3 short paths. | `protect_directory`, `read_dacl`, `is_protected_directory`, `environment_block`, `quote_arg`, `short_path` |
 | `runner` | The injectable command runner. `SystemRunner` uses `std::process` with `env_clear`, a null stdin, no console window, a deadline and the app-wide spawn lock. `ScriptedRunner` stubs the CLI in tests. | `CommandRunner`, `RunRequest`, `SystemRunner`, `ScriptedRunner` |
 
+## Runtime
+
+| Module | What it does | Main entry points |
+|---|---|---|
+| `adapter` | `ClaudeAdapter` (and `SharedAdapter`, the `AgentAdapter` implementation): configuration (`AdapterConfig`: paths, relay path, ConPTY preference, base environment, executable override, profile cap, identity salt, session options), CLI resolution with the gate on every launch, `cli_status`, and `launch` (start and resume): bridge registration, runtime folder, Appendix B environment, `auth status` with that exact environment, identity and pin checks, locks, spawn. Errors carry stable codes. | `ClaudeAdapter::{new, with_runner, launch, resolve_cli, cli_status, spawn_terminal}`, `AdapterError::code`, `error_code`, `new_session_id`, `normalize_cwd` |
+| `session` | `ClaudeSession` (`SessionHandle`): one task per session maps bridge messages and pseudo-console events to `Event`s, keeps the input gate and the open cards, and cleans up on exit (cards closed, tokens revoked, runtime folder removed, locks released, job closed). Input-box text goes through the gate; `answer` sends the mapper's exact body or a hand-back; `interrupt` is one Esc; `stop` sends Esc (if working) and Ctrl+C twice once, then waits; `terminate` closes the console and the job. | `ClaudeSession`, `SessionOptions`, `SessionHandle` methods |
+| `hub` | The app-wide bridge plus the dispatcher that routes its messages by session; rejected requests go to a fault channel. | `BridgeHub::{start, subscribe, unsubscribe, answer, take_faults}`, `bridge_config` |
+| `locks` | One process per conversation, the per-profile cap (default 4), and one short CLI command per profile at a time (never overlapping a launch). | `SessionLocks`, `LaunchGuard`, `CliLocks` |
+| `console` | Pseudo-console spawns: the bundled ConPTY when its files are there (OSC 7501 answered), otherwise the inbox ConPTY with a fallback reason. | `ConptyPreference`, `spawn`, `bundled_files_present` |
+| `identity` | Identity pins: `authMethod`, config folder, organization id, and a salted SHA-256 of the account e-mail (the raw e-mail is never stored). | `ObservedIdentity`, `check_pin`, `same_account`, `email_hash`, `new_salt` |
+| `signin` | Add profile, the login terminal's command (`claude`, or `claude auth login` for a re-login), "Check sign-in", default-login detection and adoption, logout, removal of Dardanus-owned folders. | `ClaudeAdapter::{new_profile, login_command, check_sign_in, detect_default_login, default_profile, logout, remove_profile_files}`, `SignInVerdict` |
+
 ## Tests
 
 - Unit tests sit in each module. Among them:
@@ -28,7 +40,8 @@ The rules come from `docs/brief.md` §4-§5, §8.4, §9.3-§9.5 and Appendices A
   - `tests/mapping.rs`: hook, statusline and auth fixtures through the mappers and the gate;
   - `tests/interactions.rs`: cards and the exact response bodies.
 - Fixtures in `tests/fixtures/2.1.330/` are synthetic. They are built from the payload shapes the 2.1.330 docs show, with `<user>` placeholders. They are not captures. Real scrubbed captures go to `fixtures/claude/<version>/` once S2 runs.
-- No test starts `claude`. Detection and auth use `ScriptedRunner`.
+- End-to-end tests of the runtime live in `crates/runtime-tests` (the real bridge, the relay and fake-claude in a pseudo console).
+- No test starts `claude`. Detection and auth use `ScriptedRunner` here and fake-claude in `runtime-tests`.
 - The mod template has its own Node test: `node --test plugins/claude-bridge/register.test.mjs`.
 
 ```powershell
