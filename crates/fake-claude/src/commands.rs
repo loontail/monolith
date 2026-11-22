@@ -1,4 +1,5 @@
-//! One-shot commands: `--version`, `--help`, `auth status`, `agents --json`, `--bg`.
+//! One-shot commands: `--version`, `--help`, `auth status`, `auth login`, `agents --json`,
+//! `--bg`.
 
 use std::io::Write;
 
@@ -42,6 +43,25 @@ fn a_year_ahead() -> String {
 
 /// `claude auth status`: JSON by default, `--text` for text; exit 0 when signed in, 1
 /// when not (cli-help.md CLI-H5). Driven only by `FAKE_CLAUDE_AUTH`.
+/// `auth login`: a simulated sign-in that never touches credentials. It waits
+/// `FAKE_CLAUDE_LOGIN_MS` (default 200), says it opened the browser and exits with
+/// `FAKE_CLAUDE_LOGIN_EXIT` (default 0). `FAKE_CLAUDE_LOGIN=tty` simulates a CLI that
+/// needs an interactive console: it exits 1 at once when stdin is not a terminal.
+pub fn auth_login(p: &Parsed) -> i32 {
+    let method = ["claudeai", "console", "sso"].into_iter().find(|m| p.flag(m)).unwrap_or("default");
+    let console = crate::console::stdin_is_console();
+    log("auth_login", json!({ "method": method, "console": console }));
+    if std::env::var("FAKE_CLAUDE_LOGIN").ok().as_deref() == Some("tty") && !console {
+        eprintln!("Error: an interactive terminal is required to sign in.");
+        return 1;
+    }
+    println!("Opening the browser to sign in...");
+    let ms = std::env::var("FAKE_CLAUDE_LOGIN_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(200);
+    std::thread::sleep(std::time::Duration::from_millis(ms.min(120_000)));
+    println!("Login successful.");
+    std::env::var("FAKE_CLAUDE_LOGIN_EXIT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+}
+
 pub fn auth_status(text: bool) -> i32 {
     // FAKE_CLAUDE_AUTH_DELAY_MS: a slow `auth status` (token refresh), for the tests of
     // Dardanus's wait limit and CLI lock.

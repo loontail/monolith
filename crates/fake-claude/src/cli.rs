@@ -109,6 +109,15 @@ const AGENTS: &[Spec] = &[
     flag(&["-h", "--help"], "help"),
 ];
 
+/// Options of `claude auth login` (help of 2.1.330, cli-help.md).
+const AUTH_LOGIN: &[Spec] = &[
+    flag(&["--claudeai"], "claudeai"),
+    flag(&["--console"], "console"),
+    flag(&["--sso"], "sso"),
+    val(&["--email"], "email", "<email>"),
+    flag(&["-h", "--help"], "help"),
+];
+
 /// Options of `claude auth status`.
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
 
@@ -218,6 +227,10 @@ pub enum Invocation {
     Agents {
         parsed: Parsed,
     },
+    /// `auth login [--claudeai|--console|--sso] [--email <e>]`.
+    AuthLogin {
+        parsed: Parsed,
+    },
     /// A real subcommand (or `auth` action) that fake-claude does not simulate.
     NotSimulated(String),
 }
@@ -265,7 +278,11 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
                 }
                 Ok(Invocation::AuthStatus { text: parsed.flag("text"), parsed })
             }
-            Some(action @ ("login" | "logout")) => Ok(Invocation::NotSimulated(format!("auth {action}"))),
+            Some("login") => {
+                let (parsed, _) = parse_opts(&rest[1..], AUTH_LOGIN, false)?;
+                Ok(Invocation::AuthLogin { parsed })
+            }
+            Some(action @ "logout") => Ok(Invocation::NotSimulated(format!("auth {action}"))),
             Some(other) if !other.starts_with('-') => Err(CliError(format!("error: unknown command '{other}'"))),
             _ => Ok(Invocation::NotSimulated("auth".into())),
         },

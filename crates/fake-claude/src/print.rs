@@ -55,6 +55,10 @@ pub fn run(p: &Parsed) -> i32 {
             return 1;
         }
     };
+    if in_fmt == "stream-json" && s.auth.logged_in() {
+        // The long-lived structured mode with the control protocol (Dardanus chats).
+        return crate::chat::run(p, s);
+    }
     let mut pm = PrintMode {
         stream: out_fmt == "stream-json",
         partial: p.flag("include-partial-messages") && out_fmt == "stream-json",

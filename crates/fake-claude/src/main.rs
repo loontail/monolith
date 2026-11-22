@@ -6,6 +6,7 @@
 //! credentials and never writes outside an explicit `CLAUDE_CONFIG_DIR`.
 //! See README.md for behaviours and environment variables.
 
+mod chat;
 mod cli;
 mod commands;
 mod console;
@@ -99,6 +100,7 @@ fn run(argv: &[String]) -> i32 {
             commands::auth_status(text)
         }
         cli::Invocation::Agents { parsed } => commands::agents(&parsed),
+        cli::Invocation::AuthLogin { parsed } => commands::auth_login(&parsed),
         cli::Invocation::NotSimulated(what) => {
             eprintln!("fake-claude: '{what}' is not simulated");
             log::log("not_simulated", json!({ "command": what }));
