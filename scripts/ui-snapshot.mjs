@@ -402,6 +402,115 @@ const SCENARIOS = {
     );
     console.log(`ui-snapshot: flood rAF p95 ${Number(p95).toFixed(1)} ms`);
   }),
+
+  // Live scenarios: the real core and session runtime with fake-claude
+  // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
+  // throwaway data root. They change that data root; run them in the order listed.
+  'live-add-account': async (page) => {
+    await openAddAccount(page);
+    await pause(page, 1500);
+  },
+  'live-signin': async (page) => {
+    await openAddAccount(page);
+    await pause(page, 1200);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await pause(page, 3000);
+  },
+  'live-signin-done': async (page) => {
+    await openAddAccount(page);
+    await pause(page, 1200);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await pause(page, 3000);
+    await page.getByRole('button', { name: 'Check sign-in' }).click();
+    await pause(page, 3000);
+  },
+  'live-signin-again': async (page) => {
+    await openSettings(page, 'Accounts');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+    await pause(page, 2500);
+  },
+  'live-signin-check': async (page) => {
+    await SCENARIOS['live-signin-again'](page);
+    await page.getByRole('button', { name: 'Check sign-in' }).click();
+    await pause(page, 3000);
+  },
+  'live-project': async (page) => {
+    // The native folder picker cannot be driven over CDP: add the scratch folder directly.
+    const folder = process.env.UI_SNAPSHOT_PROJECT;
+    if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder');
+    await page.evaluate((path) => window.__TAURI_INTERNALS__.invoke('project_add', { path }), folder);
+    await page.reload({ waitUntil: 'load' });
+    await pause(page, 800);
+  },
+  'live-start': async (page) => {
+    await page.getByRole('textbox', { name: 'Task description' }).click();
+    await page.keyboard.type('Say hello');
+    await page.keyboard.press('Enter');
+    await pause(page, 4000);
+  },
+  'live-chat': async (page) => {
+    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+    if ((await chats.count()) === 0) {
+      await page.getByRole('button', { name: 'ui2-project', exact: true }).click();
+      await pause(page);
+    }
+    await chats.first().click();
+    await pause(page, 2500);
+  },
+  'live-send': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'Hello from the composer');
+    await pause(page, 3000);
+  },
+  'live-perm': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm please run the tool');
+    await pause(page, 2500);
+  },
+  'live-perm-allow': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Allow once' }).click();
+    await pause(page, 2500);
+  },
+  'live-perm-handback': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm once more');
+    await pause(page, 2000);
+    await page.getByRole('button', { name: 'Answer in terminal' }).click();
+    await pause(page, 1500);
+  },
+  'live-held': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'This waits for the dialog');
+    await pause(page, 800);
+  },
+  'live-terminal-answer': async (page) => {
+    // The user answers the TUI dialog in the terminal: a key in the focused terminal.
+    await SCENARIOS['live-chat'](page);
+    await page.locator('.dardanus-terminal').first().click();
+    await page.keyboard.press('1');
+    await pause(page, 2500);
+  },
+  'live-timeline': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('radio', { name: 'Chat', exact: true }).click();
+    await pause(page, 800);
+  },
+  'live-stop': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page);
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    await pause(page, 6000);
+  },
+  'live-resume': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await resumeChat(page);
+    await pause(page, 4000);
+  },
+  'live-accounts': async (page) => openSettings(page, 'Accounts'),
+  'live-cli': async (page) => openSettings(page, 'Command line'),
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
