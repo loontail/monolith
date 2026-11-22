@@ -19,7 +19,10 @@ unmaintained = "all"
 unsound = "all"
 yanked = "deny"
 # Every ignore needs { id = "...", reason = "..." } and a review note in an ADR.
-ignore = []
+ignore = [
+    # paste: compile-time proc-macro reached only through specta 2.0.0-rc.28 (pinned); ADR 0006.
+    { id = "RUSTSEC-2024-0436", reason = "paste is unmaintained; compile-time only, through the pinned specta rc; see docs/adr/0006" },
+]
 
 [licenses]
 # Exactly the brief 12.4 list. cargo-deny has no deny list: anything not listed (GPL,
