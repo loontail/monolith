@@ -244,3 +244,25 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
+
+/*
+ * The terminal (docs/design/ui-sessions.md 2): xterm.js fills its frame on true black in
+ * both themes, with 12px of padding inside the frame (FitAddon subtracts the .xterm padding).
+ */
+.dardanus-terminal {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  user-select: none;
+}
+.dardanus-terminal .xterm {
+  height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.dardanus-terminal .xterm-viewport {
+  background-color: #000 !important;
+}
+.dardanus-terminal .xterm:focus-within {
+  outline: none;
+}
