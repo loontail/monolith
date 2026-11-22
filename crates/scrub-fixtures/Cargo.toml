@@ -1,14 +1,13 @@
 [package]
 name = "scrub-fixtures"
-version = "0.0.0"
-edition = "2024"
-rust-version = "1.91"
-license = "MIT OR Apache-2.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
 publish = false
 description = "Dev-only: sanitizes recorded Claude Code payloads before they become fixtures (docs/brief.md 10.1, 12.5)"
 
-# Joins the root workspace in Phase 1 (brief 10.3); until then it builds on its own.
-
 [dependencies]
-regex = "1"
-anyhow = "1"
+regex.workspace = true
+anyhow.workspace = true

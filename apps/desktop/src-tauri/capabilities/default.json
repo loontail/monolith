@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: Dardanus's own commands and core IPC only (brief 9.2; no fs, shell, http or opener permissions)",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

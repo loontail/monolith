@@ -1,0 +1,24 @@
+[package]
+name = "dardanus-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Vendor-neutral domain model, events, adapter traits, capabilities and paths (no IO)"
+
+[features]
+# Derives specta::Type on the types that cross the IPC boundary (enabled by the desktop shell).
+specta = ["dep:specta"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+futures-core.workspace = true
+specta = { workspace = true, optional = true }
+
+[lints]
+workspace = true

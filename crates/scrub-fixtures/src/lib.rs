@@ -16,8 +16,26 @@ use regex::{Captures, Regex};
 /// Words that must never be treated as identity names: they are placeholders or common
 /// JSON vocabulary ("role": "user"), and a Windows account may well be called "User".
 const GENERIC_WORDS: &[&str] = &[
-    "user", "users", "admin", "administrator", "owner", "dev", "test", "home", "root", "guest", "default", "public",
-    "desktop", "pc", "localhost", "host", "token", "hex", "jwt", "all",
+    "user",
+    "users",
+    "admin",
+    "administrator",
+    "owner",
+    "dev",
+    "test",
+    "home",
+    "root",
+    "guest",
+    "default",
+    "public",
+    "desktop",
+    "pc",
+    "localhost",
+    "host",
+    "token",
+    "hex",
+    "jwt",
+    "all",
 ];
 
 /// Identity strings of the recording machine that must never appear in a fixture.
@@ -114,8 +132,21 @@ pub struct Scrubber {
 
 /// Rule names reported by [`Scrubber::findings`].
 pub const RULE_NAMES: &[&str] = &[
-    "anthropic-key", "github-token", "openai-key", "npm-token", "slack-token", "aws-key", "google-key", "bearer", "jwt",
-    "user-path", "sanitized-user-path", "long-hex", "email", "uuid", "identity",
+    "anthropic-key",
+    "github-token",
+    "openai-key",
+    "npm-token",
+    "slack-token",
+    "aws-key",
+    "google-key",
+    "bearer",
+    "jwt",
+    "user-path",
+    "sanitized-user-path",
+    "long-hex",
+    "email",
+    "uuid",
+    "identity",
 ];
 
 impl Scrubber {
@@ -124,7 +155,11 @@ impl Scrubber {
         identity.normalize();
         let secrets = vec![
             ("anthropic-key", Regex::new(r"sk-ant-[A-Za-z0-9_\-]{8,}").unwrap(), "sk-ant-REDACTED"),
-            ("github-token", Regex::new(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})").unwrap(), "<token>"),
+            (
+                "github-token",
+                Regex::new(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})").unwrap(),
+                "<token>",
+            ),
             ("openai-key", Regex::new(r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_\-]{20,}").unwrap(), "<token>"),
             ("npm-token", Regex::new(r"\bnpm_[A-Za-z0-9]{30,}").unwrap(), "<token>"),
             ("slack-token", Regex::new(r"\bxox[abposr]-[A-Za-z0-9\-]{10,}").unwrap(), "<token>"),
@@ -187,7 +222,11 @@ impl Scrubber {
             s = re
                 .replace_all(&text, |c: &Captures| {
                     let m = c.get(0).unwrap();
-                    if inside_placeholder(&text, m.start(), m.end()) { m.as_str().to_string() } else { (*placeholder).to_string() }
+                    if inside_placeholder(&text, m.start(), m.end()) {
+                        m.as_str().to_string()
+                    } else {
+                        (*placeholder).to_string()
+                    }
                 })
                 .into_owned();
         }
@@ -204,7 +243,9 @@ impl Scrubber {
             .into_owned();
         s = self
             .sanitized_path
-            .replace_all(&s, |c: &Captures| if c[2].eq_ignore_ascii_case("user") { c[0].to_string() } else { format!("{}-user-", &c[1]) })
+            .replace_all(&s, |c: &Captures| {
+                if c[2].eq_ignore_ascii_case("user") { c[0].to_string() } else { format!("{}-user-", &c[1]) }
+            })
             .into_owned();
         // UUIDs (session ids, account/org/user ids): stable per run.
         let uuid_re = self.uuid.clone();
@@ -243,7 +284,8 @@ impl Scrubber {
                     out.push(name);
                 }
             }
-            if self.user_path.captures_iter(view).any(|c| !c[4].starts_with("<user>") && !Self::allowed_segment(&c[4])) {
+            if self.user_path.captures_iter(view).any(|c| !c[4].starts_with("<user>") && !Self::allowed_segment(&c[4]))
+            {
                 out.push("user-path");
             }
             if self.sanitized_path.captures_iter(view).any(|c| !c[2].eq_ignore_ascii_case("user")) {
@@ -258,7 +300,11 @@ impl Scrubber {
             if self.uuid.find_iter(view).any(|m| !m.as_str().starts_with("00000000-0000-4000-8000-")) {
                 out.push("uuid");
             }
-            if self.identity_res.iter().any(|(re, _)| re.find_iter(view).any(|m| !inside_placeholder(view, m.start(), m.end()))) {
+            if self
+                .identity_res
+                .iter()
+                .any(|(re, _)| re.find_iter(view).any(|m| !inside_placeholder(view, m.start(), m.end())))
+            {
                 out.push("identity");
             }
         }
@@ -279,7 +325,10 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
         return String::from_utf8(bytes[3..].to_vec()).ok();
     }
     let utf16 = |le: bool, data: &[u8]| -> Option<String> {
-        let units: Vec<u16> = data.chunks_exact(2).map(|p| if le { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) }).collect();
+        let units: Vec<u16> = data
+            .chunks_exact(2)
+            .map(|p| if le { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })
+            .collect();
         String::from_utf16(&units).ok()
     };
     if bytes.starts_with(&[0xFF, 0xFE]) {
@@ -289,7 +338,11 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
         return utf16(false, &bytes[2..]);
     }
     let probe = &bytes[..bytes.len().min(8192)];
-    let (even, odd) = probe.iter().enumerate().filter(|(_, b)| **b == 0).fold((0, 0), |(e, o), (i, _)| if i % 2 == 0 { (e + 1, o) } else { (e, o + 1) });
+    let (even, odd) = probe
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == 0)
+        .fold((0, 0), |(e, o), (i, _)| if i % 2 == 0 { (e + 1, o) } else { (e, o + 1) });
     let zeros = even + odd;
     if zeros == 0 {
         return String::from_utf8(bytes.to_vec()).ok();
@@ -320,7 +373,10 @@ mod tests {
     use super::*;
 
     fn scrubber() -> Scrubber {
-        Scrubber::new(Identity { users: vec!["jdoe".into(), "John Smith".into()], hosts: vec!["DESKTOP-ABC123".into()] })
+        Scrubber::new(Identity {
+            users: vec!["jdoe".into(), "John Smith".into()],
+            hosts: vec!["DESKTOP-ABC123".into()],
+        })
     }
 
     #[test]
@@ -340,7 +396,9 @@ mod tests {
     #[test]
     fn names_with_spaces_dots_and_hyphens() {
         let mut s = scrubber();
-        let out = s.scrub(r#"{"cwd":"C:\\Users\\John Smith\\src","p":"projects/C--Users-John-Smith-src/1.jsonl","u":"John%20Smith"}"#);
+        let out = s.scrub(
+            r#"{"cwd":"C:\\Users\\John Smith\\src","p":"projects/C--Users-John-Smith-src/1.jsonl","u":"John%20Smith"}"#,
+        );
         assert!(!out.contains("Smith") && !out.contains("John"), "{out}");
         assert!(out.contains(r#""cwd":"C:\\Users\\<user>\\src""#), "{out}");
         assert!(s.findings(&out).is_empty(), "{:?}", s.findings(&out));
@@ -358,7 +416,9 @@ mod tests {
     fn uuids_are_stable_and_emails_mapped() {
         let mut s = scrubber();
         let a = "3f2c0d6e-9a41-4b7e-8c11-2d9e5f7a1b23";
-        let out = s.scrub(&format!("{a} {a} 11111111-2222-4333-8444-555555555555 mail me@corp.io and me@corp.io, ok@sub.example.org"));
+        let out = s.scrub(&format!(
+            "{a} {a} 11111111-2222-4333-8444-555555555555 mail me@corp.io and me@corp.io, ok@sub.example.org"
+        ));
         let parts: Vec<&str> = out.split(' ').collect();
         assert_eq!(parts[0], parts[1]);
         assert_ne!(parts[0], parts[2]);
@@ -375,7 +435,16 @@ mod tests {
                      gh ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa aws AKIAABCDEFGHIJKLMNOP \
                      hex 0123456789abcdef0123456789abcdef01234567 host DESKTOP-ABC123 user jdoe";
         let out = s.scrub(input);
-        for bad in ["api03", "abcdefghijklmnopqrstuvwxyz", "eyJhbGci", "ghp_aaaa", "AKIAABCD", "0123456789abcdef0123", "DESKTOP-ABC123", "jdoe"] {
+        for bad in [
+            "api03",
+            "abcdefghijklmnopqrstuvwxyz",
+            "eyJhbGci",
+            "ghp_aaaa",
+            "AKIAABCD",
+            "0123456789abcdef0123",
+            "DESKTOP-ABC123",
+            "jdoe",
+        ] {
             assert!(!out.contains(bad), "{bad} left in {out}");
         }
         assert!(s.findings(&out).is_empty(), "{:?}", s.findings(&out));
@@ -394,7 +463,10 @@ mod tests {
     fn check_reports_unscrubbed_and_encoded_text() {
         let s = scrubber();
         let f = s.findings(r"C:\Users\jdoe\x sk-ant-api03-zzzzzzzzzz someone@corp.io");
-        assert!(f.contains(&"user-path") && f.contains(&"anthropic-key") && f.contains(&"email") && f.contains(&"identity"), "{f:?}");
+        assert!(
+            f.contains(&"user-path") && f.contains(&"anthropic-key") && f.contains(&"email") && f.contains(&"identity"),
+            "{f:?}"
+        );
         let g = s.findings(r"someone\u0040corp.io C%3A%5CUsers%5Czed%5Cx");
         assert!(g.contains(&"email") && g.contains(&"user-path"), "{g:?}");
     }

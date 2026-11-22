@@ -1,0 +1,86 @@
+//! The normalized event envelope (brief 6.3). Every session has an append-only event
+//! log; UI projections are derived from it, and vendor files are never the app schema.
+
+use serde::{Deserialize, Serialize};
+
+use crate::ids::{ItemId, SessionId, Timestamp, TurnId};
+
+/// Where an event came from; data from bridge sources is untrusted and never authorizes
+/// anything (hard constraint 11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum EventSource {
+    Hook,
+    Mod,
+    Otel,
+    Statusline,
+    Osc,
+    Stream,
+    Transcript,
+    Pty,
+    /// Produced by Dardanus itself (user actions, lifecycle).
+    App,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", tag = "type", content = "value")]
+pub enum EventKind {
+    SessionCreated,
+    ProcessStarted,
+    VendorSessionStarted,
+    VendorSessionEnded,
+    StatusChanged,
+    UserPrompt,
+    AgentText,
+    ToolCallStarted,
+    ToolCallFinished,
+    ToolCallFailed,
+    InteractionOpened,
+    InteractionAnswered,
+    InteractionClosed,
+    SubagentStarted,
+    SubagentStopped,
+    TaskListChanged,
+    BackgroundTasksChanged,
+    CompactionStarted,
+    CompactionFinished,
+    UsageUpdated,
+    RateLimitUpdated,
+    Notification,
+    TurnCompleted,
+    TurnFailed,
+    ProcessExited,
+    Warning,
+    Other(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    /// Per-session sequence number assigned by the store (0 until stored).
+    pub seq: u64,
+    pub ts: Timestamp,
+    pub session_id: SessionId,
+    pub turn_id: Option<TurnId>,
+    pub item_id: Option<ItemId>,
+    pub kind: EventKind,
+    pub payload: serde_json::Value,
+    pub source: EventSource,
+    /// The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2).
+    pub raw: Option<serde_json::Value>,
+}
+
+impl Event {
+    pub fn new(
+        session_id: SessionId,
+        ts: Timestamp,
+        kind: EventKind,
+        source: EventSource,
+        payload: serde_json::Value,
+    ) -> Event {
+        Event { seq: 0, ts, session_id, turn_id: None, item_id: None, kind, payload, source, raw: None }
+    }
+}

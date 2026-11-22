@@ -1,0 +1,13 @@
+{
+  "name": "dardanus",
+  "private": true,
+  "description": "Dardanus workspace root",
+  "license": "MIT OR Apache-2.0",
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm -C apps/desktop tauri dev",
+    "build": "pnpm -C apps/desktop tauri build",
+    "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1",
+    "test": "cargo test --workspace && pnpm -C apps/desktop test"
+  }
+}

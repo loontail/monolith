@@ -1,0 +1,6 @@
+packages:
+  - 'apps/*'
+
+# Only these packages may run install scripts (brief 12.5).
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,30 @@
+//! dardanus-core: the vendor-neutral heart of Dardanus (docs/brief.md 6.2-6.4).
+//!
+//! Domain model, normalized events, interaction requests, adapter traits, capability
+//! flags, paths and log redaction. No IO: callers pass in environment values, time and
+//! randomness. UI and other crates branch on capabilities, never on vendor names (6.2).
+
+pub mod adapter;
+pub mod capabilities;
+pub mod error;
+pub mod events;
+pub mod ids;
+pub mod interaction;
+pub mod model;
+pub mod paths;
+pub mod redact;
+
+pub use adapter::{
+    AgentAdapter, CommandSpec, EventStream, ForkSession, LoginFlow, PtyHandle, PtyIo, ResumeSession, SendOutcome,
+    SessionHandle, StartSession, UserInput,
+};
+pub use capabilities::{
+    AuthOwner, BillingSurface, Capabilities, CredentialAccess, LiveChannels, ProviderInfo, ProviderPolicy,
+    TransportKind,
+};
+pub use error::{CoreError, Result};
+pub use events::{Event, EventKind, EventSource};
+pub use ids::{ItemId, ProfileId, ProjectId, ProviderId, RequestId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
+pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
+pub use model::*;
+pub use paths::Paths;
