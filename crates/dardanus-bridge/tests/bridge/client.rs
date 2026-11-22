@@ -6,12 +6,11 @@
 use std::io;
 use std::time::Duration;
 
-use dardanus_bridge::{Bridge, BridgeConfig, BridgeMessage, SessionCredentials};
+use dardanus_bridge::{Bridge, BridgeConfig, BridgeMessage, BridgeReceiver, SessionCredentials};
 use dardanus_core::SessionId;
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 pub const JSON_CT: (&str, &str) = ("Content-Type", "application/json");
 pub const PROTOBUF_CT: (&str, &str) = ("Content-Type", "application/x-protobuf");
@@ -50,6 +49,58 @@ pub fn post(path: &str, host: &str, headers: &[(&str, &str)], body: &[u8]) -> Ve
     req.extend_from_slice(format!("Content-Length: {}\r\nConnection: close\r\n\r\n", body.len()).as_bytes());
     req.extend_from_slice(body);
     req
+}
+
+/// A POST without `Connection: close`, for keep-alive connections.
+pub fn post_keep_alive(path: &str, host: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
+    let mut req = format!("POST {path} HTTP/1.1\r\nHost: {host}\r\n").into_bytes();
+    for (k, v) in headers {
+        req.extend_from_slice(format!("{k}: {v}\r\n").as_bytes());
+    }
+    req.extend_from_slice(format!("Content-Length: {}\r\n\r\n", body.len()).as_bytes());
+    req.extend_from_slice(body);
+    req
+}
+
+/// Reads exactly one response (empty or `Content-Length` body) from an open connection.
+pub async fn read_one(stream: &mut TcpStream) -> io::Result<Response> {
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        if let Some(end) = find(&raw, b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&raw[..end]).to_ascii_lowercase();
+            let len = head
+                .lines()
+                .find_map(|l| l.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if raw.len() >= end + 4 + len {
+                return parse_response(&raw[..end + 4 + len]);
+            }
+        }
+        let n = tokio::time::timeout(WAIT, stream.read(&mut buf))
+            .await
+            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no response"))??;
+        if n == 0 {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "closed before a response"));
+        }
+        raw.extend_from_slice(&buf[..n]);
+    }
+}
+
+/// Reads until the peer closes the connection (end of stream or reset) and returns what
+/// arrived; `None` if it is still open after `limit`.
+pub async fn read_until_closed(stream: &mut TcpStream, limit: Duration) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 4096];
+    let deadline = tokio::time::Instant::now() + limit;
+    loop {
+        match tokio::time::timeout_at(deadline, stream.read(&mut buf)).await {
+            Err(_) => return None,
+            Ok(Ok(0)) | Ok(Err(_)) => return Some(out),
+            Ok(Ok(n)) => out.extend_from_slice(&buf[..n]),
+        }
+    }
 }
 
 /// Sends raw request bytes and reads the whole response (`Connection: close`). A write
@@ -120,7 +171,7 @@ pub fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 /// A real bridge, its message receiver and one registered session.
 pub struct Harness {
     pub bridge: Bridge,
-    pub rx: UnboundedReceiver<BridgeMessage>,
+    pub rx: BridgeReceiver,
     pub port: u16,
     pub session: SessionId,
     pub creds: SessionCredentials,
@@ -132,8 +183,7 @@ impl Harness {
     }
 
     pub async fn with_config(config: BridgeConfig) -> Harness {
-        let (tx, rx) = unbounded_channel();
-        let bridge = Bridge::start(config, tx).await.expect("bridge starts");
+        let (bridge, rx) = Bridge::start(config).await.expect("bridge starts");
         let port = bridge.port();
         let session = SessionId::new("session-a");
         let creds = bridge.register_session(&session).expect("session registers");
@@ -182,11 +232,59 @@ impl Harness {
 
     /// Every message already queued.
     pub fn drain(&mut self) -> Vec<BridgeMessage> {
-        let mut out = Vec::new();
-        while let Ok(m) = self.rx.try_recv() {
-            out.push(m);
+        std::iter::from_fn(|| self.rx.try_recv()).collect()
+    }
+
+    /// An authenticated JSON POST request for `path` with the session's hook token.
+    pub fn hook_request(&self, path: &str, body: &Value) -> Vec<u8> {
+        post(path, &self.host(), &[("Authorization", &self.hook_auth()), JSON_CT], body.to_string().as_bytes())
+    }
+
+    /// The same without `Connection: close`.
+    pub fn hook_request_keep_alive(&self, path: &str, body: &Value) -> Vec<u8> {
+        post_keep_alive(
+            path,
+            &self.host(),
+            &[("Authorization", &self.hook_auth()), JSON_CT],
+            body.to_string().as_bytes(),
+        )
+    }
+
+    /// A connection whose authenticated JSON POST head (with `Expect: 100-continue`) was
+    /// written and whose body the handler is now reading: hyper sends `100 Continue`
+    /// exactly when the handler first polls the body, which is after every check before
+    /// it and after the session's body slot was taken. The body is returned for later.
+    pub async fn partial(&self, path: &str, body: &Value) -> (TcpStream, Vec<u8>) {
+        let body = body.to_string().into_bytes();
+        let headers = [("Authorization", self.hook_auth()), ("Content-Type", JSON_CT.1.to_string())];
+        let mut head = format!("POST {path} HTTP/1.1\r\nHost: {}\r\n", self.host());
+        for (k, v) in &headers {
+            head.push_str(&format!("{k}: {v}\r\n"));
         }
-        out
+        head.push_str(&format!("Expect: 100-continue\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()));
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).await.expect("connects");
+        stream.write_all(head.as_bytes()).await.expect("written");
+        let mut got = Vec::new();
+        let mut buf = [0u8; 256];
+        while find(&got, b"\r\n\r\n").is_none() {
+            let n =
+                tokio::time::timeout(WAIT, stream.read(&mut buf)).await.expect("100 Continue in time").expect("read");
+            assert!(n > 0, "closed before 100 Continue: {}", String::from_utf8_lossy(&got));
+            got.extend_from_slice(&buf[..n]);
+        }
+        assert!(got.starts_with(b"HTTP/1.1 100"), "{}", String::from_utf8_lossy(&got));
+        (stream, body)
+    }
+
+    /// Opens a connection and waits until the server has served one request on it, so it
+    /// is accepted and idle when this returns.
+    pub async fn idle_connection(&mut self) -> TcpStream {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).await.expect("connects");
+        let req = self.hook_request_keep_alive("/hooks/Stop", &hook_body("Stop", serde_json::json!({})));
+        stream.write_all(&req).await.expect("written");
+        assert!(read_one(&mut stream).await.expect("a response").is_empty_status(200));
+        assert!(matches!(self.next().await, BridgeMessage::Hook { .. }));
+        stream
     }
 }
 

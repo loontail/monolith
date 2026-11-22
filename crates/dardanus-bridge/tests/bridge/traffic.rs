@@ -141,7 +141,7 @@ async fn a_flood_of_rejections_is_rate_limited() {
         .iter()
         .chain(&later)
         .filter_map(|m| match m {
-            BridgeMessage::Rejected { reason } => {
+            BridgeMessage::Rejected { reason, .. } => {
                 reason.strip_prefix("suppressed:").and_then(|n| n.parse::<usize>().ok())
             }
             _ => None,
@@ -150,8 +150,8 @@ async fn a_flood_of_rejections_is_rate_limited() {
     let reasons = first
         .iter()
         .chain(&later)
-        .filter(|m| matches!(m, BridgeMessage::Rejected { reason } if !reason.starts_with("suppressed:")))
+        .filter(|m| matches!(m, BridgeMessage::Rejected { reason, .. } if !reason.starts_with("suppressed:")))
         .count();
     assert_eq!(reasons + suppressed, FLOOD + 1);
-    assert_eq!(later.last(), Some(&BridgeMessage::Rejected { reason: "wrong-token".into() }));
+    assert_eq!(later.last(), Some(&BridgeMessage::Rejected { reason: "wrong-token".into(), session: None }));
 }

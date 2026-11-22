@@ -10,10 +10,9 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use dardanus_bridge::{Bridge, BridgeConfig, BridgeMessage, ENV_BRIDGE_PORT, ENV_BRIDGE_TOKEN};
+use dardanus_bridge::{Bridge, BridgeConfig, BridgeMessage, BridgeReceiver, ENV_BRIDGE_PORT, ENV_BRIDGE_TOKEN};
 use dardanus_core::SessionId;
 use serde_json::{Value, json};
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 const RELAY: &str = env!("CARGO_BIN_EXE_dardanus-relay");
 const STATUS_TEXT: &str = "dardanus bridge";
@@ -154,15 +153,14 @@ async fn relay(args: &[&str], env: &[(&str, String)], input: Input) -> Run {
 
 struct Server {
     bridge: Bridge,
-    rx: UnboundedReceiver<BridgeMessage>,
+    rx: BridgeReceiver,
     session: SessionId,
     env: Vec<(&'static str, String)>,
 }
 
 impl Server {
     async fn start() -> Server {
-        let (tx, rx) = unbounded_channel();
-        let bridge = Bridge::start(BridgeConfig::default(), tx).await.expect("bridge starts");
+        let (bridge, rx) = Bridge::start(BridgeConfig::default()).await.expect("bridge starts");
         let session = SessionId::new("relay-session");
         let creds = bridge.register_session(&session).expect("registers");
         let env = vec![
@@ -250,10 +248,10 @@ async fn wrong_token_is_rejected_and_stays_silent() {
     let wrong = vec![(ENV_BRIDGE_PORT, s.bridge.port().to_string()), (ENV_BRIDGE_TOKEN, "f".repeat(64))];
     let r = relay(&["hook", "SessionStart"], &wrong, input(&json!({}))).await;
     assert!(r.silent_success(), "{r:?}");
-    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
     let r = relay(&["statusline"], &wrong, input(&json!({}))).await;
     assert_eq!((r.code, r.stdout_text()), (Some(0), format!("{STATUS_OFFLINE}\n")));
-    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -344,10 +342,10 @@ async fn input_the_bridge_refuses_stays_silent() {
     let mut s = Server::start().await;
     let r = relay(&["hook", "SessionStart"], &s.env, Input::Bytes(b"not json".to_vec())).await;
     assert!(r.silent_success(), "{r:?}");
-    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "bad-json".into() });
+    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "bad-json".into(), session: Some(s.session.clone()) });
     let r = relay(&["statusline"], &s.env, Input::Bytes(Vec::new())).await;
     assert_eq!((r.code, r.stdout_text()), (Some(0), format!("{STATUS_OFFLINE}\n")));
-    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "bad-json".into() });
+    assert_eq!(s.next().await, BridgeMessage::Rejected { reason: "bad-json".into(), session: Some(s.session.clone()) });
 }
 
 #[tokio::test(flavor = "multi_thread")]

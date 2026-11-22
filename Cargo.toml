@@ -42,8 +42,12 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 regex = "1.13.2"
 getrandom = "0.4.3"
 sys-locale = "0.3.2"
-# Bridge (versions proven in spikes/bridge-probe)
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# Bridge (hyper as served by axum in spikes/bridge-probe, now driven directly so the
+# bridge owns its timers and connection limits)
+hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+http-body-util = "0.1.5"
+bytes = "1.12.2"
 subtle = "2.6.1"
 prost = "0.14.6"
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
@@ -66,6 +70,8 @@ windows = { version = "0.62", features = [
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# dardanus-bridge refuses to build with hyper's unstable tracing (brief 9.5).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(hyper_unstable_tracing)"] }
 
 [workspace.lints.clippy]
 unwrap_used = "warn"

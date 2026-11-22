@@ -4,7 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod client;
+mod connections;
 mod decisions;
+mod limits;
 mod logging;
 mod otlp;
 mod security;
