@@ -44,6 +44,8 @@ pub struct Options {
     pub queue_while_working: bool,
     /// The identity salt is unavailable (identity operations must refuse).
     pub no_salt: bool,
+    /// How long one `auth status` may run before the adapter stops waiting.
+    pub auth_timeout: Option<Duration>,
 }
 
 impl Default for Options {
@@ -55,6 +57,7 @@ impl Default for Options {
             conpty: ConptyPreference::Inbox,
             queue_while_working: false,
             no_salt: false,
+            auth_timeout: None,
         }
     }
 }
@@ -126,6 +129,9 @@ impl Harness {
         config.exe_override = Some(PathBuf::from(FAKE));
         config.min_exe_bytes = 0;
         config.profile_cap = options.cap;
+        if let Some(t) = options.auth_timeout {
+            config.auth_timeout = t;
+        }
         if options.no_salt {
             config.identity_salt = Err("the test store has no salt".into());
         }

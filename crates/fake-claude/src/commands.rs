@@ -43,6 +43,11 @@ fn a_year_ahead() -> String {
 /// `claude auth status`: JSON by default, `--text` for text; exit 0 when signed in, 1
 /// when not (cli-help.md CLI-H5). Driven only by `FAKE_CLAUDE_AUTH`.
 pub fn auth_status(text: bool) -> i32 {
+    // FAKE_CLAUDE_AUTH_DELAY_MS: a slow `auth status` (token refresh), for the tests of
+    // Dardanus's wait limit and CLI lock.
+    if let Some(ms) = std::env::var("FAKE_CLAUDE_AUTH_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms.min(120_000)));
+    }
     let auth = Auth::from_env();
     let (dir, _) = paths::config_dir();
     let dir = dir.to_string_lossy().into_owned();

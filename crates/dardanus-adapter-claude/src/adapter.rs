@@ -39,7 +39,7 @@ use crate::detect::{self, DetectError, Detector, GATE, Version};
 use crate::env::{self, BridgeEnv, ChildEnv, ChildEnvSpec, EnvError, ProfileEnv};
 use crate::hub::BridgeHub;
 use crate::identity::{self, ObservedIdentity, PinMismatch};
-use crate::locks::{CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
+use crate::locks::{CliHold, CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
 use crate::plugin::{self, OwnAccount, PluginError, SessionPlan};
 use crate::profiles::ProfileError;
 use crate::runner::{CommandRunner, SystemRunner};
@@ -584,7 +584,7 @@ impl ClaudeAdapter {
 
         let cli = self.resolve_cli().await?;
         let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.clone()])?;
-        let _cli_guard = self.cli_locks.lock(&profile.id).await;
+        let cli_hold = self.cli_lock(&profile.id).await?;
 
         let (creds, bridge_rx) = hub.subscribe(&session_id).map_err(|e| AdapterError::Bridge(e.to_string()))?;
         let runtime_dir = self.config.paths.session_runtime(&session_id);
@@ -625,7 +625,7 @@ impl ClaudeAdapter {
             .map_err(|e| AdapterError::Io(e.to_string()))?;
 
         // The identity check, with the exact spawn environment and cwd (brief §5.3).
-        let observed = self.observe_identity(&cli.exe, &child_env, &cwd).await?;
+        let observed = self.observe_identity(&cli.exe, &child_env, &cwd, &cli_hold).await?;
         let expected = profile.home_dir.clone().unwrap_or_else(|| pin.config_directory.clone());
         auth::check_identity(&observed.status, Some(&expected))?;
         identity::check_pin(&pin, &observed)?;
@@ -688,6 +688,7 @@ impl ClaudeAdapter {
         })
         .await;
         let (pty, console) = join(spawned)?.map_err(|e| AdapterError::Spawn(e.to_string()))?;
+        drop(cli_hold);
         undo.armed = false;
         drop(undo);
 
@@ -752,17 +753,36 @@ impl ClaudeAdapter {
         }))
     }
 
-    /// `auth status` with `env` in `cwd`, the e-mail hashed at once.
+    /// The profile's CLI lock (B2 CLN-19); `authStillRunning` while an earlier command of
+    /// the profile still runs, or after waiting as long as one `auth status` may take.
+    pub(crate) async fn cli_lock(&self, profile: &ProfileId) -> Result<CliHold, AdapterError> {
+        let guard = self
+            .cli_locks
+            .lock(profile, self.config.auth_timeout)
+            .await
+            .map_err(|_| AdapterError::Auth(AuthError::StillRunning(self.config.auth_timeout)))?;
+        Ok(CliHold::new(guard))
+    }
+
+    /// `auth status` with `env` in `cwd` while `hold` is held, the e-mail hashed at once.
+    /// A command that outlives `auth_timeout` keeps the lock until it exits.
     pub(crate) async fn observe_identity(
         &self,
         exe: &Path,
         env: &ChildEnv,
         cwd: &Path,
+        hold: &CliHold,
     ) -> Result<ObservedIdentity, AdapterError> {
         let runner = Arc::clone(&self.runner);
         let (exe, env, cwd) = (exe.to_path_buf(), env.clone(), cwd.to_path_buf());
         let salt = self.config.identity_salt.clone().map_err(AdapterError::IdentityUnavailable)?;
-        let report = join(tokio::task::spawn_blocking(move || auth::auth_report(&*runner, &exe, &env, &cwd)).await)??;
+        let (timeout, handle) = (self.config.auth_timeout, hold.handle());
+        let report = join(
+            tokio::task::spawn_blocking(move || {
+                auth::auth_report_held(&*runner, &exe, &env, &cwd, timeout, Some(handle))
+            })
+            .await,
+        )??;
         Ok(ObservedIdentity::from_report(report, &salt))
     }
 }

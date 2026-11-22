@@ -6,10 +6,14 @@
 //!   [`LaunchGuard`] holds both until the session's process has exited.
 //! - [`CliLocks`]: short CLI commands of one profile (`auth status`, `auth logout`) run one
 //!   at a time and never overlap a launch of the same profile, because `auth status` takes
-//!   part in token refresh and writes account state.
+//!   part in token refresh and writes account state. A command Dardanus stopped waiting for
+//!   keeps the lock until its process exits ([`CliHold`], [`HeldLock::detach`]); meanwhile
+//!   the profile's CLI commands and launches are refused with `authStillRunning`.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use dardanus_core::ProfileId;
 
@@ -106,19 +110,100 @@ impl Drop for LaunchGuard {
     }
 }
 
+#[derive(Debug, Default)]
+struct CliState {
+    mutex: Arc<tokio::sync::Mutex<()>>,
+    /// The guard belongs to a command Dardanus no longer waits for (it still runs).
+    orphaned: AtomicBool,
+}
+
 /// One short CLI command per profile at a time (async; held across the blocking run).
 #[derive(Debug, Default)]
 pub struct CliLocks {
-    map: std::sync::Mutex<HashMap<ProfileId, Arc<tokio::sync::Mutex<()>>>>,
+    map: std::sync::Mutex<HashMap<ProfileId, Arc<CliState>>>,
 }
 
+/// The profile's CLI command is still running after Dardanus stopped waiting for it.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("a CLI command of this profile is still running; try again when it has finished")]
+pub struct CliStillRunning;
+
 impl CliLocks {
-    pub async fn lock(&self, profile: &ProfileId) -> tokio::sync::OwnedMutexGuard<()> {
-        let m = {
+    /// Waits up to `wait` for the profile's CLI lock. Refused at once while a command
+    /// that timed out still runs, and after `wait`.
+    pub async fn lock(&self, profile: &ProfileId, wait: Duration) -> Result<CliGuard, CliStillRunning> {
+        let state = {
             let mut map = self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             Arc::clone(map.entry(profile.clone()).or_default())
         };
-        m.lock_owned().await
+        if state.orphaned.load(Ordering::Acquire) {
+            return Err(CliStillRunning);
+        }
+        let guard = tokio::time::timeout(wait, Arc::clone(&state.mutex).lock_owned()).await.map_err(|_| CliStillRunning)?;
+        Ok(CliGuard { _guard: guard, state })
+    }
+
+    /// True while a command of `profile` that timed out still runs.
+    pub fn still_running(&self, profile: &ProfileId) -> bool {
+        let map = self.map.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.get(profile).is_some_and(|s| s.orphaned.load(Ordering::Acquire))
+    }
+}
+
+/// A profile's CLI lock (released on drop).
+#[derive(Debug)]
+pub struct CliGuard {
+    _guard: tokio::sync::OwnedMutexGuard<()>,
+    state: Arc<CliState>,
+}
+
+impl Drop for CliGuard {
+    fn drop(&mut self) {
+        self.state.orphaned.store(false, Ordering::Release);
+    }
+}
+
+/// Owns a [`CliGuard`] for the length of an operation and releases it on drop, unless a
+/// command runner detached it ([`HeldLock::detach`]) because the command outlived its wait.
+#[derive(Debug)]
+pub struct CliHold {
+    cell: HeldLock,
+}
+
+impl CliHold {
+    pub fn new(guard: CliGuard) -> CliHold {
+        CliHold { cell: HeldLock(Arc::new(Mutex::new(Some(guard)))) }
+    }
+
+    /// The handle a [`crate::runner::RunRequest`] carries.
+    pub fn handle(&self) -> HeldLock {
+        self.cell.clone()
+    }
+}
+
+impl Drop for CliHold {
+    fn drop(&mut self) {
+        drop(self.cell.take());
+    }
+}
+
+/// A shared handle to a held CLI lock (clones of a request share it).
+#[derive(Clone, Debug)]
+pub struct HeldLock(Arc<Mutex<Option<CliGuard>>>);
+
+impl HeldLock {
+    fn take(&self) -> Option<CliGuard> {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    }
+
+    /// Takes the guard for a command that keeps running after its wait ended: the caller
+    /// drops it when the process has exited. Until then the profile counts as busy.
+    pub fn detach(&self) -> Option<CliGuard> {
+        let guard = self.take();
+        if let Some(g) = &guard {
+            g.state.orphaned.store(true, Ordering::Release);
+        }
+        guard
     }
 }
 
@@ -151,21 +236,44 @@ mod tests {
         assert_eq!(SessionLocks::new(0).cap(), 1);
     }
 
+    const WAIT: Duration = Duration::from_secs(10);
+
     #[tokio::test]
     async fn cli_locks_serialize_one_profile() {
         let locks = Arc::new(CliLocks::default());
         let p = ProfileId::new("ab12cd34");
-        let g = locks.lock(&p).await;
+        let g = locks.lock(&p, WAIT).await.unwrap();
         let l2 = Arc::clone(&locks);
         let p2 = p.clone();
         let waiter = tokio::spawn(async move {
-            let _g = l2.lock(&p2).await;
+            let _g = l2.lock(&p2, WAIT).await.unwrap();
         });
         tokio::time::sleep(std::time::Duration::from_millis(30)).await;
         assert!(!waiter.is_finished());
         // Another profile is not blocked.
-        let _other = locks.lock(&ProfileId::new("zz99yy88")).await;
+        let _other = locks.lock(&ProfileId::new("zz99yy88"), WAIT).await.unwrap();
         drop(g);
         waiter.await.unwrap();
+        assert!(locks.lock(&p, Duration::from_millis(1)).await.is_ok());
+    }
+
+    /// Review finding 8: a command that outlived its wait keeps the lock until it exits.
+    #[tokio::test]
+    async fn a_detached_lock_stays_held_and_refuses_at_once() {
+        let locks = CliLocks::default();
+        let p = ProfileId::new("ab12cd34");
+        let hold = CliHold::new(locks.lock(&p, WAIT).await.unwrap());
+        let detached = hold.handle().detach().expect("the guard");
+        drop(hold);
+        assert!(locks.still_running(&p));
+        let started = std::time::Instant::now();
+        assert_eq!(locks.lock(&p, WAIT).await.unwrap_err(), CliStillRunning);
+        assert!(started.elapsed() < Duration::from_secs(1), "refused at once, not after the wait");
+        drop(detached);
+        assert!(!locks.still_running(&p));
+        let again = CliHold::new(locks.lock(&p, WAIT).await.unwrap());
+        // A hold that was not detached releases on drop.
+        drop(again);
+        assert!(locks.lock(&p, Duration::from_millis(10)).await.is_ok());
     }
 }

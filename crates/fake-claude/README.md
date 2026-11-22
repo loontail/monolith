@@ -216,6 +216,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also records the session, every hook call (status, header names, no values), the probe result, every OSC 7501 report and turn events. |
 | `FAKE_CLAUDE_VERSION` | Version number for `--version`, init and the statusline (default `2.1.330`). |
 | `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. |
+| `FAKE_CLAUDE_AUTH_DELAY_MS` | `auth status` sleeps this long before it answers (at most 120 s; a slow token refresh). |
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |
 | `FAKE_CLAUDE_SEED` | Seed (a number or any string) for session ids, message ids, tool ids and reply and flood text. Timestamps stay wall-clock. The same seed gives the same session id, so use a fresh `CLAUDE_CONFIG_DIR` per run, or pass `--session-id`. |
 | `FAKE_CLAUDE_MODEL` | Default model name (`fake-model`). |

@@ -250,3 +250,38 @@ async fn without_the_identity_salt_identity_operations_are_refused() {
     assert_eq!(err.code(), "identityUnavailable");
     assert!(!unsalted.logout(&profile).await.unwrap().signed_out, "logout runs without the salt");
 }
+
+/// Review finding 8: an `auth status` that outlives the wait keeps the profile's CLI lock
+/// until it exits: a second check (or a launch) meanwhile is refused at once without
+/// starting another CLI; after the exit the next check runs again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_auth_status_timeout_keeps_the_cli_lock_until_the_cli_exits() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let slow = h.with_options(Options {
+        auth_timeout: Some(Duration::from_millis(300)),
+        ..Options::default().knob("FAKE_CLAUDE_AUTH_DELAY_MS", "2500")
+    });
+    let auth_runs = || h.log_events("start").iter().filter(|l| l["argv"][0] == "auth").count();
+    let before = auth_runs();
+    let err = slow.check_sign_in(&profile).await.unwrap_err();
+    assert_eq!(err.code(), "authStillRunning", "{err}");
+    let err = slow.check_sign_in(&profile).await.unwrap_err();
+    assert_eq!(err.code(), "authStillRunning");
+    let err = h.launch_with(&slow, &profile, h.session(&profile), None).await.unwrap_err();
+    assert_eq!(err.code(), "authStillRunning");
+    assert_eq!(slow.locks().running(&profile.id), 0, "the refused launch holds nothing");
+    let err = slow.logout(&profile).await.unwrap_err();
+    assert_eq!(err.code(), "authStillRunning");
+    assert_eq!(auth_runs(), before + 1, "no second CLI while the first still runs");
+    // The first one answers after its delay and exits; then the lock is free again and
+    // the next check starts a new CLI.
+    assert!(h.wait_log("auth_status", h.log_events("auth_status").len() + 1).await);
+    let deadline = Instant::now() + TIMEOUT;
+    while auth_runs() == before + 1 {
+        assert!(Instant::now() < deadline, "the lock was never released");
+        let _ = slow.check_sign_in(&profile).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(auth_runs(), before + 2);
+}

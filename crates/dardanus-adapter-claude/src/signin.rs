@@ -160,8 +160,9 @@ impl ClaudeAdapter {
         let cli = self.resolve_cli().await?;
         let env = self.profile_env(profile)?;
         let cwd = self.login_dir(&profile.id)?;
-        let _guard = self.cli_locks.lock(&profile.id).await;
-        let observed = self.observe_identity(&cli.exe, &env, &cwd).await?;
+        let hold = self.cli_lock(&profile.id).await?;
+        let observed = self.observe_identity(&cli.exe, &env, &cwd, &hold).await?;
+        drop(hold);
         let expected = profile
             .home_dir
             .clone()
@@ -192,8 +193,9 @@ impl ClaudeAdapter {
             None => neutral,
         };
         let cwd = self.login_dir(&id)?;
-        let _guard = self.cli_locks.lock(&id).await;
-        let observed = self.observe_identity(&cli.exe, &env, &cwd).await?;
+        let hold = self.cli_lock(&id).await?;
+        let observed = self.observe_identity(&cli.exe, &env, &cwd, &hold).await?;
+        drop(hold);
         let expected = config_dir.clone().or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)));
         Ok(DefaultLogin { check: verdict(&observed, expected.as_deref(), None), config_dir })
     }
@@ -238,7 +240,7 @@ impl ClaudeAdapter {
         let cli = self.resolve_cli().await?;
         let env = self.profile_env(profile)?;
         let cwd = self.login_dir(&profile.id)?;
-        let _guard = self.cli_locks.lock(&profile.id).await;
+        let hold = self.cli_lock(&profile.id).await?;
         let runner = Arc::clone(&self.runner);
         let request = RunRequest {
             program: cli.exe.clone(),
@@ -247,14 +249,24 @@ impl ClaudeAdapter {
             cwd: cwd.clone(),
             timeout: LOGOUT_TIMEOUT,
             kill_on_timeout: false,
+            hold: Some(hold.handle()),
         };
-        let out = join(tokio::task::spawn_blocking(move || runner.run(&request)).await)?
-            .map_err(|e| AdapterError::Auth(auth::AuthError::Run(e.to_string())))?;
+        let out = join(tokio::task::spawn_blocking(move || runner.run(&request)).await)?.map_err(|e| match e {
+            crate::runner::RunError::Timeout(d) => AdapterError::Auth(auth::AuthError::StillRunning(d)),
+            other => AdapterError::Auth(auth::AuthError::Run(other.to_string())),
+        })?;
         // Only "signed in or not" is needed here: no e-mail hash, so this works without the
         // identity salt too.
         let runner = Arc::clone(&self.runner);
-        let (exe, env2, cwd2) = (cli.exe.clone(), env.clone(), cwd.clone());
-        let status = join(tokio::task::spawn_blocking(move || auth::auth_status(&*runner, &exe, &env2, &cwd2)).await)??;
+        let (exe, env2, cwd2, timeout, handle) =
+            (cli.exe.clone(), env.clone(), cwd.clone(), self.config.auth_timeout, hold.handle());
+        let status = join(
+            tokio::task::spawn_blocking(move || {
+                auth::auth_status_held(&*runner, &exe, &env2, &cwd2, timeout, Some(handle))
+            })
+            .await,
+        )??;
+        drop(hold);
         Ok(LogoutOutcome { exit_code: out.exit_code, signed_out: !status.logged_in })
     }
 
