@@ -145,7 +145,7 @@ impl ClaudeAdapter {
         Ok(dir)
     }
 
-    fn user_profile_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn user_profile_dir(&self) -> Option<PathBuf> {
         self.base_env()
             .ok()?
             .into_iter()

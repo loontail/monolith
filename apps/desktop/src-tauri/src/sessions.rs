@@ -14,6 +14,7 @@ use std::time::Duration;
 use dardanus_adapter_claude::SharedAdapter;
 use dardanus_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
 use dardanus_adapter_claude::session::now;
+use dardanus_adapter_claude::vendor;
 use dardanus_core::{
     AgentAdapter, Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, ProfileId, ProjectId,
     ProviderId, RateLimit, RequestId, ResumeSession, SendOutcome, Session, SessionHandle, SessionId, SessionStatus,
@@ -179,22 +180,28 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 }
             }
             EventKind::VendorSessionStarted if e.payload["main"] == true => {
-                if let (Some(vid), Some(mut s)) = (e.payload["vendorSessionId"].as_str(), db.get_session(&live.id)?)
-                    && s.current_vendor_session().is_none_or(|v| v.vendor_session_id != vid)
+                // The session runtime checked both values (a UUID; a transcript in the
+                // profile's own projects folder) and removed what failed; the id is
+                // checked again here because Resume runs what is stored.
+                if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
+                    && let Some(mut s) = db.get_session(&live.id)?
                 {
-                    s.vendor_sessions.push(VendorSessionRef {
-                        vendor_session_id: vid.to_string(),
-                        transcript_path: e.payload["transcriptPath"].as_str().map(Into::into),
-                        started_at: e.ts,
-                    });
-                    db.upsert_session(&s)?;
-                } else if let (Some(path), Some(mut s)) =
-                    (e.payload["transcriptPath"].as_str(), db.get_session(&live.id)?)
-                    && let Some(last) = s.vendor_sessions.last_mut()
-                    && last.transcript_path.is_none()
-                {
-                    last.transcript_path = Some(path.into());
-                    db.upsert_session(&s)?;
+                    let path = e.payload["transcriptPath"].as_str().map(std::path::PathBuf::from);
+                    let current = s.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id));
+                    if current.as_deref() != Some(vid.as_str()) {
+                        s.vendor_sessions.push(VendorSessionRef {
+                            vendor_session_id: vid,
+                            transcript_path: path,
+                            started_at: e.ts,
+                        });
+                        db.upsert_session(&s)?;
+                    } else if let Some(path) = path
+                        && let Some(last) = s.vendor_sessions.last_mut()
+                        && last.transcript_path.is_none()
+                    {
+                        last.transcript_path = Some(path);
+                        db.upsert_session(&s)?;
+                    }
                 }
             }
             EventKind::InteractionOpened => {
@@ -452,9 +459,11 @@ pub async fn session_resume(
         .map_err(CommandError::join)??
     };
     check_launchable_profile(&rt, &profile.id)?;
-    let vendor = session
-        .current_vendor_session()
-        .map(|v| v.vendor_session_id.clone())
+    // Only a conversation Dardanus assigned, or one with a transcript in the profile's own
+    // projects folder (never an id or path a forged SessionStart reported).
+    let vendor = rt
+        .adapter
+        .resume_target(&session, &profile)
         .ok_or_else(|| CommandError::refused("nothingToResume", "the session has no conversation to resume"))?;
     let start = StartSession {
         session,

@@ -26,8 +26,8 @@ use std::time::Duration;
 use dardanus_core::{
     AgentAdapter, AuthOwner, AuthStatus, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event,
     EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, Profile, ProfileId,
-    ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, SessionHandle, SessionId, SessionSummary, StartSession,
-    TransportKind,
+    ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle, SessionId, SessionSummary,
+    StartSession, TransportKind,
 };
 use dardanus_pty::{EventSink, PtyConfig, PtyEvent, PtySession};
 use serde_json::json;
@@ -44,6 +44,7 @@ use crate::plugin::{self, OwnAccount, PluginError, SessionPlan};
 use crate::profiles::ProfileError;
 use crate::runner::{CommandRunner, SystemRunner};
 use crate::session::{self, ClaudeSession, Launched, SessionOptions, now};
+use crate::vendor;
 
 /// Where the base of every child environment comes from (Appendix B.1).
 #[derive(Clone)]
@@ -409,6 +410,64 @@ impl ClaudeAdapter {
         }
     }
 
+    /// The profile's real CLI config folder: its `CLAUDE_CONFIG_DIR`, or `~\.claude` for the
+    /// adopted default login (its transcripts live in `<folder>\projects\`).
+    pub fn account_config_dir(&self, profile: &Profile) -> Option<PathBuf> {
+        profile.home_dir.clone().or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)))
+    }
+
+    /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
+    /// a UUID that Dardanus assigned with `--session-id` (the session's first vendor
+    /// conversation) or one whose transcript exists in the profile's own `projects\`
+    /// folder (`/clear`, `/resume` and `/branch` inside the TUI).
+    pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
+        let Some(id) = vendor::session_id(id) else { return false };
+        let assigned = session
+            .vendor_sessions
+            .first()
+            .and_then(|v| vendor::session_id(&v.vendor_session_id))
+            .is_some_and(|first| first == id);
+        assigned || self.account_config_dir(profile).is_some_and(|dir| vendor::has_transcript(&dir, &id))
+    }
+
+    /// The newest resumable vendor conversation of `session` (see [`Self::is_resumable`]).
+    pub fn resume_target(&self, session: &Session, profile: &Profile) -> Option<String> {
+        session
+            .vendor_sessions
+            .iter()
+            .rev()
+            .find(|v| self.is_resumable(session, profile, &v.vendor_session_id))
+            .and_then(|v| vendor::session_id(&v.vendor_session_id))
+    }
+
+    /// A `--resume` target: a resumable conversation id ([`Self::is_resumable`]), or the
+    /// absolute path of an existing transcript in the profile's own `projects\` folder or
+    /// its archive folder (no UNC, device or other paths). Returns the command-line value
+    /// and the conversation id the lock keys on.
+    pub fn check_resume_target(
+        &self,
+        target: &str,
+        session: &Session,
+        profile: &Profile,
+    ) -> Result<(String, String), AdapterError> {
+        if let Some(id) = vendor::session_id(target) {
+            if !self.is_resumable(session, profile, &id) {
+                return Err(AdapterError::Refused(
+                    "this conversation id was not started by Dardanus and has no transcript in the profile's folder"
+                        .into(),
+                ));
+            }
+            return Ok((id.clone(), id));
+        }
+        let archive = self.config.paths.archive().join(profile.id.as_str());
+        match vendor::resume_path(target, self.account_config_dir(profile).as_deref(), &archive) {
+            Some((path, id)) => Ok((path.display().to_string(), id)),
+            None => Err(AdapterError::Invalid(
+                "resume needs a conversation id or an existing transcript in the profile's own folder".into(),
+            )),
+        }
+    }
+
     /// The ids of every other profile folder under `profiles\` (their data is denied to
     /// the session's file tools, brief §9.4).
     pub fn other_profile_ids(&self, own: &ProfileId) -> Vec<ProfileId> {
@@ -468,20 +527,25 @@ impl ClaudeAdapter {
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         let cwd_source = start.worktree.as_ref().map_or(&start.project.path, |w| &w.path);
         let cwd = normalize_cwd(cwd_source)?;
-        let vendor_id = match &req.resume {
-            Some(r) => check_resume_target(r)?,
-            None => start
-                .session
-                .current_vendor_session()
-                .map(|v| v.vendor_session_id.clone())
-                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+        let account_dir = self.account_config_dir(&profile);
+        // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
+        // conversation lock key and the id the session expects in SessionStart.
+        let (target, vendor_id) = match &req.resume {
+            Some(r) => self.check_resume_target(r, &start.session, &profile)?,
+            None => {
+                let raw = start
+                    .session
+                    .current_vendor_session()
+                    .map(|v| v.vendor_session_id.clone())
+                    .unwrap_or_else(new_vendor_session_id);
+                let id = vendor::session_id(&raw)
+                    .ok_or_else(|| AdapterError::Invalid("a new conversation needs a UUID session id".into()))?;
+                (id.clone(), id)
+            }
         };
-        if req.resume.is_none() && uuid::Uuid::parse_str(&vendor_id).is_err() {
-            return Err(AdapterError::Invalid("a new conversation needs a UUID session id".into()));
-        }
 
         let cli = self.resolve_cli().await?;
-        let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.to_lowercase()])?;
+        let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.clone()])?;
         let _cli_guard = self.cli_locks.lock(&profile.id).await;
 
         let (creds, bridge_rx) = hub.subscribe(&session_id).map_err(|e| AdapterError::Bridge(e.to_string()))?;
@@ -528,8 +592,8 @@ impl ClaudeAdapter {
         let mut args = generated.disallowed_tools_args();
         args.extend(generated.args.iter().cloned());
         match &req.resume {
-            Some(_) => args.extend(["--resume".to_string(), vendor_id.clone()]),
-            None => args.extend(["--session-id".to_string(), vendor_id.clone()]),
+            Some(_) => args.extend(["--resume".to_string(), target.clone()]),
+            None => args.extend(["--session-id".to_string(), target.clone()]),
         }
         if let Some(mode) = &start.permission_mode {
             args.extend(["--permission-mode".to_string(), mode.clone()]);
@@ -614,6 +678,7 @@ impl ClaudeAdapter {
             options,
             cli_version: cli.version.to_string(),
             vendor_session: Some(vendor_id),
+            account_dir,
             initial_events: initial,
             started_at,
         }))
@@ -674,19 +739,6 @@ pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
         return Err(AdapterError::Invalid(format!("the project folder does not exist: {}", out.display())));
     }
     Ok(out)
-}
-
-/// `--resume` takes a session UUID or an absolute `.jsonl` path (brief A.9).
-fn check_resume_target(target: &str) -> Result<String, AdapterError> {
-    let t = target.trim();
-    if uuid::Uuid::parse_str(t).is_ok() {
-        return Ok(t.to_string());
-    }
-    let p = Path::new(t);
-    if p.is_absolute() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl")) && !t.starts_with('-') {
-        return Ok(t.to_string());
-    }
-    Err(AdapterError::Invalid("resume needs a session UUID or an absolute transcript path".into()))
 }
 
 /// The Claude Code provider (hard constraint 6: a plain-text name next to a neutral glyph).
@@ -801,14 +853,6 @@ mod tests {
         assert_eq!(normalize_cwd(Path::new(&verbatim)).unwrap(), n);
         assert!(normalize_cwd(Path::new(r"\\server\share\x")).is_err());
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
-    }
-
-    #[test]
-    fn resume_targets_are_checked() {
-        assert!(check_resume_target("0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10").is_ok());
-        assert!(check_resume_target(r"C:\x\s.jsonl").is_ok());
-        assert!(check_resume_target("--dangerously-skip-permissions").is_err());
-        assert!(check_resume_target("name").is_err());
     }
 
     #[test]

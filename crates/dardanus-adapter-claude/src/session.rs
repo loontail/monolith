@@ -35,6 +35,7 @@ use crate::gate::{self, GateDecision, HoldReason, InputGate, Observation, OscSta
 use crate::hub::BridgeHub;
 use crate::locks::LaunchGuard;
 use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
+use crate::vendor;
 
 /// Interrupt: one lone ESC (`chat:cancel`).
 pub const KEY_ESC: &[u8] = b"\x1b";
@@ -194,6 +195,10 @@ pub(crate) struct Shared {
     exited: tokio::sync::watch::Receiver<bool>,
     options: SessionOptions,
     cli_version: String,
+    /// The profile's CLI config folder (where its transcripts must live).
+    account_dir: Option<PathBuf>,
+    /// The conversation this launch started or resumed (`--session-id` / `--resume`).
+    launched_vendor: Option<String>,
 }
 
 /// Everything the adapter hands over once the process runs.
@@ -210,6 +215,9 @@ pub(crate) struct Launched {
     pub options: SessionOptions,
     pub cli_version: String,
     pub vendor_session: Option<String>,
+    /// The profile's CLI config folder (`CLAUDE_CONFIG_DIR`, or `~\.claude` for the default
+    /// login): reported transcript paths must lie in its `projects\` folder.
+    pub account_dir: Option<PathBuf>,
     /// Published before anything else (ProcessStarted, a ConPTY fallback warning).
     pub initial_events: Vec<Event>,
     pub started_at: Timestamp,
@@ -255,7 +263,7 @@ impl ClaudeSession {
                 interrupt_sent: false,
                 stop_requested: false,
                 exited: false,
-                vendor_session: l.vendor_session,
+                vendor_session: l.vendor_session.clone(),
                 live: LiveChannels::default(),
                 bridge_silent_warned: false,
                 started_at: l.started_at,
@@ -265,6 +273,8 @@ impl ClaudeSession {
             exited: exited_rx,
             options: l.options,
             cli_version: l.cli_version,
+            account_dir: l.account_dir,
+            launched_vendor: l.vendor_session,
         });
         shared.bus.publish(l.initial_events);
         let task_shared = Arc::clone(&shared);
@@ -389,6 +399,23 @@ impl Shared {
         MapContext { session: &self.id, ts, cli_version: Some(self.cli_version.as_str()) }
     }
 
+    /// Checks a main-session SessionStart's `session_id` and `transcript_path` (review
+    /// finding: whatever holds the bridge token can forge one; Resume later runs what is
+    /// stored): the id must be a UUID, the path `<config>\projects\<folder>\<id>.jsonl` of
+    /// this profile.
+    fn check_vendor_session(&self, body: &Value) -> CheckedVendorSession {
+        let raw_id = body.get("session_id").and_then(Value::as_str);
+        let raw_path = body.get("transcript_path").and_then(Value::as_str).filter(|p| !p.is_empty());
+        let id = raw_id.and_then(vendor::session_id);
+        let transcript = match (&id, raw_path, &self.account_dir) {
+            (Some(id), Some(p), Some(dir)) => vendor::transcript_path(p, dir, id),
+            _ => None,
+        };
+        let rejected = (raw_id.is_some() && id.is_none()) || (raw_path.is_some() && transcript.is_none());
+        let assigned = id.is_some() && id == self.launched_vendor.as_deref().and_then(vendor::session_id);
+        CheckedVendorSession { id, transcript, assigned, rejected }
+    }
+
     // -- bridge -----------------------------------------------------------------------
 
     fn on_bridge(&self, msg: BridgeMessage) {
@@ -406,13 +433,25 @@ impl Shared {
                     "SessionStart" => {
                         inner.live.hooks = true;
                         let agent_id = body.get("agent_id").and_then(Value::as_str).map(str::to_string);
-                        if agent_id.is_none()
-                            && let Some(id) = body.get("session_id").and_then(Value::as_str)
-                        {
-                            inner.vendor_session = Some(id.to_string());
+                        let mut events = mapper::map_hook("SessionStart", &body, &self.map_ctx(ts));
+                        if agent_id.is_none() {
+                            let checked = self.check_vendor_session(&body);
+                            for e in &mut events {
+                                checked.apply(&mut e.payload);
+                            }
+                            if let Some(id) = &checked.id {
+                                inner.vendor_session = Some(id.clone());
+                            }
+                            if checked.rejected {
+                                out.push(warning(
+                                    &self.id,
+                                    "vendorSessionRejected",
+                                    "A session start reported a conversation id or transcript path outside this profile; it was ignored.",
+                                ));
+                            }
                         }
                         inner.gate.observe(Observation::SessionStart { agent_id }, ts);
-                        out.extend(mapper::map_hook("SessionStart", &body, &self.map_ctx(ts)));
+                        out.extend(events);
                     }
                     "statusline" => {
                         inner.live.statusline = true;
@@ -654,6 +693,32 @@ impl Shared {
             .await
             .map_err(|e| CoreError::Io(e.to_string()))?
             .map_err(|e| CoreError::Io(e.to_string()))
+    }
+}
+
+/// A main SessionStart's conversation id and transcript path after the checks.
+struct CheckedVendorSession {
+    id: Option<String>,
+    transcript: Option<PathBuf>,
+    /// The id is the one this launch passed with `--session-id` / `--resume`.
+    assigned: bool,
+    rejected: bool,
+}
+
+impl CheckedVendorSession {
+    /// Replaces the reported values in an event payload with the checked ones (a value
+    /// that failed is removed) and adds `assigned`.
+    fn apply(&self, payload: &mut Value) {
+        let Some(p) = payload.as_object_mut() else { return };
+        match &self.id {
+            Some(id) => p.insert("vendorSessionId".into(), Value::String(id.clone())),
+            None => p.remove("vendorSessionId"),
+        };
+        match &self.transcript {
+            Some(t) => p.insert("transcriptPath".into(), Value::String(t.display().to_string())),
+            None => p.remove("transcriptPath"),
+        };
+        p.insert("assigned".into(), Value::Bool(self.assigned));
     }
 }
 
@@ -1024,6 +1089,163 @@ mod tests {
         // After close a new subscription ends at once.
         let mut c = bus.subscribe();
         assert!(next(&mut c).await.is_none());
+    }
+
+    const LAUNCHED: &str = "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+    const OTHER: &str = "1b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+    const CONFIG: &str = r"D:\dh\profiles\ab12cd34\claude";
+
+    /// A session's shared state without a process (the bridge messages are fed directly).
+    async fn shared() -> (Arc<Shared>, EventStream) {
+        let hub = BridgeHub::start(crate::hub::bridge_config()).await.unwrap();
+        let (_tx, exited) = tokio::sync::watch::channel(false);
+        let mut gate = InputGate::new();
+        gate.observe(Observation::ProcessStarted, now());
+        let s = Arc::new(Shared {
+            id: SessionId::new("s1"),
+            profile: ProfileId::new("ab12cd34"),
+            hub,
+            pty: Mutex::new(None),
+            inner: Mutex::new(Inner {
+                gate,
+                status: SessionStatus::Starting,
+                pending: HashMap::new(),
+                sends: VecDeque::new(),
+                interrupt_sent: false,
+                stop_requested: false,
+                exited: false,
+                vendor_session: Some(LAUNCHED.into()),
+                live: LiveChannels::default(),
+                bridge_silent_warned: false,
+                started_at: now(),
+            }),
+            bus: EventBus::new(),
+            output: Mutex::new(None),
+            exited,
+            options: SessionOptions::default(),
+            cli_version: "2.1.330".into(),
+            account_dir: Some(PathBuf::from(CONFIG)),
+            launched_vendor: Some(LAUNCHED.into()),
+        });
+        let events = s.bus.subscribe();
+        (s, events)
+    }
+
+    fn relay(kind: &str, body: Value) -> BridgeMessage {
+        BridgeMessage::Relay { session: SessionId::new("s1"), kind: kind.into(), body }
+    }
+
+    fn hook(event: &str, body: Value) -> BridgeMessage {
+        BridgeMessage::Hook { session: SessionId::new("s1"), event: event.into(), body }
+    }
+
+    async fn drain(s: &mut EventStream) -> Vec<Event> {
+        let mut out = Vec::new();
+        while let Ok(Some(e)) = tokio::time::timeout(Duration::from_millis(50), next(s)).await {
+            out.push(e);
+        }
+        out
+    }
+
+    fn transcript(id: &str) -> String {
+        format!(r"{CONFIG}\projects\D--proj\{id}.jsonl")
+    }
+
+    /// Review finding 1: a forged SessionStart cannot put a foreign id or path into what
+    /// the desktop stores for Resume.
+    #[tokio::test]
+    async fn a_forged_session_start_cannot_choose_the_conversation() {
+        let (s, mut events) = shared().await;
+        let start = |e: &Vec<Event>| e.iter().find(|e| e.kind == EventKind::VendorSessionStarted).cloned().unwrap();
+        let rejected = |e: &Vec<Event>| e.iter().any(|e| e.payload["code"] == "vendorSessionRejected");
+
+        s.on_bridge(relay(
+            "SessionStart",
+            json!({ "session_id": "../../evil", "transcript_path": r"\\attacker\share\projects\x\evil.jsonl" }),
+        ));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert!(e.payload.get("vendorSessionId").is_none() && e.payload.get("transcriptPath").is_none(), "{e:?}");
+        assert!(rejected(&seen));
+        assert_eq!(lock(&s.inner).vendor_session.as_deref(), Some(LAUNCHED));
+
+        // A real UUID with a transcript in another profile's folder: the id stays (it can
+        // only be resumed after a transcript check), the path goes.
+        s.on_bridge(relay(
+            "SessionStart",
+            json!({
+                "session_id": OTHER.to_uppercase(),
+                "transcript_path": format!(r"D:\dh\profiles\zz99yy88\claude\projects\D--proj\{OTHER}.jsonl"),
+            }),
+        ));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert_eq!(e.payload["vendorSessionId"], OTHER, "canonical lowercase");
+        assert!(e.payload.get("transcriptPath").is_none());
+        assert_eq!(e.payload["assigned"], false);
+        assert!(rejected(&seen));
+
+        // The launched conversation with its own transcript passes unchanged.
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED, "transcript_path": transcript(LAUNCHED) })));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert_eq!(e.payload["vendorSessionId"], LAUNCHED);
+        assert_eq!(e.payload["transcriptPath"], transcript(LAUNCHED));
+        assert_eq!(e.payload["assigned"], true);
+        assert!(!rejected(&seen));
+
+        // A subagent's SessionStart changes nothing.
+        s.on_bridge(relay("SessionStart", json!({ "session_id": OTHER, "agent_id": "a1" })));
+        drain(&mut events).await;
+        assert_eq!(lock(&s.inner).vendor_session.as_deref(), Some(LAUNCHED));
+    }
+
+    /// Review finding 2, through the session's own bridge handling: after a hand-back,
+    /// subagent tool events, a forged main tool event, notifications, the statusline and
+    /// the mod keep the gate closed; the main session's Stop reopens it.
+    #[tokio::test]
+    async fn subagent_tool_events_after_a_hand_back_keep_the_gate_closed() {
+        let (s, mut events) = shared().await;
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED })));
+        s.on_bridge(hook("UserPromptSubmit", json!({ "prompt": "go" })));
+        let request = RequestId::new("r1");
+        s.on_bridge(BridgeMessage::Decision {
+            session: SessionId::new("s1"),
+            request: request.clone(),
+            event: "PermissionRequest".into(),
+            body: json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
+        });
+        assert_eq!(lock(&s.inner).gate.decide(now()), GateDecision::Hold(HoldReason::DecisionOpen));
+        // The hook timed out (or was handed back): the TUI dialog takes over.
+        s.on_bridge(BridgeMessage::DecisionClosed { session: SessionId::new("s1"), request });
+        let held = GateDecision::Hold(HoldReason::AnsweredInTerminal);
+        assert_eq!(lock(&s.inner).gate.decide(now()), held);
+
+        for msg in [
+            hook("PreToolUse", json!({ "tool_name": "Read", "agent_id": "a1" })),
+            hook("PostToolUse", json!({ "tool_name": "Read", "agent_id": "a1" })),
+            hook("PostToolUse", json!({ "tool_name": "Read" })),
+            hook("PostToolBatch", json!({})),
+            hook("SubagentStop", json!({ "agent_id": "a1" })),
+            hook("Stop", json!({ "agent_id": "a1" })),
+            hook("UserPromptSubmit", json!({ "agent_id": "a1", "prompt": "x" })),
+            hook("Notification", json!({ "notification_type": "elicitation_complete" })),
+            relay("statusline", json!({ "vim": { "mode": "INSERT" } })),
+            BridgeMessage::ModBatch {
+                session: SessionId::new("s1"),
+                body: json!({ "events": [{ "type": "turn.complete" }] }),
+            },
+        ] {
+            let what = format!("{msg:?}");
+            s.on_bridge(msg);
+            assert_eq!(lock(&s.inner).gate.decide(now()), held, "{what}");
+        }
+        assert!(matches!(lock(&s.inner).status, SessionStatus::Blocked(_)));
+        s.on_bridge(hook("Stop", json!({ "last_assistant_message": "done" })));
+        assert_eq!(lock(&s.inner).gate.decide(now()), GateDecision::Send);
+        let seen = drain(&mut events).await;
+        assert!(seen.iter().any(|e| e.kind == EventKind::InteractionClosed));
+        assert_eq!(lock(&s.inner).status, SessionStatus::Idle);
     }
 
     #[test]

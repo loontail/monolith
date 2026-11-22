@@ -428,3 +428,91 @@ async fn fork_into_is_not_implemented_yet() {
     assert!(inst.selected.is_some());
     let _: Value = serde_json::to_value(shared.provider()).unwrap();
 }
+
+/// Review finding 1: Resume runs only the conversation Dardanus assigned or one whose
+/// transcript exists in the profile's own projects folder; never an id or a path that a
+/// (forged) SessionStart reported, never a UNC, device or foreign path.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn resume_runs_only_assigned_or_verified_conversations() {
+    use dardanus_core::{Timestamp, VendorSessionRef};
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let other = h.adapter.new_profile("Other", "#abc", Timestamp(1)).unwrap();
+    let mut session = h.session(&profile);
+    let assigned = session.vendor_sessions[0].vendor_session_id.clone();
+    let forged = dardanus_adapter_claude::adapter::new_vendor_session_id();
+    session.vendor_sessions.push(VendorSessionRef {
+        vendor_session_id: forged.clone(),
+        transcript_path: Some(format!(r"\attacker\share\{forged}.jsonl").into()),
+        started_at: Timestamp(2),
+    });
+    assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(assigned.as_str()));
+    let err = h.launch_with(&h.adapter, &profile, session.clone(), Some(forged.clone())).await.unwrap_err();
+    assert_eq!(err.code(), "refused", "{err}");
+
+    let own_projects = profile.home_dir.clone().unwrap().join("projects").join("C--proj");
+    std::fs::create_dir_all(&own_projects).unwrap();
+    let foreign_projects = other.home_dir.clone().unwrap().join("projects").join("C--proj");
+    std::fs::create_dir_all(&foreign_projects).unwrap();
+    std::fs::write(foreign_projects.join(format!("{forged}.jsonl")), b"{}\n").unwrap();
+    let loose = h.tmp.path().join(format!("{forged}.jsonl"));
+    std::fs::write(&loose, b"{}\n").unwrap();
+    for bad in [
+        format!(r"\attacker\share\projects\C--proj\{forged}.jsonl"),
+        format!(r"\?\{}", own_projects.join(format!("{forged}.jsonl")).display()),
+        format!(r"\.\{}", own_projects.join(format!("{forged}.jsonl")).display()),
+        foreign_projects.join(format!("{forged}.jsonl")).display().to_string(),
+        loose.display().to_string(),
+        own_projects.join(format!("{forged}.jsonl")).display().to_string(), // missing
+        "--dangerously-skip-permissions".into(),
+    ] {
+        let err = h.launch_with(&h.adapter, &profile, session.clone(), Some(bad.clone())).await.unwrap_err();
+        assert!(matches!(err.code(), "invalid" | "refused"), "{bad}: {err}");
+    }
+    assert!(
+        h.log_events("start").iter().all(|l| l["argv"][0] == "auth" || l["argv"][0] == "--version"),
+        "nothing was launched for a refused target"
+    );
+
+    // With a transcript in the profile's own projects folder (as after /clear in the TUI)
+    // the id becomes resumable, and so does the transcript path.
+    let own = own_projects.join(format!("{forged}.jsonl"));
+    std::fs::write(&own, b"{}\n").unwrap();
+    assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(forged.as_str()));
+    let (target, key) = h.adapter.check_resume_target(&own.display().to_string(), &session, &profile).unwrap();
+    assert_eq!((target, key), (own.display().to_string(), forged.clone()));
+}
+
+/// `/clear` in the TUI: the new conversation id and its transcript path pass the checks
+/// and become the resume target once the CLI wrote the transcript.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cleared_conversation_is_reported_checked_and_resumable() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let mut session = h.session(&profile);
+    let assigned = session.vendor_sessions[0].vendor_session_id.clone();
+    let (s, mut rec) = h.launch_with(&h.adapter, &profile, session.clone(), None).await.unwrap();
+    ready(&mut rec).await;
+    let first = rec.seen.iter().find(|e| e.kind == EventKind::VendorSessionStarted).unwrap().clone();
+    assert_eq!(first.payload["assigned"], true);
+    let pty = s.pty().unwrap();
+    tokio::task::spawn_blocking(move || pty.0.write_user_bytes(b"/clear\r")).await.unwrap().unwrap();
+    let cleared =
+        rec.wait("clear", |e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "clear").await;
+    assert_eq!(cleared.payload["assigned"], false);
+    let new_id = cleared.payload["vendorSessionId"].as_str().unwrap().to_string();
+    assert_ne!(new_id, assigned);
+    let path = cleared.payload["transcriptPath"].as_str().expect("the fake's transcript path passes the check");
+    assert!(dardanus_adapter_claude::detect::path_inside(
+        std::path::Path::new(path),
+        &profile.home_dir.clone().unwrap().join("projects")
+    ));
+    assert!(!rec.seen.iter().any(|e| e.payload["code"] == "vendorSessionRejected"));
+    stop_and_check(&h, &s, &mut rec).await;
+    session.vendor_sessions.push(dardanus_core::VendorSessionRef {
+        vendor_session_id: new_id.clone(),
+        transcript_path: Some(path.into()),
+        started_at: dardanus_core::Timestamp(2),
+    });
+    assert_eq!(h.adapter.resume_target(&session, &profile).as_deref(), Some(new_id.as_str()));
+}
