@@ -35,9 +35,12 @@ mod frames;
 #[cfg_attr(not(windows), path = "unsupported.rs")]
 mod host;
 mod osc7501;
+pub mod process;
 pub mod replay;
 mod session;
 mod vt;
+#[cfg(windows)]
+mod win;
 
 /// The fixed reply written to the child when it sends the OSC 7501 capability probe.
 pub use osc7501::PROBE_REPLY as OSC7501_PROBE_REPLY;
@@ -243,32 +246,50 @@ fn check_size(cols: u16, rows: u16) -> Result<()> {
 }
 
 fn validate(config: &PtyConfig) -> Result<()> {
-    if !config.program.is_absolute() {
-        return Err(PtyError::Config(format!("program must be an absolute path: {}", config.program.display())));
-    }
-    if !config.program.is_file() {
-        return Err(PtyError::Config(format!("program not found: {}", config.program.display())));
-    }
-    if !config.cwd.is_absolute() || !config.cwd.is_dir() {
-        return Err(PtyError::Config(format!(
-            "working directory must be an existing absolute folder: {}",
-            config.cwd.display()
-        )));
-    }
+    validate_process(&config.program, &config.args, &config.env, &config.cwd)?;
     check_size(config.cols, config.rows)?;
     if config.max_frame_bytes == 0 {
         return Err(PtyError::Config("max_frame_bytes must be at least 1".into()));
     }
-    if config.args.iter().any(|a| a.contains('\0')) {
+    if let ConptySource::Bundled(dll) = &config.conpty
+        && !dll.is_absolute()
+    {
+        return Err(PtyError::Config(format!("conpty.dll path must be absolute: {}", dll.display())));
+    }
+    Ok(())
+}
+
+/// The checks every spawn shares (pseudo console and pipes): an existing absolute
+/// program and working folder, no NUL in arguments, environment names that are non-empty,
+/// without `=` or NUL and unique (case-insensitively), values without NUL.
+pub(crate) fn validate_process(
+    program: &std::path::Path,
+    args: &[String],
+    env: &[(String, String)],
+    cwd: &std::path::Path,
+) -> Result<()> {
+    if !program.is_absolute() {
+        return Err(PtyError::Config(format!("program must be an absolute path: {}", program.display())));
+    }
+    if !program.is_file() {
+        return Err(PtyError::Config(format!("program not found: {}", program.display())));
+    }
+    if !cwd.is_absolute() || !cwd.is_dir() {
+        return Err(PtyError::Config(format!(
+            "working directory must be an existing absolute folder: {}",
+            cwd.display()
+        )));
+    }
+    if args.iter().any(|a| a.contains(' ')) {
         return Err(PtyError::Config("an argument contains a NUL character".into()));
     }
     // Error messages name entries by position only: a malformed entry may hold a value.
-    let mut names: Vec<String> = Vec::with_capacity(config.env.len());
-    for (i, (name, value)) in config.env.iter().enumerate() {
-        if name.is_empty() || name.contains(['=', '\0']) {
+    let mut names: Vec<String> = Vec::with_capacity(env.len());
+    for (i, (name, value)) in env.iter().enumerate() {
+        if name.is_empty() || name.contains(['=', ' ']) {
             return Err(PtyError::Config(format!("environment entry {i}: the name is empty or contains '=' or NUL")));
         }
-        if value.contains('\0') {
+        if value.contains(' ') {
             return Err(PtyError::Config(format!("environment entry {i} ({name}): the value contains NUL")));
         }
         let upper = name.to_ascii_uppercase();
@@ -276,11 +297,6 @@ fn validate(config: &PtyConfig) -> Result<()> {
             return Err(PtyError::Config(format!("environment entry {i} ({name}): duplicate name")));
         }
         names.push(upper);
-    }
-    if let ConptySource::Bundled(dll) = &config.conpty
-        && !dll.is_absolute()
-    {
-        return Err(PtyError::Config(format!("conpty.dll path must be absolute: {}", dll.display())));
     }
     Ok(())
 }

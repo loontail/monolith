@@ -24,6 +24,24 @@ impl Guard {
     }
 }
 
+/// True when stdin is a console (a real or pseudo console), without changing its mode.
+pub fn stdin_is_console() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Console::{GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE};
+        // SAFETY: a mode query on this process's standard input; `mode` is a valid out-pointer.
+        unsafe {
+            let Ok(h) = GetStdHandle(STD_INPUT_HANDLE) else { return false };
+            let mut mode = Default::default();
+            GetConsoleMode(h, &mut mode).is_ok()
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 #[cfg(windows)]
 pub fn enter() -> Guard {
     use windows::Win32::System::Console::{

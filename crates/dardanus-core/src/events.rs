@@ -33,7 +33,12 @@ pub enum EventKind {
     VendorSessionEnded,
     StatusChanged,
     UserPrompt,
+    /// A streamed piece of assistant text (*transient*: live channel only).
+    AgentTextDelta,
     AgentText,
+    /// A streamed piece of a thinking block (*transient*: live channel only).
+    AgentThinkingDelta,
+    AgentThinking,
     ToolCallStarted,
     ToolCallFinished,
     ToolCallFailed,
@@ -54,6 +59,15 @@ pub enum EventKind {
     ProcessExited,
     Warning,
     Other(String),
+}
+
+impl EventKind {
+    /// Transient events go to the live channel only and are never stored in the event log
+    /// (docs/design/chat-structured.md §2): the streamed deltas, whose final text arrives
+    /// as `AgentText` / `AgentThinking`.
+    pub fn is_transient(&self) -> bool {
+        matches!(self, EventKind::AgentTextDelta | EventKind::AgentThinkingDelta)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -82,5 +96,21 @@ impl Event {
         payload: serde_json::Value,
     ) -> Event {
         Event { seq: 0, ts, session_id, turn_id: None, item_id: None, kind, payload, source, raw: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_deltas_are_transient() {
+        assert!(EventKind::AgentTextDelta.is_transient());
+        assert!(EventKind::AgentThinkingDelta.is_transient());
+        for k in [EventKind::AgentText, EventKind::AgentThinking, EventKind::Warning, EventKind::Other("x".into())] {
+            assert!(!k.is_transient(), "{k:?}");
+        }
+        let v = serde_json::to_value(EventKind::AgentThinkingDelta).unwrap_or_default();
+        assert_eq!(v, serde_json::json!({ "type": "agentThinkingDelta" }));
     }
 }

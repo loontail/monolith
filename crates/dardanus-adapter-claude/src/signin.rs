@@ -163,6 +163,7 @@ impl ClaudeAdapter {
             otel_port: None,
             managed_cleanup: false,
             decision_timeout_s: crate::plugin::DEFAULT_DECISION_TIMEOUT_S,
+            structured: false,
         };
         let generated = crate::plugin::generate_session(&plan)?;
         let mut args = generated.disallowed_tools_args();
@@ -174,6 +175,38 @@ impl ClaudeAdapter {
     /// The login terminal's generated folder (`runtime\login-<id>\`).
     pub fn login_runtime_dir(&self, id: &ProfileId) -> PathBuf {
         self.config.paths.session_runtime(&login_runtime_id(id))
+    }
+
+    /// The no-console sign-in (ADR 0008; docs/design/chat-structured.md §6): `claude auth
+    /// login` on pipes, with the profile's environment in `profiles\<id>\login\`, no
+    /// window, no input. No method flag is passed (claude.ai is the CLI's default,
+    /// cli-help.md; hard constraint 1). The CLI opens the browser itself. Its output is
+    /// drained and dropped: never parsed, stored or logged (hard constraint 2); only the
+    /// exit code counts, then "Check sign-in" decides. A CLI that needs a console (it asks
+    /// for a method, or for a pasted code) fails here; the dialog then offers the console.
+    pub fn login_process(&self, profile: &Profile) -> Result<LoginProcess, AdapterError> {
+        let cli = self.resolve_cli_blocking()?;
+        let base = self.base_env()?;
+        let LoginFlow::Terminal(spec) =
+            profiles::login_flow(&self.config.paths, profile, &cli.exe, &base, &self.config.dardanus_version)?
+        else {
+            return Err(AdapterError::Invalid("no terminal login".into()));
+        };
+        let cwd = spec.cwd.ok_or_else(|| AdapterError::Invalid("the sign-in needs a working folder".into()))?;
+        let config =
+            dardanus_pty::process::PipeConfig::new(spec.program, vec!["auth".into(), "login".into()], spec.env, cwd);
+        let child = dardanus_pty::process::PipeChild::spawn(&config).map_err(|e| AdapterError::Spawn(e.to_string()))?;
+        // Nothing is ever typed into the sign-in.
+        drop(child.take_stdin());
+        for (name, pipe) in [("stdout", child.take_stdout()), ("stderr", child.take_stderr())] {
+            if let Some(mut pipe) = pipe {
+                let _ = std::thread::Builder::new().name(format!("login-{name}")).spawn(move || {
+                    let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+                });
+            }
+        }
+        tracing::info!(profile = %profile.id, pid = child.pid(), "no-console sign-in started");
+        Ok(LoginProcess { child })
     }
 
     /// Removes the login terminal's generated folder (after the terminal ended).
@@ -396,6 +429,28 @@ fn verdict(
 }
 
 /// A profile colour: `#rgb` or `#rrggbb`.
+/// A running no-console sign-in ([`ClaudeAdapter::login_process`]).
+#[derive(Debug)]
+pub struct LoginProcess {
+    child: dardanus_pty::process::PipeChild,
+}
+
+impl LoginProcess {
+    pub fn pid(&self) -> u32 {
+        self.child.pid()
+    }
+
+    /// Waits up to `timeout` (`None`: until it exits); the exit code if it exited.
+    pub fn wait(&self, timeout: Option<Duration>) -> Option<u32> {
+        self.child.wait(timeout)
+    }
+
+    /// The user cancelled: ends the sign-in and its descendants (the job).
+    pub fn terminate(&self) {
+        self.child.terminate();
+    }
+}
+
 pub fn check_color(color: &str) -> Result<(), AdapterError> {
     let hex = color.strip_prefix('#').unwrap_or("");
     if (hex.len() == 3 || hex.len() == 6) && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
