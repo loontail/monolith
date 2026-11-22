@@ -1,0 +1,24 @@
+{
+  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
+  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
+  "cwd": "C:\\work\\demo",
+  "hook_event_name": "PostToolBatch",
+  "tool_calls": [
+    {
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "C:\\work\\demo\\a.py"
+      },
+      "tool_use_id": "toolu_01R1",
+      "tool_response": "1\tprint(1)"
+    },
+    {
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "C:\\work\\demo\\b.py"
+      },
+      "tool_use_id": "toolu_01R2",
+      "tool_response": "1\tprint(2)"
+    }
+  ]
+}

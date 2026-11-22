@@ -1,0 +1,24 @@
+{
+  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
+  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
+  "cwd": "C:\\work\\demo",
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "plan",
+  "tool_name": "ExitPlanMode",
+  "tool_input": {
+    "plan": "## Refactor auth\n1. Extract the token check\n2. Add tests",
+    "planFilePath": "C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\ab12cd34\\claude\\plans\\refactor-auth.md"
+  },
+  "permission_suggestions": [
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "session"
+    },
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "localSettings"
+    }
+  ]
+}

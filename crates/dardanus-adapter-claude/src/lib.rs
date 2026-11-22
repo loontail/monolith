@@ -8,6 +8,8 @@
 //! - [`profiles`]: profile folders with a protected DACL, retention pin, login flow, skip list.
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, mod, `--settings` file).
+//! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
+//! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
 //!
@@ -17,6 +19,8 @@
 pub mod auth;
 pub mod detect;
 pub mod env;
+pub mod gate;
+pub mod mapper;
 pub mod platform;
 pub mod plugin;
 pub mod profiles;
