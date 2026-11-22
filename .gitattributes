@@ -1,0 +1,34 @@
+* text=auto eol=lf
+
+# cmd.exe needs CRLF in batch files
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binaries
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.bmp binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.exe binary
+*.dll binary
+*.pdb binary
+*.lib binary
+*.wasm binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.nupkg binary
+*.pdf binary
+*.sqlite binary
+
+# Generated lockfiles
+Cargo.lock linguist-generated=true
+pnpm-lock.yaml linguist-generated=true

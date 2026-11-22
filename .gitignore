@@ -1,0 +1,39 @@
+# Build output
+target/
+node_modules/
+.pnpm-store/
+dist/
+apps/desktop/build/
+apps/desktop/.svelte-kit/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+
+# Local data, logs and secrets (brief §12.5)
+*.sqlite*
+*.db
+*.db-*
+*.log
+.env*
+.claude/settings.local.json
+.claude/worktrees/
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Raw captures and spike output (brief §10.1, §12.5)
+fixtures/raw/
+spikes/**/out/
+
+# Transcripts and event logs are allowed only as scrubbed fixtures
+*.jsonl
+!fixtures/**/*.jsonl
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

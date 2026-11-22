@@ -1,0 +1,49 @@
+# Dardanus: agent guide
+
+Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude.exe` in a PTY and observes it through documented extension points. Spec and plan: [docs/brief.md](docs/brief.md). Current state: [docs/STATUS.md](docs/STATUS.md).
+
+## Session start
+1. Read this file, then `docs/STATUS.md`, then only the brief sections STATUS names.
+2. Talk to the user in Russian. Code, comments, commits, docs and ADRs (MADR, `docs/adr/`) in English.
+3. Update `docs/STATUS.md` before every commit and before ending a turn.
+
+## Hard constraints (one-line summary; the full text in docs/brief.md §3 wins)
+1. Unmodified binary: spawn the installed `claude.exe` by absolute path; never patch, bundle, download-and-run it or hide its login methods.
+2. Credentials: never read, copy, store, proxy or parse `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; profile file ops skip the §3.2 list.
+3. Honest identity: child env per brief Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Dardanus`.
+4. Human-initiated input: PTY writes only from a user action in the window; no timers, retries, auto-continue or app-chosen dialog answers.
+5. Accounts are identities, not capacity: no auto-rotation; never offer "move to another account" on limit or error UI.
+6. Branding: no vendor names or logos in product name, icons or UI chrome; non-affiliation notice in About and README.
+7. Flags: never `--bare` for subscription profiles; `--dangerously-skip-permissions` only per session, opt-in, in a Dardanus worktree, where policy allows.
+8. Managed policy: detect per profile and degrade; never work around it or install the bridge as a regular plugin.
+9. Observe-only bridge: fixed embedded template; events returned unmodified; decisions only as hook responses after a user click.
+10. Workspace trust: never accept trust for the user.
+11. Same-user rule: nothing arriving on a bridge endpoint can approve, prompt, write to a PTY or change settings.
+12. Network: no telemetry or update checks without opt-in; never call Anthropic or OpenAI endpoints.
+
+## Agent rules (brief §0.2-§0.4, §10.1)
+- Never run `claude auth login` or `/login`, never touch credential files, never script prompts or keystrokes into an interactive real `claude`.
+- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Dardanus-dev\scratch\`, never in this repo; log each run in `docs/research/spikes.md`.
+- Dev and test data: `%LOCALAPPDATA%\Dardanus-dev\` (`DARDANUS_HOME` in debug builds); automated tests use a temp dir.
+- Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Dardanus data.
+- Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
+- Research notes and fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
+
+## Dev loop
+- Scripts: `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`.
+- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] -- <command> ...` (`-ShowEnvironment` lists names).
+- Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
+- Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
+- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; gate `scripts/check.ps1`.
+- Logs: stdout in debug builds and `<DARDANUS_HOME>\logs\`; filter with `RUST_LOG`.
+- UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs` writes `target/ui/`.
+- Before rebuilding: `Get-Process dardanus* -ErrorAction SilentlyContinue | Stop-Process`.
+
+## Layout (brief §6.1; most of it arrives in Phase 1)
+- `crates/`: dardanus-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay, -git, -browser, -adapter-claude, fake-claude, scrub-fixtures
+- `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
+- `plugins/claude-bridge/`: embedded bridge plugin/mod template
+- `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
+- `scripts/`: clean-env, login-profile, scan-sensitive, `lib/DardanusDev.psm1`; later check, build-relay, perf, ui-snapshot
+- `spikes/`: throwaway standalone Cargo projects (own empty `[workspace]`)
+- `docs/`: brief.md, STATUS.md, adr/, research/, perf/

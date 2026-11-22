@@ -1,0 +1,26 @@
+#!/bin/sh
+# Dardanus pre-commit hook (docs/brief.md 12.5): gitleaks secret scan + personal-data scan.
+# Enable once per clone: git config core.hooksPath .githooks
+# The gitleaks part warns and skips while gitleaks is not installed.
+
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+
+if command -v gitleaks >/dev/null 2>&1; then
+  if gitleaks git --help >/dev/null 2>&1; then
+    gitleaks git --pre-commit --staged --redact --no-banner "$repo_root" || exit 1
+  else
+    gitleaks protect --staged --redact --no-banner --source "$repo_root" || exit 1
+  fi
+else
+  echo "pre-commit: warning: gitleaks is not installed; secret scan skipped." >&2
+fi
+
+if command -v powershell.exe >/dev/null 2>&1; then
+  ps=powershell.exe
+elif command -v pwsh >/dev/null 2>&1; then
+  ps=pwsh
+else
+  echo "pre-commit: PowerShell not found; cannot run scripts/scan-sensitive.ps1." >&2
+  exit 1
+fi
+"$ps" -NoProfile -ExecutionPolicy Bypass -File "$repo_root/scripts/scan-sensitive.ps1" -Staged || exit 1
