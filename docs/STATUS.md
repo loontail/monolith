@@ -6,10 +6,11 @@ Last updated: 2026-11-22
 
 **Phase 1 (skeleton) done; Phase 2 running** on `main` (2026-11-22).
 - Merged: workspace, `dardanus-core`, `dardanus-store` (32 tests; search over 1 000 sessions < 70 ms), quality gate (`scripts/check.ps1`, `deny.toml` with no exceptions, npm license check, CI pinned by SHA).
-- Also merged: fake-claude, desktop shell + UI skeleton (the shell now uses the SQLite store), dardanus-bridge + dardanus-relay (53 tests; security review running).
-- Running (worktrees under `E:\workspace\dardanus-wt\`): dardanus-pty (task/p2-pty), dardanus-adapter-claude static parts (task/p2-adapter), UI v2 redesign per [design/ui-v2.md](design/ui-v2.md) (task/p2-ui).
+- Also merged: fake-claude, desktop shell + UI skeleton (the shell now uses the SQLite store), dardanus-bridge + dardanus-relay (53 tests; security review running), dardanus-pty (69 tests on inbox and bundled ConPTY).
+- Running (worktrees under `E:\workspace\dardanus-wt\`): dardanus-adapter-claude static parts (task/p2-adapter), UI v2 redesign per [design/ui-v2.md](design/ui-v2.md) (task/p2-ui).
 - Next: Phase 2 session runtime and desktop integration (terminal view, profiles with in-app sign-in, sessions, interaction cards, Inbox).
 - Bridge follow-ups (from the bridge task): `Rejected` gets an optional session id; hook body cap 32 MiB (mod stays 4 MiB); validate `DecisionResponse::Body` (JSON object, matching `hookEventName`); drop unused error variants; header-read timeout and connection cap (custom hyper-util accept loop); exec-form decision fallback design (HOOK-64).
+- PTY follow-ups: ship `conpty.dll` + `x64\`/`arm64\` `OpenConsole.exe` next to `dardanus.exe` for `pnpm dev` and the installer, with the signature check at build time (T13; reuse `crates/dardanus-pty/tests/common/fetch-conpty.ps1`); OSC 7501 semantic checks (known `state`, `kind` only with `blocked`, field limits) live in the consumer; the UI uses dardanus-pty `Title` events, not xterm.js title changes.
 - Store follow-ups (from the store task): profile remove vs delete-data semantics (5.4), `top_level_only` session filter, `expire_open_interactions()` at startup, `RateWindow::Other(String)`, `PRAGMA secure_delete` for org retention.
 
 Previously:
