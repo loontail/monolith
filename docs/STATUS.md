@@ -4,35 +4,45 @@ Last updated: 2026-11-22
 
 ## Current
 
-Phase 0 (bootstrap and spikes), steps B0-B2, then user checkpoint U1. Brief sections for the next session: §0, §10.1-§10.2, §16, Appendix A, Appendix B.
+Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness being built; waiting for user checkpoint U1. Brief sections for the next session: §0, §3, §10.1-§10.2, Appendix A, Appendix B, plus [verification-2026-11-22.md](research/verification-2026-11-22.md) and [amendments.md](research/verification-2026-11-22/amendments.md), which correct the brief where they differ.
 
 ## Done
 
-- B0: repository bootstrap: git (`main`), `.gitignore`, `.gitattributes`, `.editorconfig`, MIT + Apache-2.0 licenses, README with the non-affiliation notice, the brief moved to `docs/brief.md`, `CLAUDE.md`, this file, `scripts/clean-env.ps1`, `scripts/login-profile.ps1`, `scripts/scan-sensitive.ps1`, `.githooks/pre-commit` (gitleaks + personal-data scan), ADR 0001 (MADR).
+- B0: repository bootstrap (git `main`, ignore/attributes/editorconfig, MIT + Apache-2.0, README with the non-affiliation notice, brief in `docs/brief.md`, `CLAUDE.md`, this file, ADR 0001). Dev scripts `scripts/clean-env.ps1`, `scripts/login-profile.ps1`, `scripts/scan-sensitive.ps1`, `.githooks/pre-commit`, all reviewed in two independent rounds (54 verified findings fixed).
 - B1: environment check, see `docs/research/environment-2026-11-22.md`.
+- B2: verification, see `docs/research/verification-2026-11-22.md`: 1389 claims (553 confirmed, 760 deltas, 213 of them high impact), 3088/3088 cached-source quotes verified, 348 proposed brief amendments. The CLI help of 2.1.330 is compared in `verification-2026-11-22/cli-help.md`.
+- S1 (automated parts): `spikes/pty-probe` and `spikes/pty-window`, see `docs/research/s1-conpty-2026-11-22.md` and ADR 0002 (own Win32 ConPTY code with the bundled OpenConsole). Real claude 2.1.330 renders cleanly; a 100 MB flood keeps the window at rAF p95 6.2 ms; Job Objects leave no orphans; only the bundled ConPTY passes the OSC 7501 reply.
+- Threat model: draft ADR 0003 (proposed).
+- Lead decisions so far: version gate raised to 2.1.330 in the dev scripts (B2 CLN-14); the bridge mod will not hook gating events (`tool.call`, `prompt.submit`, `agent.spawn`) or `http.fetch` (B2 CLM-13, MOD-63); the dev settings guard covers the extra provider variables and refuses dialog-answering keys.
 
 ## In progress
 
-- B2: verification of the [verify] items and Appendix A against today's docs, CHANGELOG, policy pages and `claude --help` of 2.1.330; result goes to `docs/research/verification-2026-11-22.md`.
-- Independent review of the B0 scripts.
+- S2 harness (`spikes/bridge-probe`): generated plugin + settings, loopback hook/OTLP server, relay, selftest. Real runs need U1.
 
 ## Next
 
-1. U1 (user): update Claude Code to >= 2.1.327 and keep one install; install pnpm, gitleaks, cargo-deny; sign in dev profiles `spike-a` and `spike-b` with `scripts/login-profile.ps1`.
-2. Re-run `claude --version` / `--help` on the user's at-gate install and diff against the 2.1.330 capture.
-3. S1 ConPTY spike (`spikes/pty-probe`, minimal Tauri + xterm.js window).
+1. U1 (user): update Claude Code to 2.1.330 and keep one install; install pnpm, gitleaks, cargo-deny; sign in dev profiles `spike-a` and `spike-b` with `scripts\login-profile.ps1`; answer the open questions below.
+2. After U1: re-run `--help` on the user's install; S2 real runs (about 6-10 model turns); S3 profiles and leak check; S4 cross-account fork; S9 background hosting.
+3. `crates/scrub-fixtures` (needed before any fixture is committed).
 
 ## Blockers
 
-- Waiting for U1.
+- U1.
+
+## Open questions for the user
+
+1. Legal position (B2 policy): Consumer Terms §3 non-compete and "automated or non-human means" clauses; the legal page's "may not remove, disable, or restrict any authentication method" and "may not ... intermediate Claude usage" conditions for running Claude Code in a product. Recommendation: ask Anthropic before publication, record the answer in an ADR.
+2. Hard constraint §3.4 wording: allow the terminal layer's automatic replies to terminal queries (needed for OSC 7501 and normal terminal behaviour; ADR 0003 T7).
+3. Default UI language: Russian or English (§0.1).
 
 ## User decisions
 
 | Date | Decision |
 |---|---|
 | 2026-11-22 | Brief approved as spec and plan; multi-agent orchestration opted in for the whole project (§0.2). |
-| pending | Default UI language: Russian or English (§0.1). |
+| 2026-11-22 | Implementation decisions delegated to the lead; the user reviews afterwards. Parallel workflows are fine. |
+| pending | Default UI language (§0.1). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
-Model turns used: 0. Non-model invocations (`--version`, `--help`) are logged in `docs/research/spikes.md`.
+Model turns used: 0. Non-model invocations (`--version`, `--help`, `auth status`, TUI renders under the never-signed-in `sandbox` profile) are logged in `docs/research/spikes.md`.
