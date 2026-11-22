@@ -5,6 +5,12 @@
 //
 // The adapters for what task/p2-runtime-fixes changes live here, one place each: the
 // identity confirm (`checkSignIn`), write chunking and size clamps (BufferedTerminal).
+//
+// TRANSITIONAL (task/p2-structured, ADR 0008): chats run on the structured transport and
+// have no terminal. Until the chat UI replaces these ports, `sessions.start` passes no
+// options and hands back a terminal that is never fed, `resume` re-attaches the events
+// (the next message resumes the conversation), `sendText` sends a text-only message, and
+// the sign-in keeps the console mode.
 
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
@@ -94,7 +100,14 @@ export const ipcRuntime: Runtime = {
     loginStart: async (profileId, size) => {
       const terminal = new ChannelTerminal(false);
       const result = await run(() =>
-        commands.profileLoginStart(profileId, size.cols, size.rows, terminal.output, terminal.events),
+        commands.profileLoginStart(
+          profileId,
+          'console',
+          size.cols,
+          size.rows,
+          terminal.output,
+          terminal.events,
+        ),
       );
       if (result.status === 'error') return result;
       return { status: 'ok', data: terminal.ready(result.data) };
@@ -114,35 +127,21 @@ export const ipcRuntime: Runtime = {
     remove: (profileId) => run(() => commands.profileRemove(profileId)),
   },
   sessions: {
-    start: async (projectId, profileId, size, onEvents) => {
+    start: async (projectId, profileId, _size, onEvents) => {
       const terminal = new ChannelTerminal(false);
+      const options = { model: null, permissionMode: null, effort: null };
       const result = await run(() =>
-        commands.sessionStart(
-          projectId,
-          profileId,
-          size.cols,
-          size.rows,
-          terminal.output,
-          eventsChannel(onEvents),
-        ),
+        commands.sessionStart(projectId, profileId, options, eventsChannel(onEvents)),
       );
       if (result.status === 'error') return result;
-      const started: StartedSession = {
-        sessionId: result.data.sessionId,
-        terminal: terminal.ready(result.data.terminalId),
-      };
+      const started: StartedSession = { sessionId: result.data.sessionId, terminal: terminal.ready('') };
       return { status: 'ok', data: started };
     },
-    resume: async (sessionId, size, onEvents) => {
+    resume: async (sessionId, _size, onEvents) => {
       const terminal = new ChannelTerminal(false);
-      const result = await run(() =>
-        commands.sessionResume(sessionId, size.cols, size.rows, terminal.output, eventsChannel(onEvents)),
-      );
+      const result = await run(() => commands.sessionAttachEvents(sessionId, 0, eventsChannel(onEvents)));
       if (result.status === 'error') return result;
-      return {
-        status: 'ok',
-        data: { sessionId: result.data.sessionId, terminal: terminal.ready(result.data.terminalId) },
-      };
+      return { status: 'ok', data: { sessionId, terminal: terminal.ready('') } };
     },
     terminals: () => run(() => commands.terminalsList()),
     attachTerminal: async (terminalId) => {
@@ -154,7 +153,7 @@ export const ipcRuntime: Runtime = {
     },
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
-    sendText: (sessionId, text) => run(() => commands.sessionSendText(sessionId, text)),
+    sendText: (sessionId, text) => run(() => commands.sessionSend(sessionId, { text, attachments: [] })),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
     stop: (sessionId, force) => run(() => commands.sessionStop(sessionId, force)),
   },

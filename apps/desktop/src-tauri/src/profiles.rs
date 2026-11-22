@@ -31,7 +31,7 @@ use tauri::ipc::Channel;
 
 use crate::ops::ProfileOp;
 use crate::runtime::{CommandError, Runtime};
-use crate::terminals::{TerminalBytes, TerminalEvent};
+use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -241,15 +241,27 @@ pub async fn profile_create(
     .map_err(CommandError::join)?
 }
 
-/// Opens the login terminal: the CLI's own sign-in with the profile's environment, in a
-/// Dardanus-owned folder; no bridge, no plugin. A profile that was signed in before gets
-/// `claude auth login`. When the process ends, "Check sign-in" runs and its result
-/// arrives as `TerminalEvent::SignIn`. The terminal is never recorded or parsed.
+/// Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
+/// docs/design/chat-structured.md §6), with the profile's environment in a Dardanus-owned
+/// folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
+/// cancels it, `terminal_attach` re-attaches after a UI reload).
+///
+/// - `mode: browser` (the default flow): `claude auth login` without a console; the CLI
+///   opens the browser. `onEvents` gets `started`, then `exited`; `onOutput` stays silent
+///   (the output is dropped, never parsed).
+/// - `mode: console` (the fallback when the CLI needs an interactive console): the
+///   embedded sign-in terminal of `cols` x `rows`, as before (plain `claude` for a first
+///   sign-in, `claude auth login` for a re-login).
+///
+/// After the process ends, "Check sign-in" runs and its result arrives as
+/// `TerminalEvent::SignIn`. Nothing of the sign-in is recorded or parsed.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn profile_login_start(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
+    mode: LoginMode,
     cols: u16,
     rows: u16,
     on_output: Channel<TerminalBytes>,
@@ -262,13 +274,83 @@ pub async fn profile_login_start(
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
     }
     if rt.terminals.login_of(&profile_id).is_some() {
-        return Err(CommandError::refused("signInRunning", "a sign-in terminal is already open for this profile"));
+        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
     }
     if rt.adapter.locks().running(&profile_id) > 0 {
-        return Err(CommandError::refused("sessionsRunning", "stop this profile's sessions before signing in again"));
+        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
     }
-    // Held until the sign-in check after the terminal is applied (ops.rs).
+    // Held until the sign-in check after the process is applied (ops.rs).
     let op = Arc::new(std::sync::Mutex::new(Some(rt.profile_ops.begin(&profile_id, ProfileOp::SignIn)?)));
+    match mode {
+        LoginMode::Browser => login_browser(rt, profile, op, on_output, on_events).await,
+        LoginMode::Console => login_console(rt, profile, op, cols, rows, on_output, on_events).await,
+    }
+}
+
+type HeldOp = Arc<std::sync::Mutex<Option<crate::ops::OpGuard>>>;
+
+/// After a sign-in process ended: the generated folder goes, "Check sign-in" runs, the
+/// terminal entry goes, then the sign-in operation ends.
+async fn after_sign_in(rt: Arc<Runtime>, t: Arc<crate::terminals::Terminal>, profile: ProfileId, op: HeldOp) {
+    let adapter = Arc::clone(&rt.adapter);
+    let id = profile.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || adapter.remove_login_runtime(&id)).await;
+    match check_sign_in(&rt, &profile, None).await {
+        Ok(v) => t.send_event(TerminalEvent::SignIn { profile: Box::new(v) }),
+        Err(e) => tracing::warn!(error = %e, "sign-in check after the sign-in failed"),
+    }
+    rt.terminals.remove(&t.id);
+    // The sign-in operation ends only now: a removal waits for the check.
+    drop(op.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
+}
+
+async fn login_browser(
+    rt: Arc<Runtime>,
+    profile: Profile,
+    op: HeldOp,
+    on_output: Channel<TerminalBytes>,
+    on_events: Channel<TerminalEvent>,
+) -> Result<String, CommandError> {
+    let profile_id = profile.id.clone();
+    let terminal = rt.terminals.add_login(&profile_id, LoginMode::Browser);
+    terminal.attach(on_output, Some(on_events));
+    let adapter = Arc::clone(&rt.adapter);
+    let p = profile.clone();
+    let spawned =
+        tauri::async_runtime::spawn_blocking(move || adapter.login_process(&p)).await.map_err(CommandError::join)?;
+    let login = match spawned {
+        Ok(l) => Arc::new(l),
+        Err(e) => {
+            rt.terminals.remove(&terminal.id);
+            return Err(e.into());
+        }
+    };
+    rt.terminals.set_login_process(&terminal, Arc::clone(&login));
+    terminal.send_event(TerminalEvent::Started { mode: LoginMode::Browser });
+    tracing::info!(profile = %profile_id, "no-console sign-in started");
+    let (t, rt2) = (Arc::clone(&terminal), Arc::clone(&rt));
+    tauri::async_runtime::spawn(async move {
+        let waiter = Arc::clone(&login);
+        let code = tauri::async_runtime::spawn_blocking(move || waiter.wait(None)).await.unwrap_or(None);
+        tracing::info!(profile = %profile_id, exit_code = ?code, "no-console sign-in ended");
+        t.mark_ended(code);
+        t.send_event(TerminalEvent::Exited { exit_code: code });
+        after_sign_in(rt2, t, profile_id, op).await;
+    });
+    Ok(terminal.id.clone())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn login_console(
+    rt: Arc<Runtime>,
+    profile: Profile,
+    op: HeldOp,
+    cols: u16,
+    rows: u16,
+    on_output: Channel<TerminalBytes>,
+    on_events: Channel<TerminalEvent>,
+) -> Result<String, CommandError> {
+    let profile_id = profile.id.clone();
     let relogin = profile.identity_pin.is_some();
     let adapter = Arc::clone(&rt.adapter);
     let p = profile.clone();
@@ -276,7 +358,7 @@ pub async fn profile_login_start(
         .await
         .map_err(CommandError::join)??;
 
-    let terminal = rt.terminals.add_login(&profile_id);
+    let terminal = rt.terminals.add_login(&profile_id, LoginMode::Console);
     terminal.attach(on_output, Some(on_events));
     let sink_terminal = Arc::clone(&terminal);
     let sink_rt = Arc::clone(&rt);
@@ -295,18 +377,7 @@ pub async fn profile_login_start(
                 t.mark_ended(code);
                 t.send_event(TerminalEvent::Exited { exit_code: code });
                 let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
-                tauri::async_runtime::spawn(async move {
-                    let adapter = Arc::clone(&rt.adapter);
-                    let id = profile.clone();
-                    let _ = tauri::async_runtime::spawn_blocking(move || adapter.remove_login_runtime(&id)).await;
-                    match check_sign_in(&rt, &profile, None).await {
-                        Ok(v) => t.send_event(TerminalEvent::SignIn { profile: Box::new(v) }),
-                        Err(e) => tracing::warn!(error = %e, "sign-in check after the login terminal failed"),
-                    }
-                    rt.terminals.remove(&t.id);
-                    // The sign-in operation ends only now: a removal waits for the check.
-                    drop(op.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
-                });
+                tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
             }
             dardanus_pty::PtyEvent::Title(_)
             | dardanus_pty::PtyEvent::Bell
@@ -315,13 +386,14 @@ pub async fn profile_login_start(
         })
     };
     let adapter = Arc::clone(&rt.adapter);
-    let (cols, rows) = crate::sessions::clamp_size(cols, rows);
+    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
     let spawned = tauri::async_runtime::spawn_blocking(move || adapter.spawn_terminal(&spec, cols, rows, &make_sink))
         .await
         .map_err(CommandError::join)?;
     match spawned {
         Ok(process) => {
             rt.terminals.set_login_pty(&terminal, Arc::new(process.pty));
+            terminal.send_event(TerminalEvent::Started { mode: LoginMode::Console });
             tracing::info!(profile = %profile_id, relogin, bundled = process.console.bundled, "login terminal started");
             Ok(terminal.id.clone())
         }
