@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import {
+  chatCounts,
+  chatsByProject,
+  chatState,
+  composerProject,
+  defaultProfile,
+  inkOn,
+  initials,
+  loginState,
+  projectChatCount,
+  safeColor,
+  visibleChats,
+  VISIBLE_CHATS,
+} from './chats';
+import { nextPrerequisite } from './prerequisites';
+import { chat, profile, project } from './testing';
+
+describe('chatsByProject', () => {
+  it('groups live chats by project, most recent activity first', () => {
+    const items = [
+      chat('a', 'zeta', {}, 10),
+      chat('b', 'alpha', {}, 5),
+      chat('c', 'zeta', {}, 20),
+      chat('d', 'alpha', { archived: true }, 30),
+      chat('e', 'alpha', { createdAt: 7 }, null),
+    ];
+    const groups = chatsByProject(items);
+    expect([...groups.keys()].sort()).toEqual(['alpha', 'zeta']);
+    expect(groups.get('zeta')?.map((i) => i.session.id)).toEqual(['c', 'a']);
+    // Archived chats never show in the tree; a chat with no events sorts by creation.
+    expect(groups.get('alpha')?.map((i) => i.session.id)).toEqual(['e', 'b']);
+    expect(chatsByProject([]).size).toBe(0);
+  });
+
+  it('shows five chats, then the rest on request', () => {
+    const many = Array.from({ length: 8 }, (_, i) => i);
+    expect(VISIBLE_CHATS).toBe(5);
+    expect(visibleChats(many, false)).toEqual({ shown: [0, 1, 2, 3, 4], hidden: 3 });
+    expect(visibleChats(many, true)).toEqual({ shown: many, hidden: 0 });
+    expect(visibleChats([1, 2], false)).toEqual({ shown: [1, 2], hidden: 0 });
+  });
+
+  it('counts the inbox, background and archived chats', () => {
+    const items = [
+      chat('a', 'p', { status: { state: 'blocked', kind: 'permission' } }, 1, { openInteractions: 2 }),
+      chat('b', 'p', { status: { state: 'background' } }),
+      chat('c', 'p', { archived: true }, 1, { openInteractions: 5 }),
+      chat('d', 'q'),
+    ];
+    expect(chatCounts(items)).toEqual({ inbox: 2, background: 1, archived: 1 });
+    expect(chatCounts([])).toEqual({ inbox: 0, background: 0, archived: 0 });
+    // Removing a project is refused while any chat, archived or not, belongs to it.
+    expect(projectChatCount(items, 'p')).toBe(3);
+    expect(projectChatCount(items, 'none')).toBe(0);
+  });
+});
+
+describe('chatState', () => {
+  it('maps session states to what they mean to the user', () => {
+    expect(chatState({ state: 'starting' })).toBe('working');
+    expect(chatState({ state: 'working' })).toBe('working');
+    expect(chatState({ state: 'background' })).toBe('working');
+    expect(chatState({ state: 'blocked', kind: 'question' })).toBe('attention');
+    expect(chatState({ state: 'failed' })).toBe('error');
+    expect(chatState({ state: 'exited' })).toBe('done');
+    expect(chatState({ state: 'idle' })).toBe('idle');
+  });
+});
+
+describe('profiles', () => {
+  it('derives initials for avatars', () => {
+    expect(initials('Work')).toBe('W');
+    expect(initials('home lab')).toBe('HL');
+    expect(initials('  side-project  x ')).toBe('SP');
+    expect(initials('Серёжа')).toBe('С');
+    expect(initials('   ')).toBe('?');
+  });
+
+  it('only lets #rrggbb colours through and picks readable ink', () => {
+    expect(safeColor('#4F9FD5')).toBe('#4F9FD5');
+    expect(safeColor('red; background: url(https://x)')).toBe('var(--faint)');
+    expect(safeColor('url(x)', '#000000')).toBe('#000000');
+    expect(inkOn('#ffffff')).toBe('#0a0a0a');
+    expect(inkOn('#f5a524')).toBe('#0a0a0a');
+    expect(inkOn('#1f2937')).toBe('#fafafa');
+    expect(inkOn('nope')).toBe('#fafafa');
+  });
+
+  it('knows the sign-in state only from the identity pin', () => {
+    expect(loginState(profile('work1234', 'Work'))).toBe('signedIn');
+    expect(loginState(profile('home1234', 'Home', false))).toBe('notSignedIn');
+  });
+
+  it('starts new chats with the saved profile, else the first', () => {
+    const work = profile('work1234', 'Work');
+    const home = profile('home1234', 'Home');
+    expect(defaultProfile([work, home], 'home1234')).toBe(home);
+    expect(defaultProfile([work, home], 'gone5678')).toBe(work);
+    expect(defaultProfile([work, home], null)).toBe(work);
+    expect(defaultProfile([], 'home1234')).toBeNull();
+  });
+});
+
+describe('composerProject', () => {
+  const projects = [project('a', 'a'), project('b', 'b'), project('c', 'c', { missing: true })];
+
+  it('prefers the chosen project, then the most recent chat, then an existing folder', () => {
+    const chats = [chat('x', 'b', {}, 50), chat('y', 'a', {}, 10), chat('z', 'c', { archived: true }, 99)];
+    expect(composerProject(projects, chats, 'c')?.id).toBe('c');
+    expect(composerProject(projects, chats, null)?.id).toBe('b');
+    expect(composerProject(projects, chats, 'gone')?.id).toBe('b');
+    expect(composerProject(projects, [], null)?.id).toBe('a');
+    expect(composerProject([project('m', 'm', { missing: true }), project('n')], [], null)?.id).toBe('n');
+    expect(composerProject([], chats, null)).toBeNull();
+  });
+});
+
+describe('nextPrerequisite', () => {
+  it('asks for one thing at a time: an account, then a project', () => {
+    expect(nextPrerequisite(0, 0)).toBe('account');
+    expect(nextPrerequisite(0, 3)).toBe('account');
+    expect(nextPrerequisite(1, 0)).toBe('project');
+    expect(nextPrerequisite(2, 1)).toBeNull();
+  });
+});

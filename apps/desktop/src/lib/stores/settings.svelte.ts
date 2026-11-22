@@ -24,7 +24,9 @@ export type SettingsApi = Pick<Api, 'settingsGet' | 'settingsSet'>;
 
 export class SettingsStore {
   theme = $state<ThemeSetting>(DEFAULT_THEME);
-  /** The last failed save, shown in the status bar until dismissed. */
+  /** The profile new chats start with (an identity choice; brief 3.5). */
+  defaultProfile = $state<string | null>(null);
+  /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
 
@@ -37,8 +39,12 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const theme = await this.#api.settingsGet('ui.theme');
+      const [theme, profile] = await Promise.all([
+        this.#api.settingsGet('ui.theme'),
+        this.#api.settingsGet('ui.defaultProfile'),
+      ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
+      if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
     } finally {
       this.loaded = true;
     }
@@ -47,6 +53,11 @@ export class SettingsStore {
   setTheme(value: ThemeSetting): Promise<boolean> {
     this.theme = value;
     return this.#save('ui.theme', value);
+  }
+
+  setDefaultProfile(id: string): Promise<boolean> {
+    this.defaultProfile = id;
+    return this.#save('ui.defaultProfile', id);
   }
 
   /** The new value stays applied for this run even when saving fails. */

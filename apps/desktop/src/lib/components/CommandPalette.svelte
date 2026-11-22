@@ -1,11 +1,33 @@
 <script lang="ts">
-  import { filterCommands, type Command } from '$lib/commands';
+  // Search and commands (docs/design/ui-v2.md 2.8): Ctrl+K or Ctrl+Shift+P. Groups:
+  // Actions, Filters, Projects, Chats. Filter tokens (account:, state:, is:, project:,
+  // vendor:) replace the old sidebar chips (R2); see $lib/palette.
+  import Archive from '@lucide/svelte/icons/archive';
+  import Folder from '@lucide/svelte/icons/folder';
+  import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import Info from '@lucide/svelte/icons/info';
+  import Layers from '@lucide/svelte/icons/layers';
+  import ListFilter from '@lucide/svelte/icons/list-filter';
+  import Moon from '@lucide/svelte/icons/moon';
+  import Sun from '@lucide/svelte/icons/sun';
+  import SunMoon from '@lucide/svelte/icons/sun-moon';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import Search from '@lucide/svelte/icons/search';
+  import Settings from '@lucide/svelte/icons/settings';
+  import SquarePen from '@lucide/svelte/icons/square-pen';
+  import { Command, Dialog as DialogPrimitive } from 'bits-ui';
+  import type { Component } from 'svelte';
+  import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { chatState, lastActivity } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { SHORTCUT_LABELS } from '$lib/keys';
-  import { settings, ui } from '$lib/stores';
+  import type { SessionListItem } from '$lib/ipc/client';
+  import { SHORTCUT_KEYS } from '$lib/keys';
+  import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/palette';
+  import { app, projects, settings, ui } from '$lib/stores';
   import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
-  import { PANES, type Pane } from '$lib/stores/ui.svelte';
-  import Icon from './Icon.svelte';
+  import ProfileAvatar from './ProfileAvatar.svelte';
+  import Shortcut from './Shortcut.svelte';
+  import StateIcon from './StateIcon.svelte';
 
   const t = i18n.t;
   const themeLabel: Record<ThemeSetting, MessageKey> = {
@@ -13,191 +35,257 @@
     light: 'settings.theme.light',
     system: 'settings.theme.system',
   };
-  const paneLabel: Record<Pane, MessageKey> = {
-    changes: 'dock.changes',
-    files: 'dock.files',
-    plan: 'dock.plan',
-    tasks: 'dock.tasks',
-    usage: 'dock.usage',
-    terminal: 'dock.terminal',
-  };
 
-  let dialog: HTMLDialogElement | undefined = $state();
-  let input: HTMLInputElement | undefined = $state();
+  interface Action {
+    id: string;
+    label: string;
+    icon: Component<{ class?: string }>;
+    keys?: readonly string[];
+    run: () => void;
+  }
+
   let query = $state('');
-  let active = $state(0);
+  let selected = $state('');
 
-  let commands = $derived.by((): Command[] => [
+  // Opening takes the requested text (e.g. a filter token from the sidebar).
+  $effect(() => {
+    if (ui.paletteOpen) query = ui.paletteQuery;
+  });
+
+  let parsed = $derived(parseQuery(query));
+  let searching = $derived(isSearch(parsed));
+  let filtering = $derived(parsed.filters.length > 0);
+
+  let actions = $derived.by((): Action[] => [
+    {
+      id: 'new-chat',
+      label: t('cmd.newChat'),
+      icon: SquarePen,
+      keys: SHORTCUT_KEYS.newChat,
+      run: () => ui.newChat(),
+    },
+    {
+      id: 'add-project',
+      label: t('cmd.addProject'),
+      icon: FolderPlus,
+      run: () => void projects.addFromPicker(),
+    },
     {
       id: 'settings',
-      label: t('cmd.openSettings'),
-      hint: SHORTCUT_LABELS.settings,
+      label: t('cmd.settings'),
+      icon: Settings,
+      keys: SHORTCUT_KEYS.settings,
       run: () => ui.openSettings(),
     },
-    { id: 'about', label: t('cmd.openAbout'), run: () => ui.openSettings('about') },
+    {
+      id: 'sidebar',
+      label: t('cmd.toggleSidebar'),
+      icon: PanelLeft,
+      keys: SHORTCUT_KEYS.sidebar,
+      run: () => (ui.sidebarOpen = !ui.sidebarOpen),
+    },
     ...THEMES.map((theme) => ({
       id: `theme-${theme}`,
       label: t('cmd.theme', { name: t(themeLabel[theme]) }),
+      icon: theme === 'dark' ? Moon : theme === 'light' ? Sun : SunMoon,
       run: () => void settings.setTheme(theme),
     })),
-    ...PANES.map((pane) => ({
-      id: `pane-${pane}`,
-      label: t('cmd.togglePane', { pane: t(paneLabel[pane]) }),
-      run: () => ui.togglePane(pane),
-    })),
+    { id: 'about', label: t('cmd.about'), icon: Info, run: () => ui.openSettings('about') },
   ]);
-  let matches = $derived(filterCommands(commands, query));
 
-  $effect(() => {
-    if (!dialog) return;
-    if (ui.paletteOpen && !dialog.open) {
-      query = '';
-      active = 0;
-      dialog.showModal();
-      input?.focus();
+  interface FilterItem {
+    id: string;
+    label: string;
+    token: string;
+    icon: Component<{ class?: string }>;
+  }
+
+  let filters = $derived.by((): FilterItem[] => {
+    const list: FilterItem[] = [];
+    const counts = app.sessions;
+    if (counts.some((s) => s.session.archived)) {
+      list.push({ id: 'archived', label: t('cmd.filterArchived'), token: 'is:archived', icon: Archive });
     }
-    if (!ui.paletteOpen && dialog.open) dialog.close();
+    if (counts.some((s) => !s.session.archived && s.session.status.state === 'background')) {
+      list.push({ id: 'background', label: t('cmd.filterBackground'), token: 'is:background', icon: Layers });
+    }
+    if (counts.some((s) => !s.session.archived && chatState(s.session.status) === 'attention')) {
+      list.push({
+        id: 'needs-you',
+        label: t('cmd.filterState', { state: t('chat.state.attention').toLocaleLowerCase() }),
+        token: 'state:needs-you',
+        icon: ListFilter,
+      });
+    }
+    for (const profile of app.profiles) {
+      list.push({
+        id: `account-${profile.id}`,
+        label: t('cmd.filterAccount', { name: profile.label }),
+        token: filterToken('account', profile.label),
+        icon: ListFilter,
+      });
+    }
+    return list;
   });
 
-  function run(command: Command | undefined): void {
-    if (!command) return;
+  let shownActions = $derived(
+    filtering ? [] : searching ? actions.filter((a) => matchesWords(a.label, parsed.words)) : actions,
+  );
+  let shownFilters = $derived(
+    filtering ? [] : searching ? filters.filter((f) => matchesWords(f.label, parsed.words)) : filters,
+  );
+  let shownProjects = $derived(
+    filtering
+      ? []
+      : searching
+        ? app.projects.filter((p) => matchesWords(p.name, parsed.words))
+        : app.projects.slice(0, 6),
+  );
+  let shownChats = $derived.by((): SessionListItem[] => {
+    const ctx = { projectName: (item: SessionListItem) => app.project(item.session.projectId)?.name ?? '' };
+    const list = searching
+      ? app.sessions.filter((s) => matchesChat(s, parsed, ctx))
+      : app.sessions.filter((s) => !s.session.archived);
+    return [...list].sort((a, b) => lastActivity(b) - lastActivity(a)).slice(0, searching ? 50 : 8);
+  });
+  let empty = $derived(
+    shownActions.length + shownFilters.length + shownProjects.length + shownChats.length === 0,
+  );
+
+  // Keep the first row highlighted as the results change.
+  $effect(() => {
+    const first =
+      shownActions[0]?.id ?? shownFilters[0]?.id ?? shownProjects[0]?.id ?? shownChats[0]?.session.id;
+    selected = first ? first : '';
+  });
+
+  function run(action: () => void): void {
     ui.paletteOpen = false;
-    command.run();
+    action();
   }
 
-  function onkeydown(event: KeyboardEvent): void {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      active = matches.length === 0 ? 0 : (active + 1) % matches.length;
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      active = matches.length === 0 ? 0 : (active - 1 + matches.length) % matches.length;
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      run(matches[active]);
-    }
+  function applyFilter(token: string): void {
+    query = `${token} `;
   }
+
+  const item =
+    "flex h-9 cursor-default items-center gap-3 rounded-md px-2.5 text-[13px] text-body outline-none select-none data-[selected]:bg-hover data-[selected]:text-foreground [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0";
+  const heading = 'eyebrow px-2.5 pt-3 pb-1.5 text-faint';
 </script>
 
-<dialog
-  bind:this={dialog}
-  class="palette"
-  aria-label={t('palette.title')}
-  onclose={() => (ui.paletteOpen = false)}
->
-  <div class="field">
-    <Icon name="command" />
-    <input
-      bind:this={input}
-      bind:value={query}
-      oninput={() => (active = 0)}
-      {onkeydown}
-      type="text"
-      placeholder={t('palette.placeholder')}
-      spellcheck="false"
-      autocomplete="off"
-      role="combobox"
-      aria-expanded="true"
-      aria-controls="palette-list"
-      aria-activedescendant={matches[active] ? `cmd-${matches[active].id}` : undefined}
-    />
-  </div>
-  <ul id="palette-list" role="listbox" aria-label={t('palette.title')}>
-    {#each matches as command, index (command.id)}
-      <!-- Keyboard use goes through the combobox input (arrows, Enter) above. -->
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li
-        id="cmd-{command.id}"
-        role="option"
-        aria-selected={index === active}
-        class:active={index === active}
-        onmousemove={() => (active = index)}
-        onclick={() => run(command)}
+<Dialog.Root bind:open={ui.paletteOpen}>
+  <Dialog.Portal>
+    <Dialog.Overlay />
+    <DialogPrimitive.Content
+      class="fixed top-[14vh] left-1/2 z-50 flex max-h-[min(560px,72vh)] w-[min(620px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-popover text-popover-foreground shadow-popover outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150"
+    >
+      <DialogPrimitive.Title class="sr-only">{t('palette.title')}</DialogPrimitive.Title>
+      <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
+        <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+          <Search class="size-4 shrink-0 text-muted-foreground" />
+          <Command.Input
+            bind:value={query}
+            placeholder={t('palette.placeholder')}
+            spellcheck="false"
+            autocomplete="off"
+            class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-faint focus-visible:outline-none"
+          />
+        </div>
+        <Command.List class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
+          <Command.Viewport>
+            {#if empty}
+              <p class="px-4 py-10 text-center text-[13px] text-muted-foreground" role="status">
+                {t('palette.empty')}
+              </p>
+            {/if}
+            {#if shownActions.length > 0}
+              <Command.Group>
+                <Command.GroupHeading class={heading}>{t('palette.actions')}</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each shownActions as action (action.id)}
+                    {@const Icon = action.icon}
+                    <Command.Item value={action.id} class={item} onSelect={() => run(action.run)}>
+                      <Icon class="text-muted-foreground" />
+                      <span class="min-w-0 flex-1 truncate">{action.label}</span>
+                      {#if action.keys}<Shortcut keys={action.keys} />{/if}
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if shownFilters.length > 0}
+              <Command.Group>
+                <Command.GroupHeading class={heading}>{t('palette.filters')}</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each shownFilters as filter (filter.id)}
+                    {@const Icon = filter.icon}
+                    <Command.Item value={filter.id} class={item} onSelect={() => applyFilter(filter.token)}>
+                      <Icon class="text-muted-foreground" />
+                      <span class="min-w-0 flex-1 truncate">{filter.label}</span>
+                      <code class="font-mono text-[11.5px] text-faint">{filter.token}</code>
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if shownProjects.length > 0}
+              <Command.Group>
+                <Command.GroupHeading class={heading}>{t('palette.projects')}</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each shownProjects as project (project.id)}
+                    <Command.Item
+                      value={project.id}
+                      class={item}
+                      onSelect={() =>
+                        run(() => {
+                          ui.expanded.add(project.id);
+                          ui.newChat(project.id);
+                        })}
+                    >
+                      <Folder class="text-muted-foreground" />
+                      <span class="min-w-0 flex-1 truncate">{project.name}</span>
+                      <span class="max-w-[45%] truncate text-left text-[12px] text-faint [direction:rtl]">
+                        <bdi>{project.path}</bdi>
+                      </span>
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+            {#if shownChats.length > 0}
+              <Command.Group>
+                <Command.GroupHeading class={heading}>{t('palette.chats')}</Command.GroupHeading>
+                <Command.GroupItems>
+                  {#each shownChats as chat (chat.session.id)}
+                    <Command.Item
+                      value={chat.session.id}
+                      class={item}
+                      onSelect={() => run(() => ui.openChat(chat.session.id, chat.session.projectId))}
+                    >
+                      <StateIcon state={chatState(chat.session.status)} />
+                      <span class="min-w-0 flex-1 truncate">{chat.session.title}</span>
+                      <span class="max-w-[35%] truncate text-[12px] text-faint">
+                        {app.project(chat.session.projectId)?.name ?? ''}
+                      </span>
+                      <ProfileAvatar label={chat.profileLabel} color={chat.profileColor} size={16} />
+                    </Command.Item>
+                  {/each}
+                </Command.GroupItems>
+              </Command.Group>
+            {/if}
+          </Command.Viewport>
+        </Command.List>
+      </Command.Root>
+      <footer
+        class="flex h-9 shrink-0 items-center gap-4 border-t border-border px-4 text-[11.5px] text-faint"
       >
-        <span>{command.label}</span>
-        {#if command.hint}<kbd>{command.hint}</kbd>{/if}
-      </li>
-    {/each}
-  </ul>
-  {#if matches.length === 0}
-    <p class="none" role="status">{t('palette.empty')}</p>
-  {/if}
-  <p class="footer">{t('palette.footer')}</p>
-</dialog>
-
-<style>
-  .palette {
-    width: min(560px, calc(100vw - 48px));
-    margin-top: 12vh;
-    padding: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-  }
-  .palette::backdrop {
-    background: var(--backdrop);
-  }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-faint);
-  }
-  input {
-    flex: 1;
-    border: 0;
-    background: transparent;
-    font-size: var(--fs-lg);
-    user-select: text;
-  }
-  input::placeholder {
-    color: var(--text-faint);
-  }
-  input:focus-visible {
-    outline: none;
-  }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 6px;
-    max-height: 320px;
-    overflow-y: auto;
-  }
-  li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 7px 10px;
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-  li.active {
-    background: var(--surface-hover);
-    box-shadow: inset 2px 0 0 var(--accent);
-  }
-  ul:empty {
-    display: none;
-  }
-  .none {
-    margin: 0;
-    padding: 13px 16px;
-    color: var(--text-faint);
-  }
-  kbd {
-    font-family: var(--font-mono);
-    font-size: var(--fs-2xs);
-    color: var(--text-faint);
-  }
-  .footer {
-    margin: 0;
-    padding: 8px 14px;
-    border-top: 1px solid var(--border);
-    font-size: var(--fs-xs);
-    color: var(--text-faint);
-  }
-</style>
+        <span class="flex items-center gap-1.5">
+          <Shortcut keys={['↑', '↓']} />{t('palette.hintNavigate')}
+        </span>
+        <span class="flex items-center gap-1.5"><Shortcut keys={['Enter']} />{t('palette.hintRun')}</span>
+        <span class="flex items-center gap-1.5"><Shortcut keys={['Esc']} />{t('palette.hintClose')}</span>
+        <span class="ml-auto truncate">{t('palette.filterHint')}</span>
+      </footer>
+    </DialogPrimitive.Content>
+  </Dialog.Portal>
+</Dialog.Root>
