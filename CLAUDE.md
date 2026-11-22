@@ -34,7 +34,8 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only.
 - Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
 - Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
-- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; gate `scripts/check.ps1`.
+- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`.
+- Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
 - Logs: stdout in debug builds and `<DARDANUS_HOME>\logs\`; filter with `RUST_LOG`.
 - UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs` writes `target/ui/`.
 - Before rebuilding: `Get-Process dardanus* -ErrorAction SilentlyContinue | Stop-Process`.
@@ -44,6 +45,6 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
-- `scripts/`: clean-env, login-profile, scan-sensitive, `lib/DardanusDev.psm1`; later check, build-relay, perf, ui-snapshot
+- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, `lib/DardanusDev.psm1`; later build-relay, perf, ui-snapshot
 - `spikes/`: throwaway standalone Cargo projects (own empty `[workspace]`)
 - `docs/`: brief.md, STATUS.md, adr/, research/, perf/
