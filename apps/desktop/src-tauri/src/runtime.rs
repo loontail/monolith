@@ -145,7 +145,7 @@ impl From<AdapterError> for CommandError {
 pub struct RuntimeWarning {
     /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
     /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-    /// "databaseUnavailable".
+    /// "databaseUnavailable", "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -197,6 +197,9 @@ impl Runtime {
             StoreHandle::Memory { .. } => warn(&mut warnings, "databaseUnavailable", None),
         }
         let salt = identity_salt(&store);
+        if let Err(e) = &salt {
+            warn(&mut warnings, "identityUnavailable", Some(e.clone()));
+        }
 
         let hub = match tauri::async_runtime::block_on(BridgeHub::start(bridge_config())) {
             Ok(hub) => {
@@ -217,7 +220,8 @@ impl Runtime {
             });
         }
 
-        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), relay.clone(), salt);
+        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), relay.clone(), String::new());
+        config.identity_salt = salt;
         config.conpty = conpty;
         #[cfg(debug_assertions)]
         if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
@@ -376,19 +380,37 @@ fn startup_pass(db: &Store) {
     tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
 }
 
-/// The salt of the e-mail hashes, created once per installation.
-fn identity_salt(store: &StoreHandle) -> String {
-    if let Ok(Some(v)) = store.setting_get(SALT_KEY)
-        && let Some(s) = v.as_str()
-        && s.len() >= 32
-    {
-        return s.to_string();
+/// The salt of the e-mail hashes, created once per installation: only when the store
+/// says there is none. A read error, an unreadable stored value, a CSPRNG failure or a
+/// failed save refuse identity operations instead (a new salt would turn every stored
+/// pin into "another account"; there is no unsalted fallback).
+fn identity_salt(store: &StoreHandle) -> Result<String, String> {
+    identity_salt_with(
+        || store.setting_get(SALT_KEY).map_err(|e| e.to_string()),
+        |v| store.setting_set(SALT_KEY, v).map_err(|e| e.to_string()),
+    )
+}
+
+fn identity_salt_with(
+    get: impl FnOnce() -> Result<Option<serde_json::Value>, String>,
+    set: impl FnOnce(&serde_json::Value) -> Result<(), String>,
+) -> Result<String, String> {
+    match get() {
+        Ok(Some(v)) => match v.as_str() {
+            Some(s) if is_salt(s) => Ok(s.to_string()),
+            _ => Err("the stored identity salt is unreadable; identity checks stay off (nothing was changed)".into()),
+        },
+        Ok(None) => {
+            let salt = identity::new_salt().map_err(|e| format!("no random salt from the OS: {e}"))?;
+            set(&serde_json::Value::String(salt.clone())).map_err(|e| format!("cannot save a new identity salt: {e}"))?;
+            Ok(salt)
+        }
+        Err(e) => Err(format!("cannot read the identity salt: {e}")),
     }
-    let salt = identity::new_salt().unwrap_or_else(|_| "dardanus-unsalted".to_string());
-    if let Err(e) = store.setting_set(SALT_KEY, &serde_json::Value::String(salt.clone())) {
-        tracing::warn!(error = %e, "cannot save the identity salt; pins made now will not match after a restart");
-    }
-    salt
+}
+
+fn is_salt(s: &str) -> bool {
+    s.len() >= 32 && s.len() <= 256 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -477,6 +499,27 @@ mod tests {
         assert_eq!(e.kind, CommandErrorKind::Unavailable);
         let json = serde_json::to_value(CommandError::refused("x", "y")).unwrap();
         assert_eq!(json, serde_json::json!({ "kind": "refused", "code": "x", "message": "y" }));
+    }
+
+    /// Review finding 7: the salt is created only when none is stored; a read error or an
+    /// unreadable value refuses identity operations and never overwrites it.
+    #[test]
+    fn the_identity_salt_is_never_overwritten() {
+        let db = Arc::new(StoreHandle::memory(false));
+        let first = identity_salt(&db).unwrap();
+        assert_eq!(first.len(), 64);
+        assert_eq!(identity_salt(&db).unwrap(), first, "kept across starts");
+        db.setting_set(SALT_KEY, &serde_json::json!(42)).unwrap();
+        assert!(identity_salt(&db).is_err());
+        assert_eq!(db.setting_get(SALT_KEY).unwrap(), Some(serde_json::json!(42)), "not overwritten");
+        db.setting_set(SALT_KEY, &serde_json::json!("short")).unwrap();
+        assert!(identity_salt(&db).is_err());
+
+        // A store that fails to read: refused, nothing written.
+        let err = identity_salt_with(|| Err("disk I/O error".into()), |_| panic!("must not write")).unwrap_err();
+        assert!(err.contains("cannot read"), "{err}");
+        let err = identity_salt_with(|| Ok(None), |_| Err("read-only".into())).unwrap_err();
+        assert!(err.contains("cannot save"), "{err}");
     }
 
     /// Review finding 6: the relay runs from `<DARDANUS_HOME>\bin`; a copy that differs

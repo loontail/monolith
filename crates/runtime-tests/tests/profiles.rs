@@ -235,3 +235,18 @@ async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
     s.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 }
+
+/// Review finding 7: without the identity salt nothing is pinned or launched (no
+/// unsalted fallback); logout still works (it needs no hash).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn without_the_identity_salt_identity_operations_are_refused() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let unsalted = h.with_options(Options { no_salt: true, ..Options::default() });
+    let err = unsalted.check_sign_in(&profile).await.unwrap_err();
+    assert_eq!(err.code(), "identityUnavailable", "{err}");
+    assert_eq!(unsalted.detect_default_login().await.unwrap_err().code(), "identityUnavailable");
+    let err = h.launch_with(&unsalted, &profile, h.session(&profile), None).await.unwrap_err();
+    assert_eq!(err.code(), "identityUnavailable");
+    assert!(!unsalted.logout(&profile).await.unwrap().signed_out, "logout runs without the salt");
+}

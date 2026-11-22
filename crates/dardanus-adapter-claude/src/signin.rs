@@ -250,8 +250,12 @@ impl ClaudeAdapter {
         };
         let out = join(tokio::task::spawn_blocking(move || runner.run(&request)).await)?
             .map_err(|e| AdapterError::Auth(auth::AuthError::Run(e.to_string())))?;
-        let observed = self.observe_identity(&cli.exe, &env, &cwd).await?;
-        Ok(LogoutOutcome { exit_code: out.exit_code, signed_out: !observed.status.logged_in })
+        // Only "signed in or not" is needed here: no e-mail hash, so this works without the
+        // identity salt too.
+        let runner = Arc::clone(&self.runner);
+        let (exe, env2, cwd2) = (cli.exe.clone(), env.clone(), cwd.clone());
+        let status = join(tokio::task::spawn_blocking(move || auth::auth_status(&*runner, &exe, &env2, &cwd2)).await)??;
+        Ok(LogoutOutcome { exit_code: out.exit_code, signed_out: !status.logged_in })
     }
 
     /// Deletes the folders Dardanus created for a profile (brief §5.4: after logout; the

@@ -42,6 +42,8 @@ pub struct Options {
     pub cap: usize,
     pub conpty: ConptyPreference,
     pub queue_while_working: bool,
+    /// The identity salt is unavailable (identity operations must refuse).
+    pub no_salt: bool,
 }
 
 impl Default for Options {
@@ -52,6 +54,7 @@ impl Default for Options {
             cap: 4,
             conpty: ConptyPreference::Inbox,
             queue_while_working: false,
+            no_salt: false,
         }
     }
 }
@@ -123,6 +126,9 @@ impl Harness {
         config.exe_override = Some(PathBuf::from(FAKE));
         config.min_exe_bytes = 0;
         config.profile_cap = options.cap;
+        if options.no_salt {
+            config.identity_salt = Err("the test store has no salt".into());
+        }
         config.session = SessionOptions {
             stop_grace: Duration::from_secs(15),
             queue_while_working: options.queue_while_working,

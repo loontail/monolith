@@ -84,8 +84,10 @@ pub struct AdapterConfig {
     pub min_exe_bytes: u64,
     /// Running sessions per profile (brief §5.7).
     pub profile_cap: usize,
-    /// The per-installation salt of the identity pins' e-mail hashes.
-    pub identity_salt: String,
+    /// The per-installation salt of the identity pins' e-mail hashes, or why it is not
+    /// available (then every identity operation is refused: launches, "Check sign-in",
+    /// default-login detection; nothing is pinned with another salt).
+    pub identity_salt: Result<String, String>,
     pub session: SessionOptions,
     /// How long one `auth status` may run before Dardanus stops waiting (never killed).
     pub auth_timeout: Duration,
@@ -102,7 +104,7 @@ impl AdapterConfig {
             exe_override: None,
             min_exe_bytes: detect::MIN_EXE_BYTES,
             profile_cap: DEFAULT_PROFILE_CAP,
-            identity_salt,
+            identity_salt: Ok(identity_salt),
             session: SessionOptions::default(),
             auth_timeout: auth::AUTH_STATUS_TIMEOUT,
         }
@@ -124,6 +126,8 @@ pub enum AdapterError {
     IdentityChanged(#[from] PinMismatch),
     #[error("the profile is not signed in; sign in first")]
     NotSignedIn,
+    #[error("identity checks are unavailable: {0}")]
+    IdentityUnavailable(String),
     #[error(transparent)]
     Auth(#[from] AuthError),
     #[error(transparent)]
@@ -157,6 +161,7 @@ impl AdapterError {
             AdapterError::Identity(IdentityMismatch::NotLoggedIn) | AdapterError::NotSignedIn => "notSignedIn",
             AdapterError::Identity(_) => "identityMismatch",
             AdapterError::IdentityChanged(_) => "identityChanged",
+            AdapterError::IdentityUnavailable(_) => "identityUnavailable",
             AdapterError::Auth(AuthError::StillRunning(_)) => "authStillRunning",
             AdapterError::Auth(_) => "authFailed",
             AdapterError::Locked(LockError::ConversationOpen(_)) => "conversationOpen",
@@ -756,7 +761,7 @@ impl ClaudeAdapter {
     ) -> Result<ObservedIdentity, AdapterError> {
         let runner = Arc::clone(&self.runner);
         let (exe, env, cwd) = (exe.to_path_buf(), env.clone(), cwd.to_path_buf());
-        let salt = self.config.identity_salt.clone();
+        let salt = self.config.identity_salt.clone().map_err(AdapterError::IdentityUnavailable)?;
         let report = join(tokio::task::spawn_blocking(move || auth::auth_report(&*runner, &exe, &env, &cwd)).await)??;
         Ok(ObservedIdentity::from_report(report, &salt))
     }
