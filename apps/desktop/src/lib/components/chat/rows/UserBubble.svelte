@@ -1,0 +1,74 @@
+<script lang="ts">
+  // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
+  import Check from '@lucide/svelte/icons/check';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Copy from '@lucide/svelte/icons/copy';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import type { UserItem } from '$lib/chat/timeline.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
+
+  let { item }: { item: UserItem } = $props();
+  const t = i18n.t;
+  let copied = $state(false);
+
+  async function copy(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(item.text);
+      copied = true;
+      setTimeout(() => (copied = false), 1400);
+    } catch {
+      // No clipboard access.
+    }
+  }
+</script>
+
+<div class="group/user flex flex-col items-end gap-1.5" data-user-message>
+  {#if item.attachments.length > 0}
+    <div class="flex max-w-[85%] flex-wrap justify-end gap-2">
+      {#each item.attachments as a, i (i)}
+        {#if a.url}
+          <img
+            src={a.url}
+            alt={t('user.attachment', { name: a.name })}
+            title={a.name}
+            class="size-20 rounded-xl border border-border object-cover"
+          />
+        {:else}
+          <span
+            class="flex h-9 max-w-56 items-center gap-2 rounded-xl border border-border bg-bubble px-3 text-[12.5px] text-muted-foreground"
+            title={a.name}
+          >
+            <ImageIcon class="size-3.5 shrink-0" />
+            <span class="truncate">{a.name}</span>
+          </span>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+  {#if item.text}
+    <div class="relative max-w-[min(85%,640px)]">
+      <div
+        class={[
+          'rounded-[20px] bg-bubble px-4 py-2.5 text-[14.5px] leading-[1.62] whitespace-pre-wrap text-foreground transition-opacity duration-200 select-text [overflow-wrap:anywhere]',
+          item.pending && 'opacity-70',
+        ]}
+      >
+        {item.text}
+      </div>
+      <button
+        type="button"
+        class="absolute right-full bottom-1.5 mr-1.5 grid size-7 place-items-center rounded-md text-faint opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100"
+        aria-label={copied ? t('code.copied') : t('user.copy')}
+        title={copied ? t('code.copied') : t('user.copy')}
+        onclick={() => void copy()}
+      >
+        {#if copied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
+      </button>
+    </div>
+  {/if}
+  {#if item.notSent}
+    <p class="mr-1 flex items-center gap-1.5 text-[12px] text-state-error" role="status">
+      <CircleAlert class="size-3.5" />{t('user.notSent')}
+    </p>
+  {/if}
+</div>

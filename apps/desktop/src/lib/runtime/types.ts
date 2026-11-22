@@ -14,7 +14,6 @@ import type {
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
-  SendResult_Serialize,
   TerminalEvent_Serialize,
 } from '$lib/ipc/bindings';
 
@@ -55,9 +54,100 @@ export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
 export type RuntimeWarning = RuntimeWarning_Serialize;
 
-/**
- * The result of sending input-box text through the input gate (brief 4.2).
- * LOCAL ADDITION: `warnings` (e.g. "shellMode", "trailingBackslash") arrives with
- * task/p2-runtime-fixes; until then it is absent.
- */
-export type SendResult = SendResult_Serialize & { warnings?: string[] };
+// ---------------------------------------------------------------------------------------
+// The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
+// $lib/runtime/ipc maps the generated bindings onto these, one place each.
+
+/** Permission modes a chat may use: never bypass (brief 3.7). */
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
+export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan'];
+
+/** `--effort` levels (B2 CLI-14); null is the CLI's own default. */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** What a chat starts (or resumes) with; null leaves the CLI's default. */
+export interface ChatOptions {
+  /** A model alias (`opus`, `sonnet`, `haiku`) or id; null is the account's default. */
+  model: string | null;
+  permissionMode: PermissionMode | null;
+  effort: Effort | null;
+}
+
+export const DEFAULT_OPTIONS: Readonly<ChatOptions> = Object.freeze({
+  model: null,
+  permissionMode: null,
+  effort: null,
+});
+
+/** One attachment of a message the user sends (images go as content blocks). */
+export interface OutgoingAttachment {
+  name: string;
+  mediaType: string;
+  dataBase64: string;
+}
+
+export interface OutgoingMessage {
+  text: string;
+  attachments: OutgoingAttachment[];
+}
+
+/** What `session_send` returns, as the chat needs it. */
+export interface ChatSendResult {
+  /** Sent while a turn runs or a card is open: the CLI takes it after the turn. */
+  queued: boolean;
+  /** Not written (`held`, an internal error): the text goes back to the draft. */
+  held: boolean;
+  reason: string | null;
+}
+
+/** When a model or mode change applies: the running process took it, or the next start. */
+export type Applied = 'now' | 'nextStart';
+
+/** One thing a folder runs or loads (the trust gate, chat-structured.md 1). */
+export type TrustItemKind =
+  | 'hook'
+  | 'env'
+  | 'helper'
+  | 'mcpServer'
+  | 'mcpSetting'
+  | 'plugin'
+  | 'instructions'
+  | 'skill'
+  | 'agent'
+  | 'command'
+  | 'unreadable'
+  | 'other';
+
+export interface TrustItem {
+  kind: TrustItemKind;
+  /** The hook event, variable name, server or plugin name, or file name. */
+  name: string;
+  /** What runs (a command line or URL); never a variable's value. */
+  detail: string | null;
+  /** The project-relative file or folder it comes from. */
+  source: string | null;
+  /** `sessionStart`, `providerOverride` or `credentials`. */
+  warning: string | null;
+  /** Chats cannot run in this folder while it is there. */
+  blocking: boolean;
+}
+
+export interface TrustStatus {
+  trusted: boolean;
+  fingerprint: string;
+  items: TrustItem[];
+  /** Something in the folder refuses chats whatever is trusted (a project apiKeyHelper). */
+  blocking: boolean;
+  /** The folder was trusted before, for something else: what it runs changed. */
+  changed: boolean;
+  /** The inspected folder. */
+  folder: string | null;
+}
+
+/** What the browser sign-in (`claude auth login` without a console) reports. */
+export type SignInEvent =
+  /** The login process ended. */
+  | { type: 'exited'; exitCode: number | null }
+  /** The sign-in check that runs after the login ended. */
+  | { type: 'signIn'; profile: ProfileView };

@@ -9,6 +9,8 @@
 //   node scripts/ui-snapshot.mjs --scenario=<name>[,<name>...] | --scenario=all | --list
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
+//   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
+//       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
 //
 // Writes to target/ui/ (git-ignored):
 //   <prefix>screenshot.png  the window content
@@ -97,13 +99,6 @@ const openAddAccount = async (page) => {
   await page.keyboard.press('Enter');
   await pause(page, 600);
 };
-const resumeChat = async (page) => {
-  await page
-    .getByRole('button', { name: /^(Resume|Restart)$/ })
-    .first()
-    .click();
-  await pause(page, 700);
-};
 const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat actions' }).click();
   await pause(page);
@@ -116,9 +111,68 @@ const signInStep = async (page) => {
 const checkSignIn = async (page) => {
   await signInStep(page);
   await page.getByRole('button', { name: 'Check sign-in' }).click();
-  await pause(page, 500);
+  await pause(page, 700);
 };
-
+/** Scrolls the conversation to a fraction of its height, as the user would. */
+const scrollChat = async (page, fraction) => {
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate((f) => {
+      const el = document.querySelector('[role="log"][aria-label="Conversation"]');
+      if (!el) return;
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -1 }));
+      el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+    }, fraction);
+    await pause(page, 250);
+  }
+};
+/** A small generated image (a dark frame with lines), attached through the file input. */
+const attachImage = async (page) => {
+  const { Resvg } = require('@resvg/resvg-js');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200">
+    <rect width="320" height="200" fill="#0b0b0b"/>
+    <rect x="16" y="16" width="288" height="168" rx="10" fill="none" stroke="#6a9ff2" stroke-width="2"/>
+    ${[0, 1, 2, 3, 4]
+      .map(
+        (i) =>
+          `<rect x="32" y="${40 + i * 26}" width="${200 - i * 28}" height="10" rx="5" fill="#d4d4d4" opacity="${0.8 - i * 0.12}"/>`,
+      )
+      .join('')}
+    <rect x="248" y="150" width="40" height="18" rx="4" fill="#ff6f61"/>
+  </svg>`;
+  const buffer = Buffer.from(new Resvg(svg).render().asPng());
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer });
+  await pause(page, 400);
+};
+/** Home: type a task and press Enter (the start and its first message are this one key). */
+const startFromHome = async (page, text, wait) => {
+  await page.getByRole('textbox', { name: 'Task description' }).click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  await pause(page, wait);
+};
+/** The 95th percentile of the time between animation frames, over `count` frames. */
+const framesP95 = (page, count) =>
+  page.evaluate(
+    (n) =>
+      new Promise((resolve) => {
+        const times = [];
+        let last = performance.now();
+        const tick = (now) => {
+          times.push(now - last);
+          last = now;
+          if (times.length < n) requestAnimationFrame(tick);
+          else {
+            times.sort((a, b) => a - b);
+            resolve(times[Math.floor(times.length * 0.95)]);
+          }
+        };
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
 /** Named sequences: each runs after a reload and writes <name>-*.{png,txt}. */
 const SCENARIOS = {
   home: async () => {},
@@ -169,14 +223,6 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Show side panel' }).click();
     await pause(page);
   },
-  'chat-split': async (page) => {
-    await openFirstChat(page);
-    await page
-      .getByRole('radio', { name: 'Split' })
-      .or(page.getByRole('button', { name: 'Split' }))
-      .click();
-    await pause(page);
-  },
   'sidebar-collapsed': async (page) => {
     await page.keyboard.press('Control+KeyB');
     await pause(page, 400);
@@ -206,142 +252,234 @@ const SCENARIOS = {
     await pause(page);
   },
 
-  // Terminal and chat view (docs/design/ui-sessions.md 2, 3, 5)
-  'term-session': mock('running,open:m1', (page) => pause(page, 600)),
-  'term-split': mock('running,open:m1,mode:split', (page) => pause(page, 600)),
-  'term-timeline': mock('running,open:m1,mode:chat', async (page) => {
-    await typeInComposer(page, 'Run the PTY tests');
+  // Chat view on the structured transport (docs/design/chat-structured.md 5)
+  'chat-demo': mock('demo,open:m1', (page) => pause(page, 900)),
+  'chat-demo-top': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0);
+  }),
+  'chat-demo-mid': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0.42);
+  }),
+  'chat-expanded': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0);
+    await page
+      .getByRole('button', { name: /^Thought for/ })
+      .first()
+      .click();
+    await page.locator('[data-tool-group] > button').first().click();
+    await pause(page, 300);
+  }),
+  'chat-tools': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0.42);
+    await page.locator('[data-tool-row="edit"] > button').first().click();
+    await page.locator('[data-tool-row="bash"][data-phase="failed"] > button').first().click();
+    await pause(page, 300);
+    await page.locator('[data-tool-row="bash"][data-phase="failed"]').first().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'chat-subagent': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-subagent]').first().scrollIntoViewIfNeeded();
+    await page.locator('[data-subagent] > button').first().click();
+    await pause(page, 300);
+    await page.locator('[data-subagent]').first().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'chat-streaming': mock('working,open:m1', (page) => pause(page, 2600)),
+  'chat-todos-collapsed': mock('working,open:m1', async (page) => {
+    await pause(page, 1500);
+    await page.locator('[data-todo-card] > button').click();
+    await pause(page, 600);
+  }),
+  'chat-send': mock('demo,open:m1', async (page) => {
+    await typeInComposer(page, 'Move the status-line parsing into its own function.');
     await pause(page, 1600);
   }),
-  'term-working': mock('working,open:m1', (page) => pause(page, 600)),
-  'term-starting': mock('starting,open:m1', (page) => pause(page, 400)),
-  'term-bridge-silent': mock('bridge-silent,open:m1,mode:chat', (page) => pause(page, 600)),
-  'term-link': mock('running,open:m1', async (page) => {
-    // The sample screen prints an address on row 15; a click on it asks first (LinkDialog).
-    // Rows are measured from the screen element (WebGL draws no DOM rows).
-    const screen = await page.locator('.dardanus-terminal .xterm-screen').first().boundingBox();
-    const rows = Number(await page.locator('.dardanus-terminal').first().getAttribute('data-rows'));
-    if (screen) {
-      const cell = rows > 0 ? screen.height / rows : 15.6;
-      await page.mouse.move(screen.x + 80, screen.y + cell * 14.5);
-      await pause(page, 200);
-      await page.mouse.click(screen.x + 80, screen.y + cell * 14.5);
-    }
-    await pause(page, 500);
+  'chat-done': mock('demo,open:m1', async (page) => {
+    await typeInComposer(page, 'Move the status-line parsing into its own function.');
+    await pause(page, 9000);
   }),
-  'term-light': mock('running,open:m1', async (page) => {
-    await setTheme(page, 'light');
+  'chat-interrupt': mock('working,open:m1', async (page) => {
+    await pause(page, 1500);
+    await page.getByRole('button', { name: 'Stop (Esc)' }).click();
+    await pause(page, 700);
+  }),
+  'chat-slash': mock('demo,open:m1', async (page) => {
+    await page.getByRole('textbox', { name: 'Message to Claude Code' }).click();
+    await page.keyboard.type('/re');
     await pause(page, 400);
   }),
-  'term-narrow': mock('card-permission,open:m2', async (page) => {
+  'chat-attach': mock('demo,open:m1', async (page) => {
+    await attachImage(page);
+    await page.getByRole('textbox', { name: 'Message to Claude Code' }).click();
+    await page.keyboard.type('What is wrong with this frame?');
+    await pause(page, 300);
+  }),
+  'chat-sent-image': mock('demo,open:m1', async (page) => {
+    await attachImage(page);
+    await typeInComposer(page, 'What is wrong with this frame?');
+    await pause(page, 900);
+  }),
+  'chat-model-menu': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+  }),
+  'chat-mode-menu': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'chat-effort-menu': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await pause(page);
+  }),
+  'chat-action-error': mock('demo,action-error,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+    await page.getByRole('menuitem', { name: 'Haiku' }).click();
+    await pause(page, 600);
+  }),
+  'chat-menu': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: 'Chat actions' }).click();
+    await pause(page);
+  }),
+  'chat-rename': mock('demo,open:m1', async (page) => {
+    await page.locator('#chat-title').click();
+    await pause(page, 300);
+  }),
+  'chat-stopped': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: 'Chat actions' }).click();
+    await pause(page);
+    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
+    await pause(page, 900);
+  }),
+  'chat-starting': mock('starting,open:m1', (page) => pause(page, 500)),
+  'chat-not-running': mock('open:m3', (page) => pause(page, 500)),
+  'chat-exited': mock('open:m4', (page) => pause(page, 500)),
+  'chat-error': mock('error,open:m5', (page) => pause(page, 500)),
+  'chat-retry': mock('error,open:m5', async (page) => {
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await pause(page, 1300);
+  }),
+  'chat-resume-send': mock('open:m3', async (page) => {
+    await typeInComposer(page, 'Add the plan limits next.');
+    await pause(page, 1800);
+  }),
+  'chat-panel-changes': mock('demo,open:m1,panel:changes', async (page) => {
+    await pause(page, 600);
+    await page.locator('aside[aria-label="Side panel"] li > button').first().click();
+    await pause(page, 300);
+  }),
+  'chat-panel-todos': mock('working,open:m1,panel:todos', (page) => pause(page, 1500)),
+  'chat-panel-usage': mock('demo,open:m1,panel:usage', (page) => pause(page, 600)),
+  'chat-light': mock('demo,open:m1', async (page) => {
+    await setTheme(page, 'light');
+    await pause(page, 500);
+  }),
+  'chat-narrow': mock('demo,open:m1,panel:changes', async (page) => {
     await emulateSize(page, 900, 560);
     await pause(page, 600);
   }),
-  'chat-not-running': mock('open:m3', (page) => pause(page, 300)),
-  'chat-error': mock('open:m5', (page) => pause(page, 300)),
-  'chat-resumed': mock('open:m3', async (page) => {
-    await resumeChat(page);
-    await pause(page, 900);
-  }),
-  'stop-confirm': mock('running,open:m1', async (page) => {
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page);
-  }),
-  'stop-stuck': mock('running,stop-stuck,open:m1', async (page) => {
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page);
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    await pause(page, 800);
-  }),
-  'chat-exited': mock('running,open:m1', async (page) => {
-    await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page);
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    await pause(page, 900);
+  'chat-long': mock('long,open:m1', (page) => pause(page, 900)),
+  'chat-long-top': mock('long,open:m1', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0);
   }),
 
-  // Composer outcomes (spec 3)
-  'composer-sent': mock('running,open:m1', (page) => typeInComposer(page, 'Run the PTY tests')),
-  'composer-held': mock('running,send-held,open:m1,mode:split', (page) => typeInComposer(page, 'Next step')),
-  'composer-kept': mock('working,send-kept,open:m1', (page) => typeInComposer(page, 'And then the docs')),
-  'composer-queued': mock('working,open:m1', (page) => typeInComposer(page, 'Also update the README')),
-  'composer-written': mock('running,send-written,open:m1', (page) => typeInComposer(page, 'Half sent')),
-  'composer-warning': mock('running,open:m1', (page) => typeInComposer(page, '!git status')),
-
-  // Interaction cards (spec 4)
-  'card-permission': mock('card-permission,open:m2', (page) => pause(page, 500)),
-  'card-edit': mock('card-edit,open:m2', (page) => pause(page, 500)),
+  // Interaction cards inline (spec 3, brief 8.4)
+  'card-permission': mock('card-permission,open:m2', (page) => pause(page, 600)),
+  'card-edit': mock('card-edit,open:m2', (page) => pause(page, 600)),
   'card-edit-json': mock('card-edit,open:m2', async (page) => {
     await page.getByRole('button', { name: 'JSON' }).click();
     await pause(page);
   }),
-  'card-write': mock('card-write,open:m2', (page) => pause(page, 500)),
-  'card-question': mock('card-question,open:m2', (page) => pause(page, 500)),
+  'card-write': mock('card-write,open:m2', (page) => pause(page, 600)),
+  'card-question': mock('card-question,open:m2', (page) => pause(page, 600)),
   'card-question-errors': mock('card-question,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Submit answers' }).click();
     await pause(page);
   }),
-  'card-plan': mock('card-plan,open:m2', (page) => pause(page, 500)),
-  'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 500)),
+  'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
+  'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Add a reason' }).click();
-    await page.getByRole('textbox').last().click();
+    await page
+      .getByRole('textbox')
+      .filter({ hasNot: page.locator('[aria-label="Message to Claude Code"]') })
+      .first()
+      .click();
     await page.keyboard.type('Run only the unit tests');
     await pause(page);
   }),
   'card-answered': mock('card-permission,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Allow once' }).click();
-    await pause(page, 700);
+    await pause(page, 2200);
   }),
-  'card-handback': mock('card-permission,open:m2,mode:chat', async (page) => {
-    await page.getByRole('button', { name: 'Answer in terminal' }).click();
-    await pause(page, 700);
-  }),
-  'cards-closed': mock('cards-closed,open:m2', (page) => pause(page, 500)),
-  'card-stack': mock('card-permission,card-question,open:m2', (page) => pause(page, 500)),
-  'inbox-cards': mock('card-permission,card-plan,card-elicitation', async (page) => {
+  'cards-closed': mock('cards-closed,open:m2', (page) => pause(page, 600)),
+  'card-stack': mock('card-permission,card-question,open:m2', (page) => pause(page, 600)),
+  'inbox-cards': mock('card-permission', async (page) => {
+    await pause(page, 300);
     await page.getByRole('button', { name: /^Inbox/ }).click();
     await pause(page);
   }),
-  'inbox-open-card': mock('card-permission,card-plan,card-elicitation', async (page) => {
+  'inbox-open-card': mock('card-elicitation', async (page) => {
     await page.getByRole('button', { name: /^Inbox/ }).click();
     await pause(page);
     await page.getByRole('button').filter({ hasText: 'issue-tracker' }).first().click();
-    await pause(page, 900);
+    await pause(page, 1200);
+  }),
+
+  // Trust gate (spec 1)
+  'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-changed': mock('trust-changed', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-empty': mock('trust-empty', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-accepted': mock('trust', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 900);
+    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await pause(page, 1800);
   }),
 
   // Refusals (spec 5)
-  'refusal-cli': mock('refusal-cli,open:m3', resumeChat),
-  'refusal-gate': mock('refusal-gate,open:m3', resumeChat),
-  'refusal-identity': mock('refusal-identity,open:m3', resumeChat),
-  'refusal-bridge': mock('refusal-bridge,open:m3', resumeChat),
-  'refusal-signin': mock('refusal-signin,open:m3', resumeChat),
-  'home-refusal': mock('refusal-signin', async (page) => {
+  'refusal-cli': mock('refusal-cli,open:m3', (page) => typeInComposer(page, 'Continue')),
+  'refusal-gate': mock('refusal-gate,open:m3', (page) => typeInComposer(page, 'Continue')),
+  'refusal-identity': mock('refusal-identity,open:m3', (page) => typeInComposer(page, 'Continue')),
+  'refusal-bridge': mock('refusal-bridge,open:m3', (page) => typeInComposer(page, 'Continue')),
+  'refusal-signin': mock('refusal-signin,open:m3', (page) => typeInComposer(page, 'Continue')),
+  'home-refusal': mock('refusal-signin', (page) => startFromHome(page, 'Add a Usage pane', 700)),
+  'home-ready': mock('demo', (page) => pause(page, 300)),
+  'home-typed': mock('demo', async (page) => {
     await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Add a Usage pane');
-    await page.keyboard.press('Enter');
-    await pause(page, 700);
+    await page.keyboard.type('Add a Usage pane with context, tokens and plan limits');
+    await pause(page, 300);
   }),
-  'home-ready': mock('running', (page) => pause(page, 300)),
-  'home-start': mock('running', async (page) => {
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Add a Usage pane');
-    await page.keyboard.press('Enter');
-    await pause(page, 1400);
-  }),
+  'home-start': mock('demo', (page) => startFromHome(page, 'Add a Usage pane', 1600)),
 
-  // Accounts (spec 1)
-  'add-account': mock('running', async (page) => {
+  // Accounts (ui-sessions.md 1, chat-structured.md 6)
+  'add-account': mock('demo', async (page) => {
     await openAddAccount(page);
     await pause(page, 400);
   }),
   'add-account-none': mock('no-existing', openAddAccount),
   'add-account-signin': mock('no-existing', signInStep),
+  'add-account-needs-console': mock('no-existing,signin-console', async (page) => {
+    await signInStep(page);
+    await pause(page, 600);
+  }),
+  'add-account-nobrowser': mock('no-existing,signin-nobrowser', signInStep),
+  'add-account-console': mock('no-existing,signin-console', async (page) => {
+    await signInStep(page);
+    await page.getByRole('button', { name: 'Open sign-in console' }).click();
+    await pause(page, 900);
+  }),
+  'add-account-auto': mock('no-existing,signin-auto', async (page) => {
+    await signInStep(page);
+    await pause(page, 2000);
+  }),
   'add-account-result': mock('no-existing', checkSignIn),
-  'add-account-adopted': mock('running', async (page) => {
+  'add-account-adopted': mock('demo', async (page) => {
     await openAddAccount(page);
     await pause(page, 400);
     await page.getByRole('button', { name: 'Use it' }).click();
@@ -372,66 +510,64 @@ const SCENARIOS = {
   }),
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
 
-  // Command line (spec 5)
-  'settings-cli-ok': mock('running', (page) => openSettings(page, 'Command line')),
+  // Command line (ui-sessions.md 5)
+  'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
-  'dev-tooltip': mock('running', async (page) => {
+  'dev-tooltip': mock('demo', async (page) => {
     await page.getByRole('button', { name: 'DEV', exact: true }).hover();
     await pause(page, 700);
   }),
 
-  // A flood of coloured lines while the frame time is measured (brief 11: rAF p95 < 16 ms).
-  flood: mock('flood,open:m1', async (page) => {
-    const p95 = await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          const times = [];
-          let last = performance.now();
-          const tick = (now) => {
-            times.push(now - last);
-            last = now;
-            if (times.length < 240) requestAnimationFrame(tick);
-            else {
-              times.sort((a, b) => a - b);
-              resolve(times[Math.floor(times.length * 0.95)]);
-            }
-          };
-          requestAnimationFrame(tick);
-        }),
-    );
-    console.log(`ui-snapshot: flood rAF p95 ${Number(p95).toFixed(1)} ms`);
+  // The frame budget while a long chat streams fast (brief 11: rAF p95 < 16 ms), and while
+  // the user scrolls a 2,000-message history.
+  perf: mock('perf,open:m1', async (page) => {
+    await pause(page, 1200);
+    const p95 = await framesP95(page, 300);
+    console.log(`ui-snapshot: streaming rAF p95 ${p95.toFixed(1)} ms`);
+  }),
+  'perf-scroll': mock('long,open:m1', async (page) => {
+    await pause(page, 800);
+    const scroller = page.getByRole('log', { name: 'Conversation' });
+    const box = await scroller.boundingBox();
+    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const measuring = framesP95(page, 240);
+    for (let i = 0; i < 40; i++) {
+      await page.mouse.wheel(0, -900);
+      await page.waitForTimeout(16);
+    }
+    const p95 = await measuring;
+    console.log(`ui-snapshot: scrolling rAF p95 ${p95.toFixed(1)} ms`);
   }),
 
-  // Live scenarios: the real core and session runtime with fake-claude
+  // Live scenarios: the real core and the structured transport with fake-claude
   // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
+  // fake-claude reacts to words in a prompt: think, read, todo, agent, ask, plan, perm,
+  // slow, crash, big (crates/fake-claude/src/chat.rs).
   'live-add-account': async (page) => {
     await openAddAccount(page);
     await pause(page, 1500);
   },
   'live-signin': async (page) => {
+    // Continue starts the browser sign-in (`claude auth login`, no console).
     await openAddAccount(page);
     await pause(page, 1200);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 3000);
+    await pause(page, 400);
   },
   'live-signin-done': async (page) => {
     await openAddAccount(page);
     await pause(page, 1200);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 3000);
-    await page.getByRole('button', { name: 'Check sign-in' }).click();
-    await pause(page, 3000);
+    await pause(page, 4000);
   },
-  'live-signin-again': async (page) => {
-    await openSettings(page, 'Accounts');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-    await pause(page, 2500);
-  },
-  'live-signin-check': async (page) => {
-    await SCENARIOS['live-signin-again'](page);
-    await page.getByRole('button', { name: 'Check sign-in' }).click();
+  'live-signin-console': async (page) => {
+    await openAddAccount(page);
+    await pause(page, 1200);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await pause(page, 400);
+    await page.getByRole('button', { name: 'Open sign-in console' }).click();
     await pause(page, 3000);
   },
   'live-project': async (page) => {
@@ -442,72 +578,86 @@ const SCENARIOS = {
     await page.reload({ waitUntil: 'load' });
     await pause(page, 800);
   },
+  'live-trust': async (page) => {
+    // The first start in a folder asks for trust: the dialog lists what the folder runs.
+    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+  },
   'live-start': async (page) => {
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Say hello');
-    await page.keyboard.press('Enter');
-    await pause(page, 4000);
+    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await pause(page, 5000);
   },
   'live-chat': async (page) => {
     const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button');
     if ((await chats.count()) === 0) {
-      await page.getByRole('button', { name: 'ui2-project', exact: true }).click();
+      await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
       await pause(page);
     }
     await chats.first().click();
     await pause(page, 2500);
   },
-  'live-send': async (page) => {
+  'live-agent': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'Hello from the composer');
-    await pause(page, 3000);
+    await typeInComposer(page, 'Use an agent to explore, then ask me a question');
+    await pause(page, 5000);
+  },
+  'live-answer': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="question"]').getByText('Blue', { exact: true }).click();
+    await page.getByRole('button', { name: /^Submit/ }).click();
+    await pause(page, 4000);
   },
   'live-perm': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'perm please run the tool');
-    await pause(page, 2500);
+    await typeInComposer(page, 'perm: run the tool');
+    await pause(page, 3000);
   },
   'live-perm-allow': async (page) => {
     await SCENARIOS['live-chat'](page);
     await page.getByRole('button', { name: 'Allow once' }).click();
+    await pause(page, 3000);
+  },
+  'live-plan': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'Make a plan first');
+    await pause(page, 3000);
+  },
+  'live-plan-approve': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await pause(page, 3000);
+  },
+  'live-interrupt': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'slow please take your time');
+    await page.getByRole('button', { name: 'Stop (Esc)' }).click();
     await pause(page, 2500);
   },
-  'live-perm-handback': async (page) => {
+  'live-crash': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'perm once more');
-    await pause(page, 2000);
-    await page.getByRole('button', { name: 'Answer in terminal' }).click();
-    await pause(page, 1500);
+    await typeInComposer(page, 'crash now');
+    await pause(page, 3000);
   },
-  'live-held': async (page) => {
+  'live-retry': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'This waits for the dialog');
-    await pause(page, 800);
-  },
-  'live-terminal-answer': async (page) => {
-    // The user answers the TUI dialog in the terminal: a key in the focused terminal.
-    await SCENARIOS['live-chat'](page);
-    await page.locator('.dardanus-terminal').first().click();
-    await page.keyboard.press('1');
-    await pause(page, 2500);
-  },
-  'live-timeline': async (page) => {
-    await SCENARIOS['live-chat'](page);
-    await page.getByRole('radio', { name: 'Chat', exact: true }).click();
-    await pause(page, 800);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await pause(page, 5000);
   },
   'live-stop': async (page) => {
     await SCENARIOS['live-chat'](page);
     await openChatMenu(page);
-    await page.getByRole('menuitem', { name: /^Stop/ }).click();
-    await pause(page);
-    await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    await pause(page, 6000);
+    await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
+    await pause(page, 4000);
   },
   'live-resume': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await resumeChat(page);
-    await pause(page, 4000);
+    await typeInComposer(page, 'Hello again after the stop');
+    await pause(page, 5000);
+  },
+  'live-panel': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 600);
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
@@ -517,6 +667,8 @@ const SCENARIOS = {
 // own setViewportSize cannot be undone on a page it did not create).
 let cdp = null;
 async function emulateSize(page, width, height) {
+  // A browser of our own (--launch) is simply resized.
+  if (option('launch')) return page.setViewportSize({ width, height });
   cdp ??= await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width,
@@ -526,7 +678,8 @@ async function emulateSize(page, width, height) {
   });
 }
 /** Drops the emulated viewport so the page follows the real window again. */
-async function resetViewport() {
+async function resetViewport(page) {
+  if (option('launch')) return page.setViewportSize({ width: 1280, height: 820 });
   await cdp?.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
 }
 
@@ -561,11 +714,31 @@ const runs = requested
       },
     ];
 
-const browser = await chromium.connectOverCDP(endpoint).catch((e) => {
-  console.error(`ui-snapshot: cannot reach ${endpoint}; start a debug build with DARDANUS_DEV_CDP=1.`);
-  console.error(String(e?.message ?? e));
-  process.exit(2);
-});
+// --launch=<url>: a headless Edge of its own (temporary profile) at the window's size, for
+// dev-mock captures without a Tauri build (e.g. a Vite dev server on another port). The
+// launched browser is closed at the end; nothing else is touched.
+const launchUrl = option('launch');
+const browser = launchUrl
+  ? await chromium.launch({ channel: 'msedge', headless: true }).catch((e) => {
+      console.error('ui-snapshot: cannot launch Edge for --launch.');
+      console.error(String(e?.message ?? e));
+      process.exit(2);
+    })
+  : await chromium.connectOverCDP(endpoint).catch((e) => {
+      console.error(`ui-snapshot: cannot reach ${endpoint}; start a debug build with DARDANUS_DEV_CDP=1.`);
+      console.error(String(e?.message ?? e));
+      process.exit(2);
+    });
+if (launchUrl) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 820 },
+    deviceScaleFactor: 1,
+  });
+  const first = await context.newPage();
+  // A dev server may optimize and reload on the first visit: let that settle first.
+  await first.goto(launchUrl, { waitUntil: 'networkidle' });
+  await first.waitForTimeout(1500);
+}
 
 try {
   const pages = browser.contexts().flatMap((c) => c.pages());
@@ -591,7 +764,10 @@ try {
     log.length = 0;
     const target = new URL(home);
     if (mocks) target.searchParams.set('devMocks', mocks);
-    if (page.url() !== target.href) await page.goto(target.href, { waitUntil: 'load' });
+    if (page.url() !== target.href)
+      await page
+        .goto(target.href, { waitUntil: 'load' })
+        .catch(() => page.goto(target.href, { waitUntil: 'load' }));
     else if (reload || run) await page.reload({ waitUntil: 'load' });
     // CSP violations are also reported as DOM events; collect them in the page.
     await page.evaluate(() => {
@@ -641,11 +817,11 @@ try {
     console.log(`ui-snapshot: target/ui/${prefix}screenshot.png (${lines.length} console/CSP message(s))`);
 
     // Leave the shared state as found: the theme is saved, the viewport is emulated.
-    if (run && (prefix.startsWith('light') || prefix.startsWith('term-light'))) {
+    if (run && (prefix.startsWith('light') || prefix.startsWith('chat-light'))) {
       await page.keyboard.press('Escape');
       await setTheme(page, 'black');
     }
-    await resetViewport();
+    await resetViewport(page);
   }
   // Back to the real app (no dev mocks) when done.
   if (page.url() !== home.href) await page.goto(home.href, { waitUntil: 'load' });

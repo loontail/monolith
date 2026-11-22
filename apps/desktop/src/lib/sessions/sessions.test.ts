@@ -1,135 +1,130 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HAND_BACK } from '$lib/cards/model';
+import {
+  attachProblem,
+  composerKey,
+  modelName,
+  modeOf,
+  pickSlash,
+  slashMatches,
+  slashQuery,
+  type DraftAttachment,
+} from '$lib/chat/composer';
+import { trustGroups } from '$lib/chat/trust';
+import { tailRow } from '$lib/chat/view';
+import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
+import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import { BufferedTerminal } from '$lib/runtime/terminal';
-import type { InteractionRequest, Result, SendResult, SessionEvent } from '$lib/runtime/types';
+import type {
+  Applied,
+  ChatSendResult,
+  InteractionRequest,
+  Result,
+  SessionEvent,
+  TrustStatus,
+} from '$lib/runtime/types';
+import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import {
-  canInterrupt,
-  composerKey,
-  composerOutcome,
-  gateLooksOpen,
-  holdReason,
-  sendWarnings,
-} from './composer';
-import { refusalOf, sessionPill } from './state';
+import { needsTrust, pillOf, refusalOf, sessionPill } from './state';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
+const refused = (code: string, message = code): Result<never> => ({
+  status: 'error',
+  error: { kind: 'refused', code, message },
+});
 
-describe('composer outcomes (brief 4.2)', () => {
-  it('clears the draft when sent', () => {
-    const o = composerOutcome({ outcome: 'sent', written: true, reason: null, warnings: [] });
-    expect(o).toMatchObject({ kind: 'sent', clearDraft: true, showTerminal: false, offerSendNow: false });
+const key = (init: Partial<KeyboardEvent>) =>
+  ({
+    key: '',
+    code: '',
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    isComposing: false,
+    ...init,
+  }) as KeyboardEvent;
+
+describe('composer (chat-structured.md 5)', () => {
+  it('maps keys: Enter sends, Shift+Enter breaks, Esc interrupts only while working', () => {
+    const idle = { working: false, menu: false };
+    expect(composerKey(key({ key: 'Enter' }), idle)).toBe('send');
+    expect(composerKey(key({ key: 'Enter', shiftKey: true }), idle)).toBe('newline');
+    expect(composerKey(key({ key: 'j', code: 'KeyJ', ctrlKey: true }), idle)).toBe('newline');
+    expect(composerKey(key({ key: 'Enter', isComposing: true }), idle)).toBeNull();
+    expect(composerKey(key({ key: 'Escape' }), idle)).toBeNull();
+    expect(composerKey(key({ key: 'Escape' }), { working: true, menu: false })).toBe('interrupt');
+    // Enter while working still sends: the CLI queues it.
+    expect(composerKey(key({ key: 'Enter' }), { working: true, menu: false })).toBe('send');
   });
 
-  it('tells queued-by-Claude from kept-as-draft', () => {
-    expect(composerOutcome({ outcome: 'queued', written: true, reason: null, warnings: [] })).toMatchObject({
-      kind: 'queuedByCli',
-      clearDraft: true,
-      offerSendNow: false,
-    });
-    expect(composerOutcome({ outcome: 'queued', written: false, reason: null, warnings: [] })).toMatchObject({
-      kind: 'kept',
-      clearDraft: false,
-      offerSendNow: true,
-    });
+  it('drives the command menu with arrows, Enter or Tab, and Esc', () => {
+    const menu = { working: true, menu: true };
+    expect(composerKey(key({ key: 'ArrowDown' }), menu)).toBe('menuDown');
+    expect(composerKey(key({ key: 'ArrowUp' }), menu)).toBe('menuUp');
+    expect(composerKey(key({ key: 'Enter' }), menu)).toBe('menuPick');
+    expect(composerKey(key({ key: 'Tab' }), menu)).toBe('menuPick');
+    // Esc closes the menu instead of interrupting.
+    expect(composerKey(key({ key: 'Escape' }), menu)).toBe('menuClose');
   });
 
-  it('keeps a held draft and shows the terminal with the reason', () => {
-    expect(
-      composerOutcome({ outcome: 'held', written: false, reason: 'dialog', warnings: [] }),
-    ).toMatchObject({
-      kind: 'held',
-      clearDraft: false,
-      showTerminal: true,
-      reason: 'composer.hold.dialog',
-    });
-    // Text already in the TUI prompt: the draft goes (no duplicate), finish in the terminal.
-    expect(
-      composerOutcome({ outcome: 'held', written: true, reason: 'terminalBlocked', warnings: [] }),
-    ).toMatchObject({
-      kind: 'heldWritten',
-      clearDraft: true,
-      showTerminal: true,
-    });
-  });
-
-  it('words every hold reason and falls back for new ones', () => {
-    for (const reason of [
-      'notStarted',
-      'decisionOpen',
-      'answeredInTerminal',
-      'dialog',
-      'notification',
-      'terminalBlocked',
-      'usageLimit',
-      'vimMode',
-      'terminalInput',
-      'bridgeSilent',
-      'customKeybindings',
-      'working',
-      'notRunning',
-    ])
-      expect(holdReason(reason), reason).not.toBe('composer.hold.other');
-    expect(holdReason('somethingNew')).toBe('composer.hold.other');
-    expect(holdReason(null)).toBe('composer.hold.other');
-  });
-
-  it('passes send warnings through, deduplicated', () => {
-    expect(sendWarnings({ warnings: ['shellMode', 'trailingBackslash', 'x', 'y'] })).toEqual([
-      'composer.warning.shellMode',
-      'composer.warning.trailingBackslash',
-      'composer.warning.other',
+  it('finds the command being typed and inserts the pick without sending', () => {
+    expect(slashQuery('/rev', 4)).toBe('rev');
+    expect(slashQuery('/', 1)).toBe('');
+    expect(slashQuery('/review the diff', 12)).toBeNull();
+    expect(slashQuery('hello /x', 8)).toBeNull();
+    expect(slashMatches(['review', 'compact', 'pr-comments', '/security-review'], 'rev')).toEqual([
+      'review',
+      'security-review',
     ]);
-    expect(sendWarnings({ warnings: [] })).toEqual([]);
+    expect(slashMatches(['b', 'a', 'a'], '')).toEqual(['a', 'b']);
+    expect(pickSlash('/rev', 'review')).toEqual({ text: '/review ', caret: 8 });
+    expect(pickSlash('/rev keep this', 'review')).toEqual({ text: '/review keep this', caret: 8 });
   });
 
-  it('offers Send now and Interrupt only in the right states', () => {
-    expect(gateLooksOpen({ state: 'idle' })).toBe(true);
-    expect(gateLooksOpen({ state: 'working' })).toBe(false);
-    expect(gateLooksOpen({ state: 'blocked', kind: 'permission' })).toBe(false);
-    expect(canInterrupt({ state: 'working' })).toBe(true);
-    expect(canInterrupt({ state: 'idle' })).toBe(false);
-    expect(canInterrupt(null)).toBe(false);
+  it('takes only images of the allowed types and sizes', () => {
+    expect(attachProblem('image/png', 1000, 0)).toBeNull();
+    expect(attachProblem('application/pdf', 1000, 0)).toBe('type');
+    expect(attachProblem('image/png', 6 * 1024 * 1024, 0)).toBe('size');
+    expect(attachProblem('image/png', 1000, 10)).toBe('count');
   });
 
-  it('maps composer keys (brief 8.7)', () => {
-    const k = (init: Partial<KeyboardEvent>) =>
-      ({
-        key: '',
-        code: '',
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-        metaKey: false,
-        isComposing: false,
-        ...init,
-      }) as KeyboardEvent;
-    expect(composerKey(k({ key: 'Enter' }), null)).toBe('send');
-    expect(composerKey(k({ key: 'Enter', shiftKey: true }), null)).toBe('newline');
-    expect(composerKey(k({ key: 'j', code: 'KeyJ', ctrlKey: true }), null)).toBe('newline');
-    expect(composerKey(k({ key: 'Enter', isComposing: true }), null)).toBeNull();
-    expect(composerKey(k({ key: 'Escape' }), { state: 'working' })).toBe('interrupt');
-    expect(composerKey(k({ key: 'Escape' }), { state: 'idle' })).toBeNull();
-    expect(composerKey(k({ key: 'a' }), null)).toBeNull();
+  it('names models and modes; never offers bypass', () => {
+    expect(modelName('claude-opus-4-5-20251101')).toBe('Opus 4.5');
+    expect(modelName('sonnet')).toBe('Sonnet');
+    expect(modelName(null)).toBeNull();
+    expect(modelName('custom-model')).toBe('custom-model');
+    expect(modeOf('acceptEdits')).toBe('acceptEdits');
+    expect(modeOf('bypassPermissions')).toBe('default');
+    expect(modeOf(null)).toBe('default');
+  });
+
+  it('formats durations, tokens and the cost estimate', () => {
+    expect(formatDuration(4200)).toBe('4.2s');
+    expect(formatDuration(48_200)).toBe('48s');
+    expect(formatDuration(192_000)).toBe('3m 12s');
+    expect(formatTokens(812)).toBe('812');
+    expect(formatTokens(3240)).toBe('3.2k');
+    expect(formatTokens(41_000)).toBe('41k');
+    expect(formatCost(0.004)).toBe('<$0.01');
+    expect(formatCost(0.31)).toBe('$0.31');
+    expect(formatCost(null)).toBe('');
   });
 });
 
-describe('session pills and refusals (spec 5)', () => {
-  it('shows the live state', () => {
-    expect(sessionPill({ status: { state: 'starting' }, running: true, exitCode: null })).toBe('starting');
-    expect(sessionPill({ status: { state: 'working' }, running: true, exitCode: null })).toBe('working');
-    expect(
-      sessionPill({ status: { state: 'blocked', kind: 'permission' }, running: true, exitCode: null }),
-    ).toBe('needsYou');
-    expect(sessionPill({ status: { state: 'idle' }, running: true, exitCode: null })).toBe('idle');
-    expect(sessionPill({ status: { state: 'idle' }, running: false, exitCode: null })).toBe('stopped');
+describe('states, refusals and tails (chat-structured.md 5)', () => {
+  it('shows the live state, and "not running" without a process', () => {
+    expect(pillOf('working', true)).toBe('working');
+    expect(pillOf('needsYou', true)).toBe('needsYou');
+    expect(pillOf('idle', true)).toBe('idle');
+    expect(pillOf('idle', false)).toBe('exited');
+    expect(pillOf('working', false)).toBe('exited');
+    expect(pillOf('error', false)).toBe('error');
+    expect(pillOf('starting', false)).toBe('starting');
+    // Stored statuses in the older vocabulary (the quit dialog, the sidebar).
+    expect(sessionPill({ status: { state: 'blocked' }, running: true, exitCode: null })).toBe('needsYou');
     expect(sessionPill({ status: { state: 'failed' }, running: false, exitCode: 1 })).toBe('error');
-    expect(sessionPill({ status: { state: 'exited' }, running: false, exitCode: 0 })).toBe('exited');
     expect(sessionPill({ status: { state: 'exited' }, running: false, exitCode: 3 })).toBe('error');
-    // A stored "working" row without a process is not working.
-    expect(sessionPill({ status: { state: 'working' }, running: false, exitCode: null })).toBe('stopped');
   });
 
   it('words each refusal from its code and keeps the exact reason', () => {
@@ -139,16 +134,117 @@ describe('session pills and refusals (spec 5)', () => {
     expect(r('identityMismatch')).toMatchObject({ kind: 'identity', detail: 'detail identityMismatch' });
     expect(r('bridgeUnavailable')).toMatchObject({ kind: 'bridge', action: 'retry' });
     expect(r('notSignedIn')).toMatchObject({ kind: 'notSignedIn', action: 'signIn' });
-    expect(r('profileBusy')).toMatchObject({ kind: 'busy', action: null });
+    expect(r('apiKeySource')).toMatchObject({ kind: 'apiKey', action: null });
     expect(r('whatever')).toMatchObject({ kind: 'other' });
-    expect(refusalOf(notConnectedError)).toMatchObject({ kind: 'runtimeMissing', action: null });
+    expect(needsTrust({ kind: 'refused', code: 'trustRequired', message: '' })).toBe(true);
+    expect(needsTrust(null)).toBe(false);
+  });
+
+  it('adds one tail row for what the conversation does not show', () => {
+    const base = {
+      state: 'idle' as const,
+      running: true,
+      refused: false,
+      turnOpen: false,
+      last: undefined,
+      empty: false,
+    };
+    expect(tailRow(base)).toBeNull();
+    expect(tailRow({ ...base, empty: true })).toMatchObject({ tail: 'empty', space: 'none' });
+    expect(tailRow({ ...base, state: 'starting' })).toMatchObject({ tail: 'starting' });
+    expect(tailRow({ ...base, state: 'working' })).toMatchObject({ tail: 'working' });
+    expect(tailRow({ ...base, state: 'error', running: false })).toMatchObject({ tail: 'error' });
+    expect(tailRow({ ...base, running: false, state: 'exited' })).toMatchObject({ tail: 'exited' });
+    expect(tailRow({ ...base, refused: true, state: 'error' })).toMatchObject({ tail: 'refusal' });
   });
 });
 
-const notConnectedError = { kind: 'unavailable' as const, code: 'runtimeMissing', message: 'x' };
+describe('IPC shapes, read tolerantly', () => {
+  it('reads send results, apply results and trust status', () => {
+    expect(sendResultOf({ outcome: 'queued', written: true, reason: null })).toEqual({
+      queued: true,
+      held: false,
+      reason: null,
+    });
+    expect(sendResultOf({ outcome: 'held', written: false, reason: 'internalError' })).toEqual({
+      queued: false,
+      held: true,
+      reason: 'internalError',
+    });
+    expect(appliedOf({ applied: 'now' })).toBe('now');
+    expect(appliedOf({ applied: 'whatever' })).toBe('nextStart');
+    const status = trustStatusOf({
+      trusted: false,
+      fingerprint: 'fp',
+      acceptedAt: 1,
+      blocking: true,
+      folder: 'C:\\src\\x',
+      items: [
+        {
+          kind: 'helper',
+          name: 'apiKeyHelper',
+          detail: 'node k.js',
+          source: '.claude\\settings.json',
+          warning: 'credentials',
+          blocking: true,
+        },
+        { kind: 'strange', name: 'x', detail: null, source: '', warning: null, blocking: false },
+      ],
+    });
+    expect(status).toMatchObject({ trusted: false, fingerprint: 'fp', changed: true, blocking: true });
+    expect(status.items).toEqual([
+      {
+        kind: 'helper',
+        name: 'apiKeyHelper',
+        detail: 'node k.js',
+        source: '.claude\\settings.json',
+        warning: 'credentials',
+        blocking: true,
+      },
+      { kind: 'other', name: 'x', detail: null, source: null, warning: null, blocking: false },
+    ]);
+    expect(trustGroups(status.items).map((g) => g.kind)).toEqual(['helper', 'other']);
+    // Never trusted before: not "changed".
+    expect(
+      trustStatusOf({
+        trusted: false,
+        fingerprint: 'f',
+        acceptedAt: null,
+        blocking: false,
+        folder: '',
+        items: [],
+      }),
+    ).toMatchObject({ changed: false, folder: null });
+  });
 
-function event(seq: number, kind: SessionEvent['kind'], payload: SessionEvent['payload'] = {}): SessionEvent {
-  return { seq, ts: 0, sessionId: 's1', turnId: null, itemId: null, kind, payload, source: 'app', raw: null };
+  it("reads a login's events as the browser sign-in reports them", () => {
+    expect(signInEventOf({ type: 'started', mode: 'browser' })).toBeNull();
+    expect(signInEventOf({ type: 'exited', exitCode: 1 })).toEqual({ type: 'exited', exitCode: 1 });
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// The store
+
+let seq = 0;
+function event(
+  kind: string,
+  payload: SessionEvent['payload'] = {},
+  extra: Partial<SessionEvent> = {},
+): SessionEvent {
+  seq += 1;
+  return {
+    seq,
+    ts: seq,
+    sessionId: 's1',
+    turnId: null,
+    itemId: null,
+    kind: { type: 'other', value: kind },
+    payload,
+    source: 'stream',
+    raw: null,
+    ...extra,
+  };
 }
 
 const card: InteractionRequest = {
@@ -163,184 +259,374 @@ const card: InteractionRequest = {
   expiresAt: null,
 };
 
-function runtime(over: Partial<Runtime['sessions']> = {}, answer = vi.fn(async () => ok(null))) {
+const attachment: DraftAttachment = {
+  id: 'a1',
+  name: 'shot.png',
+  mediaType: 'image/png',
+  size: 3,
+  dataBase64: 'AAA',
+  url: 'data:image/png;base64,AAA',
+};
+
+const trust = (trusted: boolean): TrustStatus => ({
+  trusted,
+  fingerprint: 'fp-1',
+  items: [],
+  changed: false,
+  blocking: false,
+  folder: 'C:\\src\\p1',
+});
+
+function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Runtime['trust']> = {}) {
   let handler: EventsHandler = () => {};
-  const terminal = new BufferedTerminal({ write: vi.fn(), resize: vi.fn(), close: vi.fn() }, 't1');
-  const sendText = vi.fn(async (): Promise<Result<SendResult>> =>
-    ok({ outcome: 'sent', written: true, reason: null, warnings: [] }),
+  const send = vi.fn(async (): Promise<Result<ChatSendResult>> =>
+    ok({ queued: false, held: false, reason: null }),
   );
+  const answer = vi.fn(async () => ok(null));
   const rt: Runtime = {
     ...notConnected,
     available: true,
     sessions: {
       ...notConnected.sessions,
-      start: vi.fn(async (_p, _a, _s, onEvents) => {
+      start: vi.fn(async (_p, _a, _o, onEvents) => {
         handler = onEvents;
-        return ok({ sessionId: 's1', terminal });
+        return ok({ sessionId: 's1' });
       }),
-      sendText,
+      send,
       interrupt: vi.fn(async () => ok(null)),
-      stop: vi.fn(async () => ok({ exited: false })),
+      stop: vi.fn(async () => ok({ exited: true })),
+      setModel: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
+      setPermissionMode: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
+      rename: vi.fn(async () => ok(null)),
+      attachEvents: vi.fn(async (_id, _after, onEvents) => {
+        handler = onEvents;
+        return ok(true);
+      }),
       ...over,
+    },
+    trust: {
+      status: vi.fn(async () => ok(trust(false))),
+      accept: vi.fn(async () => ok(trust(true))),
+      ...trustOver,
     },
     interactions: { open: vi.fn(async () => ok([])), answer },
   };
-  return { rt, emit: (batch: SessionEvent[]) => handler(batch), sendText, answer };
+  return { rt, emit: (batch: SessionEvent[]) => handler(batch), send, answer };
 }
 
-describe('SessionsStore', () => {
-  const hooks = () => ({ reloadSessions: vi.fn(async () => {}), patchSession: vi.fn() });
+const hooks = () => ({
+  reloadSessions: vi.fn(async () => {}),
+  patchSession: vi.fn(),
+  projectOf: vi.fn(() => 'p1'),
+});
+const noFrames = (run: () => void) => void run;
+const request = (text = 'fix the build', extra = {}) => ({
+  projectId: 'p1',
+  profileId: 'a1',
+  options: DEFAULT_OPTIONS,
+  text,
+  attachments: [],
+  ...extra,
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
 
-  it('starts a chat, keeps the typed text as its draft and sends nothing', async () => {
-    const { rt, sendText } = runtime();
+describe('SessionsStore', () => {
+  it('starts a chat and sends the typed text as its first message, both from the one Send', async () => {
+    const { rt, send } = runtime();
     const h = hooks();
-    const store = new SessionsStore(() => rt, h);
-    const id = await store.start('p1', 'a1', '  fix the build  ', { cols: 100, rows: 30 });
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, h, noFrames);
+    const id = await store.start(request('fix the build', { attachments: [attachment], onStarted }));
     expect(id).toBe('s1');
+    expect(rt.sessions.start).toHaveBeenCalledWith('p1', 'a1', DEFAULT_OPTIONS, expect.any(Function));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('s1', {
+      text: 'fix the build',
+      attachments: [{ name: 'shot.png', mediaType: 'image/png', dataBase64: 'AAA' }],
+    });
     const live = store.get('s1');
-    expect(live?.draft).toBe('fix the build');
-    expect(live?.running).toBe(true);
-    expect(live?.status).toEqual({ state: 'starting' });
-    expect(sendText).not.toHaveBeenCalled();
+    expect(live?.state).toBe('starting');
+    expect(live?.timeline.items[0]).toMatchObject({ kind: 'user', text: 'fix the build' });
     expect(h.reloadSessions).toHaveBeenCalled();
+    expect(onStarted).toHaveBeenCalledWith('s1');
+    // An empty text starts nothing.
+    expect(await store.start(request('   '))).toBeNull();
+    expect(rt.sessions.start).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a refused start as the reason, with no chat', async () => {
-    const { rt } = runtime({
-      start: vi.fn(async () => ({
-        status: 'error' as const,
-        error: { kind: 'refused' as const, code: 'notSignedIn', message: 'no sign-in' },
-      })),
-    });
-    const store = new SessionsStore(() => rt, hooks());
-    expect(await store.start('p1', 'a1', '', { cols: 80, rows: 24 })).toBeNull();
+    const { rt, send } = runtime({ start: vi.fn(async () => refused('notSignedIn', 'no sign-in')) });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request())).toBeNull();
     expect(store.startError?.code).toBe('notSignedIn');
     expect(store.live.size).toBe(0);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('applies events: status, title, cards; dedupes replayed seqs', async () => {
+  it('asks for trust; only "Trust this folder" records it, and then the start continues', async () => {
+    const start = vi
+      .fn<Runtime['sessions']['start']>()
+      .mockResolvedValueOnce(refused('trustRequired'))
+      .mockResolvedValueOnce(ok({ sessionId: 's1' }));
+    const { rt, send } = runtime({ start });
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request('go', { onStarted }))).toBeNull();
+    expect(store.startError).toBeNull();
+    await settle();
+    expect(store.trust).toMatchObject({ projectId: 'p1', then: 'start', status: { fingerprint: 'fp-1' } });
+    expect(rt.trust.accept).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(await store.acceptTrust()).toBe(true);
+    expect(rt.trust.accept).toHaveBeenCalledWith('p1', 'fp-1');
+    expect(store.trust).toBeNull();
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onStarted).toHaveBeenCalledWith('s1');
+  });
+
+  it('cancelling the trust dialog starts nothing', async () => {
+    const { rt } = runtime({ start: vi.fn(async () => refused('trustRequired')) });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.start(request());
+    await settle();
+    store.cancelTrust();
+    expect(store.trust).toBeNull();
+    expect(await store.acceptTrust()).toBe(false);
+    expect(rt.trust.accept).not.toHaveBeenCalled();
+    expect(rt.sessions.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the draft on the call; a refused send puts the text back', async () => {
+    const { rt, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    store.editDraft('s1', 'hello');
+    store.addAttachments('s1', [attachment]);
+    expect(await store.send('s1')).toBe(true);
+    const live = store.get('s1');
+    expect(live?.draft).toBe('');
+    expect(live?.attachments).toEqual([]);
+    expect(live?.timeline.items.at(-1)).toMatchObject({ kind: 'user', text: 'hello', pending: true });
+    // An empty draft sends nothing.
+    expect(await store.send('s1')).toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+
+    send.mockResolvedValueOnce(refused('bridgeUnavailable', 'bridge down'));
+    store.editDraft('s1', 'again');
+    store.addAttachments('s1', [attachment]);
+    expect(await store.send('s1')).toBe(false);
+    expect(live?.draft).toBe('again');
+    expect(live?.attachments).toEqual([attachment]);
+    expect(live?.refusal?.code).toBe('bridgeUnavailable');
+    expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
+  });
+
+  it('marks a chat as running again when a send resumed it', async () => {
+    const { rt, send } = runtime({ attachEvents: vi.fn(async () => ok(false)) });
+    send.mockResolvedValueOnce(ok({ queued: false, held: false, reason: null }));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    expect(store.get('s1')?.running).toBe(false);
+    store.editDraft('s1', 'continue');
+    await store.send('s1');
+    expect(store.get('s1')?.running).toBe(true);
+  });
+
+  it('attaches one events channel per chat, so streamed text arrives once', async () => {
+    const { rt } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    await store.open('s1');
+    expect(rt.sessions.attachEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies events once (dedupe by seq) and keeps the init facts', async () => {
     const { rt, emit } = runtime();
     const h = hooks();
-    const store = new SessionsStore(() => rt, h);
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    emit([
-      event(1, { type: 'statusChanged' }, { status: { state: 'blocked', kind: 'permission' } }),
-      event(2, { type: 'other', value: 'terminalTitle' }, { title: ' Fix CI ' }),
-      event(3, { type: 'interactionOpened' }, { request: card as never }),
-    ]);
-    emit([event(3, { type: 'interactionOpened' }, { request: card as never })]);
+    const store = new SessionsStore(() => rt, h, noFrames);
+    await store.open('s1');
+    const init = event('vendorSessionStarted', { model: 'opus', slashCommands: ['compact'], cwd: 'C:\\x' });
+    const prompt = event('userPrompt', { text: 'hi' });
+    emit([init, prompt, event('statusChanged', { state: 'working' })]);
+    emit([prompt]);
     const live = store.get('s1');
-    expect(live?.status).toEqual({ state: 'blocked', kind: 'permission' });
+    expect(live?.init).toMatchObject({
+      model: 'opus',
+      commands: [{ name: 'compact', description: null, argumentHint: null }],
+      cwd: 'C:\\x',
+    });
+    expect(live?.state).toBe('working');
+    expect(live?.working).toBe(true);
+    expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
+    expect(h.patchSession).toHaveBeenCalledWith('s1', { status: { state: 'working' } });
+    emit([event('titleChanged', { title: ' Fix CI ' })]);
     expect(live?.title).toBe('Fix CI');
-    expect(live?.cards).toHaveLength(1);
-    expect(store.inbox.map((c) => c.request.id)).toEqual(['r1']);
-    expect(live?.timeline.map((e) => e.seq)).toEqual([1, 3]);
-    expect(h.patchSession).toHaveBeenCalledWith('s1', { openInteractions: 1 });
   });
 
-  it('answers a card only on the call, and turns it read-only', async () => {
+  it('answers a card only on the call; it turns read-only and closes on timeout or exit', async () => {
     const { rt, emit, answer } = runtime();
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    emit([event(1, { type: 'interactionOpened' }, { request: card as never })]);
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('interactionOpened', { request: card as never }),
+      event('interactionOpened', { request: { ...card, id: 'r2' } as never }),
+      event('interactionOpened', { request: { ...card, id: 'r3' } as never }),
+    ]);
+    expect(store.inbox.map((c) => c.request.id)).toEqual(['r1', 'r2', 'r3']);
+    expect(store.get('s1')?.timeline.items.map((i) => i.key)).toEqual(['card:r1', 'card:r2', 'card:r3']);
     expect(answer).not.toHaveBeenCalled();
     expect(await store.answer('r1', { optionId: 'allow-once', formValues: null, message: null })).toBe(true);
     expect(store.card('r1')).toMatchObject({ status: 'answered', answeredWith: 'allow-once' });
-    // Read-only now: a second answer is refused locally.
-    expect(await store.answer('r1', HAND_BACK)).toBe(false);
-    expect(answer).toHaveBeenCalledTimes(1);
-    expect(store.inbox).toHaveLength(0);
-  });
-
-  it('closes cards on timeout, terminal answers and session end', async () => {
-    const { rt, emit } = runtime();
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    const other = { ...card, id: 'r2' };
-    const third = { ...card, id: 'r3' };
+    expect(await store.answer('r1', { optionId: 'allow-once', formValues: null, message: null })).toBe(false);
     emit([
-      event(1, { type: 'interactionOpened' }, { request: card as never }),
-      event(2, { type: 'interactionOpened' }, { request: other as never }),
-      event(3, { type: 'interactionOpened' }, { request: third as never }),
-      event(4, { type: 'interactionClosed' }, { requestId: 'r1', reason: 'closed' }),
-      event(5, { type: 'interactionClosed' }, { requestId: 'r2', reason: 'expired' }),
-      event(6, { type: 'processExited' }, { exitCode: 0, stopRequested: true }),
+      event('interactionClosed', { requestId: 'r2', reason: 'expired' }),
+      event('processExited', { exitCode: 0, stopRequested: true }),
     ]);
-    expect(store.card('r1')?.status).toBe('answeredInTerminal');
     expect(store.card('r2')?.status).toBe('expired');
     expect(store.card('r3')?.status).toBe('sessionEnded');
+    expect(store.get('s1')?.running).toBe(false);
+    expect(store.get('s1')?.state).toBe('exited');
+  });
+
+  it('reports a crash with its excerpt; Retry sends the last message again, only on the call', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', { text: 'build it' }, { itemId: 'u1' }),
+      event('processExited', { exitCode: 1, stopRequested: false, error: 'panic: settings' }),
+      event('statusChanged', { state: 'error', reason: 'processExited' }),
+    ]);
+    expect(store.get('s1')?.state).toBe('error');
+    expect(store.get('s1')?.stateReason).toBe('panic: settings');
+    expect(send).not.toHaveBeenCalled();
+    expect(await store.retry('s1')).toBe(true);
+    expect(send).toHaveBeenCalledWith('s1', { text: 'build it', attachments: [] });
+  });
+
+  it('puts a last message with images back into the composer instead of sending it', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', {
+        text: 'look',
+        attachments: [{ kind: 'image', name: 'a.png', mediaType: 'image/png' }],
+      }),
+    ]);
+    expect(await store.retry('s1')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(store.get('s1')?.draft).toBe('look');
+  });
+
+  it('keeps the commands, model and mode the CLI reports, and idle exits are not errors', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('vendorSessionStarted', { model: 'opus', slashCommands: ['compact'], effort: 'high' }),
+      event('commandsChanged', { commands: [{ name: 'review', description: 'Review a PR' }] }),
+      event('modelChanged', { model: 'sonnet', applied: 'now' }),
+      event('permissionModeChanged', { permissionMode: 'acceptEdits' }),
+      event('apiRetry', { attempt: 2, maxRetries: 10 }),
+    ]);
     const live = store.get('s1');
-    expect(live?.running).toBe(false);
-    expect(live?.exitCode).toBe(0);
-    expect(live?.status).toEqual({ state: 'exited' });
+    expect(live?.init?.commands).toEqual([
+      { name: 'review', description: 'Review a PR', argumentHint: null },
+    ]);
+    expect(live?.init?.model).toBe('sonnet');
+    expect(live?.init?.effort).toBe('high');
+    expect(live?.options.permissionMode).toBe('acceptEdits');
+    expect(live?.retrying).toEqual({ attempt: 2, maxRetries: 10 });
+    emit([event('processExited', { exitCode: 0, idleExit: true })]);
+    expect(live?.state).toBe('exited');
+    expect(live?.stateReason).toBe('idle');
   });
 
-  it('a hand-back answer is a null option', async () => {
-    const { rt, emit, answer } = runtime();
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    emit([event(1, { type: 'interactionOpened' }, { request: card as never })]);
-    await store.answer('r1', HAND_BACK);
-    expect(answer).toHaveBeenCalledWith('r1', { optionId: null, formValues: null, message: null });
-    expect(store.card('r1')?.status).toBe('handedBack');
+  it('puts a held send back into the draft with the reason', async () => {
+    const { rt, send } = runtime();
+    send.mockResolvedValueOnce(ok({ queued: false, held: true, reason: 'internalError' }));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    store.editDraft('s1', 'hi');
+    expect(await store.send('s1')).toBe(false);
+    expect(store.get('s1')?.draft).toBe('hi');
+    expect(store.get('s1')?.refusal?.code).toBe('internalError');
   });
 
-  it('a refused answer of a closed request goes read-only; other errors stay answerable', async () => {
-    const answer = vi
-      .fn()
-      .mockResolvedValueOnce({ status: 'error', error: { kind: 'refused', code: 'platform', message: 'io' } })
-      .mockResolvedValueOnce({
-        status: 'error',
-        error: { kind: 'notFound', code: 'notOpen', message: 'gone' },
-      });
-    const { rt, emit } = runtime({}, answer);
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    emit([event(1, { type: 'interactionOpened' }, { request: card as never })]);
-    expect(await store.answer('r1', HAND_BACK)).toBe(false);
-    expect(store.card('r1')).toMatchObject({ status: 'open', error: { message: 'io' } });
-    expect(await store.answer('r1', HAND_BACK)).toBe(false);
-    expect(store.card('r1')?.status).toBe('expired');
+  it('interrupts only while working; model and mode go to the runtime', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    expect(await store.interrupt('s1')).toBe(false);
+    emit([event('statusChanged', { state: 'working' })]);
+    expect(await store.interrupt('s1')).toBe(true);
+    expect(rt.sessions.interrupt).toHaveBeenCalledTimes(1);
+    await store.setModel('s1', 'sonnet');
+    expect(rt.sessions.setModel).toHaveBeenCalledWith('s1', 'sonnet');
+    await store.setPermissionMode('s1', 'plan');
+    expect(rt.sessions.setPermissionMode).toHaveBeenCalledWith('s1', 'plan');
+    expect(store.get('s1')?.options).toMatchObject({ model: 'sonnet', permissionMode: 'plan' });
   });
 
-  it('sends the draft on the call and applies the outcome', async () => {
-    const { rt, sendText } = runtime();
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', 'hello', { cols: 80, rows: 24 });
-    const outcome = await store.send('s1');
-    expect(sendText).toHaveBeenCalledWith('s1', 'hello');
-    expect(outcome?.kind).toBe('sent');
-    expect(store.get('s1')?.draft).toBe('');
-    // An empty draft sends nothing.
-    expect(await store.send('s1')).toBeNull();
-    expect(sendText).toHaveBeenCalledTimes(1);
+  it('keeps a failed control as an error to show', async () => {
+    const { rt } = runtime({ setModel: vi.fn(async () => refused('notSupported', 'later')) });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    await store.setModel('s1', 'haiku');
+    expect(store.get('s1')?.actionError?.message).toBe('later');
+    // The choice is kept for the next resume anyway.
+    expect(store.get('s1')?.options.model).toBe('haiku');
   });
 
-  it('keeps the draft when the gate holds it', async () => {
-    const { rt, sendText } = runtime();
-    sendText.mockResolvedValueOnce(
-      ok({ outcome: 'held', written: false, reason: 'decisionOpen', warnings: [] }),
-    );
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', 'later', { cols: 80, rows: 24 });
-    const outcome = await store.send('s1');
-    expect(outcome).toMatchObject({ kind: 'held', showTerminal: true });
-    expect(store.get('s1')?.draft).toBe('later');
-  });
-
-  it('a graceful stop that leaves the CLI running offers End process', async () => {
+  it('renames through chat_rename and patches the sidebar', async () => {
     const { rt } = runtime();
-    const store = new SessionsStore(() => rt, hooks());
-    await store.start('p1', 'a1', '', { cols: 80, rows: 24 });
-    await store.stop('s1', false);
-    expect(store.get('s1')?.stillRunning).toBe(true);
-    expect(rt.sessions.stop).toHaveBeenCalledWith('s1', false);
+    const h = hooks();
+    const store = new SessionsStore(() => rt, h, noFrames);
+    expect(await store.rename('s1', '  New title ')).toBe(true);
+    expect(rt.sessions.rename).toHaveBeenCalledWith('s1', 'New title');
+    expect(h.patchSession).toHaveBeenCalledWith('s1', { title: 'New title' });
+    expect(await store.rename('s1', '  ')).toBe(false);
   });
 
-  it('restores nothing without a runtime', async () => {
-    const store = new SessionsStore(() => notConnected, hooks());
-    await store.restore();
-    expect(store.live.size).toBe(0);
+  it('does nothing without a runtime', async () => {
+    const store = new SessionsStore(() => notConnected, hooks(), noFrames);
+    await store.open('s1');
     expect(store.available).toBe(false);
+    expect(store.get('s1')?.attached).toBe(false);
+  });
+});
+
+describe('live facts found with the runtime', () => {
+  it('titles an untitled chat with the first line of its first prompt', async () => {
+    const { rt, emit } = runtime();
+    const h = { ...hooks(), titleOf: vi.fn(() => '') };
+    const store = new SessionsStore(() => rt, h, noFrames);
+    await store.open('s1');
+    emit([event('userPrompt', { text: '\n  Fix the build\nand the docs' })]);
+    expect(store.get('s1')?.title).toBe('Fix the build');
+    expect(h.patchSession).toHaveBeenCalledWith('s1', { title: 'Fix the build' });
+    emit([event('userPrompt', { text: 'Second prompt' })]);
+    expect(store.get('s1')?.title).toBe('Fix the build');
+  });
+
+  it('leaves a stored title alone', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, { ...hooks(), titleOf: () => 'Named' }, noFrames);
+    await store.open('s1');
+    emit([event('userPrompt', { text: 'hello' })]);
+    expect(store.get('s1')?.title).toBeNull();
+  });
+
+  it('marks a message the runtime could not write', async () => {
+    const { rt, emit } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', { text: 'hi' }, { itemId: 'u9' }),
+      event('warning', { code: 'inputNotSent', itemId: 'u9' }),
+    ]);
+    expect(store.get('s1')?.timeline.items[0]).toMatchObject({ kind: 'user', notSent: true });
   });
 });

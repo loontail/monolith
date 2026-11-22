@@ -6,9 +6,8 @@ import {
   answerFor,
   cardHeadline,
   cardKind,
-  HAND_BACK,
   isAnswerable,
-  needsTerminal,
+  cannotAnswer,
   optionGroups,
   permissionPayload,
   planText,
@@ -122,32 +121,20 @@ describe('card options (brief 8.4)', () => {
     });
   });
 
-  it('hands back with no decision at all', () => {
-    expect(HAND_BACK).toEqual({ optionId: null, formValues: null, message: null });
-    expect(Object.isFrozen(HAND_BACK)).toBe(true);
-  });
-
   it('is answerable only while open and not past its expiry', () => {
     expect(isAnswerable('open', null, 5)).toBe(true);
     expect(isAnswerable('open', 10, 5)).toBe(true);
     expect(isAnswerable('open', 10, 10)).toBe(false);
-    for (const status of [
-      'sending',
-      'answered',
-      'handedBack',
-      'answeredInTerminal',
-      'expired',
-      'sessionEnded',
-    ] as const)
+    for (const status of ['sending', 'answered', 'closed', 'expired', 'sessionEnded'] as const)
       expect(isAnswerable(status, null, 0), status).toBe(false);
   });
 
-  it('maps kinds and sends unknown ones to the terminal', () => {
+  it('maps kinds; unknown ones and cards without options cannot be answered here', () => {
     expect(cardKind({ type: 'planApproval' })).toBe('plan');
     expect(cardKind({ type: 'other', value: 'x' })).toBe('other');
-    expect(needsTerminal(req({ kind: { type: 'auth' }, options: [opt('a', 'allowOnce')] }))).toBe(true);
-    expect(needsTerminal(req({ options: [] }))).toBe(true);
-    expect(needsTerminal(req({ options: [opt('a', 'allowOnce')] }))).toBe(false);
+    expect(cannotAnswer(req({ kind: { type: 'auth' }, options: [opt('a', 'allowOnce')] }))).toBe(true);
+    expect(cannotAnswer(req({ options: [] }))).toBe(true);
+    expect(cannotAnswer(req({ options: [opt('a', 'allowOnce')] }))).toBe(false);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProfilePort } from '$lib/runtime/ports';
+import type { ProfilePort, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
-import type { DefaultLoginView, ProfileView, Result } from '$lib/runtime/types';
+import type { DefaultLoginView, ProfileView, Result, SignInEvent } from '$lib/runtime/types';
 import { profile } from '$lib/testing';
 import { AddAccountFlow } from './flow.svelte';
 import {
@@ -32,8 +32,19 @@ function ports(over: Partial<ProfilePort> = {}) {
     configDirectory: null,
     alreadyAdopted: false,
   };
+  const handle: SignInHandle = { cancel: vi.fn() };
+  const signInEvents: { emit: (event: SignInEvent) => void } = { emit: () => {} };
   const port: ProfilePort = {
     list: vi.fn(async () => ok([])),
+    signIn: vi.fn(async (_id: string, onEvent: (event: SignInEvent) => void) => {
+      signInEvents.emit = onEvent;
+      return ok(handle);
+    }),
+    signInAttach: vi.fn(async (_id: string, onEvent: (event: SignInEvent) => void) => {
+      signInEvents.emit = onEvent;
+      return ok(handle);
+    }),
+    loginMode: vi.fn(async () => ok<'browser' | 'console' | null>('browser')),
     create: vi.fn(async (label: string) =>
       ok(view('new12345', 'needsSignIn', { profile: profile('new12345', label, false) })),
     ),
@@ -49,7 +60,7 @@ function ports(over: Partial<ProfilePort> = {}) {
     remove: vi.fn(async () => ok(null)),
     ...over,
   };
-  return { port, terminal, closeSpy };
+  return { port, terminal, closeSpy, handle, signInEvents };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -108,7 +119,7 @@ describe('account helpers', () => {
   });
 });
 
-describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
+describe('AddAccountFlow (ui-sessions.md 1, chat-structured.md 6)', () => {
   it('opens on identity with defaults and offers the existing sign-in', async () => {
     const { port } = ports();
     const changed = vi.fn();
@@ -156,14 +167,37 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     }
   });
 
-  it('creates the profile, opens the login terminal and settles on the check', async () => {
-    const { port, terminal, closeSpy } = ports();
+  it('creates the profile and starts the browser sign-in on the same click', async () => {
+    const { port, handle, signInEvents } = ports();
     const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
     flow.start([]);
     flow.label = '  Client  ';
     await flow.continue();
     expect(port.create).toHaveBeenCalledWith('Client', ACCOUNT_COLORS[0]);
-    expect(flow.step).toMatchObject({ name: 'signIn', terminal: null });
+    expect(port.signIn).toHaveBeenCalledWith('new12345', expect.any(Function));
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'browser', handle });
+    // No console unless the user asks for one.
+    expect(port.loginStart).not.toHaveBeenCalled();
+    signInEvents.emit({ type: 'exited', exitCode: 0 });
+    expect(flow.step).toMatchObject({ name: 'signIn', ended: true, handle: null });
+    signInEvents.emit({ type: 'signIn', profile: view('new12345', 'signedIn') });
+    expect(flow.step).toMatchObject({ name: 'result', adopted: false, profile: { signIn: 'signedIn' } });
+  });
+
+  it('opens the console only on the click, also when the CLI asks for one', async () => {
+    const { port, handle, signInEvents, terminal, closeSpy } = ports();
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.start([]);
+    await flow.continue();
+    // The login ends without a sign-in: the console is offered, not opened.
+    signInEvents.emit({ type: 'exited', exitCode: 1 });
+    signInEvents.emit({ type: 'signIn', profile: view('new12345', 'needsSignIn') });
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'browser', needsConsole: true, ended: true });
+    expect(port.loginStart).not.toHaveBeenCalled();
+    flow.openConsole();
+    // The browser login had ended already: nothing to cancel.
+    expect(handle.cancel).not.toHaveBeenCalled();
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'console', terminal: null });
     await flow.openTerminal({ cols: 100, rows: 30 });
     expect(port.loginStart).toHaveBeenCalledWith('new12345', { cols: 100, rows: 30 });
     expect(flow.step).toMatchObject({ name: 'signIn', terminal });
@@ -172,45 +206,83 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     expect(port.loginStart).toHaveBeenCalledTimes(1);
     await flow.checkSignIn();
     expect(port.checkSignIn).toHaveBeenCalledWith('new12345', null);
-    expect(flow.step).toMatchObject({ name: 'result', adopted: false });
+    expect(flow.step).toMatchObject({ name: 'result' });
     expect(closeSpy).toHaveBeenCalled();
-    // The flow never wrote to the terminal.
     expect(terminal.closed).toBe(true);
   });
 
-  it('continues a sign-in that is still open instead of starting another', async () => {
-    const { port, terminal } = ports();
+  it('ends a running browser sign-in when the user opens the console', async () => {
+    const { port, handle } = ports();
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.start([]);
+    await flow.continue();
+    flow.openConsole();
+    expect(handle.cancel).toHaveBeenCalled();
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'console' });
+  });
+
+  it('offers the console when the runtime has no browser sign-in', async () => {
+    const { port } = ports({
+      signIn: vi.fn(async () => ({
+        status: 'error' as const,
+        error: { kind: 'unavailable' as const, code: 'notSupported', message: 'no' },
+      })),
+    });
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.start([]);
+    await flow.continue();
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'browser', needsConsole: true });
+    expect(flow.error).toBeNull();
+  });
+
+  it('joins a browser sign-in that is still open after a reload', async () => {
+    const { port, handle } = ports();
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.startSignIn(view('new12345', 'needsSignIn', { loginTerminal: 'login-3' }));
+    await flush();
+    expect(port.loginMode).toHaveBeenCalledWith('login-3');
+    expect(port.signInAttach).toHaveBeenCalledWith('login-3', expect.any(Function));
+    expect(port.signIn).not.toHaveBeenCalled();
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'browser', handle, reattached: true });
+  });
+
+  it('continues a console sign-in that is still open instead of starting another', async () => {
+    const { port, terminal } = ports({
+      loginMode: vi.fn(async () => ok<'browser' | 'console' | null>('console')),
+    });
     const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
     flow.startSignIn(view('new12345', 'needsSignIn', { loginTerminal: 'login-7' }));
+    await flush();
+    expect(port.signIn).not.toHaveBeenCalled();
     await flow.openTerminal({ cols: 80, rows: 24 });
     expect(port.loginAttach).toHaveBeenCalledWith('login-7');
     expect(port.loginStart).not.toHaveBeenCalled();
-    expect(flow.step).toMatchObject({ name: 'signIn', terminal });
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'console', terminal });
   });
 
-  it('stays on the terminal while not signed in yet', async () => {
+  it('stays on the sign-in step while not signed in yet', async () => {
     const { port } = ports({ checkSignIn: vi.fn(async () => ok(view('new12345', 'needsSignIn'))) });
     const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
     flow.start([]);
     await flow.continue();
-    await flow.openTerminal({ cols: 80, rows: 24 });
     await flow.checkSignIn();
-    expect(flow.step).toMatchObject({ name: 'signIn', notYet: true });
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'browser', notYet: true });
   });
 
-  it('takes the sign-in result the runtime reports when the login ends', async () => {
+  it('takes the console result and tries again the same way', async () => {
     const { port } = ports();
     const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
     flow.start([]);
     await flow.continue();
+    flow.openConsole();
     await flow.openTerminal({ cols: 80, rows: 24 });
     flow.onTerminalEvent({ type: 'exited', exitCode: 0 });
     expect(flow.step).toMatchObject({ name: 'signIn', ended: true });
     flow.onTerminalEvent({ type: 'signIn', profile: view('new12345', 'mismatch', { message: 'Console' }) });
     expect(flow.step).toMatchObject({ name: 'result' });
-    // Try again reopens the terminal step.
     flow.tryAgain();
-    expect(flow.step).toMatchObject({ name: 'signIn', terminal: null, ended: false });
+    expect(flow.step).toMatchObject({ name: 'signIn', mode: 'console', terminal: null, ended: false });
+    expect(port.signIn).toHaveBeenCalledTimes(1);
   });
 
   it('switches identity only on the explicit confirm', async () => {
@@ -222,7 +294,7 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     const { port } = ports({ checkSignIn });
     const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
     flow.startSignIn(view('new12345', 'signedOut'));
-    await flow.openTerminal({ cols: 80, rows: 24 });
+    await flush();
     await flow.checkSignIn();
     expect(checkSignIn).toHaveBeenLastCalledWith('new12345', null);
     expect(flow.step).toMatchObject({ name: 'result' });
@@ -231,10 +303,28 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     expect(flow.step).toMatchObject({ name: 'result', profile: { signIn: 'signedIn' } });
   });
 
-  it('cancel closes the terminal, even one that arrives late', async () => {
+  it('cancel ends the sign-in, even one that starts late', async () => {
+    let resolveBrowser: (r: Result<SignInHandle>) => void = () => {};
+    const late: SignInHandle = { cancel: vi.fn() };
+    const { port } = ports({
+      signIn: vi.fn(() => new Promise<Result<SignInHandle>>((r) => (resolveBrowser = r))),
+    });
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.start([]);
+    const continuing = flow.continue();
+    await flush();
+    flow.cancel();
+    expect(flow.open).toBe(false);
+    resolveBrowser(ok(late));
+    await continuing;
+    expect(flow.step.name).toBe('identity');
+    expect(late.cancel).toHaveBeenCalled();
+  });
+
+  it('cancel closes a console that arrives late', async () => {
     let resolve: (r: Result<BufferedTerminal>) => void = () => {};
-    const late = new BufferedTerminal({ write: vi.fn(), resize: vi.fn(), close: vi.fn() });
-    const lateClose = vi.spyOn(late, 'close');
+    const lateTerminal = new BufferedTerminal({ write: vi.fn(), resize: vi.fn(), close: vi.fn() });
+    const lateClose = vi.spyOn(lateTerminal, 'close');
     const { port } = ports({
       loginStart: vi.fn(() => new Promise<Result<BufferedTerminal>>((r) => (resolve = r))),
     });
@@ -242,14 +332,12 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     const flow = new AddAccountFlow(() => port, { changed });
     flow.start([]);
     await flow.continue();
+    flow.openConsole();
     const opening = flow.openTerminal({ cols: 80, rows: 24 });
     flow.cancel();
-    expect(flow.open).toBe(false);
     expect(changed).toHaveBeenCalled();
-    resolve(ok(late));
+    resolve(ok(lateTerminal));
     await opening;
-    expect(flow.step.name).toBe('identity');
-    // The terminal that arrived after Cancel is closed at once, never shown.
     expect(lateClose).toHaveBeenCalled();
   });
 

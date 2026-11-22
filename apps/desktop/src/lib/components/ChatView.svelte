@@ -1,336 +1,219 @@
 <script lang="ts">
-  // The chat view in terminal mode (docs/design/ui-sessions.md 3-5): header with the live
-  // state, Terminal | Chat | Split, the "Needs you" stack and the composer. The terminal is
-  // the source of truth and stays in view whenever the TUI may be showing a screen Dardanus
-  // cannot represent (brief 4.2). Every action here is a click or a key of the user.
-  import Columns2 from '@lucide/svelte/icons/columns-2';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import MessageSquare from '@lucide/svelte/icons/message-square';
-  import OctagonX from '@lucide/svelte/icons/octagon-x';
-  import Play from '@lucide/svelte/icons/play';
-  import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import Square from '@lucide/svelte/icons/square';
+  // The chat (docs/design/chat-structured.md 5): a slim header, the conversation in a
+  // centred column (windowed for long chats), and the composer pinned at the bottom with
+  // the todo list above it while a turn runs. There is no terminal. Every action here is a
+  // click or a key of the user; nothing is sent, resumed or answered on its own.
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import SquarePen from '@lucide/svelte/icons/square-pen';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
-  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { ToggleGroup } from 'bits-ui';
-  import type { Component } from 'svelte';
-  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
+  import X from '@lucide/svelte/icons/x';
   import { Button } from '$lib/components/ui/button/index.js';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { safeColor } from '$lib/chats';
-  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { chatRows } from '$lib/chat/timeline.svelte';
+  import { estimateRow, spacePx, tailRow, type ListRow } from '$lib/chat/view';
+  import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { canInterrupt } from '$lib/sessions/composer';
-  import { sessionPill } from '$lib/sessions/state';
   import { accounts, app, links, sessions, ui } from '$lib/stores';
-  import { CHAT_MODES, type ChatMode } from '$lib/stores/ui.svelte';
-  import { sizeFor } from '$lib/terminal/theme';
-  import NeedsYouStack from './cards/NeedsYouStack.svelte';
-  import IconButton from './IconButton.svelte';
-  import RightPanel from './RightPanel.svelte';
-  import RefusalCard from './session/RefusalCard.svelte';
-  import SessionComposer from './session/SessionComposer.svelte';
-  import SessionPill from './session/SessionPill.svelte';
-  import Timeline from './session/Timeline.svelte';
-  import Terminal from './Terminal.svelte';
+  import ChatComposer from './chat/ChatComposer.svelte';
+  import ChatHeader from './chat/ChatHeader.svelte';
+  import ChatPanel from './chat/ChatPanel.svelte';
+  import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import TailRow from './chat/rows/TailRow.svelte';
+  import TodoCard from './chat/TodoCard.svelte';
+  import VirtualList from './chat/VirtualList.svelte';
 
   let { chat }: { chat: SessionListItem } = $props();
-
   const t = i18n.t;
-  const modeLabel: Record<ChatMode, MessageKey> = {
-    terminal: 'chat.mode.terminal',
-    chat: 'chat.mode.chat',
-    split: 'chat.mode.split',
-  };
-  const modeIcon: Record<ChatMode, Component<{ class?: string }>> = {
-    terminal: SquareTerminal,
-    chat: MessageSquare,
-    split: Columns2,
-  };
-  const warningText: Record<string, MessageKey> = {
-    bridgeSilent: 'session.warning.bridgeSilent',
-    inputNotConfirmed: 'session.warning.inputNotConfirmed',
-    inputNotSubmitted: 'session.warning.inputNotSubmitted',
-    inboxConpty: 'session.warning.inboxConpty',
-    stopPending: 'session.warning.stopPending',
-    decisionInTerminal: 'session.warning.decisionInTerminal',
-  };
 
   let id = $derived(chat.session.id);
+  // Stored terminal (PTY) chats cannot continue on the structured transport.
+  let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
   let project = $derived(app.project(chat.session.projectId));
-  let status = $derived(live?.status ?? chat.session.status);
-  let running = $derived(live?.running ?? false);
-  let pill = $derived(sessionPill({ status, running, exitCode: live?.exitCode ?? null }));
-  let title = $derived(live?.title ?? chat.session.title);
-  let interruptible = $derived(running && canInterrupt(status));
-  let profileView = $derived(accounts.view(chat.session.profileId));
+  let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
 
-  // Brief 4.2: before SessionStart, on a dialog Dardanus cannot show, or when the bridge is
-  // silent, the terminal is shown even if the user picked Chat.
-  let mustShowTerminal = $derived(
-    running &&
-      (status.state === 'starting' ||
-        (status.state === 'blocked' && status.kind !== 'permission' && status.kind !== 'question') ||
-        (live?.warnings.includes('bridgeSilent') ?? false)),
+  // Showing a chat attaches its events (stored ones replay first). Reads only.
+  $effect(() => {
+    void sessions.open(id);
+  });
+
+  let items = $derived(live?.timeline.items ?? []);
+  let rows = $derived.by((): ListRow[] => {
+    const base: ListRow[] = chatRows(items);
+    if (!live) return base;
+    const tail = tailRow({
+      state: live.state,
+      running: live.running,
+      refused: live.refusal !== null,
+      turnOpen: live.timeline.turnOpen,
+      last: items.at(-1),
+      empty: items.length === 0,
+      readOnly,
+    });
+    return tail ? [...base, tail] : base;
+  });
+
+  let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
+  let atEnd = $state(true);
+  let todosOpen = $state(true);
+  let todos = $derived(live?.timeline.todos ?? []);
+  let showTodos = $derived(
+    !!live &&
+      todos.length > 0 &&
+      (live.working || live.timeline.turnOpen) &&
+      !todos.every((x) => x.status === 'completed'),
   );
-  let mode = $derived<ChatMode>(ui.chatMode === 'chat' && mustShowTerminal ? 'split' : ui.chatMode);
-  let warnings = $derived((live?.warnings ?? []).filter((code) => code in warningText));
+  let waiting = $derived(live?.openCards ?? []);
 
-  let area: HTMLElement | undefined = $state();
-  let stopOpen = $state(false);
+  // The Inbox asked for a card of this chat: bring its row into view (the card focuses).
+  $effect(() => {
+    const request = sessions.focusRequest;
+    if (!request || !list || !live?.cards.some((c) => c.request.id === request)) return;
+    list.scrollToKey(`card:${request}`);
+  });
 
-  function terminalSize() {
-    const rect = area?.getBoundingClientRect();
-    return sizeFor(rect?.width ?? 960, rect?.height ?? 480);
-  }
-
-  function resume(): void {
-    void sessions.resume(id, terminalSize());
-  }
-
-  function interrupt(): void {
-    if (interruptible) void sessions.interrupt(id);
-  }
-
-  async function stop(force: boolean): Promise<void> {
-    stopOpen = false;
-    const result = await sessions.stop(id, force);
-    if (result?.status === 'ok' && !result.data.exited)
-      ui.chatMode = ui.chatMode === 'chat' ? 'split' : ui.chatMode;
+  function jumpToCard(): void {
+    const first = waiting[0];
+    if (!first) return;
+    sessions.requestFocus(first.request.id);
   }
 
   function signIn(): void {
-    if (profileView && accounts.canAdd) accounts.signInAgain(profileView);
+    const view = accounts.view(chat.session.profileId);
+    if (view && accounts.canAdd) accounts.signInAgain(view);
     else ui.openSettings('accounts');
   }
 
-  // Esc interrupts while a turn runs, when the terminal does not have focus (spec 3).
+  // Esc interrupts a running turn when focus is outside the composer (which handles it).
   function onkeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey)
       return;
-    if (ui.terminalFocused || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || stopOpen) return;
+    if (!live?.working || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"]')) return;
-    if (!interruptible) return;
+    if (target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"], input, textarea')) return;
     event.preventDefault();
-    interrupt();
+    void sessions.interrupt(id);
   }
 </script>
 
 <svelte:window {onkeydown} />
 
-{#snippet placeholder(icon: Component<{ class?: string }>, text: string)}
-  {@const Icon = icon}
-  <div
-    class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-border bg-black px-6 text-center"
-  >
-    <Icon class="size-5 text-faint" />
-    <p class="max-w-80 text-[13px] text-muted-foreground">{text}</p>
-  </div>
-{/snippet}
-
-{#snippet terminalPane()}
-  {#if !sessions.available}
-    {@render placeholder(SquareTerminal, t('chat.terminal.placeholder'))}
-  {:else if live?.terminal}
-    <Terminal source={live.terminal} persistent label={t('chat.terminal.label', { title })} />
-  {:else if live?.pending === 'resume'}
-    <div
-      class="flex min-h-0 min-w-0 flex-1 items-center justify-center gap-2.5 rounded-xl border border-border bg-black text-[13px] text-muted-foreground"
-    >
-      <LoaderCircle class="size-4 animate-spin" />{t('session.state.starting')}
-    </div>
-  {:else if live?.refusal}
-    <div
-      class="flex min-h-0 min-w-0 flex-1 items-center justify-center rounded-xl border border-border bg-black p-6"
-    >
-      <RefusalCard
-        class="w-full max-w-[520px]"
-        error={live.refusal}
-        onSignIn={signIn}
-        onRetry={resume}
-        onOpenCli={() => ui.openSettings('commandLine')}
-      />
-    </div>
-  {:else}
-    <div
-      class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-border bg-black px-6 text-center"
-    >
-      <SquareTerminal class="size-5 text-faint" />
-      <p class="max-w-80 text-[13px] text-muted-foreground">
-        {pill === 'error' ? t('session.failedBody') : t('session.notRunningBody')}
-      </p>
-      <Button variant="outline" size="sm" onclick={resume}>
-        {#if pill === 'error'}<RotateCw />{t('session.restart')}{:else}<Play />{t('session.resume')}{/if}
-      </Button>
-    </div>
-  {/if}
-{/snippet}
-
 <div class="flex h-full min-h-0">
   <section class="@container/chat flex min-w-0 flex-1 flex-col" aria-labelledby="chat-title">
-    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
-      <div class="min-w-0 flex-1">
-        <h1 id="chat-title" class="truncate text-[15px] leading-5 font-semibold text-foreground select-text">
-          {title}
-        </h1>
-        <p
-          class="flex min-w-0 items-center gap-1.5 overflow-hidden text-[12px] leading-5 whitespace-nowrap text-muted-foreground"
-        >
-          <span class="min-w-0 truncate">{project?.name ?? chat.projectPath}</span>
-          <span class="text-faint" aria-hidden="true">·</span>
-          <span class="flex min-w-0 items-center gap-1.5" title={t('chat.account')}>
-            <span
-              class="size-1.5 rounded-full"
-              style:background={safeColor(chat.profileColor)}
-              aria-hidden="true"
-            ></span>
-            {chat.profileLabel}
-          </span>
-        </p>
-      </div>
+    <ChatHeader {chat} session={live} />
 
-      <SessionPill {pill} exitCode={live?.exitCode ?? null} />
-
-      {#if sessions.available}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!interruptible || live?.pending === 'interrupt'}
-          title={t('session.interruptHint')}
-          onclick={interrupt}
-        >
-          <Square class="size-3" />
-          <span class="@max-[640px]/chat:sr-only">{t('session.interrupt')}</span>
-        </Button>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger>
-            {#snippet child({ props })}
-              <IconButton {...props} label={t('session.menu')}><Ellipsis /></IconButton>
-            {/snippet}
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content align="end" class="w-56">
-            {#if running}
-              <DropdownMenu.Item disabled={!!live?.pending} onSelect={() => (stopOpen = true)}>
-                <Square />{t('session.stop')}
-              </DropdownMenu.Item>
-              {#if live?.stillRunning}
-                <DropdownMenu.Item variant="destructive" onSelect={() => void stop(true)}>
-                  <OctagonX />{t('session.endProcess')}
-                </DropdownMenu.Item>
-              {/if}
-            {:else}
-              <DropdownMenu.Item disabled={!!live?.pending} onSelect={resume}>
-                <Play />{t('session.resume')}
-              </DropdownMenu.Item>
-            {/if}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      {/if}
-
-      <ToggleGroup.Root
-        type="single"
-        value={ui.chatMode}
-        onValueChange={(value) => {
-          if (value) ui.chatMode = value as ChatMode;
-        }}
-        aria-label={t('chat.mode')}
-        class="flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-border bg-hover p-0.5"
+    <div class="relative min-h-0 flex-1">
+      <VirtualList
+        bind:this={list}
+        {rows}
+        estimate={estimateRow}
+        label={t('chat.list')}
+        class="h-full pt-7 pb-10"
+        innerClass="mx-auto w-full max-w-[820px]"
+        rowClass="px-6 @max-[560px]/chat:px-4"
+        onBottomChange={(bottom) => (atEnd = bottom)}
       >
-        {#each CHAT_MODES as m (m)}
-          {@const Icon = modeIcon[m]}
-          <ToggleGroup.Item
-            value={m}
-            title={t(modeLabel[m])}
-            class="flex h-[26px] items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground data-[state=on]:bg-selected data-[state=on]:text-foreground data-[state=on]:shadow-[inset_0_0_0_1px_var(--border)]"
-          >
-            <Icon class="size-3.5" />
-            <span class="@max-[760px]/chat:sr-only">{t(modeLabel[m])}</span>
-          </ToggleGroup.Item>
-        {/each}
-      </ToggleGroup.Root>
-    </header>
-
-    <div class="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      {#if warnings.length > 0 || live?.stillRunning}
-        <div class="flex shrink-0 flex-col gap-1.5">
-          {#if live?.stillRunning}
-            <div
-              class="flex items-center gap-2.5 rounded-lg border border-state-attention/35 bg-state-attention/8 px-3 py-2 text-[12.5px] text-body"
-              role="status"
-            >
-              <TriangleAlert class="size-3.5 shrink-0 text-state-attention" />
-              <span class="min-w-0 flex-1">{t('session.stillRunning')}</span>
-              <Button
-                size="sm"
-                variant="destructive"
-                class="h-6 px-2 text-[12px]"
-                onclick={() => void stop(true)}
-              >
-                {t('session.endProcess')}
-              </Button>
-            </div>
-          {/if}
-          {#each warnings as code (code)}
-            <div
-              class="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] text-body"
-              role="status"
-            >
-              <TriangleAlert class="size-3.5 shrink-0 text-state-attention" />
-              <span class="min-w-0 flex-1">{t(warningText[code] as MessageKey)}</span>
-            </div>
-          {/each}
-        </div>
-      {/if}
-
-      <!-- The terminal keeps at least ~8 rows; the card stack scrolls instead. -->
-      <div class="flex min-h-40 flex-1 gap-3" bind:this={area}>
-        {#if mode !== 'chat'}{@render terminalPane()}{/if}
-        {#if mode !== 'terminal'}
-          {#if sessions.available}
-            <Timeline events={live?.timeline ?? []} />
+        {#snippet row(r)}
+          {#if r.kind === 'tail'}
+            {#if live}
+              <div style:padding-top="{spacePx(r.space)}px">
+                <TailRow
+                  tail={r.tail}
+                  session={live}
+                  onRetry={() => void sessions.retry(id)}
+                  onResend={() => void sessions.send(id)}
+                  onSignIn={signIn}
+                  onOpenCli={() => ui.openSettings('commandLine')}
+                />
+              </div>
+            {/if}
           {:else}
-            {@render placeholder(MessageSquare, t('chat.chat.placeholder'))}
+            <ChatRowView row={r} {cwd} />
           {/if}
-        {/if}
-      </div>
+        {/snippet}
+      </VirtualList>
+    </div>
 
-      {#if live}
-        <NeedsYouStack session={live} />
-        {#if live.terminal && !running && live.exitCode !== null}
-          <div class="flex shrink-0 items-center gap-2.5 px-1 text-[12.5px] text-muted-foreground">
-            <span class="min-w-0 flex-1">{t('session.endedNote', { code: live.exitCode })}</span>
-            <Button size="sm" variant="outline" disabled={!!live.pending} onclick={resume}>
-              <Play />{t('session.resume')}
-            </Button>
+    {#if live}
+      <div class="relative mx-auto w-full max-w-[820px] shrink-0 px-6 pb-4 @max-[560px]/chat:px-4">
+        <div
+          class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-background to-transparent"
+          aria-hidden="true"
+        ></div>
+        <div class="absolute -top-12 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+          {#if waiting.length > 0 && !atEnd}
+            <button
+              type="button"
+              class="flex h-8 items-center gap-1.5 rounded-full border border-state-attention/40 bg-popover px-3 text-[12.5px] text-state-attention shadow-popover transition-colors hover:bg-hover"
+              onclick={jumpToCard}
+            >
+              <CircleAlert class="size-3.5" />
+              {waiting.length === 1 ? t('chat.needsYou.one') : t('chat.needsYou', { count: waiting.length })}
+            </button>
+          {/if}
+          {#if !atEnd}
+            <button
+              type="button"
+              class="grid size-8 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-popover transition-colors hover:text-foreground"
+              aria-label={t('chat.jumpToLatest')}
+              title={t('chat.jumpToLatest')}
+              onclick={() => list?.scrollToBottom()}
+            >
+              <ArrowDown class="size-4" />
+            </button>
+          {/if}
+        </div>
+
+        {#if showTodos}
+          <div class="mb-2">
+            <TodoCard {todos} bind:open={todosOpen} />
           </div>
         {/if}
-        <SessionComposer session={live} {status} onInterrupt={interrupt} />
-      {:else if !sessions.available}
-        <p class="shrink-0 text-center text-[12px] text-faint">{t('chat.notConnected')}</p>
-      {/if}
-    </div>
+
+        {#if live.actionError}
+          <div
+            class="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-[12.5px] text-body"
+            role="alert"
+          >
+            <CircleAlert class="size-3.5 shrink-0 text-state-error" />
+            <span class="min-w-0 flex-1 select-text">
+              {t('chat.actionError', { message: live.actionError.message })}
+            </span>
+            <button
+              type="button"
+              class="grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+              aria-label={t('common.dismiss')}
+              onclick={() => sessions.dismissActionError(id)}
+            >
+              <X class="size-3.5" />
+            </button>
+          </div>
+        {/if}
+
+        {#if readOnly}
+          <!-- A chat from the terminal days: readable, but it cannot continue as a chat. -->
+          <div
+            class="flex items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3.5"
+            data-read-only
+          >
+            <SquareTerminal class="size-[18px] shrink-0 text-muted-foreground" />
+            <div class="min-w-0 flex-1">
+              <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.readOnly.title')}</p>
+              <p class="text-[12.5px] leading-5 text-muted-foreground">{t('chat.readOnly.body')}</p>
+            </div>
+            <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
+              <SquarePen />{t('sidebar.newChat')}
+            </Button>
+          </div>
+        {:else}
+          <ChatComposer session={live} />
+        {/if}
+      </div>
+    {/if}
   </section>
 
   {#if ui.panelOpen}
-    <RightPanel />
+    <ChatPanel session={live} {cwd} />
   {/if}
 </div>
-
-<AlertDialog.Root bind:open={stopOpen}>
-  <AlertDialog.Content>
-    <AlertDialog.Header>
-      <AlertDialog.Title>{t('session.stopTitle')}</AlertDialog.Title>
-      <AlertDialog.Description>{t('session.stopBody')}</AlertDialog.Description>
-    </AlertDialog.Header>
-    <AlertDialog.Footer>
-      <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
-      <AlertDialog.Action variant="destructive" onclick={() => void stop(false)}>
-        {t('session.stopConfirm')}
-      </AlertDialog.Action>
-    </AlertDialog.Footer>
-  </AlertDialog.Content>
-</AlertDialog.Root>

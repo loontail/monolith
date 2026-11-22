@@ -2,7 +2,8 @@
 // which answer a click sends. Options are exactly the ones the runtime supplied, in its
 // order and with its labels; "always" options also show the scope they were offered with,
 // named exactly. Nothing here picks an answer: answers are built only for the option the
-// user clicked. There is no approve-all.
+// user clicked. There is no approve-all, and in structured chats no hand-back to a
+// terminal (docs/design/chat-structured.md 3): a request nobody answers is denied.
 
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -36,10 +37,9 @@ export type CardStatus =
   /** The user's answer is on its way. */
   | 'sending'
   | 'answered'
-  /** "Answer in terminal" was clicked: the TUI's own dialog took over. */
-  | 'handedBack'
-  /** The request closed without an answer from Dardanus (answered in the terminal, or timed out). */
-  | 'answeredInTerminal'
+  /** The request closed without an answer from Dardanus (the CLI withdrew it). */
+  | 'closed'
+  /** Nobody answered in time: the call was denied. */
   | 'expired'
   | 'sessionEnded';
 
@@ -128,13 +128,6 @@ export function answerFor(view: OptionView, formValues: Value | null, message: s
     message: view.carriesMessage && text !== '' ? text : null,
   };
 }
-
-/** "Answer in terminal": no decision; the TUI's own dialog takes over (brief 8.4). */
-export const HAND_BACK: InteractionAnswer = Object.freeze({
-  optionId: null,
-  formValues: null,
-  message: null,
-});
 
 // ---------------------------------------------------------------------------------------
 // Payloads (as the runtime's mapper builds them)
@@ -286,7 +279,10 @@ export function cardHeadline(
   }
 }
 
-/** Requests whose kind this build cannot show get only "Answer in terminal". */
-export function needsTerminal(request: Pick<InteractionRequest, 'kind' | 'options'>): boolean {
+/**
+ * Requests this build cannot show, or that offer no option: they are shown read-only and
+ * the CLI denies the call when it times out (nothing is ever approved by the app).
+ */
+export function cannotAnswer(request: Pick<InteractionRequest, 'kind' | 'options'>): boolean {
   return cardKind(request.kind) === 'other' || request.options.length === 0;
 }

@@ -111,6 +111,8 @@ export interface MockChat {
   title: string;
   status: SessionStatus;
   minutesAgo: number;
+  /** A chat from the terminal days (read-only now). */
+  transport?: 'pty' | 'streamJson';
 }
 
 export const CHATS: MockChat[] = [
@@ -159,8 +161,9 @@ export const CHATS: MockChat[] = [
     projectId: 'mockp2',
     profileId: 'mockhome',
     title: 'Update the release checklist',
-    status: { state: 'idle' },
+    status: { state: 'exited' },
     minutesAgo: 50,
+    transport: 'pty',
   },
 ];
 
@@ -178,7 +181,7 @@ export function listItem(
       profileId: chat.profileId,
       projectId: chat.projectId,
       worktreeId: null,
-      transport: 'pty',
+      transport: chat.transport ?? 'streamJson',
       vendorSessions: [],
       title: chat.title,
       status: chat.status,

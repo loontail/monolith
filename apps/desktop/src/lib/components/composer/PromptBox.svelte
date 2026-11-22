@@ -1,0 +1,375 @@
+<script lang="ts">
+  // The message box of the home screen and the chat (docs/design/chat-structured.md 5): it
+  // grows with its text; Enter sends, Shift+Enter adds a line; pasted or dropped images
+  // become attachments; `/` opens the command menu; while a turn runs, Send becomes Stop
+  // and Esc interrupts. Every send and stop is the user's key or click.
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Paperclip from '@lucide/svelte/icons/paperclip';
+  import Square from '@lucide/svelte/icons/square';
+  import X from '@lucide/svelte/icons/x';
+  import type { Snippet } from 'svelte';
+  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
+  import {
+    attachProblem,
+    COMPOSER_MAX_LINES,
+    composerKey,
+    MAX_ATTACHMENTS,
+    pickSlash,
+    readAttachment,
+    slashMatches,
+    slashQuery,
+    type DraftAttachment,
+  } from '$lib/chat/composer';
+  import type { SlashCommand } from '$lib/chat/events';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+
+  let {
+    value,
+    attachments = [],
+    commands = [],
+    placeholder,
+    label,
+    disabled = false,
+    working = false,
+    canSend,
+    busy = false,
+    stopping = false,
+    autofocus = false,
+    large = false,
+    onInput,
+    onAttach,
+    onRemove,
+    onSend,
+    onStop,
+    chips,
+    sendLabel,
+  }: {
+    value: string;
+    attachments?: DraftAttachment[];
+    commands?: SlashCommand[];
+    placeholder: string;
+    label: string;
+    disabled?: boolean;
+    working?: boolean;
+    canSend: boolean;
+    busy?: boolean;
+    stopping?: boolean;
+    autofocus?: boolean;
+    /** The home screen's taller box. */
+    large?: boolean;
+    onInput: (text: string) => void;
+    onAttach?: (added: DraftAttachment[]) => void;
+    onRemove?: (id: string) => void;
+    onSend: () => void;
+    onStop?: () => void;
+    chips?: Snippet;
+    sendLabel?: string;
+  } = $props();
+
+  const t = i18n.t;
+  let box: HTMLTextAreaElement | undefined = $state();
+  let fileInput: HTMLInputElement | undefined = $state();
+  let caret = $state(0);
+  let menuIndex = $state(0);
+  let menuClosed = $state(false);
+  let dragging = $state(false);
+  let problem = $state<string | null>(null);
+
+  let query = $derived(menuClosed ? null : slashQuery(value, caret));
+  let matches = $derived(
+    query === null
+      ? []
+      : slashMatches(
+          commands.map((c) => c.name),
+          query,
+        ),
+  );
+  let described = $derived(new Map(commands.map((c) => [c.name.replace(/^\//u, ''), c])));
+  let menu = $derived(query !== null && commands.length > 0);
+
+  $effect(() => {
+    if (autofocus && box && !disabled) box.focus();
+  });
+
+  // A new query starts at the first match.
+  $effect(() => {
+    void query;
+    menuIndex = 0;
+  });
+
+  function setText(text: string, at?: number): void {
+    onInput(text);
+    queueMicrotask(() => {
+      if (!box || at === undefined) return;
+      box.setSelectionRange(at, at);
+      caret = at;
+    });
+  }
+
+  function pick(command: string): void {
+    const next = pickSlash(value, command);
+    setText(next.text, next.caret);
+    menuClosed = true;
+    box?.focus();
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    const key = composerKey(event, { working, menu: menu && matches.length > 0 });
+    if (!key) return;
+    event.preventDefault();
+    event.stopPropagation();
+    switch (key) {
+      case 'send':
+        if (canSend && !busy) onSend();
+        break;
+      case 'newline': {
+        if (!box) return;
+        const { selectionStart: s, selectionEnd: e } = box;
+        setText(`${value.slice(0, s)}\n${value.slice(e)}`, s + 1);
+        break;
+      }
+      case 'interrupt':
+        onStop?.();
+        break;
+      case 'menuUp':
+        menuIndex = (menuIndex - 1 + matches.length) % matches.length;
+        break;
+      case 'menuDown':
+        menuIndex = (menuIndex + 1) % matches.length;
+        break;
+      case 'menuPick': {
+        const command = matches[menuIndex];
+        if (command) pick(command);
+        break;
+      }
+      case 'menuClose':
+        menuClosed = true;
+        break;
+    }
+  }
+
+  function oninput(event: Event & { currentTarget: HTMLTextAreaElement }): void {
+    menuClosed = false;
+    caret = event.currentTarget.selectionStart;
+    onInput(event.currentTarget.value);
+  }
+
+  function onselect(): void {
+    if (box) caret = box.selectionStart;
+  }
+
+  /** Images the user pasted, dropped or picked. */
+  async function attach(files: readonly File[]): Promise<void> {
+    if (!onAttach) return;
+    problem = null;
+    const added: DraftAttachment[] = [];
+    for (const file of files) {
+      const why = attachProblem(file.type, file.size, attachments.length + added.length);
+      if (why === 'type') problem = t('composer.attach.type');
+      else if (why === 'size') problem = t('composer.attach.size', { name: file.name || 'image' });
+      else if (why === 'count') problem = t('composer.attach.count', { max: MAX_ATTACHMENTS });
+      if (why) continue;
+      added.push(await readAttachment(file));
+    }
+    if (added.length > 0) onAttach(added);
+  }
+
+  function onpaste(event: ClipboardEvent): void {
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (files.length === 0 || !onAttach) return;
+    event.preventDefault();
+    void attach(files);
+  }
+
+  function ondrop(event: DragEvent): void {
+    dragging = false;
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (files.length === 0 || !onAttach) return;
+    event.preventDefault();
+    void attach(files);
+  }
+
+  function ondragover(event: DragEvent): void {
+    if (!onAttach || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    dragging = true;
+  }
+
+  const maxHeight = COMPOSER_MAX_LINES * 24 + 24;
+</script>
+
+<div class="@container/composer relative">
+  {#if menu}
+    <div
+      class="absolute inset-x-0 bottom-full z-30 mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover"
+      role="listbox"
+      aria-label={t('composer.commands')}
+    >
+      <p class="eyebrow px-3 pt-2.5 pb-1 text-faint">{t('composer.commands')}</p>
+      {#if matches.length === 0}
+        <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground">{t('composer.noCommands')}</p>
+      {:else}
+        <ul class="max-h-64 overflow-y-auto p-1 pt-0">
+          {#each matches as command, i (command)}
+            {@const info = described.get(command)}
+            <li>
+              <button
+                type="button"
+                role="option"
+                aria-selected={i === menuIndex}
+                class="flex min-h-8 w-full items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
+                onmouseenter={() => (menuIndex = i)}
+                onmousedown={(e) => e.preventDefault()}
+                onclick={() => pick(command)}
+              >
+                <span class="shrink-0 font-mono">
+                  <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
+                      class="ml-1.5 text-faint"
+                    >
+                      {info.argumentHint}
+                    </span>{/if}
+                </span>
+                {#if info?.description}
+                  <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
+                {/if}
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {/if}
+
+  <div
+    class={cn(
+      'relative rounded-[22px] border border-border bg-composer shadow-[0_1px_0_0_rgb(255_255_255/0.03)_inset,0_10px_32px_-12px_rgb(0_0_0/0.7)] transition-colors duration-150 focus-within:border-border-strong',
+      dragging && 'border-foreground/40',
+      disabled && 'opacity-60',
+    )}
+    role="group"
+    aria-label={label}
+    {ondragover}
+    ondragleave={() => (dragging = false)}
+    {ondrop}
+  >
+    {#if attachments.length > 0}
+      <div class="flex flex-wrap gap-2 px-3.5 pt-3.5">
+        {#each attachments as a (a.id)}
+          <div class="group/att relative">
+            <img
+              src={a.url}
+              alt={a.name}
+              title={a.name}
+              class="size-16 rounded-xl border border-border object-cover"
+            />
+            <button
+              type="button"
+              class="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border-strong bg-popover text-muted-foreground shadow-sm transition-colors hover:text-foreground"
+              aria-label={t('composer.removeAttachment', { name: a.name })}
+              onclick={() => onRemove?.(a.id)}
+            >
+              <X class="size-3" />
+            </button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+
+    <textarea
+      bind:this={box}
+      class={cn(
+        'block w-full resize-none bg-transparent px-[18px] text-[14.5px] leading-6 text-foreground outline-none placeholder:text-faint focus-visible:outline-none disabled:cursor-not-allowed',
+        large ? 'min-h-[84px] pt-4 pb-1' : 'min-h-[52px] pt-3.5 pb-1',
+      )}
+      style:max-height="{maxHeight}px"
+      style="field-sizing: content"
+      rows="1"
+      {placeholder}
+      aria-label={label}
+      {disabled}
+      spellcheck="true"
+      {value}
+      {oninput}
+      {onkeydown}
+      {onpaste}
+      onkeyup={onselect}
+      onclick={onselect}></textarea>
+
+    <div class="flex items-center gap-1 px-2.5 pt-1 pb-2.5">
+      {#if onAttach}
+        <Tooltip.Root>
+          <Tooltip.Trigger>
+            {#snippet child({ props })}
+              <button
+                type="button"
+                {...props}
+                class="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+                aria-label={t('composer.attach')}
+                {disabled}
+                onclick={() => fileInput?.click()}
+              >
+                <Paperclip class="size-4" />
+              </button>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content side="top">{t('composer.attach')}</Tooltip.Content>
+        </Tooltip.Root>
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          class="hidden"
+          onchange={(e) => {
+            const files = [...(e.currentTarget.files ?? [])];
+            e.currentTarget.value = '';
+            void attach(files);
+          }}
+        />
+      {/if}
+      {@render chips?.()}
+      <span class="flex-1"></span>
+      {#if working && onStop}
+        <button
+          type="button"
+          class="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-40"
+          aria-label={t('composer.stop')}
+          title={t('composer.stop')}
+          disabled={stopping}
+          onclick={onStop}
+        >
+          {#if stopping}<LoaderCircle class="size-4 animate-spin" />{:else}<Square
+              class="size-3 fill-current"
+            />{/if}
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
+          aria-label={sendLabel ?? t('composer.send')}
+          title={sendLabel ?? t('composer.send')}
+          disabled={!canSend || busy || disabled}
+          onclick={onSend}
+        >
+          {#if busy}<LoaderCircle class="size-4 animate-spin" />{:else}<ArrowUp
+              class="size-4"
+              strokeWidth={2.25}
+            />{/if}
+        </button>
+      {/if}
+    </div>
+
+    {#if dragging}
+      <div
+        class="pointer-events-none absolute inset-0 grid place-items-center rounded-[22px] bg-background/70 text-[13px] text-foreground"
+      >
+        {t('composer.dropHint')}
+      </div>
+    {/if}
+  </div>
+  {#if problem}
+    <p class="mt-1.5 px-4 text-[12px] text-state-attention" role="status">{problem}</p>
+  {/if}
+</div>
