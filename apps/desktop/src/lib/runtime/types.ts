@@ -55,9 +55,86 @@ export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
 export type RuntimeWarning = RuntimeWarning_Serialize;
 
+// ---------------------------------------------------------------------------------------
+// The structured transport (docs/design/chat-structured.md 4). LOCAL until the generated
+// bindings carry them; $lib/runtime/ipc maps them to the commands, one place each.
+
+/** Permission modes a chat may use: never bypass (brief 3.7). */
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
+export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan'];
+
+/** `--effort` levels (B2 CLI-14); null is the CLI's own default. */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** What a chat starts (or resumes) with; null leaves the CLI's default. */
+export interface ChatOptions {
+  /** A model alias (`opus`, `sonnet`, `haiku`) or id; null is the account's default. */
+  model: string | null;
+  permissionMode: PermissionMode | null;
+  effort: Effort | null;
+}
+
+export const DEFAULT_OPTIONS: Readonly<ChatOptions> = Object.freeze({
+  model: null,
+  permissionMode: null,
+  effort: null,
+});
+
+/** One attachment of a message the user sends (images go as content blocks). */
+export interface OutgoingAttachment {
+  name: string;
+  mediaType: string;
+  dataBase64: string;
+}
+
+export interface OutgoingMessage {
+  text: string;
+  attachments: OutgoingAttachment[];
+}
+
+/** What `session_send` returns: the message's id, and whether the CLI queued it. */
+export interface ChatSendResult {
+  /** The Dardanus message id (`itemId` of the `userPrompt` event), when known. */
+  itemId: string | null;
+  /** Sent while a turn runs: the CLI takes it after the turn. */
+  queued: boolean;
+  /** The chat's process was not running and was resumed for this message. */
+  resumed: boolean;
+}
+
+/** One thing a folder will run or load (the trust gate, chat-structured.md 1). */
+export type TrustItemKind = 'hook' | 'env' | 'mcpServer' | 'plugin' | 'claudeMd' | 'settings' | 'other';
+
+export interface TrustItem {
+  kind: TrustItemKind;
+  /** The hook event, variable name, server or plugin name, or file name. */
+  name: string;
+  /** The command or address it runs (never a variable's value). */
+  detail: string | null;
+  /** The file it comes from, relative to the folder. */
+  source: string | null;
+}
+
+export interface TrustStatus {
+  trusted: boolean;
+  fingerprint: string;
+  items: TrustItem[];
+  /** The folder was trusted before with another fingerprint: its settings changed. */
+  changed: boolean;
+}
+
+/** What the browser sign-in (`claude auth login` without a console) reports. */
+export type SignInEvent =
+  /** The CLI asked for an interactive console (a method choice, or it needs a TTY). */
+  | { type: 'needsConsole'; reason: string | null }
+  /** The login process ended. */
+  | { type: 'exited'; exitCode: number | null }
+  /** The sign-in check that runs after the login ends. */
+  | { type: 'signIn'; profile: ProfileView };
+
 /**
- * The result of sending input-box text through the input gate (brief 4.2).
- * LOCAL ADDITION: `warnings` (e.g. "shellMode", "trailingBackslash") arrives with
- * task/p2-runtime-fixes; until then it is absent.
+ * The result of sending input-box text through the input gate (brief 4.2): the terminal
+ * transport's send, kept for the login console's types only.
  */
-export type SendResult = SendResult_Serialize & { warnings?: string[] };
+export type SendResult = SendResult_Serialize;

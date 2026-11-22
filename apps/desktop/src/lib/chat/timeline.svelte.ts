@@ -1,0 +1,696 @@
+// A chat's conversation built from its events (docs/design/chat-structured.md 2, 5): user
+// messages, text and thinking blocks, tool calls, subagents with their own rows, cards,
+// turn footers. Structure changes (a new item) publish a new list once per batch; streamed
+// text lands in its item's own state once per animation frame, so only that item's view
+// updates while a block streams. Markdown is parsed lazily, by the view that shows the
+// item, and each complete block only once.
+
+import type { Block } from '$lib/markdown';
+import type { Value } from '$lib/ipc/client';
+import type { EditDiff } from '$lib/cards/diff';
+import type {
+  ChatEvent,
+  MessageAttachment,
+  RateLimit,
+  Todo,
+  TokenUsage,
+  ToolKind,
+  ToolResult,
+} from './events';
+import { todosOf } from './events';
+import { MarkdownStream } from './markdownStream';
+import { isGroupable, toolDiffs, type ToolPhase } from './tools';
+
+/** Runs a flush later: one animation frame in the app, by hand in tests. */
+export type Schedule = (run: () => void) => void;
+
+const defaultSchedule: Schedule = (run) => {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => run());
+  else queueMicrotask(run);
+};
+
+export interface AttachmentView extends MessageAttachment {
+  /** A local preview (`blob:` or `data:` address) of an image the user attached here. */
+  url: string | null;
+}
+
+export class UserItem {
+  readonly kind = 'user';
+  readonly key: string;
+  readonly ts: number;
+  readonly text: string;
+  readonly attachments: AttachmentView[];
+  /** Shown before the runtime confirmed it (the `userPrompt` event). */
+  pending = $state(false);
+  itemId: string | null = null;
+
+  constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
+    this.key = key;
+    this.ts = ts;
+    this.text = text;
+    this.attachments = attachments;
+    this.pending = pending;
+  }
+}
+
+/** Shared by text and thinking: text that streams, then completes. */
+abstract class StreamedItem {
+  readonly key: string;
+  readonly parent: string | null;
+  readonly startedAt: number;
+  text = $state('');
+  streaming = $state(true);
+
+  constructor(key: string, parent: string | null, startedAt: number) {
+    this.key = key;
+    this.parent = parent;
+    this.startedAt = startedAt;
+  }
+}
+
+export class TextItem extends StreamedItem {
+  readonly kind = 'text';
+  #md = new MarkdownStream();
+  #finished: string | null = null;
+  #final: Block[] = [];
+
+  /** The markdown blocks, parsed on first read by a view (lazy), complete blocks once. */
+  readonly blocks: Block[] = $derived.by(() => {
+    const text = this.text;
+    if (this.streaming) return this.#md.update(text);
+    if (this.#finished !== text) {
+      this.#final = this.#md.finish(text);
+      this.#finished = text;
+    }
+    return this.#final;
+  });
+}
+
+export class ThinkingItem extends StreamedItem {
+  readonly kind = 'thinking';
+  redacted = $state(false);
+  endedAt = $state<number | null>(null);
+}
+
+export class ToolItem {
+  readonly kind = 'tool';
+  readonly key: string;
+  readonly name: string;
+  readonly toolKind: ToolKind;
+  readonly input: Value;
+  readonly parent: string | null;
+  readonly mcpServer: string | null;
+  readonly startedAt: number;
+  phase = $state<ToolPhase>('running');
+  result = $state.raw<ToolResult | null>(null);
+  error = $state<string | null>(null);
+  durationMs = $state<number | null>(null);
+  #diffs: EditDiff[] | null | undefined;
+
+  constructor(
+    key: string,
+    name: string,
+    kind: ToolKind,
+    input: Value,
+    parent: string | null,
+    mcpServer: string | null,
+    startedAt: number,
+  ) {
+    this.key = key;
+    this.name = name;
+    this.toolKind = kind;
+    this.input = input;
+    this.parent = parent;
+    this.mcpServer = mcpServer;
+    this.startedAt = startedAt;
+  }
+
+  /** The proposed edit as diffs (edits and writes), computed once when first shown. */
+  get diffs(): EditDiff[] | null {
+    if (this.#diffs === undefined)
+      this.#diffs = toolDiffs({ name: this.name, kind: this.toolKind, input: this.input });
+    return this.#diffs;
+  }
+}
+
+export class SubagentItem {
+  readonly kind = 'subagent';
+  readonly key: string;
+  readonly parent: string | null;
+  readonly startedAt: number;
+  agentType = $state('');
+  description = $state('');
+  input = $state.raw<Value>(null);
+  phase = $state<ToolPhase>('running');
+  result = $state.raw<ToolResult | null>(null);
+  error = $state<string | null>(null);
+  /** Tool calls inside it, nested ones included (the live count). */
+  toolCount = $state(0);
+  children = $state.raw<ChatItem[]>([]);
+  readonly list: ChatItem[] = [];
+
+  constructor(key: string, parent: string | null, startedAt: number) {
+    this.key = key;
+    this.parent = parent;
+    this.startedAt = startedAt;
+  }
+}
+
+export class CardItem {
+  readonly kind = 'card';
+  readonly key: string;
+  readonly requestId: string;
+  readonly ts: number;
+  constructor(requestId: string, ts: number) {
+    this.key = `card:${requestId}`;
+    this.requestId = requestId;
+    this.ts = ts;
+  }
+}
+
+export class TurnItem {
+  readonly kind = 'turn';
+  readonly key: string;
+  constructor(
+    key: string,
+    readonly durationMs: number | null,
+    readonly numTurns: number | null,
+    readonly costUsd: number | null,
+    readonly usage: TokenUsage,
+    readonly contextTokens: number | null,
+    /** The text of the turn's answer, for Copy. */
+    readonly answer: string,
+  ) {
+    this.key = key;
+  }
+}
+
+export class FailedItem {
+  readonly kind = 'failed';
+  constructor(
+    readonly key: string,
+    readonly subtype: string,
+    readonly message: string,
+  ) {}
+}
+
+export type NoticeKind = 'compacting' | 'compacted' | 'interrupted';
+
+export class NoticeItem {
+  readonly kind = 'notice';
+  constructor(
+    readonly key: string,
+    readonly notice: NoticeKind,
+  ) {}
+}
+
+export type ChatItem =
+  | UserItem
+  | TextItem
+  | ThinkingItem
+  | ToolItem
+  | SubagentItem
+  | CardItem
+  | TurnItem
+  | FailedItem
+  | NoticeItem;
+
+export interface UsageTotals {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** API-equivalent estimate, not what a subscription bills (brief 8.6). */
+  costUsd: number | null;
+  turns: number;
+  durationMs: number;
+  contextTokens: number | null;
+  contextPercent: number | null;
+}
+
+const EMPTY_USAGE: UsageTotals = {
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  costUsd: null,
+  turns: 0,
+  durationMs: 0,
+  contextTokens: null,
+  contextPercent: null,
+};
+
+export class ChatTimeline {
+  /** The top-level items, in order (a new array on every structure change). */
+  items = $state.raw<ChatItem[]>([]);
+  /** The latest todo list (TodoWrite). */
+  todos = $state.raw<Todo[]>([]);
+  usage = $state.raw<UsageTotals>(EMPTY_USAGE);
+  rateLimits = $state.raw<{ limits: RateLimit[]; at: number } | null>(null);
+  /** Finished edits and writes, oldest first (the Changes panel). */
+  edits = $state.raw<ToolItem[]>([]);
+  /** A turn is in progress since the last user message (for the Working row). */
+  turnOpen = $state(false);
+
+  readonly #schedule: Schedule;
+  // Indexes and buffers, not state: views read the published lists and the items' fields.
+  /* eslint-disable svelte/prefer-svelte-reactivity */
+  readonly #root: ChatItem[] = [];
+  readonly #byKey = new Map<string, ChatItem>();
+  readonly #byItemId = new Map<string, UserItem>();
+  readonly #dirty = new Set<SubagentItem | null>();
+  readonly #pending = new Map<StreamedItem, string>();
+  /* eslint-enable svelte/prefer-svelte-reactivity */
+  #flushQueued = false;
+  #lastTs = 0;
+  #local = 0;
+  /** Text items of the current turn, for the footer's Copy. */
+  #turnText: TextItem[] = [];
+
+  constructor(schedule: Schedule = defaultSchedule) {
+    this.#schedule = schedule;
+  }
+
+  /** Applies a batch of events; the item lists are published once at the end. */
+  apply(events: readonly ChatEvent[]): void {
+    for (const event of events) this.#apply(event);
+    this.#publish();
+  }
+
+  /** Streamed text now (the frame callback; tests call it by hand). */
+  flush(): void {
+    this.#flushQueued = false;
+    for (const [item, text] of this.#pending) if (item.streaming) item.text += text;
+    this.#pending.clear();
+  }
+
+  /** The user's message, shown at once; the `userPrompt` event confirms it later. */
+  addLocal(text: string, attachments: AttachmentView[], ts = Date.now()): UserItem {
+    const item = new UserItem(`local:${++this.#local}`, ts, text, attachments, true);
+    this.#append(null, item);
+    this.turnOpen = true;
+    this.#publish();
+    return item;
+  }
+
+  /** A message that could not be sent goes away again (its text returns to the draft). */
+  removeLocal(item: UserItem): void {
+    const i = this.#root.indexOf(item);
+    if (i < 0) return;
+    this.#root.splice(i, 1);
+    this.#byKey.delete(item.key);
+    this.#dirty.add(null);
+    this.turnOpen = false;
+    this.#publish();
+  }
+
+  get(key: string): ChatItem | undefined {
+    return this.#byKey.get(key);
+  }
+
+  #apply(e: ChatEvent): void {
+    const prevTs = this.#lastTs || e.ts;
+    this.#lastTs = e.ts;
+    switch (e.type) {
+      case 'userPrompt': {
+        this.#finishStreaming();
+        const known = e.itemId ? this.#byItemId.get(e.itemId) : undefined;
+        const local =
+          known ??
+          (this.#root.find((x) => x.kind === 'user' && x.pending && x.text === e.text) as
+            UserItem | undefined);
+        if (local) {
+          local.pending = false;
+          if (e.itemId) {
+            local.itemId = e.itemId;
+            this.#byItemId.set(e.itemId, local);
+          }
+        } else {
+          const item = new UserItem(
+            `user:${e.itemId ?? e.seq}`,
+            e.ts,
+            e.text,
+            e.attachments.map((a) => ({ ...a, url: null })),
+            false,
+          );
+          item.itemId = e.itemId;
+          if (e.itemId) this.#byItemId.set(e.itemId, item);
+          this.#append(null, item);
+        }
+        this.#turnText = [];
+        this.turnOpen = true;
+        break;
+      }
+      case 'textDelta':
+      case 'thinkingDelta': {
+        if (e.delta === '') break;
+        const item = this.#streamed(e.type === 'textDelta' ? 'text' : 'thinking', e, prevTs);
+        if (!item.streaming) break; // the final text is in already
+        this.#pending.set(item, (this.#pending.get(item) ?? '') + e.delta);
+        if (!this.#flushQueued) {
+          this.#flushQueued = true;
+          this.#schedule(() => this.flush());
+        }
+        break;
+      }
+      case 'text':
+      case 'thinking': {
+        const item = this.#streamed(e.type, e, prevTs);
+        this.#pending.delete(item);
+        item.text = e.text;
+        item.streaming = false;
+        if (item instanceof ThinkingItem) {
+          item.redacted = e.type === 'thinking' && e.redacted;
+          item.endedAt = e.ts;
+        }
+        break;
+      }
+      case 'toolStarted': {
+        if (this.#byKey.has(e.toolUseId)) break;
+        this.#finishStreaming(e.parent);
+        if (e.kind === 'task') {
+          const sub = this.#subagent(e.toolUseId, e.parent, e.ts);
+          sub.input = e.input;
+          const f = e.input as Record<string, Value> | null;
+          if (f && typeof f === 'object' && !Array.isArray(f)) {
+            if (!sub.agentType && typeof f.subagent_type === 'string') sub.agentType = f.subagent_type;
+            if (!sub.description && typeof f.description === 'string') sub.description = f.description;
+          }
+          this.#countTool(e.parent);
+          break;
+        }
+        const tool = new ToolItem(e.toolUseId, e.name, e.kind, e.input, e.parent, e.mcpServer, e.ts);
+        this.#append(e.parent, tool);
+        this.#countTool(e.parent);
+        if (e.kind === 'todo') {
+          const todos = todosOf((e.input as Record<string, Value> | null)?.todos);
+          if (todos.length > 0) this.todos = todos;
+        }
+        break;
+      }
+      case 'toolFinished': {
+        const item = this.#byKey.get(e.toolUseId);
+        if (item instanceof ToolItem) {
+          item.phase = 'done';
+          item.result = e.result;
+          item.durationMs = e.durationMs ?? Math.max(0, e.ts - item.startedAt);
+          if (item.toolKind === 'edit' || item.toolKind === 'write') this.edits = [...this.edits, item];
+        } else if (item instanceof SubagentItem) {
+          item.phase = 'done';
+          item.result = e.result;
+        }
+        break;
+      }
+      case 'toolFailed': {
+        const item = this.#byKey.get(e.toolUseId);
+        if (item instanceof ToolItem || item instanceof SubagentItem) {
+          item.phase = 'failed';
+          item.error = e.error;
+          if (item instanceof ToolItem) item.durationMs = Math.max(0, e.ts - item.startedAt);
+        }
+        break;
+      }
+      case 'subagentStarted': {
+        const sub = this.#subagent(e.toolUseId, null, e.ts);
+        if (e.agentType) sub.agentType = e.agentType;
+        if (e.description) sub.description = e.description;
+        break;
+      }
+      case 'subagentStopped': {
+        const sub = this.#byKey.get(e.toolUseId);
+        if (sub instanceof SubagentItem && sub.phase === 'running') sub.phase = 'done';
+        break;
+      }
+      case 'todos':
+        this.todos = e.todos;
+        break;
+      case 'cardOpened': {
+        const key = `card:${e.request.id}`;
+        if (!this.#byKey.has(key)) this.#append(null, new CardItem(e.request.id, e.ts));
+        break;
+      }
+      case 'turnCompleted': {
+        this.flush();
+        this.#finishStreaming();
+        this.#settleRunning('done');
+        const answer = this.#turnText.map((t) => t.text).join('\n\n');
+        this.#append(
+          null,
+          new TurnItem(
+            `turn:${e.seq || e.ts}`,
+            e.durationMs,
+            e.numTurns,
+            e.costUsd,
+            e.usage,
+            e.contextTokens,
+            answer,
+          ),
+        );
+        const u = this.usage;
+        this.usage = {
+          input: u.input + e.usage.input,
+          output: u.output + e.usage.output,
+          cacheRead: u.cacheRead + e.usage.cacheRead,
+          cacheWrite: u.cacheWrite + e.usage.cacheWrite,
+          costUsd: e.costUsd === null ? u.costUsd : (u.costUsd ?? 0) + e.costUsd,
+          turns: u.turns + 1,
+          durationMs: u.durationMs + (e.durationMs ?? 0),
+          contextTokens: e.contextTokens ?? u.contextTokens,
+          contextPercent: u.contextPercent,
+        };
+        this.#turnText = [];
+        this.turnOpen = false;
+        break;
+      }
+      case 'turnFailed': {
+        this.flush();
+        this.#finishStreaming();
+        this.#settleRunning('failed');
+        const interrupted = /interrupt/iu.test(e.subtype) || /interrupt/iu.test(e.message);
+        this.#append(
+          null,
+          interrupted
+            ? new NoticeItem(`notice:${e.seq || e.ts}`, 'interrupted')
+            : new FailedItem(`fail:${e.seq || e.ts}`, e.subtype, e.message),
+        );
+        this.#turnText = [];
+        this.turnOpen = false;
+        break;
+      }
+      case 'compaction':
+        this.#append(
+          null,
+          new NoticeItem(`notice:${e.seq || e.ts}`, e.phase === 'started' ? 'compacting' : 'compacted'),
+        );
+        break;
+      case 'usage':
+        this.usage = {
+          ...this.usage,
+          contextTokens: e.contextTokens ?? this.usage.contextTokens,
+          contextPercent: e.contextPercent ?? this.usage.contextPercent,
+        };
+        break;
+      case 'rateLimits':
+        if (e.limits.length > 0) this.rateLimits = { limits: e.limits, at: e.ts };
+        break;
+      case 'processExited':
+        this.flush();
+        this.#finishStreaming();
+        this.#settleRunning('failed');
+        this.turnOpen = false;
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** The text or thinking item of a content block, created on its first delta or final. */
+  #streamed(
+    kind: 'text' | 'thinking',
+    e: { messageId: string; blockIndex: number; parent: string | null; ts: number },
+    prevTs: number,
+  ): StreamedItem {
+    const key = `${kind === 'text' ? 't' : 'th'}:${e.messageId}:${e.blockIndex}`;
+    const known = this.#byKey.get(key);
+    if (known instanceof StreamedItem) return known;
+    const item =
+      kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, prevTs);
+    this.#append(e.parent, item);
+    if (item instanceof TextItem && e.parent === null) this.#turnText.push(item);
+    return item;
+  }
+
+  #subagent(key: string, parent: string | null, ts: number): SubagentItem {
+    const known = this.#byKey.get(key);
+    if (known instanceof SubagentItem) return known;
+    const sub = new SubagentItem(key, parent, ts);
+    this.#append(parent, sub);
+    return sub;
+  }
+
+  #container(parent: string | null): { list: ChatItem[]; owner: SubagentItem | null } {
+    if (parent === null) return { list: this.#root, owner: null };
+    const known = this.#byKey.get(parent);
+    // A child seen before its Task call: the subagent block starts with it.
+    const sub = known instanceof SubagentItem ? known : this.#subagent(parent, null, this.#lastTs);
+    return { list: sub.list, owner: sub };
+  }
+
+  #append(parent: string | null, item: ChatItem): void {
+    const { list, owner } = this.#container(parent);
+    list.push(item);
+    this.#byKey.set(item.key, item);
+    this.#dirty.add(owner);
+  }
+
+  #countTool(parent: string | null): void {
+    let key = parent;
+    let guard = 0;
+    while (key !== null && guard++ < 32) {
+      const sub = this.#byKey.get(key);
+      if (!(sub instanceof SubagentItem)) break;
+      sub.toolCount += 1;
+      key = sub.parent;
+    }
+  }
+
+  /** A new block began: earlier blocks of that level stopped streaming. */
+  #finishStreaming(parent: string | null | undefined = undefined): void {
+    for (const item of this.#pending.keys())
+      if (parent === undefined || item.parent === parent) {
+        item.text += this.#pending.get(item) ?? '';
+        this.#pending.delete(item);
+      }
+    const visit = (list: readonly ChatItem[]) => {
+      for (let i = list.length - 1, n = 0; i >= 0 && n < 8; i--, n++) {
+        const item = list[i];
+        if (
+          item instanceof StreamedItem &&
+          item.streaming &&
+          (parent === undefined || item.parent === parent)
+        ) {
+          item.streaming = false;
+          if (item instanceof ThinkingItem && item.endedAt === null) item.endedAt = this.#lastTs;
+        }
+        if (item instanceof SubagentItem && parent === undefined) visit(item.list);
+      }
+    };
+    visit(this.#root);
+  }
+
+  /** The turn ended: nothing it started runs on. */
+  #settleRunning(phase: 'done' | 'failed'): void {
+    for (const item of this.#byKey.values()) {
+      if ((item instanceof ToolItem || item instanceof SubagentItem) && item.phase === 'running') {
+        item.phase = phase;
+        if (item instanceof ToolItem && item.durationMs === null)
+          item.durationMs = Math.max(0, this.#lastTs - item.startedAt);
+      }
+    }
+  }
+
+  #publish(): void {
+    for (const owner of this.#dirty) {
+      if (owner === null) this.items = this.#root.slice();
+      else owner.children = owner.list.slice();
+    }
+    this.#dirty.clear();
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// Rows: what the list shows, with consecutive reads and searches folded into groups
+
+/** The space above a row: between turns, after a user message, between blocks or compact rows. */
+export type RowSpace = 'none' | 'tight' | 'block' | 'lead' | 'turn';
+
+export type ChatRow =
+  | { kind: 'item'; key: string; item: ChatItem; space: RowSpace }
+  | { kind: 'group'; key: string; tools: ToolItem[]; space: RowSpace };
+
+/** Plan and question tools are shown by their cards, not as rows. */
+function hidden(item: ChatItem): boolean {
+  return item instanceof ToolItem && (item.toolKind === 'plan' || item.toolKind === 'question');
+}
+
+/**
+ * Todo updates that a later one of the same turn replaces: only the turn's last update is
+ * a row (the sticky card and the side panel show the list as it changes).
+ */
+function replacedTodos(items: readonly ChatItem[]): Set<ChatItem> {
+  // A local set while the rows are built, not state.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const out = new Set<ChatItem>();
+  let later = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i] as ChatItem;
+    if (item.kind === 'user') later = false;
+    else if (item instanceof ToolItem && item.toolKind === 'todo') {
+      if (later) out.add(item);
+      later = true;
+    }
+  }
+  return out;
+}
+
+const compact = (row: { kind: string; item?: ChatItem }): boolean =>
+  row.kind === 'group' ||
+  (row.item !== undefined &&
+    (row.item.kind === 'tool' || row.item.kind === 'thinking' || row.item.kind === 'subagent'));
+
+export function chatRows(items: readonly ChatItem[]): ChatRow[] {
+  const replaced = replacedTodos(items);
+  const visible = items.filter((item) => !hidden(item) && !replaced.has(item));
+  const rows: ChatRow[] = [];
+  let prev: ChatRow | null = null;
+  const space = (kind: 'item' | 'group', item?: ChatItem): RowSpace => {
+    if (!prev) return 'none';
+    if (item?.kind === 'user') return 'turn';
+    if (prev.kind === 'item' && prev.item.kind === 'user') return 'lead';
+    if (item?.kind === 'turn') return 'tight';
+    if (compact({ kind, item }) && compact(prev)) return 'tight';
+    return 'block';
+  };
+  for (let i = 0; i < visible.length; i++) {
+    const item = visible[i] as ChatItem;
+    if (item instanceof ToolItem && isGroupable(item.toolKind)) {
+      const run: ToolItem[] = [item];
+      while (i + 1 < visible.length) {
+        const next = visible[i + 1];
+        if (!(next instanceof ToolItem) || !isGroupable(next.toolKind)) break;
+        run.push(next);
+        i++;
+      }
+      if (run.length > 1) {
+        const row: ChatRow = { kind: 'group', key: item.key, tools: run, space: space('group') };
+        rows.push(row);
+        prev = row;
+        continue;
+      }
+    }
+    const row: ChatRow = { kind: 'item', key: item.key, item, space: space('item', item) };
+    rows.push(row);
+    prev = row;
+  }
+  return rows;
+}
+
+/** What a group row says: how many reads and searches, and whether one still runs. */
+export function groupSummary(tools: readonly ToolItem[]): {
+  reads: number;
+  searches: number;
+  running: boolean;
+  failed: number;
+} {
+  let reads = 0;
+  let searches = 0;
+  let failed = 0;
+  let running = false;
+  for (const tool of tools) {
+    if (tool.toolKind === 'read') reads++;
+    else searches++;
+    if (tool.phase === 'running') running = true;
+    if (tool.phase === 'failed') failed++;
+  }
+  return { reads, searches, running, failed };
+}
