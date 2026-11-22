@@ -6,11 +6,21 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { nextPrerequisite } from '$lib/prerequisites';
-  import { app, projects, ui } from '$lib/stores';
+  import { accounts, app, projects, sessions, settings, ui, addAccount } from '$lib/stores';
+  import { defaultProfile } from '$lib/chats';
   import Composer from './Composer.svelte';
+  import RefusalCard from './session/RefusalCard.svelte';
 
   const t = i18n.t;
   let step = $derived(app.loaded ? nextPrerequisite(app.profiles.length, app.projects.length) : null);
+
+  function signIn(): void {
+    const profile = defaultProfile(app.profiles, settings.defaultProfile);
+    const view = profile ? accounts.view(profile.id) : undefined;
+    sessions.dismissStartError();
+    if (view && accounts.canAdd) accounts.signInAgain(view);
+    else ui.openSettings('accounts');
+  }
 
   async function chooseFolder(): Promise<void> {
     const added = await projects.addFromPicker();
@@ -46,13 +56,26 @@
           </p>
         </div>
         {#if step === 'account'}
-          <Button onclick={() => ui.openSettings('accounts')}>{t('home.step.account.action')}</Button>
+          <Button onclick={addAccount}>{t('home.step.account.action')}</Button>
         {:else}
           <Button disabled={projects.busy} onclick={() => void chooseFolder()}>
             {t('home.step.project.action')}
           </Button>
         {/if}
       </div>
+    {/if}
+
+    {#if sessions.startError}
+      <RefusalCard
+        class="mb-3"
+        error={sessions.startError}
+        onSignIn={signIn}
+        onOpenCli={() => {
+          sessions.dismissStartError();
+          ui.openSettings('commandLine');
+        }}
+        onDismiss={() => sessions.dismissStartError()}
+      />
     {/if}
 
     <Composer />

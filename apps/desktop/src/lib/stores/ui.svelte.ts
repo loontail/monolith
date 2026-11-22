@@ -30,6 +30,8 @@ export class UiStore {
   /** The project the home composer starts a chat in. */
   composerProjectId = $state<ProjectId | null>(null);
   chatMode = $state<ChatMode>('terminal');
+  /** A terminal has keyboard focus: its keys belong to the PTY (brief 8.7). */
+  terminalFocused = $state(false);
   panelOpen = $state(false);
   panelTab = $state<PanelTab>('changes');
   expanded = new SvelteSet<ProjectId>();
