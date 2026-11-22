@@ -637,8 +637,11 @@ name = "dardanus-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dardanus-adapter-claude",
  "dardanus-core",
+ "dardanus-pty",
  "dardanus-store",
+ "futures-util",
  "serde",
  "serde_json",
  "specta",
@@ -648,6 +651,7 @@ dependencies = [
  "tauri-specta",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

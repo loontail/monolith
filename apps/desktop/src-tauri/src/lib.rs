@@ -11,9 +11,13 @@ mod logging;
 mod navigation;
 mod paths;
 mod platform;
+mod profiles;
 mod projects;
+mod runtime;
+mod sessions;
 mod settings;
 mod store;
+mod terminals;
 mod webview_env;
 mod window;
 
@@ -85,10 +89,14 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
     export_dev_bindings(&specta);
 
     let webview_dir = paths::ui_webview_dir(&paths);
-    let state = AppState { paths, store: Arc::new(store), warnings };
+    let store = Arc::new(store);
+    // The session runtime: startup pass over the store, then the bridge (runtime.rs).
+    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store));
+    let state = AppState { paths, store, warnings };
 
     let app = tauri::Builder::default()
         .manage(state)
+        .manage(Arc::clone(&runtime))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
@@ -100,7 +108,11 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         })
         .build(tauri::generate_context!())
         .context("cannot build the Tauri app")?;
-    let code = app.run_return(|_app, _event| {});
+    let code = app.run_return(move |_app, event| {
+        if let tauri::RunEvent::Exit = event {
+            runtime.shutdown_blocking();
+        }
+    });
     tracing::info!(code, "Dardanus exiting");
     drop(log_guard);
     Ok(code)
