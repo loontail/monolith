@@ -1,0 +1,276 @@
+//! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, and
+//! opening an http(s) URL with the user's default handler.
+
+use std::ffi::{OsString, c_void};
+use std::io;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
+
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree, RPC_E_CHANGED_MODE};
+use windows::Win32::Security::Authorization::{
+    EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
+    SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_TYPE, TRUSTEE_W,
+};
+use windows::Win32::Security::{
+    ACCESS_ALLOWED_ACE, ACL, ACL_SIZE_INFORMATION, AclSizeInformation, CreateWellKnownSid, DACL_SECURITY_INFORMATION,
+    EqualSid, GetAce, GetAclInformation, GetSecurityDescriptorControl, GetTokenInformation,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SE_DACL_PROTECTED, SECURITY_MAX_SID_SIZE,
+    SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY, TOKEN_USER, TokenUser, WinLocalSystemSid,
+};
+use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+use windows::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree, CoUninitialize,
+};
+use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, KF_FLAG_DEFAULT, SHGetKnownFolderPath, ShellExecuteW};
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::core::{PCWSTR, PWSTR, w};
+
+/// `ACCESS_ALLOWED_ACE_TYPE` (Win32_System_SystemServices, not enabled for one constant).
+const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
+
+fn wide(path: &Path) -> Vec<u16> {
+    path.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+}
+
+/// Frees a `LocalAlloc`ed pointer returned by the security APIs.
+struct LocalBox(*mut c_void);
+
+impl Drop for LocalBox {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the pointer came from an API that documents LocalFree as its release.
+            unsafe {
+                let _ = LocalFree(Some(HLOCAL(self.0)));
+            }
+        }
+    }
+}
+
+struct OwnedHandle(HANDLE);
+
+impl Drop for OwnedHandle {
+    fn drop(&mut self) {
+        // SAFETY: the handle was opened by this module and is closed exactly once.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// The SID of the user this process runs as, kept in its TOKEN_USER buffer.
+struct UserSid {
+    // u64 storage keeps the TOKEN_USER header pointer-aligned.
+    buf: Vec<u64>,
+}
+
+impl UserSid {
+    fn current() -> io::Result<UserSid> {
+        let mut token = HANDLE::default();
+        // SAFETY: GetCurrentProcess returns a pseudo handle; `token` receives a new handle.
+        unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }?;
+        let token = OwnedHandle(token);
+        let mut needed = 0u32;
+        // SAFETY: a size query with no buffer; it fails with ERROR_INSUFFICIENT_BUFFER by design.
+        let _ = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut needed) };
+        if needed == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+        let len = u32::try_from(buf.len() * 8).map_err(io::Error::other)?;
+        // SAFETY: `buf` is writable for `len` bytes.
+        unsafe { GetTokenInformation(token.0, TokenUser, Some(buf.as_mut_ptr().cast()), len, &mut needed) }?;
+        Ok(UserSid { buf })
+    }
+
+    fn sid(&self) -> PSID {
+        // SAFETY: `buf` holds a TOKEN_USER written by GetTokenInformation; its SID points
+        // into the same buffer, which lives as long as `self`.
+        unsafe { (*self.buf.as_ptr().cast::<TOKEN_USER>()).User.Sid }
+    }
+}
+
+/// The well-known LocalSystem SID.
+struct SystemSid {
+    // u32 storage matches the SID struct's alignment.
+    buf: [u32; (SECURITY_MAX_SID_SIZE as usize).div_ceil(4)],
+}
+
+impl SystemSid {
+    fn new() -> io::Result<SystemSid> {
+        let mut sid = SystemSid { buf: [0; (SECURITY_MAX_SID_SIZE as usize).div_ceil(4)] };
+        let mut size = SECURITY_MAX_SID_SIZE;
+        // SAFETY: `buf` is SECURITY_MAX_SID_SIZE bytes, the documented maximum.
+        unsafe { CreateWellKnownSid(WinLocalSystemSid, None, Some(PSID(sid.buf.as_mut_ptr().cast())), &mut size) }?;
+        Ok(sid)
+    }
+
+    fn sid(&self) -> PSID {
+        PSID(self.buf.as_ptr().cast_mut().cast())
+    }
+}
+
+fn full_control(sid: PSID, trustee_type: TRUSTEE_TYPE) -> EXPLICIT_ACCESS_W {
+    EXPLICIT_ACCESS_W {
+        grfAccessPermissions: FILE_ALL_ACCESS.0,
+        grfAccessMode: SET_ACCESS,
+        grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+        Trustee: TRUSTEE_W {
+            pMultipleTrustee: null_mut(),
+            MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+            TrusteeForm: TRUSTEE_IS_SID,
+            TrusteeType: trustee_type,
+            ptstrName: PWSTR(sid.0.cast()),
+        },
+    }
+}
+
+/// Replaces the DACL of `dir` with "current user + SYSTEM: full control", inherited by
+/// everything below it, and turns inheritance from the parent off (brief 9.4).
+pub fn protect_dir(dir: &Path) -> io::Result<()> {
+    let user = UserSid::current()?;
+    let system = SystemSid::new()?;
+    let entries = [full_control(user.sid(), TRUSTEE_IS_USER), full_control(system.sid(), TRUSTEE_IS_WELL_KNOWN_GROUP)];
+    let mut acl: *mut ACL = null_mut();
+    // SAFETY: `entries` point at SIDs that outlive the call; `acl` receives a LocalAlloc'ed ACL.
+    unsafe { SetEntriesInAclW(Some(&entries), None, &mut acl) }.ok()?;
+    let acl = LocalBox(acl.cast());
+    let name = wide(dir);
+    // SAFETY: `name` is NUL-terminated; the ACL stays alive until after the call.
+    unsafe {
+        SetNamedSecurityInfoW(
+            PCWSTR(name.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(acl.0.cast_const().cast()),
+            None,
+        )
+    }
+    .ok()?;
+    Ok(())
+}
+
+/// True when `dir` already has exactly the DACL `protect_dir` writes: protected, and two
+/// full-control allow entries for the current user and SYSTEM.
+pub fn is_protected(dir: &Path) -> io::Result<bool> {
+    let name = wide(dir);
+    let mut dacl: *mut ACL = null_mut();
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: `name` is NUL-terminated; `sd` receives a LocalAlloc'ed descriptor that owns `dacl`.
+    unsafe {
+        GetNamedSecurityInfoW(
+            PCWSTR(name.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(&mut dacl),
+            None,
+            &mut sd,
+        )
+    }
+    .ok()?;
+    let _sd = LocalBox(sd.0);
+    let mut control = 0u16;
+    let mut revision = 0u32;
+    // SAFETY: `sd` is a valid descriptor until `_sd` drops.
+    unsafe { GetSecurityDescriptorControl(sd, &mut control, &mut revision) }?;
+    if control & SE_DACL_PROTECTED.0 == 0 || dacl.is_null() {
+        return Ok(false);
+    }
+    let mut info = ACL_SIZE_INFORMATION::default();
+    let info_len = u32::try_from(size_of::<ACL_SIZE_INFORMATION>()).map_err(io::Error::other)?;
+    // SAFETY: `info` is writable for `info_len` bytes; `dacl` belongs to `sd`.
+    unsafe { GetAclInformation(dacl, (&raw mut info).cast(), info_len, AclSizeInformation) }?;
+    if info.AceCount != 2 {
+        return Ok(false);
+    }
+    let user = UserSid::current()?;
+    let system = SystemSid::new()?;
+    let (mut seen_user, mut seen_system) = (false, false);
+    for index in 0..info.AceCount {
+        let mut ace: *mut c_void = null_mut();
+        // SAFETY: `index` is below AceCount; `ace` points into `dacl`.
+        unsafe { GetAce(dacl, index, &mut ace) }?;
+        let ace = ace.cast::<ACCESS_ALLOWED_ACE>();
+        // SAFETY: GetAce returned a valid ACE; only allow ACEs are read as ACCESS_ALLOWED_ACE.
+        let (ace_type, mask) = unsafe { ((*ace).Header.AceType, (*ace).Mask) };
+        if ace_type != ACCESS_ALLOWED_ACE_TYPE || mask != FILE_ALL_ACCESS.0 {
+            return Ok(false);
+        }
+        // SAFETY: an ACCESS_ALLOWED_ACE stores its SID inline, starting at SidStart.
+        let sid = PSID(unsafe { (&raw const (*ace).SidStart).cast_mut().cast() });
+        // SAFETY: both SIDs are valid for the duration of the calls.
+        if unsafe { EqualSid(sid, user.sid()) }.is_ok() {
+            seen_user = true;
+        } else if unsafe { EqualSid(sid, system.sid()) }.is_ok() {
+            seen_system = true;
+        } else {
+            return Ok(false);
+        }
+    }
+    Ok(seen_user && seen_system)
+}
+
+/// The user's non-roaming LocalAppData folder (FOLDERID_LocalAppData).
+pub fn local_app_data() -> Option<PathBuf> {
+    // SAFETY: no token (the current user); the returned buffer is freed with CoTaskMemFree.
+    let raw = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, KF_FLAG_DEFAULT, None) }.ok()?;
+    // SAFETY: `raw` is a NUL-terminated wide string owned by us until freed below.
+    let path = PathBuf::from(OsString::from_wide(unsafe { raw.as_wide() }));
+    // SAFETY: frees the buffer SHGetKnownFolderPath allocated, exactly once.
+    unsafe { CoTaskMemFree(Some(raw.0.cast_const().cast())) };
+    Some(path)
+}
+
+/// Hands an already validated http(s) URL to the user's default handler (the system
+/// browser) with ShellExecuteW. Blocking: call it off the UI thread.
+pub fn open_url(url: &str) -> io::Result<()> {
+    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    // ShellExecuteW wants COM; the documented flags for shell calls.
+    // SAFETY: initializes COM on this thread; balanced below unless the thread already
+    // had another apartment (RPC_E_CHANGED_MODE), in which case COM is usable as is.
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let uninit = hr.is_ok();
+    if hr.is_err() && hr != RPC_E_CHANGED_MODE {
+        return Err(io::Error::other(format!("CoInitializeEx failed: {hr:?}")));
+    }
+    // SAFETY: `target` is NUL-terminated and outlives the call.
+    let result = unsafe {
+        ShellExecuteW(None, w!("open"), PCWSTR(target.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+    };
+    if uninit {
+        // SAFETY: balances the successful CoInitializeEx above on the same thread.
+        unsafe { CoUninitialize() };
+    }
+    // ShellExecuteW returns a value greater than 32 on success.
+    let code = result.0 as isize;
+    if code > 32 { Ok(()) } else { Err(io::Error::other(format!("ShellExecuteW failed with code {code}"))) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protects_a_directory_and_recognizes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("protected");
+        std::fs::create_dir(&target).unwrap();
+        assert!(!is_protected(&target).unwrap(), "a fresh temp folder inherits its parent's DACL");
+        protect_dir(&target).unwrap();
+        assert!(is_protected(&target).unwrap());
+        // Children inherit the two entries and stay usable by the current user.
+        std::fs::write(target.join("file.txt"), b"ok").unwrap();
+        assert_eq!(std::fs::read(target.join("file.txt")).unwrap(), b"ok");
+    }
+
+    #[test]
+    fn finds_local_app_data() {
+        let path = local_app_data().unwrap();
+        assert!(path.is_absolute());
+    }
+}
