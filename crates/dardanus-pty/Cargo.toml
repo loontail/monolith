@@ -1,0 +1,21 @@
+[package]
+name = "dardanus-pty"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "ConPTY host: spawn, resize, write, read loop, OSC parsing, terminal query replies, frame batching, Job Objects"
+
+[dependencies]
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
