@@ -1,6 +1,8 @@
 # Session runtime (Phase 2)
 
-How Dardanus runs Claude Code sessions and signs profiles in, and the IPC surface the UI builds on. Code: `crates/dardanus-adapter-claude` (`adapter`, `session`, `hub`, `locks`, `console`, `identity`, `signin`, `vendor`) and `apps/desktop/src-tauri/src` (`runtime.rs`, `profiles.rs`, `ops.rs`, `terminals.rs`, `sessions.rs`, `quit.rs`, `instance.rs`). Rules: `docs/brief.md` §3-§6, §8.4, §9, Appendices A and B, corrected by `docs/research/verification-2026-11-22/amendments.md` (B2). The fixes of the runtime review (2026-11-22) are folded in below; "finding N" refers to that review.
+How Dardanus runs Claude Code sessions and signs profiles in, and the IPC surface the UI builds on. Code: `crates/dardanus-adapter-claude` (`adapter`, `structured`, `stream`, `trust`, `session`, `hub`, `locks`, `console`, `identity`, `signin`, `vendor`), `crates/dardanus-pty` (`process`) and `apps/desktop/src-tauri/src` (`runtime.rs`, `profiles.rs`, `ops.rs`, `terminals.rs`, `sessions.rs`, `trust.rs`, `quit.rs`, `instance.rs`).
+
+**Chats run on the structured transport** (ADR 0008): `claude -p` stream-json on pipes, no terminal ([Structured transport](#structured-transport-chats) below; the contract is `docs/design/chat-structured.md`). The pseudo-console transport described in the other sections stays in the tree: the sign-in console uses it, and `ClaudeAdapter::launch` remains for a later opt-in; the desktop no longer starts PTY sessions. Rules: `docs/brief.md` §3-§6, §8.4, §9, Appendices A and B, corrected by `docs/research/verification-2026-11-22/amendments.md` (B2). The fixes of the runtime review (2026-11-22) are folded in below; "finding N" refers to that review.
 
 ## Parts
 
@@ -20,6 +22,24 @@ UI (webview) --commands--> sessions.rs / profiles.rs / terminals.rs --> ClaudeAd
 - **BridgeHub** (one per app): the loopback bridge plus a dispatcher that owns its `BridgeReceiver` and routes each message to the session its token names. Each route is a `SessionQueue` that keeps the bridge's order, holds at most 4096 observation messages (more are dropped and counted) and never drops decisions or their closes. Rejected requests (`Rejected { reason, session }`) and load drops (`Dropped { count }`) go to a fault channel (reason codes and counts only).
 - **ClaudeSession** (one per running CLI): a task that turns bridge messages and pseudo-console events into core `Event`s, keeps the input gate and the open cards, and cleans up on exit. Its handlers run under `catch_unwind`: a panic puts the session into a fault state (decisions handed to the terminal, input-box text held with `internalError`, one `internalError` warning); an exit guard does the cleanup if the task ends early. The launch locks are released last, after the last handle to the pseudo console is gone (the job closed) and the runtime folder and bridge route are cleaned up.
 - **Desktop**: the session registry, the terminal registry, the per-profile operation state (`ops.rs`) and the store. One Dardanus runs per data root (`instance.rs`).
+
+## Structured transport (chats)
+
+```
+UI (webview) --commands--> sessions.rs / trust.rs --> ChatSession (one per open chat)
+   ^                                                     |  launch (ClaudeAdapter::prepare) on start
+   '----- Channel<Event[]>  timeline <-- pump (store) <--+  and on the first send after an exit
+                                                         v
+                         stdout NDJSON reader <-- claude.exe -p stream-json (PipeChild + job)
+                         stdin: user messages,         ^
+                         control requests/responses    '-- Elicitation hook --> BridgeHub
+```
+
+- **Launch** (`ChatShared::spawn`): the trust gate (`trust::inspect` against the fingerprint the user trusted; `trustRequired`, `projectApiKeyHelper`), then the shared launch steps of `ClaudeAdapter::prepare` (bridge, gate, locks, CLI lock, runtime folder with the structured plugin, environment with `CLAUDE_CODE_STARTUP_FAILURE_RESULTS=1`, `auth status` with that exact environment, identity and pin), then `dardanus_pty::process::PipeChild` with `structured::STREAM_FLAGS`, the session flags, `--permission-mode` (always) and `--model`/`--effort`, then the `initialize` control request. Every refusal of the PTY launch applies, plus the trust codes. A refused launch leaves nothing behind (the `Prepared` undo).
+- **Process task** (one per process): reads stdout lines (16 MiB cap), maps them with `stream::StreamMapper`, handles control requests (`can_use_tool` becomes a card; other subtypes get an error response), control responses (initialize, interrupt, model, mode) and cancels, the bridge's `Elicitation` decisions, card expiry and the idle ceiling. Handlers run panic-contained; a panic denies the open cards and refuses later sends (`internalError`).
+- **Exit cleanup** (as for the PTY path): open cards close (`sessionEnded`), running tool calls fail (`processExited`), the bridge tokens are revoked and the route removed, the job ends what is left, the runtime folder goes, the locks are released last, then `processExited`. An exit guard does the same if the task ends early. The chat (its event bus) stays open; the next send resumes.
+- **Writes** to stdin: user messages (`session_send`), answers (`interaction_answer`), the interrupt, model and mode changes, the launch's `initialize`, and two refusals that need no click (a denied expired card, an error reply to an unserved control request). Stop closes stdin; the idle ceiling closes stdin; `terminate` (app exit without the user's confirmation, "End process") writes nothing.
+- **Desktop:** `sessions.rs` keeps one `LiveSession` (a `ChatSession` and its pump) per open chat for the whole app run; a chat stored by an earlier run is opened again on the first send (its first launch resumes). `has_exited` means "no process runs". Before a send the profile, project and trusted fingerprint are refreshed from the store. Chat options (model, mode, effort) live in `chat.options.<sessionId>`, trust records in `project.trust.<projectId>` (settings table).
 
 ## Start and resume
 
@@ -92,6 +112,7 @@ Quitting (brief §6.6, finding 13): closing the main window or quitting while a 
 - **Operations** (`ops.rs`, finding 14): launches, checks, the sign-in terminal (from its start until its sign-in check is applied), logout and removal of one profile take an operation guard. Removal and logout overlap nothing; launches never overlap a sign-in; checks overlap launches and the sign-in terminal. Refusals: `profileOperationRunning`, `signInRunning`, `sessionsStarting`. A check re-reads the profile when it applies its result and refuses a removed or deleted one (`profileRemoved`, `notFound`), so a late check never stores a removed profile again.
 - **Add** (`profile_create`): an 8-character id, `profiles\<id>\{claude,tmp}` under the protected `profiles\` folder, `settings.json` with `cleanupPeriodDays: 3650`; state `needsSignIn`. Nothing is seeded.
 - **Sign in** (`profile_login_start`): a login terminal runs the CLI's own sign-in with the profile's environment (no bridge, no plugin, no OTEL) in `profiles\<id>\login\`: plain `claude` the first time (the user completes theme, trust and login screens), `claude auth login` for a profile that was signed in before (B2 CLN-17). No method flag is passed. Plain `claude` ends at the TUI prompt, so it gets a generated `--settings` file in `runtime\login-<id>\` (no hooks, plugin, statusline or bridge; the provider guard, the retention pin, the deny rules for other profiles and accounts) and the deny rules on `--disallowedTools`; the folder is removed when the terminal ends (finding 20). `claude auth login` runs no agent and gets none [verify in S3 whether it accepts `--settings`]. The terminal keeps no replay buffer, nothing is logged, and its output is not parsed (`PtyConfig::parse_output = false`: no title, bell or status extraction; the bytes go to the view). When it exits, "Check sign-in" runs and its result arrives as `TerminalEvent::signIn`.
+- **Sign in without a console** (`profile_login_start` with `mode: "browser"`, ADR 0008, `chat-structured.md` §6): `ClaudeAdapter::login_process` runs `claude auth login` (no method flag) on pipes in a kill-on-close job, in `profiles\<id>\login\` with the profile's environment, no console and no input; the CLI opens the browser. Its output is drained and dropped; only the exit code counts (`started`, `exited`, then the sign-in check's `signIn`). `terminal_close` cancels it. A CLI that needs a console fails; the dialog then offers the console mode above.
 - **Check sign-in** (`profile_check_sign_in`): `auth status` with the profile's environment. `signedIn` needs `claude.ai` and the profile's folder; it records the identity pin (method, folder, organization id and a salted SHA-256 of the e-mail when reported; the raw e-mail is never stored) and `loginExpiresAt`. A login to another account than the pin gives `identityChanged` with `pendingIdentity`, a fingerprint of the account seen (`identity::pin_fingerprint`: method, organization id, e-mail hash; never the e-mail). The pin is replaced only when the call passes that fingerprint as `acceptFingerprint` and the fresh check sees the same account; otherwise `identityFingerprintMismatch` and the view carries the new fingerprint (finding 9). `sameAccountAs` lists profiles pinned to the same account (organization and e-mail hash both equal).
 - **Identity salt** (finding 7): created once, only when the store has none. A read error, an unreadable stored value, a CSPRNG failure or a failed save leave the store as it is and refuse identity operations (`identityUnavailable`, runtime warning `identityUnavailable`); there is no unsalted fallback.
 - **Default login** (`profile_adopt_default_detect`, then `profile_adopt_default` on the user's confirmation): detection runs `auth status` with `CLAUDE_CONFIG_DIR` unset (or set to a folder the user's environment persists, B2 ENV-90). The adopted profile (id `default`) spawns with `CLAUDE_CONFIG_DIR` removed; its temp folder is `profiles\default\tmp\`. Detection may make the CLI create the user's `.claude.json` (B2 ENV-73). `ProfileView.reloginReplacesSystemLogin` is true for it: a re-login replaces the login the user's terminal and editor use, so the UI asks first (finding 15).
@@ -102,7 +123,7 @@ Quitting (brief §6.6, finding 13): closing the main window or quitting while a 
 
 ## IPC surface
 
-All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `CommandError { kind, code, message }`, `kind` one of `invalidValue`, `notFound`, `refused`, `unavailable`, `cli`, `storage`, `platform`. The adapter's codes: `bridgeUnavailable`, `noInstallation`, `belowGate`, `installRejected`, `versionUnreadable`, `notSignedIn`, `identityMismatch`, `identityChanged`, `identityUnavailable`, `authFailed`, `authStillRunning`, `conversationOpen`, `profileBusy`, `logoutRefused`, `invalid`, `environment`, `runtimeFiles`, `profileFiles`, `spawnFailed`, `bridge`, `refused`, `io`; the desktop's: `databaseUnavailable`, `profileRemoved`, `signInRunning`, `sessionsRunning`, `sessionsStarting`, `profileOperationRunning`, `alreadyAdopted`, `defaultLogin`, `stillSignedIn`, `identityFingerprintMismatch`, `devCdpActive`, `notRunning`, `nothingToResume`, `notOpen`, `terminalClosed`, `terminalStarting`, plus session-level codes (`interruptSent`, `stopSent`, `noTurnRunning`, `invalidAnswer`, `runtimeFilesChanged`, `internalError`, the hold reasons).
+All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `CommandError { kind, code, message }`, `kind` one of `invalidValue`, `notFound`, `refused`, `unavailable`, `cli`, `storage`, `platform`. The adapter's codes: `bridgeUnavailable`, `noInstallation`, `belowGate`, `installRejected`, `versionUnreadable`, `notSignedIn`, `identityMismatch`, `identityChanged`, `identityUnavailable`, `authFailed`, `authStillRunning`, `conversationOpen`, `profileBusy`, `logoutRefused`, `invalid`, `environment`, `runtimeFiles`, `profileFiles`, `spawnFailed`, `bridge`, `refused`, `io`; the desktop's: `databaseUnavailable`, `profileRemoved`, `signInRunning`, `sessionsRunning`, `sessionsStarting`, `profileOperationRunning`, `alreadyAdopted`, `defaultLogin`, `stillSignedIn`, `identityFingerprintMismatch`, `devCdpActive`, `notRunning`, `nothingToResume`, `notOpen`, `terminalClosed`, `terminalStarting`, `noConsole`, `terminalSession` (a stored PTY session cannot continue as a chat), `trustRequired`, `trustChanged`, `projectApiKeyHelper`, plus session-level codes (`interruptSent`, `interruptFailed`, `stopSent`, `noTurnRunning`, `invalidAnswer`, `runtimeFilesChanged`, `internalError`, `apiKeySource`, `processExited`, the hold reasons).
 
 | Command | Parameters | Returns | Notes |
 |---|---|---|---|
@@ -110,7 +131,7 @@ All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `Co
 | `runtime_status` | | `RuntimeStatus { bridgePort, bridgeRejected, bundledConpty, relayPresent, runningSessions, warnings: RuntimeWarning[] }` | warning codes: `bridgeUnavailable`, `relayMissing`, `relayNotInstalled`, `bundledConptyMissing`, `providerVariablesIgnored`, `parentSessionMarkers`, `devCliOverride`, `devCliOverrideRefused`, `databaseUnavailable`, `identityUnavailable` |
 | `profiles_list` | | `ProfileView[]` | `ProfileView { profile, isDefault, signIn, message, loginExpiresAt, checkedAt, sameAccountAs, removed, runningSessions, loginTerminal, pendingIdentity, reloginReplacesSystemLogin }`; `signIn`: `needsSignIn`, `signedIn`, `signedOut`, `mismatch`, `identityChanged` |
 | `profile_create` | `label`, `color` (`#rgb`/`#rrggbb`) | `ProfileView` | |
-| `profile_login_start` | `profileId`, `cols`, `rows`, `onOutput: Channel<ArrayBuffer>`, `onEvents: Channel<TerminalEvent>` | terminal id (string) | `TerminalEvent`: `exited { exitCode }`, `signIn { profile: ProfileView }` (`title` and `bell` are not sent: the output is not parsed) |
+| `profile_login_start` | `profileId`, `mode: "browser" \| "console"`, `cols`, `rows`, `onOutput: Channel<ArrayBuffer>`, `onEvents: Channel<TerminalEvent>` | terminal id (string) | `browser`: `claude auth login` without a console (output dropped); `console`: the embedded login terminal. `TerminalEvent`: `started { mode }`, `exited { exitCode }`, `signIn { profile: ProfileView }` (`title` and `bell` are not sent: the output is not parsed) |
 | `profile_check_sign_in` | `profileId`, `acceptFingerprint: string \| null` | `ProfileView` | `acceptFingerprint` = `pendingIdentity` of an `identityChanged` view the user accepted |
 | `profile_adopt_default_detect` | | `DefaultLoginView { signIn, message, loginExpiresAt, configDirectory, alreadyAdopted }` | stores nothing |
 | `profile_adopt_default` | `label`, `color` | `ProfileView` | the user's confirmation |
@@ -119,17 +140,21 @@ All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `Co
 | `profile_remove` | `profileId` | | |
 | `terminal_write` | `terminalId`, `data` (string: xterm.js `onData`, ≤ 64 KiB) | | the user's typing only |
 | `terminal_resize` | `terminalId`, `cols` (2-1000), `rows` (2-500) | | |
-| `terminal_close` | `terminalId` | | login: ends the process; session: detaches the view |
-| `terminal_attach` | `terminalId`, `onOutput: Channel<ArrayBuffer>`, `onEvents: Channel<TerminalEvent>` | `TerminalInfo { terminalId, kind, ended }` | after a UI reload: replays the session terminal's ring (≤ 2 MiB, queries removed), then live |
-| `terminals_list` | | `TerminalInfo[]` | `kind`: `session { sessionId }` or `login { profileId }` |
-| `session_start` | `projectId`, `profileId`, `cols`, `rows`, `onOutput: Channel<ArrayBuffer>`, `onEvents: Channel<Event[]>` | `SessionStarted { sessionId, terminalId }` | events carry their store `seq` |
-| `session_resume` | `sessionId`, `cols`, `rows`, `onOutput`, `onEvents` | `SessionStarted` | |
-| `session_attach_events` | `sessionId`, `afterSeq`, `onEvents: Channel<Event[]>` | `bool` (running) | stored events after `afterSeq`, then live; dedupe by `seq` |
-| `session_send_text` | `sessionId`, `text` (≤ 256 KiB) | `SendResult { outcome: sent/queued/held, written, reason, warnings }` | |
-| `session_interrupt` | `sessionId` | | |
-| `session_stop` | `sessionId`, `force` | `StopResult { exited }` | |
+| `terminal_close` | `terminalId` | | ends the sign-in (console or no-console) |
+| `terminal_attach` | `terminalId`, `onOutput: Channel<ArrayBuffer>`, `onEvents: Channel<TerminalEvent>` | `TerminalInfo { terminalId, kind, ended }` | after a UI reload: live output and events from now on (nothing is replayed) |
+| `terminals_list` | | `TerminalInfo[]` | `kind`: `login { profileId, mode }` (`session` is kept in the type, never sent) |
+| `session_start` | `projectId`, `profileId`, `options: ChatOptions { model, permissionMode, effort }`, `onEvents: Channel<Event[]>` | `SessionStarted { sessionId }` | a chat; refused with `trustRequired` before anything is stored; stored events carry their `seq`, transient ones `seq` 0 |
+| `session_send` | `sessionId`, `message: SendMessage { text (≤ 256 KiB), attachments: [{ name, mediaType, dataBase64 }] }` | `SendResult { outcome: sent/queued/held, written, reason, warnings }` | resumes the conversation first when no process runs |
+| `session_attach_events` | `sessionId`, `afterSeq`, `onEvents: Channel<Event[]>` | `bool` (a process runs) | stored events after `afterSeq`, then live; dedupe by `seq` |
+| `session_interrupt` | `sessionId` | | the control-protocol interrupt, while a turn runs |
+| `session_stop` | `sessionId`, `force` | `StopResult { exited }` | the chat stays open |
+| `session_set_model` | `sessionId`, `model: string \| null` | `ApplyResult { applied: "now" \| "nextStart" }` | |
+| `session_set_permission_mode` | `sessionId`, `mode` (`default`, `acceptEdits`, `plan`) | `ApplyResult` | |
+| `chat_rename` | `sessionId`, `title` (1-200) | | |
+| `project_trust_status` | `projectId` | `TrustStatus { trusted, fingerprint, items, blocking, acceptedAt, folder }` | |
+| `project_trust_accept` | `projectId`, `fingerprint` | `TrustStatus` | `trustChanged`, `projectApiKeyHelper` |
 | `interactions_open` | `sessionId?` | `InteractionRequest[]` | the Inbox when `null` |
-| `interaction_answer` | `requestId`, `answer: InteractionAnswer` | | `optionId: null` = answer in the terminal |
+| `interaction_answer` | `requestId`, `answer: InteractionAnswer` | | `optionId: null` = deny with `message` |
 | `app_quit` | `stopSessions` | | the answer to `quit-requested` |
 
 App event: `quit-requested` (`QuitRequested { sessions: RunningSession { sessionId, title, status }[] }`).
@@ -163,6 +188,8 @@ The WebView2 environment (`webview_env.rs`); the single-instance lock `<DARDANUS
 
 ## Verify in spike
 
+The structured transport's list is `docs/design/chat-structured.md` §7.
+
 - `auth status` field names for the organization and the e-mail, and the `loginExpiresAt` format (B2 CLI-33, ENV-68; S3). The pin uses `organizationId`/`orgId`/`organization.id` and `email`/`emailAddress`/`accountEmail`/`userEmail` (top level, `account`, `user`).
 - `auth status` run with the session's full environment (bridge token included) behaves as without it (S2).
 - `claude auth logout` exit codes and output with a profile environment; `claude auth login` without a method flag (B2 ENV-75: may start the gateway sign-in or point to `/login`), and whether it accepts `--settings` (S3).
@@ -180,6 +207,8 @@ The WebView2 environment (`webview_env.rs`); the single-instance lock `<DARDANUS
 - Which files the CLI writes into `--plugin-dir` besides `.claude-plugin\types\` and `tsconfig.json` (they would trip the runtime-file check).
 
 ## Tests
+
+- Structured transport: `crates/dardanus-adapter-claude` unit tests for `stream` (outgoing lines, tool kinds, cleaning, init, deltas and block indexes, tools, subagents and todos, truncation, results, control messages, unknown types, compaction, abandoned calls), `trust` (items, fingerprint semantics, unreadable files), `structured` (base64, content blocks and caps, decisions, flags) and the structured plugin; `crates/dardanus-pty/tests/process.rs` (pipes round trip, explicit environment, terminate and drop end the job tree); `crates/runtime-tests/tests/structured.rs` with fake-claude in `-p` stream-json mode: start, init and a streamed reply to `turnCompleted`; tools, a subagent with nested calls, todos, a truncated result; permission allow once, always, deny, `optionId: null` and expiry (all denials, nothing approved by the app); AskUserQuestion answers; ExitPlanMode keep planning and approve with accept edits; interrupt (also with a card open); exit then transparent resume, a crash then resume; the idle ceiling; the trust gate (untrusted, changed, `apiKeyHelper`); an `apiKeySource` refusal before any message; argv, environment, files and events without tokens or forbidden flags, stdin written only by calls; elicitation through the hook; model and mode changes now and at the next start; the no-console sign-in (no method flag, no console, the console fallback, cancel).
 
 - `crates/dardanus-adapter-claude`: unit tests per module (locks incl. a detached CLI lock, identity pins, hashes and fingerprints, the hub's routing, bounded queues and token revocation, the terminal-reply classifier incl. CPR budgets and hold codes, the gate incl. subagent and bridge data after a hand-back, the bounded event bus, session-level SessionStart checks, runtime-file changes and panic containment, vendor ids and transcript paths incl. a junction, launch-option whitelists, cwd normalization, error codes, sign-in verdicts, auth report e-mail redaction, a command that outlives its wait keeps the CLI lock) plus the mapper, gate, env, plugin and auth tests; `tests/user_default_env.rs`: a poisoned process environment never reaches a child built from the user's default block.
 - `crates/dardanus-pty`: the replay query filter (every query form dropped, rendering kept, long strings, every split at the replay boundary).
