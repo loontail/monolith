@@ -37,9 +37,6 @@ use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header}
 use axum::response::{IntoResponse, Response};
 use dardanus_core::{RequestId, SessionId};
 use futures_util::StreamExt;
-use opentelemetry_proto::tonic::collector::logs::v1::{ExportLogsServiceRequest, ExportLogsServiceResponse};
-use opentelemetry_proto::tonic::collector::metrics::v1::{ExportMetricsServiceRequest, ExportMetricsServiceResponse};
-use prost::Message;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
@@ -486,17 +483,15 @@ async fn handle(sh: &Arc<Shared>, req: Request) -> std::result::Result<Response,
             sh.emit(BridgeMessage::ModBatch { session, body });
             Ok(empty(StatusCode::OK))
         }
-        Route::Metrics => {
-            let req = ExportMetricsServiceRequest::decode(body.as_slice())
-                .map_err(|_| Reject::new(StatusCode::BAD_REQUEST, "bad-protobuf"))?;
-            sh.emit(BridgeMessage::Otlp { session, signal: "metrics".into(), digest: otlp::digest_metrics(&req) });
-            Ok(with_type(PROTOBUF, ExportMetricsServiceResponse::default().encode_to_vec()))
-        }
-        Route::Logs => {
-            let req = ExportLogsServiceRequest::decode(body.as_slice())
-                .map_err(|_| Reject::new(StatusCode::BAD_REQUEST, "bad-protobuf"))?;
-            sh.emit(BridgeMessage::Otlp { session, signal: "logs".into(), digest: otlp::digest_logs(&req) });
-            Ok(with_type(PROTOBUF, ExportLogsServiceResponse::default().encode_to_vec()))
+        Route::Metrics | Route::Logs => {
+            let (signal, digested) = match route {
+                Route::Metrics => ("metrics", otlp::digest_metrics(&body)),
+                _ => ("logs", otlp::digest_logs(&body)),
+            };
+            let (digest, _items) = digested.map_err(|_| Reject::new(StatusCode::BAD_REQUEST, "bad-protobuf"))?;
+            sh.emit(BridgeMessage::Otlp { session, signal: signal.into(), digest });
+            // An empty Export*ServiceResponse encodes to zero bytes.
+            Ok(with_type(PROTOBUF, Vec::new()))
         }
     }
 }

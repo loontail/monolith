@@ -37,9 +37,12 @@
 //!   the client disconnecting end it with an empty 200 (when the client is still there)
 //!   and `DecisionClosed`. If the message receiver is gone, decisions are handed back at
 //!   once. Every other hook gets an empty 200 at once and `Hook`.
-//! - OTLP: `Otlp { signal: "metrics" | "logs", digest }`; the digest format and the
-//!   allowlist are documented in `otlp.rs`. The reply is 200 with an empty export
-//!   response and `Content-Type: application/x-protobuf`.
+//! - OTLP: `Otlp { signal: "metrics" | "logs", digest }`; the digest format, its item cap
+//!   and the allowlist are documented in `otlp.rs`. The reply is 200 with an empty export
+//!   response and `Content-Type: application/x-protobuf`. The body cap is 2 MiB: real
+//!   export sizes are unverified until spike S2 (the CLI exports logs every 2 s and
+//!   metrics every 10 s, A.6; the SDK batches at most 512 log records), so a batch over
+//!   it is refused with 413 and lost; raise `max_otlp_body` if S2 shows larger ones.
 //! - Nothing here logs a body, a header value or a token; tracing events carry counts,
 //!   session ids and reason codes only.
 
@@ -56,7 +59,7 @@ use std::time::Duration;
 
 use dardanus_core::{RequestId, SessionId};
 
-pub use otlp::PRESENT;
+pub use otlp::{OTLP_MAX_ITEMS, PRESENT};
 
 /// Environment variable that carries the session's hook token into the child (brief 9.3).
 pub const ENV_BRIDGE_TOKEN: &str = "DARDANUS_BRIDGE_TOKEN";
@@ -132,7 +135,7 @@ impl Default for BridgeConfig {
     fn default() -> Self {
         BridgeConfig {
             max_hook_body: 4 << 20,
-            max_otlp_body: 8 << 20,
+            max_otlp_body: 2 << 20,
             decision_timeout: Duration::from_secs(590),
             decision_events: vec!["PermissionRequest".to_string()],
         }
