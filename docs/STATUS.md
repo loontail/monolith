@@ -22,7 +22,7 @@ Merged:
 
 - **Chat UI (a2e136a):** no terminal; windowed message list with streaming markdown (lowlight highlighting), thinking, tool rows and groups, subagent blocks, todos, inline cards, side panel (Changes, Todos, Usage), composer with images, `/` commands, model/mode/effort chips, Stop/Esc interrupt; trust dialog; browser sign-in with a console fallback. Verified live with fake-claude; deviations in [design/chat-structured.md](design/chat-structured.md).
 
-Running: nothing.
+Running: discovery wave (workflow dardanus-discovery): protocol ground truth, Claude Code capability inventory, orchestration visibility, extensions, UX audit, IDE, browser, per-chat profiles, competitive UX, three bug hunts with adversarial verification, then a roadmap in `docs/research/discovery-2026-11-22/roadmap.md`.
 
 Next:
 - Merge both tasks.
@@ -100,6 +100,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-22 | Default UI language follows the OS locale (English and Russian shipped); the §3.4 carve-out for automatic terminal-query replies is accepted (ADR 0003 T7); personal use continues and Anthropic is asked before any publication (legal questions in B2). All delegated to the lead ("делай как знаешь"). |
 | 2026-11-22 | UI v2: true black theme in the style of Kimi and the user's launcher, custom title bar, shadcn-svelte, projects in the sidebar, UX simplification ([design/ui-v2.md](design/ui-v2.md)). The UI is English only; the i18n plumbing stays for later languages (supersedes the OS-locale decision). |
 | 2026-11-22 | No terminal in the UI: chats run on the structured transport (`claude -p` stream-json) like the official Desktop Code tab; the user accepts the billing and policy risks (brief §4.1, headless.md) and will handle problems as they come. ADR 0008 supersedes ADR 0004's PTY default; spec [design/chat-structured.md](design/chat-structured.md). |
+| 2026-11-22 | After the first real use the user asked for: bypass mode and always-allow, clearer project → chat hierarchy, Fable and the real model list, effort, ultracode, a working indicator that survives approvals, live thinking tokens; then (1) bug investigation, (2) Claude Code feature parity research, (3) visibility of running commands/agents/workflows, (4) chat previews and a full agent-focused IDE for most file types incl. 3D, (5) per-chat account choice in the composer, (6) a built-in browser for agents with cookie import and optional persistence, (7) visibility and a library of skills and MCP servers. The lead manages the agents and decides. |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
