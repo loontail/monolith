@@ -98,6 +98,7 @@ export type ChatEvent = Base &
         slashCommands: string[];
         mcpServers: McpServer[];
         apiKeySource: string | null;
+        effort: string | null;
       }
     | { type: 'status'; state: ChatState; reason: string | null }
     | { type: 'userPrompt'; text: string; attachments: MessageAttachment[] }
@@ -139,11 +140,14 @@ export type ChatEvent = Base &
         type: 'turnCompleted';
         durationMs: number | null;
         numTurns: number | null;
+        /** This turn's cost (an API-equivalent estimate); null when it is not known. */
         costUsd: number | null;
+        /** The CLI's running total for the conversation. */
+        totalCostUsd: number | null;
         usage: TokenUsage;
         contextTokens: number | null;
       }
-    | { type: 'turnFailed'; subtype: string; message: string }
+    | { type: 'turnFailed'; subtype: string; message: string; interrupted: boolean }
     | { type: 'cardOpened'; request: InteractionRequest }
     | { type: 'cardAnswered'; requestId: string; optionId: string | null }
     | { type: 'cardClosed'; requestId: string; reason: string | null }
@@ -152,8 +156,26 @@ export type ChatEvent = Base &
     | { type: 'rateLimits'; limits: RateLimit[] }
     | { type: 'warning'; code: string; message: string | null }
     | { type: 'processStarted' }
-    | { type: 'processExited'; exitCode: number | null; stopRequested: boolean }
+    | {
+        type: 'processExited';
+        exitCode: number | null;
+        stopRequested: boolean;
+        idleExit: boolean;
+        /** A cleaned excerpt of what the CLI printed, for an unexpected exit. */
+        error: string | null;
+      }
+    | { type: 'commands'; commands: SlashCommand[] }
+    | { type: 'modelChanged'; model: string | null }
+    | { type: 'modeChanged'; permissionMode: string | null }
+    | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
   );
+
+/** A slash command the CLI offers (from `initialize` or `system/commands_changed`). */
+export interface SlashCommand {
+  name: string;
+  description: string | null;
+  argumentHint: string | null;
+}
 
 export type ChatEventType = ChatEvent['type'];
 
@@ -325,6 +347,7 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
           return s && str(s.name) ? [{ name: text(s.name), status: text(s.status) }] : [];
         }),
         apiKeySource: str(p.apiKeySource),
+        effort: str(p.effort),
       };
     case 'statusChanged': {
       const state = stateOf(p);
@@ -425,6 +448,7 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
         durationMs: num(p.durationMs),
         numTurns: num(p.numTurns),
         costUsd: num(p.costUsd),
+        totalCostUsd: num(p.totalCostUsd),
         usage: {
           input: num(u.input) ?? 0,
           output: num(u.output) ?? 0,
@@ -440,6 +464,7 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
         type: 'turnFailed',
         subtype: text(p.subtype) || 'error',
         message: text(p.message) || text(p.error),
+        interrupted: p.interrupted === true,
       };
     case 'interactionOpened':
       return isRequest(p.request)
@@ -469,10 +494,28 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
         contextPercent: num(p.contextPercent) ?? num(obj(p.contextWindow)?.usedPercentage),
         costUsd: num(p.costUsd) ?? num(obj(p.cost)?.totalCostUsd),
       };
-    case 'rateLimitUpdated':
-      return { ...base, type: 'rateLimits', limits: rateLimits(p.rateLimits) };
+    case 'rateLimitUpdated': {
+      // One window per event (`rateLimitType`, `utilization`, `resetsAt`), or a list.
+      const one = str(p.rateLimitType);
+      const limits = rateLimits(p.rateLimits);
+      if (one) {
+        const used = num(p.utilization);
+        limits.push({
+          window: one,
+          usedPercent: used === null ? null : used <= 1 ? used * 100 : used,
+          resetsAt: num(p.resetsAt),
+        });
+      }
+      return { ...base, type: 'rateLimits', limits };
+    }
     case 'warning':
-      return { ...base, type: 'warning', code: text(p.code) || 'other', message: str(p.message) };
+      return {
+        ...base,
+        itemId: base.itemId ?? str(p.itemId),
+        type: 'warning',
+        code: text(p.code) || 'other',
+        message: str(p.message),
+      };
     case 'processStarted':
       return { ...base, type: 'processStarted' };
     case 'processExited':
@@ -481,7 +524,26 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
         type: 'processExited',
         exitCode: num(p.exitCode),
         stopRequested: p.stopRequested === true,
+        idleExit: p.idleExit === true,
+        error: str(p.error),
       };
+    case 'commandsChanged':
+      return {
+        ...base,
+        type: 'commands',
+        commands: list(p.commands).flatMap((raw) => {
+          if (typeof raw === 'string') return [{ name: raw, description: null, argumentHint: null }];
+          const c = obj(raw);
+          const name = str(c?.name);
+          return name ? [{ name, description: str(c?.description), argumentHint: str(c?.argumentHint) }] : [];
+        }),
+      };
+    case 'modelChanged':
+      return { ...base, type: 'modelChanged', model: str(p.model) };
+    case 'permissionModeChanged':
+      return { ...base, type: 'modeChanged', permissionMode: str(p.permissionMode) };
+    case 'apiRetry':
+      return { ...base, type: 'apiRetry', attempt: num(p.attempt), maxRetries: num(p.maxRetries) };
     default:
       return null;
   }

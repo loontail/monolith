@@ -42,7 +42,10 @@ export interface SignInStep {
   notYet: boolean;
   /** The view joined a console sign-in that was already running. */
   reattached: boolean;
-  /** The CLI asked for a console (or the browser sign-in is not available). */
+  /**
+   * The browser sign-in ended without a sign-in (the CLI may need a console: a method
+   * choice, a pasted code, a TTY), or this runtime has none: the console is offered.
+   */
   needsConsole: boolean;
 }
 
@@ -124,8 +127,7 @@ export class AddAccountFlow {
     this.color = profile.profile.color;
     this.open = true;
     if (profile.loginTerminal) {
-      this.#mode = 'console';
-      this.step = signInStep(profile, 'console');
+      void this.#rejoin(profile, profile.loginTerminal, this.#run);
       return;
     }
     this.step = signInStep(profile, 'browser');
@@ -185,12 +187,35 @@ export class AddAccountFlow {
     this.step = { ...this.step, handle: result.data };
   }
 
-  /** What the browser sign-in reports: it needs a console, it ended, the check's result. */
+  /** A sign-in still open after a UI reload: joined in the way it runs (browser or console). */
+  async #rejoin(profile: ProfileView, terminalId: string, run: number): Promise<void> {
+    const mode = await this.#ports().loginMode(terminalId);
+    if (run !== this.#run) return;
+    if (mode.status === 'ok' && mode.data === 'browser') {
+      this.step = signInStep(profile, 'browser');
+      const joined = await this.#ports().signInAttach(terminalId, (event) => {
+        if (run === this.#run) this.onSignInEvent(event);
+      });
+      if (run !== this.#run || this.step.name !== 'signIn') return;
+      if (joined.status === 'ok') this.step = { ...this.step, handle: joined.data, reattached: true };
+      else this.step = { ...this.step, needsConsole: true };
+      return;
+    }
+    this.#mode = 'console';
+    this.step = signInStep(profile, 'console');
+  }
+
+  /** What the browser sign-in reports: it ended, then the check's result. */
   onSignInEvent(event: SignInEvent): void {
     const step = this.step;
     if (step.name !== 'signIn' || step.mode !== 'browser') return;
-    if (event.type === 'needsConsole') this.step = { ...step, needsConsole: true };
-    else if (event.type === 'exited') this.step = { ...step, ended: true, handle: null };
+    if (event.type === 'exited') {
+      this.step = { ...step, ended: true, handle: null };
+      return;
+    }
+    // Not signed in after the login ended: the CLI likely wanted a console. Offer it.
+    if (signInOutcome(event.profile) === 'notYet')
+      this.step = { ...step, profile: event.profile, ended: true, handle: null, needsConsole: true };
     else this.#settle(event.profile);
   }
 

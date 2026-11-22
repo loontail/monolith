@@ -4,12 +4,17 @@
 import type { TrustItem, TrustItemKind } from '$lib/runtime/types';
 
 export const TRUST_ORDER: readonly TrustItemKind[] = [
+  'helper',
   'hook',
   'mcpServer',
+  'mcpSetting',
   'plugin',
   'env',
-  'claudeMd',
-  'settings',
+  'skill',
+  'agent',
+  'command',
+  'instructions',
+  'unreadable',
   'other',
 ];
 

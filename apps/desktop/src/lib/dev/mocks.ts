@@ -13,6 +13,7 @@ import { useRuntime } from '$lib/runtime';
 import type { EventsHandler, Runtime, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type {
+  Applied,
   ChatSendResult,
   CliInfo,
   CommandError,
@@ -22,6 +23,7 @@ import type {
   SessionEvent,
   SessionId,
   SessionStatus,
+  TrustItem,
   TrustStatus,
 } from '$lib/runtime/types';
 import { ui } from '$lib/stores';
@@ -63,6 +65,7 @@ export const FLAGS = [
   'trust', // starts and sends are refused until the folder is trusted
   'trust-changed', // the folder was trusted before with another fingerprint
   'trust-empty', // a folder that runs nothing on its own
+  'trust-blocking', // a folder with its own apiKeyHelper: chats are refused there
   'card-permission',
   'card-edit',
   'card-write',
@@ -162,10 +165,32 @@ function initPayload(id: string): Record<string, Value> {
   };
 }
 
+/** The richer list the CLI reports for the `/` menu (`commandsChanged`). */
+const COMMANDS: Value = [
+  {
+    name: 'compact',
+    description: 'Clear the conversation but keep a summary in context',
+    argumentHint: '[instructions]',
+  },
+  { name: 'review', description: 'Review a pull request', argumentHint: null },
+  { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: null },
+  { name: 'context', description: 'Show what fills the context window', argumentHint: null },
+  { name: 'cost', description: 'Show the cost of this conversation', argumentHint: null },
+  { name: 'memory', description: 'Edit the memory files', argumentHint: null },
+  { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: null },
+  {
+    name: 'security-review',
+    description: 'Review the pending changes for security issues',
+    argumentHint: null,
+  },
+  { name: 'todos', description: 'Show the todo list', argumentHint: null },
+];
+
 function initScript(id: string): Script {
   return new Script(`${id}-init`)
     .add('processStarted', { pid: 4242 }, 0)
-    .add('vendorSessionStarted', initPayload(id), 300);
+    .add('commandsChanged', { commands: COMMANDS }, 100)
+    .add('vendorSessionStarted', initPayload(id), 200);
 }
 
 class MockSession {
@@ -249,6 +274,7 @@ class MockSession {
   }
 
   init(): void {
+    this.emit('commandsChanged', { commands: COMMANDS });
     this.emit('vendorSessionStarted', {
       vendorSessionId: `vendor-${this.chat.id}`,
       model: 'claude-opus-4-5',
@@ -294,7 +320,7 @@ class MockWorld {
     this.flags = flags;
     this.views = flags.has('empty') ? [] : baseViews(this.now, flags.has('accounts'));
     this.chats = flags.has('empty') ? [] : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
-    if (!flags.has('trust') && !flags.has('trust-changed') && !flags.has('trust-empty'))
+    if (!['trust', 'trust-changed', 'trust-empty', 'trust-blocking'].some((f) => flags.has(f)))
       for (const p of PROJECTS) this.trusted.add(p.id);
     if (!flags.has('empty')) this.#seed();
   }
@@ -367,6 +393,21 @@ class MockWorld {
     s3.turn(6_100, 600, 300, 9_000, 0.03);
     s3.add('processExited', { exitCode: 0, stopRequested: false }, 60_000).status('exited');
     m3.record(s3);
+
+    // m6: a chat from the terminal days (stored PTY events): readable, not continued.
+    const m6 = this.#session(byId('m6'));
+    m6.record(
+      new Script('m6')
+        .add('userPrompt', { prompt: 'Update the release checklist for 0.2.' }, 0)
+        .add(
+          'agentText',
+          { text: 'Updated: the checklist now lists the ConPTY pins and the licence report.' },
+          4000,
+        )
+        .add('turnCompleted', {}, 100)
+        .add('processExited', { exitCode: 0, stopRequested: true }, 60_000)
+        .status('exited'),
+    );
 
     // m4: exited cleanly; m5: stopped with an error.
     const m4 = this.#session(byId('m4'));
@@ -495,8 +536,14 @@ class MockWorld {
           if (this.flags.has('signin-nobrowser'))
             return fail('notSupported', 'This runtime has no browser sign-in.', 'unavailable');
           let live = true;
+          // The CLI wanted a console: the login ends without a sign-in.
           if (this.flags.has('signin-console'))
-            later(700, () => live && onEvent({ type: 'needsConsole', reason: 'tty' }));
+            later(700, () => {
+              if (!live) return;
+              const view = viewOf(profileId);
+              onEvent({ type: 'exited', exitCode: 1 });
+              if (view) onEvent({ type: 'signIn', profile: { ...view, signIn: 'needsSignIn' } });
+            });
           if (this.flags.has('signin-auto'))
             later(1800, () => {
               if (!live) return;
@@ -515,6 +562,8 @@ class MockWorld {
           const handle: SignInHandle = { cancel: () => (live = false) };
           return ok(handle);
         },
+        signInAttach: async () => fail('terminalClosed', 'No such terminal.', 'notFound'),
+        loginMode: async () => ok(null),
         loginStart: async (profileId) => {
           const terminal = new BufferedTerminal(
             {
@@ -627,11 +676,13 @@ class MockWorld {
           const s = this.sessions.get(sessionId);
           if (!s) return fail('notFound', 'No such chat.', 'notFound');
           await wait(120);
+          if (s.chat.transport === 'pty')
+            return fail('terminalSession', 'This chat ran in a terminal; it cannot continue as a chat.');
           const refused = refuse() ?? untrusted(s.chat.projectId);
           if (refused) return refused;
           const resumed = !s.running;
           if (resumed) s.boot();
-          const queued = s.state === 'working';
+          const queued = s.state === 'working' || s.state === 'needsYou';
           const itemId = `${sessionId}-live-${this.#nextId++}`;
           s.emit(
             'userPrompt',
@@ -642,6 +693,7 @@ class MockWorld {
                 name: a.name,
                 mediaType: a.mediaType,
               })),
+              queued,
             },
             { itemId },
           );
@@ -655,14 +707,14 @@ class MockWorld {
               s.respond(message.text);
             });
           }
-          return ok<ChatSendResult>({ itemId, queued, resumed });
+          return ok<ChatSendResult>({ queued, held: false, reason: null });
         },
         interrupt: async (sessionId) => {
           const s = this.sessions.get(sessionId);
           if (!s || (s.state !== 'working' && s.state !== 'needsYou'))
             return fail('noTurnRunning', 'No turn is running.');
           s.stopPlaying();
-          s.emit('turnFailed', { subtype: 'interrupted', message: 'Interrupted by the user' });
+          s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
           s.emit('statusChanged', { state: 'idle' });
           return ok(null);
         },
@@ -671,35 +723,23 @@ class MockWorld {
           if (!s?.running) return fail('notRunning', 'The chat is not running.');
           await wait(300);
           s.exit(0, true);
-          return ok(null);
+          return ok({ exited: true });
         },
-        resume: async (sessionId) => {
+        setModel: async (sessionId, model) => {
+          await wait(150);
+          if (this.flags.has('action-error'))
+            return fail('controlRequestRefused', 'The CLI refused to change the model.');
           const s = this.sessions.get(sessionId);
-          if (!s) return fail('notFound', 'No such chat.', 'notFound');
-          await wait(400);
-          const refused = refuse();
-          if (refused) return refused;
-          s.boot();
-          later(500, () => {
-            s.init();
-            s.emit('statusChanged', { state: 'idle' });
-          });
-          return ok(null);
+          if (s?.running) s.emit('modelChanged', { model: model ?? 'claude-opus-4-5', applied: 'now' });
+          return ok<Applied>(s?.running ? 'now' : 'nextStart');
         },
-        setModel: async () => {
+        setPermissionMode: async (sessionId, mode) => {
           await wait(150);
-          return this.flags.has('action-error')
-            ? fail(
-                'notSupported',
-                'This CLI cannot change the model while running; it applies on the next resume.',
-              )
-            : ok(null);
-        },
-        setPermissionMode: async () => {
-          await wait(150);
-          return this.flags.has('action-error')
-            ? fail('notSupported', 'The mode change was refused.')
-            : ok(null);
+          if (this.flags.has('action-error'))
+            return fail('controlRequestRefused', 'The mode change was refused.');
+          const s = this.sessions.get(sessionId);
+          if (s?.running) s.emit('permissionModeChanged', { permissionMode: mode, applied: 'now' });
+          return ok<Applied>(s?.running ? 'now' : 'nextStart');
         },
         attachEvents: async (sessionId, afterSeq, onEvents) => {
           const s = this.sessions.get(sessionId);
@@ -718,48 +758,14 @@ class MockWorld {
       trust: {
         status: async (projectId) => {
           await wait(250);
-          const status: TrustStatus = {
-            trusted: this.trusted.has(projectId),
-            fingerprint: `fp-${projectId}`,
-            changed: this.flags.has('trust-changed'),
-            items: this.flags.has('trust-empty')
-              ? []
-              : [
-                  {
-                    kind: 'hook',
-                    name: 'PreToolUse',
-                    detail: 'node .claude/hooks/check-paths.js',
-                    source: '.claude/settings.json',
-                  },
-                  {
-                    kind: 'hook',
-                    name: 'SessionStart',
-                    detail: 'pwsh -File scripts/dev-env.ps1',
-                    source: '.claude/settings.json',
-                  },
-                  {
-                    kind: 'mcpServer',
-                    name: 'issue-tracker',
-                    detail: 'npx -y @acme/tracker-mcp',
-                    source: '.mcp.json',
-                  },
-                  {
-                    kind: 'plugin',
-                    name: 'formatter@acme-tools',
-                    detail: null,
-                    source: '.claude/settings.json',
-                  },
-                  { kind: 'env', name: 'RUST_LOG', detail: null, source: '.claude/settings.local.json' },
-                  { kind: 'env', name: 'NODE_OPTIONS', detail: null, source: '.claude/settings.json' },
-                  { kind: 'claudeMd', name: 'CLAUDE.md', detail: null, source: 'CLAUDE.md' },
-                ],
-          };
-          return ok(status);
+          return ok(this.#trustStatus(projectId));
         },
         accept: async (projectId) => {
           await wait(200);
+          if (this.flags.has('trust-blocking'))
+            return fail('projectApiKeyHelper', 'The folder sets an apiKeyHelper.');
           this.trusted.add(projectId);
-          return ok(null);
+          return ok(this.#trustStatus(projectId));
         },
       },
       interactions: {
@@ -798,6 +804,48 @@ class MockWorld {
             warnings: [],
           }),
       },
+    };
+  }
+
+  #trustStatus(projectId: string): TrustStatus {
+    const blocking = this.flags.has('trust-blocking');
+    const item = (
+      kind: TrustItem['kind'],
+      name: string,
+      detail: string | null,
+      source: string,
+      warning: string | null = null,
+    ): TrustItem => ({ kind, name, detail, source, warning, blocking: false });
+    const items: TrustItem[] = this.flags.has('trust-empty')
+      ? [item('instructions', 'CLAUDE.md', null, 'CLAUDE.md')]
+      : [
+          item('hook', 'PreToolUse', 'node .claude/hooks/check-paths.js', '.claude\\settings.json'),
+          item(
+            'hook',
+            'SessionStart',
+            'pwsh -File scripts/dev-env.ps1',
+            '.claude\\settings.json',
+            'sessionStart',
+          ),
+          item('mcpServer', 'issue-tracker', 'npx -y @acme/tracker-mcp', '.mcp.json'),
+          item('plugin', 'formatter@acme-tools', null, '.claude\\settings.json'),
+          item('env', 'RUST_LOG', null, '.claude\\settings.local.json'),
+          item('env', 'ANTHROPIC_BASE_URL', null, '.claude\\settings.json', 'providerOverride'),
+          item('skill', 'release-notes', null, '.claude\\skills'),
+          item('instructions', 'CLAUDE.md', null, 'CLAUDE.md'),
+        ];
+    if (blocking)
+      items.unshift({
+        ...item('helper', 'apiKeyHelper', 'node scripts/key.js', '.claude\\settings.json', 'credentials'),
+        blocking: true,
+      });
+    return {
+      trusted: this.trusted.has(projectId),
+      fingerprint: `fp-${projectId}`,
+      changed: this.flags.has('trust-changed') && !this.trusted.has(projectId),
+      blocking,
+      folder: PROJECTS.find((p) => p.id === projectId)?.path ?? null,
+      items,
     };
   }
 

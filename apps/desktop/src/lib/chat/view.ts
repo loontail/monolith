@@ -19,6 +19,8 @@ export interface TailFacts {
   last: ChatItem | undefined;
   /** The chat has no items at all. */
   empty: boolean;
+  /** A stored terminal chat: nothing resumes it. */
+  readOnly?: boolean;
 }
 
 /** Whether the last item already shows that work goes on (streaming text, a running tool). */
@@ -52,6 +54,7 @@ export function tailRow(f: TailFacts): ListRow | null {
   if (f.state === 'starting') return row('starting');
   if (f.running && (f.state === 'working' || f.turnOpen) && f.state !== 'needsYou' && !showsProgress(f.last))
     return row('working');
+  if (f.readOnly) return null;
   if (f.empty) return row('empty');
   if (!f.running && !f.turnOpen) return row('exited');
   return null;

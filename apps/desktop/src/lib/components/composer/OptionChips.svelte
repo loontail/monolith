@@ -29,7 +29,7 @@
     reportedModel = null,
     mode,
     effort,
-    effortLater = false,
+    effortFixed = false,
     disabled = false,
     compact = false,
     onModel,
@@ -41,8 +41,8 @@
     reportedModel?: string | null;
     mode: PermissionMode;
     effort: Effort | null;
-    /** Effort applies on the next start or resume only (the chat is running). */
-    effortLater?: boolean;
+    /** Effort is chosen when a chat starts; an open chat shows it without a menu. */
+    effortFixed?: boolean;
     disabled?: boolean;
     /** Narrow: the chips show icons for mode and effort only. */
     compact?: boolean;
@@ -130,12 +130,13 @@
 </DropdownMenu.Root>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger {disabled}>
+  <DropdownMenu.Trigger disabled={disabled || effortFixed}>
     {#snippet child({ props })}
       <button
         type="button"
         {...props}
-        class={cn(chip, effort && 'text-foreground')}
+        title={effortFixed ? t('effort.fixed') : undefined}
+        class={cn(chip, effort && 'text-foreground', effortFixed && 'disabled:opacity-60')}
         aria-label={`${t('effort.label')}: ${effort ? t(EFFORT_LABEL[effort]) : t('effort.default')}`}
       >
         <Gauge class="size-3.5 shrink-0" />
@@ -160,9 +161,5 @@
         </DropdownMenu.Item>
       {/each}
     </DropdownMenu.Group>
-    {#if effortLater}
-      <DropdownMenu.Separator />
-      <p class="px-2 py-1.5 text-[11.5px] leading-4 text-muted-foreground">{t('effort.nextResume')}</p>
-    {/if}
   </DropdownMenu.Content>
 </DropdownMenu.Root>

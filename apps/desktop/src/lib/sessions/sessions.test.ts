@@ -12,10 +12,17 @@ import {
 import { trustGroups } from '$lib/chat/trust';
 import { tailRow } from '$lib/chat/view';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
-import { sendResultOf, trustStatusOf } from '$lib/runtime/ipc';
+import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import type { ChatSendResult, InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
+import type {
+  Applied,
+  ChatSendResult,
+  InteractionRequest,
+  Result,
+  SessionEvent,
+  TrustStatus,
+} from '$lib/runtime/types';
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { needsTrust, pillOf, refusalOf, sessionPill } from './state';
@@ -153,29 +160,66 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
 });
 
 describe('IPC shapes, read tolerantly', () => {
-  it('reads send results and trust status', () => {
-    expect(sendResultOf({ itemId: 'i1', queued: true })).toEqual({
-      itemId: 'i1',
+  it('reads send results, apply results and trust status', () => {
+    expect(sendResultOf({ outcome: 'queued', written: true, reason: null })).toEqual({
       queued: true,
-      resumed: false,
+      held: false,
+      reason: null,
     });
-    expect(sendResultOf(null)).toEqual({ itemId: null, queued: false, resumed: false });
+    expect(sendResultOf({ outcome: 'held', written: false, reason: 'internalError' })).toEqual({
+      queued: false,
+      held: true,
+      reason: 'internalError',
+    });
+    expect(appliedOf({ applied: 'now' })).toBe('now');
+    expect(appliedOf({ applied: 'whatever' })).toBe('nextStart');
     const status = trustStatusOf({
       trusted: false,
       fingerprint: 'fp',
-      previousFingerprint: 'old',
+      acceptedAt: 1,
+      blocking: true,
+      folder: 'C:\\src\\x',
       items: [
-        { kind: 'hook', name: 'PreToolUse', command: 'node x.js', file: '.claude/settings.json' },
-        { kind: 'strange', label: 'x' },
-        'junk',
+        {
+          kind: 'helper',
+          name: 'apiKeyHelper',
+          detail: 'node k.js',
+          source: '.claude\\settings.json',
+          warning: 'credentials',
+          blocking: true,
+        },
+        { kind: 'strange', name: 'x', detail: null, source: '', warning: null, blocking: false },
       ],
     });
-    expect(status).toMatchObject({ trusted: false, fingerprint: 'fp', changed: true });
+    expect(status).toMatchObject({ trusted: false, fingerprint: 'fp', changed: true, blocking: true });
     expect(status.items).toEqual([
-      { kind: 'hook', name: 'PreToolUse', detail: 'node x.js', source: '.claude/settings.json' },
-      { kind: 'other', name: 'x', detail: null, source: null },
+      {
+        kind: 'helper',
+        name: 'apiKeyHelper',
+        detail: 'node k.js',
+        source: '.claude\\settings.json',
+        warning: 'credentials',
+        blocking: true,
+      },
+      { kind: 'other', name: 'x', detail: null, source: null, warning: null, blocking: false },
     ]);
-    expect(trustGroups(status.items).map((g) => g.kind)).toEqual(['hook', 'other']);
+    expect(trustGroups(status.items).map((g) => g.kind)).toEqual(['helper', 'other']);
+    // Never trusted before: not "changed".
+    expect(
+      trustStatusOf({
+        trusted: false,
+        fingerprint: 'f',
+        acceptedAt: null,
+        blocking: false,
+        folder: '',
+        items: [],
+      }),
+    ).toMatchObject({ changed: false, folder: null });
+  });
+
+  it("reads a login's events as the browser sign-in reports them", () => {
+    expect(signInEventOf({ type: 'started', mode: 'browser' })).toBeNull();
+    expect(signInEventOf({ type: 'exited', exitCode: 1 })).toEqual({ type: 'exited', exitCode: 1 });
   });
 });
 
@@ -224,10 +268,19 @@ const attachment: DraftAttachment = {
   url: 'data:image/png;base64,AAA',
 };
 
+const trust = (trusted: boolean): TrustStatus => ({
+  trusted,
+  fingerprint: 'fp-1',
+  items: [],
+  changed: false,
+  blocking: false,
+  folder: 'C:\\src\\p1',
+});
+
 function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Runtime['trust']> = {}) {
   let handler: EventsHandler = () => {};
   const send = vi.fn(async (): Promise<Result<ChatSendResult>> =>
-    ok({ itemId: 'i1', queued: false, resumed: false }),
+    ok({ queued: false, held: false, reason: null }),
   );
   const answer = vi.fn(async () => ok(null));
   const rt: Runtime = {
@@ -241,10 +294,9 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       }),
       send,
       interrupt: vi.fn(async () => ok(null)),
-      stop: vi.fn(async () => ok(null)),
-      resume: vi.fn(async () => ok(null)),
-      setModel: vi.fn(async () => ok(null)),
-      setPermissionMode: vi.fn(async () => ok(null)),
+      stop: vi.fn(async () => ok({ exited: true })),
+      setModel: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
+      setPermissionMode: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
       rename: vi.fn(async () => ok(null)),
       attachEvents: vi.fn(async (_id, _after, onEvents) => {
         handler = onEvents;
@@ -253,8 +305,8 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       ...over,
     },
     trust: {
-      status: vi.fn(async () => ok({ trusted: false, fingerprint: 'fp-1', items: [], changed: false })),
-      accept: vi.fn(async () => ok(null)),
+      status: vi.fn(async () => ok(trust(false))),
+      accept: vi.fn(async () => ok(trust(true))),
       ...trustOver,
     },
     interactions: { open: vi.fn(async () => ok([])), answer },
@@ -372,7 +424,7 @@ describe('SessionsStore', () => {
 
   it('marks a chat as running again when a send resumed it', async () => {
     const { rt, send } = runtime({ attachEvents: vi.fn(async () => ok(false)) });
-    send.mockResolvedValueOnce(ok({ itemId: null, queued: false, resumed: true }));
+    send.mockResolvedValueOnce(ok({ queued: false, held: false, reason: null }));
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     expect(store.get('s1')?.running).toBe(false);
@@ -399,7 +451,11 @@ describe('SessionsStore', () => {
     emit([init, prompt, event('statusChanged', { state: 'working' })]);
     emit([prompt]);
     const live = store.get('s1');
-    expect(live?.init).toMatchObject({ model: 'opus', slashCommands: ['compact'], cwd: 'C:\\x' });
+    expect(live?.init).toMatchObject({
+      model: 'opus',
+      commands: [{ name: 'compact', description: null, argumentHint: null }],
+      cwd: 'C:\\x',
+    });
     expect(live?.state).toBe('working');
     expect(live?.working).toBe(true);
     expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
@@ -433,19 +489,73 @@ describe('SessionsStore', () => {
     expect(store.get('s1')?.state).toBe('exited');
   });
 
-  it('reports a crash as an error; Retry resumes only on the call', async () => {
+  it('reports a crash with its excerpt; Retry sends the last message again, only on the call', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', { text: 'build it' }, { itemId: 'u1' }),
+      event('processExited', { exitCode: 1, stopRequested: false, error: 'panic: settings' }),
+      event('statusChanged', { state: 'error', reason: 'processExited' }),
+    ]);
+    expect(store.get('s1')?.state).toBe('error');
+    expect(store.get('s1')?.stateReason).toBe('panic: settings');
+    expect(send).not.toHaveBeenCalled();
+    expect(await store.retry('s1')).toBe(true);
+    expect(send).toHaveBeenCalledWith('s1', { text: 'build it', attachments: [] });
+  });
+
+  it('puts a last message with images back into the composer instead of sending it', async () => {
+    const { rt, emit, send } = runtime();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    emit([
+      event('userPrompt', {
+        text: 'look',
+        attachments: [{ kind: 'image', name: 'a.png', mediaType: 'image/png' }],
+      }),
+    ]);
+    expect(await store.retry('s1')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(store.get('s1')?.draft).toBe('look');
+  });
+
+  it('keeps the commands, model and mode the CLI reports, and idle exits are not errors', async () => {
     const { rt, emit } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
-    emit([event('processExited', { exitCode: 1, stopRequested: false })]);
-    expect(store.get('s1')?.state).toBe('error');
-    expect(rt.sessions.resume).not.toHaveBeenCalled();
-    expect(await store.retry('s1')).toBe(true);
-    expect(rt.sessions.resume).toHaveBeenCalledWith('s1', DEFAULT_OPTIONS);
-    expect(store.get('s1')?.state).toBe('starting');
+    emit([
+      event('vendorSessionStarted', { model: 'opus', slashCommands: ['compact'], effort: 'high' }),
+      event('commandsChanged', { commands: [{ name: 'review', description: 'Review a PR' }] }),
+      event('modelChanged', { model: 'sonnet', applied: 'now' }),
+      event('permissionModeChanged', { permissionMode: 'acceptEdits' }),
+      event('apiRetry', { attempt: 2, maxRetries: 10 }),
+    ]);
+    const live = store.get('s1');
+    expect(live?.init?.commands).toEqual([
+      { name: 'review', description: 'Review a PR', argumentHint: null },
+    ]);
+    expect(live?.init?.model).toBe('sonnet');
+    expect(live?.init?.effort).toBe('high');
+    expect(live?.options.permissionMode).toBe('acceptEdits');
+    expect(live?.retrying).toEqual({ attempt: 2, maxRetries: 10 });
+    emit([event('processExited', { exitCode: 0, idleExit: true })]);
+    expect(live?.state).toBe('exited');
+    expect(live?.stateReason).toBe('idle');
   });
 
-  it('interrupts only while working; model and mode apply live, effort on the next resume', async () => {
+  it('puts a held send back into the draft with the reason', async () => {
+    const { rt, send } = runtime();
+    send.mockResolvedValueOnce(ok({ queued: false, held: true, reason: 'internalError' }));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    store.editDraft('s1', 'hi');
+    expect(await store.send('s1')).toBe(false);
+    expect(store.get('s1')?.draft).toBe('hi');
+    expect(store.get('s1')?.refusal?.code).toBe('internalError');
+  });
+
+  it('interrupts only while working; model and mode go to the runtime', async () => {
     const { rt, emit } = runtime();
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
@@ -457,8 +567,7 @@ describe('SessionsStore', () => {
     expect(rt.sessions.setModel).toHaveBeenCalledWith('s1', 'sonnet');
     await store.setPermissionMode('s1', 'plan');
     expect(rt.sessions.setPermissionMode).toHaveBeenCalledWith('s1', 'plan');
-    store.setEffort('s1', 'high');
-    expect(store.get('s1')?.options).toEqual({ model: 'sonnet', permissionMode: 'plan', effort: 'high' });
+    expect(store.get('s1')?.options).toMatchObject({ model: 'sonnet', permissionMode: 'plan' });
   });
 
   it('keeps a failed control as an error to show', async () => {

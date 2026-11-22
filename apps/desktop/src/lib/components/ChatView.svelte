@@ -5,7 +5,10 @@
   // click or a key of the user; nothing is sent, resumed or answered on its own.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import SquarePen from '@lucide/svelte/icons/square-pen';
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
+  import { Button } from '$lib/components/ui/button/index.js';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -23,6 +26,8 @@
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
+  // Stored terminal (PTY) chats cannot continue on the structured transport.
+  let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
   let project = $derived(app.project(chat.session.projectId));
   let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
@@ -43,6 +48,7 @@
       turnOpen: live.timeline.turnOpen,
       last: items.at(-1),
       empty: items.length === 0,
+      readOnly,
     });
     return tail ? [...base, tail] : base;
   });
@@ -185,7 +191,24 @@
           </div>
         {/if}
 
-        <ChatComposer session={live} />
+        {#if readOnly}
+          <!-- A chat from the terminal days: readable, but it cannot continue as a chat. -->
+          <div
+            class="flex items-center gap-3.5 rounded-2xl border border-border bg-card px-4 py-3.5"
+            data-read-only
+          >
+            <SquareTerminal class="size-[18px] shrink-0 text-muted-foreground" />
+            <div class="min-w-0 flex-1">
+              <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.readOnly.title')}</p>
+              <p class="text-[12.5px] leading-5 text-muted-foreground">{t('chat.readOnly.body')}</p>
+            </div>
+            <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
+              <SquarePen />{t('sidebar.newChat')}
+            </Button>
+          </div>
+        {:else}
+          <ChatComposer session={live} />
+        {/if}
       </div>
     {/if}
   </section>

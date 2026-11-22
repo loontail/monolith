@@ -55,6 +55,13 @@
     </span>
     <span class="shimmer">{t('chat.working')}</span>
     {#if elapsed}<span class="text-faint tabular-nums">{elapsed}</span>{/if}
+    {#if session.retrying}
+      <span class="text-faint">
+        · {session.retrying.attempt !== null && session.retrying.maxRetries !== null
+          ? t('chat.retrying', { attempt: session.retrying.attempt, max: session.retrying.maxRetries })
+          : t('chat.retryingPlain')}
+      </span>
+    {/if}
   </p>
 {:else if tail === 'error'}
   <div

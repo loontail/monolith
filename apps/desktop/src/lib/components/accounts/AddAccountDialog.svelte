@@ -239,6 +239,8 @@
               <span class="text-body">{t('signIn.browser.needsConsole')}</span>
             {:else if step.ended}
               <span class="text-muted-foreground">{t('signIn.browser.ended')}</span>
+            {:else if step.reattached}
+              <span class="text-muted-foreground">{t('signIn.browser.reattached')}</span>
             {:else if step.notYet}
               <span class="text-muted-foreground">{t('signIn.browser.notYet')}</span>
             {:else if flow.busy === 'browser'}

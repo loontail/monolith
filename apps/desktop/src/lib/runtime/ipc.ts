@@ -1,21 +1,26 @@
 // The runtime over the desktop IPC (docs/design/session-runtime.md "IPC surface",
 // docs/design/chat-structured.md 4). Session events arrive in batches on a Channel that
-// exists before the command is called, so nothing that arrives early is lost; the login
-// console's bytes arrive as raw ArrayBuffers on another.
+// exists before the command is called, so nothing that arrives early is lost; a login's
+// bytes (the console fallback) arrive as raw ArrayBuffers on another, its events on a third.
 //
 // Every shape that may still change lives here, one place each: the identity confirm
-// (`checkSignIn`), the structured commands (`structured`), what `session_send` and
-// `project_trust_status` return (`sendResultOf`, `trustStatusOf`).
+// (`checkSignIn`), what `session_send` and the apply results mean for the chat
+// (`sendResultOf`, `appliedOf`), the trust status (`trustStatusOf`) and the browser
+// sign-in's events (`signInEventOf`).
 
 import { Channel } from '@tauri-apps/api/core';
 import { commands } from '$lib/ipc/bindings';
-import { pendingCommand } from '$lib/ipc/client';
-import type { Event_Deserialize, TerminalEvent_Deserialize, Value } from '$lib/ipc/bindings';
+import type {
+  Event_Deserialize,
+  SendResult_Serialize,
+  TerminalEvent_Deserialize,
+  TrustStatus_Serialize,
+} from '$lib/ipc/bindings';
 import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
 import { BufferedTerminal } from './terminal';
 import type {
+  Applied,
   ChatSendResult,
-  CommandError,
   Result,
   SessionEvent,
   SignInEvent,
@@ -39,24 +44,10 @@ async function run<T>(call: () => Promise<Result<T>>): Promise<Result<T>> {
   }
 }
 
-function commandError(e: unknown): CommandError {
-  if (e !== null && typeof e === 'object' && 'kind' in e && 'message' in e) {
-    const err = e as { kind: CommandError['kind']; code?: string | null; message: unknown };
-    return { kind: err.kind, code: err.code ?? null, message: String(err.message) };
-  }
-  return { kind: 'platform', code: null, message: e instanceof Error ? e.message : String(e) };
-}
-
-/**
- * A command of the structured transport, by its spec name (chat-structured.md 4), until
- * the generated bindings carry it. Typed errors come back as `CommandError` results.
- */
-async function structured<T>(command: string, args: Record<string, unknown>): Promise<Result<T>> {
-  try {
-    return { status: 'ok', data: await pendingCommand<T>(command, args) };
-  } catch (e) {
-    return { status: 'error', error: commandError(e) };
-  }
+/** A result's data mapped; errors pass through. */
+async function map<T, U>(call: () => Promise<Result<T>>, f: (data: T) => U): Promise<Result<U>> {
+  const result = await run(call);
+  return result.status === 'ok' ? { status: 'ok', data: f(result.data) } : result;
 }
 
 /**
@@ -118,85 +109,116 @@ function acceptFingerprint(confirm: IdentityConfirm | null): string | null {
   return confirm !== null && confirm.view.signIn === 'identityChanged' ? confirm.view.pendingIdentity : null;
 }
 
-type Obj = Record<string, Value>;
-const obj = (v: unknown): Obj | null =>
-  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null;
-const str = (v: Value | undefined): string | null => (typeof v === 'string' && v !== '' ? v : null);
-
-/** `session_send`'s answer, read tolerantly (an id, queued, resumed). */
-export function sendResultOf(value: unknown): ChatSendResult {
-  const v = obj(value) ?? {};
+/** `session_send`'s answer as the chat needs it. */
+export function sendResultOf(
+  result: Pick<SendResult_Serialize, 'outcome' | 'written' | 'reason'>,
+): ChatSendResult {
   return {
-    itemId: str(v.itemId) ?? str(v.messageId),
-    queued: v.queued === true || v.outcome === 'queued',
-    resumed: v.resumed === true,
+    queued: result.outcome === 'queued',
+    held: result.outcome === 'held' && !result.written,
+    reason: result.reason ?? null,
   };
 }
 
-const TRUST_KINDS: readonly TrustItemKind[] = ['hook', 'env', 'mcpServer', 'plugin', 'claudeMd', 'settings'];
+export function appliedOf(value: { applied: string }): Applied {
+  return value.applied === 'now' ? 'now' : 'nextStart';
+}
 
-/** `project_trust_status`'s answer, read tolerantly; unknown item kinds show as "other". */
-export function trustStatusOf(value: unknown): TrustStatus {
-  const v = obj(value) ?? {};
-  const items: TrustItem[] = (Array.isArray(v.items) ? v.items : []).flatMap((raw) => {
-    const item = obj(raw);
-    if (!item) return [];
-    const kind = str(item.kind);
-    return [
-      {
-        kind: TRUST_KINDS.includes(kind as TrustItemKind) ? (kind as TrustItemKind) : 'other',
-        name: str(item.name) ?? str(item.label) ?? kind ?? '',
-        detail: str(item.detail) ?? str(item.command),
-        source: str(item.source) ?? str(item.file),
-      },
-    ];
-  });
+const TRUST_KINDS: readonly TrustItemKind[] = [
+  'hook',
+  'env',
+  'helper',
+  'mcpServer',
+  'mcpSetting',
+  'plugin',
+  'instructions',
+  'skill',
+  'agent',
+  'command',
+  'unreadable',
+];
+
+/** `project_trust_status`'s answer; unknown item kinds show as "other". */
+export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
+  const items: TrustItem[] = (status.items ?? []).map((item) => ({
+    kind: TRUST_KINDS.includes(item.kind as TrustItemKind) ? (item.kind as TrustItemKind) : 'other',
+    name: item.name,
+    detail: item.detail ?? null,
+    source: item.source || null,
+    warning: item.warning ?? null,
+    blocking: item.blocking === true,
+  }));
   return {
-    trusted: v.trusted === true,
-    fingerprint: str(v.fingerprint) ?? '',
+    trusted: status.trusted,
+    fingerprint: status.fingerprint,
     items,
-    changed: v.changed === true || str(v.previousFingerprint) !== null,
+    blocking: status.blocking === true,
+    changed: !status.trusted && status.acceptedAt !== null && status.acceptedAt !== undefined,
+    folder: status.folder || null,
   };
 }
 
-/** The browser sign-in's events, read tolerantly. */
-function signInEventOf(value: unknown): SignInEvent | null {
-  const v = obj(value);
-  switch (v?.type) {
-    case 'needsConsole':
-      return { type: 'needsConsole', reason: str(v.reason) };
-    case 'exited':
-      return { type: 'exited', exitCode: typeof v.exitCode === 'number' ? v.exitCode : null };
-    case 'signIn':
-      return obj(v.profile) ? { type: 'signIn', profile: v.profile as never } : null;
-    default:
-      return null;
-  }
+/** A login's terminal events as the browser sign-in reports them (`started` is implied). */
+export function signInEventOf(event: TerminalEvent): SignInEvent | null {
+  if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
+  if (event.type === 'signIn') return { type: 'signIn', profile: event.profile };
+  return null;
 }
+
+/** A browser login: no output is read (it is drained and dropped by the runtime). */
+function browserLogin(onEvent: (event: SignInEvent) => void): {
+  output: Channel<ArrayBuffer>;
+  events: Channel<TerminalEvent_Deserialize>;
+} {
+  const output = new Channel<ArrayBuffer>();
+  const events = new Channel<TerminalEvent_Deserialize>();
+  events.onmessage = (raw) => {
+    const event = signInEventOf(raw as TerminalEvent);
+    if (event) onEvent(event);
+  };
+  return { output, events };
+}
+
+const handleOf = (terminalId: string): SignInHandle => ({
+  cancel: () => void run(() => commands.terminalClose(terminalId)),
+});
 
 export const ipcRuntime: Runtime = {
   available: true,
   profiles: {
     list: () => run(() => commands.profilesList()),
     create: (label, color) => run(() => commands.profileCreate(label, color)),
-    signIn: async (profileId, onEvent) => {
-      const events = new Channel<unknown>();
-      events.onmessage = (raw) => {
-        const event = signInEventOf(raw);
-        if (event) onEvent(event);
-      };
-      const result = await structured<string>('profile_login_browser_start', { profileId, onEvents: events });
-      if (result.status === 'error') return result;
-      const loginId = result.data;
-      const handle: SignInHandle = {
-        cancel: () => void structured<null>('profile_login_cancel', { loginId }),
-      };
-      return { status: 'ok', data: handle };
+    signIn: (profileId, onEvent) => {
+      const { output, events } = browserLogin(onEvent);
+      // The size is the console's; a browser login has none to show.
+      return map(() => commands.profileLoginStart(profileId, 'browser', 80, 24, output, events), handleOf);
     },
+    signInAttach: (terminalId, onEvent) => {
+      const { output, events } = browserLogin(onEvent);
+      return map(
+        () => commands.terminalAttach(terminalId, output, events),
+        (info) => handleOf(info.terminalId),
+      );
+    },
+    loginMode: (terminalId) =>
+      map(
+        () => commands.terminalsList(),
+        (list) => {
+          const kind = list.find((t) => t.terminalId === terminalId)?.kind;
+          return kind?.type === 'login' ? kind.mode : null;
+        },
+      ),
     loginStart: async (profileId, size) => {
       const terminal = new ChannelTerminal(false);
       const result = await run(() =>
-        commands.profileLoginStart(profileId, size.cols, size.rows, terminal.output, terminal.events),
+        commands.profileLoginStart(
+          profileId,
+          'console',
+          size.cols,
+          size.rows,
+          terminal.output,
+          terminal.events,
+        ),
       );
       if (result.status === 'error') return result;
       return { status: 'ok', data: terminal.ready(result.data) };
@@ -217,35 +239,24 @@ export const ipcRuntime: Runtime = {
   },
   sessions: {
     start: (projectId, profileId, options, onEvents) =>
-      structured<{ sessionId: string }>('session_start', {
-        projectId,
-        profileId,
-        options,
-        onEvents: eventsChannel(onEvents),
-      }),
-    send: async (sessionId, message) => {
-      const result = await structured<unknown>('session_send', { sessionId, message });
-      return result.status === 'ok' ? { status: 'ok', data: sendResultOf(result.data) } : result;
-    },
+      map(
+        () => commands.sessionStart(projectId, profileId, options, eventsChannel(onEvents)),
+        (started) => ({ sessionId: started.sessionId }),
+      ),
+    send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
-    stop: async (sessionId) => {
-      const result = await structured<unknown>('session_stop', { sessionId, force: false });
-      return result.status === 'ok' ? { status: 'ok', data: null } : result;
-    },
-    resume: (sessionId, options) => structured<null>('session_resume', { sessionId, options }),
-    setModel: (sessionId, model) => structured<null>('session_set_model', { sessionId, model }),
+    stop: (sessionId) => run(() => commands.sessionStop(sessionId, false)),
+    setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), appliedOf),
     setPermissionMode: (sessionId, mode) =>
-      structured<null>('session_set_permission_mode', { sessionId, mode }),
+      map(() => commands.sessionSetPermissionMode(sessionId, mode), appliedOf),
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
-    rename: (sessionId, title) => structured<null>('chat_rename', { sessionId, title }),
+    rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
   },
   trust: {
-    status: async (projectId) => {
-      const result = await structured<unknown>('project_trust_status', { projectId });
-      return result.status === 'ok' ? { status: 'ok', data: trustStatusOf(result.data) } : result;
-    },
-    accept: (projectId, fingerprint) => structured<null>('project_trust_accept', { projectId, fingerprint }),
+    status: (projectId) => map(() => commands.projectTrustStatus(projectId), trustStatusOf),
+    accept: (projectId, fingerprint) =>
+      map(() => commands.projectTrustAccept(projectId, fingerprint), trustStatusOf),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),

@@ -14,7 +14,6 @@ import type {
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
-  SendResult_Serialize,
   TerminalEvent_Serialize,
 } from '$lib/ipc/bindings';
 
@@ -56,8 +55,8 @@ export type RuntimeStatus = RuntimeStatus_Serialize;
 export type RuntimeWarning = RuntimeWarning_Serialize;
 
 // ---------------------------------------------------------------------------------------
-// The structured transport (docs/design/chat-structured.md 4). LOCAL until the generated
-// bindings carry them; $lib/runtime/ipc maps them to the commands, one place each.
+// The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
+// $lib/runtime/ipc maps the generated bindings onto these, one place each.
 
 /** Permission modes a chat may use: never bypass (brief 3.7). */
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
@@ -93,48 +92,62 @@ export interface OutgoingMessage {
   attachments: OutgoingAttachment[];
 }
 
-/** What `session_send` returns: the message's id, and whether the CLI queued it. */
+/** What `session_send` returns, as the chat needs it. */
 export interface ChatSendResult {
-  /** The Dardanus message id (`itemId` of the `userPrompt` event), when known. */
-  itemId: string | null;
-  /** Sent while a turn runs: the CLI takes it after the turn. */
+  /** Sent while a turn runs or a card is open: the CLI takes it after the turn. */
   queued: boolean;
-  /** The chat's process was not running and was resumed for this message. */
-  resumed: boolean;
+  /** Not written (`held`, an internal error): the text goes back to the draft. */
+  held: boolean;
+  reason: string | null;
 }
 
-/** One thing a folder will run or load (the trust gate, chat-structured.md 1). */
-export type TrustItemKind = 'hook' | 'env' | 'mcpServer' | 'plugin' | 'claudeMd' | 'settings' | 'other';
+/** When a model or mode change applies: the running process took it, or the next start. */
+export type Applied = 'now' | 'nextStart';
+
+/** One thing a folder runs or loads (the trust gate, chat-structured.md 1). */
+export type TrustItemKind =
+  | 'hook'
+  | 'env'
+  | 'helper'
+  | 'mcpServer'
+  | 'mcpSetting'
+  | 'plugin'
+  | 'instructions'
+  | 'skill'
+  | 'agent'
+  | 'command'
+  | 'unreadable'
+  | 'other';
 
 export interface TrustItem {
   kind: TrustItemKind;
   /** The hook event, variable name, server or plugin name, or file name. */
   name: string;
-  /** The command or address it runs (never a variable's value). */
+  /** What runs (a command line or URL); never a variable's value. */
   detail: string | null;
-  /** The file it comes from, relative to the folder. */
+  /** The project-relative file or folder it comes from. */
   source: string | null;
+  /** `sessionStart`, `providerOverride` or `credentials`. */
+  warning: string | null;
+  /** Chats cannot run in this folder while it is there. */
+  blocking: boolean;
 }
 
 export interface TrustStatus {
   trusted: boolean;
   fingerprint: string;
   items: TrustItem[];
-  /** The folder was trusted before with another fingerprint: its settings changed. */
+  /** Something in the folder refuses chats whatever is trusted (a project apiKeyHelper). */
+  blocking: boolean;
+  /** The folder was trusted before, for something else: what it runs changed. */
   changed: boolean;
+  /** The inspected folder. */
+  folder: string | null;
 }
 
 /** What the browser sign-in (`claude auth login` without a console) reports. */
 export type SignInEvent =
-  /** The CLI asked for an interactive console (a method choice, or it needs a TTY). */
-  | { type: 'needsConsole'; reason: string | null }
   /** The login process ended. */
   | { type: 'exited'; exitCode: number | null }
-  /** The sign-in check that runs after the login ends. */
+  /** The sign-in check that runs after the login ended. */
   | { type: 'signIn'; profile: ProfileView };
-
-/**
- * The result of sending input-box text through the input gate (brief 4.2): the terminal
- * transport's send, kept for the login console's types only.
- */
-export type SendResult = SendResult_Serialize;

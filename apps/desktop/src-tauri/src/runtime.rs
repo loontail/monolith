@@ -519,7 +519,7 @@ pub async fn runtime_status(rt: State<'_, Arc<Runtime>>) -> Result<RuntimeStatus
         bridge_rejected: hub.map_or(0, |h| h.rejected_total()),
         bundled_conpty: bundled,
         relay_present: rt.relay.is_file(),
-        running_sessions: u32::try_from(rt.sessions.all().len()).unwrap_or(u32::MAX),
+        running_sessions: u32::try_from(rt.sessions.running()).unwrap_or(u32::MAX),
         warnings: rt.warnings.lock().map(|w| w.clone()).unwrap_or_default(),
     })
 }

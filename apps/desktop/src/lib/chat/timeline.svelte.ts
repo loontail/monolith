@@ -42,6 +42,8 @@ export class UserItem {
   readonly attachments: AttachmentView[];
   /** Shown before the runtime confirmed it (the `userPrompt` event). */
   pending = $state(false);
+  /** The runtime reported that the line could not be written (`inputNotSent`). */
+  notSent = $state(false);
   itemId: string | null = null;
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
@@ -308,6 +310,15 @@ export class ChatTimeline {
     return this.#byKey.get(key);
   }
 
+  /** The user's last message (Retry sends its text again, on the click). */
+  lastUserMessage(): UserItem | undefined {
+    for (let i = this.#root.length - 1; i >= 0; i--) {
+      const item = this.#root[i];
+      if (item instanceof UserItem) return item;
+    }
+    return undefined;
+  }
+
   #apply(e: ChatEvent): void {
     const prevTs = this.#lastTs || e.ts;
     this.#lastTs = e.ts;
@@ -452,7 +463,8 @@ export class ChatTimeline {
           output: u.output + e.usage.output,
           cacheRead: u.cacheRead + e.usage.cacheRead,
           cacheWrite: u.cacheWrite + e.usage.cacheWrite,
-          costUsd: e.costUsd === null ? u.costUsd : (u.costUsd ?? 0) + e.costUsd,
+          // The CLI's running total when it reports one; else the sum of the turns.
+          costUsd: e.totalCostUsd ?? (e.costUsd === null ? u.costUsd : (u.costUsd ?? 0) + e.costUsd),
           turns: u.turns + 1,
           durationMs: u.durationMs + (e.durationMs ?? 0),
           contextTokens: e.contextTokens ?? u.contextTokens,
@@ -466,7 +478,7 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('failed');
-        const interrupted = /interrupt/iu.test(e.subtype) || /interrupt/iu.test(e.message);
+        const interrupted = e.interrupted || /interrupt/iu.test(e.subtype);
         this.#append(
           null,
           interrupted
@@ -490,8 +502,23 @@ export class ChatTimeline {
           contextPercent: e.contextPercent ?? this.usage.contextPercent,
         };
         break;
-      case 'rateLimits':
-        if (e.limits.length > 0) this.rateLimits = { limits: e.limits, at: e.ts };
+      case 'rateLimits': {
+        if (e.limits.length === 0) break;
+        // Events may carry one window each: the latest value per window wins.
+        const merged = [...(this.rateLimits?.limits ?? [])];
+        for (const limit of e.limits) {
+          const i = merged.findIndex((l) => l.window === limit.window);
+          if (i >= 0) merged[i] = limit;
+          else merged.push(limit);
+        }
+        this.rateLimits = { limits: merged, at: e.ts };
+        break;
+      }
+      case 'warning':
+        if (e.code === 'inputNotSent' && e.itemId) {
+          const item = this.#byItemId.get(e.itemId);
+          if (item) item.notSent = true;
+        }
         break;
       case 'processExited':
         this.flush();

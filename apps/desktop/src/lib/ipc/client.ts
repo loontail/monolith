@@ -2,17 +2,7 @@
 // `Api` so tests can pass a fake; components import `api` from here. Debug builds can put
 // the dev mocks behind `api` (useApi, called only from $lib/dev before anything loads).
 
-// The structured transport's commands (docs/design/chat-structured.md 4) are called by name
-// until the generated bindings carry them; `pendingCommand` is that one bridge, used only by
-// $lib/runtime/ipc, and goes away when the bindings are regenerated.
-// eslint-disable-next-line no-restricted-imports
-import { invoke } from '@tauri-apps/api/core';
 import { commands, events, type RunningSession } from './bindings';
-
-/** A command the bindings do not have yet, by its spec name (typed errors are thrown). */
-export function pendingCommand<T>(command: string, args: Record<string, unknown>): Promise<T> {
-  return invoke<T>(command, args);
-}
 
 export type Api = Pick<
   typeof commands,

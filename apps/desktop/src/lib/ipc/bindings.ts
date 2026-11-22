@@ -56,12 +56,22 @@ export const commands = {
 	/**  Adds a profile (brief §5.2 steps 1-2). It needs a sign-in before sessions can start. */
 	profileCreate: (label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_create", { label, color }, options)),
 	/**
-	 *  Opens the login terminal: the CLI's own sign-in with the profile's environment, in a
-	 *  Dardanus-owned folder; no bridge, no plugin. A profile that was signed in before gets
-	 *  `claude auth login`. When the process ends, "Check sign-in" runs and its result
-	 *  arrives as `TerminalEvent::SignIn`. The terminal is never recorded or parsed.
+	 *  Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
+	 *  docs/design/chat-structured.md §6), with the profile's environment in a Dardanus-owned
+	 *  folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
+	 *  cancels it, `terminal_attach` re-attaches after a UI reload).
+	 * 
+	 *  - `mode: browser` (the default flow): `claude auth login` without a console; the CLI
+	 *    opens the browser. `onEvents` gets `started`, then `exited`; `onOutput` stays silent
+	 *    (the output is dropped, never parsed).
+	 *  - `mode: console` (the fallback when the CLI needs an interactive console): the
+	 *    embedded sign-in terminal of `cols` x `rows`, as before (plain `claude` for a first
+	 *    sign-in, `claude auth login` for a re-login).
+	 * 
+	 *  After the process ends, "Check sign-in" runs and its result arrives as
+	 *  `TerminalEvent::SignIn`. Nothing of the sign-in is recorded or parsed.
 	 */
-	profileLoginStart: (profileId: ProfileId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("profile_login_start", { profileId, cols, rows, onOutput, onEvents }, options)),
+	profileLoginStart: (profileId: ProfileId, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("profile_login_start", { profileId, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  "Check sign-in": `claude auth status` with the profile's environment. A login to
 	 *  another account than the pin shows `identityChanged` with its `pendingIdentity`
@@ -93,58 +103,76 @@ export const commands = {
 	 *  forgotten (never logged out, its folder never deleted).
 	 */
 	profileRemove: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("profile_remove", { profileId }, options)),
-	/**  Writes the user's typing (xterm.js `onData`, UTF-8 text) to a terminal. */
+	/**  Writes the user's typing (xterm.js `onData`, UTF-8 text) to the sign-in console. */
 	terminalWrite: (terminalId: string, data: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("terminal_write", { terminalId, data }, options)),
-	/**  Resizes a terminal (columns and rows of the view). */
+	/**  Resizes the sign-in console (columns and rows of the view). */
 	terminalResize: (terminalId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("terminal_resize", { terminalId, cols, rows }, options)),
-	/**
-	 *  Closes a terminal: a login terminal's process ends; a session terminal only detaches
-	 *  (use `session_stop` to end a session).
-	 */
+	/**  Ends a sign-in (the user's cancel): its process ends; the check still runs. */
 	terminalClose: (terminalId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("terminal_close", { terminalId }, options)),
 	/**
-	 *  Re-attaches a view after a UI reload: session terminals replay their scrollback ring
-	 *  (at most 2 MiB), then stream live output.
+	 *  Re-attaches a view to a sign-in that is still running (after a UI reload): live
+	 *  output and events from now on (nothing is replayed).
 	 */
 	terminalAttach: (terminalId: string, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<TerminalInfo, CommandError_Serialize>(__TAURI_INVOKE("terminal_attach", { terminalId, onOutput, onEvents }, options)),
-	/**  Every terminal the core knows (to re-attach after a UI reload). */
+	/**  Every sign-in the core knows (to re-attach after a UI reload). */
 	terminalsList: (options?: InvokeOptions) => typedError<TerminalInfo[], CommandError_Serialize>(__TAURI_INVOKE("terminals_list", undefined, options)),
 	/**
-	 *  Starts a new session of `profile_id` in `project_id`: the real CLI in a terminal
-	 *  (bytes on `on_output`), its events on `on_events` (batches; each event carries its
-	 *  store `seq`). Refused with a reason when the bridge is down, the CLI is below the gate,
-	 *  the profile is not signed in, the identity check fails or a limit is reached.
+	 *  Starts a new chat of `profile_id` in `project_id`: refused with `trustRequired` when
+	 *  the folder is not trusted (or what it runs changed), and with the adapter's codes when
+	 *  the bridge is down, the CLI is below the gate, the profile is not signed in, the
+	 *  identity check fails or a limit is reached. Events arrive on `on_events` in batches;
+	 *  each stored event carries its `seq`.
 	 */
-	sessionStart: (projectId: ProjectId, profileId: ProfileId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, cols, rows, onOutput, onEvents }, options)),
+	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, onEvents }, _options)),
 	/**
-	 *  Resumes a stored session: `claude --resume <its latest conversation>` under its
-	 *  profile, with the same channels as `session_start`.
+	 *  One composer message (spec §4): text and attachments (images as image blocks, PDFs and
+	 *  text files as documents). A user action only. Starts the CLI (resuming the
+	 *  conversation) when no process runs; while a turn runs or a card is open the CLI queues
+	 *  it (`queued`).
 	 */
-	sessionResume: (sessionId: SessionId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_resume", { sessionId, cols, rows, onOutput, onEvents }, options)),
+	sessionSend: (sessionId: SessionId, message: SendMessage_Deserialize, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send", { sessionId, message }, options)),
 	/**
 	 *  Re-attaches the timeline after a UI reload: stored events after `after_seq`, then live
-	 *  ones (dedupe by `seq`). Works for running and ended sessions.
+	 *  ones (dedupe by `seq`; transient deltas are live only and carry `seq` 0). Works for
+	 *  open and closed chats; true while the chat's process runs.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
-	/**
-	 *  Sends input-box text through the input gate (brief §4.2). Nothing is written when the
-	 *  gate holds; while the session works the draft stays (no automatic sending).
-	 */
-	sessionSendText: (sessionId: SessionId, text: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_text", { sessionId, text }, options)),
-	/**  Interrupt (one Esc), only while a turn runs and nothing is open. */
+	/**  The control-protocol interrupt, only while a turn runs (once per turn). */
 	sessionInterrupt: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_interrupt", { sessionId }, options)),
 	/**
-	 *  Stop: the CLI's own exit keys, sent once, then a bounded wait. `force` (the user's
-	 *  second, explicit click) ends the process tree.
+	 *  Stop: the interrupt while a turn runs, then the CLI's input ends and it exits (open
+	 *  cards are denied); after a bounded wait the job object ends it. `force` (the second,
+	 *  explicit click) ends the process tree at once. The chat stays open: the next message
+	 *  resumes it.
 	 */
 	sessionStop: (sessionId: SessionId, force: boolean, options?: InvokeOptions) => typedError<StopResult, CommandError_Serialize>(__TAURI_INVOKE("session_stop", { sessionId, force }, options)),
-	/**  Open interaction cards of one session, or of all sessions (the Inbox). */
+	/**
+	 *  The chat's model: a control request while its process runs, otherwise from the next
+	 *  start (`applied`). `null` returns to the CLI's default at the next start.
+	 */
+	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
+	/**
+	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`): a control request while
+	 *  its process runs, otherwise from the next start.
+	 */
+	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
+	/**  Renames a chat (1-200 printable characters). */
+	chatRename: (sessionId: SessionId, title: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("chat_rename", { sessionId, title }, options)),
+	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
 	interactionsOpen: (sessionId: SessionId | null, options?: InvokeOptions) => typedError<InteractionRequest_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("interactions_open", { sessionId }, options)),
 	/**
-	 *  The user's answer on a full card (brief §8.4). `optionId: null` = "Answer in
-	 *  terminal": no decision, the TUI's own dialog takes over.
+	 *  The user's answer on a full card (spec §3). `optionId: null` denies, with `message`
+	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
+	/**  What the project folder will run in a chat, and whether the user trusted exactly that. */
+	projectTrustStatus: (projectId: ProjectId, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId }, options)),
+	/**
+	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed. Refused with
+	 *  `trustChanged` when the folder changed since (show the new status), and with
+	 *  `projectApiKeyHelper` for a folder chats cannot run in.
+	 */
+	projectTrustAccept: (projectId: ProjectId, fingerprint: string, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint }, options)),
 	/**
 	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
 	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
@@ -198,6 +226,12 @@ export type AppWarning_Serialize = {
 	detail: string | null,
 };
 
+/**  Where a model or permission-mode change took effect. */
+export type ApplyResult = {
+	/**  "now" (the running process took it) or "nextStart". */
+	applied: string,
+};
+
 export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
 
 export type BuildInfo = BuildInfo_Serialize | BuildInfo_Deserialize;
@@ -220,6 +254,25 @@ export type BuildInfo_Serialize = {
 	tauriVersion: string,
 	/**  The WebView2 runtime version, when it can be read. */
 	webviewVersion: string | null,
+};
+
+/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
+
+/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+export type ChatOptions_Deserialize = {
+	model?: string | null,
+	/**  `default`, `acceptEdits` or `plan`. */
+	permissionMode?: string | null,
+	effort?: string | null,
+};
+
+/**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
+export type ChatOptions_Serialize = {
+	model: string | null,
+	/**  `default`, `acceptEdits` or `plan`. */
+	permissionMode: string | null,
+	effort: string | null,
 };
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
@@ -324,7 +377,11 @@ export type DefaultLoginView_Serialize = {
 
 export type Event = Event_Serialize | Event_Deserialize;
 
-export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | { type: "agentText" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | { type: "other"; value: string };
+export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
+/**  A streamed piece of assistant text (*transient*: live channel only). */
+{ type: "agentTextDelta" } | { type: "agentText" } | 
+/**  A streamed piece of a thinking block (*transient*: live channel only). */
+{ type: "agentThinkingDelta" } | { type: "agentThinking" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
@@ -488,6 +545,16 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 { kind: "inUse"; message: string };
 
 export type ItemId = string;
+
+/**  How a sign-in runs. */
+export type LoginMode = 
+/**
+ *  `claude auth login` without a console: the CLI opens the browser; the dialog
+ *  shows "Continue in your browser" until it exits.
+ */
+"browser" | 
+/**  The CLI's own sign-in in an embedded console (the fallback). */
+"console";
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -725,58 +792,60 @@ export type RuntimeWarning_Serialize = {
 	detail: string | null,
 };
 
+/**  One attachment as the UI sends it. */
+export type SendAttachment = {
+	name: string,
+	mediaType: string,
+	dataBase64: string,
+};
+
 export type SendKind = "sent" | "queued" | "held";
 
-/**  The result of sending input-box text. */
+/**  One composer message (spec §4 `session_send`). */
+export type SendMessage = SendMessage_Serialize | SendMessage_Deserialize;
+
+/**  One composer message (spec §4 `session_send`). */
+export type SendMessage_Deserialize = {
+	text: string,
+	attachments?: SendAttachment[],
+};
+
+/**  One composer message (spec §4 `session_send`). */
+export type SendMessage_Serialize = {
+	text: string,
+	attachments: SendAttachment[],
+};
+
+/**  The result of a send. */
 export type SendResult = SendResult_Serialize | SendResult_Deserialize;
 
-/**  The result of sending input-box text. */
+/**  The result of a send. */
 export type SendResult_Deserialize = {
-	/**  "sent", "queued" (the session is working) or "held" (the gate refused). */
+	/**
+	 *  "sent", "queued" (a turn runs or a card is open: the CLI queues it) or "held"
+	 *  (nothing was written; `reason` says why).
+	 */
 	outcome: SendKind,
-	/**
-	 *  Whether any byte reached the terminal. `queued` + `false`: nothing was written and
-	 *  the draft stays for the user to send after the turn. `held` + `true`: the text sits
-	 *  in the terminal prompt without Enter (finish there).
-	 */
+	/**  Whether the message was written to the CLI. */
 	written: boolean,
-	/**
-	 *  Why it was held: "notStarted", "decisionOpen", "answeredInTerminal", "dialog",
-	 *  "notification", "terminalBlocked", "usageLimit", "vimMode", "terminalInput",
-	 *  "bridgeSilent", "customKeybindings", "working", "notRunning".
-	 */
+	/**  Why it was held: "internalError". */
 	reason?: string | null,
-	/**
-	 *  What the text writer noticed in the text: "shellMode" (starts with `!`: a shell
-	 *  command the CLI runs without asking), "slashCommand", "trailingBackslash" (Enter
-	 *  adds a newline instead of submitting), "invisibleRemoved", "controlsRemoved",
-	 *  "tabsExpanded".
-	 */
+	/**  Notes about the text (none for chats today; kept for the composer). */
 	warnings: string[],
 };
 
-/**  The result of sending input-box text. */
+/**  The result of a send. */
 export type SendResult_Serialize = {
-	/**  "sent", "queued" (the session is working) or "held" (the gate refused). */
+	/**
+	 *  "sent", "queued" (a turn runs or a card is open: the CLI queues it) or "held"
+	 *  (nothing was written; `reason` says why).
+	 */
 	outcome: SendKind,
-	/**
-	 *  Whether any byte reached the terminal. `queued` + `false`: nothing was written and
-	 *  the draft stays for the user to send after the turn. `held` + `true`: the text sits
-	 *  in the terminal prompt without Enter (finish there).
-	 */
+	/**  Whether the message was written to the CLI. */
 	written: boolean,
-	/**
-	 *  Why it was held: "notStarted", "decisionOpen", "answeredInTerminal", "dialog",
-	 *  "notification", "terminalBlocked", "usageLimit", "vimMode", "terminalInput",
-	 *  "bridgeSilent", "customKeybindings", "working", "notRunning".
-	 */
+	/**  Why it was held: "internalError". */
 	reason: string | null,
-	/**
-	 *  What the text writer noticed in the text: "shellMode" (starts with `!`: a shell
-	 *  command the CLI runs without asking), "slashCommand", "trailingBackslash" (Enter
-	 *  adds a newline instead of submitting), "invisibleRemoved", "controlsRemoved",
-	 *  "tabsExpanded".
-	 */
+	/**  Notes about the text (none for chats today; kept for the composer). */
 	warnings: string[],
 };
 
@@ -810,11 +879,9 @@ export type SessionListItem_Serialize = {
 	runningSubagents: number,
 };
 
-/**  What `session_start` and `session_resume` return. */
+/**  What `session_start` returns. */
 export type SessionStarted = {
 	sessionId: SessionId,
-	/**  The session's terminal (write, resize, re-attach). */
-	terminalId: string,
 };
 
 export type SessionStatus = 
@@ -877,11 +944,7 @@ export type SignInState =
 "identityChanged";
 
 export type StopResult = {
-	/**
-	 *  The CLI exited. `false` after a graceful stop: it still runs (a dialog in the
-	 *  terminal, background work); the UI shows the terminal and offers "End process"
-	 *  (`session_stop` with `force`).
-	 */
+	/**  No process runs for the chat any more. */
 	exited: boolean,
 };
 
@@ -897,41 +960,48 @@ export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Deserialize = 
 /**
- *  The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
- *  present: the sign-in terminal's output is never parsed (brief §3.2) and session
- *  terminals report titles and bells on their timeline.
+ *  The program set the terminal title. Not sent at present: the sign-in output is
+ *  never parsed (brief §3.2).
  */
 { type: "title"; title: string } | 
 /**  Not sent at present (see `Title`). */
 { type: "bell" } | 
-/**  The process ended (login terminals; sessions report through their timeline). */
+/**  The sign-in process runs (sent first, for both modes). */
+{ type: "started"; mode: LoginMode } | 
+/**  The process ended. */
 { type: "exited"; exitCode?: number | null } | 
-/**  The sign-in check that runs after a login terminal ends. */
+/**  The sign-in check that runs after the process ended. */
 { type: "signIn"; profile: ProfileView_Deserialize };
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
 /**
- *  The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
- *  present: the sign-in terminal's output is never parsed (brief §3.2) and session
- *  terminals report titles and bells on their timeline.
+ *  The program set the terminal title. Not sent at present: the sign-in output is
+ *  never parsed (brief §3.2).
  */
 { type: "title"; title: string } | 
 /**  Not sent at present (see `Title`). */
 { type: "bell" } | 
-/**  The process ended (login terminals; sessions report through their timeline). */
+/**  The sign-in process runs (sent first, for both modes). */
+{ type: "started"; mode: LoginMode } | 
+/**  The process ended. */
 { type: "exited"; exitCode: number | null } | 
-/**  The sign-in check that runs after a login terminal ends. */
+/**  The sign-in check that runs after the process ended. */
 { type: "signIn"; profile: ProfileView_Serialize };
 
 export type TerminalInfo = {
 	terminalId: string,
 	kind: TerminalKind,
-	/**  The process has ended; the terminal shows what it printed (sessions only). */
+	/**  The process has ended. */
 	ended: boolean,
 };
 
-export type TerminalKind = { type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId };
+export type TerminalKind = 
+/**
+ *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
+ *  session UI knows stays valid until that UI is replaced.
+ */
+{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode };
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
@@ -945,6 +1015,78 @@ export type TransportKind =
 "appServer" | 
 /**  Agent Client Protocol (Appendix C). */
 "acp";
+
+/**  One thing the folder runs or loads (the trust dialog's rows). */
+export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
+
+/**  One thing the folder runs or loads (the trust dialog's rows). */
+export type TrustItemView_Deserialize = {
+	/**
+	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
+	 *  `agent`, `command` or `unreadable`.
+	 */
+	kind: string,
+	/**  The project-relative file or folder (`.claude\settings.json`). */
+	source: string,
+	name: string,
+	/**  What runs (a command line or URL); env values are never shown. */
+	detail?: string | null,
+	/**  `sessionStart`, `providerOverride` or `credentials`. */
+	warning?: string | null,
+	/**  Chats cannot run in this folder while it is present. */
+	blocking: boolean,
+};
+
+/**  One thing the folder runs or loads (the trust dialog's rows). */
+export type TrustItemView_Serialize = {
+	/**
+	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
+	 *  `agent`, `command` or `unreadable`.
+	 */
+	kind: string,
+	/**  The project-relative file or folder (`.claude\settings.json`). */
+	source: string,
+	name: string,
+	/**  What runs (a command line or URL); env values are never shown. */
+	detail: string | null,
+	/**  `sessionStart`, `providerOverride` or `credentials`. */
+	warning: string | null,
+	/**  Chats cannot run in this folder while it is present. */
+	blocking: boolean,
+};
+
+/**  The trust state of a project folder. */
+export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
+
+/**  The trust state of a project folder. */
+export type TrustStatus_Deserialize = {
+	/**  The user trusted exactly what the folder runs now. */
+	trusted: boolean,
+	/**  What `project_trust_accept` takes back. */
+	fingerprint: string,
+	items: TrustItemView_Deserialize[],
+	/**  An item refuses chats whatever is trusted (a project `apiKeyHelper`). */
+	blocking: boolean,
+	/**  When the user last trusted this folder (possibly for an older fingerprint). */
+	acceptedAt?: Timestamp | null,
+	/**  The inspected folder. */
+	folder: string,
+};
+
+/**  The trust state of a project folder. */
+export type TrustStatus_Serialize = {
+	/**  The user trusted exactly what the folder runs now. */
+	trusted: boolean,
+	/**  What `project_trust_accept` takes back. */
+	fingerprint: string,
+	items: TrustItemView_Serialize[],
+	/**  An item refuses chats whatever is trusted (a project `apiKeyHelper`). */
+	blocking: boolean,
+	/**  When the user last trusted this folder (possibly for an older fingerprint). */
+	acceptedAt: Timestamp | null,
+	/**  The inspected folder. */
+	folder: string,
+};
 
 export type TurnId = string;
 

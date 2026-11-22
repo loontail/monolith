@@ -21,6 +21,7 @@
     slashQuery,
     type DraftAttachment,
   } from '$lib/chat/composer';
+  import type { SlashCommand } from '$lib/chat/events';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
@@ -47,7 +48,7 @@
   }: {
     value: string;
     attachments?: DraftAttachment[];
-    commands?: string[];
+    commands?: SlashCommand[];
     placeholder: string;
     label: string;
     disabled?: boolean;
@@ -77,7 +78,15 @@
   let problem = $state<string | null>(null);
 
   let query = $derived(menuClosed ? null : slashQuery(value, caret));
-  let matches = $derived(query === null ? [] : slashMatches(commands, query));
+  let matches = $derived(
+    query === null
+      ? []
+      : slashMatches(
+          commands.map((c) => c.name),
+          query,
+        ),
+  );
+  let described = $derived(new Map(commands.map((c) => [c.name.replace(/^\//u, ''), c])));
   let menu = $derived(query !== null && commands.length > 0);
 
   $effect(() => {
@@ -204,17 +213,27 @@
       {:else}
         <ul class="max-h-64 overflow-y-auto p-1 pt-0">
           {#each matches as command, i (command)}
+            {@const info = described.get(command)}
             <li>
               <button
                 type="button"
                 role="option"
                 aria-selected={i === menuIndex}
-                class="flex h-8 w-full items-center rounded-md px-2.5 text-left font-mono text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
+                class="flex min-h-8 w-full items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
                 onmouseenter={() => (menuIndex = i)}
                 onmousedown={(e) => e.preventDefault()}
                 onclick={() => pick(command)}
               >
-                <span class="text-faint">/</span>{command}
+                <span class="shrink-0 font-mono">
+                  <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
+                      class="ml-1.5 text-faint"
+                    >
+                      {info.argumentHint}
+                    </span>{/if}
+                </span>
+                {#if info?.description}
+                  <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
+                {/if}
               </button>
             </li>
           {/each}

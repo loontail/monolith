@@ -23,6 +23,7 @@ mod sessions;
 mod settings;
 mod store;
 mod terminals;
+mod trust;
 mod webview_env;
 mod window;
 

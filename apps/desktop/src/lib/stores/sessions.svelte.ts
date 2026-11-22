@@ -13,6 +13,7 @@ import {
   type ChatEvent,
   type ChatState,
   type McpServer,
+  type SlashCommand,
 } from '$lib/chat/events';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
@@ -21,6 +22,7 @@ import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import {
   DEFAULT_OPTIONS,
+  EFFORTS,
   type ChatOptions,
   type CommandError,
   type Effort,
@@ -53,10 +55,23 @@ export interface InitInfo {
   model: string | null;
   permissionMode: string | null;
   cwd: string | null;
-  slashCommands: string[];
+  /** The `/` menu: from the init event, then the richer `commandsChanged` list. */
+  commands: SlashCommand[];
   tools: string[];
   mcpServers: McpServer[];
+  /** The effort the CLI runs with (chosen when the chat started). */
+  effort: Effort | null;
 }
+
+const emptyInit = (): InitInfo => ({
+  model: null,
+  permissionMode: null,
+  cwd: null,
+  commands: [],
+  tools: [],
+  mcpServers: [],
+  effort: null,
+});
 
 export class LiveSession {
   readonly id: SessionId;
@@ -82,6 +97,8 @@ export class LiveSession {
   /** A control request failed (interrupt, model, mode, rename). */
   actionError = $state.raw<CommandError | null>(null);
   pending = $state<SessionAction | null>(null);
+  /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
+  retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
   lastSeq = 0;
@@ -285,8 +302,16 @@ export class SessionsStore {
         } else session.refusal = result.error;
         return false;
       }
-      if (result.data.itemId) local.itemId = result.data.itemId;
-      if (result.data.resumed || !session.running) {
+      if (result.data.held) {
+        // Nothing was written (an internal error): the text goes back, with the reason.
+        session.timeline.removeLocal(local);
+        if (session.draft === '') session.draft = text;
+        session.attachments = [...attachments, ...session.attachments];
+        session.refusal = { kind: 'refused', code: result.data.reason, message: result.data.reason ?? '' };
+        return false;
+      }
+      // A send to a chat without a process started it again (`--resume`) first.
+      if (!session.running) {
         session.running = true;
         session.exitCode = null;
       }
@@ -334,47 +359,42 @@ export class SessionsStore {
     return this.#action(session, 'stop', () => this.#rt().sessions.stop(id));
   }
 
-  /** [Retry] after an error: the process starts again with `--resume`; nothing is sent. */
+  /**
+   * [Retry] after an error. The runtime starts a chat again on its next message, so Retry
+   * sends the user's last message again, on this click. A message with images cannot be
+   * sent again (their data is not stored): its text goes back to the composer instead.
+   */
   async retry(id: SessionId): Promise<boolean> {
     const session = this.#ensure(id);
-    if (session.pending) return false;
+    if (session.pending || session.sending) return false;
+    const last = session.timeline.lastUserMessage();
+    if (!last) return false;
+    if (last.attachments.length > 0 || last.text.trim() === '') {
+      if (session.draft.trim() === '') session.draft = last.text;
+      return false;
+    }
     session.pending = 'retry';
-    session.refusal = null;
     try {
-      const result = await call(() => this.#rt().sessions.resume(id, session.options));
-      if (result.status === 'error') {
-        const project = needsTrust(result.error) ? this.#hooks.projectOf(id) : null;
-        if (project) this.#askTrust(project, 'retry', () => this.retry(id));
-        else session.refusal = result.error;
-        return false;
-      }
-      session.running = true;
-      session.exitCode = null;
-      this.#setState(session, 'starting', null);
-      return true;
+      return await this.#send(session, last.text, []);
     } finally {
       session.pending = null;
     }
   }
 
-  /** The model chip: applied now while running, else kept for the next start or resume. */
+  /**
+   * The model chip: the runtime applies it now while the process runs, else at the next
+   * start (it keeps the chat's options).
+   */
   async setModel(id: SessionId, model: string | null): Promise<void> {
     const session = this.#ensure(id);
     session.options = { ...session.options, model };
-    if (session.running) await this.#action(session, 'model', () => this.#rt().sessions.setModel(id, model));
+    await this.#action(session, 'model', () => this.#rt().sessions.setModel(id, model));
   }
 
   async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
     const session = this.#ensure(id);
     session.options = { ...session.options, permissionMode: mode };
-    if (session.running)
-      await this.#action(session, 'mode', () => this.#rt().sessions.setPermissionMode(id, mode));
-  }
-
-  /** Effort has no live control: it applies when the chat next starts or resumes. */
-  setEffort(id: SessionId, effort: Effort | null): void {
-    const session = this.#ensure(id);
-    session.options = { ...session.options, effort };
+    await this.#action(session, 'mode', () => this.#rt().sessions.setPermissionMode(id, mode));
   }
 
   async rename(id: SessionId, title: string): Promise<boolean> {
@@ -392,7 +412,7 @@ export class SessionsStore {
   async #action(
     session: LiveSession,
     action: SessionAction,
-    run: () => Promise<Result<null>>,
+    run: () => Promise<Result<unknown>>,
   ): Promise<boolean> {
     if (session.pending) return false;
     session.pending = action;
@@ -438,7 +458,17 @@ export class SessionsStore {
       this.#rt().trust.accept(prompt.projectId, prompt.status?.fingerprint ?? ''),
     );
     if (result.status === 'error') {
-      this.trust = { ...prompt, busy: false, error: result.error };
+      // The folder changed while the dialog was open: show what it runs now, ask again.
+      const fresh =
+        result.error.code === 'trustChanged'
+          ? await call(() => this.#rt().trust.status(prompt.projectId))
+          : null;
+      this.trust = {
+        ...prompt,
+        status: fresh?.status === 'ok' ? fresh.data : prompt.status,
+        busy: false,
+        error: result.error,
+      };
       return false;
     }
     const resume = this.#afterTrust;
@@ -574,16 +604,48 @@ export class SessionsStore {
           model: event.model,
           permissionMode: event.permissionMode,
           cwd: event.cwd,
-          slashCommands: event.slashCommands,
+          // A richer list from `commandsChanged` stays; else the init event's names.
+          commands:
+            session.init?.commands.some((c) => c.description) === true
+              ? session.init.commands
+              : event.slashCommands.map((name) => ({ name, description: null, argumentHint: null })),
           tools: event.tools,
           mcpServers: event.mcpServers,
+          effort: EFFORTS.includes(event.effort as Effort) ? (event.effort as Effort) : null,
         };
         session.running = true;
         if (session.state === 'starting' || session.state === null) this.#setState(session, 'idle', null);
         break;
-      case 'status':
-        this.#setState(session, event.state, event.reason);
+      case 'status': {
+        // An unexpected exit's excerpt (processExited.error) says more than its code.
+        const keep = event.reason === 'processExited' && session.state === 'error' && session.stateReason;
+        this.#setState(session, event.state, keep ? session.stateReason : event.reason);
         if (event.state === 'exited') session.running = false;
+        if (event.state !== 'working') session.retrying = null;
+        break;
+      }
+      case 'commands':
+        session.init = { ...(session.init ?? emptyInit()), commands: event.commands };
+        break;
+      case 'modelChanged':
+        session.init = { ...(session.init ?? emptyInit()), model: event.model };
+        break;
+      case 'modeChanged':
+        session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
+        // The CLI changed the mode (e.g. "Approve and accept edits"): it is the chat's now.
+        if (
+          event.permissionMode === 'default' ||
+          event.permissionMode === 'acceptEdits' ||
+          event.permissionMode === 'plan'
+        )
+          session.options = { ...session.options, permissionMode: event.permissionMode };
+        break;
+      case 'apiRetry':
+        session.retrying = { attempt: event.attempt, maxRetries: event.maxRetries };
+        break;
+      case 'text':
+      case 'textDelta':
+        session.retrying = null;
         break;
       case 'processStarted':
         session.running = true;
@@ -593,8 +655,13 @@ export class SessionsStore {
         session.running = false;
         session.exitCode = event.exitCode;
         this.#closeOpenCards(session, 'sessionEnded');
-        const failed = !event.stopRequested && event.exitCode !== null && event.exitCode !== 0;
-        this.#setState(session, failed ? 'error' : 'exited', failed ? `exit ${event.exitCode}` : null);
+        const failed =
+          !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
+        this.#setState(
+          session,
+          failed ? 'error' : 'exited',
+          failed ? (event.error ?? `exit ${event.exitCode}`) : event.idleExit ? 'idle' : null,
+        );
         break;
       }
       case 'cardOpened': {

@@ -61,6 +61,7 @@ export type RefusalKind =
   | 'removed'
   | 'busy'
   | 'apiKey'
+  | 'terminalSession'
   | 'other';
 
 export interface Refusal {
@@ -91,6 +92,7 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   conversationOpen: 'busy',
   apiKeySource: 'apiKey',
   apiKeyInUse: 'apiKey',
+  terminalSession: 'terminalSession',
 };
 
 const COPY: Readonly<
@@ -109,6 +111,11 @@ const COPY: Readonly<
   removed: { title: 'refusal.removed.title', body: 'refusal.removed.body', action: null },
   busy: { title: 'refusal.busy.title', body: 'refusal.busy.body', action: null },
   apiKey: { title: 'refusal.apiKey.title', body: 'refusal.apiKey.body', action: null },
+  terminalSession: {
+    title: 'refusal.terminalSession.title',
+    body: 'refusal.terminalSession.body',
+    action: null,
+  },
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };
 
@@ -119,5 +126,8 @@ export function refusalOf(error: CommandError): Refusal {
 
 /** A start, send or resume the folder's trust gate refused (chat-structured.md 1). */
 export function needsTrust(error: CommandError | null): boolean {
-  return error?.code === 'trustRequired' || error?.code === 'trustChanged';
+  // A folder that refuses chats (a project apiKeyHelper) shows the same list, with why.
+  return (
+    error?.code === 'trustRequired' || error?.code === 'trustChanged' || error?.code === 'projectApiKeyHelper'
+  );
 }

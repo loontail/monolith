@@ -30,7 +30,7 @@
 <PromptBox
   value={session.draft}
   attachments={session.attachments}
-  commands={session.init?.slashCommands ?? []}
+  commands={session.init?.commands ?? []}
   {placeholder}
   label={t('composer.label')}
   disabled={!sessions.available}
@@ -50,13 +50,13 @@
       model={session.options.model}
       reportedModel={session.init?.model ?? null}
       {mode}
-      effort={session.options.effort}
-      effortLater={session.running}
+      effort={session.options.effort ?? session.init?.effort ?? null}
+      effortFixed
       disabled={!sessions.available || session.pending === 'model' || session.pending === 'mode'}
       {compact}
       onModel={(m) => void sessions.setModel(session.id, m)}
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
-      onEffort={(e) => sessions.setEffort(session.id, e)}
+      onEffort={() => {}}
     />
   {/snippet}
 </PromptBox>
