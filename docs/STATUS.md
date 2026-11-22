@@ -4,23 +4,53 @@ Last updated: 2026-11-22
 
 ## Current
 
-**Phase 1 (skeleton) done; Phase 2 running** on `main` (2026-11-22).
-- Merged: workspace, `dardanus-core`, `dardanus-store` (32 tests; search over 1 000 sessions < 70 ms), quality gate (`scripts/check.ps1`, `deny.toml` with no exceptions, npm license check, CI pinned by SHA).
-- Also merged: fake-claude, desktop shell + UI skeleton (the shell now uses the SQLite store), dardanus-bridge + dardanus-relay (53 tests; security review running), dardanus-pty (69 tests on inbox and bundled ConPTY), dardanus-adapter-claude static parts + `plugins/claude-bridge` template (66 tests; `plugin-validate` passes on 2.1.330). UI v2 redesign (black theme, frameless window with own title bar, projects in the sidebar, settings dialog, palette with filter tokens, English-only UI; see [design/ui-v2.md](design/ui-v2.md) §6 for deviations). Full gate green (12/12); ADR 0006 records the `paste` advisory exception, ADR 0007 the OFL-1.1 font licence.
-- Bridge hardening merged (own hyper accept loop with header timeout and connection cap, bounded queue that never drops decisions, OTLP wire decoder with an item cap, per-session caps, relay port in argv, exactly-once `DecisionClosed`); gate green 12/12.
-- Session runtime merged (2ab5a50): `ClaudeAdapter` start/resume/interrupt/stop over dardanus-pty + bridge, decision cards, input gate, profiles with in-app sign-in terminal, identity pin (salted email hash, never the raw email), default-login adoption on confirm, desktop IPC (see [design/session-runtime.md](design/session-runtime.md)), `scripts/prepare-native.ps1` puts the verified ConPTY files and the relay next to the exe. 20 end-to-end tests on fake-claude. Text sent while a turn runs is written and queued by the CLI (brief §4.2).
-- Runtime review (2026-11-22): no critical; 1 high (a forged SessionStart chooses the next `--resume` target, incl. UNC paths: constraint 11), medium: subagent/forged events reopen the input gate during a TUI dialog, no single-instance guard, replayed terminal queries answered by xterm.js, the default login's files not denied to other profiles, relay path with spaces refuses sessions; plus 14 low/low-medium. Fix task running (task/p2-runtime-fixes), together with the runtime follow-ups below.
-- Sessions UI merged (3a36ea1): xterm.js terminal (WebGL, links through LinkDialog, replay keystrokes dropped), add-account dialog with the CLI's own sign-in in an embedded terminal and default-login adoption, Settings › Accounts states, chat view (Terminal | Chat timeline | Split, composer outcomes, Interrupt/Stop), interaction cards (permission with diff, question, plan, elicitation), refusal states, `cli_status` in Settings. Verified end to end with fake-claude; deviations in [design/ui-sessions.md](design/ui-sessions.md). Gate green 12/12.
-- Running (worktrees under `E:\workspace\dardanus-wt\`): runtime fixes (task/p2-runtime-fixes), incl. the quit dialog and the default-login re-login confirm; structured stream-json transport + IPC + fake-claude stream-json (task/p2-structured); chat UI without a terminal (task/p2-chat-ui). Both per ADR 0008 and [design/chat-structured.md](design/chat-structured.md).
-- Next: after UI v2 and the runtime merge, the UI wave: xterm.js terminal view, Accounts with in-app sign-in, sessions, interaction cards, Inbox. Then the user signs in inside the app and the real-CLI spikes S2-S4/S9 run.
-- Runtime follow-ups: copy the relay to `<DARDANUS_HOME>\bin` (brief §7, statusline path rules) instead of next to the exe; NSIS per-user install folder must not be `%LOCALAPPDATA%\Dardanus` (the release data root); `clean-env.ps1` support for the dev fake-claude override; archive pass (§5.6); managed-policy detection and degrade; integrations-off switch; merged `allowedHttpHookUrls` check; OTEL off until the policy check; `list_sessions`/`fork_into` (S4); login-expiry warnings; paste over IPC; "Delete profile data"; the verify-in-spike list in session-runtime.md.
-- UI v2 follow-ups: wire CLI detection into Settings › Command line and the `DEV` tooltip; project → account rules control; `delete_profile` to `StoreError::InUse`; avoid the black first frame for Light-theme users; the chat header repeats the breadcrumb title; check resize from the top/left edges and corners, multi-monitor DPI, high contrast and a release build.
-- Bridge follow-ups (from the bridge task): `Rejected` gets an optional session id; hook body cap 32 MiB (mod stays 4 MiB); validate `DecisionResponse::Body` (JSON object, matching `hookEventName`); drop unused error variants; header-read timeout and connection cap (custom hyper-util accept loop); exec-form decision fallback design (HOOK-64).
-- Bridge security review (2026-11-22): 1 high (no header-read timeout or connection cap: slowloris memory exhaustion; connection tasks survive shutdown), 2 medium (OTLP digest amplification and unbounded authenticated resources; relay reads the bridge port from env, which settings `env` can override), 4 low (stale-generation emit, lost `DecisionClosed` in the revoke gap, shared rejection limiter, free-text OTLP event names). All fixed (merge ad18f9a). Open: the mod template still reads `DARDANUS_BRIDGE_PORT` from env (pin it in the generated `--settings` env if S2 confirms that outranks project settings); brief A.1/A.5 relay command lines need `--port`; hyper-level rejections (431, header timeout) are not counted as `Rejected`.
-- Adapter follow-ups: `InstallCandidate` status field; `CommandSpec.env` doc; `login_flow` needs exe/base env (adapter holds detector state); `Elicitation` as a decision hook; read-only "decided elsewhere" interaction state; re-login via `claude auth login`; runtime must detect merged `allowedHttpHookUrls` lists that block the bridge; `--disallowedTools` length (SET-25).
-- PTY follow-ups: ship `conpty.dll` + `x64\`/`arm64\` `OpenConsole.exe` next to `dardanus.exe` for `pnpm dev` and the installer, with the signature check at build time (T13; reuse `crates/dardanus-pty/tests/common/fetch-conpty.ps1`); OSC 7501 semantic checks (known `state`, `kind` only with `blocked`, field limits) live in the consumer; the UI uses dardanus-pty `Title` events, not xterm.js title changes.
-- Store follow-ups (from the store task): profile remove vs delete-data semantics (5.4), `top_level_only` session filter, `expire_open_interactions()` at startup, `RateWindow::Other(String)`, `PRAGMA secure_delete` for org retention.
+**Phase 2 running** on `main` (2026-11-22). Gate green (12/12) at 6c96880.
 
+Merged:
+- **Foundation:** workspace, `dardanus-core`, `dardanus-store` (SQLite, FTS5), quality gate (`scripts/check.ps1`, `deny.toml`, npm licence check, CI pinned by SHA), fake-claude, scrub-fixtures.
+- **Native layer:**
+  - `dardanus-pty`: own ConPTY host with bundled OpenConsole, OSC 7501 and replay query stripping;
+  - `dardanus-bridge` + `dardanus-relay`: hardened after a security review;
+  - `dardanus-adapter-claude`: detection, env, profiles, auth, plugin generator, mapper, input gate.
+- **Session runtime (PTY transport):** start/resume/interrupt/stop, decision cards, identity pin, in-app sign-in terminal, default-login adoption, single instance, quit confirm, per-profile operation locks, bounded queues. All 20 runtime review findings fixed (6c96880).
+- **Desktop:**
+  - UI v2: true black, own title bar, projects, settings dialog, palette, English only;
+  - sessions UI: xterm terminal, add-account dialog, cards, Inbox;
+  - helper bundling: the verified ConPTY files next to the exe, the relay in `<DARDANUS_HOME>\bin`; NSIS installs to `%LOCALAPPDATA%\Programs\Dardanus`.
+- **ADRs:** 0006 (paste advisory), 0007 (OFL fonts), 0008 (structured transport by default; user decision).
+
+Running (worktrees under `E:\workspace\dardanus-wt\`):
+- task/p2-structured: the stream-json transport, permission host, trust gate, sign-in without a console, fake-claude stream-json, IPC per [design/chat-structured.md](design/chat-structured.md).
+- task/p2-chat-ui: the chat UI without a terminal (same spec).
+
+Next:
+- Merge both tasks.
+- The user tries chats with the real CLI. Check `claude auth login` flags and TTY needs, and the stream-json shapes against 2.1.330.
+- Real-CLI spikes S2-S4/S9 on a signed-in dev profile.
+
+Open follow-ups:
+- **Bridge:**
+  - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
+  - Brief A.1/A.5 relay command lines need `--port`.
+  - Hyper-level rejections are not counted.
+- **Runtime:**
+  - archive pass (§5.6);
+  - managed-policy detection and degrade; integrations-off switch; merged `allowedHttpHookUrls` check; OTEL off until the policy check;
+  - `list_sessions` / `fork_into` (S4);
+  - login-expiry warnings; "Delete profile data"; tray (§6.6);
+  - the verify-with-real-CLI lists in [design/session-runtime.md](design/session-runtime.md) and the structured task report.
+- **Adapter:**
+  - `InstallCandidate` status field; `CommandSpec.env` doc;
+  - read-only "decided elsewhere" interaction state;
+  - `--disallowedTools` command-line length (SET-25).
+- **UI:**
+  - project → account rules control; `delete_profile` to `StoreError::InUse`;
+  - black first frame for Light-theme users;
+  - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
+  - a release build and an NSIS compile (NSIS not installed here).
+- **Store:**
+  - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
+  - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.
 Previously:
 
 Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness built (selftest 68/68), real runs wait for U1; waiting for user checkpoint U1. Brief sections for the next session: §0, §3, §10.1-§10.2, Appendix A, Appendix B, plus [verification-2026-11-22.md](research/verification-2026-11-22.md) and [amendments.md](research/verification-2026-11-22/amendments.md), which correct the brief where they differ.
