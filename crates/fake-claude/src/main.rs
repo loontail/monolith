@@ -1,0 +1,108 @@
+//! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
+//! (docs/brief.md 12.2). It accepts the flags Dardanus passes, answers `--version`,
+//! `auth status` and `agents --json`, runs a tiny interactive TUI or `-p` print mode that
+//! fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal status
+//! protocol, and floods output for performance tests. It never calls a model, never reads
+//! credentials and never writes outside an explicit `CLAUDE_CONFIG_DIR`.
+//! See README.md for behaviours and environment variables.
+
+mod cli;
+mod commands;
+mod console;
+mod flood;
+mod hooks;
+mod http;
+mod input;
+mod log;
+mod paths;
+mod print;
+mod rng;
+mod session;
+mod settings;
+mod sink;
+mod time;
+mod transcript;
+mod tui;
+mod turn;
+
+use std::process::ExitCode;
+
+use serde_json::json;
+
+/// Environment variables whose values the debug log records (no secrets); for every
+/// other variable only the name is logged.
+const LOGGED_ENV_VALUES: &[&str] =
+    &["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_TMPDIR", "TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+
+fn main() -> ExitCode {
+    let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    log::init();
+    let code = run(&argv);
+    ExitCode::from(u8::try_from(code).unwrap_or(1))
+}
+
+fn run(argv: &[String]) -> i32 {
+    if argv.first().map(String::as_str) == Some("--fake-hook-sink") {
+        return sink::run(&argv[1..]);
+    }
+    if log::enabled() {
+        let names: Vec<String> = std::env::vars_os().map(|(k, _)| k.to_string_lossy().into_owned()).collect();
+        let values: serde_json::Map<String, serde_json::Value> = LOGGED_ENV_VALUES
+            .iter()
+            .filter_map(|n| std::env::var(n).ok().map(|v| ((*n).to_string(), json!(v))))
+            .collect();
+        log::log(
+            "start",
+            json!({
+                "argv": argv,
+                "cwd": std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
+                "env_names": names,
+                "env": values,
+            }),
+        );
+    }
+    let invocation = match cli::parse(argv) {
+        Ok(i) => i,
+        Err(e) => {
+            eprintln!("{}", e.0);
+            log::log("cli_error", json!({ "error": e.0 }));
+            return 1;
+        }
+    };
+    match invocation {
+        cli::Invocation::Root(p) => {
+            log::log("parsed", p.to_json());
+            if p.flag("version") {
+                return commands::version();
+            }
+            if p.flag("help") {
+                return commands::help();
+            }
+            if let Some(rate) = p.value("flood") {
+                return flood::run(rate);
+            }
+            if p.flag("print") {
+                return print::run(&p);
+            }
+            if p.flag("bg") {
+                return commands::bg();
+            }
+            tui::run(&p)
+        }
+        cli::Invocation::AuthStatus { text, parsed } => {
+            if parsed.flag("help") {
+                println!(
+                    "Usage: claude auth status [options]\n\nShow authentication status\n\nOptions:\n  -h, --help  Display help for command\n  --json      Output as JSON (default)\n  --text      Output as plain text"
+                );
+                return 0;
+            }
+            commands::auth_status(text)
+        }
+        cli::Invocation::Agents { parsed } => commands::agents(&parsed),
+        cli::Invocation::NotSimulated(what) => {
+            eprintln!("fake-claude: '{what}' is not simulated");
+            log::log("not_simulated", json!({ "command": what }));
+            1
+        }
+    }
+}
