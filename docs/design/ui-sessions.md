@@ -94,3 +94,43 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
   - bridge unavailable;
   - profile not signed in, with a [Sign in] button.
 - **Settings › Command line:** shows the detected install, its path, version and gate result (`cli_status`).
+
+## Deviations (implementation, task/p2-ui-sessions)
+
+Where the build differs from the sections above, and why:
+
+- **Add account (§1):**
+  - The "Use it" card shows only when detection reports a usable sign-in that is not adopted yet; detection runs alongside step 1 and never blocks Continue.
+  - "Use the new account" on an `identityChanged` result is the explicit confirm the runtime needs (`acceptNewIdentity`, later the view's fingerprint). It goes through one adapter (`$lib/runtime/ipc.ts`).
+  - A sign-in still open after a UI reload (`ProfileView.loginTerminal`) is joined with `terminal_attach` instead of starting another. Login terminals keep no ring, so the dialog says the earlier screen is not kept.
+  - A login terminal that arrives after Cancel is closed at once.
+  - When it is opened from Settings, the dialog stacks over Settings.
+  - "Sign in again" is disabled for the adopted default login: a re-login replaces the machine-wide sign-in, and the confirm for it waits for the runtime's profile flag (task/p2-runtime-fixes). "Sign out" is disabled for the default login (the runtime refuses it) and while chats run.
+  - The login expiry warning (10 days) colours the account's state line; there is no separate banner.
+- **Terminal (§2):**
+  - Detected links and OSC 8 links open the confirm dialog on a plain click (as with web links elsewhere), not Ctrl+click.
+  - Right-click copies a selection and otherwise pastes; Ctrl+Shift+C and Ctrl+Shift+V also copy and paste.
+  - `terminal_write` takes text, so `onBinary` data (legacy X10 mouse reports) is sent only when it is plain ASCII.
+  - A chat's xterm.js view outlives the component: switching chats keeps its scrollback; WebGL is released while it is hidden.
+  - Output that arrives before `terminal_attach` returns counts as the replayed ring: xterm.js answers to queries in it are dropped.
+  - Writes are split at 64 KiB and sizes are clamped to 1000 × 500, ahead of the runtime's own caps.
+- **Chat view (§3):**
+  - The title is not editable: there is no session rename command yet. The branch is not shown (as in UI v2).
+  - A `queued` send has two outcomes: queued by Claude Code (`written: true`, the draft clears) and kept as a draft (`written: false`). [Send now] appears for a kept draft only while the session is idle; nothing is ever sent later on its own.
+  - Home Send (or Enter) starts the chat. The runtime takes no first prompt, so the text becomes the new chat's draft, kept in memory only (a UI reload drops it).
+  - Esc interrupts only while a turn runs and the terminal does not have focus; Esc in the composer does the same.
+  - Stop is graceful; when the CLI stays, a banner and the chat menu offer End process (the forced stop).
+  - Chat mode shows Split while the session is starting, blocked on a dialog Dardanus cannot show, or the bridge is silent (brief §4.2 terminal visibility).
+  - The Chat tab is the event timeline: prompts, assistant lines, tool calls, card events, turns, start and exit, warnings.
+- **Cards (§4):**
+  - The runtime's option labels are shown verbatim; "always" options add a chip with the exact scope name ("This project, for everyone" in amber with a people icon). A scope this build does not know is shown as sent.
+  - The runtime accepts only the offered labels for AskUserQuestion, so free text is the Decline option's message ("Or answer in your own words"), which Claude Code receives as the reason.
+  - Permission cards take an optional reason for Deny ("Add a reason"); plan cards always show the feedback field for Keep planning.
+  - Cards are named by what they ask (the tool, the first question, the plan's first line, the MCP server), not by raw tool names.
+  - The full input is expanded by default and collapsible; edit-like inputs show a diff with a JSON toggle.
+  - A URL-mode elicitation shows the full address; its own option answers the card and then opens the confirm dialog, because the desktop does not open the address itself.
+  - Closed cards collapse to one line and can be cleared. After a UI reload only open cards come back.
+  - Plan markdown goes through marked's lexer into a node tree rendered as elements and text (no `{@html}`, so no DOMPurify step).
+- **States (§5):** Settings › Command line and the `DEV` tooltip use `cli_status`. `runtime_status` warnings join the title-bar warnings.
+- **Dev mocks:** debug builds load an in-memory core and runtime with `?devMocks=<flags>` (`$lib/dev`), behind `import.meta.env.DEV`. `scripts/check-dev-mocks.mjs` checks that a production build has none of it. The live snapshot scenarios add the scratch project with `project_add` over CDP, because the native folder picker cannot be driven.
+- **Waiting for task/p2-runtime-fixes:** the "Quit Dardanus?" dialog (`quit-requested`, `app_quit`), the default-login re-login confirm, `SendResult` warnings (the composer already shows them when present) and the identity fingerprint.
