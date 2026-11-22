@@ -187,18 +187,28 @@
       : 'border-state-attention/35 shadow-[inset_0_1px_0_0_color-mix(in_srgb,var(--state-attention)_22%,transparent)]',
   )}
 >
-  <header class="flex items-center gap-2.5 px-4 pt-3 pb-2">
+  <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
     <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-state-attention')} />
     <span class={cn('eyebrow shrink-0', readOnly ? 'text-faint' : 'text-state-attention')}>
       {t(kindLabel[kind])}
     </span>
     <h3
       id={`card-${request.id}-title`}
-      class="min-w-0 flex-1 truncate text-[13.5px] font-semibold text-foreground select-text"
+      class={cn(
+        'min-w-0 truncate text-[13.5px] font-semibold select-text',
+        readOnly ? 'shrink text-muted-foreground' : 'flex-1 text-foreground',
+      )}
     >
       {title}
     </h3>
-    {#if !readOnly && left !== null}
+    {#if readOnly}
+      <!-- A closed card is one line: what it was and how it ended. -->
+      <span class="min-w-0 flex-1 truncate text-right text-[12.5px] text-muted-foreground">
+        {shownStatus === 'answered'
+          ? t('card.status.answered', { option: answeredLabel ?? '' })
+          : t(statusText[shownStatus as keyof typeof statusText])}
+      </span>
+    {:else if left !== null}
       <span
         class="shrink-0 font-mono text-[11.5px] text-muted-foreground tabular-nums"
         title={t('card.timeLeft')}
@@ -209,15 +219,7 @@
   </header>
 
   {#if readOnly}
-    <div class="flex items-center gap-2 px-4 pb-3 text-[12.5px] text-muted-foreground">
-      {#if shownStatus === 'answered'}
-        <span class="min-w-0 flex-1 truncate">
-          {t('card.status.answered', { option: answeredLabel ?? '' })}
-        </span>
-      {:else}
-        <span class="min-w-0 flex-1 truncate">{t(statusText[shownStatus as keyof typeof statusText])}</span>
-      {/if}
-    </div>
+    <!-- Nothing more: the request can no longer be answered here. -->
   {:else}
     <div class="flex flex-col gap-3 px-4 pb-3">
       {#if kind === 'permission'}

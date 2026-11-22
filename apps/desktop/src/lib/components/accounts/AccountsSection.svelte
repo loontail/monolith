@@ -41,7 +41,16 @@
   let signingOut = $state<ProfileView | null>(null);
   let removing = $state<ProfileView | null>(null);
 
-  const date = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  /** A date with its year only when that is not this year. */
+  const date = (ms: number) => {
+    const d = new Date(ms);
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    return d.toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: sameYear ? undefined : 'numeric',
+    });
+  };
 
   function stateLine(view: ProfileView): string {
     const state = accountState(view);

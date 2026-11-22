@@ -110,9 +110,8 @@
           <CircleAlert class="size-3.5 shrink-0 text-state-attention" />
         {/if}
         <span class={cn('min-w-0 flex-1', outcome.tone === 'warn' ? 'text-body' : 'text-muted-foreground')}>
-          {t(outcome.text)}{#if outcome.reason}<span class="text-muted-foreground">
-              {t(outcome.reason)}
-            </span>{/if}
+          {t(outcome.text)}
+          {#if outcome.reason}<span class="text-muted-foreground">{t(outcome.reason)}</span>{/if}
         </span>
         {#each outcome.warnings as warning (warning)}
           <span class="text-state-attention">{t(warning)}</span>

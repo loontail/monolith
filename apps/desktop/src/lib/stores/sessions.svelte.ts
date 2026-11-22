@@ -218,6 +218,8 @@ export class SessionsStore {
           rt.sessions.attachEvents(id, session.lastSeq, (batch) => this.#onEvents(batch)),
         );
         if (events.status === 'ok') session.running = events.data;
+        // The replay rebuilt every card of the chat's history; only open ones belong in view.
+        this.dismissClosedCards(id);
       }
     }
     await this.refreshCards(null);

@@ -86,12 +86,14 @@
     <ol class="min-h-0 flex-1 overflow-y-auto px-4 py-3" aria-label={t('timeline.label')}>
       {#each rows as r, i (`${r.seq}-${i}`)}
         <li class="flex gap-3 py-1.5 text-[13px] leading-5">
-          <span class="w-12 shrink-0 font-mono text-[11.5px] leading-5 text-faint tabular-nums">
+          <span
+            class="w-[4.5rem] shrink-0 font-mono text-[11.5px] leading-5 whitespace-nowrap text-faint tabular-nums"
+          >
             {time(r.ts)}
           </span>
           <span
             class={[
-              'w-28 shrink-0 text-[12px] leading-5',
+              'w-24 shrink-0 text-[12px] leading-5',
               r.tone === 'user' && 'text-foreground',
               r.tone === 'decision' && 'text-state-attention',
               r.tone === 'error' && 'text-state-error',
