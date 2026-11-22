@@ -163,6 +163,7 @@ impl ClaudeAdapter {
             otel_port: None,
             managed_cleanup: false,
             decision_timeout_s: crate::plugin::DEFAULT_DECISION_TIMEOUT_S,
+            structured: false,
         };
         let generated = crate::plugin::generate_session(&plan)?;
         let mut args = generated.disallowed_tools_args();

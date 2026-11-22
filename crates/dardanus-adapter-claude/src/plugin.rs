@@ -66,6 +66,15 @@ pub const RELAY_HOOK_EVENTS: &[&str] = &["SessionStart"];
 /// Hooks whose HTTP request stays open until the user decides on a card (brief §8.4).
 pub const DECISION_EVENTS: &[&str] = &["PermissionRequest", "Elicitation"];
 
+/// The only hooks a structured (`-p` stream-json) session registers (ADR 0008,
+/// docs/design/chat-structured.md §3): the stream already carries messages, tools,
+/// subagents, todos, compaction and the result, and the stdio permission host answers
+/// permissions, AskUserQuestion and ExitPlanMode. A `PermissionRequest` hook would race
+/// that host (hooks and a host run side by side and the first decision wins, B2 HOOK-99,
+/// SDK-53), so it is left out: one approval route per session. MCP elicitations still
+/// reach Dardanus only through this hook.
+pub const STRUCTURED_HOOK_EVENTS: &[&str] = &["Elicitation"];
+
 /// Never registered: they can block, replace git behaviour or never fire interactively
 /// (B2 HOOK-67, HOOK-105, HOOK-106).
 pub const NEVER_HOOKED_EVENTS: &[&str] =
@@ -214,6 +223,9 @@ pub struct SessionPlan<'a> {
     pub managed_cleanup: bool,
     /// Per-handler timeout of the decision hooks, in seconds.
     pub decision_timeout_s: u64,
+    /// A structured (`-p` stream-json) session: only [`STRUCTURED_HOOK_EVENTS`], no
+    /// SessionStart relay, no mod and no statusline (neither applies in `-p`, B2 SDK-65).
+    pub structured: bool,
 }
 
 /// What the launcher needs from the generated folder.
@@ -306,12 +318,19 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
         Some(port) => {
             let dir = runtime_dir.join("plugin");
             write(dir.join(".claude-plugin").join("plugin.json"), MANIFEST_TEMPLATE.as_bytes().to_vec())?;
-            write(
-                dir.join("hooks").join("hooks.json"),
-                pretty(&hooks_json(port, plan.relay_exe, plan.decision_timeout_s))?,
-            )?;
-            // The `modules` path is relative to hooks/hooks.json (B2 HOOK-57, MOD-09).
-            write(dir.join("hooks").join("register.js"), MOD_TEMPLATE.as_bytes().to_vec())?;
+            if plan.structured {
+                write(
+                    dir.join("hooks").join("hooks.json"),
+                    pretty(&structured_hooks_json(port, plan.decision_timeout_s))?,
+                )?;
+            } else {
+                write(
+                    dir.join("hooks").join("hooks.json"),
+                    pretty(&hooks_json(port, plan.relay_exe, plan.decision_timeout_s))?,
+                )?;
+                // The `modules` path is relative to hooks/hooks.json (B2 HOOK-57, MOD-09).
+                write(dir.join("hooks").join("register.js"), MOD_TEMPLATE.as_bytes().to_vec())?;
+            }
             args.push("--plugin-dir".to_string());
             args.push(dir.display().to_string());
             env.extend(PLUGIN_ENV_ADDITIONS.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
@@ -380,6 +399,28 @@ pub fn hooks_json(port: u16, relay: &Path, decision_timeout_s: u64) -> Value {
         "description": "Dardanus bridge: observe-only HTTP hooks, the exec-form SessionStart relay and the bridge mod",
         "hooks": Value::Object(hooks),
         "modules": ["./register.js"]
+    })
+}
+
+/// The `hooks/hooks.json` of a structured session: the [`STRUCTURED_HOOK_EVENTS`] over
+/// HTTP, nothing else (no relay, no `"modules"`).
+pub fn structured_hooks_json(port: u16, decision_timeout_s: u64) -> Value {
+    let mut hooks = Map::new();
+    for event in STRUCTURED_HOOK_EVENTS {
+        hooks.insert(
+            (*event).to_string(),
+            json!([{ "hooks": [{
+                "type": "http",
+                "url": format!("http://127.0.0.1:{port}/hooks/{event}"),
+                "headers": { "Authorization": format!("Bearer ${ENV_BRIDGE_TOKEN}") },
+                "allowedEnvVars": [ENV_BRIDGE_TOKEN],
+                "timeout": timeout_for(event, decision_timeout_s)
+            }]}]),
+        );
+    }
+    json!({
+        "description": "Dardanus bridge (structured session): the observe-only Elicitation hook",
+        "hooks": Value::Object(hooks)
     })
 }
 
@@ -494,13 +535,17 @@ fn settings_json_with(
 ) -> Result<Value, PluginError> {
     let mut s = Map::new();
     if let Some(port) = plan.bridge_port {
-        match statusline_command(plan.relay_exe, port) {
-            Ok(command) => {
-                s.insert("statusLine".into(), json!({ "type": "command", "command": command }));
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "the statusline is off for this session");
-                warnings.push("statuslineOff".to_string());
+        if plan.structured {
+            // No statusline in `-p` (B2 SDK-65).
+        } else {
+            match statusline_command(plan.relay_exe, port) {
+                Ok(command) => {
+                    s.insert("statusLine".into(), json!({ "type": "command", "command": command }));
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "the statusline is off for this session");
+                    warnings.push("statuslineOff".to_string());
+                }
             }
         }
         // A repository's project settings cannot switch the hooks off; managed values
@@ -665,6 +710,7 @@ mod tests {
             otel_port: Some(4242),
             managed_cleanup: false,
             decision_timeout_s: DEFAULT_DECISION_TIMEOUT_S,
+            structured: false,
         }
     }
 
@@ -940,6 +986,33 @@ mod tests {
         for bad in ["", "..", "a/b", r"a\b", "-x", "x y", &"a".repeat(65)] {
             assert!(!is_safe_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn structured_sessions_get_only_the_elicitation_hook_and_no_statusline() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("chat1");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = tmp.path().join("bin").join("dardanus-relay.exe");
+        std::fs::create_dir_all(relay.parent().unwrap()).unwrap();
+        std::fs::write(&relay, b"MZ").unwrap();
+        let mut p = plan(&paths, &session, &own, &config, &[], &relay);
+        p.structured = true;
+        let g = generate_session(&p).unwrap();
+        let plugin = g.plugin_dir.clone().unwrap();
+        let hooks: Value =
+            serde_json::from_slice(&std::fs::read(plugin.join("hooks").join("hooks.json")).unwrap()).unwrap();
+        let events: Vec<&String> = hooks["hooks"].as_object().unwrap().keys().collect();
+        assert_eq!(events, vec!["Elicitation"], "no PermissionRequest hook races the stdio host");
+        assert!(hooks.get("modules").is_none(), "no mod in -p");
+        assert!(!plugin.join("hooks").join("register.js").exists());
+        let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        assert!(settings.get("statusLine").is_none());
+        assert_eq!(settings["enabledPlugins"][PLUGIN_ID], true);
+        assert_eq!(check_settings(&settings), Vec::<String>::new());
+        assert!(g.changed_files().is_empty());
     }
 
     #[test]

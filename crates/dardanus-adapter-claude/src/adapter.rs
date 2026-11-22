@@ -1,5 +1,8 @@
-//! [`ClaudeAdapter`]: the Claude Code implementation of [`AgentAdapter`] for the PTY
-//! transport (brief §4.2, §5, §6.3, §6.5, §9; ADR 0004).
+//! [`ClaudeAdapter`]: the Claude Code implementation of [`AgentAdapter`] (brief §4.2, §5,
+//! §6.3, §6.5, §9; ADR 0004, ADR 0008). Chats use the structured transport
+//! ([`crate::structured`], `ClaudeAdapter::open_chat`); the PTY transport
+//! ([`ClaudeAdapter::launch`]) stays for the sign-in console and later opt-in use. Both
+//! share the launch steps below ([`ClaudeAdapter::prepare`]).
 //!
 //! Start and resume follow brief §5.3, §6.5 and §9, corrected by B2:
 //!
@@ -148,6 +151,12 @@ pub enum AdapterError {
     Bridge(String),
     #[error("{0}")]
     Refused(String),
+    #[error("this folder is not trusted for chats yet, or what it runs changed; review it and trust it first")]
+    TrustRequired,
+    #[error(
+        "the project's settings set {0}, which would replace the subscription login; chats cannot run in this folder"
+    )]
+    ProjectCredentialHelper(String),
     #[error("io: {0}")]
     Io(String),
 }
@@ -176,6 +185,8 @@ impl AdapterError {
             AdapterError::Spawn(_) => "spawnFailed",
             AdapterError::Bridge(_) => "bridge",
             AdapterError::Refused(_) => "refused",
+            AdapterError::TrustRequired => "trustRequired",
+            AdapterError::ProjectCredentialHelper(_) => "projectApiKeyHelper",
             AdapterError::Io(_) => "io",
         }
     }
@@ -555,8 +566,18 @@ impl ClaudeAdapter {
         Ok(TerminalProcess { pty, console })
     }
 
-    /// Starts or resumes a session (the sequence in the module docs).
-    pub async fn launch(self: &Arc<Self>, req: LaunchRequest) -> Result<ClaudeSession, AdapterError> {
+    /// Steps 1-5 of a launch (module docs), shared by both transports: request checks,
+    /// the CLI with the gate, the launch locks and the CLI lock, the bridge registration,
+    /// the runtime folder, the Appendix B environment (with `extra_env`, Dardanus's own
+    /// additions) and the identity check with that exact environment. Nothing is spawned;
+    /// the returned [`Prepared`] undoes all of it when dropped before
+    /// [`UndoLaunch::disarm`].
+    pub(crate) async fn prepare(
+        self: &Arc<Self>,
+        req: &LaunchRequest,
+        structured: bool,
+        extra_env: &[(String, String)],
+    ) -> Result<Prepared, AdapterError> {
         let hub = self.hub.clone().ok_or_else(|| AdapterError::BridgeUnavailable(self.hub_error.clone()))?;
         let start = &req.start;
         let session_id = start.session.id.clone();
@@ -594,7 +615,12 @@ impl ClaudeAdapter {
 
         let (creds, bridge_rx) = hub.subscribe(&session_id).map_err(|e| AdapterError::Bridge(e.to_string()))?;
         let runtime_dir = self.config.paths.session_runtime(&session_id);
-        let mut undo = Undo { hub: &hub, session: &session_id, runtime_dir: &runtime_dir, armed: true };
+        let undo = UndoLaunch {
+            hub: Arc::clone(&hub),
+            session: session_id.clone(),
+            runtime_dir: runtime_dir.clone(),
+            armed: true,
+        };
 
         let base = self.base_env()?;
         let user_profile =
@@ -620,12 +646,14 @@ impl ClaudeAdapter {
                 otel_port: None,
                 managed_cleanup: false,
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
+                structured,
             };
             plugin::generate_session(&plan)?
         };
         let mut spec = ChildEnvSpec::for_profile(&self.config.paths, &profile, self.config.dardanus_version.clone());
         spec.bridge = Some(BridgeEnv { port: hub.port(), token: &creds.hook_token });
         spec.additions = generated.env.clone();
+        spec.additions.extend(extra_env.iter().cloned());
         let child_env = env::build(&base, &spec)?;
         std::fs::create_dir_all(self.config.paths.profile_tmp_dir(&profile.id))
             .map_err(|e| AdapterError::Io(e.to_string()))?;
@@ -636,12 +664,31 @@ impl ClaudeAdapter {
         auth::check_identity(&observed.status, Some(&expected))?;
         identity::check_pin(&pin, &observed)?;
 
-        let mut args = generated.disallowed_tools_args();
-        args.extend(generated.args.iter().cloned());
-        match &req.resume {
-            Some(_) => args.extend(["--resume".to_string(), target.clone()]),
-            None => args.extend(["--session-id".to_string(), target.clone()]),
-        }
+        Ok(Prepared {
+            hub,
+            session_id,
+            profile,
+            cwd,
+            target,
+            vendor_id,
+            resumed: req.resume.is_some(),
+            cli,
+            guard,
+            cli_hold,
+            bridge_rx,
+            runtime_dir,
+            generated,
+            child_env,
+            account_dir,
+            undo,
+        })
+    }
+
+    /// Starts or resumes a session (the sequence in the module docs).
+    pub async fn launch(self: &Arc<Self>, req: LaunchRequest) -> Result<ClaudeSession, AdapterError> {
+        let prepared = self.prepare(&req, false, &[]).await?;
+        let start = &req.start;
+        let mut args = prepared.session_args();
         if let Some(mode) = &start.permission_mode {
             args.extend(["--permission-mode".to_string(), mode.clone()]);
         }
@@ -652,6 +699,24 @@ impl ClaudeAdapter {
             args.extend(["--effort".to_string(), effort.clone()]);
         }
 
+        let Prepared {
+            hub,
+            session_id,
+            profile,
+            cwd,
+            vendor_id,
+            resumed,
+            cli,
+            guard,
+            cli_hold,
+            bridge_rx,
+            runtime_dir,
+            generated,
+            child_env,
+            account_dir,
+            undo,
+            ..
+        } = prepared;
         let (out_tx, output_rx) = unbounded_channel::<Vec<u8>>();
         let (ev_tx, pty_rx) = unbounded_channel::<PtyEvent>();
         let mut config = PtyConfig::new(
@@ -695,8 +760,7 @@ impl ClaudeAdapter {
         .await;
         let (pty, console) = join(spawned)?.map_err(|e| AdapterError::Spawn(e.to_string()))?;
         drop(cli_hold);
-        undo.armed = false;
-        drop(undo);
+        undo.disarm();
 
         let started_at = now();
         let mut initial = vec![Event::new(
@@ -711,23 +775,11 @@ impl ClaudeAdapter {
                 "consoleHost": console.host,
                 "bundledConpty": console.bundled,
                 "vendorSessionId": vendor_id,
-                "resumed": req.resume.is_some(),
+                "resumed": resumed,
                 "cwd": cwd,
             }),
         )];
-        for code in &generated.warnings {
-            let message = match code.as_str() {
-                "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
-                _ => "A runtime feature is off.",
-            };
-            initial.push(Event::new(
-                session_id.clone(),
-                started_at,
-                EventKind::Warning,
-                EventSource::App,
-                json!({ "code": code, "message": message }),
-            ));
-        }
+        initial.extend(runtime_warnings(&session_id, started_at, &generated));
         if let Some(reason) = &console.fallback_reason {
             initial.push(Event::new(
                 session_id.clone(),
@@ -795,20 +847,91 @@ impl ClaudeAdapter {
 }
 
 /// Undoes a half-finished launch (tokens, runtime folder) unless disarmed.
-struct Undo<'a> {
-    hub: &'a BridgeHub,
-    session: &'a SessionId,
-    runtime_dir: &'a Path,
+pub(crate) struct UndoLaunch {
+    hub: Arc<BridgeHub>,
+    session: SessionId,
+    runtime_dir: PathBuf,
     armed: bool,
 }
 
-impl Drop for Undo<'_> {
+impl UndoLaunch {
+    /// The process runs: its session task owns the cleanup from now on.
+    pub(crate) fn disarm(mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for UndoLaunch {
     fn drop(&mut self) {
         if self.armed {
-            self.hub.unsubscribe(self.session);
-            session::remove_runtime_dir(self.runtime_dir);
+            self.hub.unsubscribe(&self.session);
+            session::remove_runtime_dir(&self.runtime_dir);
         }
     }
+}
+
+/// A launch up to the spawn ([`ClaudeAdapter::prepare`]): everything checked, locked,
+/// registered and generated. Dropping it before [`UndoLaunch::disarm`] revokes the
+/// tokens, removes the runtime folder and releases the locks.
+pub(crate) struct Prepared {
+    pub hub: Arc<BridgeHub>,
+    pub session_id: SessionId,
+    pub profile: Profile,
+    pub cwd: PathBuf,
+    /// The `--session-id` / `--resume` value.
+    pub target: String,
+    /// The canonical conversation id (the lock key).
+    pub vendor_id: String,
+    pub resumed: bool,
+    pub cli: ResolvedCli,
+    pub guard: crate::locks::LaunchGuard,
+    pub cli_hold: CliHold,
+    pub bridge_rx: Arc<crate::hub::SessionQueue>,
+    pub runtime_dir: PathBuf,
+    pub generated: plugin::GeneratedSession,
+    pub child_env: ChildEnv,
+    pub account_dir: Option<PathBuf>,
+    pub undo: UndoLaunch,
+}
+
+impl Prepared {
+    /// `--disallowedTools <rules>` (variadic, so another flag follows), `--plugin-dir`,
+    /// `--settings`, then `--session-id <uuid>` or `--resume <target>`.
+    pub(crate) fn session_args(&self) -> Vec<String> {
+        let mut args = self.generated.disallowed_tools_args();
+        args.extend(self.generated.args.iter().cloned());
+        if self.resumed {
+            args.extend(["--resume".to_string(), self.target.clone()]);
+        } else {
+            args.extend(["--session-id".to_string(), self.target.clone()]);
+        }
+        args
+    }
+}
+
+/// `Warning` events for the runtime features the generator turned off.
+pub(crate) fn runtime_warnings(
+    session: &SessionId,
+    ts: dardanus_core::Timestamp,
+    generated: &plugin::GeneratedSession,
+) -> Vec<Event> {
+    generated
+        .warnings
+        .iter()
+        .map(|code| {
+            let message = match code.as_str() {
+                "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
+                _ => "A runtime feature is off.",
+            };
+            Event::new(
+                session.clone(),
+                ts,
+                EventKind::Warning,
+                EventSource::App,
+                json!({ "code": code, "message": message }),
+            )
+        })
+        .collect()
 }
 
 /// Permission modes a launch may pass (`--permission-mode`). Never `bypassPermissions`,
@@ -875,7 +998,7 @@ pub fn provider_info() -> ProviderInfo {
     ProviderInfo {
         id: ProviderId::new(crate::PROVIDER_ID),
         name: "Claude Code".into(),
-        transports: vec![TransportKind::Pty],
+        transports: vec![TransportKind::StreamJson, TransportKind::Pty],
         capabilities: Capabilities {
             profiles: true,
             subagents: true,
@@ -884,12 +1007,16 @@ pub fn provider_info() -> ProviderInfo {
             fork: false,
             resume: true,
             rate_limits: true,
-            structured_chat: false,
+            structured_chat: true,
         },
         policy: ProviderPolicy {
             auth_owner: AuthOwner::VendorCli,
             credential_access: CredentialAccess::Forbidden,
-            surfaces: vec![(TransportKind::Pty, BillingSurface::Interactive)],
+            // `-p` in any output format is the Agent SDK via the CLI (B2 SDK-01; ADR 0008).
+            surfaces: vec![
+                (TransportKind::StreamJson, BillingSurface::Programmatic),
+                (TransportKind::Pty, BillingSurface::Interactive),
+            ],
         },
     }
 }

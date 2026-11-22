@@ -70,6 +70,19 @@ pub struct SessionOptions {
     pub delivery_check: Duration,
     /// The hook hold time (cards turn read-only after it).
     pub decision_timeout: Duration,
+    /// Structured sessions: how long a permission, question or plan card stays open before
+    /// it is closed and the call denied (the control protocol itself never times out,
+    /// B2 SDK-81).
+    pub chat_decision_timeout: Duration,
+    /// Structured sessions: after this long with nothing running (no turn, card, control
+    /// request or background task), stdin is closed and the process ends; the next message
+    /// resumes the conversation. `None` keeps the process until Stop or app exit.
+    pub chat_idle_exit: Option<Duration>,
+    /// Structured sessions: how long a send waits for a starting process to be ready.
+    pub chat_ready_wait: Duration,
+    /// Structured sessions: how long a control request (interrupt, model or mode change)
+    /// waits for its response.
+    pub chat_control_timeout: Duration,
     /// Managed `allowManagedPermissionRulesOnly` (no rule-saving "always" options).
     pub managed_rules_only: bool,
     /// Bypass mode was enabled for this session and policy allows it.
@@ -83,6 +96,10 @@ impl Default for SessionOptions {
             queue_while_working: true,
             delivery_check: Duration::from_secs(5),
             decision_timeout: Duration::from_secs(590),
+            chat_decision_timeout: Duration::from_secs(3600),
+            chat_idle_exit: Some(Duration::from_secs(15 * 60)),
+            chat_ready_wait: Duration::from_secs(15),
+            chat_control_timeout: Duration::from_secs(10),
             managed_rules_only: false,
             bypass_available: false,
         }
@@ -227,7 +244,7 @@ impl Drop for QueueStream {
 /// lifecycle, status, interaction and warning event published after it subscribed, and
 /// observation events up to [`MAX_QUEUED_OBSERVATIONS`] unread ones. Events published
 /// before the first subscription are kept for it (same bounds).
-struct EventBus {
+pub(crate) struct EventBus {
     session: SessionId,
     capacity: usize,
     inner: Mutex<BusInner>,
@@ -240,7 +257,7 @@ struct BusInner {
 }
 
 impl EventBus {
-    fn new(session: SessionId) -> EventBus {
+    pub(crate) fn new(session: SessionId) -> EventBus {
         EventBus::with_capacity(session, MAX_QUEUED_OBSERVATIONS)
     }
 
@@ -249,7 +266,7 @@ impl EventBus {
         EventBus { session, capacity, inner: Mutex::new(BusInner { subscribers: Vec::new(), backlog, closed: false }) }
     }
 
-    fn publish(&self, events: Vec<Event>) {
+    pub(crate) fn publish(&self, events: Vec<Event>) {
         if events.is_empty() {
             return;
         }
@@ -265,7 +282,7 @@ impl EventBus {
         }
     }
 
-    fn subscribe(&self) -> EventStream {
+    pub(crate) fn subscribe(&self) -> EventStream {
         let mut b = lock(&self.inner);
         let queue = b.backlog.take().unwrap_or_else(|| EventQueue::new(self.session.clone(), self.capacity));
         if b.closed {
@@ -277,7 +294,7 @@ impl EventBus {
     }
 
     /// Ends every subscription (after the queued events).
-    fn close(&self) {
+    pub(crate) fn close(&self) {
         let mut b = lock(&self.inner);
         b.closed = true;
         for s in b.subscribers.drain(..) {
@@ -1557,6 +1574,7 @@ mod tests {
             otel_port: None,
             managed_cleanup: false,
             decision_timeout_s: 600,
+            structured: false,
         };
         let generated = crate::plugin::generate_session(&plan).unwrap();
         let hooks = generated.plugin_dir.clone().unwrap().join("hooks").join("hooks.json");
