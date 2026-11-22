@@ -567,6 +567,7 @@ impl ClaudeAdapter {
         if !profile.id.is_valid() || start.session.profile_id != profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
+        check_launch_options(start)?;
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         let cwd_source = start.worktree.as_ref().map_or(&start.project.path, |w| &w.path);
         let cwd = normalize_cwd(cwd_source)?;
@@ -809,6 +810,40 @@ impl Drop for Undo<'_> {
     }
 }
 
+/// Permission modes a launch may pass (`--permission-mode`). Never `bypassPermissions`,
+/// `dontAsk` or `auto` from here: brief §3.7's conditions for bypass (opt-in per session,
+/// a Dardanus worktree, policy) are not implemented.
+pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
+
+/// Checks the optional launch values before they reach the command line: a known
+/// permission mode, a model name of 1-100 characters from `A-Z a-z 0-9 . _ : / @ [ ] -`
+/// starting with a letter or digit, an effort level of 1-16 lowercase letters.
+pub fn check_launch_options(start: &StartSession) -> Result<(), AdapterError> {
+    if let Some(mode) = &start.permission_mode
+        && !LAUNCH_PERMISSION_MODES.contains(&mode.as_str())
+    {
+        return Err(AdapterError::Invalid(format!("permission mode {mode:?} is not offered")));
+    }
+    if let Some(model) = &start.model {
+        let ok = (1..=100).contains(&model.len())
+            && model.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && model
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '@' | '[' | ']' | '-'));
+        if !ok {
+            return Err(AdapterError::Invalid(
+                "the model name has characters or a length the CLI does not take".into(),
+            ));
+        }
+    }
+    if let Some(effort) = &start.effort
+        && !((1..=16).contains(&effort.len()) && effort.bytes().all(|b| b.is_ascii_lowercase()))
+    {
+        return Err(AdapterError::Invalid("the effort level must be 1-16 lowercase letters".into()));
+    }
+    Ok(())
+}
+
 /// The canonical spawn cwd (B2 CLN-101, CLI-105): absolute, no `\\?\` prefix, backslashes,
 /// an uppercase drive letter, no trailing separator; must be an existing folder.
 pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
@@ -946,6 +981,71 @@ mod tests {
         assert_eq!(normalize_cwd(Path::new(&verbatim)).unwrap(), n);
         assert!(normalize_cwd(Path::new(r"\\server\share\x")).is_err());
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
+    }
+
+    /// Review finding 16: permission mode, model and effort are whitelisted before argv.
+    #[test]
+    fn launch_options_are_whitelisted() {
+        use dardanus_core::*;
+        let mut start = StartSession {
+            session: Session {
+                id: SessionId::new("s1"),
+                provider_id: ProviderId::new("claude"),
+                profile_id: ProfileId::new("ab12cd34"),
+                project_id: ProjectId::new("p"),
+                worktree_id: None,
+                transport: TransportKind::Pty,
+                vendor_sessions: vec![],
+                title: String::new(),
+                status: SessionStatus::Starting,
+                parent_session_id: None,
+                created_at: Timestamp(1),
+                archived: false,
+            },
+            profile: Profile {
+                id: ProfileId::new("ab12cd34"),
+                provider_id: ProviderId::new("claude"),
+                label: "P".into(),
+                color: "#abc".into(),
+                home_dir: None,
+                env_allowlist: vec![],
+                identity_pin: None,
+                policy_flags: PolicyFlags::default(),
+                created_at: Timestamp(1),
+            },
+            project: Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\p"), repo: None },
+            worktree: None,
+            permission_mode: None,
+            model: None,
+            effort: None,
+            cols: 80,
+            rows: 24,
+        };
+        assert!(check_launch_options(&start).is_ok());
+        for mode in ["default", "acceptEdits", "plan"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_launch_options(&start).is_ok(), "{mode}");
+        }
+        for mode in ["bypassPermissions", "dontAsk", "auto", "manual", "", "--dangerously-skip-permissions"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_launch_options(&start).is_err(), "{mode}");
+        }
+        start.permission_mode = None;
+        for model in ["opus", "claude-sonnet-4-5[1m]", "us.anthropic.claude-x:0", "a/b@c"] {
+            start.model = Some(model.into());
+            assert!(check_launch_options(&start).is_ok(), "{model}");
+        }
+        for model in ["", "-x", "--settings", "a b", "a;b", "x\u{0}", &"m".repeat(101), "é"] {
+            start.model = Some(model.into());
+            assert!(check_launch_options(&start).is_err(), "{model:?}");
+        }
+        start.model = None;
+        start.effort = Some("high".into());
+        assert!(check_launch_options(&start).is_ok());
+        for effort in ["", "HIGH", "--x", "a1", &"a".repeat(17)] {
+            start.effort = Some(effort.into());
+            assert!(check_launch_options(&start).is_err(), "{effort:?}");
+        }
     }
 
     #[test]
