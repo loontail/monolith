@@ -70,6 +70,8 @@ export function mockView(
     removed: false,
     runningSessions: 0,
     loginTerminal: null,
+    pendingIdentity: null,
+    reloginReplacesSystemLogin: profile.id === 'default',
     ...extra,
   };
 }

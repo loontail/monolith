@@ -19,17 +19,17 @@ const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
 
 describe('composer outcomes (brief 4.2)', () => {
   it('clears the draft when sent', () => {
-    const o = composerOutcome({ outcome: 'sent', written: true, reason: null });
+    const o = composerOutcome({ outcome: 'sent', written: true, reason: null, warnings: [] });
     expect(o).toMatchObject({ kind: 'sent', clearDraft: true, showTerminal: false, offerSendNow: false });
   });
 
   it('tells queued-by-Claude from kept-as-draft', () => {
-    expect(composerOutcome({ outcome: 'queued', written: true, reason: null })).toMatchObject({
+    expect(composerOutcome({ outcome: 'queued', written: true, reason: null, warnings: [] })).toMatchObject({
       kind: 'queuedByCli',
       clearDraft: true,
       offerSendNow: false,
     });
-    expect(composerOutcome({ outcome: 'queued', written: false, reason: null })).toMatchObject({
+    expect(composerOutcome({ outcome: 'queued', written: false, reason: null, warnings: [] })).toMatchObject({
       kind: 'kept',
       clearDraft: false,
       offerSendNow: true,
@@ -37,14 +37,18 @@ describe('composer outcomes (brief 4.2)', () => {
   });
 
   it('keeps a held draft and shows the terminal with the reason', () => {
-    expect(composerOutcome({ outcome: 'held', written: false, reason: 'dialog' })).toMatchObject({
+    expect(
+      composerOutcome({ outcome: 'held', written: false, reason: 'dialog', warnings: [] }),
+    ).toMatchObject({
       kind: 'held',
       clearDraft: false,
       showTerminal: true,
       reason: 'composer.hold.dialog',
     });
     // Text already in the TUI prompt: the draft goes (no duplicate), finish in the terminal.
-    expect(composerOutcome({ outcome: 'held', written: true, reason: 'terminalBlocked' })).toMatchObject({
+    expect(
+      composerOutcome({ outcome: 'held', written: true, reason: 'terminalBlocked', warnings: [] }),
+    ).toMatchObject({
       kind: 'heldWritten',
       clearDraft: true,
       showTerminal: true,
@@ -78,7 +82,7 @@ describe('composer outcomes (brief 4.2)', () => {
       'composer.warning.trailingBackslash',
       'composer.warning.other',
     ]);
-    expect(sendWarnings({})).toEqual([]);
+    expect(sendWarnings({ warnings: [] })).toEqual([]);
   });
 
   it('offers Send now and Interrupt only in the right states', () => {
@@ -163,7 +167,7 @@ function runtime(over: Partial<Runtime['sessions']> = {}, answer = vi.fn(async (
   let handler: EventsHandler = () => {};
   const terminal = new BufferedTerminal({ write: vi.fn(), resize: vi.fn(), close: vi.fn() }, 't1');
   const sendText = vi.fn(async (): Promise<Result<SendResult>> =>
-    ok({ outcome: 'sent', written: true, reason: null }),
+    ok({ outcome: 'sent', written: true, reason: null, warnings: [] }),
   );
   const rt: Runtime = {
     ...notConnected,
@@ -314,7 +318,9 @@ describe('SessionsStore', () => {
 
   it('keeps the draft when the gate holds it', async () => {
     const { rt, sendText } = runtime();
-    sendText.mockResolvedValueOnce(ok({ outcome: 'held', written: false, reason: 'decisionOpen' }));
+    sendText.mockResolvedValueOnce(
+      ok({ outcome: 'held', written: false, reason: 'decisionOpen', warnings: [] }),
+    );
     const store = new SessionsStore(() => rt, hooks());
     await store.start('p1', 'a1', 'later', { cols: 80, rows: 24 });
     const outcome = await store.send('s1');

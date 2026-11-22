@@ -100,6 +100,8 @@ export function viewFromProfile(profile: Profile): ProfileView {
     removed: false,
     runningSessions: 0,
     loginTerminal: null,
+    pendingIdentity: null,
+    reloginReplacesSystemLogin: profile.id === 'default',
   };
 }
 
