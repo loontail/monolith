@@ -5,7 +5,7 @@
 mod windows;
 
 #[cfg(windows)]
-pub use self::windows::{is_protected, local_app_data, open_url, protect_dir};
+pub use self::windows::{is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir};
 
 #[cfg(not(windows))]
 mod fallback {
@@ -31,7 +31,15 @@ mod fallback {
     pub fn open_url(_url: &str) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "opening links is not ported to this platform yet"))
     }
+
+    pub fn pick_folder(_owner: isize, _title: &str) -> io::Result<Option<PathBuf>> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "the folder picker is not ported to this platform yet"))
+    }
+
+    pub fn open_folder(_dir: &Path) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "opening folders is not ported to this platform yet"))
+    }
 }
 
 #[cfg(not(windows))]
-pub use fallback::{is_protected, local_app_data, open_url, protect_dir};
+pub use fallback::{is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir};

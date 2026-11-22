@@ -31,12 +31,19 @@ anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
+uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# Features on top of the workspace list: ShellExecuteW (open_external_url) and the
-# known-folder lookup for %LOCALAPPDATA% (UI_Shell), COM init for ShellExecuteW (Com),
+# Features on top of the workspace list: ShellExecuteW/ShellExecuteExW (links, opening a
+# folder), IFileOpenDialog (the folder picker) and the known-folder lookup for
+# %LOCALAPPDATA% (UI_Shell), COM (Com), SHELLEXECUTEINFOW's class key field (Registry),
 # SW_SHOWNORMAL (UI_WindowsAndMessaging).
-windows = { workspace = true, features = ["Win32_System_Com", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = [
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 tempfile.workspace = true

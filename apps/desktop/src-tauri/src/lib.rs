@@ -11,6 +11,7 @@ mod logging;
 mod navigation;
 mod paths;
 mod platform;
+mod projects;
 mod settings;
 mod store;
 mod webview_env;

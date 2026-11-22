@@ -23,6 +23,29 @@ export const commands = {
 	 *  the full URL and the user confirmed; the link is checked again here.
 	 */
 	openExternalUrl: (url: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_external_url", { url }, options)),
+	/**  Projects known to Dardanus (docs/design/ui-v2.md 2.3), ordered by folder. */
+	projectsList: (options?: InvokeOptions) => typedError<ProjectItem[], IpcError>(__TAURI_INVOKE("projects_list", undefined, options)),
+	/**
+	 *  Adds a folder as a project, or returns the project that already has it. The path is
+	 *  canonicalized; Dardanus's own data folders are refused.
+	 */
+	projectAdd: (path: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_add", { path }, options)),
+	/**  Renames a project; the name is trimmed and checked. */
+	projectRename: (id: ProjectId, name: string, options?: InvokeOptions) => typedError<ProjectItem, IpcError>(__TAURI_INVOKE("project_rename", { id, name }, options)),
+	/**
+	 *  Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
+	 *  archived ones included, belong to it.
+	 */
+	projectRemove: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_remove", { id }, options)),
+	/**  Opens Explorer on a project's folder, after checking that it is an existing folder. */
+	projectReveal: (id: ProjectId, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("project_reveal", { id }, options)),
+	/**  Opens Explorer on Dardanus's logs folder (Settings > About). */
+	openLogsFolder: (options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("open_logs_folder", undefined, options)),
+	/**
+	 *  Shows the native folder picker, modal to the calling window. Returns the chosen
+	 *  folder, or null when the user cancels. Nothing is recorded until `project_add`.
+	 */
+	pickFolder: (options?: InvokeOptions) => typedError<string | null, IpcError>(__TAURI_INVOKE("pick_folder", undefined, options)),
 };
 
 /* Types */
@@ -113,7 +136,9 @@ export type IdentityPin_Serialize = {
 };
 
 /**  Errors the UI can tell apart; the message is plain text for logs and details. */
-export type IpcError = { kind: "invalidValue"; message: string } | { kind: "invalidUrl"; message: string } | { kind: "storage"; message: string } | { kind: "platform"; message: string };
+export type IpcError = { kind: "invalidValue"; message: string } | { kind: "invalidUrl"; message: string } | { kind: "storage"; message: string } | { kind: "platform"; message: string } | { kind: "notFound"; message: string } | 
+/**  Refused because something still refers to it (a project that has chats). */
+{ kind: "inUse"; message: string };
 
 /**  Effects of managed policy on a profile (brief A.10); features are off when set. */
 export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
@@ -197,6 +222,17 @@ export type Profile_Serialize = {
 
 export type ProjectId = string;
 
+/**  One project as the UI sees it. */
+export type ProjectItem = {
+	id: ProjectId,
+	/**  The display name; never empty (an unnamed project shows its folder name). */
+	name: string,
+	/**  The canonical folder path. */
+	path: string,
+	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
+	missing: boolean,
+};
+
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
@@ -271,8 +307,13 @@ export type Session_Serialize = {
 };
 
 export type SettingKey = 
-/**  "dark" (the default), "light" or "system". */
-"ui.theme";
+/**  "dark" (the default, shown as Black), "light" or "system". */
+"ui.theme" | 
+/**
+ *  The profile new chats start with (an identity choice, never a capacity switch):
+ *  a valid profile id.
+ */
+"ui.defaultProfile";
 
 export type StorageMode = 
 /**  Settings and history are saved in the database. */

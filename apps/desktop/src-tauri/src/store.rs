@@ -7,7 +7,9 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use dardanus_core::{Paths, Profile};
+use std::path::Path;
+
+use dardanus_core::{Paths, Profile, Project, ProjectId};
 use dardanus_store::{SessionFilter, SessionRow, Store, StoreError};
 use serde_json::Value;
 
@@ -25,7 +27,7 @@ pub enum StoreMode {
 
 pub enum StoreHandle {
     Sqlite(Store),
-    Memory { settings: Mutex<BTreeMap<String, Value>>, after_error: bool },
+    Memory { settings: Mutex<BTreeMap<String, Value>>, projects: Mutex<Vec<Project>>, after_error: bool },
 }
 
 impl StoreHandle {
@@ -43,7 +45,13 @@ impl StoreHandle {
     }
 
     pub fn memory(after_error: bool) -> StoreHandle {
-        StoreHandle::Memory { settings: Mutex::new(BTreeMap::new()), after_error }
+        StoreHandle::Memory { settings: Mutex::new(BTreeMap::new()), projects: Mutex::new(Vec::new()), after_error }
+    }
+
+    /// An in-memory SQLite store with the full schema (tests).
+    #[cfg(test)]
+    pub fn sqlite_in_memory() -> Result<StoreHandle, StoreError> {
+        Ok(StoreHandle::Sqlite(Store::open_in_memory()?))
     }
 
     pub fn mode(&self) -> StoreMode {
@@ -84,6 +92,66 @@ impl StoreHandle {
             StoreHandle::Memory { .. } => Ok(Vec::new()),
         }
     }
+
+    pub fn list_projects(&self) -> Result<Vec<Project>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.list_projects(),
+            StoreHandle::Memory { projects, .. } => Ok(lock(projects).clone()),
+        }
+    }
+
+    pub fn get_project(&self, id: &ProjectId) -> Result<Option<Project>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.get_project(id),
+            StoreHandle::Memory { projects, .. } => Ok(lock(projects).iter().find(|p| &p.id == id).cloned()),
+        }
+    }
+
+    pub fn find_project_by_path(&self, path: &Path) -> Result<Option<Project>, StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.find_project_by_path(path),
+            StoreHandle::Memory { projects, .. } => {
+                Ok(lock(projects).iter().find(|p| memory_path_key(&p.path) == memory_path_key(path)).cloned())
+            }
+        }
+    }
+
+    pub fn upsert_project(&self, project: &Project) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.upsert_project(project),
+            StoreHandle::Memory { projects, .. } => {
+                let mut projects = lock(projects);
+                let key = memory_path_key(&project.path);
+                if projects.iter().any(|p| p.id != project.id && memory_path_key(&p.path) == key) {
+                    return Err(StoreError::Invalid(format!("folder {} already belongs to a project", key)));
+                }
+                projects.retain(|p| p.id != project.id);
+                projects.push(project.clone());
+                projects.sort_by_key(|p| memory_path_key(&p.path));
+                Ok(())
+            }
+        }
+    }
+
+    /// Forgets a project (never its folder); refused while sessions belong to it.
+    pub fn delete_project(&self, id: &ProjectId) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.delete_project(id),
+            // The fallback has no sessions, so nothing can refer to a project.
+            StoreHandle::Memory { projects, .. } => {
+                lock(projects).retain(|p| &p.id != id);
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The fallback's folder comparison: separators unified, trailing ones dropped, case
+/// ignored on Windows (the database uses the same rules).
+fn memory_path_key(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('/', "\\");
+    let text = text.trim_end_matches('\\');
+    if cfg!(windows) { text.to_lowercase() } else { text.to_string() }
 }
 
 /// A poisoned lock only means another thread panicked mid-insert of a plain map entry;
@@ -105,6 +173,25 @@ mod tests {
         assert_eq!(store.setting_get("ui.theme").unwrap(), Some(Value::from("light")));
         assert!(store.list_profiles().unwrap().is_empty());
         assert!(store.list_sessions(&SessionFilter::default()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn memory_fallback_keeps_projects_without_duplicates() {
+        let store = StoreHandle::memory(true);
+        let project = |id: &str, path: &str| Project {
+            id: ProjectId::new(id),
+            name: String::new(),
+            path: std::path::PathBuf::from(path),
+            repo: None,
+        };
+        store.upsert_project(&project("b", r"D:\b")).unwrap();
+        store.upsert_project(&project("a", r"C:\a")).unwrap();
+        assert_eq!(store.list_projects().unwrap().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(matches!(store.upsert_project(&project("c", "D:/b/")), Err(StoreError::Invalid(_))));
+        assert_eq!(store.find_project_by_path(Path::new("D:/b/")).unwrap().map(|p| p.id), Some(ProjectId::new("b")));
+        store.delete_project(&ProjectId::new("b")).unwrap();
+        assert_eq!(store.get_project(&ProjectId::new("b")).unwrap(), None);
+        assert_eq!(store.get_project(&ProjectId::new("a")).unwrap().map(|p| p.id), Some(ProjectId::new("a")));
     }
 
     #[test]

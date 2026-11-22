@@ -6,16 +6,19 @@
 //! thread; store calls go through `spawn_blocking`.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use dardanus_core::{Paths, Profile, Session, Timestamp};
-use dardanus_store::SessionFilter;
+use dardanus_core::{Paths, Profile, ProjectId, Session, Timestamp};
+use dardanus_store::{SessionFilter, StoreError};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
 use tauri_specta::{Builder, ErrorHandlingMode, collect_commands};
 
 use crate::links;
+use crate::paths;
 use crate::platform;
+use crate::projects::{self, ProjectItem};
 use crate::settings::SettingKey;
 use crate::store::{StoreHandle, StoreMode};
 
@@ -38,12 +41,33 @@ pub enum IpcError {
     Storage(String),
     #[error("system error: {0}")]
     Platform(String),
+    #[error("not found: {0}")]
+    NotFound(String),
+    /// Refused because something still refers to it (a project that has chats).
+    #[error("still in use: {0}")]
+    InUse(String),
 }
 
-impl From<dardanus_store::StoreError> for IpcError {
-    fn from(e: dardanus_store::StoreError) -> Self {
-        tracing::error!(error = %e, "store call failed");
-        IpcError::Storage(e.to_string())
+impl From<StoreError> for IpcError {
+    fn from(e: StoreError) -> Self {
+        match e {
+            StoreError::NotFound(what) => IpcError::NotFound(what),
+            StoreError::InUse { .. } => {
+                tracing::info!(error = %e, "store refused a delete");
+                IpcError::InUse(e.to_string())
+            }
+            e => {
+                tracing::error!(error = %e, "store call failed");
+                IpcError::Storage(e.to_string())
+            }
+        }
+    }
+}
+
+fn platform_error(context: &'static str) -> impl FnOnce(std::io::Error) -> IpcError {
+    move |e| {
+        tracing::error!(error = %e, "{context}");
+        IpcError::Platform(e.to_string())
     }
 }
 
@@ -225,6 +249,138 @@ pub async fn open_external_url(url: String) -> Result<(), IpcError> {
     Ok(())
 }
 
+/// Projects known to Dardanus (docs/design/ui-v2.md 2.3), ordered by folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn projects_list(state: State<'_, AppState>) -> Result<Vec<ProjectItem>, IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        // `ProjectItem::new` checks whether each folder still exists: file-system IO.
+        Ok(store.list_projects()?.iter().map(ProjectItem::new).collect())
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Adds a folder as a project, or returns the project that already has it. The path is
+/// canonicalized; Dardanus's own data folders are refused.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<ProjectItem, IpcError> {
+    let store = Arc::clone(&state.store);
+    // The data root first (refused itself; its scratch area stays usable), then the
+    // folders Dardanus keeps its data in (refused with everything below them).
+    let reserved = paths::all_dirs(&state.paths);
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = projects::canonical_folder(&path, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        let (project, new) = projects::add(&store, folder)?;
+        if new {
+            tracing::info!(id = %project.id, "project added");
+        }
+        Ok(ProjectItem::new(&project))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Renames a project; the name is trimmed and checked.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_rename(state: State<'_, AppState>, id: ProjectId, name: String) -> Result<ProjectItem, IpcError> {
+    let name = projects::valid_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || Ok(ProjectItem::new(&projects::rename(&store, &id, name)?)))
+        .await
+        .map_err(join_error)?
+}
+
+/// Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
+/// archived ones included, belong to it.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_remove(state: State<'_, AppState>, id: ProjectId) -> Result<(), IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        store.delete_project(&id)?;
+        tracing::info!(%id, "project removed");
+        Ok(())
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Opens Explorer on a project's folder, after checking that it is an existing folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_reveal(state: State<'_, AppState>, id: ProjectId) -> Result<(), IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        let project = store.get_project(&id)?.ok_or_else(|| IpcError::NotFound(format!("project {id}")))?;
+        platform::open_folder(&project.path).map_err(platform_error("cannot open a project folder"))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Opens Explorer on Dardanus's logs folder (Settings > About).
+#[tauri::command]
+#[specta::specta]
+pub async fn open_logs_folder(state: State<'_, AppState>) -> Result<(), IpcError> {
+    let logs = state.paths.logs();
+    tauri::async_runtime::spawn_blocking(move || {
+        platform::open_folder(&logs).map_err(platform_error("cannot open the logs folder"))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// One folder picker at a time: a second request while one is open returns no folder.
+static PICKER_OPEN: AtomicBool = AtomicBool::new(false);
+
+struct PickerSlot;
+
+impl PickerSlot {
+    fn take() -> Option<PickerSlot> {
+        (!PICKER_OPEN.swap(true, Ordering::AcqRel)).then_some(PickerSlot)
+    }
+}
+
+impl Drop for PickerSlot {
+    fn drop(&mut self) {
+        PICKER_OPEN.store(false, Ordering::Release);
+    }
+}
+
+/// Shows the native folder picker, modal to the calling window. Returns the chosen
+/// folder, or null when the user cancels. Nothing is recorded until `project_add`.
+#[tauri::command]
+#[specta::specta]
+pub async fn pick_folder(window: tauri::WebviewWindow) -> Result<Option<String>, IpcError> {
+    let Some(slot) = PickerSlot::take() else { return Ok(None) };
+    let owner = window_handle(&window);
+    // The dialog runs its own modal message loop: on a blocking-pool thread, never on the
+    // main thread or the async runtime's worker threads.
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let _slot = slot;
+        platform::pick_folder(owner, "Choose a project folder")
+    })
+    .await
+    .map_err(join_error)?
+    .map_err(platform_error("the folder picker failed"))?;
+    Ok(picked.map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// The window's HWND as an integer (0 when unavailable), so it can cross threads.
+#[cfg(windows)]
+fn window_handle(window: &tauri::WebviewWindow) -> isize {
+    window.hwnd().map(|h| h.0 as isize).unwrap_or(0)
+}
+
+#[cfg(not(windows))]
+fn window_handle(_window: &tauri::WebviewWindow) -> isize {
+    0
+}
+
 /// The command set and binding options; used by the app and by the bindings test.
 pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
@@ -235,6 +391,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             list_profiles,
             list_sessions,
             open_external_url,
+            projects_list,
+            project_add,
+            project_rename,
+            project_remove,
+            project_reveal,
+            open_logs_folder,
+            pick_folder,
         ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
@@ -294,7 +457,21 @@ mod tests {
             committed == fresh,
             "src/lib/ipc/bindings.ts is stale: run this test with DARDANUS_UPDATE_BINDINGS=1 and commit the result"
         );
-        for command in ["appInfo", "settingsGet", "settingsSet", "listProfiles", "listSessions", "openExternalUrl"] {
+        for command in [
+            "appInfo",
+            "settingsGet",
+            "settingsSet",
+            "listProfiles",
+            "listSessions",
+            "openExternalUrl",
+            "projectsList",
+            "projectAdd",
+            "projectRename",
+            "projectRemove",
+            "projectReveal",
+            "openLogsFolder",
+            "pickFolder",
+        ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }
     }
@@ -303,6 +480,24 @@ mod tests {
     fn ipc_errors_serialize_with_a_kind() {
         let json = serde_json::to_value(IpcError::InvalidUrl("x".into())).unwrap();
         assert_eq!(json, serde_json::json!({ "kind": "invalidUrl", "message": "x" }));
+        let json = serde_json::to_value(IpcError::InUse("project p".into())).unwrap();
+        assert_eq!(json, serde_json::json!({ "kind": "inUse", "message": "project p" }));
+    }
+
+    #[test]
+    fn store_errors_map_to_kinds_the_ui_tells_apart() {
+        let in_use = IpcError::from(StoreError::InUse { what: "project p".into(), sessions: 2 });
+        assert!(matches!(in_use, IpcError::InUse(ref m) if m.contains('2')), "{in_use:?}");
+        assert_eq!(IpcError::from(StoreError::NotFound("project p".into())), IpcError::NotFound("project p".into()));
+        assert!(matches!(IpcError::from(StoreError::Invalid("x".into())), IpcError::Storage(_)));
+    }
+
+    #[test]
+    fn only_one_folder_picker_at_a_time() {
+        let first = PickerSlot::take().expect("the first picker gets the slot");
+        assert!(PickerSlot::take().is_none());
+        drop(first);
+        assert!(PickerSlot::take().is_some());
     }
 
     #[test]
