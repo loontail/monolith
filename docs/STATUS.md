@@ -4,7 +4,7 @@ Last updated: 2026-11-22
 
 ## Current
 
-Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness being built; waiting for user checkpoint U1. Brief sections for the next session: §0, §3, §10.1-§10.2, Appendix A, Appendix B, plus [verification-2026-11-22.md](research/verification-2026-11-22.md) and [amendments.md](research/verification-2026-11-22/amendments.md), which correct the brief where they differ.
+Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness built (selftest 68/68), real runs wait for U1; waiting for user checkpoint U1. Brief sections for the next session: §0, §3, §10.1-§10.2, Appendix A, Appendix B, plus [verification-2026-11-22.md](research/verification-2026-11-22.md) and [amendments.md](research/verification-2026-11-22/amendments.md), which correct the brief where they differ.
 
 ## Done
 
@@ -12,7 +12,10 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 - B1: environment check, see `docs/research/environment-2026-11-22.md`.
 - B2: verification, see `docs/research/verification-2026-11-22.md`: 1389 claims (553 confirmed, 760 deltas, 213 of them high impact), 3088/3088 cached-source quotes verified, 348 proposed brief amendments. The CLI help of 2.1.330 is compared in `verification-2026-11-22/cli-help.md`.
 - S1 (automated parts): `spikes/pty-probe` and `spikes/pty-window`, see `docs/research/s1-conpty-2026-11-22.md` and ADR 0002 (own Win32 ConPTY code with the bundled OpenConsole). Real claude 2.1.330 renders cleanly; a 100 MB flood keeps the window at rAF p95 6.2 ms; Job Objects leave no orphans; only the bundled ConPTY passes the OSC 7501 reply.
-- Threat model: draft ADR 0003 (proposed).
+- Threat model: draft ADR 0003 (proposed). Transport: draft ADR 0004 (proposed).
+- S2 harness `spikes/bridge-probe` (plugin + settings generator, loopback hook/OTLP server with the §9.3 checks, relay, observe-only mod template): `selftest` 68/68, no claude started.
+- `crates/scrub-fixtures` (dev-only fixture sanitizer), `scripts/dev-doctor.ps1` (B1/U1 check), `spikes/s3-s4` run scripts.
+- Third independent review (ConPTY host, scrubber, new scripts): 23 verified findings fixed; ADR 0002 lists the resulting dardanus-pty requirements.
 - Lead decisions so far: version gate raised to 2.1.330 in the dev scripts (B2 CLN-14); the bridge mod will not hook gating events (`tool.call`, `prompt.submit`, `agent.spawn`) or `http.fetch` (B2 CLM-13, MOD-63); the dev settings guard covers the extra provider variables and refuses dialog-answering keys.
 
 ## In progress
