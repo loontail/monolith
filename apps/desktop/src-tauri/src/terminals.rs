@@ -5,6 +5,10 @@
 //! `emit`). Session terminals keep a bounded in-memory scrollback ring so a reloaded UI
 //! can re-attach ([`terminal_attach`]); the ring is never persisted or logged. Login
 //! terminals keep no ring at all: the sign-in terminal is never recorded (brief §3.2).
+//! A replay leaves out the terminal queries the program sent back then (device
+//! attributes, cursor and status reports, colour and mode queries, ...): the emulator
+//! would answer them again into the running program (`dardanus_pty::replay`). The UI also
+//! ignores its emulator's `onData` while it writes a replay (second layer).
 //!
 //! Every write here is the user's own typing in the terminal pane ([`terminal_write`]).
 
@@ -14,6 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use dardanus_core::{ProfileId, PtyHandle, SessionId};
 use dardanus_pty::PtySession;
+use dardanus_pty::replay::{QueryFilter, strip_queries};
 use serde::Serialize;
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
@@ -25,6 +30,23 @@ use crate::runtime::{CommandError, Runtime};
 pub const RING_BYTES: usize = 2 << 20;
 /// Largest chunk sent in one channel message when replaying the ring.
 const REPLAY_CHUNK: usize = 256 << 10;
+/// Largest `terminal_write` (the user's typing or a paste from the terminal pane).
+pub const MAX_WRITE_BYTES: usize = 64 << 10;
+/// Terminal size limits for `terminal_resize` (and clamps for starts).
+pub const MIN_SIZE: u16 = 2;
+pub const MAX_COLS: u16 = 1000;
+pub const MAX_ROWS: u16 = 500;
+
+/// Checks a size the UI asks for.
+pub fn check_size(cols: u16, rows: u16) -> Result<(), CommandError> {
+    if (MIN_SIZE..=MAX_COLS).contains(&cols) && (MIN_SIZE..=MAX_ROWS).contains(&rows) {
+        Ok(())
+    } else {
+        Err(CommandError::invalid(format!(
+            "the terminal size must be {MIN_SIZE}-{MAX_COLS} columns and {MIN_SIZE}-{MAX_ROWS} rows"
+        )))
+    }
+}
 
 /// Raw terminal output: an `ArrayBuffer` in TypeScript.
 pub struct TerminalBytes(pub Vec<u8>);
@@ -45,22 +67,21 @@ impl IpcResponse for TerminalBytes {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalEvent {
-    /// The program set the terminal title (OSC 0/2, parsed in Rust).
+    /// The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
+    /// present: the sign-in terminal's output is never parsed (brief §3.2) and session
+    /// terminals report titles and bells on their timeline.
+    #[allow(dead_code)]
     #[serde(rename_all = "camelCase")]
-    Title {
-        title: String,
-    },
+    Title { title: String },
+    /// Not sent at present (see `Title`).
+    #[allow(dead_code)]
     Bell,
     /// The process ended (login terminals; sessions report through their timeline).
     #[serde(rename_all = "camelCase")]
-    Exited {
-        exit_code: Option<u32>,
-    },
+    Exited { exit_code: Option<u32> },
     /// The sign-in check that runs after a login terminal ends.
     #[serde(rename_all = "camelCase")]
-    SignIn {
-        profile: Box<ProfileView>,
-    },
+    SignIn { profile: Box<ProfileView> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -131,6 +152,8 @@ struct TermState {
     output: Option<Channel<TerminalBytes>>,
     events: Option<Channel<TerminalEvent>>,
     ended: Option<Option<u32>>,
+    /// A sequence the replay ended inside; live output finishes it through the same filter.
+    replay_tail: Option<QueryFilter>,
 }
 
 pub struct Terminal {
@@ -155,6 +178,7 @@ impl Terminal {
                 output: None,
                 events: None,
                 ended: None,
+                replay_tail: None,
             }),
         }
     }
@@ -165,8 +189,23 @@ impl Terminal {
         if let Some(r) = st.ring.as_mut() {
             r.push(data);
         }
+        let bytes = match st.replay_tail.as_mut() {
+            Some(filter) => {
+                let mut out = Vec::with_capacity(data.len());
+                let used = filter.feed_until_ground(data, &mut out);
+                out.extend_from_slice(&data[used..]);
+                if filter.is_ground() {
+                    st.replay_tail = None;
+                }
+                out
+            }
+            None => data.to_vec(),
+        };
+        if bytes.is_empty() {
+            return;
+        }
         if let Some(ch) = &st.output
-            && ch.send(TerminalBytes(data.to_vec())).is_err()
+            && ch.send(TerminalBytes(bytes)).is_err()
         {
             st.output = None;
         }
@@ -189,15 +228,19 @@ impl Terminal {
         lock(&self.state).ended.is_some()
     }
 
-    /// Attaches a view: the ring first (in chunks), then live output.
+    /// Attaches a view: the ring first (in chunks, terminal queries removed), then live
+    /// output.
     pub fn attach(&self, output: Channel<TerminalBytes>, events: Option<Channel<TerminalEvent>>) {
         let mut st = lock(&self.state);
+        st.replay_tail = None;
         if let Some(r) = &st.ring {
-            for chunk in r.snapshot().chunks(REPLAY_CHUNK) {
+            let (replay, tail) = strip_queries(&r.snapshot());
+            for chunk in replay.chunks(REPLAY_CHUNK) {
                 if output.send(TerminalBytes(chunk.to_vec())).is_err() {
                     break;
                 }
             }
+            st.replay_tail = tail;
         }
         st.output = Some(output);
         if let Some(ev) = events {
@@ -336,6 +379,9 @@ pub async fn terminal_write(
     terminal_id: String,
     data: String,
 ) -> Result<(), CommandError> {
+    if data.len() > MAX_WRITE_BYTES {
+        return Err(CommandError::invalid(format!("at most {} KiB per write", MAX_WRITE_BYTES >> 10)));
+    }
     let t = rt.terminals.get(&terminal_id)?;
     if data.is_empty() {
         return Ok(());
@@ -352,6 +398,7 @@ pub async fn terminal_resize(
     cols: u16,
     rows: u16,
 ) -> Result<(), CommandError> {
+    check_size(cols, rows)?;
     let t = rt.terminals.get(&terminal_id)?;
     tauri::async_runtime::spawn_blocking(move || t.resize(cols, rows)).await.map_err(CommandError::join)?
 }
@@ -396,6 +443,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sizes_are_checked() {
+        assert!(check_size(2, 2).is_ok() && check_size(1000, 500).is_ok());
+        for (c, r) in [(1, 30), (120, 1), (1001, 30), (120, 501), (0, 0)] {
+            assert!(check_size(c, r).is_err(), "{c}x{r}");
+        }
+    }
+
+    #[test]
     fn the_ring_is_bounded_and_replays_from_a_line_start() {
         let mut r = Ring::new(10);
         r.push(b"abc");
@@ -421,6 +476,9 @@ mod tests {
             }
         }
         let t = reg.add_session(&SessionId::new("s1"), PtyHandle(Arc::new(NoPty)));
+        // Queries in the scrollback (DA1, DSR, an OSC 11 query, kitty flags, XTVERSION,
+        // DECRQM) are not replayed; rendering is.
+        t.push_output(b"\x1b[c\x1b[6n\x1b]11;?\x07\x1b[?u\x1b[>0q\x1b[?2026$p");
         t.push_output(b"before\n");
         let got = Arc::new(Mutex::new(Vec::<u8>::new()));
         let sink = Arc::clone(&got);
@@ -433,6 +491,25 @@ mod tests {
         t.attach(ch, None);
         t.push_output(b"after");
         assert_eq!(&*got.lock().unwrap(), b"before\nafter");
+        // Live queries reach the view (the emulator answers them).
+        t.push_output(b"\x1b[6n");
+        assert_eq!(&*got.lock().unwrap(), b"before\nafter\x1b[6n");
+        // A query cut by the replay's end is dropped when its end arrives live.
+        let t2 = reg.add_session(&SessionId::new("s2"), PtyHandle(Arc::new(NoPty)));
+        t2.push_output(b"x\x1b[6");
+        let got2 = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let sink2 = Arc::clone(&got2);
+        t2.attach(
+            Channel::new(move |body| {
+                if let InvokeResponseBody::Raw(b) = body {
+                    sink2.lock().unwrap().extend_from_slice(&b);
+                }
+                Ok(())
+            }),
+            None,
+        );
+        t2.push_output(b"ny\x1b[6n");
+        assert_eq!(&*got2.lock().unwrap(), b"xy\x1b[6n");
         assert!(reg.session_terminal(&SessionId::new("s1")).is_some());
         assert!(reg.get(&t.id).is_ok());
         assert!(reg.get("nope").is_err());

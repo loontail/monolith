@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use crate::locks::{CliGuard, HeldLock};
+
 /// Captured output is cut at this many bytes per stream (the rest is drained and dropped).
 pub const MAX_CAPTURE: usize = 1 << 20;
 
@@ -28,6 +30,9 @@ pub struct RunRequest {
     /// (`claude auth status` takes part in token refresh and is never killed early,
     /// B2 CLI-H5, CLN-19).
     pub kill_on_timeout: bool,
+    /// The profile's CLI lock: when the deadline passes and the process is not killed,
+    /// the runner keeps the lock until the process exits ([`HeldLock::detach`]).
+    pub hold: Option<HeldLock>,
 }
 
 impl fmt::Debug for RunRequest {
@@ -41,6 +46,7 @@ impl fmt::Debug for RunRequest {
             .field("cwd", &self.cwd)
             .field("timeout", &self.timeout)
             .field("kill_on_timeout", &self.kill_on_timeout)
+            .field("hold", &self.hold.is_some())
             .finish()
     }
 }
@@ -136,6 +142,18 @@ impl CommandRunner for SystemRunner {
                     let _ = child.wait();
                     let _ = out_reader.join();
                     let _ = err_reader.join();
+                } else if let Some(guard) = request.hold.as_ref().and_then(HeldLock::detach) {
+                    // The child keeps running; the profile's CLI lock stays held until it
+                    // exits (review finding 8), so nothing else of the profile overlaps it.
+                    let spawned = std::thread::Builder::new().name("cli-waiter".into()).spawn(move || {
+                        let _ = child.wait();
+                        let _ = out_reader.join();
+                        let _ = err_reader.join();
+                        drop(guard);
+                    });
+                    if let Err(e) = spawned {
+                        tracing::warn!(error = %e, "cannot start the CLI waiter; the lock stays held");
+                    }
                 }
                 // Otherwise the child keeps running and exits on its own; dropping the
                 // handle does not kill it, and the reader threads end with its pipes.
@@ -169,11 +187,17 @@ fn read_capped<R: Read>(stream: Option<R>) -> String {
 pub struct ScriptedRunner {
     responses: std::sync::Mutex<std::collections::VecDeque<Result<RunOutput, RunError>>>,
     seen: std::sync::Mutex<Vec<RunRequest>>,
+    /// Locks of scripted timeouts: the "process" still runs until [`Self::finish_held`].
+    held: std::sync::Mutex<Vec<CliGuard>>,
 }
 
 impl ScriptedRunner {
     pub fn new(responses: Vec<Result<RunOutput, RunError>>) -> ScriptedRunner {
-        ScriptedRunner { responses: std::sync::Mutex::new(responses.into()), seen: std::sync::Mutex::new(Vec::new()) }
+        ScriptedRunner {
+            responses: std::sync::Mutex::new(responses.into()),
+            seen: std::sync::Mutex::new(Vec::new()),
+            held: std::sync::Mutex::new(Vec::new()),
+        }
     }
 
     /// A successful run with this stdout and exit code.
@@ -184,6 +208,13 @@ impl ScriptedRunner {
     pub fn requests(&self) -> Vec<RunRequest> {
         self.seen.lock().map(|s| s.clone()).unwrap_or_default()
     }
+
+    /// The scripted timed-out commands "exit": their CLI locks are released.
+    pub fn finish_held(&self) {
+        if let Ok(mut held) = self.held.lock() {
+            held.clear();
+        }
+    }
 }
 
 impl CommandRunner for ScriptedRunner {
@@ -191,12 +222,20 @@ impl CommandRunner for ScriptedRunner {
         if let Ok(mut seen) = self.seen.lock() {
             seen.push(request.clone());
         }
-        self.responses.lock().ok().and_then(|mut r| r.pop_front()).unwrap_or_else(|| {
+        let result = self.responses.lock().ok().and_then(|mut r| r.pop_front()).unwrap_or_else(|| {
             Err(RunError::Spawn {
                 program: request.program.display().to_string(),
                 message: "no scripted response".into(),
             })
-        })
+        });
+        if matches!(result, Err(RunError::Timeout(_)))
+            && !request.kill_on_timeout
+            && let Some(guard) = request.hold.as_ref().and_then(HeldLock::detach)
+            && let Ok(mut held) = self.held.lock()
+        {
+            held.push(guard);
+        }
+        result
     }
 }
 
@@ -215,6 +254,7 @@ mod tests {
             cwd: PathBuf::from(r"C:\x"),
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
+            hold: None,
         };
         let text = format!("{r:?}");
         assert!(text.contains("DARDANUS_BRIDGE_TOKEN"));
@@ -230,6 +270,7 @@ mod tests {
             cwd: std::env::temp_dir(),
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
+            hold: None,
         };
         assert!(matches!(SystemRunner.run(&r), Err(RunError::Spawn { .. })));
     }
@@ -247,10 +288,45 @@ mod tests {
             cwd: std::env::temp_dir(),
             timeout: Duration::from_secs(20),
             kill_on_timeout: true,
+            hold: None,
         };
         let out = SystemRunner.run(&r).unwrap();
         assert_eq!(out.exit_code, Some(0));
         assert_eq!(out.stdout.trim(), "visible");
+    }
+
+    /// Review finding 8: a command that outlives its wait (not killed) keeps the profile's
+    /// CLI lock until the process exits.
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_timed_out_command_keeps_the_cli_lock_until_it_exits() {
+        use crate::locks::{CliHold, CliLocks};
+        use dardanus_core::ProfileId;
+        let locks = std::sync::Arc::new(CliLocks::default());
+        let p = ProfileId::new("ab12cd34");
+        let hold = CliHold::new(locks.lock(&p, Duration::from_secs(5)).await.unwrap());
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        // ping.exe taking about 2 s is a stand-in for a slow `auth status`; never claude.
+        let r = RunRequest {
+            program: PathBuf::from(&system_root).join("System32").join("PING.EXE"),
+            args: vec!["-n".into(), "3".into(), "127.0.0.1".into()],
+            env: vec![("SystemRoot".into(), system_root.clone())],
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_millis(200),
+            kill_on_timeout: false,
+            hold: Some(hold.handle()),
+        };
+        let result = tokio::task::spawn_blocking(move || SystemRunner.run(&r)).await.unwrap();
+        assert!(matches!(result, Err(RunError::Timeout(_))), "{result:?}");
+        drop(hold);
+        assert!(locks.still_running(&p), "the lock stays with the running command");
+        assert!(locks.lock(&p, Duration::from_secs(5)).await.is_err());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while locks.still_running(&p) {
+            assert!(Instant::now() < deadline, "the waiter never released the lock");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(locks.lock(&p, Duration::from_secs(1)).await.is_ok());
     }
 
     #[test]
@@ -263,6 +339,7 @@ mod tests {
             cwd: PathBuf::from(r"C:\x"),
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
+            hold: None,
         };
         assert_eq!(runner.run(&r).unwrap().stdout, "a");
         assert_eq!(runner.run(&r).unwrap().exit_code, Some(1));

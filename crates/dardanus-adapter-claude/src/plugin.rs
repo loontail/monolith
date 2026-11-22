@@ -147,7 +147,7 @@ pub enum PluginError {
     InvalidSessionId(String),
     #[error("the relay path must be absolute: {0}")]
     RelativeRelay(PathBuf),
-    #[error("the relay path contains whitespace and has no 8.3 short form: {0}")]
+    #[error("the relay path contains whitespace or shell metacharacters and has no safe 8.3 short form: {0}")]
     RelayPathWhitespace(String),
     #[error("{0} is not a local drive path; Dardanus data must stay on a local disk")]
     NotLocalPath(String),
@@ -197,6 +197,12 @@ pub struct SessionPlan<'a> {
     pub account: OwnAccount<'a>,
     /// Every other profile (their `profiles\<id>\` and `attachments\<id>\` are denied).
     pub other_profiles: &'a [ProfileId],
+    /// Other accounts' config folders outside `profiles\` (the adopted default login's
+    /// `~\.claude` or its persisted `CLAUDE_CONFIG_DIR`), denied with everything below.
+    /// Folders that are not local drive paths are skipped (rules need the `//c/` form).
+    pub other_account_dirs: &'a [PathBuf],
+    /// Other accounts' single files (the default login's `~\.claude.json`).
+    pub other_account_files: &'a [PathBuf],
     /// `<DARDANUS_HOME>\bin\dardanus-relay.exe`.
     pub relay_exe: &'a Path,
     /// The bridge server port; `None` runs with integrations off (brief §9.8): no
@@ -223,6 +229,9 @@ pub struct GeneratedSession {
     pub env: Vec<(String, String)>,
     /// The §9.4 restriction-only rules, also written into the settings file.
     pub deny_rules: Vec<String>,
+    /// Problems that turned a feature off without refusing the session (warning codes):
+    /// `statuslineOff` when the relay path cannot be written safely for a shell.
+    pub warnings: Vec<String>,
     fingerprint: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -267,7 +276,8 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
         return Err(PluginError::RelativeRelay(plan.relay_exe.to_path_buf()));
     }
     let deny = deny_rules(plan)?;
-    let settings = settings_json(plan, &deny)?;
+    let mut warnings = Vec::new();
+    let settings = settings_json_with(plan, &deny, &mut warnings)?;
     let problems = check_settings(&settings);
     if !problems.is_empty() {
         return Err(PluginError::Settings(problems));
@@ -315,7 +325,7 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
     args.push(settings_file.display().to_string());
 
     tracing::debug!(runtime = %runtime_dir.display(), bridge = plugin_dir.is_some(), "generated the session runtime folder");
-    Ok(GeneratedSession { runtime_dir, plugin_dir, settings_file, args, env, deny_rules: deny, fingerprint })
+    Ok(GeneratedSession { runtime_dir, plugin_dir, settings_file, args, env, deny_rules: deny, warnings, fingerprint })
 }
 
 fn pretty(v: &Value) -> Result<Vec<u8>, PluginError> {
@@ -373,16 +383,27 @@ pub fn hooks_json(port: u16, relay: &Path, decision_timeout_s: u64) -> Value {
     })
 }
 
+/// True for a path that a shell (Git Bash or PowerShell, brief A.5) reads as one plain
+/// word: letters and digits (any script) and `_ . / : - ~ +`. No whitespace and no shell
+/// metacharacter (`&`, `;`, `$`, quotes, backticks, `|`, `<`, `>`, `!`, `%`, `,`, `=`,
+/// `@`, `#`, parentheses, braces, brackets, `*`, `?`).
+fn shell_safe(p: &str) -> bool {
+    !p.is_empty()
+        && !p.starts_with('~')
+        && p.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '/' | ':' | '-' | '~' | '+'))
+}
+
 /// The statusline command: the relay path with forward slashes, unquoted (Git Bash strips
 /// unquoted backslashes; brief A.5), then `statusline --port <port>` (the port on the
-/// command line for the same reason as the SessionStart hook's). A path with spaces uses
-/// its 8.3 short form.
+/// command line for the same reason as the SessionStart hook's). A path with whitespace or
+/// shell metacharacters uses its 8.3 short form; without a safe one it is an error (the
+/// generator then leaves the statusline out).
 pub fn statusline_command(relay: &Path, port: u16) -> Result<String, PluginError> {
     let mut p = relay.to_string_lossy().replace('\\', "/");
-    if p.chars().any(char::is_whitespace) {
+    if !shell_safe(&p) {
         let short =
             crate::platform::short_path(relay).map(|s| s.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-        if short.is_empty() || short.chars().any(char::is_whitespace) {
+        if !shell_safe(&short) {
             return Err(PluginError::RelayPathWhitespace(p));
         }
         p = short;
@@ -418,8 +439,9 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
 }
 
 /// The §9.4 restriction-only deny rules: every other profile's `profiles\<id>\` and
-/// `attachments\<id>\`, the session's own account files, and all of `archive\`,
-/// `runtime\`, `db\` and `browser\`. Never allow rules, never Bash rules (B2 SET-27).
+/// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
+/// default login), the session's own account files, and all of `archive\`, `runtime\`,
+/// `db\`, `browser\` and `bin\`. Never allow rules, never Bash rules (B2 SET-27).
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let mut others: Vec<&ProfileId> = plan.other_profiles.iter().filter(|p| *p != plan.profile).collect();
@@ -432,23 +454,55 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
         rule_pair(&mut out, &format!("{}/**", permission_path(&plan.paths.profile_root(other))?));
         rule_pair(&mut out, &format!("{}/**", permission_path(&plan.paths.attachments().join(other.as_str()))?));
     }
+    for dir in plan.other_account_dirs {
+        match permission_path(dir) {
+            Ok(p) => rule_pair(&mut out, &format!("{p}/**")),
+            Err(e) => tracing::debug!(error = %e, "another account's folder is not a local path; no deny rule"),
+        }
+    }
+    for file in plan.other_account_files {
+        match permission_path(file) {
+            Ok(p) => rule_pair(&mut out, &p),
+            Err(e) => tracing::debug!(error = %e, "another account's file is not a local path; no deny rule"),
+        }
+    }
     for file in plan.account.credential_files() {
         rule_pair(&mut out, &permission_path(&file)?);
     }
-    for dir in [plan.paths.archive(), plan.paths.runtime(), plan.paths.db(), plan.paths.browser()] {
+    for dir in [plan.paths.archive(), plan.paths.runtime(), plan.paths.db(), plan.paths.browser(), plan.paths.bin()] {
         rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
     }
+    out.dedup();
     Ok(out)
 }
 
-/// The `--settings` JSON (brief A.1, B.5, §9.4, §9.8).
+/// The `--settings` JSON (brief A.1, B.5, §9.4, §9.8). A relay path that no shell can
+/// take safely is an error here; [`generate_session`] leaves the statusline out instead.
 pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Result<Value, PluginError> {
+    let mut warnings = Vec::new();
+    let v = settings_json_with(plan, deny, &mut warnings)?;
+    match warnings.is_empty() {
+        true => Ok(v),
+        false => Err(PluginError::RelayPathWhitespace(plan.relay_exe.display().to_string())),
+    }
+}
+
+fn settings_json_with(
+    plan: &SessionPlan<'_>,
+    deny: &[String],
+    warnings: &mut Vec<String>,
+) -> Result<Value, PluginError> {
     let mut s = Map::new();
     if let Some(port) = plan.bridge_port {
-        s.insert(
-            "statusLine".into(),
-            json!({ "type": "command", "command": statusline_command(plan.relay_exe, port)? }),
-        );
+        match statusline_command(plan.relay_exe, port) {
+            Ok(command) => {
+                s.insert("statusLine".into(), json!({ "type": "command", "command": command }));
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "the statusline is off for this session");
+                warnings.push("statuslineOff".to_string());
+            }
+        }
         // A repository's project settings cannot switch the hooks off; managed values
         // still win (brief A.1).
         s.insert("disableAllHooks".into(), Value::Bool(false));
@@ -604,6 +658,8 @@ mod tests {
             profile,
             account: OwnAccount::Profile { config_dir },
             other_profiles: others,
+            other_account_dirs: &[],
+            other_account_files: &[],
             relay_exe: relay,
             bridge_port: Some(4242),
             otel_port: Some(4242),
@@ -647,6 +703,7 @@ mod tests {
             format!("{root}/runtime/**"),
             format!("{root}/db/**"),
             format!("{root}/browser/**"),
+            format!("{root}/bin/**"),
         ]
         .iter()
         .flat_map(|pat| [format!("Read({pat})"), format!("Edit({pat})")])
@@ -660,6 +717,19 @@ mod tests {
         let rules = deny_rules(&d).unwrap();
         assert!(rules.contains(&"Read(//c/Users/u/.claude.json)".to_string()));
         assert!(rules.contains(&"Edit(//c/Users/u/.claude/.credentials.json)".to_string()));
+
+        // Review finding 5: the adopted default login's folder and account file are denied
+        // to the sessions of every other profile; a non-local folder is skipped.
+        let dirs = [PathBuf::from(r"C:\Users\u\.claude"), PathBuf::from(r"\\server\share\claude")];
+        let files = [PathBuf::from(r"C:\Users\u\.claude.json")];
+        let mut o = p.clone();
+        o.other_account_dirs = &dirs;
+        o.other_account_files = &files;
+        let rules = deny_rules(&o).unwrap();
+        for r in ["Read(//c/Users/u/.claude/**)", "Edit(//c/Users/u/.claude/**)", "Read(//c/Users/u/.claude.json)"] {
+            assert!(rules.contains(&r.to_string()), "{r}");
+        }
+        assert!(!rules.iter().any(|r| r.contains("server")));
     }
 
     #[test]
@@ -800,7 +870,34 @@ mod tests {
     #[test]
     fn statusline_paths_with_spaces_need_a_short_form() {
         assert_eq!(statusline_command(Path::new(r"C:\x\bin\r.exe"), 7).unwrap(), "C:/x/bin/r.exe statusline --port 7");
-        assert!(statusline_command(Path::new(r"C:\does not exist\r.exe"), 7).is_err());
+        assert_eq!(
+            statusline_command(Path::new(r"C:\Users\Сергій\bin\r.exe"), 7).unwrap(),
+            "C:/Users/Сергій/bin/r.exe statusline --port 7",
+            "letters of any script are fine"
+        );
+        for bad in [r"C:\does not exist\r.exe", r"C:\a&b\r.exe", r"C:\O'Brien\r.exe", r"C:\a;b\r.exe", r"C:\$x\r.exe"] {
+            assert!(statusline_command(Path::new(bad), 7).is_err(), "{bad}");
+        }
+    }
+
+    /// Review finding 6: a relay path no shell can take turns the statusline off; the
+    /// session still starts with hooks, the guard and the deny rules.
+    #[test]
+    fn an_unsafe_relay_path_drops_the_statusline_instead_of_refusing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("s-relay");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = PathBuf::from(r"C:\no such dir & more\dardanus-relay.exe");
+        let p = plan(&paths, &session, &own, &config, &[], &relay);
+        let g = generate_session(&p).unwrap();
+        assert_eq!(g.warnings, vec!["statuslineOff".to_string()]);
+        let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        assert!(settings.get("statusLine").is_none());
+        assert_eq!(settings["disableAllHooks"], false);
+        assert!(g.plugin_dir.is_some());
+        assert!(settings_json(&p, &g.deny_rules).is_err(), "the strict form still refuses");
     }
 
     /// The bridge holds exactly the decision events the hooks file gives a long timeout,

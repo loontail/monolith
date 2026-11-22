@@ -476,22 +476,30 @@ class MockWorld {
         },
         sendText: async (sessionId, text) => {
           const s = this.sessions.get(sessionId);
-          if (!s?.running) return ok<SendResult>({ outcome: 'held', written: false, reason: 'notRunning' });
+          if (!s?.running)
+            return ok<SendResult>({ outcome: 'held', written: false, reason: 'notRunning', warnings: [] });
           if (this.flags.has('send-held'))
-            return ok<SendResult>({ outcome: 'held', written: false, reason: 'dialog' });
+            return ok<SendResult>({ outcome: 'held', written: false, reason: 'dialog', warnings: [] });
           if (this.flags.has('send-written'))
-            return ok<SendResult>({ outcome: 'held', written: true, reason: 'terminalBlocked' });
+            return ok<SendResult>({
+              outcome: 'held',
+              written: true,
+              reason: 'terminalBlocked',
+              warnings: [],
+            });
           if (this.flags.has('send-kept') || s.status.state === 'working')
             return ok<SendResult>({
               outcome: 'queued',
               written: this.flags.has('send-kept') ? false : true,
               reason: null,
+              warnings: [],
             });
           if (s.status.state !== 'idle')
             return ok<SendResult>({
               outcome: 'held',
               written: false,
               reason: s.cards.length ? 'decisionOpen' : 'notStarted',
+              warnings: [],
             });
           s.out(`\r\n> ${text.replace(/\n/g, '\r\n  ')}\r\n`);
           s.emit({ type: 'userPrompt' }, { prompt: text });

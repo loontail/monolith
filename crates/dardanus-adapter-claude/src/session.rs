@@ -7,6 +7,13 @@
 //! exit cleans up: open cards close, the tokens are revoked, the runtime folder goes, the
 //! launch locks are released, and the job object ends whatever the CLI left running.
 //!
+//! The task is panic-contained: a handler that panics puts the session into a fault state
+//! (decisions handed to the terminal, input-box sends refused, an `internalError`
+//! warning), and a drop guard does the exit cleanup even if the task itself ends early.
+//! The launch locks (the conversation, the Dardanus session id, the profile slot) are
+//! released only after the last handle to the pseudo console is gone and the runtime
+//! folder and bridge route are cleaned up, on the normal path and in the exit guard.
+//!
 //! Every PTY write comes from a user action through [`SessionHandle`]: input-box text
 //! (`send_input`, through the gate), the user's own keystrokes in the terminal pane
 //! (`PtyIo::write_user_bytes`), Interrupt and Stop. Nothing that arrives on the bridge
@@ -16,6 +23,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -29,12 +37,14 @@ use dardanus_core::{
 use dardanus_pty::{PtyEvent, PtySession};
 use futures_core::Stream;
 use serde_json::{Value, json};
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::gate::{self, GateDecision, HoldReason, InputGate, Observation, OscState};
-use crate::hub::BridgeHub;
+use crate::hub::{BridgeHub, SessionQueue};
 use crate::locks::LaunchGuard;
 use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
+use crate::plugin::GeneratedSession;
+use crate::vendor;
 
 /// Interrupt: one lone ESC (`chat:cancel`).
 pub const KEY_ESC: &[u8] = b"\x1b";
@@ -43,6 +53,8 @@ pub const KEY_CTRL_C: &[u8] = b"\x03";
 /// Gap between the two Ctrl+C presses of one Stop click, so the TUI reads two key
 /// presses instead of one two-byte chunk (verify in spike S1: presses and gap).
 pub const CTRL_C_GAP: Duration = Duration::from_millis(120);
+/// At most this many cursor position queries are remembered as unanswered.
+pub const MAX_PENDING_CPR: u32 = 16;
 /// Gap after the Esc that a Stop click sends first while a turn runs (B2 BG-09).
 pub const STOP_INTERRUPT_GAP: Duration = Duration::from_millis(400);
 
@@ -94,23 +106,147 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 // Event fan-out
 // ---------------------------------------------------------------------------------------
 
-/// Lossless fan-out: every subscriber gets every event published after it subscribed;
-/// events published before the first subscription are kept for it.
-#[derive(Default)]
-struct EventBus {
-    inner: Mutex<BusInner>,
+/// Events of these kinds that a subscriber has not read yet are bounded
+/// ([`MAX_QUEUED_OBSERVATIONS`]); lifecycle, status, interaction, conversation and warning
+/// events are always kept.
+fn is_observation(kind: &EventKind) -> bool {
+    !matches!(
+        kind,
+        EventKind::ProcessStarted
+            | EventKind::ProcessExited
+            | EventKind::StatusChanged
+            | EventKind::InteractionOpened
+            | EventKind::InteractionAnswered
+            | EventKind::InteractionClosed
+            | EventKind::VendorSessionStarted
+            | EventKind::VendorSessionEnded
+            | EventKind::UserPrompt
+            | EventKind::TurnCompleted
+            | EventKind::TurnFailed
+            | EventKind::Warning
+    )
+}
+
+/// Unread observation events one subscriber may have queued before new ones are dropped
+/// (counted, then reported as one `eventsDropped` warning).
+pub const MAX_QUEUED_OBSERVATIONS: usize = 20_000;
+
+/// One subscriber's queue.
+struct EventQueue {
+    session: SessionId,
+    capacity: usize,
+    inner: Mutex<QueueState>,
 }
 
 #[derive(Default)]
+struct QueueState {
+    items: VecDeque<Event>,
+    observations: usize,
+    dropped: u64,
+    closed: bool,
+    /// The stream was dropped: nothing reads this queue any more.
+    gone: bool,
+    waker: Option<std::task::Waker>,
+}
+
+impl EventQueue {
+    fn new(session: SessionId, capacity: usize) -> Arc<EventQueue> {
+        Arc::new(EventQueue { session, capacity, inner: Mutex::new(QueueState::default()) })
+    }
+
+    /// Queues `e`; false when nobody reads the queue any more.
+    fn push(&self, e: Event) -> bool {
+        let mut q = lock(&self.inner);
+        if q.gone {
+            return false;
+        }
+        if is_observation(&e.kind) {
+            if q.observations >= self.capacity {
+                q.dropped += 1;
+                return true;
+            }
+            q.observations += 1;
+        }
+        q.items.push_back(e);
+        if let Some(w) = q.waker.take() {
+            w.wake();
+        }
+        true
+    }
+
+    fn close(&self) {
+        let mut q = lock(&self.inner);
+        q.closed = true;
+        if let Some(w) = q.waker.take() {
+            w.wake();
+        }
+    }
+}
+
+struct QueueStream(Arc<EventQueue>);
+
+impl Stream for QueueStream {
+    type Item = Event;
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Event>> {
+        let queue = &self.0;
+        let mut q = lock(&queue.inner);
+        // Report drops once the reader has caught up a little.
+        if q.dropped > 0 && q.observations <= queue.capacity / 2 {
+            let count = std::mem::take(&mut q.dropped);
+            return Poll::Ready(Some(app_event(
+                &queue.session,
+                EventKind::Warning,
+                json!({
+                    "code": "eventsDropped",
+                    "count": count,
+                    "message": "Some session events were dropped because they arrived faster than they could be stored.",
+                }),
+            )));
+        }
+        if let Some(e) = q.items.pop_front() {
+            if is_observation(&e.kind) {
+                q.observations -= 1;
+            }
+            return Poll::Ready(Some(e));
+        }
+        if q.closed {
+            return Poll::Ready(None);
+        }
+        q.waker = Some(cx.waker().clone());
+        Poll::Pending
+    }
+}
+
+impl Drop for QueueStream {
+    fn drop(&mut self) {
+        lock(&self.0.inner).gone = true;
+    }
+}
+
+/// Fan-out with bounded subscriber queues (review finding 10): every subscriber gets every
+/// lifecycle, status, interaction and warning event published after it subscribed, and
+/// observation events up to [`MAX_QUEUED_OBSERVATIONS`] unread ones. Events published
+/// before the first subscription are kept for it (same bounds).
+struct EventBus {
+    session: SessionId,
+    capacity: usize,
+    inner: Mutex<BusInner>,
+}
+
 struct BusInner {
-    subscribers: Vec<UnboundedSender<Event>>,
-    backlog: Option<Vec<Event>>,
+    subscribers: Vec<Arc<EventQueue>>,
+    backlog: Option<Arc<EventQueue>>,
     closed: bool,
 }
 
 impl EventBus {
-    fn new() -> EventBus {
-        EventBus { inner: Mutex::new(BusInner { subscribers: Vec::new(), backlog: Some(Vec::new()), closed: false }) }
+    fn new(session: SessionId) -> EventBus {
+        EventBus::with_capacity(session, MAX_QUEUED_OBSERVATIONS)
+    }
+
+    fn with_capacity(session: SessionId, capacity: usize) -> EventBus {
+        let backlog = Some(EventQueue::new(session.clone(), capacity));
+        EventBus { session, capacity, inner: Mutex::new(BusInner { subscribers: Vec::new(), backlog, closed: false }) }
     }
 
     fn publish(&self, events: Vec<Event>) {
@@ -118,34 +254,38 @@ impl EventBus {
             return;
         }
         let mut b = lock(&self.inner);
-        if let Some(backlog) = b.backlog.as_mut() {
-            backlog.extend(events);
+        if let Some(backlog) = &b.backlog {
+            for e in events {
+                backlog.push(e);
+            }
             return;
         }
         for e in events {
-            b.subscribers.retain(|s| s.send(e.clone()).is_ok());
+            b.subscribers.retain(|s| s.push(e.clone()));
         }
     }
 
     fn subscribe(&self) -> EventStream {
-        let (tx, rx) = unbounded_channel();
         let mut b = lock(&self.inner);
-        if let Some(backlog) = b.backlog.take() {
-            for e in backlog {
-                let _ = tx.send(e);
-            }
+        let queue = b.backlog.take().unwrap_or_else(|| EventQueue::new(self.session.clone(), self.capacity));
+        if b.closed {
+            queue.close();
+        } else {
+            b.subscribers.push(Arc::clone(&queue));
         }
-        if !b.closed {
-            b.subscribers.push(tx);
-        }
-        Box::pin(RecvStream(rx))
+        Box::pin(QueueStream(queue))
     }
 
     /// Ends every subscription (after the queued events).
     fn close(&self) {
         let mut b = lock(&self.inner);
         b.closed = true;
-        b.subscribers.clear();
+        for s in b.subscribers.drain(..) {
+            s.close();
+        }
+        if let Some(backlog) = &b.backlog {
+            backlog.close();
+        }
     }
 }
 
@@ -181,20 +321,71 @@ struct Inner {
     live: LiveChannels,
     bridge_silent_warned: bool,
     started_at: Timestamp,
+    /// Dardanus's generated runtime files changed while the session ran (ADR 0003 T2):
+    /// decisions go to the terminal from then on.
+    tampered: bool,
+    files_checked_at: Timestamp,
+    /// A handler panicked: decisions go to the terminal, input-box sends are refused.
+    faulted: bool,
+    /// Bridge observations the hub dropped and no warning reported yet.
+    dropped_unreported: u64,
+    drop_warned_at: Option<Timestamp>,
+}
+
+/// The pseudo console; its drop closes the console and the job object. Writes hold a
+/// clone for the length of one write; the exit cleanup waits for the last one.
+pub(crate) struct PtyHolder {
+    pub(crate) pty: PtySession,
+}
+
+/// Drops the PTY once no write holds it any more (at most about a second of waiting), so
+/// the job object is closed before the launch locks go.
+async fn drop_pty(holder: Option<Arc<PtyHolder>>) {
+    let mut holder = holder;
+    for _ in 0..100 {
+        match holder.take().map(Arc::try_unwrap) {
+            None => return,
+            Some(Ok(last)) => {
+                drop(last);
+                return;
+            }
+            Some(Err(shared)) => {
+                holder = Some(shared);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+    }
+    tracing::warn!("a write still holds the pseudo console; it closes when the write returns");
 }
 
 pub(crate) struct Shared {
     pub(crate) id: SessionId,
     pub(crate) profile: ProfileId,
     hub: Arc<BridgeHub>,
-    pty: Mutex<Option<Arc<PtySession>>>,
+    pty: Mutex<Option<Arc<PtyHolder>>>,
     inner: Mutex<Inner>,
     bus: EventBus,
     output: Mutex<Option<UnboundedReceiver<Vec<u8>>>>,
     exited: tokio::sync::watch::Receiver<bool>,
     options: SessionOptions,
     cli_version: String,
+    /// The profile's CLI config folder (where its transcripts must live).
+    account_dir: Option<PathBuf>,
+    /// The conversation this launch started or resumed (`--session-id` / `--resume`).
+    launched_vendor: Option<String>,
+    /// Cursor position queries the CLI sent that the emulator has not answered yet.
+    cpr_pending: Arc<AtomicU32>,
+    /// One input-box send at a time: the text, the re-check and Enter of two sends never
+    /// interleave.
+    send_lock: tokio::sync::Mutex<()>,
+    /// The generated runtime folder, to notice changes ([`GeneratedSession::changed_files`]).
+    runtime_files: Option<GeneratedSession>,
 }
+
+/// How often bridge traffic re-checks the generated runtime files (ADR 0003 T2).
+pub const FILES_CHECK_MS: i64 = 2_000;
+/// At most one `bridgeDropped` warning this often.
+pub const DROP_WARNING_MS: i64 = 5_000;
 
 /// Everything the adapter hands over once the process runs.
 pub(crate) struct Launched {
@@ -202,7 +393,7 @@ pub(crate) struct Launched {
     pub profile: ProfileId,
     pub hub: Arc<BridgeHub>,
     pub pty: PtySession,
-    pub bridge_rx: UnboundedReceiver<BridgeMessage>,
+    pub bridge_rx: Arc<SessionQueue>,
     pub pty_rx: UnboundedReceiver<PtyEvent>,
     pub output_rx: UnboundedReceiver<Vec<u8>>,
     pub runtime_dir: PathBuf,
@@ -210,6 +401,13 @@ pub(crate) struct Launched {
     pub options: SessionOptions,
     pub cli_version: String,
     pub vendor_session: Option<String>,
+    /// The profile's CLI config folder (`CLAUDE_CONFIG_DIR`, or `~\.claude` for the default
+    /// login): reported transcript paths must lie in its `projects\` folder.
+    pub account_dir: Option<PathBuf>,
+    /// Cursor position queries in the output not answered yet (the output sink counts).
+    pub cpr_pending: Arc<AtomicU32>,
+    /// The generated runtime folder (its files are re-checked on bridge traffic).
+    pub runtime_files: Option<GeneratedSession>,
     /// Published before anything else (ProcessStarted, a ConPTY fallback warning).
     pub initial_events: Vec<Event>,
     pub started_at: Timestamp,
@@ -246,7 +444,7 @@ impl ClaudeSession {
             id: l.id.clone(),
             profile: l.profile.clone(),
             hub: l.hub,
-            pty: Mutex::new(Some(Arc::new(l.pty))),
+            pty: Mutex::new(Some(Arc::new(PtyHolder { pty: l.pty }))),
             inner: Mutex::new(Inner {
                 gate,
                 status: SessionStatus::Starting,
@@ -255,16 +453,26 @@ impl ClaudeSession {
                 interrupt_sent: false,
                 stop_requested: false,
                 exited: false,
-                vendor_session: l.vendor_session,
+                vendor_session: l.vendor_session.clone(),
                 live: LiveChannels::default(),
                 bridge_silent_warned: false,
                 started_at: l.started_at,
+                tampered: false,
+                files_checked_at: l.started_at,
+                faulted: false,
+                dropped_unreported: 0,
+                drop_warned_at: None,
             }),
-            bus: EventBus::new(),
+            bus: EventBus::new(l.id.clone()),
             output: Mutex::new(Some(l.output_rx)),
             exited: exited_rx,
             options: l.options,
             cli_version: l.cli_version,
+            account_dir: l.account_dir,
+            launched_vendor: l.vendor_session,
+            cpr_pending: l.cpr_pending,
+            send_lock: tokio::sync::Mutex::new(()),
+            runtime_files: l.runtime_files,
         });
         shared.bus.publish(l.initial_events);
         let task_shared = Arc::clone(&shared);
@@ -321,8 +529,109 @@ async fn wait_exited(shared: &Shared, timeout: Duration) -> bool {
 }
 
 impl Shared {
-    fn pty(&self) -> Result<Arc<PtySession>, CoreError> {
+    fn pty(&self) -> Result<Arc<PtyHolder>, CoreError> {
         lock(&self.pty).clone().ok_or_else(|| CoreError::Policy("notRunning: the session has ended".into()))
+    }
+
+    /// Re-checks Dardanus's generated runtime files (rate-limited, or at once with
+    /// `force`). On a change: no more decisions from this session (open cards are handed
+    /// to the terminal), and a `runtimeFilesChanged` warning that offers Stop. Nothing is
+    /// written to the PTY (ADR 0003 T2).
+    fn check_runtime_files(&self, force: bool) {
+        let Some(files) = &self.runtime_files else { return };
+        let ts = now();
+        {
+            let mut inner = lock(&self.inner);
+            if inner.tampered || inner.exited || (!force && ts.0 - inner.files_checked_at.0 < FILES_CHECK_MS) {
+                return;
+            }
+            inner.files_checked_at = ts;
+        }
+        let changed = files.changed_files();
+        if changed.is_empty() {
+            return;
+        }
+        let names: Vec<String> =
+            changed.iter().map(|p| p.strip_prefix(&files.runtime_dir).unwrap_or(p).display().to_string()).collect();
+        tracing::warn!(session = %self.id, files = ?names, "generated runtime files changed; decisions go to the terminal");
+        let mut out = vec![app_event(
+            &self.id,
+            EventKind::Warning,
+            json!({
+                "code": "runtimeFilesChanged",
+                "files": names,
+                "message": "Dardanus's files for this session were changed while it ran. Its requests are now answered in the terminal only; stop the session to be safe.",
+            }),
+        )];
+        let mut inner = lock(&self.inner);
+        inner.tampered = true;
+        self.hand_back_all(&mut inner, "runtimeFilesChanged", &mut out);
+        if let Some(e) = self.refresh_status(&mut inner, ts) {
+            out.push(e);
+        }
+        drop(inner);
+        self.bus.publish(out);
+    }
+
+    /// Hands every open card back to the terminal (the TUI's own dialog answers).
+    fn hand_back_all(&self, inner: &mut Inner, reason: &str, out: &mut Vec<Event>) {
+        let ts = now();
+        let open: Vec<RequestId> = inner.pending.drain().map(|(k, _)| k).collect();
+        for request in open {
+            let _ = self.hub.answer(&request, dardanus_bridge::DecisionResponse::HandBack);
+            inner.gate.observe(Observation::DecisionClosed { request: request.clone(), decided: false }, ts);
+            out.push(app_event(
+                &self.id,
+                EventKind::InteractionClosed,
+                json!({ "requestId": request, "reason": reason }),
+            ));
+        }
+    }
+
+    /// A handler panicked: the state may be inconsistent, so the session stops taking
+    /// decisions and input-box text (review finding 12). The CLI keeps running; the user
+    /// can still type in the terminal and stop the session.
+    fn fault(&self, what: &str) {
+        tracing::error!(session = %self.id, what, "a session handler panicked");
+        let mut out = Vec::new();
+        {
+            let mut inner = lock(&self.inner);
+            if inner.faulted {
+                return;
+            }
+            inner.faulted = true;
+            self.hand_back_all(&mut inner, "internalError", &mut out);
+        }
+        out.push(warning(
+            &self.id,
+            "internalError",
+            "Dardanus hit an internal error in this session; answer prompts in the terminal and stop the session.",
+        ));
+        self.bus.publish(out);
+    }
+
+    /// Reports bridge observations the hub dropped (at most one warning per
+    /// [`DROP_WARNING_MS`]).
+    fn report_drops(&self, queue: &SessionQueue) {
+        let n = queue.take_dropped();
+        let ts = now();
+        let mut inner = lock(&self.inner);
+        inner.dropped_unreported += n;
+        if inner.dropped_unreported == 0 || inner.drop_warned_at.is_some_and(|t| ts.0 - t.0 < DROP_WARNING_MS) {
+            return;
+        }
+        let count = std::mem::take(&mut inner.dropped_unreported);
+        inner.drop_warned_at = Some(ts);
+        drop(inner);
+        self.bus.publish(vec![app_event(
+            &self.id,
+            EventKind::Warning,
+            json!({
+                "code": "bridgeDropped",
+                "count": count,
+                "message": "Some bridge messages of this session were dropped under load; the terminal shows everything.",
+            }),
+        )]);
     }
 
     fn ctx_ts(&self) -> Timestamp {
@@ -389,6 +698,23 @@ impl Shared {
         MapContext { session: &self.id, ts, cli_version: Some(self.cli_version.as_str()) }
     }
 
+    /// Checks a main-session SessionStart's `session_id` and `transcript_path` (review
+    /// finding: whatever holds the bridge token can forge one; Resume later runs what is
+    /// stored): the id must be a UUID, the path `<config>\projects\<folder>\<id>.jsonl` of
+    /// this profile.
+    fn check_vendor_session(&self, body: &Value) -> CheckedVendorSession {
+        let raw_id = body.get("session_id").and_then(Value::as_str);
+        let raw_path = body.get("transcript_path").and_then(Value::as_str).filter(|p| !p.is_empty());
+        let id = raw_id.and_then(vendor::session_id);
+        let transcript = match (&id, raw_path, &self.account_dir) {
+            (Some(id), Some(p), Some(dir)) => vendor::transcript_path(p, dir, id),
+            _ => None,
+        };
+        let rejected = (raw_id.is_some() && id.is_none()) || (raw_path.is_some() && transcript.is_none());
+        let assigned = id.is_some() && id == self.launched_vendor.as_deref().and_then(vendor::session_id);
+        CheckedVendorSession { id, transcript, assigned, rejected }
+    }
+
     // -- bridge -----------------------------------------------------------------------
 
     fn on_bridge(&self, msg: BridgeMessage) {
@@ -406,13 +732,25 @@ impl Shared {
                     "SessionStart" => {
                         inner.live.hooks = true;
                         let agent_id = body.get("agent_id").and_then(Value::as_str).map(str::to_string);
-                        if agent_id.is_none()
-                            && let Some(id) = body.get("session_id").and_then(Value::as_str)
-                        {
-                            inner.vendor_session = Some(id.to_string());
+                        let mut events = mapper::map_hook("SessionStart", &body, &self.map_ctx(ts));
+                        if agent_id.is_none() {
+                            let checked = self.check_vendor_session(&body);
+                            for e in &mut events {
+                                checked.apply(&mut e.payload);
+                            }
+                            if let Some(id) = &checked.id {
+                                inner.vendor_session = Some(id.clone());
+                            }
+                            if checked.rejected {
+                                out.push(warning(
+                                    &self.id,
+                                    "vendorSessionRejected",
+                                    "A session start reported a conversation id or transcript path outside this profile; it was ignored.",
+                                ));
+                            }
                         }
                         inner.gate.observe(Observation::SessionStart { agent_id }, ts);
-                        out.extend(mapper::map_hook("SessionStart", &body, &self.map_ctx(ts)));
+                        out.extend(events);
                     }
                     "statusline" => {
                         inner.live.statusline = true;
@@ -428,6 +766,13 @@ impl Shared {
                         json!({}),
                     )),
                 },
+                BridgeMessage::Decision { request, .. } if inner.tampered || inner.faulted => {
+                    // No decisions from a session whose files changed or that faulted.
+                    if let Err(e) = self.hub.answer(&request, dardanus_bridge::DecisionResponse::HandBack) {
+                        tracing::debug!(error = %e, "hand-back failed");
+                    }
+                    out.push(warning(&self.id, "decisionInTerminal", "Answer this request in the terminal."));
+                }
                 BridgeMessage::Decision { request, event, body, .. } => {
                     inner.live.hooks = true;
                     let expires_at = Timestamp(
@@ -477,7 +822,8 @@ impl Shared {
                 BridgeMessage::ModBatch { body, .. } => {
                     inner.live.mod_events = true;
                     let summary = mod_summary(&body);
-                    // The mod's turn.complete / session.stop end a turn (Esc fires no hook).
+                    // The mod's turn.complete / session.stop end a turn for Interrupt (Esc
+                    // fires no hook); as bridge data they release no hold.
                     let ends_turn = summary["names"]
                         .as_array()
                         .is_some_and(|n| n.iter().any(|v| v == "turn.complete" || v == "session.stop"));
@@ -507,40 +853,29 @@ impl Shared {
         self.bus.publish(out);
     }
 
-    /// Gate observations and the delivery check for one hook.
+    /// Gate observations and the delivery check for one hook. Only main-agent turn events
+    /// count (`gate::hook_observation`); tool events are not gate evidence.
     fn observe_hook(&self, inner: &mut Inner, event: &str, body: &Value, ts: Timestamp, out: &mut Vec<Event>) {
-        match event {
-            "UserPromptSubmit" => {
-                inner.gate.observe(Observation::TurnStarted, ts);
+        if let Some(obs) = gate::hook_observation(event, body) {
+            let turn_edge = matches!(
+                obs,
+                Observation::TurnStarted | Observation::TurnCompleted | Observation::TurnFailed { main: true, .. }
+            );
+            let started = obs == Observation::TurnStarted;
+            inner.gate.observe(obs, ts);
+            if turn_edge {
                 inner.interrupt_sent = false;
+            }
+            if started {
                 let prompt = body.get("prompt").and_then(Value::as_str).unwrap_or("");
                 if let Some(i) = inner.sends.iter().position(|s| gate::prompt_matches(&s.expected, prompt)) {
                     inner.sends.remove(i);
                     out.push(app_event(&self.id, EventKind::Other("inputDelivered".into()), json!({})));
                 }
             }
-            "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PostToolBatch" => {
-                inner.gate.observe(Observation::ToolEvent, ts);
-            }
-            "Stop" if body.get("agent_id").is_none() => {
-                inner.gate.observe(Observation::TurnCompleted, ts);
-                inner.interrupt_sent = false;
-            }
-            "StopFailure" => {
-                let error = body.get("error").and_then(Value::as_str).unwrap_or("unknown").to_string();
-                inner.gate.observe(Observation::TurnFailed(error), ts);
-                inner.interrupt_sent = false;
-            }
-            "Notification" => {
-                if let Some(kind) = body.get("notification_type").and_then(Value::as_str) {
-                    inner.gate.observe(Observation::Notification(kind.to_string()), ts);
-                }
-            }
-            "SessionEnd" => {
-                // `/clear`, `/resume` and friends: a new SessionStart follows (brief A.9).
-            }
-            _ => {}
         }
+        // `SessionEnd` (`/clear`, `/resume` and friends) is followed by a new SessionStart
+        // (brief A.9); nothing to observe.
     }
 
     // -- pseudo console ---------------------------------------------------------------
@@ -577,12 +912,11 @@ impl Shared {
                             None => ("clear", None),
                         };
                         // No hook fires on Esc: OSC 7501 idle/done ends a running turn
-                        // (brief A.2; B2 CLN-80).
+                        // (brief A.2; B2 CLN-80); the gate handles it.
                         let ends_turn =
                             matches!(state, Some(OscState::Idle | OscState::Done)) && inner.gate.is_turn_running();
                         inner.gate.observe(Observation::Osc(state), ts);
                         if ends_turn {
-                            inner.gate.observe(Observation::TurnEnded, ts);
                             inner.interrupt_sent = false;
                         }
                         out.push(Event::new(
@@ -661,10 +995,36 @@ impl Shared {
     async fn write(&self, bytes: &[u8]) -> Result<(), CoreError> {
         let pty = self.pty()?;
         let bytes = bytes.to_vec();
-        tokio::task::spawn_blocking(move || pty.write(&bytes))
+        tokio::task::spawn_blocking(move || pty.pty.write(&bytes))
             .await
             .map_err(|e| CoreError::Io(e.to_string()))?
             .map_err(|e| CoreError::Io(e.to_string()))
+    }
+}
+
+/// A main SessionStart's conversation id and transcript path after the checks.
+struct CheckedVendorSession {
+    id: Option<String>,
+    transcript: Option<PathBuf>,
+    /// The id is the one this launch passed with `--session-id` / `--resume`.
+    assigned: bool,
+    rejected: bool,
+}
+
+impl CheckedVendorSession {
+    /// Replaces the reported values in an event payload with the checked ones (a value
+    /// that failed is removed) and adds `assigned`.
+    fn apply(&self, payload: &mut Value) {
+        let Some(p) = payload.as_object_mut() else { return };
+        match &self.id {
+            Some(id) => p.insert("vendorSessionId".into(), Value::String(id.clone())),
+            None => p.remove("vendorSessionId"),
+        };
+        match &self.transcript {
+            Some(t) => p.insert("transcriptPath".into(), Value::String(t.display().to_string())),
+            None => p.remove("transcriptPath"),
+        };
+        p.insert("assigned".into(), Value::Bool(self.assigned));
     }
 }
 
@@ -681,14 +1041,83 @@ fn mod_summary(body: &Value) -> Value {
     json!({ "count": events.map_or(0, Vec::len), "names": names })
 }
 
+/// Runs `f`; a panic in it faults the session instead of ending the task.
+fn contained(shared: &Shared, what: &str, f: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err() {
+        shared.fault(what);
+    }
+}
+
+/// Handles one bridge message: the runtime-file check (rate-limited, always before a
+/// decision), the message, the hub's drop count.
+fn bridge_message(shared: &Shared, queue: &SessionQueue, msg: BridgeMessage) {
+    let decision = matches!(msg, BridgeMessage::Decision { .. });
+    if matches!(
+        msg,
+        BridgeMessage::Hook { .. }
+            | BridgeMessage::Decision { .. }
+            | BridgeMessage::ModBatch { .. }
+            | BridgeMessage::Relay { .. }
+    ) {
+        contained(shared, "runtime file check", || shared.check_runtime_files(decision));
+    }
+    contained(shared, "bridge message", || shared.on_bridge(msg));
+    contained(shared, "drop report", || shared.report_drops(queue));
+}
+
+/// Exit cleanup that runs even when the task ends early (a panic outside a handler, an
+/// aborted task, the runtime shutting down).
+struct ExitGuard {
+    shared: Arc<Shared>,
+    runtime_dir: PathBuf,
+    exited_tx: tokio::sync::watch::Sender<bool>,
+    /// The launch locks, released last.
+    launch: Option<LaunchGuard>,
+    done: bool,
+}
+
+impl Drop for ExitGuard {
+    fn drop(&mut self) {
+        if !self.done {
+            tracing::error!(session = %self.shared.id, "the session task ended early; cleaning up");
+            let stop_requested = {
+                let mut inner = lock(&self.shared.inner);
+                inner.exited = true;
+                inner.gate.observe(Observation::ProcessExited, now());
+                inner.pending.clear();
+                inner.stop_requested
+            };
+            self.shared.hub.unsubscribe(&self.shared.id);
+            // The PTY first (its drop ends the job); the locks only after the cleanup.
+            drop(lock(&self.shared.pty).take());
+            let removed = remove_runtime_dir(&self.runtime_dir);
+            drop(self.launch.take());
+            self.shared.bus.publish(vec![app_event(
+                &self.shared.id,
+                EventKind::ProcessExited,
+                json!({ "exitCode": null, "stopRequested": stop_requested, "runtimeRemoved": removed, "internalError": true }),
+            )]);
+            self.shared.bus.close();
+        }
+        let _ = self.exited_tx.send(true);
+    }
+}
+
 async fn run(
     shared: Arc<Shared>,
-    mut bridge_rx: UnboundedReceiver<BridgeMessage>,
+    bridge_rx: Arc<SessionQueue>,
     mut pty_rx: UnboundedReceiver<PtyEvent>,
     runtime_dir: PathBuf,
-    guard: LaunchGuard,
+    launch: LaunchGuard,
     exited_tx: tokio::sync::watch::Sender<bool>,
 ) {
+    let mut guard = ExitGuard {
+        shared: Arc::clone(&shared),
+        runtime_dir: runtime_dir.clone(),
+        exited_tx,
+        launch: Some(launch),
+        done: false,
+    };
     let mut bridge_open = true;
     let mut exit_code = None;
     loop {
@@ -699,7 +1128,7 @@ async fn run(
         tokio::select! {
             biased;
             msg = bridge_rx.recv(), if bridge_open => match msg {
-                Some(m) => shared.on_bridge(m),
+                Some(m) => bridge_message(&shared, &bridge_rx, m),
                 None => bridge_open = false,
             },
             ev = pty_rx.recv() => match ev {
@@ -707,17 +1136,18 @@ async fn run(
                     exit_code = code;
                     break;
                 }
-                Some(other) => shared.on_pty(other),
+                Some(other) => contained(&shared, "terminal event", || shared.on_pty(other)),
                 None => break,
             },
-            () = sleep_until(deadline), if deadline.is_some() => shared.on_timer(),
+            () = sleep_until(deadline), if deadline.is_some() => contained(&shared, "timer", || shared.on_timer()),
         }
     }
-    while let Ok(m) = bridge_rx.try_recv() {
-        shared.on_bridge(m);
+    while let Some(m) = bridge_rx.try_recv() {
+        contained(&shared, "bridge message", || shared.on_bridge(m));
     }
-    finish(&shared, exit_code, runtime_dir, guard).await;
-    let _ = exited_tx.send(true);
+    let launch = guard.launch.take();
+    finish(&shared, exit_code, runtime_dir, launch).await;
+    guard.done = true;
 }
 
 async fn sleep_until(deadline: Option<tokio::time::Instant>) {
@@ -729,7 +1159,7 @@ async fn sleep_until(deadline: Option<tokio::time::Instant>) {
 
 /// Exit cleanup: open cards close, tokens revoked, runtime folder removed, locks
 /// released, the job closed, then the exit events.
-async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathBuf, guard: LaunchGuard) {
+async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathBuf, launch: Option<LaunchGuard>) {
     let ts = now();
     let mut out = Vec::new();
     let stop_requested;
@@ -755,13 +1185,14 @@ async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathB
     shared.hub.unsubscribe(&shared.id);
     // The job ends whatever the CLI left running (no orphans, brief §6.5).
     let pty = lock(&shared.pty).take();
-    drop(pty);
+    drop_pty(pty).await;
     let dir = runtime_dir.clone();
     let removed = tokio::task::spawn_blocking(move || remove_runtime_dir(&dir)).await.unwrap_or(false);
     if !removed {
         tracing::warn!(dir = %runtime_dir.display(), "the runtime folder could not be removed; the startup sweep will retry");
     }
-    drop(guard);
+    // The locks last: no relaunch of this session or conversation overlaps the cleanup.
+    drop(launch);
     out.push(app_event(
         &shared.id,
         EventKind::ProcessExited,
@@ -799,14 +1230,24 @@ impl PtyIo for SessionPty {
         if bytes.is_empty() {
             return Ok(());
         }
-        if !gate::is_terminal_reply(bytes) {
+        // Replies to the CLI's own queries are not typing; a cursor position report counts
+        // as one only while a query is outstanding (it has the bytes of a modified F3).
+        let reply = gate::reply_scan(bytes).is_some_and(|cprs| {
+            cprs == 0
+                || self
+                    .shared
+                    .cpr_pending
+                    .fetch_update(Ordering::AcqRel, Ordering::Acquire, |p| p.checked_sub(cprs))
+                    .is_ok()
+        });
+        if !reply {
             lock(&self.shared.inner).gate.observe(Observation::UserTypedInTerminal, now());
         }
-        self.shared.pty()?.write(bytes).map_err(|e| CoreError::Io(e.to_string()))
+        self.shared.pty()?.pty.write(bytes).map_err(|e| CoreError::Io(e.to_string()))
     }
 
     fn resize(&self, cols: u16, rows: u16) -> dardanus_core::Result<()> {
-        self.shared.pty()?.resize(cols, rows).map_err(|e| CoreError::Invalid(e.to_string()))
+        self.shared.pty()?.pty.resize(cols, rows).map_err(|e| CoreError::Invalid(e.to_string()))
     }
 }
 
@@ -850,6 +1291,10 @@ impl SessionHandle for ClaudeSession {
         };
         let prepared = gate::prepare_text(&text, typed).map_err(|e| CoreError::Invalid(e.to_string()))?;
         self.shared.pty()?;
+        let _one_send = self.shared.send_lock.lock().await;
+        if lock(&self.shared.inner).faulted {
+            return Ok(SendOutcome::Held("internalError".into()));
+        }
         let first = lock(&self.shared.inner).gate.decide(now());
         let queued = match first {
             GateDecision::Hold(reason) => return Ok(SendOutcome::Held(reason.code().to_string())),
@@ -889,8 +1334,15 @@ impl SessionHandle for ClaudeSession {
     /// The user's answer on a card: the exact hook response, or an empty response for
     /// "Answer in terminal" (brief §8.4).
     async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> dardanus_core::Result<()> {
+        self.shared.check_runtime_files(true);
         let body = {
             let inner = lock(&self.shared.inner);
+            if inner.tampered {
+                return Err(policy("runtimeFilesChanged", "this session's files changed; answer in the terminal"));
+            }
+            if inner.faulted {
+                return Err(policy("internalError", "this session hit an internal error; answer in the terminal"));
+            }
             let pending =
                 inner.pending.get(&id).ok_or_else(|| CoreError::NotFound(format!("no open interaction {id}")))?;
             mapper::answer_body(pending, &answer).map_err(|e| CoreError::Invalid(e.to_string()))?
@@ -988,10 +1440,10 @@ impl SessionHandle for ClaudeSession {
         }
         lock(&self.shared.inner).stop_requested = true;
         let pty = lock(&self.shared.pty).take();
-        if let Some(p) = pty {
-            p.close();
-            drop(p);
+        if let Some(p) = &pty {
+            p.pty.close();
         }
+        drop_pty(pty).await;
         if !wait_exited(&self.shared, Duration::from_secs(15)).await {
             return Err(CoreError::Io("the session did not end".into()));
         }
@@ -1015,7 +1467,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_bus_keeps_early_events_and_fans_out_losslessly() {
-        let bus = EventBus::new();
+        let bus = EventBus::new(SessionId::new("s"));
         bus.publish(vec![ev(1), ev(2)]);
         let mut a = bus.subscribe();
         bus.publish(vec![ev(3)]);
@@ -1035,6 +1487,299 @@ mod tests {
         // After close a new subscription ends at once.
         let mut c = bus.subscribe();
         assert!(next(&mut c).await.is_none());
+    }
+
+    fn observation(n: i64) -> Event {
+        Event::new(SessionId::new("s"), Timestamp(n), EventKind::AgentText, EventSource::Hook, json!({}))
+    }
+
+    /// Review finding 10: a slow reader gets every lifecycle, status, interaction and
+    /// warning event, a bounded number of observations, and one `eventsDropped` warning.
+    #[tokio::test]
+    async fn the_bus_bounds_observations_but_never_drops_lifecycle_events() {
+        let bus = EventBus::with_capacity(SessionId::new("s"), 4);
+        let mut a = bus.subscribe();
+        let mut batch: Vec<Event> = (0..10).map(observation).collect();
+        batch.push(ev(100)); // a Warning: always kept
+        batch.push(Event::new(
+            SessionId::new("s"),
+            Timestamp(101),
+            EventKind::ProcessExited,
+            EventSource::App,
+            json!({}),
+        ));
+        bus.publish(batch);
+        bus.close();
+        let mut kinds = Vec::new();
+        while let Some(e) = next(&mut a).await {
+            kinds.push((
+                e.kind.clone(),
+                e.payload.get("code").and_then(Value::as_str).map(str::to_string),
+                e.payload.get("count").cloned(),
+            ));
+        }
+        let texts = kinds.iter().filter(|k| k.0 == EventKind::AgentText).count();
+        assert_eq!(texts, 4, "{kinds:?}");
+        let dropped: Vec<_> = kinds.iter().filter(|k| k.1.as_deref() == Some("eventsDropped")).collect();
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(dropped[0].2, Some(json!(6)));
+        assert!(kinds.iter().any(|k| k.0 == EventKind::ProcessExited));
+        assert!(kinds.iter().any(|k| k.0 == EventKind::Warning && k.1.is_none()));
+        // A dropped stream stops receiving.
+        let bus = EventBus::new(SessionId::new("s"));
+        let b = bus.subscribe();
+        drop(b);
+        bus.publish(vec![ev(1)]);
+        assert!(lock(&bus.inner).subscribers.is_empty());
+    }
+
+    /// Review finding 11: when Dardanus's generated files change, open cards go back to the
+    /// terminal, later decisions are handed back at once, answers are refused, and a
+    /// `runtimeFilesChanged` warning names the files.
+    #[tokio::test]
+    async fn changed_runtime_files_stop_decisions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("s1");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay_exe = tmp.path().join("bin").join("dardanus-relay.exe");
+        let plan = crate::plugin::SessionPlan {
+            paths: &paths,
+            session: &session,
+            profile: &own,
+            account: crate::plugin::OwnAccount::Profile { config_dir: &config },
+            other_profiles: &[],
+            other_account_dirs: &[],
+            other_account_files: &[],
+            relay_exe: &relay_exe,
+            bridge_port: Some(1),
+            otel_port: None,
+            managed_cleanup: false,
+            decision_timeout_s: 600,
+        };
+        let generated = crate::plugin::generate_session(&plan).unwrap();
+        let hooks = generated.plugin_dir.clone().unwrap().join("hooks").join("hooks.json");
+        let (s, mut events) = shared().await;
+        let Ok(mut owned) = Arc::try_unwrap(s) else { panic!("one owner") };
+        owned.runtime_files = Some(generated);
+        let s = Arc::new(owned);
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED })));
+        let request = RequestId::new("r1");
+        let decision = |r: &RequestId| BridgeMessage::Decision {
+            session: SessionId::new("s1"),
+            request: r.clone(),
+            event: "PermissionRequest".into(),
+            body: json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
+        };
+        let queue = SessionQueue::new(16);
+        bridge_message(&s, &queue, decision(&request));
+        assert_eq!(lock(&s.inner).pending.len(), 1, "untouched files: the card opens");
+
+        std::fs::write(&hooks, b"{}").unwrap();
+        bridge_message(&s, &queue, decision(&RequestId::new("r2")));
+        let seen = drain(&mut events).await;
+        let warning = seen.iter().find(|e| e.payload["code"] == "runtimeFilesChanged").expect("a warning");
+        assert!(
+            warning.payload["files"].as_array().unwrap().iter().any(|f| f.as_str().unwrap().ends_with("hooks.json"))
+        );
+        assert!(
+            seen.iter().any(|e| e.kind == EventKind::InteractionClosed && e.payload["reason"] == "runtimeFilesChanged")
+        );
+        assert!(lock(&s.inner).pending.is_empty(), "no card stays open, the new one never opened");
+        assert!(seen.iter().any(|e| e.payload["code"] == "decisionInTerminal"));
+        let handle = ClaudeSession { id: s.id.clone(), profile: s.profile.clone(), shared: Arc::clone(&s) };
+        let err = handle.answer(request, InteractionAnswer::hand_back()).await.unwrap_err().to_string();
+        assert!(err.contains("runtimeFilesChanged"), "{err}");
+    }
+
+    /// Review finding 12: a panicking handler faults the session (decisions handed back,
+    /// sends refused) instead of killing the task.
+    #[tokio::test]
+    async fn a_panicking_handler_faults_the_session() {
+        let (s, mut events) = shared().await;
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED })));
+        contained(&s, "test", || panic!("boom"));
+        assert!(lock(&s.inner).faulted);
+        let seen = drain(&mut events).await;
+        assert!(seen.iter().any(|e| e.payload["code"] == "internalError"));
+        let queue = SessionQueue::new(16);
+        bridge_message(
+            &s,
+            &queue,
+            BridgeMessage::Decision {
+                session: SessionId::new("s1"),
+                request: RequestId::new("r1"),
+                event: "PermissionRequest".into(),
+                body: json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": {} }),
+            },
+        );
+        assert!(lock(&s.inner).pending.is_empty());
+    }
+
+    const LAUNCHED: &str = "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+    const OTHER: &str = "1b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21";
+    const CONFIG: &str = r"D:\dh\profiles\ab12cd34\claude";
+
+    /// A session's shared state without a process (the bridge messages are fed directly).
+    async fn shared() -> (Arc<Shared>, EventStream) {
+        let hub = BridgeHub::start(crate::hub::bridge_config()).await.unwrap();
+        let (_tx, exited) = tokio::sync::watch::channel(false);
+        let mut gate = InputGate::new();
+        gate.observe(Observation::ProcessStarted, now());
+        let s = Arc::new(Shared {
+            id: SessionId::new("s1"),
+            profile: ProfileId::new("ab12cd34"),
+            hub,
+            pty: Mutex::new(None),
+            inner: Mutex::new(Inner {
+                gate,
+                status: SessionStatus::Starting,
+                pending: HashMap::new(),
+                sends: VecDeque::new(),
+                interrupt_sent: false,
+                stop_requested: false,
+                exited: false,
+                vendor_session: Some(LAUNCHED.into()),
+                live: LiveChannels::default(),
+                bridge_silent_warned: false,
+                started_at: now(),
+                tampered: false,
+                files_checked_at: now(),
+                faulted: false,
+                dropped_unreported: 0,
+                drop_warned_at: None,
+            }),
+            bus: EventBus::new(SessionId::new("s1")),
+            output: Mutex::new(None),
+            exited,
+            options: SessionOptions::default(),
+            cli_version: "2.1.330".into(),
+            account_dir: Some(PathBuf::from(CONFIG)),
+            launched_vendor: Some(LAUNCHED.into()),
+            cpr_pending: Arc::new(AtomicU32::new(0)),
+            send_lock: tokio::sync::Mutex::new(()),
+            runtime_files: None,
+        });
+        let events = s.bus.subscribe();
+        (s, events)
+    }
+
+    fn relay(kind: &str, body: Value) -> BridgeMessage {
+        BridgeMessage::Relay { session: SessionId::new("s1"), kind: kind.into(), body }
+    }
+
+    fn hook(event: &str, body: Value) -> BridgeMessage {
+        BridgeMessage::Hook { session: SessionId::new("s1"), event: event.into(), body }
+    }
+
+    async fn drain(s: &mut EventStream) -> Vec<Event> {
+        let mut out = Vec::new();
+        while let Ok(Some(e)) = tokio::time::timeout(Duration::from_millis(50), next(s)).await {
+            out.push(e);
+        }
+        out
+    }
+
+    fn transcript(id: &str) -> String {
+        format!(r"{CONFIG}\projects\D--proj\{id}.jsonl")
+    }
+
+    /// Review finding 1: a forged SessionStart cannot put a foreign id or path into what
+    /// the desktop stores for Resume.
+    #[tokio::test]
+    async fn a_forged_session_start_cannot_choose_the_conversation() {
+        let (s, mut events) = shared().await;
+        let start = |e: &Vec<Event>| e.iter().find(|e| e.kind == EventKind::VendorSessionStarted).cloned().unwrap();
+        let rejected = |e: &Vec<Event>| e.iter().any(|e| e.payload["code"] == "vendorSessionRejected");
+
+        s.on_bridge(relay(
+            "SessionStart",
+            json!({ "session_id": "../../evil", "transcript_path": r"\\attacker\share\projects\x\evil.jsonl" }),
+        ));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert!(e.payload.get("vendorSessionId").is_none() && e.payload.get("transcriptPath").is_none(), "{e:?}");
+        assert!(rejected(&seen));
+        assert_eq!(lock(&s.inner).vendor_session.as_deref(), Some(LAUNCHED));
+
+        // A real UUID with a transcript in another profile's folder: the id stays (it can
+        // only be resumed after a transcript check), the path goes.
+        s.on_bridge(relay(
+            "SessionStart",
+            json!({
+                "session_id": OTHER.to_uppercase(),
+                "transcript_path": format!(r"D:\dh\profiles\zz99yy88\claude\projects\D--proj\{OTHER}.jsonl"),
+            }),
+        ));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert_eq!(e.payload["vendorSessionId"], OTHER, "canonical lowercase");
+        assert!(e.payload.get("transcriptPath").is_none());
+        assert_eq!(e.payload["assigned"], false);
+        assert!(rejected(&seen));
+
+        // The launched conversation with its own transcript passes unchanged.
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED, "transcript_path": transcript(LAUNCHED) })));
+        let seen = drain(&mut events).await;
+        let e = start(&seen);
+        assert_eq!(e.payload["vendorSessionId"], LAUNCHED);
+        assert_eq!(e.payload["transcriptPath"], transcript(LAUNCHED));
+        assert_eq!(e.payload["assigned"], true);
+        assert!(!rejected(&seen));
+
+        // A subagent's SessionStart changes nothing.
+        s.on_bridge(relay("SessionStart", json!({ "session_id": OTHER, "agent_id": "a1" })));
+        drain(&mut events).await;
+        assert_eq!(lock(&s.inner).vendor_session.as_deref(), Some(LAUNCHED));
+    }
+
+    /// Review finding 2, through the session's own bridge handling: after a hand-back,
+    /// subagent tool events, a forged main tool event, notifications, the statusline and
+    /// the mod keep the gate closed; the main session's Stop reopens it.
+    #[tokio::test]
+    async fn subagent_tool_events_after_a_hand_back_keep_the_gate_closed() {
+        let (s, mut events) = shared().await;
+        s.on_bridge(relay("SessionStart", json!({ "session_id": LAUNCHED })));
+        s.on_bridge(hook("UserPromptSubmit", json!({ "prompt": "go" })));
+        let request = RequestId::new("r1");
+        s.on_bridge(BridgeMessage::Decision {
+            session: SessionId::new("s1"),
+            request: request.clone(),
+            event: "PermissionRequest".into(),
+            body: json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "ls" } }),
+        });
+        assert_eq!(lock(&s.inner).gate.decide(now()), GateDecision::Hold(HoldReason::DecisionOpen));
+        // The hook timed out (or was handed back): the TUI dialog takes over.
+        s.on_bridge(BridgeMessage::DecisionClosed { session: SessionId::new("s1"), request });
+        let held = GateDecision::Hold(HoldReason::AnsweredInTerminal);
+        assert_eq!(lock(&s.inner).gate.decide(now()), held);
+
+        for msg in [
+            hook("PreToolUse", json!({ "tool_name": "Read", "agent_id": "a1" })),
+            hook("PostToolUse", json!({ "tool_name": "Read", "agent_id": "a1" })),
+            hook("PostToolUse", json!({ "tool_name": "Read" })),
+            hook("PostToolBatch", json!({})),
+            hook("SubagentStop", json!({ "agent_id": "a1" })),
+            hook("Stop", json!({ "agent_id": "a1" })),
+            hook("UserPromptSubmit", json!({ "agent_id": "a1", "prompt": "x" })),
+            hook("Notification", json!({ "notification_type": "elicitation_complete" })),
+            relay("statusline", json!({ "vim": { "mode": "INSERT" } })),
+            BridgeMessage::ModBatch {
+                session: SessionId::new("s1"),
+                body: json!({ "events": [{ "type": "turn.complete" }] }),
+            },
+        ] {
+            let what = format!("{msg:?}");
+            s.on_bridge(msg);
+            assert_eq!(lock(&s.inner).gate.decide(now()), held, "{what}");
+        }
+        assert!(matches!(lock(&s.inner).status, SessionStatus::Blocked(_)));
+        s.on_bridge(hook("Stop", json!({ "last_assistant_message": "done" })));
+        assert_eq!(lock(&s.inner).gate.decide(now()), GateDecision::Send);
+        let seen = drain(&mut events).await;
+        assert!(seen.iter().any(|e| e.kind == EventKind::InteractionClosed));
+        assert_eq!(lock(&s.inner).status, SessionStatus::Idle);
     }
 
     #[test]

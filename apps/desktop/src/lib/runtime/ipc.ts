@@ -77,9 +77,13 @@ function eventsChannel(onEvents: EventsHandler): Channel<Event_Deserialize[]> {
   return channel;
 }
 
-/** The runtime's `acceptNewIdentity` today; the view's fingerprint once runtime-fixes lands. */
-function acceptNewIdentity(confirm: IdentityConfirm | null): boolean {
-  return confirm !== null && confirm.view.signIn === 'identityChanged';
+/**
+ * The fingerprint of the account the user accepted (`pendingIdentity` of the
+ * `identityChanged` view they confirmed): the runtime replaces the pin only when the fresh
+ * check sees that same account.
+ */
+function acceptFingerprint(confirm: IdentityConfirm | null): string | null {
+  return confirm !== null && confirm.view.signIn === 'identityChanged' ? confirm.view.pendingIdentity : null;
 }
 
 export const ipcRuntime: Runtime = {
@@ -102,7 +106,7 @@ export const ipcRuntime: Runtime = {
       return { status: 'ok', data: terminal.ready(result.data.terminalId) };
     },
     checkSignIn: (profileId, confirm) =>
-      run(() => commands.profileCheckSignIn(profileId, acceptNewIdentity(confirm))),
+      run(() => commands.profileCheckSignIn(profileId, acceptFingerprint(confirm))),
     adoptDefaultDetect: () => run(() => commands.profileAdoptDefaultDetect()),
     adoptDefault: (label, color) => run(() => commands.profileAdoptDefault(label, color)),
     update: (profileId, label, color) => run(() => commands.profileUpdate(profileId, label, color)),

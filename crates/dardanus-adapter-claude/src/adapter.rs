@@ -26,8 +26,8 @@ use std::time::Duration;
 use dardanus_core::{
     AgentAdapter, AuthOwner, AuthStatus, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event,
     EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, Profile, ProfileId,
-    ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, SessionHandle, SessionId, SessionSummary, StartSession,
-    TransportKind,
+    ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle, SessionId, SessionSummary,
+    StartSession, TransportKind,
 };
 use dardanus_pty::{EventSink, PtyConfig, PtyEvent, PtySession};
 use serde_json::json;
@@ -39,11 +39,12 @@ use crate::detect::{self, DetectError, Detector, GATE, Version};
 use crate::env::{self, BridgeEnv, ChildEnv, ChildEnvSpec, EnvError, ProfileEnv};
 use crate::hub::BridgeHub;
 use crate::identity::{self, ObservedIdentity, PinMismatch};
-use crate::locks::{CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
+use crate::locks::{CliHold, CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
 use crate::plugin::{self, OwnAccount, PluginError, SessionPlan};
 use crate::profiles::ProfileError;
 use crate::runner::{CommandRunner, SystemRunner};
 use crate::session::{self, ClaudeSession, Launched, SessionOptions, now};
+use crate::vendor;
 
 /// Where the base of every child environment comes from (Appendix B.1).
 #[derive(Clone)]
@@ -83,8 +84,10 @@ pub struct AdapterConfig {
     pub min_exe_bytes: u64,
     /// Running sessions per profile (brief §5.7).
     pub profile_cap: usize,
-    /// The per-installation salt of the identity pins' e-mail hashes.
-    pub identity_salt: String,
+    /// The per-installation salt of the identity pins' e-mail hashes, or why it is not
+    /// available (then every identity operation is refused: launches, "Check sign-in",
+    /// default-login detection; nothing is pinned with another salt).
+    pub identity_salt: Result<String, String>,
     pub session: SessionOptions,
     /// How long one `auth status` may run before Dardanus stops waiting (never killed).
     pub auth_timeout: Duration,
@@ -101,7 +104,7 @@ impl AdapterConfig {
             exe_override: None,
             min_exe_bytes: detect::MIN_EXE_BYTES,
             profile_cap: DEFAULT_PROFILE_CAP,
-            identity_salt,
+            identity_salt: Ok(identity_salt),
             session: SessionOptions::default(),
             auth_timeout: auth::AUTH_STATUS_TIMEOUT,
         }
@@ -123,6 +126,10 @@ pub enum AdapterError {
     IdentityChanged(#[from] PinMismatch),
     #[error("the profile is not signed in; sign in first")]
     NotSignedIn,
+    #[error("identity checks are unavailable: {0}")]
+    IdentityUnavailable(String),
+    #[error("{0}")]
+    LogoutRefused(String),
     #[error(transparent)]
     Auth(#[from] AuthError),
     #[error(transparent)]
@@ -156,6 +163,8 @@ impl AdapterError {
             AdapterError::Identity(IdentityMismatch::NotLoggedIn) | AdapterError::NotSignedIn => "notSignedIn",
             AdapterError::Identity(_) => "identityMismatch",
             AdapterError::IdentityChanged(_) => "identityChanged",
+            AdapterError::IdentityUnavailable(_) => "identityUnavailable",
+            AdapterError::LogoutRefused(_) => "logoutRefused",
             AdapterError::Auth(AuthError::StillRunning(_)) => "authStillRunning",
             AdapterError::Auth(_) => "authFailed",
             AdapterError::Locked(LockError::ConversationOpen(_)) => "conversationOpen",
@@ -409,6 +418,97 @@ impl ClaudeAdapter {
         }
     }
 
+    /// The profile's real CLI config folder: its `CLAUDE_CONFIG_DIR`, or `~\.claude` for the
+    /// adopted default login (its transcripts live in `<folder>\projects\`).
+    pub fn account_config_dir(&self, profile: &Profile) -> Option<PathBuf> {
+        profile.home_dir.clone().or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)))
+    }
+
+    /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
+    /// a UUID that Dardanus assigned with `--session-id` (the session's first vendor
+    /// conversation) or one whose transcript exists in the profile's own `projects\`
+    /// folder (`/clear`, `/resume` and `/branch` inside the TUI).
+    pub fn is_resumable(&self, session: &Session, profile: &Profile, id: &str) -> bool {
+        let Some(id) = vendor::session_id(id) else { return false };
+        let assigned = session
+            .vendor_sessions
+            .first()
+            .and_then(|v| vendor::session_id(&v.vendor_session_id))
+            .is_some_and(|first| first == id);
+        assigned || self.account_config_dir(profile).is_some_and(|dir| vendor::has_transcript(&dir, &id))
+    }
+
+    /// The newest resumable vendor conversation of `session` (see [`Self::is_resumable`]).
+    pub fn resume_target(&self, session: &Session, profile: &Profile) -> Option<String> {
+        session
+            .vendor_sessions
+            .iter()
+            .rev()
+            .find(|v| self.is_resumable(session, profile, &v.vendor_session_id))
+            .and_then(|v| vendor::session_id(&v.vendor_session_id))
+    }
+
+    /// A `--resume` target: a resumable conversation id ([`Self::is_resumable`]), or the
+    /// absolute path of an existing transcript in the profile's own `projects\` folder or
+    /// its archive folder (no UNC, device or other paths). Returns the command-line value
+    /// and the conversation id the lock keys on.
+    pub fn check_resume_target(
+        &self,
+        target: &str,
+        session: &Session,
+        profile: &Profile,
+    ) -> Result<(String, String), AdapterError> {
+        if let Some(id) = vendor::session_id(target) {
+            if !self.is_resumable(session, profile, &id) {
+                return Err(AdapterError::Refused(
+                    "this conversation id was not started by Dardanus and has no transcript in the profile's folder"
+                        .into(),
+                ));
+            }
+            return Ok((id.clone(), id));
+        }
+        let archive = self.config.paths.archive().join(profile.id.as_str());
+        match vendor::resume_path(target, self.account_config_dir(profile).as_deref(), &archive) {
+            Some((path, id)) => Ok((path.display().to_string(), id)),
+            None => Err(AdapterError::Invalid(
+                "resume needs a conversation id or an existing transcript in the profile's own folder".into(),
+            )),
+        }
+    }
+
+    /// The adopted default login's account data when `profile` is another profile
+    /// (review finding 5): its config folder (`~\.claude`, and a `CLAUDE_CONFIG_DIR`
+    /// persisted in the user's environment) and `~\.claude.json`, denied to the session's
+    /// file tools. The default login counts as adopted while `profiles\default\` exists.
+    pub fn other_accounts(&self, profile: &Profile, base: &[(String, String)]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let default = ProfileId::new(ProfileId::DEFAULT);
+        if profile.id.is_default() || !self.config.paths.profile_root(&default).is_dir() {
+            return (Vec::new(), Vec::new());
+        }
+        let value = |name: &str| {
+            base.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| PathBuf::from(v))
+                .filter(|p| !p.as_os_str().is_empty())
+        };
+        let mut dirs = Vec::new();
+        let mut files = Vec::new();
+        if let Some(home) = value("USERPROFILE") {
+            dirs.push(auth::default_config_dir(&home));
+            files.push(home.join(".claude.json"));
+        }
+        if let Some(dir) = value("CLAUDE_CONFIG_DIR")
+            && !dirs.iter().any(|d| auth::paths_equivalent(d, &dir))
+        {
+            dirs.push(dir);
+        }
+        // Never deny the session's own folder (a profile pointed at the same place).
+        if let Some(own) = &profile.home_dir {
+            dirs.retain(|d| !auth::paths_equivalent(d, own));
+        }
+        (dirs, files)
+    }
+
     /// The ids of every other profile folder under `profiles\` (their data is denied to
     /// the session's file tools, brief §9.4).
     pub fn other_profile_ids(&self, own: &ProfileId) -> Vec<ProfileId> {
@@ -448,6 +548,8 @@ impl ClaudeAdapter {
         );
         config.cols = cols;
         config.rows = rows;
+        // The sign-in terminal's output is never parsed (brief §3.2): bytes go to the view.
+        config.parse_output = false;
         let (pty, console) =
             console::spawn(config, &self.config.conpty, make_sink).map_err(|e| AdapterError::Spawn(e.to_string()))?;
         Ok(TerminalProcess { pty, console })
@@ -465,24 +567,30 @@ impl ClaudeAdapter {
         if !profile.id.is_valid() || start.session.profile_id != profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
+        check_launch_options(start)?;
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         let cwd_source = start.worktree.as_ref().map_or(&start.project.path, |w| &w.path);
         let cwd = normalize_cwd(cwd_source)?;
-        let vendor_id = match &req.resume {
-            Some(r) => check_resume_target(r)?,
-            None => start
-                .session
-                .current_vendor_session()
-                .map(|v| v.vendor_session_id.clone())
-                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+        let account_dir = self.account_config_dir(&profile);
+        // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
+        // conversation lock key and the id the session expects in SessionStart.
+        let (target, vendor_id) = match &req.resume {
+            Some(r) => self.check_resume_target(r, &start.session, &profile)?,
+            None => {
+                let raw = start
+                    .session
+                    .current_vendor_session()
+                    .map(|v| v.vendor_session_id.clone())
+                    .unwrap_or_else(new_vendor_session_id);
+                let id = vendor::session_id(&raw)
+                    .ok_or_else(|| AdapterError::Invalid("a new conversation needs a UUID session id".into()))?;
+                (id.clone(), id)
+            }
         };
-        if req.resume.is_none() && uuid::Uuid::parse_str(&vendor_id).is_err() {
-            return Err(AdapterError::Invalid("a new conversation needs a UUID session id".into()));
-        }
 
         let cli = self.resolve_cli().await?;
-        let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.to_lowercase()])?;
-        let _cli_guard = self.cli_locks.lock(&profile.id).await;
+        let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.clone()])?;
+        let cli_hold = self.cli_lock(&profile.id).await?;
 
         let (creds, bridge_rx) = hub.subscribe(&session_id).map_err(|e| AdapterError::Bridge(e.to_string()))?;
         let runtime_dir = self.config.paths.session_runtime(&session_id);
@@ -492,6 +600,7 @@ impl ClaudeAdapter {
         let user_profile =
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
+        let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
         let generated = {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
@@ -504,6 +613,8 @@ impl ClaudeAdapter {
                 profile: &profile.id,
                 account,
                 other_profiles: &others,
+                other_account_dirs: &other_account_dirs,
+                other_account_files: &other_account_files,
                 relay_exe: &self.config.relay_exe,
                 bridge_port: Some(hub.port()),
                 otel_port: None,
@@ -520,7 +631,7 @@ impl ClaudeAdapter {
             .map_err(|e| AdapterError::Io(e.to_string()))?;
 
         // The identity check, with the exact spawn environment and cwd (brief §5.3).
-        let observed = self.observe_identity(&cli.exe, &child_env, &cwd).await?;
+        let observed = self.observe_identity(&cli.exe, &child_env, &cwd, &cli_hold).await?;
         let expected = profile.home_dir.clone().unwrap_or_else(|| pin.config_directory.clone());
         auth::check_identity(&observed.status, Some(&expected))?;
         identity::check_pin(&pin, &observed)?;
@@ -528,8 +639,8 @@ impl ClaudeAdapter {
         let mut args = generated.disallowed_tools_args();
         args.extend(generated.args.iter().cloned());
         match &req.resume {
-            Some(_) => args.extend(["--resume".to_string(), vendor_id.clone()]),
-            None => args.extend(["--session-id".to_string(), vendor_id.clone()]),
+            Some(_) => args.extend(["--resume".to_string(), target.clone()]),
+            None => args.extend(["--session-id".to_string(), target.clone()]),
         }
         if let Some(mode) = &start.permission_mode {
             args.extend(["--permission-mode".to_string(), mode.clone()]);
@@ -553,12 +664,25 @@ impl ClaudeAdapter {
         config.cols = start.cols.max(1);
         config.rows = start.rows.max(1);
         let preference = self.config.conpty.clone();
+        // Cursor position queries the CLI sent and the emulator has not answered yet
+        // (`gate::is_terminal_reply`).
+        let cpr_pending = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let sink_cpr = Arc::clone(&cpr_pending);
         let spawned = tokio::task::spawn_blocking(move || {
             let make_sink = move || -> EventSink {
                 let out = out_tx.clone();
                 let ev = ev_tx.clone();
+                let cpr = Arc::clone(&sink_cpr);
                 Box::new(move |e| match e {
                     PtyEvent::Output(bytes) => {
+                        let n = crate::gate::cpr_queries(&bytes);
+                        if n > 0 {
+                            let _ = cpr.fetch_update(
+                                std::sync::atomic::Ordering::AcqRel,
+                                std::sync::atomic::Ordering::Acquire,
+                                |p| Some(p.saturating_add(n).min(session::MAX_PENDING_CPR)),
+                            );
+                        }
                         let _ = out.send(bytes);
                     }
                     other => {
@@ -570,6 +694,7 @@ impl ClaudeAdapter {
         })
         .await;
         let (pty, console) = join(spawned)?.map_err(|e| AdapterError::Spawn(e.to_string()))?;
+        drop(cli_hold);
         undo.armed = false;
         drop(undo);
 
@@ -590,6 +715,19 @@ impl ClaudeAdapter {
                 "cwd": cwd,
             }),
         )];
+        for code in &generated.warnings {
+            let message = match code.as_str() {
+                "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
+                _ => "A runtime feature is off.",
+            };
+            initial.push(Event::new(
+                session_id.clone(),
+                started_at,
+                EventKind::Warning,
+                EventSource::App,
+                json!({ "code": code, "message": message }),
+            ));
+        }
         if let Some(reason) = &console.fallback_reason {
             initial.push(Event::new(
                 session_id.clone(),
@@ -614,22 +752,44 @@ impl ClaudeAdapter {
             options,
             cli_version: cli.version.to_string(),
             vendor_session: Some(vendor_id),
+            account_dir,
+            cpr_pending,
+            runtime_files: Some(generated),
             initial_events: initial,
             started_at,
         }))
     }
 
-    /// `auth status` with `env` in `cwd`, the e-mail hashed at once.
+    /// The profile's CLI lock (B2 CLN-19); `authStillRunning` while an earlier command of
+    /// the profile still runs, or after waiting as long as one `auth status` may take.
+    pub(crate) async fn cli_lock(&self, profile: &ProfileId) -> Result<CliHold, AdapterError> {
+        let guard = self
+            .cli_locks
+            .lock(profile, self.config.auth_timeout)
+            .await
+            .map_err(|_| AdapterError::Auth(AuthError::StillRunning(self.config.auth_timeout)))?;
+        Ok(CliHold::new(guard))
+    }
+
+    /// `auth status` with `env` in `cwd` while `hold` is held, the e-mail hashed at once.
+    /// A command that outlives `auth_timeout` keeps the lock until it exits.
     pub(crate) async fn observe_identity(
         &self,
         exe: &Path,
         env: &ChildEnv,
         cwd: &Path,
+        hold: &CliHold,
     ) -> Result<ObservedIdentity, AdapterError> {
         let runner = Arc::clone(&self.runner);
         let (exe, env, cwd) = (exe.to_path_buf(), env.clone(), cwd.to_path_buf());
-        let salt = self.config.identity_salt.clone();
-        let report = join(tokio::task::spawn_blocking(move || auth::auth_report(&*runner, &exe, &env, &cwd)).await)??;
+        let salt = self.config.identity_salt.clone().map_err(AdapterError::IdentityUnavailable)?;
+        let (timeout, handle) = (self.config.auth_timeout, hold.handle());
+        let report = join(
+            tokio::task::spawn_blocking(move || {
+                auth::auth_report_held(&*runner, &exe, &env, &cwd, timeout, Some(handle))
+            })
+            .await,
+        )??;
         Ok(ObservedIdentity::from_report(report, &salt))
     }
 }
@@ -649,6 +809,40 @@ impl Drop for Undo<'_> {
             session::remove_runtime_dir(self.runtime_dir);
         }
     }
+}
+
+/// Permission modes a launch may pass (`--permission-mode`). Never `bypassPermissions`,
+/// `dontAsk` or `auto` from here: brief §3.7's conditions for bypass (opt-in per session,
+/// a Dardanus worktree, policy) are not implemented.
+pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
+
+/// Checks the optional launch values before they reach the command line: a known
+/// permission mode, a model name of 1-100 characters from `A-Z a-z 0-9 . _ : / @ [ ] -`
+/// starting with a letter or digit, an effort level of 1-16 lowercase letters.
+pub fn check_launch_options(start: &StartSession) -> Result<(), AdapterError> {
+    if let Some(mode) = &start.permission_mode
+        && !LAUNCH_PERMISSION_MODES.contains(&mode.as_str())
+    {
+        return Err(AdapterError::Invalid(format!("permission mode {mode:?} is not offered")));
+    }
+    if let Some(model) = &start.model {
+        let ok = (1..=100).contains(&model.len())
+            && model.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+            && model
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '@' | '[' | ']' | '-'));
+        if !ok {
+            return Err(AdapterError::Invalid(
+                "the model name has characters or a length the CLI does not take".into(),
+            ));
+        }
+    }
+    if let Some(effort) = &start.effort
+        && !((1..=16).contains(&effort.len()) && effort.bytes().all(|b| b.is_ascii_lowercase()))
+    {
+        return Err(AdapterError::Invalid("the effort level must be 1-16 lowercase letters".into()));
+    }
+    Ok(())
 }
 
 /// The canonical spawn cwd (B2 CLN-101, CLI-105): absolute, no `\\?\` prefix, backslashes,
@@ -674,19 +868,6 @@ pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
         return Err(AdapterError::Invalid(format!("the project folder does not exist: {}", out.display())));
     }
     Ok(out)
-}
-
-/// `--resume` takes a session UUID or an absolute `.jsonl` path (brief A.9).
-fn check_resume_target(target: &str) -> Result<String, AdapterError> {
-    let t = target.trim();
-    if uuid::Uuid::parse_str(t).is_ok() {
-        return Ok(t.to_string());
-    }
-    let p = Path::new(t);
-    if p.is_absolute() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("jsonl")) && !t.starts_with('-') {
-        return Ok(t.to_string());
-    }
-    Err(AdapterError::Invalid("resume needs a session UUID or an absolute transcript path".into()))
 }
 
 /// The Claude Code provider (hard constraint 6: a plain-text name next to a neutral glyph).
@@ -803,12 +984,69 @@ mod tests {
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
     }
 
+    /// Review finding 16: permission mode, model and effort are whitelisted before argv.
     #[test]
-    fn resume_targets_are_checked() {
-        assert!(check_resume_target("0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10").is_ok());
-        assert!(check_resume_target(r"C:\x\s.jsonl").is_ok());
-        assert!(check_resume_target("--dangerously-skip-permissions").is_err());
-        assert!(check_resume_target("name").is_err());
+    fn launch_options_are_whitelisted() {
+        use dardanus_core::*;
+        let mut start = StartSession {
+            session: Session {
+                id: SessionId::new("s1"),
+                provider_id: ProviderId::new("claude"),
+                profile_id: ProfileId::new("ab12cd34"),
+                project_id: ProjectId::new("p"),
+                worktree_id: None,
+                transport: TransportKind::Pty,
+                vendor_sessions: vec![],
+                title: String::new(),
+                status: SessionStatus::Starting,
+                parent_session_id: None,
+                created_at: Timestamp(1),
+                archived: false,
+            },
+            profile: Profile {
+                id: ProfileId::new("ab12cd34"),
+                provider_id: ProviderId::new("claude"),
+                label: "P".into(),
+                color: "#abc".into(),
+                home_dir: None,
+                env_allowlist: vec![],
+                identity_pin: None,
+                policy_flags: PolicyFlags::default(),
+                created_at: Timestamp(1),
+            },
+            project: Project { id: ProjectId::new("p"), name: "p".into(), path: PathBuf::from(r"C:\p"), repo: None },
+            worktree: None,
+            permission_mode: None,
+            model: None,
+            effort: None,
+            cols: 80,
+            rows: 24,
+        };
+        assert!(check_launch_options(&start).is_ok());
+        for mode in ["default", "acceptEdits", "plan"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_launch_options(&start).is_ok(), "{mode}");
+        }
+        for mode in ["bypassPermissions", "dontAsk", "auto", "manual", "", "--dangerously-skip-permissions"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_launch_options(&start).is_err(), "{mode}");
+        }
+        start.permission_mode = None;
+        for model in ["opus", "claude-sonnet-4-5[1m]", "us.anthropic.claude-x:0", "a/b@c"] {
+            start.model = Some(model.into());
+            assert!(check_launch_options(&start).is_ok(), "{model}");
+        }
+        for model in ["", "-x", "--settings", "a b", "a;b", "x\u{0}", &"m".repeat(101), "é"] {
+            start.model = Some(model.into());
+            assert!(check_launch_options(&start).is_err(), "{model:?}");
+        }
+        start.model = None;
+        start.effort = Some("high".into());
+        assert!(check_launch_options(&start).is_ok());
+        for effort in ["", "HIGH", "--x", "a1", &"a".repeat(17)] {
+            start.effort = Some(effort.into());
+            assert!(check_launch_options(&start).is_err(), "{effort:?}");
+        }
     }
 
     #[test]

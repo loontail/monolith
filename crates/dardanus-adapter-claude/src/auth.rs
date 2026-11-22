@@ -20,6 +20,7 @@ use dardanus_core::{AuthStatus, ProfileId, Timestamp};
 use serde_json::Value;
 
 use crate::env::ChildEnv;
+use crate::locks::HeldLock;
 use crate::runner::{CommandRunner, RunError, RunRequest};
 
 /// How long the status command may run before Dardanus stops waiting (it is not killed).
@@ -45,6 +46,19 @@ pub fn auth_status(
     cwd: &Path,
 ) -> Result<AuthStatus, AuthError> {
     auth_report(runner, exe, env, cwd).map(|r| r.status)
+}
+
+/// [`auth_status`] with the profile's CLI lock: when the command outlives `timeout` the
+/// lock stays held until it exits.
+pub fn auth_status_held(
+    runner: &dyn CommandRunner,
+    exe: &Path,
+    env: &ChildEnv,
+    cwd: &Path,
+    timeout: Duration,
+    hold: Option<HeldLock>,
+) -> Result<AuthStatus, AuthError> {
+    auth_report_held(runner, exe, env, cwd, timeout, hold).map(|r| r.status)
 }
 
 /// The account e-mail as `auth status` reported it. It is kept only long enough to hash
@@ -80,13 +94,26 @@ pub fn auth_report(
     env: &ChildEnv,
     cwd: &Path,
 ) -> Result<AuthReport, AuthError> {
+    auth_report_held(runner, exe, env, cwd, AUTH_STATUS_TIMEOUT, None)
+}
+
+/// [`auth_report`] with a wait limit and the profile's CLI lock (see [`auth_status_held`]).
+pub fn auth_report_held(
+    runner: &dyn CommandRunner,
+    exe: &Path,
+    env: &ChildEnv,
+    cwd: &Path,
+    timeout: Duration,
+    hold: Option<HeldLock>,
+) -> Result<AuthReport, AuthError> {
     let request = RunRequest {
         program: exe.to_path_buf(),
         args: vec!["auth".into(), "status".into(), "--json".into()],
         env: env.pairs().to_vec(),
         cwd: cwd.to_path_buf(),
-        timeout: AUTH_STATUS_TIMEOUT,
+        timeout,
         kill_on_timeout: false,
+        hold,
     };
     let out = runner.run(&request).map_err(|e| match e {
         RunError::Timeout(d) => AuthError::StillRunning(d),

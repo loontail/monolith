@@ -126,6 +126,20 @@ pub fn same_account(a: &IdentityPin, b: &IdentityPin) -> bool {
     }
 }
 
+/// A short fingerprint of a pin's account (method, organization id, e-mail hash; never the
+/// e-mail): the UI shows a changed identity with it, and accepting the change requires the
+/// fresh observation to have the same fingerprint (review finding: check-then-act).
+pub fn pin_fingerprint(pin: &IdentityPin) -> String {
+    let mut h = Sha256::new();
+    h.update(b"dardanus-pin-fingerprint\0");
+    h.update(pin.auth_method.as_bytes());
+    h.update(b"\0");
+    h.update(pin.organization_id.as_deref().unwrap_or("").as_bytes());
+    h.update(b"\0");
+    h.update(pin.email_hash.as_deref().unwrap_or("").as_bytes());
+    h.finalize().iter().take(12).map(|b| format!("{b:02x}")).collect()
+}
+
 /// A fresh per-installation salt: 32 random bytes from the OS CSPRNG as hex.
 pub fn new_salt() -> Result<String, String> {
     let mut raw = [0u8; 32];
@@ -201,5 +215,10 @@ mod tests {
         assert!(!same_account(&a, &c));
         assert!(!same_account(&c, &c));
         assert_eq!(new_salt().unwrap().len(), 64);
+        // Fingerprints follow the account, not the time it was pinned, and hide the values.
+        assert_eq!(pin_fingerprint(&a), pin_fingerprint(&b));
+        assert_ne!(pin_fingerprint(&a), pin_fingerprint(&c));
+        assert_eq!(pin_fingerprint(&a).len(), 24);
+        assert!(!pin_fingerprint(&a).contains("org-1"));
     }
 }

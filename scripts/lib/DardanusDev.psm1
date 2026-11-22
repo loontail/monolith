@@ -33,6 +33,9 @@ $script:NeverSet = @(
     'CLAUDE_CODE_FORCE_SESSION_PERSISTENCE', 'DISABLE_AUTOUPDATER'
 )
 $script:StripFromBase = @('DISABLE_AUTOUPDATER')
+# Dev hand-over variables that only clean-env.ps1 sets, after its own checks (-Harness, or
+# a DARDANUS_DEV_CLAUDE_EXE=<fake-claude> assignment); never taken from the user's environment.
+$script:CleanEnvOnlyNames = @('DARDANUS_DEV_CLAUDE_EXE', 'DARDANUS_DEV_CLAUDE_SETTINGS', 'DARDANUS_DEV_SCRATCH_ROOT')
 
 # Markers a parent Claude Code session or IDE terminal exports (Appendix B.2); asserted absent.
 $script:ParentMarkers = @(
@@ -283,6 +286,7 @@ function Test-RemovedName([string]$Name) {
         if ($upper.StartsWith($prefix, [StringComparison]::Ordinal)) { return $true }
     }
     if ($script:RemoveNames -contains $upper) { return $true }
+    if ($script:CleanEnvOnlyNames -contains $upper) { return $true }
     return ($script:StripFromBase -contains $upper)
 }
 
@@ -364,6 +368,113 @@ function Test-ClaudeLauncher([string]$Exe) {
     return ((Test-Path -LiteralPath (Join-Path $dir 'claude.shim')) -or (Test-Path -LiteralPath (Join-Path $dir 'claude.bunx')))
 }
 
+function Get-HardLinkPaths([string]$Path) {
+    # Every path (on the same volume) under which the file at $Path is hard-linked,
+    # $Path included. A separate type, so a session that loaded an older module keeps working.
+    if (-not ('Dardanus.Dev.HardLinks' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Dardanus.Dev {
+    public static class HardLinks {
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindFirstFileNameW(string fileName, uint flags, ref uint length, StringBuilder linkName);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool FindNextFileNameW(IntPtr findStream, ref uint length, StringBuilder linkName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool FindClose(IntPtr findFile);
+
+        private const int ErrorHandleEof = 38;
+
+        // Volume-relative names (\dir\file.exe) of every hard link of the file.
+        public static string[] GetNames(string path) {
+            var names = new List<string>();
+            var buffer = new StringBuilder(32768);
+            uint length = (uint)buffer.Capacity;
+            IntPtr find = FindFirstFileNameW(path, 0, ref length, buffer);
+            if (find == new IntPtr(-1)) { throw new Win32Exception(Marshal.GetLastWin32Error()); }
+            try {
+                while (true) {
+                    names.Add(buffer.ToString());
+                    length = (uint)buffer.Capacity;
+                    if (!FindNextFileNameW(find, ref length, buffer)) {
+                        int error = Marshal.GetLastWin32Error();
+                        if (error == ErrorHandleEof) { break; }
+                        throw new Win32Exception(error);
+                    }
+                }
+            } finally {
+                FindClose(find);
+            }
+            return names.ToArray();
+        }
+    }
+}
+'@
+    }
+    # .NET resolves relative paths against its own current directory, not this location.
+    if (-not [IO.Path]::IsPathRooted($Path)) { throw "Get-HardLinkPaths needs an absolute path, got '$Path'." }
+    $full = [IO.Path]::GetFullPath($Path)
+    $volume = [IO.Path]::GetPathRoot($full).TrimEnd([char[]]@('\', '/'))
+    return @([Dardanus.Dev.HardLinks]::GetNames($full) | ForEach-Object { $volume + $_ })
+}
+
+function Resolve-DevFakeClaudeExe {
+    # Validates the value of a DARDANUS_DEV_CLAUDE_EXE=<path> assignment for the dev app
+    # (debug builds run sessions with that executable instead of the installed CLI) and
+    # returns its full path. Only the workspace-built fake-claude passes: a regular file
+    # named fake-claude.exe directly in <repo>\target\debug or \release (or the same under
+    # CARGO_TARGET_DIR), reached without symbolic links or junctions, hard-linked only
+    # inside that target folder (cargo links it to deps\), and smaller than any real
+    # claude.exe. A real claude install or a launcher never passes (brief 10.1).
+    param(
+        [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Path,
+        [Parameter(Mandatory = $true)][string]$BaseDirectory
+    )
+    $separators = [char[]]@('\', '/')
+    $roots = @([IO.Path]::GetFullPath((Join-Path (Get-DardanusRepoRoot) 'target')).TrimEnd($separators))
+    if ($env:CARGO_TARGET_DIR) {
+        $roots += [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $env:CARGO_TARGET_DIR)).TrimEnd($separators)
+    }
+    $allowed = @(foreach ($r in $roots) { foreach ($p in @('debug', 'release')) { Join-Path $r $p } })
+    $refuse = {
+        param([string]$Reason)
+        throw ("Refusing DARDANUS_DEV_CLAUDE_EXE={0}: {1}. It may only name the workspace-built fake-claude (cargo build -p fake-claude): fake-claude.exe in {2}." -f $Path, $Reason, ($allowed -join ' or '))
+    }
+    if (-not $Path) { & $refuse 'the value is empty' }
+    $full = $null
+    try { $full = [IO.Path]::GetFullPath([IO.Path]::Combine($BaseDirectory, $Path)) } catch { & $refuse 'it is not a valid path' }
+    if ([IO.Path]::GetFileName($full) -ine 'fake-claude.exe') { & $refuse "the file name is not fake-claude.exe ($full)" }
+    $parent = [IO.Path]::GetDirectoryName($full).TrimEnd($separators)
+    $root = $null
+    foreach ($r in $roots) {
+        foreach ($p in @('debug', 'release')) {
+            if ($parent -ieq (Join-Path $r $p)) { $root = $r }
+        }
+    }
+    if (-not $root) { & $refuse "$full is not directly in a target\debug or target\release folder of this workspace" }
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { & $refuse "$full does not exist" }
+    foreach ($p in @($full, $parent, $root)) {
+        $item = Get-Item -LiteralPath $p -Force
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { & $refuse "$p is a symbolic link, junction or other reparse point" }
+    }
+    if ((Get-Item -LiteralPath $full -Force).Length -ge $script:MinimumClaudeExeBytes) {
+        & $refuse "$full is as large as a real claude.exe"
+    }
+    $links = @()
+    try { $links = @(Get-HardLinkPaths $full) } catch { & $refuse "its hard links cannot be listed ($($_.Exception.Message))" }
+    foreach ($link in $links) {
+        if (-not (Test-PathInside $link $root)) { & $refuse "it is hard-linked to $link, outside $root" }
+    }
+    return $full
+}
+
 function Invoke-CapturedScript {
     # Runs a PowerShell script in a child powershell.exe with this process's environment and
     # returns ExitCode, StdOut and StdErr separately (for scripts that parse JSON output).
@@ -390,7 +501,7 @@ function ConvertFrom-JsonOutput([string]$Text) {
 
 function Show-DardanusChildEnvironment($Child) {
     # Values are printed only for the names Dardanus itself sets.
-    $visible = @('TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR')
+    $visible = @('TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_TMPDIR', 'DARDANUS_DEV_CLAUDE_EXE')
     'Child environment: {0} variables, dev profile {1} (values shown only for names Dardanus sets)' -f $Child.Variables.Count, $Child.ProfileId
     foreach ($name in @($Child.Variables.Keys | Sort-Object)) {
         if ($visible -contains $name) { '  {0}={1}' -f $name, $Child.Variables[$name] } else { '  {0}' -f $name }
@@ -831,4 +942,5 @@ Export-ModuleMember -Function Get-GateVersion, Get-SandboxProfileId, Get-Dardanu
     Invoke-ChildProcess, Resolve-CommandOnPath, Assert-BatchSafeArguments, Test-IsClaudeCommand, Test-PathInside,
     Assert-ScratchWorkingDirectory, Get-ClaudeInstallCandidates, Get-ClaudeVersion, Select-ClaudeExecutable,
     Get-ClaudeInvocationKind, Split-SettingsArgument, New-DevSettingsGuardJson, Assert-NoProjectSettings,
-    Test-BareFlag, Assert-DevProfileSignedIn, Test-ClaudeLauncher, Invoke-CapturedScript, ConvertFrom-JsonOutput
+    Test-BareFlag, Assert-DevProfileSignedIn, Test-ClaudeLauncher, Invoke-CapturedScript, ConvertFrom-JsonOutput,
+    Get-HardLinkPaths, Resolve-DevFakeClaudeExe

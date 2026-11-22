@@ -37,10 +37,11 @@ pub fn all_dirs(paths: &Paths) -> Vec<PathBuf> {
 }
 
 /// Folders that get the protected DACL: the brief 9.4 list plus the UI webview data and
-/// the logs, which 9.5 also treats as sensitive. (Proposed for `Paths::protected_dirs`.)
+/// the logs, which 9.5 also treats as sensitive, and `bin\`, which holds the relay every
+/// session runs. (Proposed for `Paths::protected_dirs`.)
 pub fn protected_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = paths.protected_dirs();
-    dirs.extend([ui_webview_dir(paths), paths.logs()]);
+    dirs.extend([ui_webview_dir(paths), paths.logs(), paths.bin()]);
     dirs
 }
 
@@ -112,8 +113,10 @@ mod tests {
         {
             assert!(dirs.contains(&dir), "{} missing", dir.display());
         }
-        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 2);
+        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 3);
         assert!(protected_dirs(&paths).contains(&paths.logs()));
+        assert!(protected_dirs(&paths).contains(&ui_webview_dir(&paths)), "the webview data folder");
+        assert!(protected_dirs(&paths).contains(&paths.bin()));
     }
 
     #[test]

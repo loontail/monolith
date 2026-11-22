@@ -10,6 +10,7 @@
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import UserCheck from '@lucide/svelte/icons/user-check';
   import { Dialog as DialogPrimitive } from 'bits-ui';
+  import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { ACCOUNT_COLORS, authMethodKey, MAX_LABEL, signInOutcome } from '$lib/accounts/model';
@@ -344,3 +345,24 @@
     </DialogPrimitive.Content>
   </Dialog.Portal>
 </Dialog.Root>
+
+<!-- Signing in again to the adopted default login replaces the user's own login too. -->
+<AlertDialog.Root
+  open={accounts.reloginConfirm !== null}
+  onOpenChange={(next) => {
+    if (!next) accounts.cancelSignInAgain();
+  }}
+>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>{t('account.reloginTitle')}</AlertDialog.Title>
+      <AlertDialog.Description>{t('account.reloginBody')}</AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+      <AlertDialog.Action onclick={() => accounts.confirmSignInAgain()}>
+        {t('account.reloginConfirm')}
+      </AlertDialog.Action>
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

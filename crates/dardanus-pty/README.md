@@ -73,6 +73,16 @@ every run; the tests below verify the same files the same way.
   4 KiB payload (larger ones pass through unparsed), treats BEL inside DCS/SOS/PM/APC as
   data, and does not interpret 8-bit C1 bytes (the stream is UTF-8). Titles are lossy UTF-8
   without control characters.
+- **Unparsed output.** With `parse_output: false` (the sign-in terminal, whose output is
+  never parsed, brief §3.2) the bytes pass through untouched and only `Output` and `Exited`
+  are reported: no titles, bells, reports or probes.
+- **Replay.** `replay::QueryFilter` / `replay::strip_queries` remove terminal queries (DA1,
+  DA2, DA3, DSR/CPR, DECRQM, kitty keyboard flags, XTVERSION, window reports, OSC queries
+  with a `?` parameter, DECRQSS, XTGETTCAP, DECID; 7-bit and UTF-8 C1 forms) from output that
+  is replayed to a re-attached emulator, which would otherwise answer them into the running
+  program. Rendering sequences pass unchanged; long strings pass once they are known not to
+  be queries; a sequence cut by the end of the replay is finished on the live output with
+  `feed_until_ground`. Live output is never filtered.
 - **Frames.** Output is delivered in `Output` frames at least `frame_interval` apart (the
   first output after an idle period goes at once), or as soon as `max_frame_bytes` are pending;
   no `Output` is larger than `max_frame_bytes`. Each frame is the output followed by the
@@ -98,9 +108,10 @@ pseudo consoles with the test child.
   downloads the pinned package from `api.nuget.org` into
   `%LOCALAPPDATA%\Dardanus-dev\cache\conpty\1.25.261109001\` (override the root with
   `DARDANUS_CONPTY_CACHE`), extracts `conpty.dll`, `x64\OpenConsole.exe` and
-  `arm64\OpenConsole.exe` into the runtime layout and checks the package and each file against
-  pinned SHA-256 hashes and a valid Microsoft Authenticode signature. A cache that already
-  exists is verified, not downloaded again. Offline, the bundled tests print a `SKIP` line and
+  `arm64\OpenConsole.exe` into the runtime layout (plus `win-arm64\conpty.dll` for arm64
+  bundles) and checks the package and each file against pinned SHA-256 hashes
+  (`scripts/lib/ConptyPins.psm1`) and a valid Microsoft Authenticode signature. A cache that
+  already exists is verified, not downloaded again; files missing from it are filled in. Offline, the bundled tests print a `SKIP` line and
   pass; set `DARDANUS_REQUIRE_BUNDLED_CONPTY=1` (CI) to make that a failure. A hash or
   signature mismatch always fails.
 - **Both sources.** Every session behaviour runs as `<test>::inbox` and `<test>::bundled`.
@@ -108,5 +119,5 @@ pseudo consoles with the test child.
   reply, S1).
 
 When the package version changes: update the version and every pinned hash in
-`fetch-conpty.ps1`, re-run these tests and the S1 checks (ADR 0002), and update
+`scripts/lib/ConptyPins.psm1`, re-run these tests and the S1 checks (ADR 0002), and update
 THIRD_PARTY_NOTICES.

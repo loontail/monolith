@@ -20,7 +20,7 @@
 
 use std::sync::Arc;
 
-use dardanus_adapter_claude::identity::same_account;
+use dardanus_adapter_claude::identity::{pin_fingerprint, same_account};
 use dardanus_adapter_claude::session::now;
 use dardanus_adapter_claude::signin::{SignInCheck, SignInVerdict};
 use dardanus_core::{Profile, ProfileId, Timestamp};
@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
+use crate::ops::ProfileOp;
 use crate::runtime::{CommandError, Runtime};
 use crate::terminals::{TerminalBytes, TerminalEvent};
 
@@ -55,6 +56,9 @@ struct ProfileState {
     login_expires_at: Option<Timestamp>,
     checked_at: Option<Timestamp>,
     removed_at: Option<Timestamp>,
+    /// The fingerprint of the account a check saw instead of the pinned one.
+    #[serde(default)]
+    pending_identity: Option<String>,
 }
 
 fn state_key(id: &ProfileId) -> String {
@@ -81,6 +85,13 @@ pub struct ProfileView {
     pub running_sessions: u32,
     /// The open login terminal, if any.
     pub login_terminal: Option<String>,
+    /// With `signIn: identityChanged`: the fingerprint of the account the CLI is signed in
+    /// to now (a hash of organization and e-mail hash, never the e-mail). Pass it to
+    /// `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
+    pub pending_identity: Option<String>,
+    /// Signing in again replaces the login the user's own terminal and editor use (the
+    /// adopted default login): the UI asks before it opens the sign-in terminal.
+    pub relogin_replaces_system_login: bool,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -119,6 +130,8 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         removed: st.removed_at.is_some(),
         running_sessions: u32::try_from(rt.adapter.locks().running(&profile.id)).unwrap_or(u32::MAX),
         login_terminal: rt.terminals.login_of(&profile.id).map(|t| t.id.clone()),
+        pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
+        relogin_replaces_system_login: profile.id.is_default(),
         profile,
     }
 }
@@ -140,17 +153,22 @@ pub(crate) fn is_removed(rt: &Runtime, id: &ProfileId) -> bool {
 }
 
 /// Applies a sign-in check to the stored profile. A changed identity replaces the pin
-/// only with `accept_new_identity` (the user confirmed the other account).
-fn apply_check(
-    rt: &Runtime,
-    mut profile: Profile,
-    check: &SignInCheck,
-    accept_new_identity: bool,
-) -> Result<(), CommandError> {
+/// only when `accept` is the fingerprint of the account this check saw (the user confirmed
+/// exactly that account; review finding: check-then-act). The profile is read again here:
+/// a profile removed meanwhile is never stored again. Returns false when `accept` was
+/// given but did not match (the view then carries the new fingerprint).
+fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option<&str>) -> Result<bool, CommandError> {
+    let db = rt.db()?;
+    let mut profile = db.get_profile(id)?.ok_or_else(|| CommandError::not_found(format!("no profile {id}")))?;
     let mut st = load_state(rt, &profile.id);
+    if st.removed_at.is_some() {
+        return Err(CommandError::refused("profileRemoved", "the profile was removed"));
+    }
     st.checked_at = Some(now());
     st.login_expires_at = check.status.expires_at;
     st.message = check.verdict.message();
+    st.pending_identity = None;
+    let mut accepted = true;
     match &check.verdict {
         SignInVerdict::SignedIn => {
             if profile.identity_pin.is_none() {
@@ -158,22 +176,31 @@ fn apply_check(
             }
             st.sign_in = Some(SignInState::SignedIn);
         }
-        SignInVerdict::Changed(_) if accept_new_identity => {
-            profile.identity_pin = check.pin.clone();
-            st.sign_in = Some(SignInState::SignedIn);
-            st.message = None;
+        SignInVerdict::Changed(_) => {
+            let seen = check.pin.as_ref().map(pin_fingerprint);
+            match (accept, &seen) {
+                (Some(a), Some(f)) if a == f => {
+                    profile.identity_pin = check.pin.clone();
+                    st.sign_in = Some(SignInState::SignedIn);
+                    st.message = None;
+                }
+                _ => {
+                    accepted = accept.is_none();
+                    st.sign_in = Some(SignInState::IdentityChanged);
+                    st.pending_identity = seen;
+                }
+            }
         }
-        SignInVerdict::Changed(_) => st.sign_in = Some(SignInState::IdentityChanged),
         SignInVerdict::Mismatch(_) => st.sign_in = Some(SignInState::Mismatch),
         SignInVerdict::NotSignedIn => {
             st.sign_in =
                 Some(if profile.identity_pin.is_some() { SignInState::SignedOut } else { SignInState::NeedsSignIn });
         }
     }
-    rt.db()?.upsert_profile(&profile)?;
+    db.upsert_profile(&profile)?;
     save_state(rt, &profile.id, &st)?;
     tracing::info!(profile = %profile.id, verdict = check.verdict.code(), "sign-in checked");
-    Ok(())
+    Ok(accepted)
 }
 
 /// Every profile with its sign-in state (removed ones included, marked).
@@ -229,6 +256,7 @@ pub async fn profile_login_start(
     on_events: Channel<TerminalEvent>,
 ) -> Result<String, CommandError> {
     let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
     let profile = get_profile(&rt, &profile_id)?;
     if is_removed(&rt, &profile_id) {
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
@@ -239,6 +267,8 @@ pub async fn profile_login_start(
     if rt.adapter.locks().running(&profile_id) > 0 {
         return Err(CommandError::refused("sessionsRunning", "stop this profile's sessions before signing in again"));
     }
+    // Held until the sign-in check after the terminal is applied (ops.rs).
+    let op = Arc::new(std::sync::Mutex::new(Some(rt.profile_ops.begin(&profile_id, ProfileOp::SignIn)?)));
     let relogin = profile.identity_pin.is_some();
     let adapter = Arc::clone(&rt.adapter);
     let p = profile.clone();
@@ -251,35 +281,44 @@ pub async fn profile_login_start(
     let sink_terminal = Arc::clone(&terminal);
     let sink_rt = Arc::clone(&rt);
     let sink_profile = profile_id.clone();
+    let sink_op = Arc::clone(&op);
     let make_sink = move || -> dardanus_pty::EventSink {
         let t = Arc::clone(&sink_terminal);
         let rt = Arc::clone(&sink_rt);
         let profile = sink_profile.clone();
+        let op = Arc::clone(&sink_op);
+        // The sign-in terminal's output is not parsed (no title, bell or status events):
+        // the bytes go to the view only (brief §3.2).
         Box::new(move |event| match event {
             dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
-            dardanus_pty::PtyEvent::Title(title) => t.send_event(TerminalEvent::Title { title }),
-            dardanus_pty::PtyEvent::Bell => t.send_event(TerminalEvent::Bell),
             dardanus_pty::PtyEvent::Exited(code) => {
                 t.mark_ended(code);
                 t.send_event(TerminalEvent::Exited { exit_code: code });
-                let (t, rt, profile) = (Arc::clone(&t), Arc::clone(&rt), profile.clone());
+                let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
                 tauri::async_runtime::spawn(async move {
-                    match check_sign_in(&rt, &profile, false).await {
+                    let adapter = Arc::clone(&rt.adapter);
+                    let id = profile.clone();
+                    let _ = tauri::async_runtime::spawn_blocking(move || adapter.remove_login_runtime(&id)).await;
+                    match check_sign_in(&rt, &profile, None).await {
                         Ok(v) => t.send_event(TerminalEvent::SignIn { profile: Box::new(v) }),
                         Err(e) => tracing::warn!(error = %e, "sign-in check after the login terminal failed"),
                     }
                     rt.terminals.remove(&t.id);
+                    // The sign-in operation ends only now: a removal waits for the check.
+                    drop(op.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
                 });
             }
-            dardanus_pty::PtyEvent::Status(_) | dardanus_pty::PtyEvent::StatusProbe => {}
+            dardanus_pty::PtyEvent::Title(_)
+            | dardanus_pty::PtyEvent::Bell
+            | dardanus_pty::PtyEvent::Status(_)
+            | dardanus_pty::PtyEvent::StatusProbe => {}
         })
     };
     let adapter = Arc::clone(&rt.adapter);
-    let spawned = tauri::async_runtime::spawn_blocking(move || {
-        adapter.spawn_terminal(&spec, cols.max(1), rows.max(1), &make_sink)
-    })
-    .await
-    .map_err(CommandError::join)?;
+    let (cols, rows) = crate::sessions::clamp_size(cols, rows);
+    let spawned = tauri::async_runtime::spawn_blocking(move || adapter.spawn_terminal(&spec, cols, rows, &make_sink))
+        .await
+        .map_err(CommandError::join)?;
     match spawned {
         Ok(process) => {
             rt.terminals.set_login_pty(&terminal, Arc::new(process.pty));
@@ -288,39 +327,51 @@ pub async fn profile_login_start(
         }
         Err(e) => {
             rt.terminals.remove(&terminal.id);
+            let adapter = Arc::clone(&rt.adapter);
+            let id = profile_id.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || adapter.remove_login_runtime(&id)).await;
             Err(e.into())
         }
     }
 }
 
-async fn check_sign_in(
-    rt: &Arc<Runtime>,
-    id: &ProfileId,
-    accept_new_identity: bool,
-) -> Result<ProfileView, CommandError> {
+async fn check_sign_in(rt: &Arc<Runtime>, id: &ProfileId, accept: Option<String>) -> Result<ProfileView, CommandError> {
+    let _op = rt.profile_ops.begin(id, ProfileOp::Check)?;
     let profile = get_profile(rt, id)?;
+    if is_removed(rt, id) {
+        return Err(CommandError::refused("profileRemoved", "the profile was removed"));
+    }
     let check = rt.adapter.check_sign_in(&profile).await?;
     let rt2 = Arc::clone(rt);
     let id = id.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        apply_check(&rt2, profile, &check, accept_new_identity)?;
-        view_of(&rt2, &id)
+    let (accepted, view) = tauri::async_runtime::spawn_blocking(move || {
+        let accepted = apply_check(&rt2, &id, &check, accept.as_deref())?;
+        Ok::<_, CommandError>((accepted, view_of(&rt2, &id)?))
     })
     .await
-    .map_err(CommandError::join)?
+    .map_err(CommandError::join)??;
+    if !accepted {
+        return Err(CommandError::refused(
+            "identityFingerprintMismatch",
+            "the CLI is now signed in to yet another account; review it before accepting",
+        ));
+    }
+    Ok(view)
 }
 
-/// "Check sign-in": `claude auth status` with the profile's environment. With
-/// `accept_new_identity`, a login to another account replaces the pin (the user
-/// confirmed it); otherwise the profile shows `identityChanged` and cannot start sessions.
+/// "Check sign-in": `claude auth status` with the profile's environment. A login to
+/// another account than the pin shows `identityChanged` with its `pendingIdentity`
+/// fingerprint, and the profile cannot start sessions. To accept that account, pass its
+/// fingerprint as `accept_fingerprint`: the pin is replaced only when this check sees the
+/// same account again (`identityFingerprintMismatch` otherwise; the view is updated).
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_check_sign_in(
     rt: State<'_, Arc<Runtime>>,
     profile_id: ProfileId,
-    accept_new_identity: bool,
+    accept_fingerprint: Option<String>,
 ) -> Result<ProfileView, CommandError> {
-    check_sign_in(&rt, &profile_id, accept_new_identity).await
+    check_sign_in(&rt, &profile_id, accept_fingerprint).await
 }
 
 /// The user's existing login as found by detection (nothing is stored).
@@ -377,6 +428,7 @@ pub async fn profile_adopt_default(
     color: String,
 ) -> Result<ProfileView, CommandError> {
     let id = ProfileId::new(ProfileId::DEFAULT);
+    let _op = rt.profile_ops.begin(&id, ProfileOp::Check)?;
     if rt.db()?.get_profile(&id)?.is_some() && !is_removed(&rt, &id) {
         return Err(CommandError::refused("alreadyAdopted", "the existing login is already a profile"));
     }
@@ -430,16 +482,21 @@ pub async fn profile_update(
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_logout(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<ProfileView, CommandError> {
-    let profile = get_profile(&rt, &profile_id)?;
+    logout_profile(&rt, profile_id).await
+}
+
+async fn logout_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<ProfileView, CommandError> {
+    let profile = get_profile(rt, &profile_id)?;
     if profile.id.is_default() {
         return Err(CommandError::refused(
             "defaultLogin",
             "the existing login is shared with your terminal and editor; log out there with `claude auth logout`",
         ));
     }
-    busy_check(&rt, &profile_id)?;
+    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Logout)?;
+    busy_check(rt, &profile_id)?;
     let out = rt.adapter.logout(&profile).await?;
-    let rt2 = Arc::clone(&rt);
+    let rt2 = Arc::clone(rt);
     tauri::async_runtime::spawn_blocking(move || {
         let mut st = load_state(&rt2, &profile_id);
         st.checked_at = Some(now());
@@ -474,8 +531,13 @@ fn busy_check(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_remove(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<(), CommandError> {
-    let profile = get_profile(&rt, &profile_id)?;
-    busy_check(&rt, &profile_id)?;
+    remove_profile(&rt, profile_id).await
+}
+
+async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), CommandError> {
+    let op = rt.profile_ops.begin(&profile_id, ProfileOp::Remove)?;
+    let profile = get_profile(rt, &profile_id)?;
+    busy_check(rt, &profile_id)?;
     if !profile.id.is_default() {
         let out = rt.adapter.logout(&profile).await?;
         if !out.signed_out {
@@ -485,7 +547,7 @@ pub async fn profile_remove(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) 
             ));
         }
     }
-    let rt2 = Arc::clone(&rt);
+    let rt2 = Arc::clone(rt);
     tauri::async_runtime::spawn_blocking(move || {
         rt2.adapter.remove_profile_files(&profile)?;
         let db = rt2.db()?;
@@ -507,8 +569,142 @@ pub async fn profile_remove(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) 
             save_state(&rt2, &profile_id, &st)?;
         }
         tracing::info!(profile = %profile_id, "profile removed");
+        drop(op);
         Ok(())
     })
     .await
     .map_err(CommandError::join)?
+}
+
+#[cfg(test)]
+mod tests {
+    use dardanus_adapter_claude::identity::PinMismatch;
+    use dardanus_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
+
+    use super::*;
+    use crate::store::StoreHandle;
+
+    fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        for d in paths.protected_dirs() {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let rt = Runtime::for_tests(&paths, Arc::new(StoreHandle::sqlite_in_memory().unwrap()));
+        (tmp, rt)
+    }
+
+    fn pin(org: &str, hash: &str) -> IdentityPin {
+        IdentityPin {
+            auth_method: "claude.ai".into(),
+            config_directory: r"C:\p".into(),
+            organization_id: Some(org.into()),
+            email_hash: Some(hash.into()),
+            pinned_at: Timestamp(1),
+        }
+    }
+
+    fn profile(id: &str, pinned: Option<IdentityPin>) -> Profile {
+        Profile {
+            id: ProfileId::new(id),
+            provider_id: ProviderId::new("claude"),
+            label: "P".into(),
+            color: "#abc".into(),
+            home_dir: None,
+            env_allowlist: vec![],
+            identity_pin: pinned,
+            policy_flags: PolicyFlags::default(),
+            created_at: Timestamp(1),
+        }
+    }
+
+    fn changed(to: IdentityPin) -> SignInCheck {
+        SignInCheck {
+            status: AuthStatus {
+                logged_in: true,
+                method: Some("claude.ai".into()),
+                config_directory: None,
+                expires_at: None,
+                organization: to.organization_id.clone(),
+            },
+            verdict: SignInVerdict::Changed(PinMismatch::Account { reported: true }),
+            pin: Some(to),
+        }
+    }
+
+    /// Review finding 9: accepting a changed identity needs the fingerprint of the account
+    /// the fresh check saw; a different account in between is not accepted.
+    #[test]
+    fn a_new_identity_is_accepted_only_with_its_fingerprint() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", Some(pin("o1", "h1")))).unwrap();
+        let b = pin("o1", "h2");
+        assert!(apply_check(&rt, &id, &changed(b.clone()), None).unwrap());
+        let v = view_of(&rt, &id).unwrap();
+        assert_eq!(v.sign_in, SignInState::IdentityChanged);
+        let fp = v.pending_identity.clone().expect("a fingerprint");
+        assert_eq!(fp, pin_fingerprint(&b));
+        assert!(!fp.contains("h2") && !fp.contains("o1"));
+
+        // Meanwhile the CLI was signed in to a third account: refused, pin kept.
+        let c = pin("o1", "h3");
+        assert!(!apply_check(&rt, &id, &changed(c.clone()), Some(&fp)).unwrap());
+        let v = view_of(&rt, &id).unwrap();
+        assert_eq!(v.profile.identity_pin.as_ref().and_then(|p| p.email_hash.as_deref()), Some("h1"));
+        assert_eq!(v.pending_identity, Some(pin_fingerprint(&c)), "the view shows what is there now");
+
+        // The fingerprint of what the check sees replaces the pin.
+        assert!(apply_check(&rt, &id, &changed(c), v.pending_identity.as_deref()).unwrap());
+        let v = view_of(&rt, &id).unwrap();
+        assert_eq!(v.sign_in, SignInState::SignedIn);
+        assert_eq!(v.profile.identity_pin.as_ref().and_then(|p| p.email_hash.as_deref()), Some("h3"));
+        assert!(v.pending_identity.is_none());
+    }
+
+    /// Review finding 14: a check that finishes after the profile was removed does not
+    /// store it again.
+    #[test]
+    fn a_late_check_never_resurrects_a_removed_profile() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        let check = changed(pin("o1", "h1"));
+        assert_eq!(apply_check(&rt, &id, &check, None).unwrap_err().kind, crate::runtime::CommandErrorKind::NotFound);
+        assert!(rt.db().unwrap().get_profile(&id).unwrap().is_none());
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", None)).unwrap();
+        save_state(&rt, &id, &ProfileState { removed_at: Some(Timestamp(5)), ..ProfileState::default() }).unwrap();
+        assert_eq!(apply_check(&rt, &id, &check, None).unwrap_err().code.as_deref(), Some("profileRemoved"));
+        assert!(rt.db().unwrap().get_profile(&id).unwrap().unwrap().identity_pin.is_none());
+    }
+
+    /// Review findings 14 and 15: the default login is never logged out (only forgotten),
+    /// shows the re-login warning flag, and a removal waits for running operations.
+    #[test]
+    fn the_default_login_is_forgotten_never_logged_out() {
+        let (_tmp, rt) = runtime();
+        let default = ProfileId::new(ProfileId::DEFAULT);
+        let mut p = profile(ProfileId::DEFAULT, Some(pin("o1", "h1")));
+        p.label = "Existing login".into();
+        rt.db().unwrap().upsert_profile(&p).unwrap();
+        std::fs::create_dir_all(rt.adapter.config().paths.profile_tmp_dir(&default)).unwrap();
+        let v = view_of(&rt, &default).unwrap();
+        assert!(v.is_default && v.relogin_replaces_system_login);
+        let other = profile("ab12cd34", None);
+        rt.db().unwrap().upsert_profile(&other).unwrap();
+        assert!(!view_of(&rt, &other.id).unwrap().relogin_replaces_system_login);
+
+        tauri::async_runtime::block_on(async {
+            let err = logout_profile(&rt, default.clone()).await.unwrap_err();
+            assert_eq!(err.code.as_deref(), Some("defaultLogin"));
+            // A running check blocks the removal.
+            let check = rt.profile_ops.begin(&default, ProfileOp::Check).unwrap();
+            let err = remove_profile(&rt, default.clone()).await.unwrap_err();
+            assert_eq!(err.code.as_deref(), Some("profileOperationRunning"));
+            drop(check);
+            // Forgetting runs no CLI (there is none here) and deletes only profiles\default.
+            remove_profile(&rt, default.clone()).await.unwrap();
+        });
+        assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
+        assert!(!rt.adapter.config().paths.profile_root(&default).exists());
+    }
 }

@@ -35,6 +35,7 @@ mod frames;
 #[cfg_attr(not(windows), path = "unsupported.rs")]
 mod host;
 mod osc7501;
+pub mod replay;
 mod session;
 mod vt;
 
@@ -96,6 +97,10 @@ pub struct PtyConfig {
     pub max_frame_bytes: usize,
     /// Answer the OSC 7501 capability probe (off when integrations are off).
     pub answer_osc7501: bool,
+    /// Parse the output for titles, BEL and OSC 7501 (default). Off: the bytes pass
+    /// through untouched and only `Output` and `Exited` are reported (the sign-in
+    /// terminal, whose output is never parsed, brief §3.2).
+    pub parse_output: bool,
 }
 
 impl PtyConfig {
@@ -119,6 +124,7 @@ impl PtyConfig {
             frame_interval: Duration::from_millis(16),
             max_frame_bytes: 1 << 20,
             answer_osc7501: true,
+            parse_output: true,
         }
     }
 }

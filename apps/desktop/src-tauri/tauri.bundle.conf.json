@@ -9,6 +9,12 @@
       "native/conpty.dll": "conpty.dll",
       "native/x64/OpenConsole.exe": "x64/OpenConsole.exe",
       "native/arm64/OpenConsole.exe": "arm64/OpenConsole.exe"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/installer-hooks.nsh"
+      }
     }
   }
 }

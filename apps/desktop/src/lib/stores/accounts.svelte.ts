@@ -32,6 +32,8 @@ export class AccountsStore {
   views = $state.raw<ProfileView[]>([]);
   /** The account an action runs for, and which action. */
   busy = $state.raw<{ id: ProfileId; action: AccountAction } | null>(null);
+  /** A re-sign-in that replaces the login the user's own terminal uses, waiting for "yes". */
+  reloginConfirm = $state.raw<ProfileView | null>(null);
   readonly flow: AddAccountFlow;
 
   readonly #rt: () => Runtime;
@@ -77,8 +79,23 @@ export class AccountsStore {
     this.flow.start(this.list.map((v) => ({ label: v.profile.label, color: v.profile.color })));
   }
 
+  /** Signing in again; for the adopted default login only after the user confirmed. */
   signInAgain(view: ProfileView): void {
+    if (view.reloginReplacesSystemLogin) {
+      this.reloginConfirm = view;
+      return;
+    }
     this.flow.startSignIn(view);
+  }
+
+  confirmSignInAgain(): void {
+    const view = this.reloginConfirm;
+    this.reloginConfirm = null;
+    if (view) this.flow.startSignIn(view);
+  }
+
+  cancelSignInAgain(): void {
+    this.reloginConfirm = null;
   }
 
   async update(id: ProfileId, label: string, color: string): Promise<boolean> {

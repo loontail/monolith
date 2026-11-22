@@ -600,6 +600,7 @@ dependencies = [
  "futures-util",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "specta",
  "specta-typescript",
  "tauri",
@@ -612,6 +613,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+ "webview2-com",
  "windows",
 ]
 
@@ -2986,6 +2988,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
  "windows",
 ]

@@ -31,11 +31,22 @@
     -ProfileId, performs the same gate, sign-in and guard steps, and hands the results to
     the program as DARDANUS_DEV_CLAUDE_EXE, DARDANUS_DEV_CLAUDE_SETTINGS (inline JSON for
     --settings) and DARDANUS_DEV_SCRATCH_ROOT (claude's cwd must stay under it). Any other
-    non-claude command with -ProfileId is refused.
+    non-claude command with -ProfileId is refused. These three names are never taken from
+    the user's environment.
+
+    DARDANUS_DEV_CLAUDE_EXE=<path> before the command (not on the Appendix B.3 allowlist)
+    makes a debug build of the dev app run its sessions with fake-claude instead of the
+    installed CLI. The path resolves against the caller's location and must be the
+    workspace-built fake-claude: a regular file named fake-claude.exe directly in
+    <repo>\target\debug or <repo>\target\release (or CARGO_TARGET_DIR\debug|release),
+    without symbolic links or junctions, hard-linked only inside that target folder and
+    smaller than a real claude.exe; anything else (a real claude install, a launcher) is
+    refused. The child gets the full path. It cannot be combined with -Harness, -ProfileId
+    or a claude command.
 
 .NOTES
     Usage (options first; NAME=VALUE pairs right before the command add allowlisted
-    variables, Appendix B.3):
+    variables, Appendix B.3, or the checked DARDANUS_DEV_CLAUDE_EXE):
 
       powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-env.ps1
           [-ProfileId <id>] [-Harness] [-WorkingDirectory <dir>] [-AllowBelowGate]
@@ -59,6 +70,9 @@
 
 .EXAMPLE
     scripts\clean-env.ps1 -- pnpm dev
+
+.EXAMPLE
+    scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -92,8 +106,15 @@ while ($i -lt $argv.Count) {
 }
 
 $assignments = New-Object 'System.Collections.Generic.List[string]'
+$fakeClaudeValue = $null
 while ($i -lt $argv.Count -and $argv[$i] -match '^[A-Za-z_][A-Za-z0-9_]*=') {
-    $assignments.Add($argv[$i])
+    $eq = $argv[$i].IndexOf('=')
+    if ($argv[$i].Substring(0, $eq) -ieq 'DARDANUS_DEV_CLAUDE_EXE') {
+        if ($null -ne $fakeClaudeValue) { throw 'Pass DARDANUS_DEV_CLAUDE_EXE at most once.' }
+        $fakeClaudeValue = $argv[$i].Substring($eq + 1)
+    } else {
+        $assignments.Add($argv[$i])
+    }
     $i++
 }
 $command = $null
@@ -101,8 +122,20 @@ if ($i -lt $argv.Count) { $command = $argv[$i] }
 $commandArgs = @()
 if ($i + 1 -lt $argv.Count) { $commandArgs = @($argv[($i + 1)..($argv.Count - 1)]) }
 
+$callerDirectory = (Get-Location).ProviderPath
+$fakeClaude = $null
+if ($null -ne $fakeClaudeValue) {
+    # Dev app with fake-claude only: the harness hands over the real CLI itself, and a
+    # real claude or a dev profile has nothing to do with a fake run.
+    if ($harness) { throw 'DARDANUS_DEV_CLAUDE_EXE cannot be combined with -Harness: the harness sets it to the real CLI after the gate and sign-in checks.' }
+    if ($profileId) { throw 'DARDANUS_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile; drop -ProfileId.' }
+    if ($command -and (Test-IsClaudeCommand $command)) { throw 'DARDANUS_DEV_CLAUDE_EXE is for the dev app (pnpm dev), not for claude.' }
+    $fakeClaude = Resolve-DevFakeClaudeExe -Path $fakeClaudeValue -BaseDirectory $callerDirectory
+}
+
 if ($profileId) { Assert-DevProfileId $profileId }
 $child = New-DardanusChildEnvironment -ProfileId $profileId -Assignments $assignments.ToArray()
+if ($fakeClaude) { $child.Variables['DARDANUS_DEV_CLAUDE_EXE'] = $fakeClaude }
 Write-ProviderVariableNotice $child.Removed
 
 if ($showEnvironment) {
@@ -111,7 +144,6 @@ if ($showEnvironment) {
 }
 if (-not $command) { throw "No command given. $usage" }
 
-$callerDirectory = (Get-Location).ProviderPath
 function Resolve-FromCaller([string]$Path) { return [IO.Path]::GetFullPath([IO.Path]::Combine($callerDirectory, $Path)) }
 
 $isClaude = Test-IsClaudeCommand $command

@@ -14,6 +14,7 @@ use std::time::Duration;
 use dardanus_adapter_claude::SharedAdapter;
 use dardanus_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
 use dardanus_adapter_claude::session::now;
+use dardanus_adapter_claude::vendor;
 use dardanus_core::{
     AgentAdapter, Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, ProfileId, ProjectId,
     ProviderId, RateLimit, RequestId, ResumeSession, SendOutcome, Session, SessionHandle, SessionId, SessionStatus,
@@ -25,6 +26,7 @@ use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Channel;
 
+use crate::ops::ProfileOp;
 use crate::profiles::{get_profile, is_removed};
 use crate::runtime::{CommandError, Runtime};
 use crate::terminals::{Terminal, TerminalBytes};
@@ -33,6 +35,16 @@ use crate::terminals::{Terminal, TerminalBytes};
 const FRAME: Duration = Duration::from_millis(16);
 /// Longest title kept from the terminal title.
 const MAX_TITLE: usize = 200;
+/// Largest input-box text one `session_send_text` takes.
+pub const MAX_SEND_BYTES: usize = 256 << 10;
+
+/// Terminal sizes the UI may ask for (columns, rows), clamped for a start.
+pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
+    (
+        cols.clamp(crate::terminals::MIN_SIZE, crate::terminals::MAX_COLS),
+        rows.clamp(crate::terminals::MIN_SIZE, crate::terminals::MAX_ROWS),
+    )
+}
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -59,11 +71,11 @@ impl LiveSession {
         }
     }
 
-    fn has_exited(&self) -> bool {
+    pub(crate) fn has_exited(&self) -> bool {
         *self.exited.borrow()
     }
 
-    async fn wait_exited(&self, timeout: Duration) -> bool {
+    pub(crate) async fn wait_exited(&self, timeout: Duration) -> bool {
         let mut rx = self.exited.subscribe();
         if *rx.borrow() {
             return true;
@@ -134,6 +146,11 @@ pub struct SendResult {
     /// "notification", "terminalBlocked", "usageLimit", "vimMode", "terminalInput",
     /// "bridgeSilent", "customKeybindings", "working", "notRunning".
     pub reason: Option<String>,
+    /// What the text writer noticed in the text: "shellMode" (starts with `!`: a shell
+    /// command the CLI runs without asking), "slashCommand", "trailingBackslash" (Enter
+    /// adds a newline instead of submitting), "invisibleRemoved", "controlsRemoved",
+    /// "tabsExpanded".
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -153,13 +170,15 @@ pub struct StopResult {
     pub exited: bool,
 }
 
-fn send_result(outcome: SendOutcome, queue_policy: bool) -> SendResult {
+fn send_result(outcome: SendOutcome, queue_policy: bool, warnings: Vec<String>) -> SendResult {
     match outcome {
-        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, written: true, reason: None },
-        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, written: queue_policy, reason: None },
+        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings },
+        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, written: queue_policy, reason: None, warnings },
         SendOutcome::Held(code) => match code.strip_prefix("notSubmitted:") {
-            Some(rest) => SendResult { outcome: SendKind::Held, written: true, reason: Some(rest.to_string()) },
-            None => SendResult { outcome: SendKind::Held, written: false, reason: Some(code) },
+            Some(rest) => {
+                SendResult { outcome: SendKind::Held, written: true, reason: Some(rest.to_string()), warnings }
+            }
+            None => SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings },
         },
     }
 }
@@ -179,22 +198,28 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 }
             }
             EventKind::VendorSessionStarted if e.payload["main"] == true => {
-                if let (Some(vid), Some(mut s)) = (e.payload["vendorSessionId"].as_str(), db.get_session(&live.id)?)
-                    && s.current_vendor_session().is_none_or(|v| v.vendor_session_id != vid)
+                // The session runtime checked both values (a UUID; a transcript in the
+                // profile's own projects folder) and removed what failed; the id is
+                // checked again here because Resume runs what is stored.
+                if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
+                    && let Some(mut s) = db.get_session(&live.id)?
                 {
-                    s.vendor_sessions.push(VendorSessionRef {
-                        vendor_session_id: vid.to_string(),
-                        transcript_path: e.payload["transcriptPath"].as_str().map(Into::into),
-                        started_at: e.ts,
-                    });
-                    db.upsert_session(&s)?;
-                } else if let (Some(path), Some(mut s)) =
-                    (e.payload["transcriptPath"].as_str(), db.get_session(&live.id)?)
-                    && let Some(last) = s.vendor_sessions.last_mut()
-                    && last.transcript_path.is_none()
-                {
-                    last.transcript_path = Some(path.into());
-                    db.upsert_session(&s)?;
+                    let path = e.payload["transcriptPath"].as_str().map(std::path::PathBuf::from);
+                    let current = s.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id));
+                    if current.as_deref() != Some(vid.as_str()) {
+                        s.vendor_sessions.push(VendorSessionRef {
+                            vendor_session_id: vid,
+                            transcript_path: path,
+                            started_at: e.ts,
+                        });
+                        db.upsert_session(&s)?;
+                    } else if let Some(path) = path
+                        && let Some(last) = s.vendor_sessions.last_mut()
+                        && last.transcript_path.is_none()
+                    {
+                        last.transcript_path = Some(path);
+                        db.upsert_session(&s)?;
+                    }
                 }
             }
             EventKind::InteractionOpened => {
@@ -360,7 +385,11 @@ pub async fn session_start(
     on_events: Channel<Vec<Event>>,
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    // No logout, removal or sign-in of the profile while it starts (ops.rs).
+    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
+    let (cols, rows) = clamp_size(cols, rows);
     let (profile, project, session) = {
         let rt = Arc::clone(&rt);
         let (profile_id, project_id) = (profile_id.clone(), project_id.clone());
@@ -404,8 +433,8 @@ pub async fn session_start(
         permission_mode: None,
         model: None,
         effort: None,
-        cols: cols.max(1),
-        rows: rows.max(1),
+        cols,
+        rows,
     };
     match SharedAdapter(Arc::clone(&rt.adapter)).start(req).await {
         Ok(handle) => Ok(register(&rt, handle, on_output, on_events)),
@@ -433,9 +462,11 @@ pub async fn session_resume(
     on_events: Channel<Vec<Event>>,
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
     if rt.sessions.get(&session_id).is_ok() {
         return Err(CommandError::refused("conversationOpen", "the session is already running"));
     }
+    let (cols, rows) = clamp_size(cols, rows);
     let (session, profile, project) = {
         let rt = Arc::clone(&rt);
         let id = session_id.clone();
@@ -451,10 +482,13 @@ pub async fn session_resume(
         .await
         .map_err(CommandError::join)??
     };
+    let _op = rt.profile_ops.begin(&profile.id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile.id)?;
-    let vendor = session
-        .current_vendor_session()
-        .map(|v| v.vendor_session_id.clone())
+    // Only a conversation Dardanus assigned, or one with a transcript in the profile's own
+    // projects folder (never an id or path a forged SessionStart reported).
+    let vendor = rt
+        .adapter
+        .resume_target(&session, &profile)
         .ok_or_else(|| CommandError::refused("nothingToResume", "the session has no conversation to resume"))?;
     let start = StartSession {
         session,
@@ -464,8 +498,8 @@ pub async fn session_resume(
         permission_mode: None,
         model: None,
         effort: None,
-        cols: cols.max(1),
-        rows: rows.max(1),
+        cols,
+        rows,
     };
     let handle = SharedAdapter(Arc::clone(&rt.adapter))
         .resume(ResumeSession { start, vendor_session: vendor })
@@ -511,9 +545,16 @@ pub async fn session_send_text(
     session_id: SessionId,
     text: String,
 ) -> Result<SendResult, CommandError> {
+    if text.len() > MAX_SEND_BYTES {
+        return Err(CommandError::invalid(format!("the text is longer than {} KiB", MAX_SEND_BYTES >> 10)));
+    }
     let live = rt.sessions.get(&session_id)?;
+    // The same pure preparation the session runs, for the UI's notes on the text.
+    let warnings = dardanus_adapter_claude::gate::prepare_text(&text, true)
+        .map(|p| p.warnings.iter().map(|w| w.code().to_string()).collect())
+        .unwrap_or_default();
     let outcome = live.handle.send_input(UserInput::Typed(text)).await.map_err(CommandError::from_core)?;
-    Ok(send_result(outcome, rt.adapter.config().session.queue_while_working))
+    Ok(send_result(outcome, rt.adapter.config().session.queue_while_working, warnings))
 }
 
 /// Interrupt (one Esc), only while a turn runs and nothing is open.
@@ -578,22 +619,36 @@ mod tests {
 
     #[test]
     fn send_outcomes_map_to_results() {
+        let none = Vec::new;
         assert_eq!(
-            send_result(SendOutcome::Sent, false),
-            SendResult { outcome: SendKind::Sent, written: true, reason: None }
+            send_result(SendOutcome::Sent, false, none()),
+            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] }
         );
         assert_eq!(
-            send_result(SendOutcome::Queued, false),
-            SendResult { outcome: SendKind::Queued, written: false, reason: None }
+            send_result(SendOutcome::Queued, false, none()),
+            SendResult { outcome: SendKind::Queued, written: false, reason: None, warnings: vec![] }
         );
-        assert!(send_result(SendOutcome::Queued, true).written);
+        assert!(send_result(SendOutcome::Queued, true, none()).written);
         assert_eq!(
-            send_result(SendOutcome::Held("decisionOpen".into()), false),
-            SendResult { outcome: SendKind::Held, written: false, reason: Some("decisionOpen".into()) }
+            send_result(SendOutcome::Held("decisionOpen".into()), false, none()),
+            SendResult {
+                outcome: SendKind::Held,
+                written: false,
+                reason: Some("decisionOpen".into()),
+                warnings: vec![]
+            }
         );
         assert_eq!(
-            send_result(SendOutcome::Held("notSubmitted:dialog".into()), false),
-            SendResult { outcome: SendKind::Held, written: true, reason: Some("dialog".into()) }
+            send_result(SendOutcome::Held("notSubmitted:dialog".into()), false, vec!["shellMode".into()]),
+            SendResult {
+                outcome: SendKind::Held,
+                written: true,
+                reason: Some("dialog".into()),
+                warnings: vec!["shellMode".into()]
+            }
         );
+        assert_eq!(clamp_size(0, 0), (2, 2));
+        assert_eq!(clamp_size(5000, 5000), (1000, 500));
+        assert_eq!(clamp_size(120, 30), (120, 30));
     }
 }

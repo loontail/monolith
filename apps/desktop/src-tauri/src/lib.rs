@@ -2,17 +2,22 @@
 //! in the workspace crates; this crate wires them to Tauri.
 //!
 //! Startup order matters: the WebView2 environment is settled while the process has one
-//! thread, folders exist before logging starts, and logging starts before anything else
-//! can fail, so every later problem lands in the (redacted) log.
+//! thread; the single-instance lock is taken before any folder is swept or any stored
+//! state is touched (a second instance only focuses the first and exits); folders exist
+//! before logging starts, and logging starts before anything else can fail, so every
+//! later problem lands in the (redacted) log.
 
+mod instance;
 mod ipc;
 mod links;
 mod logging;
 mod navigation;
+mod ops;
 mod paths;
 mod platform;
 mod profiles;
 mod projects;
+mod quit;
 mod runtime;
 mod sessions;
 mod settings;
@@ -47,6 +52,19 @@ pub fn run() {
 
 fn start(cdp: bool) -> anyhow::Result<i32> {
     let paths = paths::resolve()?;
+    // One instance per data root, before any sweep (instance.rs).
+    let instance = match instance::acquire(&paths.root).context("cannot take the single-instance lock")? {
+        instance::Acquired::First(lock) => lock,
+        instance::Acquired::Running { pid } => {
+            let focused = pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE));
+            eprintln!(
+                "dardanus: already running for {}; {}",
+                paths.root.display(),
+                if focused { "brought its window to the front" } else { "its window was not found" }
+            );
+            return Ok(0);
+        }
+    };
     paths::create_all(&paths)?;
     let (log_guard, log_problem) = logging::init(&paths.logs());
     let mut warnings = Vec::new();
@@ -60,6 +78,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         root = %paths.root.display(),
         "Dardanus starting"
     );
+    tracing::debug!(lock = %instance.path.display(), "single-instance lock held");
     if cdp {
         tracing::warn!("DARDANUS_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:9222 (debug build)");
     }
@@ -91,7 +110,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
     let webview_dir = paths::ui_webview_dir(&paths);
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
-    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store));
+    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp);
     let state = AppState { paths, store, warnings };
 
     let app = tauri::Builder::default()
@@ -99,6 +118,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         .manage(Arc::clone(&runtime))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
+            specta.mount_events(app);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone()) {
                 tracing::error!("{e:#}");
@@ -108,13 +128,22 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         })
         .build(tauri::generate_context!())
         .context("cannot build the Tauri app")?;
-    let code = app.run_return(move |_app, event| {
-        if let tauri::RunEvent::Exit = event {
-            runtime.shutdown_blocking();
+    let code = app.run_return(move |app, event| match event {
+        // Closing the window or quitting while sessions run asks the user first (quit.rs).
+        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
+            if label == window::MAIN_LABEL && quit::intercept(app, &runtime) =>
+        {
+            api.prevent_close();
         }
+        tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
+            api.prevent_exit();
+        }
+        tauri::RunEvent::Exit => runtime.shutdown_blocking(),
+        _ => {}
     });
     tracing::info!(code, "Dardanus exiting");
     drop(log_guard);
+    drop(instance);
     Ok(code)
 }
 

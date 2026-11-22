@@ -8,11 +8,23 @@
 //! decision request and OSC 7501 `blocked`; dialog notifications are a lagging backstop
 //! (they fire ~6 s after a dialog appears). When the state is unknown the gate holds and
 //! the UI shows the terminal. The gate never writes anything itself (hard constraint 4).
+//!
+//! Anything that holds the box (a hand-back, a dialog notification, typing in the
+//! terminal, a usage limit, vim NORMAL mode) is released only by evidence that the main
+//! session is at its prompt or past the dialog: a main-agent `UserPromptSubmit`, `Stop`
+//! or `StopFailure` ([`hook_observation`]), or OSC 7501 from the pseudo console leaving
+//! `blocked` (or reporting idle/done at the end of a running turn). Tool events never
+//! release a hold: subagents and parallel tool calls keep running while a dialog is open
+//! in the TUI. Subagent events (`agent_id` set), the statusline and the mod never release
+//! anything; they may only add a hold. Whatever holds the session's bridge token can forge
+//! bridge traffic (ADR 0003 T1), so bridge data can close the gate but never reopen it
+//! past a dialog.
 
 use std::collections::BTreeSet;
 
 use dardanus_core::{RequestId, Timestamp};
 use dardanus_pty::StatusReport;
+use serde_json::Value;
 
 /// Without a main-session `SessionStart` this long after spawn while OSC 7501 does not
 /// report waiting, the bridge is considered silent (brief A.10; ADR 0003 T4).
@@ -65,21 +77,25 @@ pub enum Observation {
         request: RequestId,
         decided: bool,
     },
-    /// A Notification hook with its `notification_type`.
+    /// A Notification hook with its `notification_type` (any agent). Dialog types hold the
+    /// box; no notification releases a hold.
     Notification(String),
-    /// An OSC 7501 root-record state; `None` = cleared.
+    /// An OSC 7501 root-record state from the pseudo console; `None` = cleared.
     Osc(Option<OscState>),
-    /// Statusline `vim.mode` (`None` when vim mode is off).
+    /// Statusline `vim.mode` (`None` when vim mode is off). A mode other than INSERT holds
+    /// the box; INSERT or off releases that hold only at the next main-session turn event.
     VimMode(Option<String>),
-    /// `UserPromptSubmit` (a turn starts or a queued message was delivered).
+    /// The main agent's `UserPromptSubmit` (a turn starts or a queued message was delivered).
     TurnStarted,
-    /// A tool event (Pre/PostToolUse, PostToolUseFailure, PermissionDenied).
-    ToolEvent,
-    /// `Stop`.
+    /// The main agent's `Stop`.
     TurnCompleted,
-    /// `StopFailure` with its `error` value.
-    TurnFailed(String),
-    /// The mod's `turn.complete` / `session.stop`, or another turn-end hint.
+    /// `StopFailure` with its `error` value; `main` = no `agent_id`.
+    TurnFailed {
+        error: String,
+        main: bool,
+    },
+    /// The mod's `turn.complete` / `session.stop`: the turn is over for Interrupt and the
+    /// working state, but no hold is released (the mod is bridge data).
     TurnEnded,
     /// A heuristic says the TUI shows a screen Dardanus cannot represent (agent view,
     /// a `/bg` send, a usage-limit menu, a survey).
@@ -89,6 +105,24 @@ pub enum Observation {
     UserTypedInTerminal,
     /// A key or action Dardanus relies on is rebound in the profile's keybindings (TERM-69).
     CustomKeybindings(bool),
+}
+
+/// The gate observation of one hook, if any. Only main-agent events (no `agent_id`) count
+/// as turn evidence; tool events are not observed at all (see the module docs).
+pub fn hook_observation(event: &str, body: &Value) -> Option<Observation> {
+    let main = body.get("agent_id").is_none_or(Value::is_null);
+    match event {
+        "UserPromptSubmit" if main => Some(Observation::TurnStarted),
+        "Stop" if main => Some(Observation::TurnCompleted),
+        "StopFailure" => {
+            let error = body.get("error").and_then(Value::as_str).unwrap_or("unknown").to_string();
+            Some(Observation::TurnFailed { error, main })
+        }
+        "Notification" => {
+            body.get("notification_type").and_then(Value::as_str).map(|k| Observation::Notification(k.to_string()))
+        }
+        _ => None,
+    }
 }
 
 /// Why nothing is written.
@@ -157,8 +191,13 @@ pub struct InputGate {
     closed_undecided: bool,
     dialog_notification: Option<String>,
     osc: Option<OscState>,
-    osc_blocked_since_close: bool,
+    /// OSC 7501 reported blocked while (or since) a hand-back or dialog hold was set: its
+    /// leaving `blocked` then releases those holds.
+    osc_blocked_since_hold: bool,
+    /// The latest statusline `vim.mode`.
     vim_mode: Option<String>,
+    /// A non-INSERT vim mode was reported; released at a main-session turn event.
+    vim_hold: Option<String>,
     turn_running: bool,
     usage_limit: bool,
     dialog: Option<String>,
@@ -195,55 +234,70 @@ impl InputGate {
             Observation::DecisionClosed { request, decided } => {
                 self.open.remove(&request);
                 if !decided {
+                    // The TUI dialog that takes over may already be reported as blocked.
+                    self.osc_blocked_since_hold =
+                        (self.osc_blocked_since_hold && self.has_dialog_hold()) || self.osc_blocked();
                     self.closed_undecided = true;
-                    self.osc_blocked_since_close = false;
                 }
             }
             Observation::Notification(kind) => match kind.as_str() {
                 "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog" | "agent_needs_input" => {
+                    self.osc_blocked_since_hold =
+                        (self.osc_blocked_since_hold && self.has_dialog_hold()) || self.osc_blocked();
                     self.dialog_notification = Some(kind);
                 }
-                "elicitation_complete" | "elicitation_response" => {
-                    self.dialog_notification = None;
-                    self.closed_undecided = false;
-                }
+                // `elicitation_complete` / `elicitation_response` may be another agent's
+                // while the main TUI still shows a dialog: they release nothing.
                 "quota_auto_resume_stale" => self.usage_limit = true,
-                "quota_auto_resume_fired" => {
-                    self.usage_limit = false;
-                    self.turn_running = true;
-                }
+                // The CLI continued on its own; the usage-limit hold stays until the main
+                // turn ends or the next prompt.
+                "quota_auto_resume_fired" => self.turn_running = true,
                 _ => {}
             },
             Observation::Osc(state) => {
+                let was_blocked = self.osc_blocked();
                 if matches!(state, Some(OscState::Blocked(_))) {
-                    self.osc_blocked_since_close = true;
-                } else if self.osc_blocked_since_close {
-                    // OSC 7501 left Blocked after an undecided close: fresh evidence.
-                    self.closed_undecided = false;
-                    self.osc_blocked_since_close = false;
+                    self.osc_blocked_since_hold = true;
+                } else if was_blocked && self.osc_blocked_since_hold {
+                    // OSC 7501 left Blocked after a hand-back or a dialog notification:
+                    // the TUI dialog is gone (evidence from the pseudo console).
+                    self.release_dialog_holds();
                 }
-                // A report does not clear `typed_in_terminal`: a dialog the user opened by
-                // typing may have no OSC signal; only a turn or tool event does.
+                if matches!(state, Some(OscState::Idle | OscState::Done)) && self.turn_running {
+                    // No hook fires on Esc: OSC 7501 idle/done ends a running turn (brief
+                    // A.2; B2 CLN-80) and the TUI is at its prompt. A dialog the user
+                    // opened by typing has no OSC signal, so `typed_in_terminal` stays.
+                    self.turn_running = false;
+                    self.release_dialog_holds();
+                }
                 self.osc = state;
             }
-            Observation::VimMode(mode) => self.vim_mode = mode,
+            Observation::VimMode(mode) => {
+                if let Some(m) = &mode
+                    && m != "INSERT"
+                {
+                    self.vim_hold = Some(m.clone());
+                }
+                self.vim_mode = mode;
+            }
             Observation::TurnStarted => {
                 self.turn_running = true;
-                self.usage_limit = false;
-                self.turn_event();
+                self.main_turn_event();
             }
-            Observation::ToolEvent => self.turn_event(),
-            Observation::TurnCompleted | Observation::TurnEnded => {
+            Observation::TurnCompleted => {
                 self.turn_running = false;
-                self.turn_event();
+                self.main_turn_event();
             }
-            Observation::TurnFailed(error) => {
-                self.turn_running = false;
+            Observation::TurnFailed { error, main } => {
+                if main {
+                    self.turn_running = false;
+                    self.main_turn_event();
+                }
                 if matches!(error.as_str(), "rate_limit" | "billing_error") {
                     self.usage_limit = true;
                 }
-                self.turn_event();
             }
+            Observation::TurnEnded => self.turn_running = false,
             Observation::DialogShown(what) => self.dialog = Some(what),
             Observation::DialogHidden => self.dialog = None,
             Observation::UserTypedInTerminal => self.typed_in_terminal = true,
@@ -251,11 +305,30 @@ impl InputGate {
         }
     }
 
-    /// A tool or turn event: dialog notifications and undecided closes are stale now.
-    fn turn_event(&mut self) {
+    fn osc_blocked(&self) -> bool {
+        matches!(self.osc, Some(OscState::Blocked(_)))
+    }
+
+    fn has_dialog_hold(&self) -> bool {
+        self.closed_undecided || self.dialog_notification.is_some()
+    }
+
+    fn release_dialog_holds(&mut self) {
         self.dialog_notification = None;
         self.closed_undecided = false;
+        self.osc_blocked_since_hold = false;
+    }
+
+    /// A main-session turn event: the TUI is at its prompt or runs a turn, so dialog
+    /// notifications, hand-backs, terminal typing, a usage limit and a vim mode that is
+    /// back to INSERT are stale now.
+    fn main_turn_event(&mut self) {
+        self.release_dialog_holds();
         self.typed_in_terminal = false;
+        self.usage_limit = false;
+        if self.vim_mode.as_deref().is_none_or(|m| m == "INSERT") {
+            self.vim_hold = None;
+        }
     }
 
     /// May input-box text be written now? Call before the text and again before Enter.
@@ -300,9 +373,7 @@ impl InputGate {
         if self.usage_limit {
             return Some(HoldReason::UsageLimit);
         }
-        if let Some(mode) = &self.vim_mode
-            && mode != "INSERT"
-        {
+        if let Some(mode) = &self.vim_hold {
             return Some(HoldReason::VimMode(mode.clone()));
         }
         if self.typed_in_terminal {
@@ -364,6 +435,20 @@ pub enum InputWarning {
     ControlsRemoved,
     /// Tabs in typed text became spaces (a typed Tab is a TUI key: autocomplete).
     TabsExpanded,
+}
+
+impl InputWarning {
+    /// A stable code for the UI.
+    pub fn code(&self) -> &'static str {
+        match self {
+            InputWarning::ShellMode => "shellMode",
+            InputWarning::SlashCommand => "slashCommand",
+            InputWarning::TrailingBackslash => "trailingBackslash",
+            InputWarning::InvisibleRemoved => "invisibleRemoved",
+            InputWarning::ControlsRemoved => "controlsRemoved",
+            InputWarning::TabsExpanded => "tabsExpanded",
+        }
+    }
 }
 
 /// The bytes for one input-box send.
@@ -476,22 +561,40 @@ pub fn prepare_text(text: &str, typed_by_user: bool) -> Result<PreparedInput, Pr
 /// reports (`CSI I`, `CSI O`), colour replies (`OSC 4/10/11/12 ; ... BEL|ST`) and DCS
 /// replies (`DCS ... ST`, e.g. XTVERSION). Anything else, mouse reports and pastes
 /// included, counts as typing.
-pub fn is_terminal_reply(bytes: &[u8]) -> bool {
-    let mut i = 0;
-    if bytes.is_empty() {
-        return false;
-    }
-    while i < bytes.len() {
-        match reply_len(&bytes[i..]) {
-            Some(n) => i += n,
-            None => return false,
-        }
-    }
-    true
+///
+/// A cursor position report has the same bytes as a modified F1-F4 key (`CSI 1;5R` is
+/// both "row 1, column 5" and Ctrl+F3), so it counts as a reply only while the child has
+/// that many cursor position queries outstanding (`cpr_pending`, see [`cpr_queries`]).
+pub fn is_terminal_reply(bytes: &[u8], cpr_pending: u32) -> bool {
+    reply_scan(bytes).is_some_and(|cprs| cprs <= cpr_pending)
 }
 
-/// The length of one reply sequence at the start of `b`, if it is one.
-fn reply_len(b: &[u8]) -> Option<usize> {
+/// `Some(n)` when `bytes` hold only terminal replies, `n` of them cursor position
+/// reports; `None` when anything in them is not a reply.
+pub fn reply_scan(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let (mut i, mut cprs) = (0, 0u32);
+    while i < bytes.len() {
+        let (n, cpr) = reply_len(&bytes[i..])?;
+        i += n;
+        cprs += u32::from(cpr);
+    }
+    Some(cprs)
+}
+
+/// The cursor position queries in a chunk of the child's output (`CSI 6 n`, `CSI ? 6 n`,
+/// and the C1 form), for [`is_terminal_reply`].
+pub fn cpr_queries(output: &[u8]) -> u32 {
+    let count = |needle: &[u8]| output.windows(needle.len()).filter(|w| *w == needle).count();
+    let n = count(b"\x1b[6n") + count(b"\x1b[?6n") + count("\u{9b}6n".as_bytes()) + count("\u{9b}?6n".as_bytes());
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The length of one reply sequence at the start of `b`, if it is one, and whether it is
+/// a cursor position report.
+fn reply_len(b: &[u8]) -> Option<(usize, bool)> {
     if b.len() < 3 || b[0] != 0x1b {
         return None;
     }
@@ -508,6 +611,7 @@ fn reply_len(b: &[u8]) -> Option<usize> {
             let intermediate = rest.get(j).copied().filter(|c| *c == b'$');
             let final_at = j + usize::from(intermediate.is_some());
             let fin = *rest.get(final_at)?;
+            let cpr = (prefix, intermediate, fin) == (None, None, b'R');
             let ok = match (prefix, intermediate, fin) {
                 (Some(_), None, b'c') => true,
                 (None, None, b'R') => params.contains(&b';'),
@@ -519,7 +623,7 @@ fn reply_len(b: &[u8]) -> Option<usize> {
                 (None, None, b'I' | b'O') => params.is_empty(),
                 _ => false,
             };
-            ok.then_some(2 + final_at + 1)
+            ok.then_some((2 + final_at + 1, cpr))
         }
         b']' => {
             let rest = &b[2..];
@@ -531,9 +635,9 @@ fn reply_len(b: &[u8]) -> Option<usize> {
             if !matches!(num, "4" | "10" | "11" | "12") || rest.get(j) != Some(&b';') {
                 return None;
             }
-            string_end(&rest[j..]).map(|n| 2 + j + n)
+            string_end(&rest[j..]).map(|n| (2 + j + n, false))
         }
-        b'P' => string_end(&b[2..]).map(|n| 2 + n),
+        b'P' => string_end(&b[2..]).map(|n| (2 + n, false)),
         _ => None,
     }
 }
@@ -578,6 +682,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+    use serde_json::json;
 
     fn t(ms: i64) -> Timestamp {
         Timestamp(ms)
@@ -599,8 +704,18 @@ mod tests {
             b"\x1bP>|xterm.js(6.0.0)\x1b\\",
             b"\x1b[?1;2c\x1b[12;40R",
         ] {
-            assert!(is_terminal_reply(reply), "{reply:?} is a reply");
+            assert!(is_terminal_reply(reply, 1), "{reply:?} is a reply");
         }
+        // Review finding 4: `CSI 1;5R` is also Ctrl+F3. Without an outstanding cursor
+        // position query it is typing.
+        assert!(!is_terminal_reply(b"\x1b[1;5R", 0), "a modified F3 key");
+        assert!(is_terminal_reply(b"\x1b[1;5R", 1), "the answer to a CSI 6 n");
+        assert!(!is_terminal_reply(b"\x1b[1;5R\x1b[1;5R", 1), "two reports, one query");
+        assert_eq!(reply_scan(b"\x1b[?1;2c\x1b[3;7R\x1b[I"), Some(1));
+        assert!(is_terminal_reply(b"\x1b[?1;2c", 0), "DA1 needs no CPR budget");
+        assert_eq!(cpr_queries(b"a\x1b[6nb\x1b[?6n\x1b[5n"), 2);
+        assert_eq!(cpr_queries("\u{9b}6n".as_bytes()), 1);
+        assert_eq!(cpr_queries(b"\x1b[16n"), 0);
         for typing in [
             &b"a"[..],
             b"\r",
@@ -613,7 +728,7 @@ mod tests {
             b"\x03",
             b"",
         ] {
-            assert!(!is_terminal_reply(typing), "{typing:?} is typing");
+            assert!(!is_terminal_reply(typing, 8), "{typing:?} is typing");
         }
         assert_eq!(HoldReason::DecisionOpen.code(), "decisionOpen");
     }
@@ -654,9 +769,10 @@ mod tests {
         g.observe(Observation::DecisionOpened(RequestId::new("r2")), t(300));
         g.observe(Observation::DecisionClosed { request: RequestId::new("r2"), decided: false }, t(301));
         assert_eq!(g.decide(t(302)), GateDecision::Hold(HoldReason::AnsweredInTerminal));
-        g.observe(Observation::ToolEvent, t(303));
-        assert_eq!(g.decide(t(304)), GateDecision::Send);
+        g.observe(Observation::TurnCompleted, t(303));
+        assert_eq!(g.decide(t(304)), GateDecision::Send, "a main-session Stop releases the hand-back");
 
+        g.observe(Observation::TurnStarted, t(399));
         g.observe(Observation::DecisionClosed { request: RequestId::new("r3"), decided: false }, t(400));
         g.observe(Observation::Osc(Some(OscState::Working)), t(401));
         assert_eq!(
@@ -668,6 +784,75 @@ mod tests {
         assert_eq!(g.decide(t(404)), GateDecision::Hold(HoldReason::AnsweredInTerminal));
         g.observe(Observation::Osc(Some(OscState::Working)), t(405));
         assert_eq!(g.decide(t(406)), GateDecision::Queue, "OSC 7501 left Blocked");
+
+        // Already blocked when the request was handed back: leaving Blocked releases it.
+        g.observe(Observation::Osc(Some(OscState::Blocked(Some("permission".into())))), t(500));
+        g.observe(Observation::DecisionClosed { request: RequestId::new("r4"), decided: false }, t(501));
+        assert_eq!(g.decide(t(502)), GateDecision::Hold(HoldReason::AnsweredInTerminal));
+        g.observe(Observation::Osc(Some(OscState::Working)), t(503));
+        assert_eq!(g.decide(t(504)), GateDecision::Queue);
+    }
+
+    /// Review finding: subagent tool events (and anything else the bridge carries) after a
+    /// hand-back must not reopen the gate while the TUI dialog is open.
+    #[test]
+    fn subagent_and_bridge_data_never_reopen_the_gate() {
+        let mut g = started();
+        g.observe(Observation::TurnStarted, t(200));
+        g.observe(Observation::DecisionOpened(RequestId::new("r")), t(201));
+        g.observe(Observation::DecisionClosed { request: RequestId::new("r"), decided: false }, t(202));
+        let held = GateDecision::Hold(HoldReason::AnsweredInTerminal);
+        assert_eq!(g.decide(t(203)), held);
+
+        // Tool events of any agent are not gate observations at all.
+        for (event, body) in [
+            ("PreToolUse", json!({ "tool_name": "Bash" })),
+            ("PostToolUse", json!({ "tool_name": "Read", "agent_id": "a1" })),
+            ("PostToolUseFailure", json!({ "agent_id": "a1" })),
+            ("PostToolBatch", json!({})),
+            ("PermissionDenied", json!({})),
+            ("SubagentStop", json!({ "agent_id": "a1" })),
+            ("MessageDisplay", json!({ "final": true })),
+        ] {
+            assert_eq!(hook_observation(event, &body), None, "{event}");
+        }
+        // A subagent's prompt, Stop and StopFailure are not main-session evidence.
+        assert_eq!(hook_observation("UserPromptSubmit", &json!({ "agent_id": "a1", "prompt": "x" })), None);
+        assert_eq!(hook_observation("Stop", &json!({ "agent_id": "a1" })), None);
+        let sub_failure = hook_observation("StopFailure", &json!({ "agent_id": "a1", "error": "server_error" }));
+        assert_eq!(sub_failure, Some(Observation::TurnFailed { error: "server_error".into(), main: false }));
+        g.observe(sub_failure.unwrap(), t(204));
+        assert_eq!(g.decide(t(205)), held);
+        assert!(g.is_turn_running(), "a subagent's failure does not end the main turn");
+
+        // Notifications, the statusline and the mod release nothing.
+        for kind in ["elicitation_complete", "elicitation_response", "quota_auto_resume_fired", "idle_prompt"] {
+            g.observe(Observation::Notification(kind.into()), t(206));
+            assert_eq!(g.decide(t(207)), held, "{kind}");
+        }
+        g.observe(Observation::VimMode(Some("INSERT".into())), t(208));
+        g.observe(Observation::VimMode(None), t(209));
+        assert_eq!(g.decide(t(210)), held);
+        g.observe(Observation::TurnEnded, t(211));
+        assert_eq!(g.decide(t(212)), held, "the mod's turn.complete is no evidence");
+        assert!(!g.is_turn_running(), "but the turn is over for Interrupt");
+        // A forged SessionStart neither.
+        g.observe(Observation::SessionStart { agent_id: None }, t(213));
+        assert_eq!(g.decide(t(214)), held);
+
+        // The main session's Stop does.
+        g.observe(hook_observation("Stop", &json!({ "session_id": "x" })).unwrap(), t(215));
+        assert_eq!(g.decide(t(216)), GateDecision::Send);
+        assert_eq!(hook_observation("Stop", &json!({ "agent_id": null })), Some(Observation::TurnCompleted));
+
+        // The same for a dialog notification and for typing in the terminal.
+        g.observe(Observation::TurnStarted, t(300));
+        g.observe(Observation::Notification("agent_needs_input".into()), t(301));
+        g.observe(Observation::UserTypedInTerminal, t(302));
+        g.observe(Observation::Notification("elicitation_complete".into()), t(303));
+        assert_eq!(g.decide(t(304)), GateDecision::Hold(HoldReason::Notification("agent_needs_input".into())));
+        g.observe(hook_observation("UserPromptSubmit", &json!({ "prompt": "y" })).unwrap(), t(305));
+        assert_eq!(g.decide(t(306)), GateDecision::Queue);
     }
 
     #[test]
@@ -677,15 +862,20 @@ mod tests {
         assert_eq!(g.decide(t(201)), GateDecision::Queue);
         g.observe(Observation::Notification("permission_prompt".into()), t(6200));
         assert_eq!(g.decide(t(6201)), GateDecision::Hold(HoldReason::Notification("permission_prompt".into())));
-        g.observe(Observation::ToolEvent, t(7000));
-        assert_eq!(g.decide(t(7001)), GateDecision::Queue);
         g.observe(Observation::Notification("idle_prompt".into()), t(8000));
-        assert_eq!(g.decide(t(8001)), GateDecision::Queue);
-        g.observe(Observation::Notification("elicitation_dialog".into()), t(9000));
-        g.observe(Observation::Notification("elicitation_complete".into()), t(9100));
-        assert_eq!(g.decide(t(9101)), GateDecision::Queue);
+        assert_eq!(g.decide(t(8001)), GateDecision::Hold(HoldReason::Notification("permission_prompt".into())));
         g.observe(Observation::TurnCompleted, t(9200));
         assert_eq!(g.decide(t(9201)), GateDecision::Send);
+        // With OSC 7501: blocked when the notification arrives, then working.
+        g.observe(Observation::TurnStarted, t(9300));
+        g.observe(Observation::Osc(Some(OscState::Blocked(Some("permission".into())))), t(9301));
+        g.observe(Observation::Notification("permission_prompt".into()), t(9302));
+        g.observe(Observation::Osc(Some(OscState::Working)), t(9303));
+        assert_eq!(g.decide(t(9304)), GateDecision::Queue, "OSC 7501 left Blocked");
+        // OSC idle at the end of a running turn (Esc): the TUI is at its prompt.
+        g.observe(Observation::Notification("elicitation_dialog".into()), t(9400));
+        g.observe(Observation::Osc(Some(OscState::Idle)), t(9401));
+        assert_eq!(g.decide(t(9402)), GateDecision::Send);
     }
 
     #[test]
@@ -698,13 +888,20 @@ mod tests {
         g.observe(Observation::VimMode(Some("NORMAL".into())), t(204));
         assert_eq!(g.decide(t(205)), GateDecision::Hold(HoldReason::VimMode("NORMAL".into())));
         g.observe(Observation::VimMode(Some("INSERT".into())), t(206));
-        assert_eq!(g.decide(t(207)), GateDecision::Send);
+        assert_eq!(
+            g.decide(t(207)),
+            GateDecision::Hold(HoldReason::VimMode("NORMAL".into())),
+            "the statusline never releases a hold"
+        );
         g.observe(Observation::TurnStarted, t(208));
-        g.observe(Observation::TurnFailed("rate_limit".into()), t(209));
+        assert_eq!(g.decide(t(208)), GateDecision::Queue, "released at the next main turn event");
+        g.observe(Observation::TurnFailed { error: "rate_limit".into(), main: true }, t(209));
         assert_eq!(g.decide(t(210)), GateDecision::Hold(HoldReason::UsageLimit));
         g.observe(Observation::Notification("quota_auto_resume_fired".into()), t(211));
-        assert_eq!(g.decide(t(212)), GateDecision::Queue, "the CLI continued on its own");
+        assert_eq!(g.decide(t(212)), GateDecision::Hold(HoldReason::UsageLimit), "a notification releases nothing");
+        assert!(g.is_turn_running(), "the CLI continued on its own");
         g.observe(Observation::TurnCompleted, t(213));
+        assert_eq!(g.decide(t(213)), GateDecision::Send, "the main turn ended normally");
         g.observe(Observation::Notification("quota_auto_resume_stale".into()), t(214));
         assert_eq!(g.decide(t(215)), GateDecision::Hold(HoldReason::UsageLimit));
         g.observe(Observation::TurnStarted, t(216));

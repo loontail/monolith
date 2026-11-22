@@ -13,6 +13,7 @@
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
+//! - [`vendor`]: checks for vendor conversation ids and transcript paths (Resume targets).
 //!
 //! Runtime (docs/design/session-runtime.md):
 //!
@@ -44,6 +45,7 @@ pub mod profiles;
 pub mod runner;
 pub mod session;
 pub mod signin;
+pub mod vendor;
 
 pub use adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest, SharedAdapter};
 pub use hub::BridgeHub;
