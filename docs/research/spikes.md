@@ -10,4 +10,6 @@ Every real `claude` invocation during development (docs/brief.md §10.1). All ru
 
 | 2026-11-22 | probe | VS Code bundled 2.1.330 | `--version`; `auth status --json` (from the session guard, profile not signed in: refused) | test of the rewritten `clean-env.ps1` guards | 0 |
 
+| 2026-11-22 | sandbox (never signed in) | VS Code bundled 2.1.330 | interactive TUI in `pty-probe` (bundled and inbox ConPTY), cwd `scratch\DARDANUS-CANARY-render`; terminal query replies only, no keystrokes | S1 render, resize and startup-query check | 0 |
+
 Total model turns used in Phase 0: **0**.

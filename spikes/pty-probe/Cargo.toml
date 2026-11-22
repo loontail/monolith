@@ -1,0 +1,30 @@
+[package]
+name = "pty-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Phase 0 spike S1: ConPTY host behavior (throwaway)"
+
+# Standalone: not part of the main workspace (brief 6.1).
+[workspace]
+
+[dependencies]
+portable-pty = "0.9"
+vt100 = "0.18"
+anyhow = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+] }
