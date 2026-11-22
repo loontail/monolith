@@ -4,6 +4,10 @@ Last updated: 2026-11-22
 
 ## Current
 
+**Phase 1 (skeleton) in progress** on `main` (2026-11-22). Workspace, `dardanus-core` and the shell scaffold are committed; the store contract is fixed in `crates/dardanus-store/src/lib.rs`. Parallel tasks: dardanus-store implementation, desktop shell + UI skeleton (typed IPC, tracing with redaction, i18n en/ru, theme, settings, CSP), fake-claude skeleton, `scripts/check.ps1` + `deny.toml` + CI.
+
+Previously:
+
 Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness built (selftest 68/68), real runs wait for U1; waiting for user checkpoint U1. Brief sections for the next session: §0, §3, §10.1-§10.2, Appendix A, Appendix B, plus [verification-2026-11-22.md](research/verification-2026-11-22.md) and [amendments.md](research/verification-2026-11-22/amendments.md), which correct the brief where they differ.
 
 ## Done
@@ -44,7 +48,9 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 |---|---|
 | 2026-11-22 | Brief approved as spec and plan; multi-agent orchestration opted in for the whole project (§0.2). |
 | 2026-11-22 | Implementation decisions delegated to the lead; the user reviews afterwards. Parallel workflows are fine. |
-| pending | Default UI language (§0.1). |
+| 2026-11-22 | The lead does everything except sign-ins; global installs, `claude update`, PATH changes allowed (bypass permissions). Done: Claude Code 2.1.330 (native, the npm install removed), pnpm 12.21.0, gitleaks 8.30.1, cargo-deny 0.22.0. |
+| 2026-11-22 | Order changed: build the app first; the user signs in inside the app (add-profile flow, brief 5.2) instead of `scripts/login-profile.ps1`; the real-CLI spikes S2-S4 and S9 run once a profile is signed in through the app. Until then everything is tested with `fake-claude`. |
+| 2026-11-22 | Default UI language follows the OS locale (English and Russian shipped); the §3.4 carve-out for automatic terminal-query replies is accepted (ADR 0003 T7); personal use continues and Anthropic is asked before any publication (legal questions in B2). All delegated to the lead ("делай как знаешь"). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
