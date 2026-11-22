@@ -1,93 +1,90 @@
 <script lang="ts">
+  // The window: title bar on top, then the sidebar and the home screen or an open chat
+  // (docs/design/ui-v2.md 2). No status bar and no dock (R5, R6).
   import { onMount } from 'svelte';
-  import { i18n, resolveLocale } from '$lib/i18n/index.svelte';
+  import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor } from '$lib/keys';
-  import { app, links, settings, ui } from '$lib/stores';
+  import { app, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
+  import ChatView from './ChatView.svelte';
   import CommandPalette from './CommandPalette.svelte';
+  import Home from './Home.svelte';
   import LinkDialog from './LinkDialog.svelte';
-  import RightDock from './RightDock.svelte';
-  import SessionArea from './SessionArea.svelte';
-  import SettingsView from './SettingsView.svelte';
+  import Notices from './Notices.svelte';
+  import RemoveProjectDialog from './RemoveProjectDialog.svelte';
+  import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
-  import StatusBar from './StatusBar.svelte';
+  import TitleBar from './TitleBar.svelte';
 
   let prefersDark = $state(true);
+  let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
 
   onMount(() => {
     void app.load();
     settings.load().catch(() => {
       // Unreachable core: AppStore.load reports it; the defaults stay.
     });
+    const stopWindow = win.init();
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     prefersDark = query.matches;
     const onChange = (event: MediaQueryListEvent) => (prefersDark = event.matches);
     query.addEventListener('change', onChange);
-    return () => query.removeEventListener('change', onChange);
+    return () => {
+      query.removeEventListener('change', onChange);
+      stopWindow();
+    };
   });
 
+  // The theme lives in the settings store; no inline script (CSP script-src 'self').
   $effect(() => {
-    document.documentElement.dataset.theme = effectiveTheme(settings.theme, prefersDark);
+    const theme = effectiveTheme(settings.theme, prefersDark);
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.dataset.theme = theme;
   });
 
+  // A chat that disappeared (deleted elsewhere) returns to the home screen.
   $effect(() => {
-    const locale = resolveLocale(settings.language, app.info?.osLocale ?? navigator.language);
-    i18n.locale = locale;
-    document.documentElement.lang = locale;
+    if (app.loaded && ui.chatId && !chat) ui.newChat();
   });
 
   function onkeydown(event: KeyboardEvent): void {
-    const shortcut = shortcutFor(event);
-    if (!shortcut) return;
-    if (shortcut === 'palette') {
-      event.preventDefault();
-      ui.paletteOpen = !ui.paletteOpen;
-    } else if (shortcut === 'settings') {
-      event.preventDefault();
-      ui.openSettings();
-    } else if (shortcut === 'escape') {
-      // Open dialogs close themselves on Escape; only then does the settings view close.
-      if (ui.paletteOpen || links.pending || links.problem) return;
-      if (ui.view === 'settings') {
-        event.preventDefault();
-        ui.closeSettings();
-      }
+    // No terminal exists yet; once it does, its focus state is passed here (brief 8.7).
+    const shortcut = shortcutFor(event, false);
+    if (!shortcut || shortcut === 'escape') return;
+    event.preventDefault();
+    if (shortcut === 'palette') ui.togglePalette();
+    else if (shortcut === 'settings') ui.openSettings();
+    else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
+    else if (shortcut === 'newChat') {
+      ui.paletteOpen = false;
+      ui.newChat();
     }
   }
 </script>
 
 <svelte:window {onkeydown} />
 
-<div class="shell">
-  <Sidebar />
-  <main class="main">
-    {#if ui.view === 'settings'}
-      <SettingsView />
-    {:else}
-      <SessionArea />
-    {/if}
-  </main>
-  <RightDock />
-  <StatusBar />
-</div>
+<Tooltip.Provider delayDuration={300}>
+  <div class="flex h-screen flex-col overflow-hidden bg-background">
+    <TitleBar />
+    <div class="flex min-h-0 flex-1">
+      {#if ui.sidebarOpen}
+        <Sidebar />
+      {/if}
+      <main class="min-w-0 flex-1">
+        {#if chat}
+          <ChatView {chat} />
+        {:else}
+          <Home />
+        {/if}
+      </main>
+    </div>
+  </div>
 
-<CommandPalette />
-<LinkDialog />
-
-<style>
-  .shell {
-    display: grid;
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) auto;
-    grid-template-rows: minmax(0, 1fr) var(--status-h);
-    grid-template-areas:
-      'sidebar main dock'
-      'status status status';
-    height: 100vh;
-  }
-  .main {
-    grid-area: main;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-  }
-</style>
+  <CommandPalette />
+  <SettingsDialog />
+  <RemoveProjectDialog />
+  <LinkDialog />
+  <Notices />
+</Tooltip.Provider>

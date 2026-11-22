@@ -63,6 +63,10 @@ pub struct PolicyFlags {
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: ProjectId,
+    /// The name shown in the UI. New projects start with the folder name; an empty name
+    /// (rows written before names existed) shows the folder name.
+    #[serde(default)]
+    pub name: String,
     pub path: PathBuf,
     pub repo: Option<RepoInfo>,
 }

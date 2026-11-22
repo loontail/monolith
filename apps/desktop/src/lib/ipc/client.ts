@@ -5,7 +5,19 @@ import { commands } from './bindings';
 
 export type Api = Pick<
   typeof commands,
-  'appInfo' | 'settingsGet' | 'settingsSet' | 'listProfiles' | 'listSessions' | 'openExternalUrl'
+  | 'appInfo'
+  | 'settingsGet'
+  | 'settingsSet'
+  | 'listProfiles'
+  | 'listSessions'
+  | 'openExternalUrl'
+  | 'projectsList'
+  | 'projectAdd'
+  | 'projectRename'
+  | 'projectRemove'
+  | 'projectReveal'
+  | 'openLogsFolder'
+  | 'pickFolder'
 >;
 
 export const api: Api = commands;
@@ -15,7 +27,10 @@ export type {
   AppWarning,
   IpcError,
   Profile,
+  ProjectId,
+  ProjectItem,
   SessionListItem,
+  SessionStatus,
   SettingKey,
   StorageMode,
   Value,
