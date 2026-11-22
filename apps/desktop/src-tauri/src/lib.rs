@@ -1,10 +1,116 @@
 //! Dardanus desktop shell: commands, channels, windows (brief 6.1). All state and IO live
 //! in the workspace crates; this crate wires them to Tauri.
+//!
+//! Startup order matters: the WebView2 environment is settled while the process has one
+//! thread, folders exist before logging starts, and logging starts before anything else
+//! can fail, so every later problem lands in the (redacted) log.
+
+mod ipc;
+mod links;
+mod logging;
+mod navigation;
+mod paths;
+mod platform;
+mod settings;
+mod store;
+mod webview_env;
+mod window;
+
+use std::sync::Arc;
+
+use anyhow::Context;
+
+use crate::ipc::{AppState, AppWarning, WarningCode};
+use crate::store::{StoreHandle, StoreMode};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(e) = tauri::Builder::default().run(tauri::generate_context!()) {
-        eprintln!("dardanus: {e}");
-        std::process::exit(1);
+    // SAFETY: first statement of the process (main calls run directly); no other thread
+    // exists yet.
+    let cdp = unsafe { webview_env::prepare() };
+    let code = match start(cdp) {
+        Ok(code) => code,
+        Err(e) => {
+            tracing::error!("startup failed: {e:#}");
+            eprintln!("dardanus: {e:#}");
+            1
+        }
+    };
+    // `start` has returned, so the log writer has flushed and joined.
+    std::process::exit(code);
+}
+
+fn start(cdp: bool) -> anyhow::Result<i32> {
+    let paths = paths::resolve()?;
+    paths::create_all(&paths)?;
+    let (log_guard, log_problem) = logging::init(&paths.logs());
+    let mut warnings = Vec::new();
+    if let Some(problem) = log_problem {
+        warnings.push(AppWarning { code: WarningCode::LoggingDegraded, detail: Some(problem) });
+    }
+
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        debug = cfg!(debug_assertions),
+        root = %paths.root.display(),
+        "Dardanus starting"
+    );
+    if cdp {
+        tracing::warn!("DARDANUS_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:9222 (debug build)");
+    }
+
+    let unprotected = paths::protect(&paths);
+    if !unprotected.is_empty() {
+        let names: Vec<String> = unprotected.iter().map(|p| p.display().to_string()).collect();
+        warnings.push(AppWarning { code: WarningCode::FoldersNotProtected, detail: Some(names.join("; ")) });
+    }
+    match paths::sweep_runtime(&paths.runtime()) {
+        Ok(report) if report.removed > 0 || report.failed > 0 => {
+            tracing::info!(removed = report.removed, failed = report.failed, "swept stale runtime folders");
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!(error = %e, "cannot sweep the runtime folder"),
+    }
+
+    let store = StoreHandle::open(&paths);
+    match store.mode() {
+        StoreMode::Sqlite => {}
+        StoreMode::Memory => warnings.push(AppWarning { code: WarningCode::SettingsNotSaved, detail: None }),
+        StoreMode::MemoryAfterError => warnings.push(AppWarning { code: WarningCode::StorageFailed, detail: None }),
+    }
+
+    let specta = ipc::specta_builder();
+    #[cfg(debug_assertions)]
+    export_dev_bindings(&specta);
+
+    let webview_dir = paths::ui_webview_dir(&paths);
+    let state = AppState { paths, store: Arc::new(store), warnings, os_locale: sys_locale::get_locale() };
+
+    let app = tauri::Builder::default()
+        .manage(state)
+        .invoke_handler(specta.invoke_handler())
+        .setup(move |app| {
+            // An error returned from setup panics inside Tauri; end the app cleanly instead.
+            if let Err(e) = window::create_main(app, webview_dir.clone()) {
+                tracing::error!("{e:#}");
+                app.handle().exit(1);
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .context("cannot build the Tauri app")?;
+    let code = app.run_return(|_app, _event| {});
+    tracing::info!(code, "Dardanus exiting");
+    drop(log_guard);
+    Ok(code)
+}
+
+/// Debug builds keep `src/lib/ipc/bindings.ts` in step with the commands (brief 7).
+#[cfg(debug_assertions)]
+fn export_dev_bindings(specta: &tauri_specta::Builder<tauri::Wry>) {
+    match ipc::bindings::export(specta, std::path::Path::new(ipc::bindings::PATH)) {
+        Ok(true) => tracing::info!("TypeScript bindings regenerated"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(error = %e, "cannot export the TypeScript bindings"),
     }
 }

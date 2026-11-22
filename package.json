@@ -8,6 +8,8 @@
     "dev": "pnpm -C apps/desktop tauri dev",
     "build": "pnpm -C apps/desktop tauri build",
     "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1",
-    "test": "cargo test --workspace && pnpm -C apps/desktop test"
+    "test": "cargo test --workspace && pnpm -C apps/desktop test",
+    "lint": "pnpm -C apps/desktop lint",
+    "ui:snapshot": "node scripts/ui-snapshot.mjs"
   }
 }

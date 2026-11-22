@@ -1,17 +1,5 @@
-<main>
-  <h1>Dardanus</h1>
-</main>
+<script lang="ts">
+  import AppShell from '$lib/components/AppShell.svelte';
+</script>
 
-<style>
-  :global(body) {
-    margin: 0;
-    background: #101214;
-    color: #d7dade;
-    font-family: system-ui, sans-serif;
-  }
-  main {
-    display: grid;
-    place-items: center;
-    height: 100vh;
-  }
-</style>
+<AppShell />

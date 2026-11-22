@@ -1,0 +1,176 @@
+/*
+ * Dardanus visual identity: deep-sea blues with a living-coral accent (the hermit crab
+ * and its anemones). Palette tokens per theme, semantic tokens used by components.
+ * The theme is chosen by data-theme on <html> (set by the settings store).
+ */
+
+:root {
+  --font-ui:
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SF Mono', ui-monospace, monospace;
+
+  --fs-2xs: 10.5px;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs-md: 13.5px;
+  --fs-lg: 16px;
+  --fs-xl: 22px;
+
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 12px;
+
+  --sidebar-w: 272px;
+  --rail-w: 44px;
+  --pane-w: 320px;
+  --status-h: 26px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Dark: the default. */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --abyss: #08111c;
+  --trench: #0b1725;
+  --reef: #102034;
+  --current: #162b44;
+  --swell: #1c3653;
+  --kelp: #1d3348;
+  --foam: #dce7f0;
+  --silt: #8ea3b6;
+  --mist: #5f778b;
+  --coral: #ff6f61;
+  --coral-hi: #ff9a8f;
+  --coral-ink: #200a07;
+  --glass: #5cc9b8;
+  --amber: #f0b45a;
+
+  --bg: var(--abyss);
+  --bg-sidebar: var(--trench);
+  --surface: var(--reef);
+  --surface-hover: var(--current);
+  --surface-active: var(--swell);
+  --border: var(--kelp);
+  --text: var(--foam);
+  --text-muted: var(--silt);
+  --text-faint: var(--mist);
+  --accent: var(--coral);
+  --accent-soft: rgb(255 111 97 / 14%);
+  --on-accent: var(--coral-ink);
+  --ok: var(--glass);
+  --warn: var(--amber);
+  --focus: var(--coral-hi);
+  --shadow: 0 18px 48px rgb(0 0 0 / 45%);
+  --backdrop: rgb(3 8 14 / 62%);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --abyss: #eef3f7;
+  --trench: #e2eaf1;
+  --reef: #ffffff;
+  --current: #d8e4ee;
+  --swell: #cbdbe8;
+  --kelp: #c3d1dd;
+  --foam: #0f1f2e;
+  --silt: #48607a;
+  --mist: #6f869b;
+  --coral: #c8453a;
+  --coral-hi: #e0574b;
+  --coral-ink: #ffffff;
+  --glass: #1f8a7c;
+  --amber: #9a620f;
+
+  --accent-soft: rgb(200 69 58 / 11%);
+  --shadow: 0 18px 48px rgb(15 31 46 / 18%);
+  --backdrop: rgb(15 31 46 / 28%);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--surface-active);
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

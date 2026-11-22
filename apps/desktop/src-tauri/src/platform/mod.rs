@@ -1,0 +1,37 @@
+//! OS glue behind a small, portable surface. Windows is the supported platform; the
+//! other targets only keep the crate compiling until they are ported (brief 1).
+
+#[cfg(windows)]
+mod windows;
+
+#[cfg(windows)]
+pub use self::windows::{is_protected, local_app_data, open_url, protect_dir};
+
+#[cfg(not(windows))]
+mod fallback {
+    use std::io;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    /// Owner-only permissions stand in for the Windows DACL.
+    pub fn protect_dir(dir: &Path) -> io::Result<()> {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+    }
+
+    pub fn is_protected(dir: &Path) -> io::Result<bool> {
+        Ok(std::fs::metadata(dir)?.permissions().mode() & 0o077 == 0)
+    }
+
+    pub fn local_app_data() -> Option<PathBuf> {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share")))
+    }
+
+    pub fn open_url(_url: &str) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "opening links is not ported to this platform yet"))
+    }
+}
+
+#[cfg(not(windows))]
+pub use fallback::{is_protected, local_app_data, open_url, protect_dir};

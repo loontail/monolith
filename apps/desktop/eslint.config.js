@@ -1,0 +1,64 @@
+import js from '@eslint/js';
+import prettier from 'eslint-config-prettier';
+import { defineConfig } from 'eslint/config';
+import svelte from 'eslint-plugin-svelte';
+import globals from 'globals';
+import ts from 'typescript-eslint';
+import svelteConfig from './svelte.config.js';
+
+export default defineConfig(
+  {
+    ignores: ['build/', '.svelte-kit/', 'src-tauri/', 'node_modules/', 'src/lib/ipc/bindings.ts'],
+  },
+  js.configs.recommended,
+  ts.configs.strict,
+  svelte.configs.recommended,
+  prettier,
+  svelte.configs.prettier,
+  {
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: ['**/*.svelte', '**/*.svelte.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        extraFileExtensions: ['.svelte'],
+        parser: ts.parser,
+        svelteConfig,
+      },
+    },
+  },
+  {
+    files: ['*.config.js', 'scripts/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    rules: {
+      // Brief 9.2: the UI renders hostile content; never inject HTML.
+      'svelte/no-at-html-tags': 'error',
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-script-url': 'error',
+      // Typed IPC only through the generated bindings (src/lib/ipc/bindings.ts).
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tauri-apps/api/core',
+              importNames: ['invoke'],
+              message: 'Call the core through $lib/ipc/client (generated bindings).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Tests feed hostile links on purpose.
+    files: ['**/*.test.ts'],
+    rules: { 'no-script-url': 'off' },
+  },
+);
