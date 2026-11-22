@@ -124,11 +124,7 @@ mod win {
         while let Some(line) = read_line() {
             say(&format!("out:{line}"));
             let mut err = std::io::stderr().lock();
-            let _ = write!(
-                err,
-                "err:{line}
-"
-            );
+            let _ = writeln!(err, "err:{line}");
             let _ = err.flush();
         }
         say("EOF");
