@@ -93,11 +93,26 @@ every run; the tests below verify the same files the same way.
   `close()`, `write` and `resize` return `PtyError::Closed`. `close()` is idempotent. Neither
   `close()` nor `Drop` waits for the threads, so both may be called from inside the sink.
 
+## Pipe processes
+
+`process::PipeChild` starts a program on three anonymous pipes instead of a pseudo console:
+the structured transport (`claude -p` stream-json, ADR 0008) and the no-console sign-in use
+it. The spawn rules are the pseudo console's: the absolute program through
+`lpApplicationName`, the complete explicit environment block (nothing inherited), the same
+validation, `spawn_lock()`, and a kill-on-close Job Object joined at creation. Only the three
+pipe ends are inherited (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), and `CREATE_NO_WINDOW` keeps
+any console window away. The caller takes each pipe end once (`take_stdin`, `take_stdout`,
+`take_stderr`) and reads or writes it on its own threads; closing stdin is the child's end
+of input. `wait` returns the exit code; `terminate` and `Drop` end the whole tree through the
+job. The Win32 helpers both hosts share (job, process handle, attribute list, environment
+block, command-line quoting) live in `src/win.rs`.
+
 ## Tests
 
 `cargo test -p dardanus-pty` runs unit tests (parser at every chunk split, report grammar,
-frame timing, config validation, Win32 helpers) and `tests/session.rs`, which runs real
-pseudo consoles with the test child.
+frame timing, config validation, Win32 helpers), `tests/session.rs`, which runs real
+pseudo consoles with the test child, and `tests/process.rs`, which runs the test child on
+pipes (`pipes`, `env` and `grandchild` modes).
 
 - **Test child.** `tests/bin/pty_test_child.rs` is the `[[bin]]` target `pty-test-child`
   (modes are listed at the top of the file). Cargo builds it for the integration tests and

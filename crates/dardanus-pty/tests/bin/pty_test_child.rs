@@ -20,6 +20,9 @@
 //! - `breakaway <secs>`: starts `sleep-for <secs>` detached with CREATE_BREAKAWAY_FROM_JOB,
 //!   prints `BREAKAWAY <pid>` or `BREAKAWAY failed <os error>`, then sleeps.
 //! - `sleep-for <secs>`: sleeps that long, then exits 0.
+//! - `pipes`: for plain pipes (the process host): prints `READY`, then for every stdin
+//!   line writes `out:<line>` to stdout and `err:<line>` to stderr; at end of input prints
+//!   `EOF` and exits 3.
 
 #[cfg(not(windows))]
 fn main() {
@@ -65,6 +68,7 @@ mod win {
                 arg(1).parse().unwrap_or(0)
             }
             "probe-wait" => probe_wait(),
+            "pipes" => pipes(),
             "breakaway" => breakaway(arg(1)),
             "sleep-for" => {
                 std::thread::sleep(Duration::from_secs(arg(1).parse().unwrap_or(0)));
@@ -113,6 +117,22 @@ mod win {
             Ok(0) | Err(_) => None,
             Ok(_) => Some(line.trim_end_matches(['\r', '\n']).to_string()),
         }
+    }
+
+    fn pipes() -> i32 {
+        say("READY");
+        while let Some(line) = read_line() {
+            say(&format!("out:{line}"));
+            let mut err = std::io::stderr().lock();
+            let _ = write!(
+                err,
+                "err:{line}
+"
+            );
+            let _ = err.flush();
+        }
+        say("EOF");
+        3
     }
 
     fn echo() -> i32 {
