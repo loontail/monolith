@@ -78,6 +78,10 @@ async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
     assert!(done.payload["usage"]["output"].as_u64().unwrap() > 0);
     assert!(done.payload["numTurns"].as_u64().unwrap() >= 1);
     rec.wait_from(from, "idle again", |e| state(e, "idle")).await;
+    // The prompt precedes everything the CLI answered.
+    let at = |k: EventKind| rec.seen[from..].iter().position(|e| e.kind == k).unwrap();
+    assert!(at(EventKind::UserPrompt) < at(EventKind::AgentThinking));
+    assert!(at(EventKind::UserPrompt) < at(EventKind::AgentTextDelta));
 
     // The streamed deltas add up to the final text of the same block.
     let finals: Vec<&dardanus_core::Event> =

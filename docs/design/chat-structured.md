@@ -40,7 +40,7 @@ Events are stored in the event log unless marked *transient*. Transient events g
 |---|---|---|
 | `vendorSessionStarted` | `{ vendorSessionId, main: true, source: "init" \| "reset", assigned, model, permissionMode, cwd, tools[], slashCommands[], mcpServers[{name,status}], plugins[], apiKeySource, claudeCodeVersion, capabilities[], outputStyle, effort }` | from `system/init` (per process) and `conversation_reset` (`source: "reset"`, `trigger`); `vendorSessionId` is the checked UUID (removed when it is not one); `assigned` = the id Dardanus passed with `--session-id`; the session is refused if `apiKeySource` is not `"none"` |
 | `statusChanged` | `{ state: "starting" \| "idle" \| "working" \| "needsYou" \| "error" \| "exited", reason?, status }` | `status` is the stored `SessionStatus`; `reason` with `error` (`trustRequired`, `apiKeySource`, `processExited`, `notSignedIn`, any launch code) and `exited` (`idle`) |
-| `userPrompt` | `{ text, attachments: [{ kind: "image" \| "file", name, mediaType, bytes }], queued }` | `itemId` = the message's `uuid` on stdin; never the data |
+| `userPrompt` | `{ text, attachments: [{ kind: "image" \| "file", name, mediaType, bytes }], queued }` | `itemId` = the message's `uuid` on stdin; never the data; published just before the line is written (a failed write follows with the warning `inputNotSent` and the same `itemId`) |
 | `agentTextDelta` | `{ messageId, blockIndex, delta, parentToolUseId? }` | *transient*, from `stream_event` `text_delta` (main conversation only) |
 | `agentText` | `{ messageId, blockIndex, text, parentToolUseId?, truncated? }` | the final text of a block; `itemId` = `messageId:blockIndex`; the deltas of the same `messageId`/`blockIndex` add up to it; cut at 1 MiB |
 | `agentThinkingDelta` | `{ messageId, blockIndex, delta, parentToolUseId? }` | *transient* |
@@ -60,7 +60,7 @@ Events are stored in the event log unless marked *transient*. Transient events g
 | `notification` | `{ message, level, source }` | `system/informational` and `system/notification` |
 | `processStarted` | `{ pid, exe, cliVersion, transport: "streamJson", vendorSessionId, resumed, cwd, permissionMode, model }` | per process |
 | `processExited` | `{ exitCode, stopRequested, idleExit, runtimeRemoved, pid, error? }` | per process; the chat stays open |
-| `warning` | `{ code, message, ... }` | codes: `unknownMessage` (`type`), `apiKeySource`, `assistantError`, `creditsRequired`, `lineTooLong`, `runtimeFilesChanged`, `decisionDenied`, `internalError`, `statuslineOff` |
+| `warning` | `{ code, message, ... }` | codes: `unknownMessage` (`type`), `apiKeySource`, `inputNotSent` (`itemId`), `assistantError`, `creditsRequired`, `lineTooLong`, `runtimeFilesChanged`, `decisionDenied`, `internalError`, `statuslineOff` |
 | `other` | see notes | `commandsChanged { commands: [{name, description?, argumentHint?}] }` (from `initialize` and `system/commands_changed`; richer than `slashCommands`), `permissionModeChanged { permissionMode, applied?, requested? }`, `modelChanged { model, applied }`, `permissionDenied { toolUseId, toolName, message, reason }`, `apiRetry { attempt, maxRetries, retryDelayMs, errorStatus, error }`, `subagentPrompt { text, parentToolUseId }`, `userMessage { text, synthetic, origin }` (user text the CLI emits itself), `interruptSent`, `stopRequested`, `idleExit`, `controlRequestRefused { subtype }` |
 
 Rules:

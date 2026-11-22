@@ -818,7 +818,8 @@ impl ChatShared {
             "permission_suggestions": req.get("permission_suggestions").cloned().unwrap_or_else(|| json!([])),
             "mcp_server": req.get("mcp_server").cloned().unwrap_or(Value::Null),
         });
-        let request = RequestId::new(self.next_id("card"));
+        // Unique across app runs: the store keeps cards by id.
+        let request = RequestId::new(format!("card-{}", uuid::Uuid::new_v4()));
         let timeout = i64::try_from(self.options.chat_decision_timeout.as_millis()).unwrap_or(i64::MAX);
         let expires_at = Some(Timestamp(ts.0.saturating_add(timeout)));
         let version = lock(&self.cli_version).clone();
@@ -1711,19 +1712,34 @@ impl ChatSession {
             let st = lock(&self.shared.state);
             st.turn_running || !st.pending.is_empty()
         };
-        self.shared.write(&proc, &stream::user_message(&uuid, blocks)).await?;
+        // The prompt is published before the line is written, so it precedes everything
+        // the CLI answers with on the timeline.
         let mut prompt = app_event(
             &self.id,
             EventKind::UserPrompt,
             json!({ "text": msg.text, "attachments": attachments, "queued": queued }),
         );
-        prompt.item_id = Some(dardanus_core::ItemId::new(uuid));
+        prompt.item_id = Some(dardanus_core::ItemId::new(uuid.clone()));
         let mut out = vec![prompt];
-        let mut st = lock(&self.shared.state);
-        st.turn_running = true;
-        self.shared.refresh(&mut st, &mut out);
-        drop(st);
+        {
+            let mut st = lock(&self.shared.state);
+            st.turn_running = true;
+            self.shared.refresh(&mut st, &mut out);
+        }
         self.shared.publish(out);
+        if let Err(e) = self.shared.write(&proc, &stream::user_message(&uuid, blocks)).await {
+            let mut out = vec![app_event(
+                &self.id,
+                EventKind::Warning,
+                json!({ "code": "inputNotSent", "itemId": uuid, "message": "The message could not be sent: the process ended." }),
+            )];
+            let mut st = lock(&self.shared.state);
+            st.turn_running = false;
+            self.shared.refresh(&mut st, &mut out);
+            drop(st);
+            self.shared.publish(out);
+            return Err(e);
+        }
         Ok(if queued { SendOutcome::Queued } else { SendOutcome::Sent })
     }
 
