@@ -170,3 +170,30 @@ Rules:
 - §3: the stdio control protocol is the host; card payload additions; expiry 60 minutes; elicitations through the hook.
 - §4: `session_start` takes `options: ChatOptions` and returns `{ sessionId }` only; `session_send` takes `message: SendMessage` and returns `SendResult`; `session_set_*` return `ApplyResult`; `project_trust_status` adds `blocking`, `acceptedAt`, `folder`; `project_trust_accept` returns `TrustStatus`; `chat_rename` added; `session_resume` and `session_send_text` removed.
 - §6: `profile_login_start` gains `mode` (`browser` or `console`) before `cols`; `TerminalEvent` gains `started { mode }`; `TerminalKind::login` gains `mode`.
+
+## UI deviations (task/p2-chat-ui)
+
+Where the chat UI differs from §5 (and from the UI parts of §1, §3, §4 and §6), and why:
+
+- **Adapter layer.** The UI reads events only through `$lib/chat/events.ts` (kind names as variants or `other`, payload fields, tolerant parsing) and calls the runtime only through the ports in `$lib/runtime/ports.ts`, which `$lib/runtime/ipc.ts` maps onto the generated bindings. A renamed event or command is a change in one of those two files.
+- **Retry.** The IPC has no `session_resume`: a chat without a process starts again on its next message. [Retry] on an error therefore sends the user's last message again, on that click. A last message with images goes back into the composer instead (the event log keeps their names, not their data).
+- **Effort** is chosen on the home composer for a new chat. In an open chat the chip shows it without a menu ("Effort is chosen when a chat starts"): no IPC changes it later. Model and permission mode go to the runtime, which applies them now or at the next start.
+- **Models** offered: the account's default, then the aliases `opus`, `sonnet`, `haiku`. A reported id shows as its family and version ("Opus 4.5").
+- **Attachments** are images only (PNG, JPEG, GIF, WebP; up to 5 MB each, 10 per message), although the runtime also takes PDF and text files. Thumbnails show for messages sent in this app run; messages replayed from the log show a chip with the file name.
+- **The user's message** shows at once and is confirmed by its `userPrompt` (matched by text; `session_send` returns no item id). `inputNotSent` marks it "Not sent". A `held` send puts the text and images back into the composer with the reason.
+- **Plan and question tool calls** are not rows: their cards stand for them. A read-only plan card can be reopened ("Show the plan").
+- **Todos.** Only the last TodoWrite of a turn is a row, with its progress ("3 of 4 done"); the sticky card above the composer and the side panel show the list as it changes. The sticky card shows while a turn runs and hides once every item is done.
+- **Cards** stay at the top level of the conversation, also for a subagent's tool, so a folded subagent block never hides a request. Cards whose request the CLI withdrew read "Closed without an answer"; expired ones "Expired: denied".
+- **Thinking** is timed from the event before it to its final block (deltas are live only, so a replayed chat has no start time of its own).
+- **Highlighting.** lowlight (MIT) with 22 highlight.js grammars (BSD-3-Clause), loaded on the first code block (a 97 KB chunk). Unknown languages, and fences still streaming, stay plain mono.
+- **Streaming markdown.** Complete top-level blocks are parsed once and kept; only the growing tail is parsed per frame. When the final text equals what streamed, the streamed blocks stay as they are; otherwise the final text is parsed once. Lexing a suffix can differ from one full parse in rare cases (a link reference defined after its use).
+- **Windowing.** Rows are measured as they render; rows above the viewport that change height move the scroll position by the same amount. While the view is at the bottom it stays there; scrolling up lets go, and a "Jump to latest" button (plus "N requests need you" when cards wait) brings it back. Browser find (Ctrl+F) only sees rendered rows.
+- **Trust gate.** A start, send or retry refused with `trustRequired`, `trustChanged` or `projectApiKeyHelper` opens the dialog. "Trust this folder" records the trust and then continues that same action (the dialog says "Your message is sent once the chat starts"). A blocking folder shows why and offers only Close. A folder that changed while the dialog was open is read again.
+- **Sign-in.** Continue (or "Sign in again") starts `profile_login_start` in browser mode on that click. A login that ends without a sign-in offers "Open sign-in console" (the runtime sends no separate "needs a console" signal). A login still open after a UI reload is rejoined in its own mode. The console (xterm.js) loads only when it is opened.
+- **Stop** has no confirmation (the next message resumes the chat) and no "End process": the UI calls `session_stop` with `force: false`.
+- **Stored terminal chats** (`transport: pty`) are read-only: the composer is replaced by a note and a New chat button; a send refused with `terminalSession` says the same.
+- **Untitled chats** show the first line of their first prompt (80 characters) as soon as it is sent, the same rule the runtime stores; no event carries the stored title, and the list is not reloaded for it.
+- **Header.** The title is renamed in place (click, Enter saves, Esc cancels) through `chat_rename`. Model and mode are shown as text; the composer chips change them. The title bar breadcrumb still shows the title too (UI v2).
+- **Working row.** While a turn runs and nothing streams, a "Working" row shows the seconds of the turn, and "the API is busy, retrying (2 of 10)" on `apiRetry`.
+- **Cost.** The footer shows the turn's `costUsd` when present (API-equivalent estimate, in the tooltip); the Usage panel shows the CLI's `totalCostUsd` when reported, else the sum of the turns.
+- **Snapshots.** `scripts/ui-snapshot.mjs --launch=<url>` captures the dev mocks in a headless Edge of its own (no Tauri build). Its rAF numbers come without vsync, so they show long frames, not the display rate.
