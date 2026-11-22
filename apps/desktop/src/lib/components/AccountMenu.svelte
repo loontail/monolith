@@ -11,7 +11,7 @@
   import { defaultProfile, loginState } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import { SHORTCUT_KEYS } from '$lib/keys';
-  import { app, settings, ui } from '$lib/stores';
+  import { app, settings, ui, addAccount } from '$lib/stores';
   import IconButton from './IconButton.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Shortcut from './Shortcut.svelte';
@@ -71,7 +71,7 @@
             </DropdownMenu.Item>
           {/each}
         </DropdownMenu.Group>
-        <DropdownMenu.Item onSelect={() => ui.openSettings('accounts')}>
+        <DropdownMenu.Item onSelect={addAccount}>
           <UserPlus />
           {t('account.addMenu')}
         </DropdownMenu.Item>
@@ -92,7 +92,7 @@
       <button
         type="button"
         class="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-body transition-colors duration-150 hover:bg-hover hover:text-foreground"
-        onclick={() => ui.openSettings('accounts')}
+        onclick={addAccount}
       >
         <span
           class="grid size-[26px] shrink-0 place-items-center rounded-full border border-dashed border-border-strong"
