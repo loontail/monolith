@@ -4,9 +4,10 @@ Last updated: 2026-11-22
 
 ## Current
 
-**Phase 1 (skeleton) nearly done; Phase 2 started** on `main` (2026-11-22).
+**Phase 1 (skeleton) done; Phase 2 running** on `main` (2026-11-22).
 - Merged: workspace, `dardanus-core`, `dardanus-store` (32 tests; search over 1 000 sessions < 70 ms), quality gate (`scripts/check.ps1`, `deny.toml` with no exceptions, npm license check, CI pinned by SHA).
-- Running (worktrees under `E:\workspace\dardanus-wt\`): desktop shell + UI skeleton (task/p1-shell), fake-claude (task/p1-fake-claude), dardanus-pty (task/p2-pty), dardanus-bridge + dardanus-relay (task/p2-bridge), dardanus-adapter-claude static parts (task/p2-adapter).
+- Also merged: fake-claude, desktop shell + UI skeleton; the shell now uses the SQLite store.
+- Running (worktrees under `E:\workspace\dardanus-wt\`): dardanus-pty (task/p2-pty), dardanus-bridge + dardanus-relay (task/p2-bridge), dardanus-adapter-claude static parts (task/p2-adapter), UI v2 redesign per [design/ui-v2.md](design/ui-v2.md) (task/p2-ui).
 - Next: Phase 2 session runtime and desktop integration (terminal view, profiles with in-app sign-in, sessions, interaction cards, Inbox).
 - Store follow-ups (from the store task): profile remove vs delete-data semantics (5.4), `top_level_only` session filter, `expire_open_interactions()` at startup, `RateWindow::Other(String)`, `PRAGMA secure_delete` for org retention.
 
@@ -44,7 +45,6 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 1. Legal position (B2 policy): Consumer Terms §3 non-compete and "automated or non-human means" clauses; the legal page's "may not remove, disable, or restrict any authentication method" and "may not ... intermediate Claude usage" conditions for running Claude Code in a product. Recommendation: ask Anthropic before publication, record the answer in an ADR.
 2. Hard constraint §3.4 wording: allow the terminal layer's automatic replies to terminal queries (needed for OSC 7501 and normal terminal behaviour; ADR 0003 T7).
-3. Default UI language: Russian or English (§0.1).
 
 ## User decisions
 
@@ -55,6 +55,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-22 | The lead does everything except sign-ins; global installs, `claude update`, PATH changes allowed (bypass permissions). Done: Claude Code 2.1.330 (native, the npm install removed), pnpm 12.21.0, gitleaks 8.30.1, cargo-deny 0.22.0. |
 | 2026-11-22 | Order changed: build the app first; the user signs in inside the app (add-profile flow, brief 5.2) instead of `scripts/login-profile.ps1`; the real-CLI spikes S2-S4 and S9 run once a profile is signed in through the app. Until then everything is tested with `fake-claude`. |
 | 2026-11-22 | Default UI language follows the OS locale (English and Russian shipped); the §3.4 carve-out for automatic terminal-query replies is accepted (ADR 0003 T7); personal use continues and Anthropic is asked before any publication (legal questions in B2). All delegated to the lead ("делай как знаешь"). |
+| 2026-11-22 | UI v2: true black theme in the style of Kimi and the user's launcher, custom title bar, shadcn-svelte, projects in the sidebar, UX simplification ([design/ui-v2.md](design/ui-v2.md)). The UI is English only; the i18n plumbing stays for later languages (supersedes the OS-locale decision). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
