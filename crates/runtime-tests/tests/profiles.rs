@@ -191,3 +191,47 @@ async fn other_profiles_are_denied_to_a_session() {
     s.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 }
+
+/// Review finding 5: once the default login is adopted, every other profile's session is
+/// denied its folder and `~\.claude.json`; the default login's session is denied every
+/// Dardanus profile folder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let rules_of = |s: &dardanus_adapter_claude::ClaudeSession| -> Vec<String> {
+        let text = std::fs::read_to_string(h.paths.session_runtime(s.session_id()).join("settings.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        serde_json::from_value(v["permissions"]["deny"].clone()).unwrap()
+    };
+    let home = dardanus_adapter_claude::plugin::permission_path(&h.home).unwrap();
+
+    // Not adopted yet: nothing about ~\.claude.
+    let (s, mut rec) = h.launch(&profile).await.unwrap();
+    ready(&mut rec).await;
+    assert!(!rules_of(&s).iter().any(|r| r.contains(&format!("{home}/.claude"))));
+    s.stop().await.unwrap();
+    rec.wait_kind(EventKind::ProcessExited).await;
+
+    let found = h.adapter.detect_default_login().await.unwrap();
+    let default = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
+    let (s, mut rec) = h.launch(&profile).await.unwrap();
+    ready(&mut rec).await;
+    let rules = rules_of(&s);
+    for r in [format!("Read({home}/.claude/**)"), format!("Edit({home}/.claude/**)"), format!("Read({home}/.claude.json)")]
+    {
+        assert!(rules.contains(&r), "{r} missing from {rules:?}");
+    }
+    let argv: Vec<String> = serde_json::from_value(h.log_events("start").last().unwrap()["argv"].clone()).unwrap();
+    assert!(argv.contains(&format!("Read({home}/.claude/**)")), "also on --disallowedTools");
+    s.stop().await.unwrap();
+    rec.wait_kind(EventKind::ProcessExited).await;
+
+    let (s, mut rec) = h.launch(&default).await.unwrap();
+    ready(&mut rec).await;
+    let rules = rules_of(&s);
+    assert!(rules.iter().any(|r| r.contains(&format!("/profiles/{}/**", profile.id))), "{rules:?}");
+    assert!(!rules.iter().any(|r| r.ends_with("/.claude/**)")), "its own folder stays reachable");
+    s.stop().await.unwrap();
+    rec.wait_kind(EventKind::ProcessExited).await;
+}

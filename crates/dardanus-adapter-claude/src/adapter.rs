@@ -468,6 +468,39 @@ impl ClaudeAdapter {
         }
     }
 
+    /// The adopted default login's account data when `profile` is another profile
+    /// (review finding 5): its config folder (`~\.claude`, and a `CLAUDE_CONFIG_DIR`
+    /// persisted in the user's environment) and `~\.claude.json`, denied to the session's
+    /// file tools. The default login counts as adopted while `profiles\default\` exists.
+    pub fn other_accounts(&self, profile: &Profile, base: &[(String, String)]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let default = ProfileId::new(ProfileId::DEFAULT);
+        if profile.id.is_default() || !self.config.paths.profile_root(&default).is_dir() {
+            return (Vec::new(), Vec::new());
+        }
+        let value = |name: &str| {
+            base.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| PathBuf::from(v))
+                .filter(|p| !p.as_os_str().is_empty())
+        };
+        let mut dirs = Vec::new();
+        let mut files = Vec::new();
+        if let Some(home) = value("USERPROFILE") {
+            dirs.push(auth::default_config_dir(&home));
+            files.push(home.join(".claude.json"));
+        }
+        if let Some(dir) = value("CLAUDE_CONFIG_DIR")
+            && !dirs.iter().any(|d| auth::paths_equivalent(d, &dir))
+        {
+            dirs.push(dir);
+        }
+        // Never deny the session's own folder (a profile pointed at the same place).
+        if let Some(own) = &profile.home_dir {
+            dirs.retain(|d| !auth::paths_equivalent(d, own));
+        }
+        (dirs, files)
+    }
+
     /// The ids of every other profile folder under `profiles\` (their data is denied to
     /// the session's file tools, brief §9.4).
     pub fn other_profile_ids(&self, own: &ProfileId) -> Vec<ProfileId> {
@@ -556,6 +589,7 @@ impl ClaudeAdapter {
         let user_profile =
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
+        let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
         let generated = {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
@@ -568,6 +602,8 @@ impl ClaudeAdapter {
                 profile: &profile.id,
                 account,
                 other_profiles: &others,
+                other_account_dirs: &other_account_dirs,
+                other_account_files: &other_account_files,
                 relay_exe: &self.config.relay_exe,
                 bridge_port: Some(hub.port()),
                 otel_port: None,
@@ -667,6 +703,19 @@ impl ClaudeAdapter {
                 "cwd": cwd,
             }),
         )];
+        for code in &generated.warnings {
+            let message = match code.as_str() {
+                "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
+                _ => "A runtime feature is off.",
+            };
+            initial.push(Event::new(
+                session_id.clone(),
+                started_at,
+                EventKind::Warning,
+                EventSource::App,
+                json!({ "code": code, "message": message }),
+            ));
+        }
         if let Some(reason) = &console.fallback_reason {
             initial.push(Event::new(
                 session_id.clone(),
