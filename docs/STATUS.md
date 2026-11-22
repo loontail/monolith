@@ -24,7 +24,7 @@ Merged:
 
 The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
 
-Running: discovery wave (workflow dardanus-discovery): protocol ground truth, Claude Code capability inventory, orchestration visibility, extensions, UX audit, IDE, browser, per-chat profiles, competitive UX, three bug hunts with adversarial verification, then a roadmap in `docs/research/discovery-2026-11-22/roadmap.md`.
+Paused 2026-11-22 (the user shut the computer down). Discovery wave: all 12 research and bug-hunt reports are in `docs/research/discovery-2026-11-22/` (protocol, cli-features, orchestration, extensions, ux-audit, ide, browser, profiles, ux-patterns, bugs-reported, bugs-transport, bugs-chatui). Not done yet: adversarial verification of the bug findings and the roadmap (`roadmap.md`) with its completeness critic. Resume: run a workflow that verifies the findings listed in the three bugs-*.md reports, then synthesizes `roadmap.md` from all reports (the stopped run was wf_2f684d6c-c7b, script `dardanus-discovery`; its cache only survives within the same Claude Code session). Then wave 1: model list incl. Fable, effort, always-allow, working indicator after approvals, live thinking tokens, sidebar hierarchy, bypass within constraint 7, dev raw capture of stream-json.
 
 Next:
 - Merge both tasks.
