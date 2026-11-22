@@ -20,13 +20,13 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## In progress
 
-- S2 harness (`spikes/bridge-probe`): generated plugin + settings, loopback hook/OTLP server, relay, selftest. Real runs need U1.
+- Nothing running; waiting for U1.
 
 ## Next
 
-1. U1 (user): update Claude Code to 2.1.330 and keep one install; install pnpm, gitleaks, cargo-deny; sign in dev profiles `spike-a` and `spike-b` with `scripts\login-profile.ps1`; answer the open questions below.
-2. After U1: re-run `--help` on the user's install; S2 real runs (about 6-10 model turns); S3 profiles and leak check; S4 cross-account fork; S9 background hosting.
-3. `crates/scrub-fixtures` (needed before any fixture is committed).
+1. U1 (user): update Claude Code to 2.1.330 and keep one install; install pnpm, gitleaks, cargo-deny; sign in dev profiles `spike-a` and `spike-b` with `scripts\login-profile.ps1`; answer the open questions below. `scripts\dev-doctor.ps1` shows what is still missing.
+2. After U1: re-run `--help` on the user's install; S2 real runs (`spikes/bridge-probe/README.md`, about 10 short haiku requests); S3 and S4 (`spikes/s3-s4`, about 7 turns); scrub the S2 captures into `fixtures/claude/2.1.330/`.
+3. U2 hands-on checklist (S1 input items, S2 TUI approvals, S9 background hosting), then the bridge and profiles ADRs and the Phase 0 exit report (U3).
 
 ## Blockers
 
