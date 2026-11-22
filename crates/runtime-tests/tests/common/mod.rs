@@ -82,7 +82,7 @@ impl Harness {
         let log = tmp.path().join("fake.log");
         let hub = BridgeHub::start(bridge_config()).await.unwrap();
         let adapter = Arc::new(Self::adapter(&paths, &home, &temp, &lad, &log, &hub, &options));
-        let project = Project { id: ProjectId::new("p1"), path: project_dir, repo: None };
+        let project = Project { id: ProjectId::new("p1"), name: "project".into(), path: project_dir, repo: None };
         Harness { tmp, paths, home, log, project, hub, adapter }
     }
 
