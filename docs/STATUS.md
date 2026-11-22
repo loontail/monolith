@@ -22,6 +22,8 @@ Merged:
 
 - **Chat UI (a2e136a):** no terminal; windowed message list with streaming markdown (lowlight highlighting), thinking, tool rows and groups, subagent blocks, todos, inline cards, side panel (Changes, Todos, Usage), composer with images, `/` commands, model/mode/effort chips, Stop/Esc interrupt; trust dialog; browser sign-in with a console fallback. Verified live with fake-claude; deviations in [design/chat-structured.md](design/chat-structured.md).
 
+The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
+
 Running: discovery wave (workflow dardanus-discovery): protocol ground truth, Claude Code capability inventory, orchestration visibility, extensions, UX audit, IDE, browser, per-chat profiles, competitive UX, three bug hunts with adversarial verification, then a roadmap in `docs/research/discovery-2026-11-22/roadmap.md`.
 
 Next:
