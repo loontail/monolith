@@ -5,12 +5,15 @@
 //!   scrub-fixtures scrub <raw-dir> <fixture-dir> [--user <name>]... [--host <name>]...
 //!   scrub-fixtures check <dir> [--user <name>]... [--host <name>]...
 //!
-//! The recording machine's user, profile folder and computer names are always added.
+//! The recording machine's user, profile folder, computer and DNS host names are always
+//! added. Files are read as UTF-8 or UTF-16 and written as UTF-8; other binary files are
+//! refused (scrub) or reported (check). `scrub` plans every destination first and writes
+//! nothing if any file cannot be processed.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use scrub_fixtures::{Identity, Scrubber};
+use scrub_fixtures::{Identity, Scrubber, decode_text, safe_file_name};
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
@@ -43,24 +46,30 @@ fn run() -> Result<i32> {
             let mut list = Vec::new();
             files(raw, &mut list)?;
             list.sort();
-            let mut count = 0;
-            for path in list {
+            // Phase 1: plan and scrub everything in memory.
+            let mut planned: Vec<(PathBuf, String)> = Vec::new();
+            for path in &list {
                 let rel = path.strip_prefix(raw)?;
-                let bytes = std::fs::read(&path)?;
-                let Ok(text) = String::from_utf8(bytes) else {
-                    eprintln!("skipped (not UTF-8): {}", rel.display());
-                    continue;
+                let bytes = std::fs::read(path)?;
+                let Some(text) = decode_text(&bytes) else {
+                    bail!("not text (UTF-8 or UTF-16): {}; nothing written", rel.display());
                 };
                 let clean = scrubber.scrub(&text);
-                let rel_clean = PathBuf::from(scrubber.scrub(&rel.to_string_lossy()));
-                let dest = out.join(rel_clean);
+                let mut dest = out.clone();
+                for comp in rel.components() {
+                    let name = comp.as_os_str().to_string_lossy();
+                    dest.push(safe_file_name(&scrubber.scrub(&name)));
+                }
+                planned.push((dest, clean));
+            }
+            // Phase 2: write.
+            for (dest, clean) in &planned {
                 if let Some(parent) = dest.parent() {
                     std::fs::create_dir_all(parent)?;
                 }
-                std::fs::write(&dest, clean)?;
-                count += 1;
+                std::fs::write(dest, clean)?;
             }
-            println!("scrubbed {count} files into {}", out.display());
+            println!("scrubbed {} files into {}", planned.len(), out.display());
             Ok(0)
         }
         "check" => {
@@ -69,12 +78,16 @@ fn run() -> Result<i32> {
             files(dir, &mut list)?;
             let mut bad = 0;
             for path in list {
-                let text = String::from_utf8_lossy(&std::fs::read(&path)?).into_owned();
-                let name_hits = scrubber.findings(&path.to_string_lossy());
-                let hits = scrubber.findings(&text);
+                let rel = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().into_owned();
+                let name_hits = scrubber.findings(&rel);
+                let bytes = std::fs::read(&path)?;
+                let hits = match decode_text(&bytes) {
+                    Some(text) => scrubber.findings(&text),
+                    None => vec!["binary (cannot be checked)"],
+                };
                 if !hits.is_empty() || !name_hits.is_empty() {
                     bad += 1;
-                    println!("{}: {:?} {:?}", path.display(), hits, name_hits);
+                    println!("{rel}: content {hits:?}, name {name_hits:?}");
                 }
             }
             if bad > 0 {
