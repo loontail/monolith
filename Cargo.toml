@@ -53,6 +53,8 @@ subtle = "2.6.1"
 prost = "0.14.6"
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
 tempfile = "3.27.0"
+# The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses (brief 7).
+webview2-com = "0.39.1"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",

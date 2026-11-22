@@ -1,6 +1,8 @@
 //! The main window. Its config lives in tauri.conf.json with `create: false`; it is built
 //! here so the webview gets Dardanus's navigation, new-window and download policies and
-//! its own data folder (brief 9.2, 9.5).
+//! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
+//! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
+//! reach the page and the terminal; devtools exist in debug builds only.
 
 use std::path::PathBuf;
 
@@ -45,6 +47,31 @@ pub fn create_main(app: &App, data_dir: PathBuf) -> anyhow::Result<()> {
         .devtools(cfg!(debug_assertions))
         .data_directory(data_dir)
         .build()
-        .context("cannot create the main window")?;
+        .context("cannot create the main window")?
+        .with_webview(disable_browser_keys)
+        .context("cannot reach the main webview")?;
     Ok(())
 }
+
+/// Turns WebView2's browser accelerator keys off (runs on the UI thread).
+#[cfg(windows)]
+fn disable_browser_keys(webview: tauri::webview::PlatformWebview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows::core::Interface;
+    // SAFETY: COM calls on the WebView2 objects tauri hands us, on the thread that owns them.
+    let result = unsafe {
+        webview
+            .controller()
+            .CoreWebView2()
+            .and_then(|core| core.Settings())
+            .and_then(|settings| settings.cast::<ICoreWebView2Settings3>())
+            .and_then(|settings| settings.SetAreBrowserAcceleratorKeysEnabled(false))
+    };
+    match result {
+        Ok(()) => tracing::debug!("browser accelerator keys are off"),
+        Err(e) => tracing::warn!(error = %e, "cannot turn the browser accelerator keys off"),
+    }
+}
+
+#[cfg(not(windows))]
+fn disable_browser_keys(_webview: tauri::webview::PlatformWebview) {}

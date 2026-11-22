@@ -39,6 +39,8 @@ uuid.workspace = true
 sha2.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+# The main webview's settings (browser accelerator keys off; window.rs).
+webview2-com.workspace = true
 # Features on top of the workspace list: ShellExecuteW/ShellExecuteExW (links, opening a
 # folder), IFileOpenDialog (the folder picker) and the known-folder lookup for
 # %LOCALAPPDATA% (UI_Shell), COM (Com), SHELLEXECUTEINFOW's class key field (Registry),
