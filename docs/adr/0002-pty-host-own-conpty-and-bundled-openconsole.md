@@ -42,6 +42,19 @@ Chosen option: "Own Win32 ConPTY code in `dardanus-pty` with the bundled OpenCon
 
 `dardanus-pty` gets tests for: OSC 7501 probe/reply round trip with `osc-emitter`-style children, resize, kill-on-close behaviour after an abrupt host exit, and loading `conpty.dll` only from the install folder. The Tauri window part of S1 (rAF gap during a 100 MB flood) and the U2 hands-on checks complete the S1 gate.
 
+### Implementation requirements for dardanus-pty
+
+From the independent review of the spike code (2026-11-22; the spike's `conpty.rs` already follows 1-6):
+
+1. The child environment is an explicit, required input (no inheritance): a sorted, validated UTF-16 block built by the Appendix B env builder; hidden `=X:` drive entries never go in. Test: a variable set in the host process does not reach a child whose block omits it, with both ConPTY variants.
+2. The program is started by absolute path through `lpApplicationName`; no PATH or current-directory search by CreateProcess.
+3. Every handle (pipe ends, HPCON, job, process, thread, attribute list) is owned by a guard, so error paths leak nothing.
+4. With the bundled ConPTY, `OpenConsole.exe` must exist next to `conpty.dll` or in `<native arch>\`; otherwise spawning fails instead of silently using conhost. Packages for x64 ship `x64\` and `arm64\OpenConsole.exe` (B2 STK-32).
+5. Only `PSEUDOCONSOLE_INHERIT_CURSOR` (0x1) means the same in both sources; other flag bits differ (0x8 is a glyph-width mode in conpty.h 1.25) and are not used.
+6. A watcher closes the pseudo console when the child exits; ConPTY keeps the output pipe open until then.
+7. Spawns that create pseudo consoles are serialized with every other process spawn in the app (one process-wide lock around `CreatePseudoConsole` and any `std::process`/`tokio::process` spawn), because conpty.dll creates the console host with inheritable handle duplicates.
+8. Documentation states the job's real boundary: every CreateProcess descendant is in the job from its first instruction, but processes created by brokers on the child's behalf (WMI, Task Scheduler, COM servers, elevation, services) are not, and `CREATE_BREAKAWAY_FROM_JOB` children leave it when breakaway is allowed.
+
 ## Pros and Cons of the Options
 
 ### portable-pty 0.9 with a sideloaded conpty.dll

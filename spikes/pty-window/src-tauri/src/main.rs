@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[allow(dead_code)] // shared copy of spikes/pty-probe/src/conpty.rs
 mod conpty;
 
 use std::io::Write;
@@ -57,12 +58,20 @@ fn start(
         Ok("inbox") => conpty::Source::Inbox,
         _ => conpty::Source::Bundled(exe_dir().join("bundled").join("conpty.dll")),
     };
+    // The spike runs under scripts\clean-env.ps1; pass its environment explicitly, without
+    // the hidden per-drive "=X:" entries.
+    let env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !k.is_empty() && !k.starts_with('=')).collect();
+    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let program = PathBuf::from(system_root).join("System32").join("cmd.exe");
+    let args = vec!["/c".to_string(), "type".to_string(), file.display().to_string()];
     let mut pty = conpty::Pty::spawn(&conpty::Spawn {
         source,
         flags: 0,
         cols,
         rows,
-        command_line: format!("cmd.exe /c type \"{}\"", file.display()),
+        program: &program,
+        args: &args,
+        env: &env,
         cwd: None,
         job: true,
         breakaway_ok: false,

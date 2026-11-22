@@ -13,6 +13,7 @@
 //!   --reply-osc                reply to OSC 7501 / OSC 10 queries with test values
 //!   --mb <n>                   flood: size of the generated file (default 100)
 //!   --tree                     print the process tree under this probe
+//!   --env-drop <NAME>          own backend: leave NAME out of the child's explicit environment
 
 mod conpty;
 mod scan;
@@ -43,6 +44,7 @@ struct Args {
     reply_osc: bool,
     mb: u64,
     tree: bool,
+    env_drop: Vec<String>,
     cmd: Vec<String>,
 }
 
@@ -76,6 +78,7 @@ fn parse_args() -> Result<Args> {
         reply_osc: false,
         mb: 100,
         tree: false,
+        env_drop: Vec::new(),
         cmd: Vec::new(),
     };
     while let Some(arg) = it.next() {
@@ -100,36 +103,34 @@ fn parse_args() -> Result<Args> {
             "--reply-osc" => a.reply_osc = true,
             "--mb" => a.mb = it.next().context("--mb value")?.parse()?,
             "--tree" => a.tree = true,
+            "--env-drop" => a.env_drop.push(it.next().context("--env-drop value")?),
             other => bail!("unknown option {other}"),
         }
     }
     Ok(a)
 }
 
-fn quote(arg: &str) -> String {
-    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
-        return arg.to_string();
+/// Resolves a program to an absolute path: absolute paths as given, otherwise a PATH
+/// search with PATHEXT (the probe never relies on CreateProcess's own search).
+fn resolve_program(name: &str) -> Result<PathBuf> {
+    let p = PathBuf::from(name);
+    if p.is_absolute() {
+        return Ok(p);
     }
-    let mut out = String::from("\"");
-    let mut backslashes = 0;
-    for ch in arg.chars() {
-        match ch {
-            '\\' => backslashes += 1,
-            '"' => {
-                out.push_str(&"\\".repeat(backslashes * 2 + 1));
-                out.push('"');
-                backslashes = 0;
-            }
-            _ => {
-                out.push_str(&"\\".repeat(backslashes));
-                backslashes = 0;
-                out.push(ch);
+    let exts: Vec<String> = if p.extension().is_some() {
+        vec![String::new()]
+    } else {
+        std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into()).split(';').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect()
+    };
+    for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+        for ext in &exts {
+            let candidate = dir.join(format!("{name}{ext}"));
+            if candidate.is_file() {
+                return Ok(candidate);
             }
         }
     }
-    out.push_str(&"\\".repeat(backslashes * 2));
-    out.push('"');
-    out
+    bail!("{name} not found on PATH")
 }
 
 /// Either backend behind one small interface.
@@ -164,13 +165,22 @@ impl Session {
             Ok((Session::Portable { master: pair.master, child, writer }, rx))
         } else {
             let source = if a.conpty == "bundled" { conpty::Source::Bundled(a.conpty_dll.clone()) } else { conpty::Source::Inbox };
-            let line = cmd.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" ");
+            // The probe runs under scripts\clean-env.ps1, so its own environment is the
+            // Appendix B one; pass it explicitly (minus --env-drop names).
+            // Hidden per-drive current-directory entries ("=E:") are not part of a clean block.
+            let env: Vec<(String, String)> = std::env::vars()
+                .filter(|(k, _)| !k.is_empty() && !k.starts_with('='))
+                .filter(|(k, _)| !a.env_drop.iter().any(|d| d.eq_ignore_ascii_case(k)))
+                .collect();
+            let program = resolve_program(&cmd[0])?;
             let mut pty = conpty::Pty::spawn(&conpty::Spawn {
                 source,
                 flags: a.flags,
                 cols: a.cols,
                 rows: a.rows,
-                command_line: line,
+                program: &program,
+                args: &cmd[1..],
+                env: &env,
                 cwd: None,
                 job: a.job,
                 breakaway_ok: false,
