@@ -540,35 +540,34 @@ const SCENARIOS = {
     console.log(`ui-snapshot: scrolling rAF p95 ${p95.toFixed(1)} ms`);
   }),
 
-  // Live scenarios: the real core and session runtime with fake-claude
+  // Live scenarios: the real core and the structured transport with fake-claude
   // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
+  // fake-claude reacts to words in a prompt: think, read, todo, agent, ask, plan, perm,
+  // slow, crash, big (crates/fake-claude/src/chat.rs).
   'live-add-account': async (page) => {
     await openAddAccount(page);
     await pause(page, 1500);
   },
   'live-signin': async (page) => {
+    // Continue starts the browser sign-in (`claude auth login`, no console).
     await openAddAccount(page);
     await pause(page, 1200);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 3000);
+    await pause(page, 400);
   },
   'live-signin-done': async (page) => {
     await openAddAccount(page);
     await pause(page, 1200);
     await page.getByRole('button', { name: 'Continue' }).click();
-    await pause(page, 3000);
-    await page.getByRole('button', { name: 'Check sign-in' }).click();
-    await pause(page, 3000);
+    await pause(page, 4000);
   },
-  'live-signin-again': async (page) => {
-    await openSettings(page, 'Accounts');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
-    await pause(page, 2500);
-  },
-  'live-signin-check': async (page) => {
-    await SCENARIOS['live-signin-again'](page);
-    await page.getByRole('button', { name: 'Check sign-in' }).click();
+  'live-signin-console': async (page) => {
+    await openAddAccount(page);
+    await pause(page, 1200);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await pause(page, 400);
+    await page.getByRole('button', { name: 'Open sign-in console' }).click();
     await pause(page, 3000);
   },
   'live-project': async (page) => {
@@ -579,60 +578,86 @@ const SCENARIOS = {
     await page.reload({ waitUntil: 'load' });
     await pause(page, 800);
   },
+  'live-trust': async (page) => {
+    // The first start in a folder asks for trust: the dialog lists what the folder runs.
+    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+  },
   'live-start': async (page) => {
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Say hello');
-    await page.keyboard.press('Enter');
-    await pause(page, 4000);
+    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await pause(page, 5000);
   },
   'live-chat': async (page) => {
     const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button');
     if ((await chats.count()) === 0) {
-      await page.getByRole('button', { name: 'ui2-project', exact: true }).click();
+      await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
       await pause(page);
     }
     await chats.first().click();
     await pause(page, 2500);
   },
-  'live-send': async (page) => {
+  'live-agent': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'Hello from the composer');
-    await pause(page, 3000);
+    await typeInComposer(page, 'Use an agent to explore, then ask me a question');
+    await pause(page, 5000);
+  },
+  'live-answer': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="question"]').getByText('Blue', { exact: true }).click();
+    await page.getByRole('button', { name: /^Submit/ }).click();
+    await pause(page, 4000);
   },
   'live-perm': async (page) => {
     await SCENARIOS['live-chat'](page);
-    await typeInComposer(page, 'perm please run the tool');
-    await pause(page, 2500);
+    await typeInComposer(page, 'perm: run the tool');
+    await pause(page, 3000);
   },
   'live-perm-allow': async (page) => {
     await SCENARIOS['live-chat'](page);
     await page.getByRole('button', { name: 'Allow once' }).click();
-    await pause(page, 2500);
+    await pause(page, 3000);
   },
-  'live-trust': async (page) => {
-    // The first start in a folder asks for trust; this captures the dialog, then trusts.
-    await page.getByRole('textbox', { name: 'Task description' }).click();
-    await page.keyboard.type('Say hello');
-    await page.keyboard.press('Enter');
-    await pause(page, 2500);
+  'live-plan': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'Make a plan first');
+    await pause(page, 3000);
+  },
+  'live-plan-approve': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await pause(page, 3000);
   },
   'live-interrupt': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'slow please take your time');
-    await pause(page, 1500);
     await page.getByRole('button', { name: 'Stop (Esc)' }).click();
-    await pause(page, 2000);
+    await pause(page, 2500);
+  },
+  'live-crash': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'crash now');
+    await pause(page, 3000);
+  },
+  'live-retry': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await pause(page, 5000);
   },
   'live-stop': async (page) => {
     await SCENARIOS['live-chat'](page);
     await openChatMenu(page);
     await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
-    await pause(page, 3000);
+    await pause(page, 4000);
   },
   'live-resume': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'Hello again after the stop');
-    await pause(page, 4000);
+    await pause(page, 5000);
+  },
+  'live-panel': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 600);
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
