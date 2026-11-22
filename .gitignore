@@ -37,3 +37,4 @@ spikes/**/out/
 .DS_Store
 Thumbs.db
 desktop.ini
+spikes/**/gen/

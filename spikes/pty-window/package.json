@@ -1,0 +1,19 @@
+{
+  "name": "pty-window-spike",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Phase 0 spike S1 part 2: Tauri + xterm.js window over ConPTY (throwaway)",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "build": "npm run vendor && tauri build --no-bundle",
+    "dev": "npm run vendor && tauri dev"
+  },
+  "dependencies": {
+    "@xterm/xterm": "6.0.0",
+    "@xterm/addon-webgl": "0.19.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6"
+  }
+}
