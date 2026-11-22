@@ -11,6 +11,8 @@ use tauri::{App, WebviewWindowBuilder};
 use crate::navigation;
 
 pub const MAIN_LABEL: &str = "main";
+/// The main window's title (tauri.conf.json); a second instance finds the window by it.
+pub const MAIN_TITLE: &str = "Dardanus";
 
 pub fn create_main(app: &App, data_dir: PathBuf) -> anyhow::Result<()> {
     let config = app
