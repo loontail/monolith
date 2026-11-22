@@ -157,7 +157,7 @@ async fn interrupt_sends_one_esc_while_a_turn_runs() {
     assert!(s.interrupt().await.is_err());
     s.send_input(typed("tool please")).await.unwrap();
     rec.wait_kind(EventKind::UserPrompt).await;
-    // Working: the default policy writes nothing and keeps the draft for the user.
+    // Working: the keep-draft policy (queue_while_working off) writes nothing.
     assert_eq!(s.send_input(typed("later")).await.unwrap(), SendOutcome::Queued);
     s.interrupt().await.unwrap();
     let again = s.interrupt().await.unwrap_err().to_string();

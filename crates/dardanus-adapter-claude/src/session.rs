@@ -51,8 +51,8 @@ pub const STOP_INTERRUPT_GAP: Duration = Duration::from_millis(400);
 pub struct SessionOptions {
     /// How long Stop waits for the CLI to exit before it reports "still running".
     pub stop_grace: Duration,
-    /// Write input-box text while the session is working (the CLI queues it, brief §4.2).
-    /// Off: nothing is written while working and the UI keeps the draft for the user.
+    /// Write input-box text while the session is working; the CLI queues it (brief §4.2,
+    /// the default). Off: nothing is written while working and the UI keeps the draft.
     pub queue_while_working: bool,
     /// How long a sent prompt may stay unconfirmed by `UserPromptSubmit` before a warning.
     pub delivery_check: Duration,
@@ -68,7 +68,7 @@ impl Default for SessionOptions {
     fn default() -> Self {
         SessionOptions {
             stop_grace: Duration::from_secs(8),
-            queue_while_working: false,
+            queue_while_working: true,
             delivery_check: Duration::from_secs(5),
             decision_timeout: Duration::from_secs(590),
             managed_rules_only: false,
