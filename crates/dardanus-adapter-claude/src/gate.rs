@@ -90,7 +90,10 @@ pub enum Observation {
     /// The main agent's `Stop`.
     TurnCompleted,
     /// `StopFailure` with its `error` value; `main` = no `agent_id`.
-    TurnFailed { error: String, main: bool },
+    TurnFailed {
+        error: String,
+        main: bool,
+    },
     /// The mod's `turn.complete` / `session.stop`: the turn is over for Interrupt and the
     /// working state, but no hold is released (the mod is bridge data).
     TurnEnded,
@@ -239,8 +242,8 @@ impl InputGate {
             }
             Observation::Notification(kind) => match kind.as_str() {
                 "permission_prompt" | "elicitation_dialog" | "elicitation_url_dialog" | "agent_needs_input" => {
-                    self.osc_blocked_since_hold = (self.osc_blocked_since_hold && self.has_dialog_hold())
-                        || self.osc_blocked();
+                    self.osc_blocked_since_hold =
+                        (self.osc_blocked_since_hold && self.has_dialog_hold()) || self.osc_blocked();
                     self.dialog_notification = Some(kind);
                 }
                 // `elicitation_complete` / `elicitation_response` may be another agent's
@@ -432,6 +435,20 @@ pub enum InputWarning {
     ControlsRemoved,
     /// Tabs in typed text became spaces (a typed Tab is a TUI key: autocomplete).
     TabsExpanded,
+}
+
+impl InputWarning {
+    /// A stable code for the UI.
+    pub fn code(&self) -> &'static str {
+        match self {
+            InputWarning::ShellMode => "shellMode",
+            InputWarning::SlashCommand => "slashCommand",
+            InputWarning::TrailingBackslash => "trailingBackslash",
+            InputWarning::InvisibleRemoved => "invisibleRemoved",
+            InputWarning::ControlsRemoved => "controlsRemoved",
+            InputWarning::TabsExpanded => "tabsExpanded",
+        }
+    }
 }
 
 /// The bytes for one input-box send.

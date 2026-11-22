@@ -30,6 +30,23 @@ use crate::runtime::{CommandError, Runtime};
 pub const RING_BYTES: usize = 2 << 20;
 /// Largest chunk sent in one channel message when replaying the ring.
 const REPLAY_CHUNK: usize = 256 << 10;
+/// Largest `terminal_write` (the user's typing or a paste from the terminal pane).
+pub const MAX_WRITE_BYTES: usize = 64 << 10;
+/// Terminal size limits for `terminal_resize` (and clamps for starts).
+pub const MIN_SIZE: u16 = 2;
+pub const MAX_COLS: u16 = 1000;
+pub const MAX_ROWS: u16 = 500;
+
+/// Checks a size the UI asks for.
+pub fn check_size(cols: u16, rows: u16) -> Result<(), CommandError> {
+    if (MIN_SIZE..=MAX_COLS).contains(&cols) && (MIN_SIZE..=MAX_ROWS).contains(&rows) {
+        Ok(())
+    } else {
+        Err(CommandError::invalid(format!(
+            "the terminal size must be {MIN_SIZE}-{MAX_COLS} columns and {MIN_SIZE}-{MAX_ROWS} rows"
+        )))
+    }
+}
 
 /// Raw terminal output: an `ArrayBuffer` in TypeScript.
 pub struct TerminalBytes(pub Vec<u8>);
@@ -50,22 +67,21 @@ impl IpcResponse for TerminalBytes {
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum TerminalEvent {
-    /// The program set the terminal title (OSC 0/2, parsed in Rust).
+    /// The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
+    /// present: the sign-in terminal's output is never parsed (brief §3.2) and session
+    /// terminals report titles and bells on their timeline.
+    #[allow(dead_code)]
     #[serde(rename_all = "camelCase")]
-    Title {
-        title: String,
-    },
+    Title { title: String },
+    /// Not sent at present (see `Title`).
+    #[allow(dead_code)]
     Bell,
     /// The process ended (login terminals; sessions report through their timeline).
     #[serde(rename_all = "camelCase")]
-    Exited {
-        exit_code: Option<u32>,
-    },
+    Exited { exit_code: Option<u32> },
     /// The sign-in check that runs after a login terminal ends.
     #[serde(rename_all = "camelCase")]
-    SignIn {
-        profile: Box<ProfileView>,
-    },
+    SignIn { profile: Box<ProfileView> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -363,6 +379,9 @@ pub async fn terminal_write(
     terminal_id: String,
     data: String,
 ) -> Result<(), CommandError> {
+    if data.len() > MAX_WRITE_BYTES {
+        return Err(CommandError::invalid(format!("at most {} KiB per write", MAX_WRITE_BYTES >> 10)));
+    }
     let t = rt.terminals.get(&terminal_id)?;
     if data.is_empty() {
         return Ok(());
@@ -379,6 +398,7 @@ pub async fn terminal_resize(
     cols: u16,
     rows: u16,
 ) -> Result<(), CommandError> {
+    check_size(cols, rows)?;
     let t = rt.terminals.get(&terminal_id)?;
     tauri::async_runtime::spawn_blocking(move || t.resize(cols, rows)).await.map_err(CommandError::join)?
 }
@@ -421,6 +441,14 @@ pub async fn terminals_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<TerminalI
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sizes_are_checked() {
+        assert!(check_size(2, 2).is_ok() && check_size(1000, 500).is_ok());
+        for (c, r) in [(1, 30), (120, 1), (1001, 30), (120, 501), (0, 0)] {
+            assert!(check_size(c, r).is_err(), "{c}x{r}");
+        }
+    }
 
     #[test]
     fn the_ring_is_bounded_and_replays_from_a_line_start() {

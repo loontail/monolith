@@ -204,6 +204,9 @@ pub(crate) struct Shared {
     launched_vendor: Option<String>,
     /// Cursor position queries the CLI sent that the emulator has not answered yet.
     cpr_pending: Arc<AtomicU32>,
+    /// One input-box send at a time: the text, the re-check and Enter of two sends never
+    /// interleave.
+    send_lock: tokio::sync::Mutex<()>,
 }
 
 /// Everything the adapter hands over once the process runs.
@@ -283,6 +286,7 @@ impl ClaudeSession {
             account_dir: l.account_dir,
             launched_vendor: l.vendor_session,
             cpr_pending: l.cpr_pending,
+            send_lock: tokio::sync::Mutex::new(()),
         });
         shared.bus.publish(l.initial_events);
         let task_shared = Arc::clone(&shared);
@@ -922,6 +926,7 @@ impl SessionHandle for ClaudeSession {
         };
         let prepared = gate::prepare_text(&text, typed).map_err(|e| CoreError::Invalid(e.to_string()))?;
         self.shared.pty()?;
+        let _one_send = self.shared.send_lock.lock().await;
         let first = lock(&self.shared.inner).gate.decide(now());
         let queued = match first {
             GateDecision::Hold(reason) => return Ok(SendOutcome::Held(reason.code().to_string())),
@@ -1145,6 +1150,7 @@ mod tests {
             account_dir: Some(PathBuf::from(CONFIG)),
             launched_vendor: Some(LAUNCHED.into()),
             cpr_pending: Arc::new(AtomicU32::new(0)),
+            send_lock: tokio::sync::Mutex::new(()),
         });
         let events = s.bus.subscribe();
         (s, events)

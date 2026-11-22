@@ -62,11 +62,13 @@ export const commands = {
 	 */
 	profileLoginStart: (profileId: ProfileId, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("profile_login_start", { profileId, cols, rows, onOutput, onEvents }, options)),
 	/**
-	 *  "Check sign-in": `claude auth status` with the profile's environment. With
-	 *  `accept_new_identity`, a login to another account replaces the pin (the user
-	 *  confirmed it); otherwise the profile shows `identityChanged` and cannot start sessions.
+	 *  "Check sign-in": `claude auth status` with the profile's environment. A login to
+	 *  another account than the pin shows `identityChanged` with its `pendingIdentity`
+	 *  fingerprint, and the profile cannot start sessions. To accept that account, pass its
+	 *  fingerprint as `accept_fingerprint`: the pin is replaced only when this check sees the
+	 *  same account again (`identityFingerprintMismatch` otherwise; the view is updated).
 	 */
-	profileCheckSignIn: (profileId: ProfileId, acceptNewIdentity: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_check_sign_in", { profileId, acceptNewIdentity }, options)),
+	profileCheckSignIn: (profileId: ProfileId, acceptFingerprint: string | null, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_check_sign_in", { profileId, acceptFingerprint }, options)),
 	/**
 	 *  Detects the user's existing Claude Code login (`auth status` with CLAUDE_CONFIG_DIR
 	 *  unset). Only the CLI's output is read; nothing is stored.
@@ -542,6 +544,17 @@ export type ProfileView_Deserialize = {
 	runningSessions: number,
 	/**  The open login terminal, if any. */
 	loginTerminal?: string | null,
+	/**
+	 *  With `signIn: identityChanged`: the fingerprint of the account the CLI is signed in
+	 *  to now (a hash of organization and e-mail hash, never the e-mail). Pass it to
+	 *  `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
+	 */
+	pendingIdentity?: string | null,
+	/**
+	 *  Signing in again replaces the login the user's own terminal and editor use (the
+	 *  adopted default login): the UI asks before it opens the sign-in terminal.
+	 */
+	reloginReplacesSystemLogin: boolean,
 };
 
 /**  One profile as the UI shows it. */
@@ -564,6 +577,17 @@ export type ProfileView_Serialize = {
 	runningSessions: number,
 	/**  The open login terminal, if any. */
 	loginTerminal: string | null,
+	/**
+	 *  With `signIn: identityChanged`: the fingerprint of the account the CLI is signed in
+	 *  to now (a hash of organization and e-mail hash, never the e-mail). Pass it to
+	 *  `profile_check_sign_in` as `acceptFingerprint` to accept exactly that account.
+	 */
+	pendingIdentity: string | null,
+	/**
+	 *  Signing in again replaces the login the user's own terminal and editor use (the
+	 *  adopted default login): the UI asks before it opens the sign-in terminal.
+	 */
+	reloginReplacesSystemLogin: boolean,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -655,7 +679,7 @@ export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "databaseUnavailable", "identityUnavailable".
+	 *  "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -667,7 +691,7 @@ export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "databaseUnavailable", "identityUnavailable".
+	 *  "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -695,6 +719,13 @@ export type SendResult_Deserialize = {
 	 *  "bridgeSilent", "customKeybindings", "working", "notRunning".
 	 */
 	reason?: string | null,
+	/**
+	 *  What the text writer noticed in the text: "shellMode" (starts with `!`: a shell
+	 *  command the CLI runs without asking), "slashCommand", "trailingBackslash" (Enter
+	 *  adds a newline instead of submitting), "invisibleRemoved", "controlsRemoved",
+	 *  "tabsExpanded".
+	 */
+	warnings: string[],
 };
 
 /**  The result of sending input-box text. */
@@ -713,6 +744,13 @@ export type SendResult_Serialize = {
 	 *  "bridgeSilent", "customKeybindings", "working", "notRunning".
 	 */
 	reason: string | null,
+	/**
+	 *  What the text writer noticed in the text: "shellMode" (starts with `!`: a shell
+	 *  command the CLI runs without asking), "slashCommand", "trailingBackslash" (Enter
+	 *  adds a newline instead of submitting), "invisibleRemoved", "controlsRemoved",
+	 *  "tabsExpanded".
+	 */
+	warnings: string[],
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -831,8 +869,14 @@ export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Deserialize = 
-/**  The program set the terminal title (OSC 0/2, parsed in Rust). */
-{ type: "title"; title: string } | { type: "bell" } | 
+/**
+ *  The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
+ *  present: the sign-in terminal's output is never parsed (brief §3.2) and session
+ *  terminals report titles and bells on their timeline.
+ */
+{ type: "title"; title: string } | 
+/**  Not sent at present (see `Title`). */
+{ type: "bell" } | 
 /**  The process ended (login terminals; sessions report through their timeline). */
 { type: "exited"; exitCode?: number | null } | 
 /**  The sign-in check that runs after a login terminal ends. */
@@ -840,8 +884,14 @@ export type TerminalEvent_Deserialize =
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
-/**  The program set the terminal title (OSC 0/2, parsed in Rust). */
-{ type: "title"; title: string } | { type: "bell" } | 
+/**
+ *  The program set the terminal title (OSC 0/2, parsed in Rust). Not sent at
+ *  present: the sign-in terminal's output is never parsed (brief §3.2) and session
+ *  terminals report titles and bells on their timeline.
+ */
+{ type: "title"; title: string } | 
+/**  Not sent at present (see `Title`). */
+{ type: "bell" } | 
 /**  The process ended (login terminals; sessions report through their timeline). */
 { type: "exited"; exitCode: number | null } | 
 /**  The sign-in check that runs after a login terminal ends. */

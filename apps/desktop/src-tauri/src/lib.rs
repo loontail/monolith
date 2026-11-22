@@ -12,6 +12,7 @@ mod ipc;
 mod links;
 mod logging;
 mod navigation;
+mod ops;
 mod paths;
 mod platform;
 mod profiles;
@@ -55,11 +56,11 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         instance::Acquired::First(lock) => lock,
         instance::Acquired::Running { pid } => {
             let focused = pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE));
-            eprintln!("dardanus: already running for {}; {}", paths.root.display(), if focused {
-                "brought its window to the front"
-            } else {
-                "its window was not found"
-            });
+            eprintln!(
+                "dardanus: already running for {}; {}",
+                paths.root.display(),
+                if focused { "brought its window to the front" } else { "its window was not found" }
+            );
             return Ok(0);
         }
     };
@@ -108,7 +109,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
     let webview_dir = paths::ui_webview_dir(&paths);
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
-    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store));
+    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp);
     let state = AppState { paths, store, warnings };
 
     let app = tauri::Builder::default()

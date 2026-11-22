@@ -21,6 +21,7 @@ use dardanus_store::{InteractionState, SessionFilter, Store, StoreError};
 use serde::Serialize;
 use tauri::State;
 
+use crate::ops::ProfileOps;
 use crate::sessions::SessionRegistry;
 use crate::store::StoreHandle;
 use crate::terminals::TerminalRegistry;
@@ -145,7 +146,7 @@ impl From<AdapterError> for CommandError {
 pub struct RuntimeWarning {
     /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
     /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-    /// "databaseUnavailable", "identityUnavailable".
+    /// "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -158,6 +159,10 @@ pub struct Runtime {
     pub terminals: TerminalRegistry,
     pub warnings: Mutex<Vec<RuntimeWarning>>,
     pub relay: PathBuf,
+    /// Launches, checks, sign-in, logout and removal per profile (ops.rs).
+    pub profile_ops: Arc<ProfileOps>,
+    /// Debug builds: the main webview accepts CDP (`DARDANUS_DEV_CDP=1`).
+    pub cdp: bool,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -167,7 +172,7 @@ fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
 
 impl Runtime {
     /// Builds the runtime (blocking: starts the bridge on the async runtime).
-    pub fn start(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
+    pub fn start(paths: &Paths, store: Arc<StoreHandle>, cdp: bool) -> Arc<Runtime> {
         let mut warnings = Vec::new();
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
         let shipped = exe_dir.join(RELAY_FILE);
@@ -226,9 +231,15 @@ impl Runtime {
         #[cfg(debug_assertions)]
         if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
             let exe = PathBuf::from(exe);
-            warn(&mut warnings, "devCliOverride", Some(exe.display().to_string()));
-            config.exe_override = Some(exe);
-            config.min_exe_bytes = 0;
+            if is_fake_cli(&exe) {
+                warn(&mut warnings, "devCliOverride", Some(exe.display().to_string()));
+                config.exe_override = Some(exe);
+                config.min_exe_bytes = 0;
+            } else {
+                // Only the workspace-built fake-claude (scripts/clean-env.ps1 checks the
+                // same); never a way to script a real CLI.
+                warn(&mut warnings, "devCliOverrideRefused", Some(exe.display().to_string()));
+            }
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
 
@@ -252,7 +263,38 @@ impl Runtime {
             terminals: TerminalRegistry::default(),
             warnings: Mutex::new(warnings),
             relay,
+            profile_ops: Arc::default(),
+            cdp,
         })
+    }
+
+    /// A runtime over `paths` and `store` with no bridge and no CLI (unit tests).
+    #[cfg(test)]
+    pub fn for_tests(paths: &Paths, store: Arc<StoreHandle>) -> Arc<Runtime> {
+        let config = AdapterConfig::new(paths.clone(), "0.0.0-test", paths.bin().join(RELAY_FILE), "ab".repeat(32));
+        Arc::new(Runtime {
+            store,
+            adapter: Arc::new(ClaudeAdapter::new(config, Err("no bridge in unit tests".into()))),
+            sessions: SessionRegistry::default(),
+            terminals: TerminalRegistry::default(),
+            warnings: Mutex::new(Vec::new()),
+            relay: paths.bin().join(RELAY_FILE),
+            profile_ops: Arc::default(),
+            cdp: false,
+        })
+    }
+
+    /// While the privileged webview is open to CDP (debug builds, `DARDANUS_DEV_CDP=1`),
+    /// anything a CDP client could drive must not reach a real CLI: sessions and sign-in
+    /// terminals run only with the fake-claude override (review finding 19).
+    pub fn check_cdp(&self) -> Result<(), CommandError> {
+        if self.cdp && !self.adapter.config().exe_override.as_deref().is_some_and(is_fake_cli) {
+            return Err(CommandError::refused(
+                "devCdpActive",
+                "the debug webview accepts CDP; sessions and sign-in terminals run only with the fake-claude override",
+            ));
+        }
+        Ok(())
     }
 
     pub fn db(&self) -> Result<&Store, CommandError> {
@@ -296,6 +338,11 @@ impl Runtime {
             }
         });
     }
+}
+
+/// The dev override names fake-claude (`fake-claude.exe`), not a real CLI.
+pub fn is_fake_cli(exe: &Path) -> bool {
+    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fake-claude.exe"))
 }
 
 fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
@@ -402,7 +449,8 @@ fn identity_salt_with(
         },
         Ok(None) => {
             let salt = identity::new_salt().map_err(|e| format!("no random salt from the OS: {e}"))?;
-            set(&serde_json::Value::String(salt.clone())).map_err(|e| format!("cannot save a new identity salt: {e}"))?;
+            set(&serde_json::Value::String(salt.clone()))
+                .map_err(|e| format!("cannot save a new identity salt: {e}"))?;
             Ok(salt)
         }
         Err(e) => Err(format!("cannot read the identity salt: {e}")),
@@ -499,6 +547,26 @@ mod tests {
         assert_eq!(e.kind, CommandErrorKind::Unavailable);
         let json = serde_json::to_value(CommandError::refused("x", "y")).unwrap();
         assert_eq!(json, serde_json::json!({ "kind": "refused", "code": "x", "message": "y" }));
+    }
+
+    /// Review finding 19: with CDP on, sessions and sign-in terminals need the fake CLI.
+    #[test]
+    fn cdp_allows_only_the_fake_cli() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().join("home") };
+        let Ok(mut rt) = Arc::try_unwrap(Runtime::for_tests(&paths, Arc::new(StoreHandle::memory(false)))) else {
+            panic!("a fresh runtime has one owner")
+        };
+        assert!(rt.check_cdp().is_ok(), "CDP off");
+        rt.cdp = true;
+        assert_eq!(rt.check_cdp().unwrap_err().code.as_deref(), Some("devCdpActive"));
+        for (exe, ok) in [(r"C:\w\target\debug\fake-claude.exe", true), (r"C:\Users\u\.local\bin\claude.exe", false)] {
+            let mut config = rt.adapter.config().clone();
+            config.exe_override = Some(PathBuf::from(exe));
+            rt.adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge".into())));
+            assert_eq!(rt.check_cdp().is_ok(), ok, "{exe}");
+            assert_eq!(is_fake_cli(Path::new(exe)), ok);
+        }
     }
 
     /// Review finding 7: the salt is created only when none is stored; a read error or an
