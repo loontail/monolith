@@ -582,6 +582,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "dardanus-adapter-claude"
+version = "0.1.0"
+dependencies = [
+ "dardanus-bridge",
+ "dardanus-core",
+ "dardanus-pty",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows",
+]
+
+[[package]]
 name = "dardanus-bridge"
 version = "0.1.0"
 dependencies = [

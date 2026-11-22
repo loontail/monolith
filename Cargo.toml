@@ -15,6 +15,7 @@ publish = false
 # Workspace crates
 dardanus-core = { path = "crates/dardanus-core" }
 dardanus-store = { path = "crates/dardanus-store" }
+dardanus-pty = { path = "crates/dardanus-pty" }
 dardanus-bridge = { path = "crates/dardanus-bridge" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)

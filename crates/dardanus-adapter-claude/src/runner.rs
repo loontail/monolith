@@ -1,0 +1,272 @@
+//! Runs short CLI subcommands (`--version`, `auth status`) with an explicit environment.
+//!
+//! The trait lets tests stub the CLI; [`SystemRunner`] is the real implementation:
+//! `std::process::Command` with `env_clear` plus the given pairs, stdin from the null
+//! device, captured stdout and stderr, no console window, and a deadline. The spawn
+//! itself is serialized with every other spawn in the app through
+//! [`dardanus_pty::spawn_lock`] (ADR 0002 requirement 7).
+
+use std::fmt;
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// Captured output is cut at this many bytes per stream (the rest is drained and dropped).
+pub const MAX_CAPTURE: usize = 1 << 20;
+
+/// One CLI invocation. `env` is the complete child environment (nothing is inherited).
+#[derive(Clone)]
+pub struct RunRequest {
+    /// Absolute path of the executable.
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub cwd: PathBuf,
+    pub timeout: Duration,
+    /// Kill the process when the deadline passes. `false` lets it finish on its own
+    /// (`claude auth status` takes part in token refresh and is never killed early,
+    /// B2 CLI-H5, CLN-19).
+    pub kill_on_timeout: bool,
+}
+
+impl fmt::Debug for RunRequest {
+    /// Variable names only, never values (brief §9.5).
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names: Vec<&str> = self.env.iter().map(|(k, _)| k.as_str()).collect();
+        f.debug_struct("RunRequest")
+            .field("program", &self.program)
+            .field("args", &self.args)
+            .field("env_names", &names)
+            .field("cwd", &self.cwd)
+            .field("timeout", &self.timeout)
+            .field("kill_on_timeout", &self.kill_on_timeout)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunOutput {
+    /// `None` when the process was ended by a signal or the code is unknown.
+    pub exit_code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum RunError {
+    #[error("could not start {program}: {message}")]
+    Spawn { program: String, message: String },
+    #[error("no exit within {0:?}")]
+    Timeout(Duration),
+    #[error("io: {0}")]
+    Io(String),
+}
+
+/// Runs a CLI command to completion. Implementations never use a shell.
+pub trait CommandRunner: Send + Sync {
+    fn run(&self, request: &RunRequest) -> Result<RunOutput, RunError>;
+}
+
+impl<T: CommandRunner + ?Sized> CommandRunner for &T {
+    fn run(&self, request: &RunRequest) -> Result<RunOutput, RunError> {
+        (**self).run(request)
+    }
+}
+
+impl<T: CommandRunner + ?Sized> CommandRunner for std::sync::Arc<T> {
+    fn run(&self, request: &RunRequest) -> Result<RunOutput, RunError> {
+        (**self).run(request)
+    }
+}
+
+/// The real runner (std::process).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemRunner;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+impl CommandRunner for SystemRunner {
+    fn run(&self, request: &RunRequest) -> Result<RunOutput, RunError> {
+        let program = request.program.display().to_string();
+        if !request.program.is_absolute() {
+            return Err(RunError::Spawn { program, message: "the program path is not absolute".into() });
+        }
+        let mut cmd = Command::new(&request.program);
+        cmd.args(&request.args)
+            .env_clear()
+            .envs(request.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .current_dir(&request.cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let mut child = {
+            let _guard = dardanus_pty::spawn_lock();
+            cmd.spawn().map_err(|e| RunError::Spawn { program: program.clone(), message: e.to_string() })?
+        };
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let out_reader = std::thread::spawn(move || read_capped(stdout));
+        let err_reader = std::thread::spawn(move || read_capped(stderr));
+
+        let deadline = Instant::now() + request.timeout;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if Instant::now() >= deadline => break None,
+                Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+                Err(e) => return Err(RunError::Io(e.to_string())),
+            }
+        };
+        match status {
+            Some(status) => {
+                let stdout = out_reader.join().unwrap_or_default();
+                let stderr = err_reader.join().unwrap_or_default();
+                Ok(RunOutput { exit_code: status.code(), stdout, stderr })
+            }
+            None => {
+                if request.kill_on_timeout {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_reader.join();
+                    let _ = err_reader.join();
+                }
+                // Otherwise the child keeps running and exits on its own; dropping the
+                // handle does not kill it, and the reader threads end with its pipes.
+                Err(RunError::Timeout(request.timeout))
+            }
+        }
+    }
+}
+
+fn read_capped<R: Read>(stream: Option<R>) -> String {
+    let Some(mut stream) = stream else {
+        return String::new();
+    };
+    let mut kept = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                let room = MAX_CAPTURE.saturating_sub(kept.len());
+                kept.extend_from_slice(&buf[..n.min(room)]);
+            }
+        }
+    }
+    String::from_utf8_lossy(&kept).into_owned()
+}
+
+/// A scripted runner for tests: answers requests in order from a list of results and
+/// records every request it saw.
+#[derive(Default)]
+pub struct ScriptedRunner {
+    responses: std::sync::Mutex<std::collections::VecDeque<Result<RunOutput, RunError>>>,
+    seen: std::sync::Mutex<Vec<RunRequest>>,
+}
+
+impl ScriptedRunner {
+    pub fn new(responses: Vec<Result<RunOutput, RunError>>) -> ScriptedRunner {
+        ScriptedRunner { responses: std::sync::Mutex::new(responses.into()), seen: std::sync::Mutex::new(Vec::new()) }
+    }
+
+    /// A successful run with this stdout and exit code.
+    pub fn ok(stdout: &str, exit_code: i32) -> Result<RunOutput, RunError> {
+        Ok(RunOutput { exit_code: Some(exit_code), stdout: stdout.to_string(), stderr: String::new() })
+    }
+
+    pub fn requests(&self) -> Vec<RunRequest> {
+        self.seen.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+}
+
+impl CommandRunner for ScriptedRunner {
+    fn run(&self, request: &RunRequest) -> Result<RunOutput, RunError> {
+        if let Ok(mut seen) = self.seen.lock() {
+            seen.push(request.clone());
+        }
+        self.responses.lock().ok().and_then(|mut r| r.pop_front()).unwrap_or_else(|| {
+            Err(RunError::Spawn {
+                program: request.program.display().to_string(),
+                message: "no scripted response".into(),
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn debug_shows_names_not_values() {
+        let r = RunRequest {
+            program: PathBuf::from(r"C:\x\claude.exe"),
+            args: vec!["--version".into()],
+            env: vec![("DARDANUS_BRIDGE_TOKEN".into(), "s3cr3t-value".into())],
+            cwd: PathBuf::from(r"C:\x"),
+            timeout: Duration::from_secs(1),
+            kill_on_timeout: true,
+        };
+        let text = format!("{r:?}");
+        assert!(text.contains("DARDANUS_BRIDGE_TOKEN"));
+        assert!(!text.contains("s3cr3t-value"));
+    }
+
+    #[test]
+    fn relative_programs_are_refused() {
+        let r = RunRequest {
+            program: PathBuf::from("claude.exe"),
+            args: vec![],
+            env: vec![],
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_secs(1),
+            kill_on_timeout: true,
+        };
+        assert!(matches!(SystemRunner.run(&r), Err(RunError::Spawn { .. })));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn system_runner_captures_output_with_an_explicit_environment() {
+        // cmd.exe is a stand-in for any console program; it is never claude.
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let cmd = PathBuf::from(&system_root).join("System32").join("cmd.exe");
+        let r = RunRequest {
+            program: cmd,
+            args: vec!["/d".into(), "/c".into(), "echo %ONLY_VAR%".into()],
+            env: vec![("ONLY_VAR".into(), "visible".into()), ("SystemRoot".into(), system_root)],
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_secs(20),
+            kill_on_timeout: true,
+        };
+        let out = SystemRunner.run(&r).unwrap();
+        assert_eq!(out.exit_code, Some(0));
+        assert_eq!(out.stdout.trim(), "visible");
+    }
+
+    #[test]
+    fn scripted_runner_replays_in_order() {
+        let runner = ScriptedRunner::new(vec![ScriptedRunner::ok("a", 0), ScriptedRunner::ok("b", 1)]);
+        let r = RunRequest {
+            program: PathBuf::from(r"C:\x\claude.exe"),
+            args: vec![],
+            env: vec![],
+            cwd: PathBuf::from(r"C:\x"),
+            timeout: Duration::from_secs(1),
+            kill_on_timeout: true,
+        };
+        assert_eq!(runner.run(&r).unwrap().stdout, "a");
+        assert_eq!(runner.run(&r).unwrap().exit_code, Some(1));
+        assert!(runner.run(&r).is_err());
+        assert_eq!(runner.requests().len(), 3);
+    }
+}
