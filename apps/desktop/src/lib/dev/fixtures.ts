@@ -1,7 +1,8 @@
 // DEV ONLY. Sample requests, profiles and chats for the dev mocks (scripts/ui-snapshot.mjs).
 // Nothing here is real data; paths use placeholders.
 
-import type { Profile, ProjectItem, SessionListItem, SessionStatus, Value } from '$lib/ipc/client';
+import type { Profile_Serialize } from '$lib/ipc/bindings';
+import type { ProjectItem, SessionListItem, SessionStatus, Value } from '$lib/ipc/client';
 import type {
   InteractionOption,
   InteractionRequest,
@@ -13,7 +14,13 @@ import type {
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-export function mockProfile(id: string, label: string, color: string, pinned: boolean, now: number): Profile {
+export function mockProfile(
+  id: string,
+  label: string,
+  color: string,
+  pinned: boolean,
+  now: number,
+): Profile_Serialize {
   return {
     id,
     providerId: 'claude',
@@ -47,7 +54,7 @@ export function mockProfile(id: string, label: string, color: string, pinned: bo
 }
 
 export function mockView(
-  profile: Profile,
+  profile: Profile_Serialize,
   signIn: SignInState,
   now: number,
   extra: Partial<ProfileView> = {},

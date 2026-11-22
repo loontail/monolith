@@ -8,7 +8,14 @@ import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
-import type { CliInfo, CommandError, ProfileId, ProfileView, Result } from '$lib/runtime/types';
+import type {
+  CliInfo,
+  CommandError,
+  ProfileId,
+  ProfileView,
+  Result,
+  RuntimeStatus,
+} from '$lib/runtime/types';
 import type { NoticeStore } from './notices.svelte';
 
 export interface ProfileList {
@@ -112,9 +119,13 @@ function errorText(error: CommandError): string {
   return error.message || error.code || error.kind;
 }
 
-/** The installed CLI as `cli_status` reports it (Settings › Command line, the DEV tag). */
+/**
+ * The installed CLI as `cli_status` reports it (Settings › Command line, the DEV tag), and
+ * the runtime's own state (`runtime_status`: its warnings join the title bar's).
+ */
 export class CliStore {
   info = $state.raw<CliInfo | null>(null);
+  runtime = $state.raw<RuntimeStatus | null>(null);
   error = $state.raw<CommandError | null>(null);
   loading = $state(false);
 
@@ -126,6 +137,12 @@ export class CliStore {
 
   get available(): boolean {
     return this.#rt().available;
+  }
+
+  async loadRuntime(): Promise<void> {
+    if (!this.#rt().available) return;
+    const result = await call(() => this.#rt().cli.runtime());
+    if (result.status === 'ok') this.runtime = result.data;
   }
 
   async load(): Promise<void> {

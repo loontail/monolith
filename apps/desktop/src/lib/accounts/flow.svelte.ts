@@ -25,6 +25,8 @@ export type FlowStep =
       ended: boolean;
       /** The last check found no usable sign-in yet. */
       notYet: boolean;
+      /** The view joined a sign-in that was already running (its earlier screen is gone). */
+      reattached: boolean;
     }
   | { name: 'result'; profile: ProfileView; adopted: boolean };
 
@@ -79,7 +81,7 @@ export class AddAccountFlow {
     this.#reset();
     this.label = profile.profile.label;
     this.color = profile.profile.color;
-    this.step = { name: 'signIn', profile, terminal: null, ended: false, notYet: false };
+    this.step = { name: 'signIn', profile, terminal: null, ended: false, notYet: false, reattached: false };
     this.open = true;
   }
 
@@ -99,7 +101,14 @@ export class AddAccountFlow {
     const run = this.#run;
     const created = await this.#do('create', () => this.#ports().create(this.label.trim(), this.color));
     if (run !== this.#run || !created) return;
-    this.step = { name: 'signIn', profile: created, terminal: null, ended: false, notYet: false };
+    this.step = {
+      name: 'signIn',
+      profile: created,
+      terminal: null,
+      ended: false,
+      notYet: false,
+      reattached: false,
+    };
     await this.#hooks.changed();
   }
 
@@ -110,9 +119,13 @@ export class AddAccountFlow {
     const run = this.#run;
     this.busy = 'terminal';
     this.error = null;
+    // A sign-in still open from before a UI reload continues; otherwise a new one starts.
+    const open = step.profile.loginTerminal;
     let result: Result<TerminalSource>;
     try {
-      result = await this.#ports().loginStart(step.profile.profile.id, size);
+      result = open
+        ? await this.#ports().loginAttach(open)
+        : await this.#ports().loginStart(step.profile.profile.id, size);
     } catch (e) {
       result = {
         status: 'error',
@@ -130,7 +143,7 @@ export class AddAccountFlow {
       this.error = result.error;
       return;
     }
-    this.step = { ...this.step, terminal: result.data, ended: false, notYet: false };
+    this.step = { ...this.step, terminal: result.data, ended: false, notYet: false, reattached: !!open };
   }
 
   /** Events of the login terminal: its end, and the check the runtime runs after it. */
@@ -174,7 +187,14 @@ export class AddAccountFlow {
     if (step.name === 'identity') return;
     if (step.name === 'signIn') step.terminal?.close();
     this.error = null;
-    this.step = { name: 'signIn', profile: step.profile, terminal: null, ended: false, notYet: false };
+    this.step = {
+      name: 'signIn',
+      profile: step.profile,
+      terminal: null,
+      ended: false,
+      notYet: false,
+      reattached: false,
+    };
   }
 
   /** [Cancel] or Esc: closes the terminal and the dialog. */

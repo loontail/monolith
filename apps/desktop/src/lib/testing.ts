@@ -1,6 +1,7 @@
 // Builders for the unit tests (not used by the app).
 
-import type { Profile, ProjectItem, SessionListItem } from '$lib/ipc/client';
+import type { Profile_Serialize } from '$lib/ipc/bindings';
+import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
 
 export function chat(
   id: string,
@@ -39,7 +40,7 @@ export function project(id: string, name = id, extra: Partial<ProjectItem> = {})
   return { id, name, path: `C:\\src\\${id}`, missing: false, ...extra };
 }
 
-export function profile(id: string, label: string, pinned = true): Profile {
+export function profile(id: string, label: string, pinned = true): Profile_Serialize {
   return {
     id,
     providerId: 'claude',

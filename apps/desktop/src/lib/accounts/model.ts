@@ -3,6 +3,7 @@
 // send one, and the UI does not ask for it.
 
 import type { Profile } from '$lib/ipc/client';
+import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ProfileView, SignInState } from '$lib/runtime/types';
 
@@ -88,7 +89,8 @@ export function expiresSoon(view: Pick<ProfileView, 'loginExpiresAt' | 'signIn'>
 export function viewFromProfile(profile: Profile): ProfileView {
   const signIn: SignInState = profile.identityPin ? 'signedIn' : 'needsSignIn';
   return {
-    profile,
+    // list_profiles sends the serialized shape; the union type only widens optional fields.
+    profile: profile as Profile_Serialize,
     isDefault: profile.id === 'default',
     signIn,
     message: null,

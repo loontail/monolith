@@ -1,7 +1,8 @@
-// The runtime the stores use. Phase A builds have no session runtime: `notConnected`
-// answers every call with `unavailable`, and the UI shows that plainly. Debug builds can
-// swap in the dev mocks (`useRuntime`, called only from $lib/dev).
+// The runtime the stores use: the desktop IPC ($lib/runtime/ipc). `notConnected` answers
+// every call with `unavailable` (tests, and a page opened outside the app). Debug builds
+// can swap in the dev mocks (`useRuntime`, called only from $lib/dev).
 
+import { ipcRuntime } from './ipc';
 import type { Runtime } from './ports';
 import type { CommandError, Result } from './types';
 
@@ -22,6 +23,7 @@ export const notConnected: Runtime = {
     list: refuse,
     create: refuse,
     loginStart: refuse,
+    loginAttach: refuse,
     checkSignIn: refuse,
     adoptDefaultDetect: refuse,
     adoptDefault: refuse,
@@ -40,10 +42,10 @@ export const notConnected: Runtime = {
     stop: refuse,
   },
   interactions: { open: refuse, answer: refuse },
-  cli: { status: refuse },
+  cli: { status: refuse, runtime: refuse },
 };
 
-let current: Runtime = notConnected;
+let current: Runtime = ipcRuntime;
 
 /** The runtime in use now (stores read it on every call). */
 export function runtime(): Runtime {

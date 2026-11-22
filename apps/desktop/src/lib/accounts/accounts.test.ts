@@ -38,6 +38,7 @@ function ports(over: Partial<ProfilePort> = {}) {
       ok(view('new12345', 'needsSignIn', { profile: profile('new12345', label, false) })),
     ),
     loginStart: vi.fn(async () => ok(terminal)),
+    loginAttach: vi.fn(async () => ok(terminal)),
     checkSignIn: vi.fn(async () => ok(view('new12345', 'signedIn'))),
     adoptDefaultDetect: vi.fn(async () => ok(detected)),
     adoptDefault: vi.fn(async (label: string) =>
@@ -175,6 +176,16 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     expect(closeSpy).toHaveBeenCalled();
     // The flow never wrote to the terminal.
     expect(terminal.closed).toBe(true);
+  });
+
+  it('continues a sign-in that is still open instead of starting another', async () => {
+    const { port, terminal } = ports();
+    const flow = new AddAccountFlow(() => port, { changed: vi.fn() });
+    flow.startSignIn(view('new12345', 'needsSignIn', { loginTerminal: 'login-7' }));
+    await flow.openTerminal({ cols: 80, rows: 24 });
+    expect(port.loginAttach).toHaveBeenCalledWith('login-7');
+    expect(port.loginStart).not.toHaveBeenCalled();
+    expect(flow.step).toMatchObject({ name: 'signIn', terminal });
   });
 
   it('stays on the terminal while not signed in yet', async () => {

@@ -130,6 +130,7 @@ class MockSession {
       kind,
       payload,
       source: 'app',
+      raw: null,
     };
     this.events.push(event);
     for (const handler of this.handlers) handler([event]);
@@ -359,6 +360,7 @@ class MockWorld {
           later(300, () => terminal.push(encode(loginScreen())));
           return ok(terminal);
         },
+        loginAttach: async () => fail('terminalClosed', 'No such terminal.', 'notFound'),
         checkSignIn: async (profileId, confirm) => {
           const view = viewOf(profileId);
           if (!view) return fail('notFound', 'No such profile.', 'notFound');
@@ -547,6 +549,20 @@ class MockWorld {
       },
       cli: {
         status: async () => ok<CliInfo>(this.#cli()),
+        runtime: async () =>
+          ok({
+            bridgePort: 51234,
+            bridgeRejected: 0,
+            bundledConpty: !this.flags.has('runtime-warnings'),
+            relayPresent: true,
+            runningSessions: [...this.sessions.values()].filter((s) => s.running).length,
+            warnings: this.flags.has('runtime-warnings')
+              ? [
+                  { code: 'bundledConptyMissing', detail: null },
+                  { code: 'devCliOverride', detail: 'fake-claude.exe' },
+                ]
+              : [],
+          }),
       },
     };
   }

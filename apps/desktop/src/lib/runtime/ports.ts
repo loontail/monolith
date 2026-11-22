@@ -9,6 +9,7 @@
 
 import type {
   CliInfo,
+  RuntimeStatus,
   DefaultLoginView,
   InteractionAnswer,
   InteractionRequest,
@@ -78,6 +79,11 @@ export interface ProfilePort {
   /** -> `profile_login_start(profileId, cols, rows, onOutput, onEvents)` */
   loginStart(profileId: ProfileId, size: TerminalSize): Promise<Result<TerminalSource>>;
   /**
+   * -> `terminal_attach(terminalId, ...)` for a login terminal that is still open (the UI
+   * was reloaded while signing in): the same sign-in continues, nothing new starts.
+   */
+  loginAttach(terminalId: string): Promise<Result<TerminalSource>>;
+  /**
    * -> `profile_check_sign_in`. `confirm` is the user's explicit "use the new account" on an
    * `identityChanged` view (null otherwise); the adapter turns it into what the command
    * takes (today a bool, later the view's fingerprint echoed back).
@@ -129,6 +135,8 @@ export interface InteractionPort {
 export interface CliPort {
   /** -> `cli_status()` */
   status(): Promise<Result<CliInfo>>;
+  /** -> `runtime_status()`: bridge, native helpers, running sessions, warnings. */
+  runtime(): Promise<Result<RuntimeStatus>>;
 }
 
 export interface Runtime {

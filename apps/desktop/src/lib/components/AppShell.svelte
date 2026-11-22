@@ -48,7 +48,7 @@
       }
     }
     await app.load();
-    await Promise.all([accounts.load(), cli.load(), sessions.restore()]);
+    await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.restore()]);
   }
 
   // The theme lives in the settings store; no inline script (CSP script-src 'self').

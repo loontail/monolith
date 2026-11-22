@@ -7,6 +7,8 @@ export const en = {
   'app.brand': 'DARDANUS',
   'app.dev': 'DEV',
   'app.devTooltip': 'Debug build {version}',
+  'app.devTooltipCli': 'CLI {version}',
+  'app.devTooltipNoCli': 'no usable CLI',
 
   'window.minimize': 'Minimize',
   'window.maximize': 'Maximize',
@@ -38,6 +40,18 @@ export const en = {
   'warning.loggingDegraded': 'The log file could not be opened.',
   'warning.saveFailed': 'A setting could not be saved: {message}',
   'warning.backendUnavailable': 'The app core did not answer; showing defaults.',
+  'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
+  'warning.runtime.relayMissing':
+    'dardanus-relay.exe is missing next to Dardanus; chats cannot report that they started.',
+  'warning.runtime.bundledConptyMissing':
+    'The bundled console host is missing; chats use the one built into Windows, with fewer status reports.',
+  'warning.runtime.providerVariablesIgnored':
+    'Provider variables in your environment are not passed to chats: {detail}',
+  'warning.runtime.parentSessionMarkers':
+    'Dardanus was started from inside a Claude Code session; its markers are removed for chats.',
+  'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
+  'warning.runtime.databaseUnavailable': 'The database is not available, so chats cannot be stored.',
+  'warning.runtime.other': 'Runtime warning {code}: {detail}',
 
   'sidebar.label': 'Sidebar',
   'sidebar.newChat': 'New chat',
@@ -262,6 +276,8 @@ export const en = {
   'addAccount.signIn.starting': 'Starting the sign-in…',
   'addAccount.signIn.notYet': 'Not signed in yet. Finish the steps in the terminal, then check again.',
   'addAccount.signIn.ended': 'The sign-in program has ended.',
+  'addAccount.signIn.reattached':
+    'This sign-in was already running. Its earlier screen is not kept; it shows again when the CLI redraws.',
   'addAccount.check': 'Check sign-in',
   'addAccount.tryAgain': 'Try again',
   'addAccount.done': 'Done',

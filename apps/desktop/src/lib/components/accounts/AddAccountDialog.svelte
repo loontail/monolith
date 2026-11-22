@@ -226,6 +226,8 @@
               {t('addAccount.signIn.ended')}
             {:else if step.notYet}
               {t('addAccount.signIn.notYet')}
+            {:else if step.reattached}
+              {t('addAccount.signIn.reattached')}
             {:else if flow.error && step.terminal}
               <span class="text-state-error">{t('addAccount.error', { message: flow.error.message })}</span>
             {/if}

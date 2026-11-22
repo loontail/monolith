@@ -144,7 +144,7 @@ describe('session pills and refusals (spec 5)', () => {
 const notConnectedError = { kind: 'unavailable' as const, code: 'runtimeMissing', message: 'x' };
 
 function event(seq: number, kind: SessionEvent['kind'], payload: SessionEvent['payload'] = {}): SessionEvent {
-  return { seq, ts: 0, sessionId: 's1', turnId: null, itemId: null, kind, payload, source: 'app' };
+  return { seq, ts: 0, sessionId: 's1', turnId: null, itemId: null, kind, payload, source: 'app', raw: null };
 }
 
 const card: InteractionRequest = {
