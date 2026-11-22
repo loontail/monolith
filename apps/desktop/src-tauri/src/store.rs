@@ -1,10 +1,8 @@
 //! `StoreHandle`: the shell's only door to persistent state.
 //!
-//! STORE SWITCH. `dardanus-store` has a fixed API whose bodies are still being written
-//! (they `unimplemented!()` today). Until they land the shell runs on `Memory`: settings
-//! live in memory for this run and the profile and session lists are empty. After the
-//! store task is merged, set `SQLITE_STORE_ENABLED` below to `true`; nothing else in the
-//! shell changes, because every caller goes through the methods of `StoreHandle`.
+//! STORE SWITCH. `SQLITE_STORE_ENABLED` opens the dardanus-store database; setting it to
+//! `false` runs the shell on `Memory` (settings last for this run, lists stay empty).
+//! Every caller goes through the methods of `StoreHandle`, so nothing else changes.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -14,7 +12,7 @@ use dardanus_store::{SessionFilter, SessionRow, Store, StoreError};
 use serde_json::Value;
 
 /// The switch: `true` opens `<DARDANUS_HOME>\db\dardanus.sqlite` through dardanus-store.
-pub const SQLITE_STORE_ENABLED: bool = false;
+pub const SQLITE_STORE_ENABLED: bool = true;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreMode {
@@ -110,8 +108,7 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_off_until_the_store_lands() {
-        // Flip together with SQLITE_STORE_ENABLED; this test then opens a temp database.
+    fn the_switch_selects_the_store_mode() {
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths { root: tmp.path().to_path_buf() };
         std::fs::create_dir_all(paths.db()).unwrap();
