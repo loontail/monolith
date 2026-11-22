@@ -10,8 +10,9 @@
 //! The task is panic-contained: a handler that panics puts the session into a fault state
 //! (decisions handed to the terminal, input-box sends refused, an `internalError`
 //! warning), and a drop guard does the exit cleanup even if the task itself ends early.
-//! The conversation lock lives with the pseudo console ([`PtyHolder`]): it is released
-//! only when the last handle to the PTY is gone.
+//! The launch locks (the conversation, the Dardanus session id, the profile slot) are
+//! released only after the last handle to the pseudo console is gone and the runtime
+//! folder and bridge route are cleaned up, on the normal path and in the exit guard.
 //!
 //! Every PTY write comes from a user action through [`SessionHandle`]: input-box text
 //! (`send_input`, through the gate), the user's own keystrokes in the terminal pane
@@ -331,12 +332,30 @@ struct Inner {
     drop_warned_at: Option<Timestamp>,
 }
 
-/// The pseudo console and the launch locks: the conversation lock and the profile slot
-/// stay held until the last handle to the PTY is gone (fields drop in order: the PTY,
-/// whose drop closes the console and the job, then the locks).
+/// The pseudo console; its drop closes the console and the job object. Writes hold a
+/// clone for the length of one write; the exit cleanup waits for the last one.
 pub(crate) struct PtyHolder {
     pub(crate) pty: PtySession,
-    _guard: LaunchGuard,
+}
+
+/// Drops the PTY once no write holds it any more (at most about a second of waiting), so
+/// the job object is closed before the launch locks go.
+async fn drop_pty(holder: Option<Arc<PtyHolder>>) {
+    let mut holder = holder;
+    for _ in 0..100 {
+        match holder.take().map(Arc::try_unwrap) {
+            None => return,
+            Some(Ok(last)) => {
+                drop(last);
+                return;
+            }
+            Some(Err(shared)) => {
+                holder = Some(shared);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        }
+    }
+    tracing::warn!("a write still holds the pseudo console; it closes when the write returns");
 }
 
 pub(crate) struct Shared {
@@ -425,7 +444,7 @@ impl ClaudeSession {
             id: l.id.clone(),
             profile: l.profile.clone(),
             hub: l.hub,
-            pty: Mutex::new(Some(Arc::new(PtyHolder { pty: l.pty, _guard: l.guard }))),
+            pty: Mutex::new(Some(Arc::new(PtyHolder { pty: l.pty }))),
             inner: Mutex::new(Inner {
                 gate,
                 status: SessionStatus::Starting,
@@ -457,7 +476,7 @@ impl ClaudeSession {
         });
         shared.bus.publish(l.initial_events);
         let task_shared = Arc::clone(&shared);
-        tokio::spawn(run(task_shared, l.bridge_rx, l.pty_rx, l.runtime_dir, exited_tx));
+        tokio::spawn(run(task_shared, l.bridge_rx, l.pty_rx, l.runtime_dir, l.guard, exited_tx));
         ClaudeSession { id: l.id, profile: l.profile, shared }
     }
 
@@ -1052,6 +1071,8 @@ struct ExitGuard {
     shared: Arc<Shared>,
     runtime_dir: PathBuf,
     exited_tx: tokio::sync::watch::Sender<bool>,
+    /// The launch locks, released last.
+    launch: Option<LaunchGuard>,
     done: bool,
 }
 
@@ -1067,9 +1088,10 @@ impl Drop for ExitGuard {
                 inner.stop_requested
             };
             self.shared.hub.unsubscribe(&self.shared.id);
-            // The PTY first (its drop ends the job), then the locks with it.
+            // The PTY first (its drop ends the job); the locks only after the cleanup.
             drop(lock(&self.shared.pty).take());
             let removed = remove_runtime_dir(&self.runtime_dir);
+            drop(self.launch.take());
             self.shared.bus.publish(vec![app_event(
                 &self.shared.id,
                 EventKind::ProcessExited,
@@ -1086,9 +1108,16 @@ async fn run(
     bridge_rx: Arc<SessionQueue>,
     mut pty_rx: UnboundedReceiver<PtyEvent>,
     runtime_dir: PathBuf,
+    launch: LaunchGuard,
     exited_tx: tokio::sync::watch::Sender<bool>,
 ) {
-    let mut guard = ExitGuard { shared: Arc::clone(&shared), runtime_dir: runtime_dir.clone(), exited_tx, done: false };
+    let mut guard = ExitGuard {
+        shared: Arc::clone(&shared),
+        runtime_dir: runtime_dir.clone(),
+        exited_tx,
+        launch: Some(launch),
+        done: false,
+    };
     let mut bridge_open = true;
     let mut exit_code = None;
     loop {
@@ -1116,7 +1145,8 @@ async fn run(
     while let Some(m) = bridge_rx.try_recv() {
         contained(&shared, "bridge message", || shared.on_bridge(m));
     }
-    finish(&shared, exit_code, runtime_dir).await;
+    let launch = guard.launch.take();
+    finish(&shared, exit_code, runtime_dir, launch).await;
     guard.done = true;
 }
 
@@ -1129,7 +1159,7 @@ async fn sleep_until(deadline: Option<tokio::time::Instant>) {
 
 /// Exit cleanup: open cards close, tokens revoked, runtime folder removed, locks
 /// released, the job closed, then the exit events.
-async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathBuf) {
+async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathBuf, launch: Option<LaunchGuard>) {
     let ts = now();
     let mut out = Vec::new();
     let stop_requested;
@@ -1153,15 +1183,16 @@ async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathB
         }
     }
     shared.hub.unsubscribe(&shared.id);
-    // The job ends whatever the CLI left running (no orphans, brief §6.5); the launch locks
-    // go with the last handle to the PTY.
+    // The job ends whatever the CLI left running (no orphans, brief §6.5).
     let pty = lock(&shared.pty).take();
-    drop(pty);
+    drop_pty(pty).await;
     let dir = runtime_dir.clone();
     let removed = tokio::task::spawn_blocking(move || remove_runtime_dir(&dir)).await.unwrap_or(false);
     if !removed {
         tracing::warn!(dir = %runtime_dir.display(), "the runtime folder could not be removed; the startup sweep will retry");
     }
+    // The locks last: no relaunch of this session or conversation overlaps the cleanup.
+    drop(launch);
     out.push(app_event(
         &shared.id,
         EventKind::ProcessExited,
@@ -1409,10 +1440,10 @@ impl SessionHandle for ClaudeSession {
         }
         lock(&self.shared.inner).stop_requested = true;
         let pty = lock(&self.shared.pty).take();
-        if let Some(p) = pty {
+        if let Some(p) = &pty {
             p.pty.close();
-            drop(p);
         }
+        drop_pty(pty).await;
         if !wait_exited(&self.shared, Duration::from_secs(15)).await {
             return Err(CoreError::Io("the session did not end".into()));
         }

@@ -18,7 +18,7 @@ UI (webview) --commands--> sessions.rs / profiles.rs / terminals.rs --> ClaudeAd
 
 - **ClaudeAdapter** (one per app): configuration, CLI resolution with the version gate, launches, sign-in operations, the lock tables.
 - **BridgeHub** (one per app): the loopback bridge plus a dispatcher that owns its `BridgeReceiver` and routes each message to the session its token names. Each route is a `SessionQueue` that keeps the bridge's order, holds at most 4096 observation messages (more are dropped and counted) and never drops decisions or their closes. Rejected requests (`Rejected { reason, session }`) and load drops (`Dropped { count }`) go to a fault channel (reason codes and counts only).
-- **ClaudeSession** (one per running CLI): a task that turns bridge messages and pseudo-console events into core `Event`s, keeps the input gate and the open cards, and cleans up on exit. Its handlers run under `catch_unwind`: a panic puts the session into a fault state (decisions handed to the terminal, input-box text held with `internalError`, one `internalError` warning); an exit guard does the cleanup if the task ends early. The launch locks live with the pseudo console (`PtyHolder`) and are released only when the last handle to it is gone.
+- **ClaudeSession** (one per running CLI): a task that turns bridge messages and pseudo-console events into core `Event`s, keeps the input gate and the open cards, and cleans up on exit. Its handlers run under `catch_unwind`: a panic puts the session into a fault state (decisions handed to the terminal, input-box text held with `internalError`, one `internalError` warning); an exit guard does the cleanup if the task ends early. The launch locks are released last, after the last handle to the pseudo console is gone (the job closed) and the runtime folder and bridge route are cleaned up.
 - **Desktop**: the session registry, the terminal registry, the per-profile operation state (`ops.rs`) and the store. One Dardanus runs per data root (`instance.rs`).
 
 ## Start and resume
@@ -83,7 +83,7 @@ The session keeps the fingerprint of its generated runtime folder and re-checks 
 
 ## Exit
 
-When the CLI exits: open cards close (`interactionClosed` `sessionEnded`), the bridge tokens are revoked and the route removed, the job object closes (no leftover descendant), the runtime folder is removed (retried briefly; the startup sweep catches leftovers), the locks are released with the last PTY handle, then `processExited`.
+When the CLI exits: open cards close (`interactionClosed` `sessionEnded`), the bridge tokens are revoked and the route removed, the job object closes (no leftover descendant), the runtime folder is removed (retried briefly; the startup sweep catches leftovers), then the locks are released (after the last PTY handle is gone), then `processExited`.
 
 Quitting (brief §6.6, finding 13): closing the main window or quitting while a session runs (starting, working, blocked or idle) is prevented, and one app event `quit-requested` (`QuitRequested { sessions: RunningSession[] }`, a typed tauri-specta event in `events.quitRequested`) goes to the UI. `app_quit(stopSessions)` answers it: `true` sends each session the CLI's exit keys (the user's choice in the dialog), waits up to 10 s, ends what is left with the job objects and exits; `false` cancels. Without an answer the window stays open. Any other exit (an error, the system shutting down) writes nothing to the sessions: the pseudo consoles and job objects end them. No tray yet.
 
