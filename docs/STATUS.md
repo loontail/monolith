@@ -4,7 +4,7 @@ Last updated: 2026-11-22
 
 ## Current
 
-**Phase 2 running** on `main` (2026-11-22). Gate green (12/12) at 6c96880.
+**Phase 2 running** on `main` (2026-11-22). Gate green (12/12) at 301ffdc.
 
 Merged:
 - **Foundation:** workspace, `dardanus-core`, `dardanus-store` (SQLite, FTS5), quality gate (`scripts/check.ps1`, `deny.toml`, npm licence check, CI pinned by SHA), fake-claude, scrub-fixtures.
@@ -17,10 +17,10 @@ Merged:
   - UI v2: true black, own title bar, projects, settings dialog, palette, English only;
   - sessions UI: xterm terminal, add-account dialog, cards, Inbox;
   - helper bundling: the verified ConPTY files next to the exe, the relay in `<DARDANUS_HOME>\bin`; NSIS installs to `%LOCALAPPDATA%\Programs\Dardanus`.
+- **Structured transport (ADR 0008, 301ffdc):** claude -p stream-json chats in a pipe child inside the job; stdio control protocol as the permission host (--permission-prompt-tool stdio; dardanus-relay mcp is the fallback); Dardanus trust gate per folder; transparent resume; sign-in in browser mode (claude auth login, output discarded) with the console as fallback; fake-claude speaks stream-json. Real-CLI checks: [design/chat-structured.md](design/chat-structured.md) §7.
 - **ADRs:** 0006 (paste advisory), 0007 (OFL fonts), 0008 (structured transport by default; user decision).
 
 Running (worktrees under `E:\workspace\dardanus-wt\`):
-- task/p2-structured: the stream-json transport, permission host, trust gate, sign-in without a console, fake-claude stream-json, IPC per [design/chat-structured.md](design/chat-structured.md).
 - task/p2-chat-ui: the chat UI without a terminal (same spec).
 
 Next:
@@ -33,6 +33,7 @@ Open follow-ups:
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
+- **Structured:** managed-policy detection (denyInsteadOfPrompting, SDK-56); session mods on a `-p` resume in the trust list (SDK-30); billing label for usage-credit models (CLN-23); idle ceiling 15 min and card expiry 60 min to confirm; chats stay registered for the app run; stored PTY sessions cannot continue as chats.
 - **Runtime:**
   - archive pass (§5.6);
   - managed-policy detection and degrade; integrations-off switch; merged `allowedHttpHookUrls` check; OTEL off until the policy check;
