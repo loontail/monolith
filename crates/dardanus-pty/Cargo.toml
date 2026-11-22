@@ -7,15 +7,27 @@ license.workspace = true
 authors.workspace = true
 publish = false
 description = "ConPTY host: spawn, resize, write, read loop, OSC parsing, terminal query replies, frame batching, Job Objects"
+autobins = false
 
 [dependencies]
 thiserror.workspace = true
+tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_SystemInformation"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+# Test-only console program that the integration tests run inside the pseudo console
+# (README.md, "Tests"). It is a [[bin]] so that `CARGO_BIN_EXE_pty-test-child` always points
+# at a fresh build; crates depending on dardanus-pty never build it.
+[[bin]]
+name = "pty-test-child"
+path = "tests/bin/pty_test_child.rs"
+test = false
+doc = false
+bench = false
 
 [lints]
 workspace = true
