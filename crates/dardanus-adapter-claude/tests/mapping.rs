@@ -207,28 +207,14 @@ fn hook_fixtures_drive_the_gate() {
     gate.observe(Observation::ProcessStarted, Timestamp(0));
     let feed = |gate: &mut InputGate, name: &str, at: i64| {
         let (event, body) = hook(name);
-        for e in map_hook(&event, &body, &c) {
-            let obs = match &e.kind {
-                EventKind::VendorSessionStarted => {
-                    Some(Observation::SessionStart { agent_id: e.payload["agentId"].as_str().map(str::to_string) })
-                }
-                EventKind::UserPrompt => Some(Observation::TurnStarted),
-                EventKind::ToolCallStarted | EventKind::ToolCallFinished | EventKind::ToolCallFailed => {
-                    Some(Observation::ToolEvent)
-                }
-                EventKind::TurnCompleted => Some(Observation::TurnCompleted),
-                EventKind::TurnFailed => {
-                    Some(Observation::TurnFailed(e.payload["errorRaw"].as_str().unwrap().to_string()))
-                }
-                EventKind::Notification => {
-                    Some(Observation::Notification(e.payload["notificationType"].as_str().unwrap().to_string()))
-                }
-                _ => None,
-            };
-            if let Some(o) = obs {
-                gate.observe(o, Timestamp(at));
-            }
+        if event == "SessionStart" {
+            let agent_id = body.get("agent_id").and_then(|v| v.as_str()).map(str::to_string);
+            gate.observe(Observation::SessionStart { agent_id }, Timestamp(at));
+        } else if let Some(o) = dardanus_adapter_claude::gate::hook_observation(&event, &body) {
+            gate.observe(o, Timestamp(at));
         }
+        // Every fixture still maps to events.
+        assert!(!map_hook(&event, &body, &c).is_empty(), "{name}");
     };
     use dardanus_adapter_claude::gate::{GateDecision, HoldReason};
     assert_eq!(gate.decide(Timestamp(1)), GateDecision::Hold(HoldReason::NotStarted));
@@ -239,7 +225,10 @@ fn hook_fixtures_drive_the_gate() {
     feed(&mut gate, "Notification-permission_prompt", 30);
     assert!(matches!(gate.decide(Timestamp(31)), GateDecision::Hold(HoldReason::Notification(_))));
     feed(&mut gate, "PostToolUse", 40);
-    assert_eq!(gate.decide(Timestamp(41)), GateDecision::Queue);
+    assert!(
+        matches!(gate.decide(Timestamp(41)), GateDecision::Hold(HoldReason::Notification(_))),
+        "a tool event is no evidence that the dialog closed"
+    );
     feed(&mut gate, "Stop", 50);
     assert_eq!(gate.decide(Timestamp(51)), GateDecision::Send);
     feed(&mut gate, "StopFailure", 60);

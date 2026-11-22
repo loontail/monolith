@@ -477,7 +477,8 @@ impl Shared {
                 BridgeMessage::ModBatch { body, .. } => {
                     inner.live.mod_events = true;
                     let summary = mod_summary(&body);
-                    // The mod's turn.complete / session.stop end a turn (Esc fires no hook).
+                    // The mod's turn.complete / session.stop end a turn for Interrupt (Esc
+                    // fires no hook); as bridge data they release no hold.
                     let ends_turn = summary["names"]
                         .as_array()
                         .is_some_and(|n| n.iter().any(|v| v == "turn.complete" || v == "session.stop"));
@@ -507,40 +508,29 @@ impl Shared {
         self.bus.publish(out);
     }
 
-    /// Gate observations and the delivery check for one hook.
+    /// Gate observations and the delivery check for one hook. Only main-agent turn events
+    /// count (`gate::hook_observation`); tool events are not gate evidence.
     fn observe_hook(&self, inner: &mut Inner, event: &str, body: &Value, ts: Timestamp, out: &mut Vec<Event>) {
-        match event {
-            "UserPromptSubmit" => {
-                inner.gate.observe(Observation::TurnStarted, ts);
+        if let Some(obs) = gate::hook_observation(event, body) {
+            let turn_edge = matches!(
+                obs,
+                Observation::TurnStarted | Observation::TurnCompleted | Observation::TurnFailed { main: true, .. }
+            );
+            let started = obs == Observation::TurnStarted;
+            inner.gate.observe(obs, ts);
+            if turn_edge {
                 inner.interrupt_sent = false;
+            }
+            if started {
                 let prompt = body.get("prompt").and_then(Value::as_str).unwrap_or("");
                 if let Some(i) = inner.sends.iter().position(|s| gate::prompt_matches(&s.expected, prompt)) {
                     inner.sends.remove(i);
                     out.push(app_event(&self.id, EventKind::Other("inputDelivered".into()), json!({})));
                 }
             }
-            "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PostToolBatch" => {
-                inner.gate.observe(Observation::ToolEvent, ts);
-            }
-            "Stop" if body.get("agent_id").is_none() => {
-                inner.gate.observe(Observation::TurnCompleted, ts);
-                inner.interrupt_sent = false;
-            }
-            "StopFailure" => {
-                let error = body.get("error").and_then(Value::as_str).unwrap_or("unknown").to_string();
-                inner.gate.observe(Observation::TurnFailed(error), ts);
-                inner.interrupt_sent = false;
-            }
-            "Notification" => {
-                if let Some(kind) = body.get("notification_type").and_then(Value::as_str) {
-                    inner.gate.observe(Observation::Notification(kind.to_string()), ts);
-                }
-            }
-            "SessionEnd" => {
-                // `/clear`, `/resume` and friends: a new SessionStart follows (brief A.9).
-            }
-            _ => {}
         }
+        // `SessionEnd` (`/clear`, `/resume` and friends) is followed by a new SessionStart
+        // (brief A.9); nothing to observe.
     }
 
     // -- pseudo console ---------------------------------------------------------------
@@ -577,12 +567,11 @@ impl Shared {
                             None => ("clear", None),
                         };
                         // No hook fires on Esc: OSC 7501 idle/done ends a running turn
-                        // (brief A.2; B2 CLN-80).
+                        // (brief A.2; B2 CLN-80); the gate handles it.
                         let ends_turn =
                             matches!(state, Some(OscState::Idle | OscState::Done)) && inner.gate.is_turn_running();
                         inner.gate.observe(Observation::Osc(state), ts);
                         if ends_turn {
-                            inner.gate.observe(Observation::TurnEnded, ts);
                             inner.interrupt_sent = false;
                         }
                         out.push(Event::new(
