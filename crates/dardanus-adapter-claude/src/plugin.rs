@@ -341,13 +341,15 @@ pub fn hooks_json(port: u16, relay: &Path, decision_timeout_s: u64) -> Value {
     let mut hooks = Map::new();
     for event in RELAY_HOOK_EVENTS {
         // Exec form: with `args` the command runs with no shell; on Windows it must be a
-        // real .exe and an absolute path with spaces is fine.
+        // real .exe and an absolute path with spaces is fine. The port travels on the
+        // command line: a repository's settings `env` could redirect
+        // `DARDANUS_BRIDGE_PORT`, and the relay refuses an environment that disagrees.
         hooks.insert(
             (*event).to_string(),
             json!([{ "hooks": [{
                 "type": "command",
                 "command": relay.to_string_lossy(),
-                "args": ["hook", event],
+                "args": ["hook", event, "--port", port.to_string()],
                 "timeout": 5
             }]}]),
         );
@@ -372,8 +374,10 @@ pub fn hooks_json(port: u16, relay: &Path, decision_timeout_s: u64) -> Value {
 }
 
 /// The statusline command: the relay path with forward slashes, unquoted (Git Bash strips
-/// unquoted backslashes; brief A.5). A path with spaces uses its 8.3 short form.
-pub fn statusline_command(relay: &Path) -> Result<String, PluginError> {
+/// unquoted backslashes; brief A.5), then `statusline --port <port>` (the port on the
+/// command line for the same reason as the SessionStart hook's). A path with spaces uses
+/// its 8.3 short form.
+pub fn statusline_command(relay: &Path, port: u16) -> Result<String, PluginError> {
     let mut p = relay.to_string_lossy().replace('\\', "/");
     if p.chars().any(char::is_whitespace) {
         let short =
@@ -383,7 +387,7 @@ pub fn statusline_command(relay: &Path) -> Result<String, PluginError> {
         }
         p = short;
     }
-    Ok(format!("{p} statusline"))
+    Ok(format!("{p} statusline --port {port}"))
 }
 
 /// A path in the `//c/Users/<user>/...` form of Read/Edit rules (permissions.md: Windows
@@ -440,8 +444,11 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
 /// The `--settings` JSON (brief A.1, B.5, §9.4, §9.8).
 pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Result<Value, PluginError> {
     let mut s = Map::new();
-    if plan.bridge_port.is_some() {
-        s.insert("statusLine".into(), json!({ "type": "command", "command": statusline_command(plan.relay_exe)? }));
+    if let Some(port) = plan.bridge_port {
+        s.insert(
+            "statusLine".into(),
+            json!({ "type": "command", "command": statusline_command(plan.relay_exe, port)? }),
+        );
         // A repository's project settings cannot switch the hooks off; managed values
         // still win (brief A.1).
         s.insert("disableAllHooks".into(), Value::Bool(false));
@@ -666,7 +673,10 @@ mod tests {
         let deny = deny_rules(&p).unwrap();
         let s = settings_json(&p, &deny).unwrap();
         assert_eq!(check_settings(&s), Vec::<String>::new());
-        assert_eq!(s["statusLine"]["command"], "C:/Users/u/AppData/Local/Dardanus/bin/dardanus-relay.exe statusline");
+        assert_eq!(
+            s["statusLine"]["command"],
+            "C:/Users/u/AppData/Local/Dardanus/bin/dardanus-relay.exe statusline --port 4242"
+        );
         assert_eq!(s["statusLine"]["type"], "command");
         assert_eq!(s["cleanupPeriodDays"], 3650);
         assert_eq!(s["disableAllHooks"], false);
@@ -752,7 +762,7 @@ mod tests {
         let start = &hooks["SessionStart"][0]["hooks"][0];
         assert_eq!(start["type"], "command");
         assert_eq!(start["command"], r"C:\Program Files\Dardanus\bin\dardanus-relay.exe");
-        assert_eq!(start["args"], json!(["hook", "SessionStart"]));
+        assert_eq!(start["args"], json!(["hook", "SessionStart", "--port", "5555"]));
         for event in HTTP_HOOK_EVENTS {
             let hook = &hooks[*event][0]["hooks"][0];
             assert_eq!(hook["type"], "http");
@@ -789,8 +799,42 @@ mod tests {
 
     #[test]
     fn statusline_paths_with_spaces_need_a_short_form() {
-        assert_eq!(statusline_command(Path::new(r"C:\x\bin\r.exe")).unwrap(), "C:/x/bin/r.exe statusline");
-        assert!(statusline_command(Path::new(r"C:\does not exist\r.exe")).is_err());
+        assert_eq!(statusline_command(Path::new(r"C:\x\bin\r.exe"), 7).unwrap(), "C:/x/bin/r.exe statusline --port 7");
+        assert!(statusline_command(Path::new(r"C:\does not exist\r.exe"), 7).is_err());
+    }
+
+    /// The bridge holds exactly the decision events the hooks file gives a long timeout,
+    /// and lets go of them before the CLI's per-handler timeout ends.
+    #[test]
+    fn decision_hooks_outlast_the_bridge_hold() {
+        let bridge = dardanus_bridge::BridgeConfig::default();
+        let hooks = hooks_json(5555, Path::new(r"C:\x\r.exe"), DEFAULT_DECISION_TIMEOUT_S);
+        for event in DECISION_EVENTS {
+            assert!(bridge.is_decision_event(event), "{event} is not held by the bridge");
+            let timeout = hooks["hooks"][*event][0]["hooks"][0]["timeout"].as_u64().unwrap();
+            assert!(
+                std::time::Duration::from_secs(timeout) > bridge.decision_timeout,
+                "{event}: hook timeout {timeout} s does not outlast the bridge's {:?}",
+                bridge.decision_timeout
+            );
+        }
+        for event in &bridge.decision_events {
+            assert!(DECISION_EVENTS.contains(&event.as_str()), "{event} is held but has no long hook timeout");
+        }
+    }
+
+    /// dardanus-relay reads its port from the command line (finding: a repository's
+    /// settings `env` could redirect `DARDANUS_BRIDGE_PORT`); both generated command lines
+    /// carry it.
+    #[test]
+    fn relay_command_lines_carry_the_port() {
+        let relay = Path::new(r"C:\x\bin\dardanus-relay.exe");
+        let hooks = hooks_json(4242, relay, DEFAULT_DECISION_TIMEOUT_S);
+        for event in RELAY_HOOK_EVENTS {
+            let args = hooks["hooks"][*event][0]["hooks"][0]["args"].as_array().unwrap().clone();
+            assert_eq!(args[args.len() - 2..], [json!("--port"), json!("4242")], "{event}");
+        }
+        assert!(statusline_command(relay, 4242).unwrap().ends_with(" statusline --port 4242"));
     }
 
     #[test]

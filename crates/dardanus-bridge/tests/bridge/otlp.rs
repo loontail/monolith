@@ -2,7 +2,7 @@
 //! B2 OTEL-49). Requests are built with prost and carry identity, host, OS, process, path
 //! and free-text attributes whose values all contain "canary"; none may reach a message.
 
-use dardanus_bridge::{BridgeMessage, PRESENT};
+use dardanus_bridge::{BridgeMessage, OTLP_MAX_ITEMS, PRESENT};
 use opentelemetry_proto::tonic::collector::logs::v1::{ExportLogsServiceRequest, ExportLogsServiceResponse};
 use opentelemetry_proto::tonic::collector::metrics::v1::{ExportMetricsServiceRequest, ExportMetricsServiceResponse};
 use opentelemetry_proto::tonic::common::v1::{AnyValue, InstrumentationScope, KeyValue, any_value};
@@ -162,8 +162,10 @@ async fn metrics_are_decoded_and_filtered() {
     assert_clean(&digest);
     let res = &digest["resources"][0];
     assert_eq!(res["attributes"], serde_json::json!({ "service.name": "claude-code", "service.version": "2.1.330" }));
-    let sum = &res["metrics"][0];
-    assert_eq!(sum["scope"], "com.anthropic.claude_code");
+    let scope = &res["scopes"][0];
+    assert_eq!(scope["name"], "com.anthropic.claude_code");
+    let sum = &scope["metrics"][0];
+    assert!(sum.get("scope").is_none(), "the scope is kept once per group");
     assert_eq!(sum["name"], "claude_code.token.usage");
     assert_eq!(sum["kind"], "sum");
     assert_eq!(sum["temporality"], "delta");
@@ -185,13 +187,14 @@ async fn metrics_are_decoded_and_filtered() {
     ] {
         assert_eq!(p["attributes"][k], v, "{k}");
     }
-    let hist = &res["metrics"][1];
+    let hist = &scope["metrics"][1];
     assert_eq!(hist["kind"], "histogram");
     assert_eq!(hist["temporality"], "cumulative");
     assert_eq!(hist["points"][0]["count"], 3);
     assert_eq!(hist["points"][0]["sum"], 0.25);
     assert_eq!(hist["points"][0]["attributes"], serde_json::json!({ "organization.id": PRESENT }));
     assert_eq!(digest["records"], 2);
+    assert_eq!(digest["dropped_items"], 0);
     // 12 resource attributes, 8 identity attributes on each point, apart from organization.id.
     assert_eq!(digest["dropped_attributes"], 10 + 8 + 8);
 }
@@ -264,7 +267,10 @@ async fn logs_keep_event_names_and_drop_content() {
         other => panic!("expected Otlp, got {other:?}"),
     };
     assert_clean(&digest);
-    let records = &digest["resources"][0]["records"];
+    let scope = &digest["resources"][0]["scopes"][0];
+    assert_eq!(scope["name"], "com.anthropic.claude_code.events");
+    assert_eq!(digest.to_string().matches("com.anthropic.claude_code.events").count(), 1, "one scope entry per group");
+    let records = &scope["records"];
     assert_eq!(records[0]["name"], "user_prompt");
     assert_eq!(records[0]["time_unix_nano"], 5);
     assert_eq!(records[0]["attributes"]["prompt.id"], "prompt-1");
@@ -297,4 +303,189 @@ async fn empty_exports_are_acknowledged() {
         }
         other => panic!("expected Otlp, got {other:?}"),
     }
+}
+
+/// A length-delimited protobuf field, encoded by hand.
+fn len_field(number: u32, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(payload.len() + 12);
+    prost::encoding::encode_varint(u64::from((number << 3) | 2), &mut out);
+    prost::encoding::encode_varint(payload.len() as u64, &mut out);
+    out.extend_from_slice(payload);
+    out
+}
+
+async fn digest_of(h: &mut Harness, path: &str, body: &[u8]) -> Value {
+    let r = h.post_otlp(path, body).await;
+    assert_eq!(r.status, 200, "{path}");
+    match h.next().await {
+        BridgeMessage::Otlp { digest, .. } => digest,
+        other => panic!("expected Otlp, got {other:?}"),
+    }
+}
+
+/// 1 MiB of empty log records (two bytes each on the wire) used to become a ~1 KB JSON
+/// object each; now at most `OTLP_MAX_ITEMS` items enter the digest and the rest are
+/// counted.
+#[tokio::test(flavor = "multi_thread")]
+async fn many_empty_records_are_capped_and_counted() {
+    let mut h = Harness::start().await;
+    let n: usize = 600_000;
+    let mut scope = len_field(1, &InstrumentationScope { name: "s".into(), ..Default::default() }.encode_to_vec());
+    for _ in 0..n {
+        scope.extend_from_slice(&[0x12, 0x00]);
+    }
+    let body = len_field(1, &len_field(2, &scope));
+    assert!(body.len() > 1 << 20 && body.len() < dardanus_bridge::BridgeConfig::default().max_otlp_body);
+    let digest = digest_of(&mut h, "/v1/logs", &body).await;
+    let kept = digest["records"].as_u64().unwrap_or_default();
+    assert_eq!(kept as usize, OTLP_MAX_ITEMS - 2, "the resource and the scope count as items");
+    assert_eq!(digest["dropped_items"].as_u64(), Some(n as u64 - kept));
+    // Bounded by the item cap, not by the export: without it this would be ~46 MB of JSON.
+    let size = digest.to_string().len();
+    assert!(size < OTLP_MAX_ITEMS * 100 && size < body.len(), "a {size}-byte digest for a {}-byte export", body.len());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_point_kind_is_filtered_and_exemplars_never_read() {
+    use opentelemetry_proto::tonic::metrics::v1::exponential_histogram_data_point::Buckets;
+    use opentelemetry_proto::tonic::metrics::v1::{
+        Exemplar, ExponentialHistogram, ExponentialHistogramDataPoint, Gauge, Summary, SummaryDataPoint,
+    };
+    let mut h = Harness::start().await;
+    let mut attrs = vec![kv("model", "claude-haiku")];
+    attrs.extend(identity());
+    let exemplar = || Exemplar { filtered_attributes: identity(), ..Default::default() };
+    let metric = |name: &str, data: metric::Data| Metric {
+        name: name.into(),
+        metadata: vec![kv("canary.metadata", "canary-metadata")],
+        data: Some(data),
+        ..Default::default()
+    };
+    let req = ExportMetricsServiceRequest {
+        resource_metrics: vec![ResourceMetrics {
+            resource: Some(resource()),
+            scope_metrics: vec![ScopeMetrics {
+                scope: Some(InstrumentationScope {
+                    name: "com.anthropic.claude_code".into(),
+                    attributes: vec![kv("canary.scope", "canary-scope-attribute")],
+                    ..Default::default()
+                }),
+                metrics: vec![
+                    metric(
+                        "g",
+                        metric::Data::Gauge(Gauge {
+                            data_points: vec![NumberDataPoint {
+                                attributes: attrs.clone(),
+                                exemplars: vec![exemplar()],
+                                value: Some(number_data_point::Value::AsDouble(1.5)),
+                                ..Default::default()
+                            }],
+                        }),
+                    ),
+                    metric(
+                        "e",
+                        metric::Data::ExponentialHistogram(ExponentialHistogram {
+                            data_points: vec![ExponentialHistogramDataPoint {
+                                attributes: attrs.clone(),
+                                exemplars: vec![exemplar()],
+                                count: 4,
+                                sum: Some(2.0),
+                                max: Some(1.0),
+                                positive: Some(Buckets { offset: 1, bucket_counts: vec![1, 3] }),
+                                ..Default::default()
+                            }],
+                            aggregation_temporality: 2,
+                        }),
+                    ),
+                    metric(
+                        "s",
+                        metric::Data::Summary(Summary {
+                            data_points: vec![SummaryDataPoint {
+                                attributes: attrs.clone(),
+                                count: 2,
+                                sum: 3.0,
+                                ..Default::default()
+                            }],
+                        }),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+    };
+    let digest = digest_of(&mut h, "/v1/metrics", &req.encode_to_vec()).await;
+    assert_clean(&digest);
+    let metrics = &digest["resources"][0]["scopes"][0]["metrics"];
+    let want = serde_json::json!({ "model": "claude-haiku", "organization.id": PRESENT });
+    assert_eq!(metrics[0]["kind"], "gauge");
+    assert_eq!(metrics[0]["points"][0]["value"], 1.5);
+    assert_eq!(metrics[0]["points"][0]["attributes"], want);
+    assert_eq!(metrics[1]["kind"], "exponential_histogram");
+    assert_eq!(metrics[1]["temporality"], "cumulative");
+    let e = &metrics[1]["points"][0];
+    assert_eq!((e["count"].as_u64(), e["sum"].as_f64(), e["max"].as_f64()), (Some(4), Some(2.0), Some(1.0)));
+    assert_eq!(e["min"], Value::Null);
+    assert_eq!(e["attributes"], want);
+    assert_eq!(metrics[2]["kind"], "summary");
+    assert_eq!(metrics[2]["points"][0]["sum"], 3.0);
+    assert_eq!(metrics[2]["points"][0]["attributes"], want);
+    assert_eq!(digest["records"], 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn kept_keys_drop_bytes_lists_nested_values_and_repeats() {
+    use opentelemetry_proto::tonic::common::v1::{ArrayValue, KeyValueList};
+    let mut h = Harness::start().await;
+    let any = |v: any_value::Value| AnyValue { value: Some(v) };
+    let attr = |k: &str, v: AnyValue| KeyValue { key: k.into(), value: Some(v), ..Default::default() };
+    let attributes = vec![
+        attr("model", any(any_value::Value::BytesValue(b"canary-bytes".to_vec()))),
+        attr("tool_name", any(any_value::Value::KvlistValue(KeyValueList { values: vec![kv("canary", "canary-kv")] }))),
+        attr(
+            "source",
+            any(any_value::Value::ArrayValue(ArrayValue {
+                values: vec![
+                    s("config"),
+                    any(any_value::Value::BytesValue(b"canary-array-bytes".to_vec())),
+                    any(any_value::Value::ArrayValue(ArrayValue { values: vec![s("canary-nested")] })),
+                ],
+            })),
+        ),
+        kv("session.id", "vendor-session-1"),
+        kv("session.id", "canary-repeat"),
+        kv("event.name", "tool_result"),
+        kv("event.name", "canary-second-name"),
+    ];
+    let req = ExportLogsServiceRequest {
+        resource_logs: vec![ResourceLogs {
+            scope_logs: vec![ScopeLogs {
+                log_records: vec![
+                    LogRecord { attributes, ..Default::default() },
+                    LogRecord { body: Some(s("claude_code.canary free text")), ..Default::default() },
+                    LogRecord {
+                        attributes: vec![kv("event.name", "canary free text")],
+                        body: Some(s("claude_code.api_error")),
+                        ..Default::default()
+                    },
+                    LogRecord { event_name: "canary free text".into(), ..Default::default() },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+    };
+    let digest = digest_of(&mut h, "/v1/logs", &req.encode_to_vec()).await;
+    assert_clean(&digest);
+    let records = &digest["resources"][0]["scopes"][0]["records"];
+    assert_eq!(
+        records[0]["attributes"],
+        serde_json::json!({ "source": ["config"], "session.id": "vendor-session-1", "event.name": "tool_result" })
+    );
+    assert_eq!(records[0]["name"], "tool_result");
+    assert_eq!(records[1]["name"], Value::Null, "a claude_code.<free text> body is not a name");
+    assert_eq!(records[2]["name"], "claude_code.api_error", "an invalid attribute falls back to the body");
+    assert_eq!(records[3]["name"], Value::Null);
+    // model, tool_name, the repeated session.id and event.name, the invalid event.name.
+    assert_eq!(digest["dropped_attributes"], 5);
 }

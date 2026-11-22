@@ -141,7 +141,7 @@ async fn a_flood_of_rejections_is_rate_limited() {
         .iter()
         .chain(&later)
         .filter_map(|m| match m {
-            BridgeMessage::Rejected { reason } => {
+            BridgeMessage::Rejected { reason, .. } => {
                 reason.strip_prefix("suppressed:").and_then(|n| n.parse::<usize>().ok())
             }
             _ => None,
@@ -150,8 +150,38 @@ async fn a_flood_of_rejections_is_rate_limited() {
     let reasons = first
         .iter()
         .chain(&later)
-        .filter(|m| matches!(m, BridgeMessage::Rejected { reason } if !reason.starts_with("suppressed:")))
+        .filter(|m| matches!(m, BridgeMessage::Rejected { reason, .. } if !reason.starts_with("suppressed:")))
         .count();
     assert_eq!(reasons + suppressed, FLOOD + 1);
-    assert_eq!(later.last(), Some(&BridgeMessage::Rejected { reason: "wrong-token".into() }));
+    assert_eq!(later.last(), Some(&BridgeMessage::Rejected { reason: "wrong-token".into(), session: None }));
+}
+
+/// Finding 6: unauthenticated rejections and a session's own share no rate limit, so a
+/// flood of 404s from another process cannot hide what the session's token sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_flood_before_authentication_cannot_hide_a_sessions_rejections() {
+    const FLOOD: usize = 100;
+    let mut h = Harness::start().await;
+    let host = h.host();
+    let port = h.port;
+    let tasks: Vec<_> = (0..FLOOD)
+        .map(|_| {
+            let req = post("/hooks/Stop", &host, &[JSON_CT], b"{}");
+            tokio::spawn(async move { send_raw(port, &req).await.map(|r| r.status) })
+        })
+        .collect();
+    for t in tasks {
+        assert_eq!(t.await.expect("task").expect("response"), 404);
+    }
+    let r = h.send(&post("/hooks/Stop", &host, &[("Authorization", &h.hook_auth()), JSON_CT], b"{not json")).await;
+    assert_eq!(r.status, 400);
+    let messages = h.drain();
+    let anonymous = messages.iter().filter(|m| matches!(m, BridgeMessage::Rejected { session: None, .. })).count();
+    assert!(anonymous < FLOOD, "the flood was not rate-limited ({anonymous} messages)");
+    assert_eq!(
+        messages.last(),
+        Some(&BridgeMessage::Rejected { reason: "bad-json".into(), session: Some(h.session.clone()) }),
+        "the session's own rejection was suppressed"
+    );
+    assert_eq!(h.bridge.rejected_total(), FLOOD as u64 + 1);
 }

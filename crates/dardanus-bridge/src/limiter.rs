@@ -1,9 +1,11 @@
 //! Rate limit for `BridgeMessage::Rejected`, so that a flood of bad requests from another
-//! local process cannot overwhelm the message channel or the log.
+//! local process cannot overwhelm the message queue or the log.
 //!
 //! Fixed one-second windows with at most `BURST` messages each. Rejections beyond that
 //! are counted; the first admitted rejection of a later window reports how many were
-//! suppressed in between.
+//! suppressed in between. The server keeps one limiter for everything rejected before
+//! authentication and one per registered session for what that session's token sends, so
+//! a flood of unauthenticated requests cannot hide a session's own rejections.
 
 use std::time::{Duration, Instant};
 
@@ -23,16 +25,14 @@ pub(crate) struct RejectLimiter {
     window_start: Instant,
     emitted_in_window: u32,
     suppressed: u64,
-    total: u64,
 }
 
 impl RejectLimiter {
     pub(crate) fn new(now: Instant) -> RejectLimiter {
-        RejectLimiter { window_start: now, emitted_in_window: 0, suppressed: 0, total: 0 }
+        RejectLimiter { window_start: now, emitted_in_window: 0, suppressed: 0 }
     }
 
     pub(crate) fn admit(&mut self, now: Instant) -> Admit {
-        self.total = self.total.saturating_add(1);
         if now.saturating_duration_since(self.window_start) >= WINDOW {
             self.window_start = now;
             self.emitted_in_window = 0;
@@ -44,11 +44,6 @@ impl RejectLimiter {
             self.suppressed = self.suppressed.saturating_add(1);
             Admit::Suppress
         }
-    }
-
-    /// Every rejection counted since start, emitted or not.
-    pub(crate) fn total(&self) -> u64 {
-        self.total
     }
 }
 
@@ -69,6 +64,5 @@ mod tests {
         }
         assert_eq!(l.admit(t0 + WINDOW), Admit::Emit { suppressed: 100 });
         assert_eq!(l.admit(t0 + WINDOW), Admit::Emit { suppressed: 0 });
-        assert_eq!(l.total(), u64::from(BURST) + 102);
     }
 }

@@ -1,7 +1,10 @@
 //! Brief 9.5, ADR 0003 T9: the bridge's log output (every tracing event, at TRACE) never
 //! carries a token, a body or a header value. The subscriber is global for this test
 //! binary, so the other tests running meanwhile log into the same buffer and are covered
-//! too.
+//! too. It also fails on any event from another crate: if hyper's (or anything else's)
+//! own tracing were ever compiled in (feature unification across the workspace included,
+//! since the gate runs `cargo test --workspace`), its events would bypass the bridge's
+//! own redaction, and this test must not pass silently.
 
 use std::io::Write;
 use std::sync::{Arc, Mutex};
@@ -76,7 +79,8 @@ async fn logs_never_carry_tokens_bodies_or_header_values() {
             break request;
         }
     };
-    h.bridge.answer(&request, DecisionResponse::Body(json!({ "c": "canary-answer" }))).expect("answered");
+    let answer = json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": { "behavior": "deny", "message": "canary-answer", "interrupt": false } } });
+    h.bridge.answer(&request, DecisionResponse::Body(answer)).expect("answered");
     let _ = task.await;
     let tokens = [h.creds.hook_token.expose().to_string(), h.creds.otlp_token.expose().to_string()];
     h.bridge.unregister_session(&h.session);
@@ -89,5 +93,10 @@ async fn logs_never_carry_tokens_bodies_or_header_values() {
     assert!(!text.contains("canary"), "a value reached the log: {text}");
     for t in &tokens {
         assert!(!text.contains(t.as_str()), "a token reached the log");
+    }
+    // Every line is an event of this crate (the fmt layer prints the target after the level).
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let target = line.split_whitespace().nth(2).unwrap_or_default();
+        assert!(target.starts_with("dardanus_bridge:"), "an event from another crate reached the log: {line}");
     }
 }
