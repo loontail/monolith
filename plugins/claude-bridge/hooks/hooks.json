@@ -1,0 +1,4 @@
+{
+  "description": "Dardanus bridge template: the observe-only mod. The per-session copy adds the HTTP hooks and the exec-form SessionStart relay.",
+  "modules": ["./register.js"]
+}
