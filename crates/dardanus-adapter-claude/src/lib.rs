@@ -45,6 +45,9 @@ pub mod profiles;
 pub mod runner;
 pub mod session;
 pub mod signin;
+pub mod stream;
+pub mod structured;
+pub mod trust;
 pub mod vendor;
 
 pub use adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest, SharedAdapter};

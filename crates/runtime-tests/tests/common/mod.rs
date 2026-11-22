@@ -12,6 +12,7 @@ use dardanus_adapter_claude::console::ConptyPreference;
 use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
 use dardanus_adapter_claude::session::{ClaudeSession, SessionOptions};
 use dardanus_adapter_claude::signin::SignInVerdict;
+use dardanus_adapter_claude::structured::{ChatRequest, ChatSession};
 use dardanus_core::{
     Event, EventKind, EventStream, OutputStream, Paths, Profile, Project, ProjectId, ProviderId, Session,
     SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
@@ -46,6 +47,10 @@ pub struct Options {
     pub no_salt: bool,
     /// How long one `auth status` may run before the adapter stops waiting.
     pub auth_timeout: Option<Duration>,
+    /// Chats: how long a card stays open before the call is denied.
+    pub chat_decision_timeout: Option<Duration>,
+    /// Chats: the idle ceiling (off unless set).
+    pub chat_idle_exit: Option<Duration>,
 }
 
 impl Default for Options {
@@ -58,6 +63,8 @@ impl Default for Options {
             queue_while_working: false,
             no_salt: false,
             auth_timeout: None,
+            chat_decision_timeout: None,
+            chat_idle_exit: None,
         }
     }
 }
@@ -138,8 +145,12 @@ impl Harness {
         config.session = SessionOptions {
             stop_grace: Duration::from_secs(15),
             queue_while_working: options.queue_while_working,
+            chat_idle_exit: options.chat_idle_exit,
             ..SessionOptions::default()
         };
+        if let Some(t) = options.chat_decision_timeout {
+            config.session.chat_decision_timeout = t;
+        }
         ClaudeAdapter::new(config, Ok(Arc::clone(hub)))
     }
 
@@ -258,6 +269,11 @@ pub struct Recorder {
 
 impl Recorder {
     pub fn new(s: &ClaudeSession) -> Recorder {
+        Recorder::of(s)
+    }
+
+    /// For any session handle (PTY sessions and chats).
+    pub fn of(s: &dyn SessionHandle) -> Recorder {
         let output = Arc::new(Mutex::new(Vec::new()));
         if let Some(mut stream) = s.take_output() {
             let sink = Arc::clone(&output);
@@ -388,4 +404,92 @@ pub fn post(port: u16, path: &str, token: Option<&str>, body: &str) -> u16 {
 
 pub fn session_id(s: &ClaudeSession) -> SessionId {
     s.session_id().clone()
+}
+
+// ---------------------------------------------------------------------------------------
+// Chats (the structured transport)
+// ---------------------------------------------------------------------------------------
+
+impl Harness {
+    /// A stored chat session of `profile` (stream-json transport, a Dardanus-assigned id).
+    pub fn chat_session(&self, profile: &Profile) -> Session {
+        let mut s = self.session(profile);
+        s.transport = TransportKind::StreamJson;
+        s
+    }
+
+    /// The fingerprint the user would trust for the project folder now.
+    pub fn trusted(&self) -> String {
+        let cwd = dardanus_adapter_claude::adapter::normalize_cwd(&self.project.path).unwrap();
+        dardanus_adapter_claude::trust::inspect(&cwd).fingerprint
+    }
+
+    /// Opens a trusted chat (no process yet) with `mode` as its permission mode.
+    pub fn open_chat(
+        &self,
+        adapter: &Arc<ClaudeAdapter>,
+        profile: &Profile,
+        mode: Option<&str>,
+        trusted: Option<String>,
+    ) -> (ChatSession, Recorder) {
+        let mut start = self.start_request(profile, self.chat_session(profile));
+        start.permission_mode = mode.map(str::to_string);
+        let chat = adapter.open_chat(ChatRequest { start, trusted_fingerprint: trusted, resume: false }).unwrap();
+        let rec = Recorder::of(&chat);
+        (chat, rec)
+    }
+
+    /// A trusted chat with its process started and ready.
+    pub async fn started_chat(&self, profile: &Profile) -> (ChatSession, Recorder) {
+        let (chat, mut rec) = self.open_chat(&self.adapter, profile, None, Some(self.trusted()));
+        chat.launch().await.unwrap();
+        chat_idle(&mut rec).await;
+        (chat, rec)
+    }
+
+    /// The fake's `start` log lines of structured runs (`-p` first), in order.
+    pub fn chat_starts(&self) -> Vec<serde_json::Value> {
+        self.log_events("start").into_iter().filter(|l| l["argv"][0] == "-p").collect()
+    }
+}
+
+/// Waits until a chat reports `idle`.
+pub async fn chat_idle(rec: &mut Recorder) {
+    rec.wait("idle", |e| e.kind == EventKind::StatusChanged && e.payload["state"] == "idle").await;
+}
+
+impl Recorder {
+    /// How many events were seen so far (a starting point for [`Recorder::wait_from`]).
+    pub fn mark(&self) -> usize {
+        self.seen.len()
+    }
+
+    /// Waits for the first event at or after index `from` matching `pred`.
+    pub async fn wait_from(&mut self, from: usize, what: &str, pred: impl Fn(&Event) -> bool) -> Event {
+        if let Some(e) = self.seen.iter().skip(from).find(|e| pred(e)) {
+            return e.clone();
+        }
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero() && !self.ended, "timed out waiting for {what}; seen: {:#?}", self.kinds());
+            match tokio::time::timeout(left, next(&mut self.events)).await {
+                Ok(Some(e)) => {
+                    let hit = pred(&e);
+                    self.seen.push(e.clone());
+                    if hit {
+                        return e;
+                    }
+                }
+                Ok(None) => self.ended = true,
+                Err(_) => {}
+            }
+        }
+    }
+
+    /// Like [`Recorder::wait_from`] for a kind.
+    pub async fn next_kind(&mut self, from: usize, kind: EventKind) -> Event {
+        let what = format!("{kind:?}");
+        self.wait_from(from, &what, move |e| e.kind == kind).await
+    }
 }
