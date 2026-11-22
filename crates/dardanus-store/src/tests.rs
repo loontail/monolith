@@ -33,7 +33,8 @@ fn profile(id: &str, label: &str, created: i64) -> Profile {
 }
 
 fn project(id: &str, path: &str) -> Project {
-    Project { id: ProjectId::new(id), path: PathBuf::from(path), repo: None }
+    let name = Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Project { id: ProjectId::new(id), name, path: PathBuf::from(path), repo: None }
 }
 
 fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
@@ -313,6 +314,7 @@ fn project_crud_and_path_lookup() -> TestResult {
     let store = Store::open_in_memory()?;
     let repo = Project {
         id: ProjectId::new("p1"),
+        name: "Repo".to_string(),
         path: PathBuf::from(r"C:\Work\Repo"),
         repo: Some(RepoInfo {
             root: PathBuf::from(r"C:\Work\Repo"),
@@ -333,7 +335,58 @@ fn project_crud_and_path_lookup() -> TestResult {
 
     let first = project("p0", r"C:\a");
     store.upsert_project(&first)?;
-    assert_eq!(store.list_projects()?, vec![first, moved]);
+    assert_eq!(store.list_projects()?, vec![first, moved.clone()]);
+
+    let renamed = Project { name: "The repo".to_string(), ..moved };
+    store.upsert_project(&renamed)?;
+    assert_eq!(store.get_project(&renamed.id)?.map(|p| p.name), Some("The repo".to_string()));
+    Ok(())
+}
+
+#[test]
+fn projects_stored_before_names_existed_read_with_an_empty_name() -> TestResult {
+    let store = Store::open_in_memory()?;
+    store.lock().execute(
+        "INSERT INTO projects (id, path, path_key, data) VALUES ('old', 'C:\\old', 'c:/old', ?1)",
+        [r#"{"id":"old","path":"C:\\old","repo":null}"#],
+    )?;
+    let old = store.get_project(&ProjectId::new("old"))?.ok_or("missing")?;
+    assert_eq!(old.name, "");
+    assert_eq!(old.path, PathBuf::from(r"C:\old"));
+    Ok(())
+}
+
+#[test]
+fn deleting_a_project_needs_its_sessions_gone_and_keeps_the_folder() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    let folder = tmp.path().join("repo");
+    std::fs::create_dir(&folder)?;
+    let store = seeded()?;
+    store.upsert_project(&project("p3", &folder.to_string_lossy()))?;
+    store.delete_project(&ProjectId::new("p3"))?;
+    assert_eq!(store.get_project(&ProjectId::new("p3"))?, None);
+    assert!(folder.is_dir(), "only the record goes, never the folder");
+    store.delete_project(&ProjectId::new("p3"))?;
+    store.delete_project(&ProjectId::new("never-existed"))?;
+
+    // p1 has s1 and s3; an archived session counts too.
+    let p1 = ProjectId::new("p1");
+    store.set_session_archived(&sid("s3"), true)?;
+    match store.delete_project(&p1) {
+        Err(StoreError::InUse { what, sessions }) => {
+            assert_eq!(sessions, 2);
+            assert!(what.contains("p1"), "{what}");
+        }
+        other => panic!("expected InUse, got {other:?}"),
+    }
+    assert!(store.get_project(&p1)?.is_some());
+    store.delete_session(&sid("s1"))?;
+    assert!(matches!(store.delete_project(&p1), Err(StoreError::InUse { sessions: 1, .. })));
+    store.delete_session(&sid("s3"))?;
+    store.delete_project(&p1)?;
+    assert_eq!(store.get_project(&p1)?, None);
+    assert!(store.find_project_by_path(Path::new(r"C:\work\repo"))?.is_none());
+    assert_eq!(store.list_projects()?.len(), 1);
     Ok(())
 }
 
