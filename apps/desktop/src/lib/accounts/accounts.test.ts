@@ -270,3 +270,38 @@ describe('AddAccountFlow (docs/design/ui-sessions.md 1)', () => {
     expect(port.create).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('signing in again to the default login (session-runtime.md, finding 15)', () => {
+  it('asks first when the view says it replaces the system login', async () => {
+    const { AccountsStore } = await import('$lib/stores/accounts.svelte');
+    const { notConnected } = await import('$lib/runtime');
+    const { port } = ports();
+    const rt = { ...notConnected, available: true, profiles: port };
+    const store = new AccountsStore(
+      () => rt,
+      { profiles: [], reloadProfiles: async () => {} },
+      { push: vi.fn() } as never,
+      (key) => key,
+    );
+    const def = view('default', 'signedIn', { isDefault: true, reloginReplacesSystemLogin: true });
+    store.signInAgain(def);
+    expect(store.reloginConfirm).toBe(def);
+    expect(store.flow.open).toBe(false);
+    store.cancelSignInAgain();
+    expect(store.reloginConfirm).toBeNull();
+    store.signInAgain(def);
+    store.confirmSignInAgain();
+    expect(store.reloginConfirm).toBeNull();
+    expect(store.flow.open).toBe(true);
+    // Another profile opens the sign-in at once.
+    const other = new AccountsStore(
+      () => rt,
+      { profiles: [], reloadProfiles: async () => {} },
+      { push: vi.fn() } as never,
+      (key) => key,
+    );
+    other.signInAgain(view('ab12cd34', 'signedOut'));
+    expect(other.reloginConfirm).toBeNull();
+    expect(other.flow.open).toBe(true);
+  });
+});

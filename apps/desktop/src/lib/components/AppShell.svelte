@@ -12,6 +12,7 @@
   import Home from './Home.svelte';
   import LinkDialog from './LinkDialog.svelte';
   import Notices from './Notices.svelte';
+  import QuitDialog from './QuitDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
@@ -103,5 +104,6 @@
   <RemoveProjectDialog />
   <AddAccountDialog />
   <LinkDialog />
+  <QuitDialog />
   <Notices />
 </Tooltip.Provider>

@@ -471,6 +471,18 @@ export const en = {
   'cli.override':
     'A debug-build override is active: sessions start a test program instead of the installed CLI.',
 
+  'quit.title': 'Quit Dardanus?',
+  'quit.body':
+    'These chats are still running. Stopping them ends each one the way its terminal would, then Dardanus closes.',
+  'quit.untitled': 'Untitled chat',
+  'quit.stop': 'Stop them and quit',
+  'quit.stopping': 'Stopping…',
+
+  'account.reloginTitle': 'Sign in again to your existing login?',
+  'account.reloginBody':
+    'This login is shared with your own terminal and editor. Signing in again here replaces it there too.',
+  'account.reloginConfirm': 'Sign in again',
+
   'common.dismiss': 'Dismiss',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
