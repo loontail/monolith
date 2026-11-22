@@ -252,8 +252,7 @@ pub(crate) fn start(
     thread::Builder::new().name(format!("pty-writer-{pid}")).spawn(move || write_input(input, pid))?;
     let (tx, rx) = mpsc::channel::<Msg>();
     {
-        let (shared, tx, answer, parse) =
-            (Arc::clone(shared), tx.clone(), config.answer_osc7501, config.parse_output);
+        let (shared, tx, answer, parse) = (Arc::clone(shared), tx.clone(), config.answer_osc7501, config.parse_output);
         thread::Builder::new()
             .name(format!("pty-reader-{pid}"))
             .spawn(move || read_output(output, &tx, &shared, answer, parse))?;

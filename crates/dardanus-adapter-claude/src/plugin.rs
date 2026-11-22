@@ -487,7 +487,11 @@ pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Result<Value, P
     }
 }
 
-fn settings_json_with(plan: &SessionPlan<'_>, deny: &[String], warnings: &mut Vec<String>) -> Result<Value, PluginError> {
+fn settings_json_with(
+    plan: &SessionPlan<'_>,
+    deny: &[String],
+    warnings: &mut Vec<String>,
+) -> Result<Value, PluginError> {
     let mut s = Map::new();
     if let Some(port) = plan.bridge_port {
         match statusline_command(plan.relay_exe, port) {

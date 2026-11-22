@@ -87,10 +87,7 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     let events = collect(&rx, &mut out, |_, e| e.iter().any(|x| matches!(x, PtyEvent::Exited(_))));
     assert!(events.contains(&PtyEvent::Exited(Some(1))), "{events:?}");
     // The sign-in terminal's output is not parsed: no title, bell or status events.
-    assert!(
-        events.iter().all(|e| matches!(e, PtyEvent::Exited(_))),
-        "only the exit is reported: {events:?}"
-    );
+    assert!(events.iter().all(|e| matches!(e, PtyEvent::Exited(_))), "only the exit is reported: {events:?}");
     assert!(h.adapter.remove_login_runtime(&profile.id));
     assert!(!h.adapter.login_runtime_dir(&profile.id).exists());
 
@@ -253,7 +250,8 @@ async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
     let (s, mut rec) = h.launch(&profile).await.unwrap();
     ready(&mut rec).await;
     let rules = rules_of(&s);
-    for r in [format!("Read({home}/.claude/**)"), format!("Edit({home}/.claude/**)"), format!("Read({home}/.claude.json)")]
+    for r in
+        [format!("Read({home}/.claude/**)"), format!("Edit({home}/.claude/**)"), format!("Read({home}/.claude.json)")]
     {
         assert!(rules.contains(&r), "{r} missing from {rules:?}");
     }

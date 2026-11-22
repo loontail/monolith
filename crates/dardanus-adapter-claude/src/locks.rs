@@ -139,7 +139,8 @@ impl CliLocks {
         if state.orphaned.load(Ordering::Acquire) {
             return Err(CliStillRunning);
         }
-        let guard = tokio::time::timeout(wait, Arc::clone(&state.mutex).lock_owned()).await.map_err(|_| CliStillRunning)?;
+        let guard =
+            tokio::time::timeout(wait, Arc::clone(&state.mutex).lock_owned()).await.map_err(|_| CliStillRunning)?;
         Ok(CliGuard { _guard: guard, state })
     }
 
