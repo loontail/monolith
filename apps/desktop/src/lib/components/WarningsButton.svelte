@@ -61,7 +61,7 @@
         <IconButton
           {...props}
           label={t('warnings.label', { count: items.length })}
-          class="text-state-attention"
+          class="text-state-attention hover:text-state-attention aria-expanded:text-state-attention"
         >
           <TriangleAlert />
         </IconButton>

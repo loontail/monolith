@@ -94,6 +94,11 @@ const SCENARIOS = {
   'settings-projects': async (page) => openSettings(page, 'Projects'),
   'settings-cli': async (page) => openSettings(page, 'Command line'),
   'settings-about': async (page) => openSettings(page, 'About'),
+  'link-dialog': async (page) => {
+    await openSettings(page, 'About');
+    await page.getByRole('button', { name: 'Tauri' }).click();
+    await pause(page);
+  },
   'account-menu': async (page) => {
     await page.getByRole('button', { name: 'Account menu' }).click();
     await pause(page);
@@ -200,6 +205,8 @@ try {
     pages[0];
   if (!page) throw new Error('no page found over CDP');
 
+  // A missing control fails fast (and the scenario is skipped) instead of after 30 s.
+  page.setDefaultTimeout(5000);
   const log = [];
   page.on('console', (m) => log.push(`[console.${m.type()}] ${m.text()}`));
   page.on('pageerror', (e) => log.push(`[pageerror] ${e.message}`));
@@ -218,7 +225,19 @@ try {
     });
     if (size?.length === 2) await emulateSize(page, size[0], size[1]);
     await page.waitForTimeout(waitMs);
-    if (run) await run(page);
+    if (run) {
+      // A scenario that does not apply to the data shown (e.g. warnings when there are
+      // none) is reported and skipped; the others still run.
+      const failed = await run(page).then(
+        () => null,
+        (e) => String(e?.message ?? e).split('\n')[0],
+      );
+      if (failed) {
+        console.log(`ui-snapshot: ${prefix.slice(0, -1)} skipped: ${failed}`);
+        await page.keyboard.press('Escape').catch(() => {});
+        continue;
+      }
+    }
     for (const action of actions) {
       if (action.kind === 'click') await page.click(action.value, { timeout: 5000 });
       if (action.kind === 'hover') await page.hover(action.value, { timeout: 5000 });
