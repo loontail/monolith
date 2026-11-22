@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fetches and verifies the bundled ConPTY files the dardanus-pty tests use.
+    Fetches and verifies the bundled ConPTY files (dardanus-pty tests, scripts/prepare-native.ps1).
 
 .DESCRIPTION
     Puts conpty.dll (win-x64), x64\OpenConsole.exe and arm64\OpenConsole.exe from the NuGet
@@ -20,7 +20,8 @@
 
 .NOTES
     Usage: powershell -NoProfile -ExecutionPolicy Bypass -File fetch-conpty.ps1 -CacheRoot <dir>
-    The tests pass %LOCALAPPDATA%\Dardanus-dev\cache\conpty (or DARDANUS_CONPTY_CACHE).
+    The tests and scripts/prepare-native.ps1 pass %LOCALAPPDATA%\Dardanus-dev\cache\conpty
+    (or DARDANUS_CONPTY_CACHE).
     Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
     When the package version changes, update $version and every pinned hash, and re-run the
     S1 checks (ADR 0002).

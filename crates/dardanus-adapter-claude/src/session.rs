@@ -1,0 +1,1047 @@
+//! A running Claude Code session: the real TUI in a pseudo console plus the bridge
+//! (brief §4.2, §4.3, §6.5, §8.4, §9.3; B2 amendments to §4.2 and §6.5).
+//!
+//! One tokio task per session turns bridge messages (hooks, the relay's SessionStart and
+//! statusline, decisions) and pseudo-console events (title, bell, OSC 7501, exit) into
+//! normalized [`Event`]s, keeps the [`InputGate`] and the open interaction cards, and on
+//! exit cleans up: open cards close, the tokens are revoked, the runtime folder goes, the
+//! launch locks are released, and the job object ends whatever the CLI left running.
+//!
+//! Every PTY write comes from a user action through [`SessionHandle`]: input-box text
+//! (`send_input`, through the gate), the user's own keystrokes in the terminal pane
+//! (`PtyIo::write_user_bytes`), Interrupt and Stop. Nothing that arrives on the bridge
+//! writes to the PTY or answers anything (hard constraints 4 and 11); decisions leave
+//! only through [`SessionHandle::answer`].
+
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Context, Poll};
+use std::time::Duration;
+
+use dardanus_bridge::BridgeMessage;
+use dardanus_core::{
+    BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind, LiveChannels,
+    OutputStream, ProfileId, PtyHandle, PtyIo, RequestId, SendOutcome, SessionHandle, SessionId, SessionStatus,
+    Timestamp, TransportKind, UserInput,
+};
+use dardanus_pty::{PtyEvent, PtySession};
+use futures_core::Stream;
+use serde_json::{Value, json};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+use crate::gate::{self, GateDecision, HoldReason, InputGate, Observation, OscState};
+use crate::hub::BridgeHub;
+use crate::locks::LaunchGuard;
+use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
+
+/// Interrupt: one lone ESC (`chat:cancel`).
+pub const KEY_ESC: &[u8] = b"\x1b";
+/// Stop: Ctrl+C, sent twice (the CLI exits on a second press at an idle prompt).
+pub const KEY_CTRL_C: &[u8] = b"\x03";
+/// Gap between the two Ctrl+C presses of one Stop click, so the TUI reads two key
+/// presses instead of one two-byte chunk (verify in spike S1: presses and gap).
+pub const CTRL_C_GAP: Duration = Duration::from_millis(120);
+/// Gap after the Esc that a Stop click sends first while a turn runs (B2 BG-09).
+pub const STOP_INTERRUPT_GAP: Duration = Duration::from_millis(400);
+
+/// Per-session behaviour the adapter configures.
+#[derive(Clone, Debug)]
+pub struct SessionOptions {
+    /// How long Stop waits for the CLI to exit before it reports "still running".
+    pub stop_grace: Duration,
+    /// Write input-box text while the session is working (the CLI queues it, brief §4.2).
+    /// Off: nothing is written while working and the UI keeps the draft for the user.
+    pub queue_while_working: bool,
+    /// How long a sent prompt may stay unconfirmed by `UserPromptSubmit` before a warning.
+    pub delivery_check: Duration,
+    /// The hook hold time (cards turn read-only after it).
+    pub decision_timeout: Duration,
+    /// Managed `allowManagedPermissionRulesOnly` (no rule-saving "always" options).
+    pub managed_rules_only: bool,
+    /// Bypass mode was enabled for this session and policy allows it.
+    pub bypass_available: bool,
+}
+
+impl Default for SessionOptions {
+    fn default() -> Self {
+        SessionOptions {
+            stop_grace: Duration::from_secs(8),
+            queue_while_working: false,
+            delivery_check: Duration::from_secs(5),
+            decision_timeout: Duration::from_secs(590),
+            managed_rules_only: false,
+            bypass_available: false,
+        }
+    }
+}
+
+/// Milliseconds since the epoch.
+pub fn now() -> Timestamp {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    Timestamp(ms)
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+// ---------------------------------------------------------------------------------------
+// Event fan-out
+// ---------------------------------------------------------------------------------------
+
+/// Lossless fan-out: every subscriber gets every event published after it subscribed;
+/// events published before the first subscription are kept for it.
+#[derive(Default)]
+struct EventBus {
+    inner: Mutex<BusInner>,
+}
+
+#[derive(Default)]
+struct BusInner {
+    subscribers: Vec<UnboundedSender<Event>>,
+    backlog: Option<Vec<Event>>,
+    closed: bool,
+}
+
+impl EventBus {
+    fn new() -> EventBus {
+        EventBus { inner: Mutex::new(BusInner { subscribers: Vec::new(), backlog: Some(Vec::new()), closed: false }) }
+    }
+
+    fn publish(&self, events: Vec<Event>) {
+        if events.is_empty() {
+            return;
+        }
+        let mut b = lock(&self.inner);
+        if let Some(backlog) = b.backlog.as_mut() {
+            backlog.extend(events);
+            return;
+        }
+        for e in events {
+            b.subscribers.retain(|s| s.send(e.clone()).is_ok());
+        }
+    }
+
+    fn subscribe(&self) -> EventStream {
+        let (tx, rx) = unbounded_channel();
+        let mut b = lock(&self.inner);
+        if let Some(backlog) = b.backlog.take() {
+            for e in backlog {
+                let _ = tx.send(e);
+            }
+        }
+        if !b.closed {
+            b.subscribers.push(tx);
+        }
+        Box::pin(RecvStream(rx))
+    }
+
+    /// Ends every subscription (after the queued events).
+    fn close(&self) {
+        let mut b = lock(&self.inner);
+        b.closed = true;
+        b.subscribers.clear();
+    }
+}
+
+struct RecvStream<T>(UnboundedReceiver<T>);
+
+impl<T> Stream for RecvStream<T> {
+    type Item = T;
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<T>> {
+        self.0.poll_recv(cx)
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Shared state
+// ---------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct PendingSend {
+    expected: String,
+    sent_at: Timestamp,
+    warned: bool,
+}
+
+struct Inner {
+    gate: InputGate,
+    status: SessionStatus,
+    pending: HashMap<RequestId, PendingInteraction>,
+    sends: VecDeque<PendingSend>,
+    interrupt_sent: bool,
+    stop_requested: bool,
+    exited: bool,
+    vendor_session: Option<String>,
+    live: LiveChannels,
+    bridge_silent_warned: bool,
+    started_at: Timestamp,
+}
+
+pub(crate) struct Shared {
+    pub(crate) id: SessionId,
+    pub(crate) profile: ProfileId,
+    hub: Arc<BridgeHub>,
+    pty: Mutex<Option<Arc<PtySession>>>,
+    inner: Mutex<Inner>,
+    bus: EventBus,
+    output: Mutex<Option<UnboundedReceiver<Vec<u8>>>>,
+    exited: tokio::sync::watch::Receiver<bool>,
+    options: SessionOptions,
+    cli_version: String,
+}
+
+/// Everything the adapter hands over once the process runs.
+pub(crate) struct Launched {
+    pub id: SessionId,
+    pub profile: ProfileId,
+    pub hub: Arc<BridgeHub>,
+    pub pty: PtySession,
+    pub bridge_rx: UnboundedReceiver<BridgeMessage>,
+    pub pty_rx: UnboundedReceiver<PtyEvent>,
+    pub output_rx: UnboundedReceiver<Vec<u8>>,
+    pub runtime_dir: PathBuf,
+    pub guard: LaunchGuard,
+    pub options: SessionOptions,
+    pub cli_version: String,
+    pub vendor_session: Option<String>,
+    /// Published before anything else (ProcessStarted, a ConPTY fallback warning).
+    pub initial_events: Vec<Event>,
+    pub started_at: Timestamp,
+}
+
+/// A running Claude Code session (PTY transport).
+pub struct ClaudeSession {
+    id: SessionId,
+    profile: ProfileId,
+    shared: Arc<Shared>,
+}
+
+impl std::fmt::Debug for ClaudeSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClaudeSession").field("id", &self.id).field("profile", &self.profile).finish()
+    }
+}
+
+fn app_event(session: &SessionId, kind: EventKind, payload: Value) -> Event {
+    Event::new(session.clone(), now(), kind, EventSource::App, payload)
+}
+
+fn warning(session: &SessionId, code: &str, message: &str) -> Event {
+    app_event(session, EventKind::Warning, json!({ "code": code, "message": message }))
+}
+
+impl ClaudeSession {
+    /// Starts the session task (call inside a tokio runtime).
+    pub(crate) fn start(l: Launched) -> ClaudeSession {
+        let (exited_tx, exited_rx) = tokio::sync::watch::channel(false);
+        let mut gate = InputGate::new();
+        gate.observe(Observation::ProcessStarted, l.started_at);
+        let shared = Arc::new(Shared {
+            id: l.id.clone(),
+            profile: l.profile.clone(),
+            hub: l.hub,
+            pty: Mutex::new(Some(Arc::new(l.pty))),
+            inner: Mutex::new(Inner {
+                gate,
+                status: SessionStatus::Starting,
+                pending: HashMap::new(),
+                sends: VecDeque::new(),
+                interrupt_sent: false,
+                stop_requested: false,
+                exited: false,
+                vendor_session: l.vendor_session,
+                live: LiveChannels::default(),
+                bridge_silent_warned: false,
+                started_at: l.started_at,
+            }),
+            bus: EventBus::new(),
+            output: Mutex::new(Some(l.output_rx)),
+            exited: exited_rx,
+            options: l.options,
+            cli_version: l.cli_version,
+        });
+        shared.bus.publish(l.initial_events);
+        let task_shared = Arc::clone(&shared);
+        tokio::spawn(run(task_shared, l.bridge_rx, l.pty_rx, l.runtime_dir, l.guard, exited_tx));
+        ClaudeSession { id: l.id, profile: l.profile, shared }
+    }
+
+    /// Whether the CLI process has exited (and cleanup is done).
+    pub fn has_exited(&self) -> bool {
+        *self.shared.exited.borrow()
+    }
+
+    /// Waits up to `timeout` for the exit; true if it happened.
+    pub async fn wait_exited(&self, timeout: Duration) -> bool {
+        wait_exited(&self.shared, timeout).await
+    }
+
+    /// The current status (also published as `StatusChanged` events).
+    pub fn status(&self) -> SessionStatus {
+        lock(&self.shared.inner).status
+    }
+
+    /// Which side channels have delivered something so far.
+    pub fn live_channels(&self) -> LiveChannels {
+        lock(&self.shared.inner).live.clone()
+    }
+
+    /// The open interaction cards.
+    pub fn open_interactions(&self) -> Vec<dardanus_core::InteractionRequest> {
+        lock(&self.shared.inner).pending.values().map(|p| p.request.clone()).collect()
+    }
+
+    /// The gate's answer right now (diagnostics and the UI's send button state).
+    pub fn gate_decision(&self) -> GateDecision {
+        lock(&self.shared.inner).gate.decide(now())
+    }
+}
+
+async fn wait_exited(shared: &Shared, timeout: Duration) -> bool {
+    let mut rx = shared.exited.clone();
+    if *rx.borrow() {
+        return true;
+    }
+    tokio::time::timeout(timeout, async {
+        while rx.changed().await.is_ok() {
+            if *rx.borrow() {
+                return true;
+            }
+        }
+        *rx.borrow()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+impl Shared {
+    fn pty(&self) -> Result<Arc<PtySession>, CoreError> {
+        lock(&self.pty).clone().ok_or_else(|| CoreError::Policy("notRunning: the session has ended".into()))
+    }
+
+    fn ctx_ts(&self) -> Timestamp {
+        now()
+    }
+
+    /// The status the gate and the open cards imply.
+    fn derive_status(inner: &Inner, now: Timestamp) -> SessionStatus {
+        if inner.exited {
+            return inner.status;
+        }
+        if let Some(p) = inner.pending.values().next() {
+            return SessionStatus::Blocked(match p.request.kind {
+                InteractionKind::Permission => BlockKind::Permission,
+                InteractionKind::Question | InteractionKind::PlanApproval | InteractionKind::Elicitation => {
+                    BlockKind::Question
+                }
+                InteractionKind::Auth => BlockKind::Auth,
+                InteractionKind::Other(_) => BlockKind::Other,
+            });
+        }
+        match inner.gate.decide(now) {
+            GateDecision::Send => SessionStatus::Idle,
+            GateDecision::Queue => SessionStatus::Working,
+            GateDecision::Hold(reason) => match reason {
+                HoldReason::NotRunning => SessionStatus::Exited,
+                HoldReason::NotStarted | HoldReason::BridgeSilent => SessionStatus::Starting,
+                HoldReason::DecisionOpen => SessionStatus::Blocked(BlockKind::Permission),
+                HoldReason::AnsweredInTerminal | HoldReason::Dialog(_) | HoldReason::Notification(_) => {
+                    SessionStatus::Blocked(BlockKind::Dialog)
+                }
+                HoldReason::TerminalBlocked(kind) => SessionStatus::Blocked(match kind.as_deref() {
+                    Some("permission") => BlockKind::Permission,
+                    Some("question") => BlockKind::Question,
+                    Some("auth") => BlockKind::Auth,
+                    _ => BlockKind::Dialog,
+                }),
+                HoldReason::UsageLimit => SessionStatus::Blocked(BlockKind::Other),
+                HoldReason::CustomKeybindings
+                | HoldReason::VimMode(_)
+                | HoldReason::TerminalInput
+                | HoldReason::NoTurnRunning => {
+                    if inner.gate.is_turn_running() {
+                        SessionStatus::Working
+                    } else {
+                        SessionStatus::Idle
+                    }
+                }
+            },
+        }
+    }
+
+    /// Re-derives the status; returns a `StatusChanged` event when it changed.
+    fn refresh_status(&self, inner: &mut Inner, now: Timestamp) -> Option<Event> {
+        let status = Self::derive_status(inner, now);
+        if status == inner.status {
+            return None;
+        }
+        inner.status = status;
+        Some(app_event(&self.id, EventKind::StatusChanged, json!({ "status": status })))
+    }
+
+    fn map_ctx(&self, ts: Timestamp) -> MapContext<'_> {
+        MapContext { session: &self.id, ts, cli_version: Some(self.cli_version.as_str()) }
+    }
+
+    // -- bridge -----------------------------------------------------------------------
+
+    fn on_bridge(&self, msg: BridgeMessage) {
+        let ts = self.ctx_ts();
+        let mut out = Vec::new();
+        {
+            let mut inner = lock(&self.inner);
+            match msg {
+                BridgeMessage::Hook { event, body, .. } => {
+                    inner.live.hooks = true;
+                    self.observe_hook(&mut inner, &event, &body, ts, &mut out);
+                    out.extend(mapper::map_hook(&event, &body, &self.map_ctx(ts)));
+                }
+                BridgeMessage::Relay { kind, body, .. } => match kind.as_str() {
+                    "SessionStart" => {
+                        inner.live.hooks = true;
+                        let agent_id = body.get("agent_id").and_then(Value::as_str).map(str::to_string);
+                        if agent_id.is_none()
+                            && let Some(id) = body.get("session_id").and_then(Value::as_str)
+                        {
+                            inner.vendor_session = Some(id.to_string());
+                        }
+                        inner.gate.observe(Observation::SessionStart { agent_id }, ts);
+                        out.extend(mapper::map_hook("SessionStart", &body, &self.map_ctx(ts)));
+                    }
+                    "statusline" => {
+                        inner.live.statusline = true;
+                        let update = mapper::map_statusline(&body, &self.map_ctx(ts), &self.profile);
+                        inner.gate.observe(Observation::VimMode(update.vim_mode.clone()), ts);
+                        out.extend(update.events);
+                    }
+                    other => out.push(Event::new(
+                        self.id.clone(),
+                        ts,
+                        EventKind::Other(format!("relay:{other}")),
+                        EventSource::Hook,
+                        json!({}),
+                    )),
+                },
+                BridgeMessage::Decision { request, event, body, .. } => {
+                    inner.live.hooks = true;
+                    let expires_at = Timestamp(
+                        ts.0.saturating_add(i64::try_from(self.options.decision_timeout.as_millis()).unwrap_or(0)),
+                    );
+                    let ctx = DecisionContext {
+                        map: self.map_ctx(ts),
+                        request: &request,
+                        expires_at: Some(expires_at),
+                        managed_rules_only: self.options.managed_rules_only,
+                        bypass_available: self.options.bypass_available,
+                    };
+                    match mapper::map_decision(&event, &body, &ctx) {
+                        Some(pending) => {
+                            out.push(pending.opened_event(&self.map_ctx(ts)));
+                            inner.gate.observe(Observation::DecisionOpened(request.clone()), ts);
+                            inner.pending.insert(request, pending);
+                        }
+                        None => {
+                            // The card cannot be shown in full: no decision from Dardanus,
+                            // the TUI's own dialog answers (brief §8.4).
+                            if let Err(e) = self.hub.answer(&request, dardanus_bridge::DecisionResponse::HandBack) {
+                                tracing::debug!(error = %e, "hand-back of an unshowable decision failed");
+                            }
+                            out.push(warning(
+                                &self.id,
+                                "decisionInTerminal",
+                                "A request could not be shown in full; answer it in the terminal.",
+                            ));
+                        }
+                    }
+                }
+                BridgeMessage::DecisionClosed { request, .. } => {
+                    if inner.pending.remove(&request).is_some() {
+                        inner
+                            .gate
+                            .observe(Observation::DecisionClosed { request: request.clone(), decided: false }, ts);
+                        out.push(Event::new(
+                            self.id.clone(),
+                            ts,
+                            EventKind::InteractionClosed,
+                            EventSource::Hook,
+                            json!({ "requestId": request, "reason": "closed" }),
+                        ));
+                    }
+                }
+                BridgeMessage::ModBatch { body, .. } => {
+                    inner.live.mod_events = true;
+                    let summary = mod_summary(&body);
+                    // The mod's turn.complete / session.stop end a turn (Esc fires no hook).
+                    let ends_turn = summary["names"]
+                        .as_array()
+                        .is_some_and(|n| n.iter().any(|v| v == "turn.complete" || v == "session.stop"));
+                    if ends_turn && inner.gate.is_turn_running() {
+                        inner.gate.observe(Observation::TurnEnded, ts);
+                        inner.interrupt_sent = false;
+                    }
+                    out.push(Event::new(
+                        self.id.clone(),
+                        ts,
+                        EventKind::Other("modBatch".into()),
+                        EventSource::Mod,
+                        summary,
+                    ));
+                }
+                BridgeMessage::Otlp { .. } => {
+                    // OTEL export is not enabled for sessions yet (brief A.6 needs the
+                    // managed-policy check first); nothing is kept.
+                    inner.live.otel = true;
+                }
+                BridgeMessage::Rejected { .. } | BridgeMessage::Dropped { .. } => {}
+            }
+            if let Some(e) = self.refresh_status(&mut inner, ts) {
+                out.push(e);
+            }
+        }
+        self.bus.publish(out);
+    }
+
+    /// Gate observations and the delivery check for one hook.
+    fn observe_hook(&self, inner: &mut Inner, event: &str, body: &Value, ts: Timestamp, out: &mut Vec<Event>) {
+        match event {
+            "UserPromptSubmit" => {
+                inner.gate.observe(Observation::TurnStarted, ts);
+                inner.interrupt_sent = false;
+                let prompt = body.get("prompt").and_then(Value::as_str).unwrap_or("");
+                if let Some(i) = inner.sends.iter().position(|s| gate::prompt_matches(&s.expected, prompt)) {
+                    inner.sends.remove(i);
+                    out.push(app_event(&self.id, EventKind::Other("inputDelivered".into()), json!({})));
+                }
+            }
+            "PreToolUse" | "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" | "PostToolBatch" => {
+                inner.gate.observe(Observation::ToolEvent, ts);
+            }
+            "Stop" if body.get("agent_id").is_none() => {
+                inner.gate.observe(Observation::TurnCompleted, ts);
+                inner.interrupt_sent = false;
+            }
+            "StopFailure" => {
+                let error = body.get("error").and_then(Value::as_str).unwrap_or("unknown").to_string();
+                inner.gate.observe(Observation::TurnFailed(error), ts);
+                inner.interrupt_sent = false;
+            }
+            "Notification" => {
+                if let Some(kind) = body.get("notification_type").and_then(Value::as_str) {
+                    inner.gate.observe(Observation::Notification(kind.to_string()), ts);
+                }
+            }
+            "SessionEnd" => {
+                // `/clear`, `/resume` and friends: a new SessionStart follows (brief A.9).
+            }
+            _ => {}
+        }
+    }
+
+    // -- pseudo console ---------------------------------------------------------------
+
+    fn on_pty(&self, ev: PtyEvent) {
+        let ts = self.ctx_ts();
+        let mut out = Vec::new();
+        {
+            let mut inner = lock(&self.inner);
+            match ev {
+                PtyEvent::Title(title) => out.push(Event::new(
+                    self.id.clone(),
+                    ts,
+                    EventKind::Other("terminalTitle".into()),
+                    EventSource::Pty,
+                    json!({ "title": title }),
+                )),
+                PtyEvent::Bell => out.push(Event::new(
+                    self.id.clone(),
+                    ts,
+                    EventKind::Other("bell".into()),
+                    EventSource::Pty,
+                    json!({}),
+                )),
+                PtyEvent::Status(report) => {
+                    if let Some(state) = OscState::from_report(&report) {
+                        inner.live.osc7501 = true;
+                        let (name, kind) = match &state {
+                            Some(OscState::Idle) => ("idle", None),
+                            Some(OscState::Working) => ("working", None),
+                            Some(OscState::Done) => ("done", None),
+                            Some(OscState::Blocked(k)) => ("blocked", k.clone()),
+                            Some(OscState::Error) => ("error", None),
+                            None => ("clear", None),
+                        };
+                        // No hook fires on Esc: OSC 7501 idle/done ends a running turn
+                        // (brief A.2; B2 CLN-80).
+                        let ends_turn =
+                            matches!(state, Some(OscState::Idle | OscState::Done)) && inner.gate.is_turn_running();
+                        inner.gate.observe(Observation::Osc(state), ts);
+                        if ends_turn {
+                            inner.gate.observe(Observation::TurnEnded, ts);
+                            inner.interrupt_sent = false;
+                        }
+                        out.push(Event::new(
+                            self.id.clone(),
+                            ts,
+                            EventKind::Other("terminalStatus".into()),
+                            EventSource::Osc,
+                            json!({ "state": name, "kind": kind }),
+                        ));
+                    }
+                }
+                PtyEvent::StatusProbe | PtyEvent::Output(_) | PtyEvent::Exited(_) => {}
+            }
+            if let Some(e) = self.refresh_status(&mut inner, ts) {
+                out.push(e);
+            }
+        }
+        self.bus.publish(out);
+    }
+
+    // -- timers (UI warnings only; nothing is written) ------------------------------
+
+    /// The next moment something time-based must be re-evaluated.
+    fn next_deadline(&self) -> Option<Timestamp> {
+        let inner = lock(&self.inner);
+        let mut next: Option<Timestamp> = None;
+        let mut consider = |t: Timestamp| next = Some(next.map_or(t, |n| n.min(t)));
+        if !inner.bridge_silent_warned && !inner.exited {
+            consider(Timestamp(inner.started_at.0 + gate::SILENT_BRIDGE_MS + 1));
+        }
+        let wait = i64::try_from(self.options.delivery_check.as_millis()).unwrap_or(5_000);
+        for s in inner.sends.iter().filter(|s| !s.warned) {
+            consider(Timestamp(s.sent_at.0 + wait));
+        }
+        next
+    }
+
+    fn on_timer(&self) {
+        let ts = self.ctx_ts();
+        let mut out = Vec::new();
+        {
+            let mut inner = lock(&self.inner);
+            // One check, SILENT_BRIDGE_MS after the spawn (brief A.10).
+            if !inner.bridge_silent_warned && ts.0 > inner.started_at.0 + gate::SILENT_BRIDGE_MS {
+                inner.bridge_silent_warned = true;
+                if inner.gate.bridge_silent(ts) {
+                    out.push(warning(
+                        &self.id,
+                        "bridgeSilent",
+                        "Claude Code has not confirmed the session yet; it may be showing a screen in the terminal.",
+                    ));
+                }
+            }
+            let wait = i64::try_from(self.options.delivery_check.as_millis()).unwrap_or(5_000);
+            let mut unconfirmed = false;
+            for s in inner.sends.iter_mut().filter(|s| !s.warned && ts.0 >= s.sent_at.0 + wait) {
+                s.warned = true;
+                unconfirmed = true;
+            }
+            if unconfirmed {
+                out.push(warning(
+                    &self.id,
+                    "inputNotConfirmed",
+                    "The CLI has not confirmed the prompt; it may be waiting for review in the terminal.",
+                ));
+            }
+            if let Some(e) = self.refresh_status(&mut inner, ts) {
+                out.push(e);
+            }
+        }
+        self.bus.publish(out);
+    }
+
+    // -- writes -----------------------------------------------------------------------
+
+    async fn write(&self, bytes: &[u8]) -> Result<(), CoreError> {
+        let pty = self.pty()?;
+        let bytes = bytes.to_vec();
+        tokio::task::spawn_blocking(move || pty.write(&bytes))
+            .await
+            .map_err(|e| CoreError::Io(e.to_string()))?
+            .map_err(|e| CoreError::Io(e.to_string()))
+    }
+}
+
+/// A compact summary of a mod batch (Phase 3 maps the events themselves).
+fn mod_summary(body: &Value) -> Value {
+    let events = body.get("events").and_then(Value::as_array);
+    let names: Vec<Value> = events
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.get("type").or_else(|| e.get("event")).and_then(Value::as_str))
+        .take(64)
+        .map(|n| Value::String(n.to_string()))
+        .collect();
+    json!({ "count": events.map_or(0, Vec::len), "names": names })
+}
+
+async fn run(
+    shared: Arc<Shared>,
+    mut bridge_rx: UnboundedReceiver<BridgeMessage>,
+    mut pty_rx: UnboundedReceiver<PtyEvent>,
+    runtime_dir: PathBuf,
+    guard: LaunchGuard,
+    exited_tx: tokio::sync::watch::Sender<bool>,
+) {
+    let mut bridge_open = true;
+    let mut exit_code = None;
+    loop {
+        let deadline = shared.next_deadline().map(|t| {
+            let wait = u64::try_from((t.0 - now().0).max(0)).unwrap_or(0);
+            tokio::time::Instant::now() + Duration::from_millis(wait)
+        });
+        tokio::select! {
+            biased;
+            msg = bridge_rx.recv(), if bridge_open => match msg {
+                Some(m) => shared.on_bridge(m),
+                None => bridge_open = false,
+            },
+            ev = pty_rx.recv() => match ev {
+                Some(PtyEvent::Exited(code)) => {
+                    exit_code = code;
+                    break;
+                }
+                Some(other) => shared.on_pty(other),
+                None => break,
+            },
+            () = sleep_until(deadline), if deadline.is_some() => shared.on_timer(),
+        }
+    }
+    while let Ok(m) = bridge_rx.try_recv() {
+        shared.on_bridge(m);
+    }
+    finish(&shared, exit_code, runtime_dir, guard).await;
+    let _ = exited_tx.send(true);
+}
+
+async fn sleep_until(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d).await,
+        None => std::future::pending::<()>().await,
+    }
+}
+
+/// Exit cleanup: open cards close, tokens revoked, runtime folder removed, locks
+/// released, the job closed, then the exit events.
+async fn finish(shared: &Arc<Shared>, exit_code: Option<u32>, runtime_dir: PathBuf, guard: LaunchGuard) {
+    let ts = now();
+    let mut out = Vec::new();
+    let stop_requested;
+    {
+        let mut inner = lock(&shared.inner);
+        inner.exited = true;
+        inner.gate.observe(Observation::ProcessExited, ts);
+        stop_requested = inner.stop_requested;
+        let pending: Vec<RequestId> = inner.pending.drain().map(|(k, _)| k).collect();
+        for request in pending {
+            out.push(app_event(
+                &shared.id,
+                EventKind::InteractionClosed,
+                json!({ "requestId": request, "reason": "sessionEnded" }),
+            ));
+        }
+        let status = if stop_requested || exit_code == Some(0) { SessionStatus::Exited } else { SessionStatus::Failed };
+        if inner.status != status {
+            inner.status = status;
+            out.push(app_event(&shared.id, EventKind::StatusChanged, json!({ "status": status })));
+        }
+    }
+    shared.hub.unsubscribe(&shared.id);
+    // The job ends whatever the CLI left running (no orphans, brief §6.5).
+    let pty = lock(&shared.pty).take();
+    drop(pty);
+    let dir = runtime_dir.clone();
+    let removed = tokio::task::spawn_blocking(move || remove_runtime_dir(&dir)).await.unwrap_or(false);
+    if !removed {
+        tracing::warn!(dir = %runtime_dir.display(), "the runtime folder could not be removed; the startup sweep will retry");
+    }
+    drop(guard);
+    out.push(app_event(
+        &shared.id,
+        EventKind::ProcessExited,
+        json!({ "exitCode": exit_code, "stopRequested": stop_requested, "runtimeRemoved": removed }),
+    ));
+    tracing::info!(session = %shared.id, ?exit_code, stop_requested, "claude session ended");
+    shared.bus.publish(out);
+    shared.bus.close();
+}
+
+/// Removes the runtime folder, retrying briefly while the exiting CLI releases its files.
+pub(crate) fn remove_runtime_dir(dir: &std::path::Path) -> bool {
+    for attempt in 0..10 {
+        match std::fs::remove_dir_all(dir) {
+            Ok(()) => return true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return true,
+            Err(_) if attempt < 9 => std::thread::sleep(Duration::from_millis(100)),
+            Err(_) => {}
+        }
+    }
+    !dir.exists()
+}
+
+// ---------------------------------------------------------------------------------------
+// SessionHandle
+// ---------------------------------------------------------------------------------------
+
+/// The user's own keystrokes in the terminal pane and resizes.
+struct SessionPty {
+    shared: Arc<Shared>,
+}
+
+impl PtyIo for SessionPty {
+    fn write_user_bytes(&self, bytes: &[u8]) -> dardanus_core::Result<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        if !gate::is_terminal_reply(bytes) {
+            lock(&self.shared.inner).gate.observe(Observation::UserTypedInTerminal, now());
+        }
+        self.shared.pty()?.write(bytes).map_err(|e| CoreError::Io(e.to_string()))
+    }
+
+    fn resize(&self, cols: u16, rows: u16) -> dardanus_core::Result<()> {
+        self.shared.pty()?.resize(cols, rows).map_err(|e| CoreError::Invalid(e.to_string()))
+    }
+}
+
+fn policy(code: &str, message: impl std::fmt::Display) -> CoreError {
+    CoreError::Policy(format!("{code}: {message}"))
+}
+
+#[async_trait::async_trait]
+impl SessionHandle for ClaudeSession {
+    fn session_id(&self) -> &SessionId {
+        &self.id
+    }
+
+    fn profile_id(&self) -> &ProfileId {
+        &self.profile
+    }
+
+    fn transport(&self) -> TransportKind {
+        TransportKind::Pty
+    }
+
+    fn events(&self) -> EventStream {
+        self.shared.bus.subscribe()
+    }
+
+    fn pty(&self) -> Option<PtyHandle> {
+        Some(PtyHandle(Arc::new(SessionPty { shared: Arc::clone(&self.shared) })))
+    }
+
+    fn take_output(&self) -> Option<OutputStream> {
+        lock(&self.shared.output).take().map(|rx| Box::pin(RecvStream(rx)) as OutputStream)
+    }
+
+    /// Input-box text: prepared ([`gate::prepare_text`]), checked by the gate, written,
+    /// re-checked, then Enter (brief §4.2). `Held` carries a [`HoldReason::code`]; a
+    /// `notSubmitted:` prefix means the text sits in the TUI prompt without Enter.
+    async fn send_input(&self, input: UserInput) -> dardanus_core::Result<SendOutcome> {
+        let (text, typed) = match input {
+            UserInput::Typed(t) => (t, true),
+            UserInput::Paste(t) => (t, false),
+        };
+        let prepared = gate::prepare_text(&text, typed).map_err(|e| CoreError::Invalid(e.to_string()))?;
+        self.shared.pty()?;
+        let first = lock(&self.shared.inner).gate.decide(now());
+        let queued = match first {
+            GateDecision::Hold(reason) => return Ok(SendOutcome::Held(reason.code().to_string())),
+            GateDecision::Queue if !self.shared.options.queue_while_working => return Ok(SendOutcome::Queued),
+            GateDecision::Queue => true,
+            GateDecision::Send => false,
+        };
+        self.shared.write(&prepared.body).await?;
+        let second = lock(&self.shared.inner).gate.decide(now());
+        match second {
+            GateDecision::Hold(reason) => {
+                self.shared.bus.publish(vec![warning(
+                    &self.id,
+                    "inputNotSubmitted",
+                    "The text is in the terminal prompt but was not submitted; finish in the terminal.",
+                )]);
+                return Ok(SendOutcome::Held(format!("notSubmitted:{}", reason.code())));
+            }
+            GateDecision::Queue if !self.shared.options.queue_while_working && !queued => {
+                return Ok(SendOutcome::Held("notSubmitted:working".into()));
+            }
+            _ => {}
+        }
+        self.shared.write(&prepared.enter).await?;
+        let ts = now();
+        let mut inner = lock(&self.shared.inner);
+        inner.sends.push_back(PendingSend { expected: prepared.expected_prompt, sent_at: ts, warned: false });
+        drop(inner);
+        self.shared.bus.publish(vec![app_event(
+            &self.id,
+            EventKind::Other("inputSent".into()),
+            json!({ "bracketed": prepared.bracketed, "queued": queued }),
+        )]);
+        Ok(if queued { SendOutcome::Queued } else { SendOutcome::Sent })
+    }
+
+    /// The user's answer on a card: the exact hook response, or an empty response for
+    /// "Answer in terminal" (brief §8.4).
+    async fn answer(&self, id: RequestId, answer: InteractionAnswer) -> dardanus_core::Result<()> {
+        let body = {
+            let inner = lock(&self.shared.inner);
+            let pending =
+                inner.pending.get(&id).ok_or_else(|| CoreError::NotFound(format!("no open interaction {id}")))?;
+            mapper::answer_body(pending, &answer).map_err(|e| CoreError::Invalid(e.to_string()))?
+        };
+        if let Some(b) = &body {
+            let problems = mapper::check_response_body(b);
+            if !problems.is_empty() {
+                return Err(policy("invalidAnswer", problems.join("; ")));
+            }
+        }
+        let decided = body.is_some();
+        let result = self.shared.hub.answer(&id, mapper::decision_response(body));
+        if let Err(e @ dardanus_bridge::BridgeError::InvalidAnswer { .. }) = &result {
+            // The bridge refused the body; the request stays open (and the card with it).
+            return Err(policy("invalidAnswer", e));
+        }
+        let ts = now();
+        let mut out = Vec::new();
+        {
+            let mut inner = lock(&self.shared.inner);
+            if inner.pending.remove(&id).is_some() {
+                inner.gate.observe(Observation::DecisionClosed { request: id.clone(), decided }, ts);
+            }
+            match &result {
+                Ok(()) => out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionAnswered,
+                    json!({ "requestId": id, "optionId": answer.option_id, "handedBack": !decided }),
+                )),
+                Err(_) => out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionClosed,
+                    json!({ "requestId": id, "reason": "expired" }),
+                )),
+            }
+            if let Some(e) = self.shared.refresh_status(&mut inner, ts) {
+                out.push(e);
+            }
+        }
+        self.shared.bus.publish(out);
+        result.map_err(|e| CoreError::NotFound(format!("the request is no longer open: {e}")))
+    }
+
+    /// One lone Esc after a click, only while a turn runs and nothing is open, never twice
+    /// per turn (B2 TERM-59, CLM-37).
+    async fn interrupt(&self) -> dardanus_core::Result<()> {
+        {
+            let mut inner = lock(&self.shared.inner);
+            if inner.interrupt_sent {
+                return Err(policy("interruptSent", "Interrupt was already sent for this turn"));
+            }
+            inner.gate.can_interrupt(now()).map_err(|r| policy(r.code(), "Interrupt is not possible now"))?;
+            inner.interrupt_sent = true;
+        }
+        self.shared.write(KEY_ESC).await
+    }
+
+    /// The user's Stop click: Esc first while a turn runs, then Ctrl+C twice, sent once;
+    /// then a bounded wait. A CLI that stays (an exit dialog, background work) is left to
+    /// the user; [`SessionHandle::terminate`] is the second, explicit click.
+    async fn stop(&self) -> dardanus_core::Result<()> {
+        if self.has_exited() {
+            return Ok(());
+        }
+        let working = {
+            let mut inner = lock(&self.shared.inner);
+            if inner.stop_requested {
+                return Err(policy("stopSent", "the exit keys were already sent; end the process instead"));
+            }
+            inner.stop_requested = true;
+            inner.gate.is_turn_running()
+        };
+        self.shared.bus.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
+        if working {
+            self.shared.write(KEY_ESC).await?;
+            tokio::time::sleep(STOP_INTERRUPT_GAP).await;
+        }
+        self.shared.write(KEY_CTRL_C).await?;
+        tokio::time::sleep(CTRL_C_GAP).await;
+        self.shared.write(KEY_CTRL_C).await?;
+        if !wait_exited(&self.shared, self.shared.options.stop_grace).await {
+            self.shared.bus.publish(vec![warning(
+                &self.id,
+                "stopPending",
+                "Claude Code is still running; it may show a dialog in the terminal. Answer it there, or end the process.",
+            )]);
+        }
+        Ok(())
+    }
+
+    /// Ends the process tree: closes the pseudo console and the job object.
+    async fn terminate(&self) -> dardanus_core::Result<()> {
+        if self.has_exited() {
+            return Ok(());
+        }
+        lock(&self.shared.inner).stop_requested = true;
+        let pty = lock(&self.shared.pty).take();
+        if let Some(p) = pty {
+            p.close();
+            drop(p);
+        }
+        if !wait_exited(&self.shared, Duration::from_secs(15)).await {
+            return Err(CoreError::Io("the session did not end".into()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    fn ev(n: i64) -> Event {
+        Event::new(SessionId::new("s"), Timestamp(n), EventKind::Warning, EventSource::App, json!({}))
+    }
+
+    async fn next(s: &mut EventStream) -> Option<Event> {
+        std::future::poll_fn(|cx| s.as_mut().poll_next(cx)).await
+    }
+
+    #[tokio::test]
+    async fn the_bus_keeps_early_events_and_fans_out_losslessly() {
+        let bus = EventBus::new();
+        bus.publish(vec![ev(1), ev(2)]);
+        let mut a = bus.subscribe();
+        bus.publish(vec![ev(3)]);
+        let mut b = bus.subscribe();
+        bus.publish(vec![ev(4)]);
+        bus.close();
+        let mut seen_a = Vec::new();
+        while let Some(e) = next(&mut a).await {
+            seen_a.push(e.ts.0);
+        }
+        let mut seen_b = Vec::new();
+        while let Some(e) = next(&mut b).await {
+            seen_b.push(e.ts.0);
+        }
+        assert_eq!(seen_a, vec![1, 2, 3, 4]);
+        assert_eq!(seen_b, vec![4]);
+        // After close a new subscription ends at once.
+        let mut c = bus.subscribe();
+        assert!(next(&mut c).await.is_none());
+    }
+
+    #[test]
+    fn mod_batches_are_summarized() {
+        let v =
+            mod_summary(&json!({ "events": [{ "type": "turn.step", "text": "secret" }, { "type": "turn.complete" }] }));
+        assert_eq!(v, json!({ "count": 2, "names": ["turn.step", "turn.complete"] }));
+        assert_eq!(mod_summary(&json!({})), json!({ "count": 0, "names": [] }));
+    }
+}

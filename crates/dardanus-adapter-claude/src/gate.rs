@@ -118,6 +118,27 @@ pub enum HoldReason {
     NoTurnRunning,
 }
 
+impl HoldReason {
+    /// A stable code for the UI, which words the message itself.
+    pub fn code(&self) -> &'static str {
+        match self {
+            HoldReason::NotRunning => "notRunning",
+            HoldReason::NotStarted => "notStarted",
+            HoldReason::BridgeSilent => "bridgeSilent",
+            HoldReason::CustomKeybindings => "customKeybindings",
+            HoldReason::DecisionOpen => "decisionOpen",
+            HoldReason::AnsweredInTerminal => "answeredInTerminal",
+            HoldReason::Dialog(_) => "dialog",
+            HoldReason::Notification(_) => "notification",
+            HoldReason::TerminalBlocked(_) => "terminalBlocked",
+            HoldReason::UsageLimit => "usageLimit",
+            HoldReason::VimMode(_) => "vimMode",
+            HoldReason::TerminalInput => "terminalInput",
+            HoldReason::NoTurnRunning => "noTurnRunning",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum GateDecision {
     /// At the prompt: write now.
@@ -447,6 +468,91 @@ pub fn prepare_text(text: &str, typed_by_user: bool) -> Result<PreparedInput, Pr
     Ok(PreparedInput { body, enter: ENTER.to_vec(), bracketed, neutralized, warnings, expected_prompt: expected })
 }
 
+/// True when `bytes` hold only replies a terminal emulator sends on its own to the
+/// child's queries (ADR 0003 T7), so a write of them is not "the user typed in the
+/// terminal": primary and secondary device attributes (`CSI ? ... c`, `CSI > ... c`,
+/// `CSI = ... c`), cursor position and status reports (`CSI <n>;<m> R`, `CSI 0 n`),
+/// mode reports (`CSI ? ... $ y`), keyboard-protocol flags (`CSI ? <n> u`), focus
+/// reports (`CSI I`, `CSI O`), colour replies (`OSC 4/10/11/12 ; ... BEL|ST`) and DCS
+/// replies (`DCS ... ST`, e.g. XTVERSION). Anything else, mouse reports and pastes
+/// included, counts as typing.
+pub fn is_terminal_reply(bytes: &[u8]) -> bool {
+    let mut i = 0;
+    if bytes.is_empty() {
+        return false;
+    }
+    while i < bytes.len() {
+        match reply_len(&bytes[i..]) {
+            Some(n) => i += n,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// The length of one reply sequence at the start of `b`, if it is one.
+fn reply_len(b: &[u8]) -> Option<usize> {
+    if b.len() < 3 || b[0] != 0x1b {
+        return None;
+    }
+    match b[1] {
+        b'[' => {
+            let rest = &b[2..];
+            let prefix = rest.first().copied().filter(|c| matches!(c, b'?' | b'>' | b'='));
+            let start = usize::from(prefix.is_some());
+            let mut j = start;
+            while j < rest.len() && (rest[j].is_ascii_digit() || rest[j] == b';' || rest[j] == b':') {
+                j += 1;
+            }
+            let params = &rest[start..j];
+            let intermediate = rest.get(j).copied().filter(|c| *c == b'$');
+            let final_at = j + usize::from(intermediate.is_some());
+            let fin = *rest.get(final_at)?;
+            let ok = match (prefix, intermediate, fin) {
+                (Some(_), None, b'c') => true,
+                (None, None, b'R') => params.contains(&b';'),
+                (None, None, b'n') => params == b"0",
+                (Some(b'?'), None, b'n') => !params.is_empty(),
+                (Some(b'?'), Some(_), b'y') => !params.is_empty(),
+                (None, Some(_), b'y') => !params.is_empty(),
+                (Some(b'?'), None, b'u') => true,
+                (None, None, b'I' | b'O') => params.is_empty(),
+                _ => false,
+            };
+            ok.then_some(2 + final_at + 1)
+        }
+        b']' => {
+            let rest = &b[2..];
+            let mut j = 0;
+            while j < rest.len() && rest[j].is_ascii_digit() {
+                j += 1;
+            }
+            let num = std::str::from_utf8(&rest[..j]).ok()?;
+            if !matches!(num, "4" | "10" | "11" | "12") || rest.get(j) != Some(&b';') {
+                return None;
+            }
+            string_end(&rest[j..]).map(|n| 2 + j + n)
+        }
+        b'P' => string_end(&b[2..]).map(|n| 2 + n),
+        _ => None,
+    }
+}
+
+/// The length up to and including the string terminator (BEL or ESC \), without other
+/// controls inside.
+fn string_end(b: &[u8]) -> Option<usize> {
+    let mut j = 0;
+    while j < b.len() {
+        match b[j] {
+            0x07 => return Some(j + 1),
+            0x1b => return (b.get(j + 1) == Some(&b'\\')).then_some(j + 2),
+            c if c < 0x20 => return None,
+            _ => j += 1,
+        }
+    }
+    None
+}
+
 /// Normalizes a prompt for the delivery check: `<pasted_content id="...">` wrapper lines
 /// removed, invisible characters removed, newlines unified, outer whitespace trimmed
 /// (B2 HOOK-10, HOOK-12, TERM-79, TERM-80).
@@ -475,6 +581,41 @@ mod tests {
 
     fn t(ms: i64) -> Timestamp {
         Timestamp(ms)
+    }
+
+    #[test]
+    fn terminal_replies_are_told_apart_from_typing() {
+        for reply in [
+            &b"\x1b[?1;2c"[..],
+            b"\x1b[>0;276;0c",
+            b"\x1b[12;40R",
+            b"\x1b[0n",
+            b"\x1b[?2004;1$y",
+            b"\x1b[?0u",
+            b"\x1b[I",
+            b"\x1b[O",
+            b"\x1b]11;rgb:0000/0000/0000\x1b\\",
+            b"\x1b]10;rgb:ffff/ffff/ffff\x07",
+            b"\x1bP>|xterm.js(6.0.0)\x1b\\",
+            b"\x1b[?1;2c\x1b[12;40R",
+        ] {
+            assert!(is_terminal_reply(reply), "{reply:?} is a reply");
+        }
+        for typing in [
+            &b"a"[..],
+            b"\r",
+            b"\x1b",
+            b"\x1b[A",
+            b"\x1b[200~text\x1b[201~",
+            b"\x1b[<0;10;5M",
+            b"\x1b[?1;2cx",
+            b"\x1b]52;c;?\x07",
+            b"\x03",
+            b"",
+        ] {
+            assert!(!is_terminal_reply(typing), "{typing:?} is typing");
+        }
+        assert_eq!(HoldReason::DecisionOpen.code(), "decisionOpen");
     }
 
     fn started() -> InputGate {

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/prepare-native.ps1 -Release -Bundle && pnpm build"
+  },
+  "bundle": {
+    "externalBin": ["binaries/dardanus-relay"],
+    "resources": {
+      "native/conpty.dll": "conpty.dll",
+      "native/x64/OpenConsole.exe": "x64/OpenConsole.exe",
+      "native/arm64/OpenConsole.exe": "arm64/OpenConsole.exe"
+    }
+  }
+}

@@ -305,7 +305,8 @@ fn cache_root() -> Result<PathBuf, String> {
 
 fn fetch_bundled() -> Result<PathBuf, String> {
     let root = cache_root()?;
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("common").join("fetch-conpty.ps1");
+    // The shared build helper (scripts/prepare-native.ps1 uses it too).
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("scripts").join("fetch-conpty.ps1");
     let powershell = system_root().join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let mut cmd = Command::new(&powershell);
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])

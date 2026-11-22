@@ -15,8 +15,8 @@ pub mod paths;
 pub mod redact;
 
 pub use adapter::{
-    AgentAdapter, CommandSpec, EventStream, ForkSession, LoginFlow, PtyHandle, PtyIo, ResumeSession, SendOutcome,
-    SessionHandle, StartSession, UserInput,
+    AgentAdapter, CommandSpec, EventStream, ForkSession, LoginFlow, OutputStream, PtyHandle, PtyIo, ResumeSession,
+    SendOutcome, SessionHandle, StartSession, UserInput,
 };
 pub use capabilities::{
     AuthOwner, BillingSurface, Capabilities, CredentialAccess, LiveChannels, ProviderInfo, ProviderPolicy,
