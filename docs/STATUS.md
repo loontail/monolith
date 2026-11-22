@@ -4,7 +4,11 @@ Last updated: 2026-11-22
 
 ## Current
 
-**Phase 1 (skeleton) in progress** on `main` (2026-11-22). Workspace, `dardanus-core` and the shell scaffold are committed; the store contract is fixed in `crates/dardanus-store/src/lib.rs`. Parallel tasks: dardanus-store implementation, desktop shell + UI skeleton (typed IPC, tracing with redaction, i18n en/ru, theme, settings, CSP), fake-claude skeleton, `scripts/check.ps1` + `deny.toml` + CI.
+**Phase 1 (skeleton) nearly done; Phase 2 started** on `main` (2026-11-22).
+- Merged: workspace, `dardanus-core`, `dardanus-store` (32 tests; search over 1 000 sessions < 70 ms), quality gate (`scripts/check.ps1`, `deny.toml` with no exceptions, npm license check, CI pinned by SHA).
+- Running (worktrees under `E:\workspace\dardanus-wt\`): desktop shell + UI skeleton (task/p1-shell), fake-claude (task/p1-fake-claude), dardanus-pty (task/p2-pty), dardanus-bridge + dardanus-relay (task/p2-bridge), dardanus-adapter-claude static parts (task/p2-adapter).
+- Next: Phase 2 session runtime and desktop integration (terminal view, profiles with in-app sign-in, sessions, interaction cards, Inbox).
+- Store follow-ups (from the store task): profile remove vs delete-data semantics (5.4), `top_level_only` session filter, `expire_open_interactions()` at startup, `RateWindow::Other(String)`, `PRAGMA secure_delete` for org retention.
 
 Previously:
 
