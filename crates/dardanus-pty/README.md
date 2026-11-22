@@ -33,8 +33,10 @@ The caller passes `ConptySource::Bundled(<install dir>\conpty.dll)`;
 and answers DA1, DSR and OSC 10/11 itself. `PtySession::console_host()` names the ConPTY and
 console host a session uses, for logs and Settings.
 
-Signature checks of the shipped files belong to the build and packaging step (T13); the tests
-below verify the same files by pinned SHA-256 and Authenticode.
+Signature checks of the shipped files belong to the build and packaging step (T13):
+`scripts/prepare-native.ps1` (run by `pnpm dev` and the installer build) takes the files only
+from the cache that `scripts/fetch-conpty.ps1` verifies by pinned SHA-256 and Authenticode on
+every run; the tests below verify the same files the same way.
 
 ## Behaviour
 
@@ -91,7 +93,8 @@ pseudo consoles with the test child.
   (modes are listed at the top of the file). Cargo builds it for the integration tests and
   passes its path as `CARGO_BIN_EXE_pty-test-child`, so it is always current; crates that
   depend on dardanus-pty never build it. It is never shipped.
-- **Bundled ConPTY.** The first bundled test runs `tests/common/fetch-conpty.ps1`, which
+- **Bundled ConPTY.** The first bundled test runs `scripts/fetch-conpty.ps1` (shared with the build helper
+  `scripts/prepare-native.ps1`), which
   downloads the pinned package from `api.nuget.org` into
   `%LOCALAPPDATA%\Dardanus-dev\cache\conpty\1.25.261109001\` (override the root with
   `DARDANUS_CONPTY_CACHE`), extracts `conpty.dll`, `x64\OpenConsole.exe` and
