@@ -34,8 +34,12 @@ async fn case(name: &str, config: BridgeConfig, build: impl Fn(&Ctx) -> Vec<u8>,
     let r = h.send(&build(&ctx)).await;
     assert!(r.is_empty_status(status), "{name}: got {} with {} body bytes, want {status}", r.status, r.body.len());
     assert_no_cors(&r, name);
+    let session = if status == 404 && reason != "revoked" { None } else { Some(h.session.clone()) };
     match h.next().await {
-        BridgeMessage::Rejected { reason: got } => assert_eq!(got, reason, "{name}"),
+        BridgeMessage::Rejected { reason: got, session: got_session } => {
+            assert_eq!(got, reason, "{name}");
+            assert_eq!(got_session, session, "{name}: the session is reported after authentication only");
+        }
         other => panic!("{name}: expected Rejected, got {other:?}"),
     }
     h.quiet_for(Duration::from_millis(50)).await;
@@ -369,7 +373,8 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
         "too-large",
     )
     .await;
-    let small = BridgeConfig { max_hook_body: 1024, max_otlp_body: 1024, ..BridgeConfig::default() };
+    let small =
+        BridgeConfig { max_hook_body: 1024, max_mod_body: 1024, max_otlp_body: 1024, ..BridgeConfig::default() };
     let chunked = |path: &str, auth: &str, ct: &str, host: &str, chunks: &[usize]| {
         let mut r = format!(
             "POST {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: {auth}\r\nContent-Type: {ct}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
@@ -399,7 +404,24 @@ async fn bodies_over_the_cap_are_413_and_bad_bodies_400() {
     .await;
     case(
         "declared mod batch over the cap",
+        small.clone(),
+        |c| post("/mod/batch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
+        413,
+        "too-large",
+    )
+    .await;
+    case(
+        "declared relay body over the hook cap",
         small,
+        |c| post("/relay/statusline", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
+        413,
+        "too-large",
+    )
+    .await;
+    // The mod route keeps its own, smaller cap.
+    case(
+        "mod batch over the mod cap but under the hook cap",
+        BridgeConfig { max_mod_body: 1024, ..BridgeConfig::default() },
         |c| post("/mod/batch", &c.host, &[("Authorization", &c.hook), JSON_CT], &[b' '; 1025]),
         413,
         "too-large",
@@ -478,10 +500,10 @@ async fn revoked_and_replaced_tokens_are_404() {
     assert_ne!(old, h.hook_auth());
     let r = h.send(&post("/hooks/Stop", &h.host(), &[("Authorization", &old), JSON_CT], b"{}")).await;
     assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
     let r = h.send(&post("/v1/logs", &h.host(), &[("Authorization", &old_otlp), PROTOBUF_CT], b"")).await;
     assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
     assert!(h.post_json("/hooks/Stop", &body).await.is_empty_status(200));
     assert!(matches!(h.next().await, BridgeMessage::Hook { .. }));
 
@@ -489,10 +511,10 @@ async fn revoked_and_replaced_tokens_are_404() {
     h.bridge.unregister_session(&h.session);
     let r = h.post_json("/hooks/Stop", &body).await;
     assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
     let r = h.post_otlp("/v1/metrics", b"").await;
     assert!(r.is_empty_status(404));
-    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into() });
+    assert_eq!(h.next().await, BridgeMessage::Rejected { reason: "wrong-token".into(), session: None });
 
     // Unregistering an unknown session is a no-op.
     h.bridge.unregister_session(&SessionId::new("never-registered"));

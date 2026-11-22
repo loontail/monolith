@@ -186,6 +186,7 @@ async fn decision_events_are_configurable() {
     assert!(config.is_decision_event("Elicitation"));
     assert!(!config.is_decision_event("PermissionRequest"));
     assert!(BridgeConfig::default().is_decision_event("PermissionRequest"));
+    assert!(BridgeConfig::default().is_decision_event("Elicitation"));
     let mut h = Harness::with_config(config).await;
     let r = h.post_json("/hooks/PermissionRequest", &permission_request()).await;
     assert!(r.is_empty_status(200));
@@ -250,4 +251,214 @@ async fn answers_reach_their_own_request() {
         h.bridge.answer(&RequestId::new("no-such-request"), DecisionResponse::HandBack),
         Err(BridgeError::NoSuchRequest(_))
     ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn elicitation_is_held_by_default() {
+    let mut h = Harness::start().await;
+    let body = hook_body("Elicitation", json!({ "mcp_server_name": "x", "message": "m", "mode": "form" }));
+    let task = spawn_post(&h, "/hooks/Elicitation", &body);
+    let request = held(&mut h, "Elicitation", &body).await;
+    let answer = json!({ "hookSpecificOutput": { "hookEventName": "Elicitation", "action": "decline" } });
+    h.bridge.answer(&request, DecisionResponse::Body(answer.clone())).expect("answered");
+    assert_eq!(finished(task).await.json(), Some(answer));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_that_do_not_fit_the_request_are_refused_and_it_stays_held() {
+    let mut h = Harness::start().await;
+    let body = permission_request();
+    let task = spawn_post(&h, "/hooks/PermissionRequest", &body);
+    let request = held(&mut h, "PermissionRequest", &body).await;
+    for bad in [
+        json!("allow"),
+        json!(["allow"]),
+        json!({ "decision": { "behavior": "allow" } }),
+        json!({ "hookSpecificOutput": "PermissionRequest" }),
+        json!({ "hookSpecificOutput": { "decision": { "behavior": "allow" } } }),
+        json!({ "hookSpecificOutput": { "hookEventName": "Elicitation", "action": "accept" } }),
+        json!({ "hookSpecificOutput": { "hookEventName": "permissionrequest", "decision": { "behavior": "allow" } } }),
+    ] {
+        let refused = h.bridge.answer(&request, DecisionResponse::Body(bad.clone()));
+        assert!(matches!(refused, Err(BridgeError::InvalidAnswer { .. })), "{bad}: {refused:?}");
+    }
+    h.quiet_for(Duration::from_millis(200)).await;
+    assert!(!task.is_finished(), "a refused answer ended the request");
+    h.bridge.answer(&request, DecisionResponse::Body(allow_body())).expect("answered");
+    assert_eq!(finished(task).await.json(), Some(allow_body()));
+    h.quiet_for(Duration::from_millis(100)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn held_decisions_are_capped_per_session() {
+    let mut h = Harness::with_config(BridgeConfig { max_session_decisions: 2, ..BridgeConfig::default() }).await;
+    let body = permission_request();
+    let t1 = spawn_post(&h, "/hooks/PermissionRequest", &body);
+    let r1 = held(&mut h, "PermissionRequest", &body).await;
+    let t2 = spawn_post(&h, "/hooks/PermissionRequest", &body);
+    let r2 = held(&mut h, "PermissionRequest", &body).await;
+    // One more is handed back to the terminal at once and reported.
+    let started = Instant::now();
+    assert!(h.post_json("/hooks/PermissionRequest", &body).await.is_empty_status(200));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(
+        h.next().await,
+        BridgeMessage::Rejected { reason: "too-many-decisions".into(), session: Some(h.session.clone()) }
+    );
+    // Another session has its own allowance.
+    let other = SessionId::new("session-b");
+    let b = h.bridge.register_session(&other).expect("registers");
+    let req_b = post(
+        "/hooks/PermissionRequest",
+        &h.host(),
+        &[("Authorization", &format!("Bearer {}", b.hook_token.expose())), JSON_CT],
+        body.to_string().as_bytes(),
+    );
+    let port = h.port;
+    let tb = tokio::spawn(async move { send_raw(port, &req_b).await.expect("a response") });
+    let rb = match h.next().await {
+        BridgeMessage::Decision { session, request, .. } if session == other => request,
+        m => panic!("expected the other session's Decision, got {m:?}"),
+    };
+    // Answering one makes room again.
+    h.bridge.answer(&r1, DecisionResponse::HandBack).expect("answered");
+    assert!(finished(t1).await.is_empty_status(200));
+    let t3 = spawn_post(&h, "/hooks/PermissionRequest", &body);
+    let r3 = held(&mut h, "PermissionRequest", &body).await;
+    for (r, t) in [(r2, t2), (r3, t3), (rb, tb)] {
+        h.bridge.answer(&r, DecisionResponse::HandBack).expect("answered");
+        assert!(finished(t).await.is_empty_status(200));
+    }
+    h.quiet_for(Duration::from_millis(100)).await;
+}
+
+/// Collects messages until a `Decision` arrives; `DecisionClosed` seen meanwhile go to
+/// `closed`.
+async fn next_decision(h: &mut Harness, closed: &mut Vec<RequestId>) -> RequestId {
+    loop {
+        match h.next().await {
+            BridgeMessage::Decision { request, .. } => return request,
+            BridgeMessage::DecisionClosed { request, .. } => closed.push(request),
+            other => panic!("expected Decision, got {other:?}"),
+        }
+    }
+}
+
+/// Waits until `closed` holds as many entries as unanswered requests in `results`, makes
+/// sure no further message follows, and checks that every unanswered request was closed
+/// exactly once and no answered one at all.
+async fn exactly_once(h: &mut Harness, results: &[(RequestId, bool)], closed: &mut Vec<RequestId>) {
+    let expected = results.iter().filter(|(_, answered)| !answered).count();
+    while closed.len() < expected {
+        match h.next().await {
+            BridgeMessage::DecisionClosed { request, .. } => closed.push(request),
+            other => panic!("expected DecisionClosed, got {other:?}"),
+        }
+    }
+    h.quiet_for(Duration::from_millis(300)).await;
+    for (request, answered) in results {
+        let n = closed.iter().filter(|c| *c == request).count();
+        assert_eq!(n, usize::from(!answered), "{request:?} (answered: {answered}) closed {n} times");
+    }
+}
+
+const ROUNDS: usize = 24;
+
+/// Busy-waits for `micros` (tokio's timer only has millisecond resolution).
+fn spin(micros: u64) {
+    let until = Instant::now() + Duration::from_micros(micros);
+    while Instant::now() < until {
+        std::hint::spin_loop();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_racing_a_disconnect_closes_exactly_once() {
+    let mut h = Harness::start().await;
+    let (mut results, mut closed) = (Vec::new(), Vec::new());
+    for round in 0..ROUNDS {
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
+        stream.write_all(&h.hook_request("/hooks/PermissionRequest", &permission_request())).await.expect("written");
+        let request = next_decision(&mut h, &mut closed).await;
+        let dropper = tokio::spawn(async move { drop(stream) });
+        spin((round as u64 % 6) * 100);
+        let answered = h.bridge.answer(&request, DecisionResponse::Body(allow_body())).is_ok();
+        dropper.await.expect("dropped");
+        results.push((request, answered));
+    }
+    exactly_once(&mut h, &results, &mut closed).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_racing_the_timeout_closes_exactly_once() {
+    let timeout = Duration::from_millis(40);
+    let mut h = Harness::with_config(BridgeConfig { decision_timeout: timeout, ..BridgeConfig::default() }).await;
+    let (mut results, mut closed) = (Vec::new(), Vec::new());
+    for round in 0..ROUNDS {
+        let task = spawn_post(&h, "/hooks/PermissionRequest", &permission_request());
+        let request = next_decision(&mut h, &mut closed).await;
+        // Around the deadline: before it, at it and after it.
+        spin(30_000 + (round as u64 % 6) * 4_000);
+        let answered = h.bridge.answer(&request, DecisionResponse::Body(allow_body())).is_ok();
+        let r = finished(task).await;
+        assert_eq!(r.json() == Some(allow_body()), answered, "the response matches the outcome");
+        assert!(answered || r.is_empty_status(200));
+        results.push((request, answered));
+    }
+    exactly_once(&mut h, &results, &mut closed).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_unregister_racing_an_answer_or_a_disconnect_closes_exactly_once() {
+    let mut h = Harness::start().await;
+    let (mut results, mut closed) = (Vec::new(), Vec::new());
+    for round in 0..ROUNDS {
+        h.creds = h.bridge.register_session(&h.session).expect("registers");
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
+        stream.write_all(&h.hook_request("/hooks/PermissionRequest", &permission_request())).await.expect("written");
+        let request = next_decision(&mut h, &mut closed).await;
+        let answered = if round % 2 == 0 {
+            // Against the answer, on two threads.
+            let bridge = &h.bridge;
+            let session = &h.session;
+            std::thread::scope(|scope| {
+                let answer = scope.spawn(|| bridge.answer(&request, DecisionResponse::Body(allow_body())).is_ok());
+                spin((round as u64 % 5) * 20);
+                bridge.unregister_session(session);
+                answer.join().unwrap_or(false)
+            })
+        } else {
+            // Against the client going away.
+            let dropper = tokio::spawn(async move { drop(stream) });
+            spin((round as u64 % 5) * 100);
+            h.bridge.unregister_session(&h.session);
+            dropper.await.expect("dropped");
+            false
+        };
+        results.push((request, answered));
+    }
+    exactly_once(&mut h, &results, &mut closed).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shutdown_racing_a_disconnect_closes_exactly_once() {
+    for round in 0..6u64 {
+        let mut h = Harness::start().await;
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", h.port)).await.expect("connects");
+        stream.write_all(&h.hook_request("/hooks/PermissionRequest", &permission_request())).await.expect("written");
+        let request = next_decision(&mut h, &mut Vec::new()).await;
+        let Harness { bridge, mut rx, session, .. } = h;
+        let dropper = tokio::spawn(async move { drop(stream) });
+        spin(round * 150);
+        bridge.shutdown().await;
+        dropper.await.expect("dropped");
+        let mut closed = 0;
+        while let Some(m) = tokio::time::timeout(Duration::from_secs(10), rx.recv()).await.expect("the stream ends") {
+            match m {
+                BridgeMessage::DecisionClosed { session: s, request: r } if s == session && r == request => closed += 1,
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(closed, 1, "round {round}");
+    }
 }

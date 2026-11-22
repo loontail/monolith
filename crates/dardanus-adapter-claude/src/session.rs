@@ -498,7 +498,7 @@ impl Shared {
                     // managed-policy check first); nothing is kept.
                     inner.live.otel = true;
                 }
-                BridgeMessage::Rejected { .. } => {}
+                BridgeMessage::Rejected { .. } | BridgeMessage::Dropped { .. } => {}
             }
             if let Some(e) = self.refresh_status(&mut inner, ts) {
                 out.push(e);
@@ -903,6 +903,10 @@ impl SessionHandle for ClaudeSession {
         }
         let decided = body.is_some();
         let result = self.shared.hub.answer(&id, mapper::decision_response(body));
+        if let Err(e @ dardanus_bridge::BridgeError::InvalidAnswer { .. }) = &result {
+            // The bridge refused the body; the request stays open (and the card with it).
+            return Err(policy("invalidAnswer", e));
+        }
         let ts = now();
         let mut out = Vec::new();
         {

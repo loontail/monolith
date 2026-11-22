@@ -19,11 +19,14 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::plugin::DECISION_EVENTS;
 
-/// A request the bridge refused (reason code only; brief §9.3 "log 401/404/413 as bridge
-/// faults").
+/// A request the bridge refused, or messages it dropped under load (reason codes and
+/// counts only; brief §9.3 "log 401/404/413 as bridge faults").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BridgeFault {
+    /// A rejection reason code, or `dropped:<n>`.
     pub reason: String,
+    /// The session a rejected request's token named, if any.
+    pub session: Option<SessionId>,
 }
 
 type Routes = Arc<Mutex<HashMap<SessionId, UnboundedSender<BridgeMessage>>>>;
@@ -45,8 +48,8 @@ impl std::fmt::Debug for BridgeHub {
     }
 }
 
-/// The bridge configuration the runtime uses: the defaults plus every decision event the
-/// generated plugin registers (PermissionRequest and Elicitation).
+/// The bridge configuration the runtime uses: the defaults, with every decision event the
+/// generated plugin registers held (PermissionRequest and Elicitation).
 pub fn bridge_config() -> BridgeConfig {
     BridgeConfig {
         decision_events: DECISION_EVENTS.iter().map(|e| (*e).to_string()).collect(),
@@ -54,7 +57,8 @@ pub fn bridge_config() -> BridgeConfig {
     }
 }
 
-/// The session a message is attributed to (by its token); `None` for rejections.
+/// The session a message is attributed to (by its token); `None` for rejections and
+/// drop counts, which go to the fault channel.
 fn session_of(msg: &BridgeMessage) -> Option<&SessionId> {
     match msg {
         BridgeMessage::Hook { session, .. }
@@ -63,15 +67,14 @@ fn session_of(msg: &BridgeMessage) -> Option<&SessionId> {
         | BridgeMessage::Relay { session, .. }
         | BridgeMessage::ModBatch { session, .. }
         | BridgeMessage::Otlp { session, .. } => Some(session),
-        BridgeMessage::Rejected { .. } => None,
+        BridgeMessage::Rejected { .. } | BridgeMessage::Dropped { .. } => None,
     }
 }
 
 impl BridgeHub {
     /// Binds the loopback bridge and starts the dispatcher (call inside a tokio runtime).
     pub async fn start(config: BridgeConfig) -> Result<Arc<BridgeHub>, BridgeError> {
-        let (tx, mut rx) = unbounded_channel::<BridgeMessage>();
-        let bridge = Bridge::start(config, tx).await?;
+        let (bridge, mut rx) = Bridge::start(config).await?;
         let routes: Routes = Arc::default();
         let (fault_tx, fault_rx) = unbounded_channel();
         let task_routes = Arc::clone(&routes);
@@ -79,9 +82,16 @@ impl BridgeHub {
             let mut dropped: u64 = 0;
             while let Some(msg) = rx.recv().await {
                 let Some(session) = session_of(&msg).cloned() else {
-                    if let BridgeMessage::Rejected { reason, .. } = msg {
-                        tracing::warn!(%reason, "bridge rejected a request");
-                        let _ = fault_tx.send(BridgeFault { reason });
+                    match msg {
+                        BridgeMessage::Rejected { reason, session } => {
+                            tracing::warn!(%reason, session = ?session, "bridge rejected a request");
+                            let _ = fault_tx.send(BridgeFault { reason, session });
+                        }
+                        BridgeMessage::Dropped { count } => {
+                            tracing::warn!(count, "bridge dropped observation messages under load");
+                            let _ = fault_tx.send(BridgeFault { reason: format!("dropped:{count}"), session: None });
+                        }
+                        _ => {}
                     }
                     continue;
                 };

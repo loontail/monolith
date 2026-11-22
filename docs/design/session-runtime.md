@@ -17,7 +17,7 @@ UI (webview) --commands--> sessions.rs / profiles.rs / terminals.rs --> ClaudeAd
 ```
 
 - **ClaudeAdapter** (one per app): configuration, CLI resolution with the version gate, launches, sign-in operations, the lock tables.
-- **BridgeHub** (one per app): the loopback bridge plus a dispatcher that owns its receiver and routes each message to the session its token names. Rejected requests go to a fault channel (reason codes only).
+- **BridgeHub** (one per app): the loopback bridge plus a dispatcher that owns its `BridgeReceiver` and routes each message to the session its token names. Rejected requests (`Rejected { reason, session }`) and load drops (`Dropped { count }`) go to a fault channel (reason codes and counts only).
 - **ClaudeSession** (one per running CLI): a task that turns bridge messages and pseudo-console events into core `Event`s, keeps the input gate and the open cards, and cleans up on exit.
 - **Desktop**: the session registry, the terminal registry and the store.
 
@@ -59,7 +59,7 @@ Projections written by the desktop: session status, session title (from the term
 
 ## Decisions
 
-`PermissionRequest` and `Elicitation` hooks are held by the bridge. The mapper builds the card (`InteractionRequest` with the options the CLI offered); the gate closes while it is open. `interaction_answer(requestId, answer)` maps the user's choice to the exact hook response (checked against the forbidden-field list) and sends it; `optionId: null` ("Answer in terminal") sends an empty 2xx, and the TUI's own dialog takes over. After a hand-back or a timeout the gate stays closed until a fresh tool or turn event (B2 HOOK-02). Nothing from the bridge ever answers anything.
+`PermissionRequest` and `Elicitation` hooks are held by the bridge. The mapper builds the card (`InteractionRequest` with the options the CLI offered); the gate closes while it is open. `interaction_answer(requestId, answer)` maps the user's choice to the exact hook response (checked against the forbidden-field list; the bridge also checks that `hookSpecificOutput.hookEventName` is the held event and otherwise keeps the request open, `invalidAnswer`) and sends it; `optionId: null` ("Answer in terminal") sends an empty 2xx, and the TUI's own dialog takes over. After a hand-back or a timeout the gate stays closed until a fresh tool or turn event (B2 HOOK-02). Nothing from the bridge ever answers anything.
 
 ## Input
 
