@@ -1,4 +1,4 @@
-// Markdown for plan cards, rendered without any HTML string (brief 9.2). marked's lexer
+// Markdown for chat messages and plan cards, rendered without any HTML string (brief 9.2). marked's lexer
 // turns the text into tokens; this file maps them to a small node tree that Svelte renders
 // as elements and text. Raw HTML stays visible text, images become their alt text and
 // address as text (nothing remote loads), and only http(s) links are links, which open
@@ -23,7 +23,8 @@ export type Block =
   | { t: 'heading'; level: 1 | 2 | 3 | 4; children: Inline[] }
   | { t: 'p'; children: Inline[] }
   | { t: 'list'; ordered: boolean; start: number; items: ListItem[] }
-  | { t: 'code'; lang: string | null; text: string }
+  /** `partial`: a fence still streaming (not closed yet); it is not highlighted. */
+  | { t: 'code'; lang: string | null; text: string; partial?: boolean }
   | { t: 'quote'; blocks: Block[] }
   | { t: 'hr' }
   | { t: 'table'; header: Inline[][]; rows: Inline[][][] }
@@ -103,6 +104,11 @@ function inline(tokens: readonly Token[] | undefined): Inline[] {
   return out;
 }
 
+/** Maps block tokens of marked's lexer to the node tree. */
+export function blocksOf(tokens: readonly Token[]): Block[] {
+  return blocks(tokens);
+}
+
 function blocks(tokens: readonly Token[]): Block[] {
   const out: Block[] = [];
   for (const token of tokens) {
@@ -147,7 +153,7 @@ function blocks(tokens: readonly Token[]): Block[] {
       }
       case 'code': {
         const code = token as Tokens.Code;
-        out.push({ t: 'code', lang: code.lang || null, text: code.text });
+        out.push({ t: 'code', lang: code.lang?.split(/\s/u)[0] || null, text: code.text });
         break;
       }
       case 'blockquote':

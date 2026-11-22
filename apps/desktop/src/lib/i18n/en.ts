@@ -483,6 +483,10 @@ export const en = {
     'This login is shared with your own terminal and editor. Signing in again here replaces it there too.',
   'account.reloginConfirm': 'Sign in again',
 
+  'code.copy': 'Copy',
+  'code.copied': 'Copied',
+  'code.plain': 'text',
+
   'common.dismiss': 'Dismiss',
   'common.cancel': 'Cancel',
   'common.save': 'Save',
