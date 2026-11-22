@@ -371,6 +371,37 @@ async fn bundled_conpty_reports_terminal_status() {
     stop_and_check(&h, &s, &mut rec).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn with_terminal_status_an_interrupted_turn_reopens_the_gate() {
+    let Some(dll) = cached_conpty() else {
+        println!("SKIP with_terminal_status_an_interrupted_turn_reopens_the_gate: no verified ConPTY cache");
+        return;
+    };
+    let h = Harness::new(
+        Options { conpty: ConptyPreference::Bundled(dll), ..Options::default() }.knob("FAKE_CLAUDE_STEP_MS", "400"),
+    )
+    .await;
+    let profile = h.signed_in_profile().await;
+    let (s, mut rec) = h.launch(&profile).await.unwrap();
+    ready(&mut rec).await;
+    s.send_input(typed("tool please")).await.unwrap();
+    rec.wait_kind(EventKind::UserPrompt).await;
+    s.interrupt().await.unwrap();
+    assert!(h.wait_log("turn_interrupted", 1).await);
+    // No Stop hook fires on Esc; OSC 7501 idle ends the turn, and the box sends again.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    loop {
+        if s.gate_decision() == dardanus_adapter_claude::gate::GateDecision::Send {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the gate did not reopen: {:?}", s.gate_decision());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(s.send_input(typed("again")).await.unwrap(), SendOutcome::Sent);
+    rec.wait("second prompt", |e| e.kind == EventKind::UserPrompt && e.payload["prompt"] == "again").await;
+    stop_and_check(&h, &s, &mut rec).await;
+}
+
 fn cached_conpty() -> Option<std::path::PathBuf> {
     let root = std::env::var_os("DARDANUS_CONPTY_CACHE").map(std::path::PathBuf::from).or_else(|| {
         std::env::var_os("LOCALAPPDATA")

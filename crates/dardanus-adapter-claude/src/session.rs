@@ -476,12 +476,21 @@ impl Shared {
                 }
                 BridgeMessage::ModBatch { body, .. } => {
                     inner.live.mod_events = true;
+                    let summary = mod_summary(&body);
+                    // The mod's turn.complete / session.stop end a turn (Esc fires no hook).
+                    let ends_turn = summary["names"]
+                        .as_array()
+                        .is_some_and(|n| n.iter().any(|v| v == "turn.complete" || v == "session.stop"));
+                    if ends_turn && inner.gate.is_turn_running() {
+                        inner.gate.observe(Observation::TurnEnded, ts);
+                        inner.interrupt_sent = false;
+                    }
                     out.push(Event::new(
                         self.id.clone(),
                         ts,
                         EventKind::Other("modBatch".into()),
                         EventSource::Mod,
-                        mod_summary(&body),
+                        summary,
                     ));
                 }
                 BridgeMessage::Otlp { .. } => {
@@ -567,7 +576,15 @@ impl Shared {
                             Some(OscState::Error) => ("error", None),
                             None => ("clear", None),
                         };
+                        // No hook fires on Esc: OSC 7501 idle/done ends a running turn
+                        // (brief A.2; B2 CLN-80).
+                        let ends_turn =
+                            matches!(state, Some(OscState::Idle | OscState::Done)) && inner.gate.is_turn_running();
                         inner.gate.observe(Observation::Osc(state), ts);
+                        if ends_turn {
+                            inner.gate.observe(Observation::TurnEnded, ts);
+                            inner.interrupt_sent = false;
+                        }
                         out.push(Event::new(
                             self.id.clone(),
                             ts,
