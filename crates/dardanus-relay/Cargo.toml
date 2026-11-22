@@ -1,0 +1,25 @@
+[package]
+name = "dardanus-relay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Tiny std-only relay: exec-form SessionStart hook and statusLine command forwarding to the loopback bridge"
+
+[[bin]]
+name = "dardanus-relay"
+path = "src/main.rs"
+
+# std only: the relay runs as a hook and as the statusline command, so it links nothing.
+[dependencies]
+
+[dev-dependencies]
+dardanus-bridge.workspace = true
+dardanus-core.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

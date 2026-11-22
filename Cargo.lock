@@ -632,6 +632,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dardanus-relay"
+version = "0.1.0"
+dependencies = [
+ "dardanus-bridge",
+ "dardanus-core",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "dardanus-store"
 version = "0.1.0"
 dependencies = [
