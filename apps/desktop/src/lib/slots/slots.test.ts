@@ -1,0 +1,115 @@
+import type { Component } from 'svelte';
+import { describe, expect, it } from 'vitest';
+import { render } from 'svelte/server';
+import ChatRow from '$lib/components/ChatRow.svelte';
+import Composer from '$lib/components/Composer.svelte';
+import ProjectRow from '$lib/components/ProjectRow.svelte';
+import TitleBar from '$lib/components/TitleBar.svelte';
+import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
+import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
+import { HEADER_BADGES, HEADER_MENU_ITEMS } from '$lib/components/chat/header/slots';
+import { CHAT_COMPOSER_CHIPS, HOME_COMPOSER_CHIPS } from '$lib/components/composer/slots';
+import { CHAT_ROW_SLOTS, PROJECT_COUNTS, projectCounts } from '$lib/components/sidebar/slots';
+import { TITLEBAR_BADGES } from '$lib/components/titlebar/slots';
+import { LiveSession } from '$lib/stores/sessions.svelte';
+import { chat, project } from '$lib/testing';
+import { duplicateIds } from './index';
+import SlotHarness from './SlotHarness.svelte';
+import SlotProbe from './SlotProbe.svelte';
+
+const probe = (id: string) => ({ id, component: SlotProbe });
+/** The props each probe got, in document order. */
+const probes = (html: string) => [...html.matchAll(/data-slot-probe="([^"]*)"/g)].map((m) => m[1]);
+const strip = (html: string) => html.replace(/<!--[^>]*-->/g, '');
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
+  render(SlotHarness, { props: { component, props } }).body;
+
+describe('slots (W2-00b)', () => {
+  it('have unique ids, and the built-in entries stay in their order', () => {
+    for (const slot of [
+      CHAT_COMPOSER_CHIPS,
+      HOME_COMPOSER_CHIPS,
+      HEADER_BADGES,
+      HEADER_MENU_ITEMS,
+      CHAT_ROW_SLOTS.leading,
+      CHAT_ROW_SLOTS.glyphs,
+      CHAT_ROW_SLOTS.trailing,
+      PROJECT_COUNTS,
+      TITLEBAR_BADGES,
+    ])
+      expect(duplicateIds(slot)).toEqual([]);
+    expect(duplicateIds([{ id: 'a' }, { id: 'b' }, { id: 'a' }])).toEqual(['a']);
+    expect(HEADER_MENU_ITEMS.map((e) => e.id)).toEqual(['rename', 'stop']);
+    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['inbox', 'warnings']);
+    expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working']);
+  });
+
+  it('chat row: leading, glyph and trailing entries render around the state and title', () => {
+    const item = chat('c1', 'p1', { title: 'The title' });
+    const plain = show(ChatRow, { item });
+    expect(probes(plain)).toEqual([]);
+    const html = show(ChatRow, {
+      item,
+      slots: { leading: [probe('lead')], glyphs: [probe('glyph')], trailing: [probe('trail')] },
+    });
+    expect(probes(html)).toEqual(['item', 'item', 'item']);
+    const at = (s: string) => html.indexOf(s);
+    const first = at('data-slot-probe');
+    const title = at('The title');
+    expect(first).toBeLessThan(at('role="img"'));
+    expect(html.lastIndexOf('data-slot-probe')).toBeGreaterThan(title);
+    expect(html.indexOf('data-slot-probe', first + 1)).toBeLessThan(title);
+  });
+
+  it('project counts: only non-zero counts render, in list order', () => {
+    const chats = [
+      chat('a', 'p1', { status: { state: 'working' } }),
+      chat('b', 'p1', { status: { state: 'working' } }),
+      chat('c', 'p1', {}, 0, { openInteractions: 1 }),
+      chat('d', 'p1'),
+    ];
+    expect(projectCounts(chats).map((c) => [c.id, c.value])).toEqual([
+      ['waiting', 1],
+      ['working', 2],
+    ]);
+    expect(projectCounts([chat('d', 'p1')])).toEqual([]);
+    const props = { project: project('p1', 'proj'), chats, totalChats: chats.length };
+    const html = show(ProjectRow, props);
+    expect(html).toContain('data-project-counts');
+    expect(html).toContain('1 need you');
+    expect(html).toContain('2 working');
+    expect(html.indexOf('1 need you')).toBeLessThan(html.indexOf('2 working'));
+    const custom = show(ProjectRow, {
+      ...props,
+      counts: [{ id: 'all', count: (c: unknown[]) => c.length, component: SlotProbe }],
+    });
+    expect(probes(custom)).toEqual(['count']);
+    expect(show(ProjectRow, { ...props, chats: [chat('d', 'p1')] })).not.toContain('data-project-counts');
+  });
+
+  it('title bar: its badges render in the badge slot', () => {
+    expect(strip(show(TitleBar))).toContain('aria-label="Inbox"');
+    const html = show(TitleBar, { badges: [probe('one'), probe('two')] });
+    expect(probes(html)).toEqual(['', '']);
+    expect(html).not.toContain('aria-label="Inbox"');
+  });
+
+  it('chat header: badges render before the state pill with the chat and its session', () => {
+    const item = chat('c1', 'p1');
+    const session = new LiveSession('c1');
+    const html = show(ChatHeader, { chat: item, session, badges: [probe('b')] });
+    expect(probes(html)).toEqual(['chat,session']);
+    expect(probes(show(ChatHeader, { chat: item, session }))).toEqual([]);
+  });
+
+  it('composers: chips render after the option chips', () => {
+    const session = new LiveSession('c1');
+    const chatHtml = show(ChatComposer, { session, chips: [probe('x')] });
+    expect(probes(chatHtml)).toEqual(['compact,session']);
+    expect(chatHtml.indexOf('data-slot-probe')).toBeGreaterThan(chatHtml.indexOf('Permission mode'));
+    const homeHtml = show(Composer, { homeChips: [probe('y')] });
+    expect(probes(homeHtml)).toEqual(['profileId,projectId']);
+    expect(probes(show(Composer))).toEqual([]);
+  });
+});

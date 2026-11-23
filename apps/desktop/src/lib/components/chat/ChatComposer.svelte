@@ -3,13 +3,20 @@
   // (while a turn runs the CLI queues it); Stop and Esc interrupt. A chat that is not
   // running resumes when the user sends (the runtime does that, on this send). Model, mode,
   // effort and Ultracode apply live where the CLI takes them, else from the next start.
+  // Further chips come from the composer chip slot (../composer/slots.ts).
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import OptionChips from '../composer/OptionChips.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
+  import { CHAT_COMPOSER_CHIPS, type ChatChipProps } from '../composer/slots';
+  import type { Slot } from '$lib/slots';
 
-  let { session, compact = false }: { session: LiveSession; compact?: boolean } = $props();
+  let {
+    session,
+    compact = false,
+    chips: extraChips = CHAT_COMPOSER_CHIPS,
+  }: { session: LiveSession; compact?: boolean; chips?: Slot<ChatChipProps> } = $props();
   const t = i18n.t;
 
   let canSend = $derived(
@@ -73,5 +80,8 @@
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
       onEffort={(settings) => void sessions.applySettings(session.id, settings)}
     />
+    {#each extraChips as chip (chip.id)}
+      <chip.component {session} {compact} />
+    {/each}
   {/snippet}
 </PromptBox>

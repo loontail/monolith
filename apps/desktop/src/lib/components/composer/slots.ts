@@ -1,0 +1,24 @@
+// Composer chip slots (W2-00b): chips after the model, mode and effort chips. A WP adds its
+// chip component and one line in the list (e.g. the account chip, a context ring).
+
+import type { ProfileId, ProjectId } from '$lib/runtime/types';
+import type { Slot } from '$lib/slots';
+import type { LiveSession } from '$lib/stores/sessions.svelte';
+
+/** An open chat's composer (components/chat/ChatComposer.svelte). */
+export interface ChatChipProps {
+  session: LiveSession;
+  /** The narrow layout (labels hidden). */
+  compact: boolean;
+}
+
+/** The home screen's composer (components/Composer.svelte): no chat exists yet. */
+export interface HomeChipProps {
+  /** The project and account the chat would start in, when chosen. */
+  projectId: ProjectId | null;
+  profileId: ProfileId | null;
+}
+
+export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [];
+
+export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [];
