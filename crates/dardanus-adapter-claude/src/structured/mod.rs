@@ -56,6 +56,10 @@ mod init;
 mod interactions;
 mod lifecycle;
 
+pub use control::{
+    ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FlagSettings, ReadGrant, ReadRequest, UserAction,
+    UserRequest,
+};
 use interactions::{Card, Route};
 use lifecycle::Tail;
 
@@ -314,7 +318,7 @@ struct Proc {
     child: Arc<PipeChild>,
     stdin: Mutex<Option<File>>,
     /// Control requests Dardanus sent, waiting for their `control_response`.
-    outgoing: Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>,
+    outgoing: Mutex<HashMap<String, oneshot::Sender<Result<Value, ControlError>>>>,
     ready: watch::Sender<bool>,
     exited: watch::Receiver<bool>,
     stop_requested: AtomicBool,
@@ -327,6 +331,8 @@ struct Proc {
     tampered: AtomicBool,
     /// The `initialize` request id (its response marks the process ready).
     initialize_id: String,
+    /// The launch's one read-only readback was used ([`ReadGrant::launch`]).
+    launch_readback: AtomicBool,
     /// Debug builds with `DARDANUS_DEV_CAPTURE=1`: the raw stream-json lines ([`crate::capture`]).
     capture: Option<Capture>,
 }

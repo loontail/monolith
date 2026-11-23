@@ -317,6 +317,7 @@ impl ChatShared {
             files_checked_at: Mutex::new(now()),
             tampered: AtomicBool::new(false),
             initialize_id: self.next_id("init"),
+            launch_readback: AtomicBool::new(false),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
@@ -373,10 +374,7 @@ impl ChatShared {
         // The launch's protocol handshake (the SDK sends the same): its response marks the
         // process ready and lists the slash commands. `account` is read for
         // `apiKeySource` only.
-        let init = stream::control_request(&proc.initialize_id, json!({ "subtype": "initialize" }));
-        if let Err(e) = self.write(&proc, &init).await {
-            tracing::debug!(error = %e, "initialize could not be written");
-        }
+        self.client(&proc).send_initialize().await;
         Ok(proc)
     }
 
@@ -724,7 +722,7 @@ async fn finish(
     }
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
     for (_, tx) in lock(&proc.outgoing).drain() {
-        let _ = tx.send(Err("the process ended".into()));
+        let _ = tx.send(Err(ControlError::Ended));
     }
     hub.unsubscribe(&shared.id);
     proc.child.terminate();
@@ -879,6 +877,7 @@ impl ChatSession {
     /// The user's Stop: the interrupt while a turn runs, then stdin closes (the CLI ends
     /// and cancels its open prompts), a bounded wait, then the job.
     pub(super) async fn stop_process(&self) -> dardanus_core::Result<()> {
+        let by = UserAction::clicked("session_stop");
         let Some(proc) = self.shared.current() else { return Ok(()) };
         if *proc.exited.borrow() {
             return Ok(());
@@ -896,7 +895,7 @@ impl ChatSession {
             w
         };
         if working {
-            let _ = self.shared.control(&proc, json!({ "subtype": "interrupt" }), Duration::from_secs(2)).await;
+            let _ = self.shared.client(&proc).user(&by, UserRequest::Interrupt, Duration::from_secs(2)).await;
         }
         drop(lock(&proc.stdin).take());
         if !self.wait_stopped(self.shared.options.stop_grace).await {

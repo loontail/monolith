@@ -1,28 +1,390 @@
 //! Host-to-CLI control requests (`control_request`) and their responses, and the
-//! refusal of CLI requests Dardanus does not serve (docs/design/chat-structured.md §4).
+//! refusal of CLI requests Dardanus does not serve (docs/design/chat-structured.md §4; ADR
+//! "Control requests: classes and when they are sent").
+//!
+//! Every request Dardanus writes goes through one [`ControlClient`], and every subtype has
+//! a [`ControlClass`] that says when it may be sent (hard constraints 4 and 11):
+//! - [`ControlClass::Launch`]: part of the launch the user started (`initialize`).
+//! - [`ControlClass::UserAction`]: changes the CLI's state (or calls out); built only as a
+//!   [`UserRequest`] and sent only with the [`UserAction`] proof of the user's click.
+//! - [`ControlClass::ReadOnly`]: reads, changes nothing, starts no model turn; built only as
+//!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, or the
+//!   launch's one settings readback per process. Decision D1 (roadmap §9) may add triggers;
+//!   until it is taken there are no others.
+//!
+//! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
+//! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
+//! have no [`ControlSubtype`] variant, so they cannot be built at all.
 
 use super::*;
 
-impl ChatShared {
-    /// Sends a control request and waits for its response.
-    pub(super) async fn control(&self, proc: &Arc<Proc>, request: Value, timeout: Duration) -> Result<Value, String> {
-        let id = self.next_id("req");
-        let (tx, rx) = oneshot::channel();
-        lock(&proc.outgoing).insert(id.clone(), tx);
-        if let Err(e) = self.write(proc, &stream::control_request(&id, request)).await {
-            lock(&proc.outgoing).remove(&id);
-            return Err(e.to_string());
-        }
-        match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(r)) => r,
-            Ok(Err(_)) => Err("the process ended".into()),
-            Err(_) => {
-                lock(&proc.outgoing).remove(&id);
-                Err("no response".into())
-            }
+/// When a control subtype may be sent (module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlClass {
+    /// Part of the launch the user started: the protocol handshake.
+    Launch,
+    /// Changes the CLI's state, or makes it call out: only on the user's action.
+    UserAction,
+    /// Reads without changing anything and starts no model turn: only with a [`ReadGrant`].
+    ReadOnly,
+}
+
+/// Every host-to-CLI control subtype Dardanus can name (protocol.md §1.8, public typings
+/// only). A subtype gets a variant, a wire name and a class here before anything sends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ControlSubtype {
+    Initialize,
+    Interrupt,
+    SetPermissionMode,
+    SetModel,
+    SetMaxThinkingTokens,
+    ApplyFlagSettings,
+    GetSettings,
+    ListPermissionRules,
+    McpStatus,
+    McpToggle,
+    McpReconnect,
+    McpReadResource,
+    GetContextUsage,
+    GetUsage,
+    FileSuggestions,
+    ReloadPlugins,
+    ReloadSkills,
+    ReloadOutputStyles,
+    RenameSession,
+    StopTask,
+    BackgroundTasks,
+    GetTaskOutput,
+    CancelAsyncMessage,
+    RewindFiles,
+}
+
+impl ControlSubtype {
+    /// Every subtype, in the order of protocol.md §1.8.
+    pub const ALL: &'static [ControlSubtype] = &[
+        ControlSubtype::Initialize,
+        ControlSubtype::Interrupt,
+        ControlSubtype::SetPermissionMode,
+        ControlSubtype::SetModel,
+        ControlSubtype::SetMaxThinkingTokens,
+        ControlSubtype::ApplyFlagSettings,
+        ControlSubtype::GetSettings,
+        ControlSubtype::ListPermissionRules,
+        ControlSubtype::McpStatus,
+        ControlSubtype::McpToggle,
+        ControlSubtype::McpReconnect,
+        ControlSubtype::McpReadResource,
+        ControlSubtype::GetContextUsage,
+        ControlSubtype::GetUsage,
+        ControlSubtype::FileSuggestions,
+        ControlSubtype::ReloadPlugins,
+        ControlSubtype::ReloadSkills,
+        ControlSubtype::ReloadOutputStyles,
+        ControlSubtype::RenameSession,
+        ControlSubtype::StopTask,
+        ControlSubtype::BackgroundTasks,
+        ControlSubtype::GetTaskOutput,
+        ControlSubtype::CancelAsyncMessage,
+        ControlSubtype::RewindFiles,
+    ];
+
+    /// The `subtype` on the wire.
+    pub fn wire(self) -> &'static str {
+        match self {
+            ControlSubtype::Initialize => "initialize",
+            ControlSubtype::Interrupt => "interrupt",
+            ControlSubtype::SetPermissionMode => "set_permission_mode",
+            ControlSubtype::SetModel => "set_model",
+            ControlSubtype::SetMaxThinkingTokens => "set_max_thinking_tokens",
+            ControlSubtype::ApplyFlagSettings => "apply_flag_settings",
+            ControlSubtype::GetSettings => "get_settings",
+            ControlSubtype::ListPermissionRules => "list_permission_rules",
+            ControlSubtype::McpStatus => "mcp_status",
+            ControlSubtype::McpToggle => "mcp_toggle",
+            ControlSubtype::McpReconnect => "mcp_reconnect",
+            ControlSubtype::McpReadResource => "mcp_read_resource",
+            ControlSubtype::GetContextUsage => "get_context_usage",
+            ControlSubtype::GetUsage => "get_usage",
+            ControlSubtype::FileSuggestions => "file_suggestions",
+            ControlSubtype::ReloadPlugins => "reload_plugins",
+            ControlSubtype::ReloadSkills => "reload_skills",
+            ControlSubtype::ReloadOutputStyles => "reload_output_styles",
+            ControlSubtype::RenameSession => "rename_session",
+            ControlSubtype::StopTask => "stop_task",
+            ControlSubtype::BackgroundTasks => "background_tasks",
+            ControlSubtype::GetTaskOutput => "get_task_output",
+            ControlSubtype::CancelAsyncMessage => "cancel_async_message",
+            ControlSubtype::RewindFiles => "rewind_files",
         }
     }
 
+    /// The class of every subtype, one row each (the ADR's table). `get_usage` makes the
+    /// CLI call the plan-usage endpoint, so it needs a click although it only reads;
+    /// `get_context_usage` is read-only in its `summary` detail (`full` makes token-count
+    /// API calls and is never built as a [`ReadRequest`]).
+    pub fn class(self) -> ControlClass {
+        use ControlClass::{Launch, ReadOnly, UserAction};
+        match self {
+            ControlSubtype::Initialize => Launch,
+            ControlSubtype::Interrupt => UserAction,
+            ControlSubtype::SetPermissionMode => UserAction,
+            ControlSubtype::SetModel => UserAction,
+            ControlSubtype::SetMaxThinkingTokens => UserAction,
+            ControlSubtype::ApplyFlagSettings => UserAction,
+            ControlSubtype::GetSettings => ReadOnly,
+            ControlSubtype::ListPermissionRules => ReadOnly,
+            ControlSubtype::McpStatus => ReadOnly,
+            ControlSubtype::McpToggle => UserAction,
+            ControlSubtype::McpReconnect => UserAction,
+            ControlSubtype::McpReadResource => ReadOnly,
+            ControlSubtype::GetContextUsage => ReadOnly,
+            ControlSubtype::GetUsage => UserAction,
+            ControlSubtype::FileSuggestions => ReadOnly,
+            ControlSubtype::ReloadPlugins => UserAction,
+            ControlSubtype::ReloadSkills => UserAction,
+            ControlSubtype::ReloadOutputStyles => UserAction,
+            ControlSubtype::RenameSession => UserAction,
+            ControlSubtype::StopTask => UserAction,
+            ControlSubtype::BackgroundTasks => UserAction,
+            ControlSubtype::GetTaskOutput => ReadOnly,
+            ControlSubtype::CancelAsyncMessage => UserAction,
+            ControlSubtype::RewindFiles => UserAction,
+        }
+    }
+}
+
+/// Proof that a control request comes from the user's action in the window (hard
+/// constraint 4): a click, or a key on the focused control, that sends it. It is created
+/// once per action at the place that action enters the runtime and is never stored:
+/// the desktop's `#[tauri::command]` handler of that action, or the chat's own entry point
+/// that only such a handler calls (`set_model`, `set_permission_mode`, `apply_settings`,
+/// the interrupt, Stop). Nothing that runs on its own (a timer, the stdout or bridge
+/// reader) has one. `user_actions_come_only_from_user_entry_points` (here) and the
+/// desktop's `user_actions_come_only_from_click_handlers` check the call sites.
+#[derive(Debug)]
+pub struct UserAction {
+    command: &'static str,
+}
+
+impl UserAction {
+    /// The proof for one user action; `command` names the IPC command it came through.
+    pub fn clicked(command: &'static str) -> UserAction {
+        UserAction { command }
+    }
+
+    /// The IPC command the action came through (logs).
+    pub fn command(&self) -> &'static str {
+        self.command
+    }
+}
+
+/// Why a read-only request may be sent now (module docs). Until decision D1 there are
+/// exactly two: the user's action, and the launch's settings readback (once per process).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReadGrant(ReadOrigin);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadOrigin {
+    User(&'static str),
+    Launch,
+}
+
+impl From<&UserAction> for ReadGrant {
+    fn from(by: &UserAction) -> ReadGrant {
+        ReadGrant(ReadOrigin::User(by.command))
+    }
+}
+
+impl ReadGrant {
+    /// The launch's one read-only readback after `initialize` (`get_settings`): `Some`
+    /// once per process, `None` after.
+    pub(super) fn launch(proc: &Proc) -> Option<ReadGrant> {
+        (!proc.launch_readback.swap(true, Ordering::AcqRel)).then_some(ReadGrant(ReadOrigin::Launch))
+    }
+}
+
+/// The keys `apply_flag_settings` may carry (cli-features.md §3.2). `permissions`, `env`,
+/// `hooks` and every other key would replace the generated `--settings` file's own and
+/// are refused.
+pub const FLAG_SETTINGS_KEYS: &[&str] =
+    &["effortLevel", "ultracode", "fastMode", "skillOverrides", "enabledPlugins", "agent"];
+
+/// The `settings` of an `apply_flag_settings` request, checked against
+/// [`FLAG_SETTINGS_KEYS`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlagSettings(serde_json::Map<String, Value>);
+
+impl FlagSettings {
+    /// Refuses a key outside [`FLAG_SETTINGS_KEYS`] (the message names it).
+    pub fn new(settings: serde_json::Map<String, Value>) -> Result<FlagSettings, String> {
+        if let Some(bad) = settings.keys().find(|k| !FLAG_SETTINGS_KEYS.contains(&k.as_str())) {
+            return Err(format!("{bad:?} cannot be applied to a running chat"));
+        }
+        Ok(FlagSettings(settings))
+    }
+
+    /// The effort and Ultracode of `session_apply_settings`: always both keys (an effort
+    /// change without `ultracode` turns Ultracode off in the CLI); `null` clears.
+    pub fn effort(effort: Option<&str>, ultracode: bool) -> FlagSettings {
+        let mut m = serde_json::Map::new();
+        m.insert("effortLevel".into(), effort.map_or(Value::Null, |e| Value::String(e.to_string())));
+        m.insert("ultracode".into(), if ultracode { Value::Bool(true) } else { Value::Null });
+        FlagSettings(m)
+    }
+}
+
+/// A request of class [`ControlClass::UserAction`]; sent only with a [`UserAction`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum UserRequest {
+    Interrupt,
+    SetModel { model: String },
+    SetPermissionMode { mode: String },
+    ApplyFlagSettings(FlagSettings),
+}
+
+impl UserRequest {
+    pub fn subtype(&self) -> ControlSubtype {
+        match self {
+            UserRequest::Interrupt => ControlSubtype::Interrupt,
+            UserRequest::SetModel { .. } => ControlSubtype::SetModel,
+            UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
+            UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
+        }
+    }
+
+    /// The `request` object on the wire.
+    pub fn body(&self) -> Value {
+        match self {
+            UserRequest::Interrupt => json!({ "subtype": "interrupt" }),
+            UserRequest::SetModel { model } => json!({ "subtype": "set_model", "model": model }),
+            UserRequest::SetPermissionMode { mode } => json!({ "subtype": "set_permission_mode", "mode": mode }),
+            UserRequest::ApplyFlagSettings(FlagSettings(settings)) => {
+                json!({ "subtype": "apply_flag_settings", "settings": settings })
+            }
+        }
+    }
+}
+
+/// A request of class [`ControlClass::ReadOnly`]; sent only with a [`ReadGrant`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadRequest {
+    GetSettings,
+}
+
+impl ReadRequest {
+    pub fn subtype(&self) -> ControlSubtype {
+        match self {
+            ReadRequest::GetSettings => ControlSubtype::GetSettings,
+        }
+    }
+
+    /// The `request` object on the wire.
+    pub fn body(&self) -> Value {
+        match self {
+            ReadRequest::GetSettings => json!({ "subtype": "get_settings" }),
+        }
+    }
+}
+
+/// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]).
+pub fn initialize_body() -> Value {
+    json!({ "subtype": "initialize" })
+}
+
+/// Why a control request got no success response.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ControlError {
+    /// The line could not be written (the process takes no input).
+    NotSent(String),
+    /// The process ended before it answered.
+    Ended,
+    /// No response in time.
+    NoResponse,
+    /// The CLI answered with an error (its text).
+    Refused(String),
+}
+
+impl std::fmt::Display for ControlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ControlError::NotSent(e) | ControlError::Refused(e) => f.write_str(e),
+            ControlError::Ended => f.write_str("the process ended"),
+            ControlError::NoResponse => f.write_str("no response"),
+        }
+    }
+}
+
+/// The one writer of host-to-CLI control requests for one process (module docs).
+pub(super) struct ControlClient<'a> {
+    shared: &'a ChatShared,
+    proc: &'a Arc<Proc>,
+}
+
+impl ChatShared {
+    /// The control client of `proc`.
+    pub(super) fn client<'a>(&'a self, proc: &'a Arc<Proc>) -> ControlClient<'a> {
+        ControlClient { shared: self, proc }
+    }
+}
+
+impl ControlClient<'_> {
+    /// The launch's `initialize` handshake (the SDK sends the same). Its response is routed
+    /// by `initialize_id` to `on_initialized`, so nothing waits here.
+    pub(super) async fn send_initialize(&self) {
+        let init = stream::control_request(&self.proc.initialize_id, initialize_body());
+        if let Err(e) = self.shared.write(self.proc, &init).await {
+            tracing::debug!(error = %e, "initialize could not be written");
+        }
+    }
+
+    /// A state-changing request, on the user's action.
+    pub(super) async fn user(
+        &self,
+        by: &UserAction,
+        request: UserRequest,
+        timeout: Duration,
+    ) -> Result<Value, ControlError> {
+        tracing::debug!(session = %self.shared.id, command = by.command(), subtype = request.subtype().wire(), "control request");
+        self.send(request.subtype(), request.body(), timeout).await
+    }
+
+    /// A read-only request, with its grant.
+    pub(super) async fn read(
+        &self,
+        grant: ReadGrant,
+        request: ReadRequest,
+        timeout: Duration,
+    ) -> Result<Value, ControlError> {
+        tracing::debug!(session = %self.shared.id, ?grant, subtype = request.subtype().wire(), "control request");
+        self.send(request.subtype(), request.body(), timeout).await
+    }
+
+    /// Writes one request and waits for its response.
+    async fn send(&self, subtype: ControlSubtype, body: Value, timeout: Duration) -> Result<Value, ControlError> {
+        let id = self.shared.next_id("req");
+        if subtype == ControlSubtype::GetSettings
+            && let Some(c) = &self.proc.capture
+        {
+            c.settings_request(&id);
+        }
+        let (tx, rx) = oneshot::channel();
+        lock(&self.proc.outgoing).insert(id.clone(), tx);
+        if let Err(e) = self.shared.write(self.proc, &stream::control_request(&id, body)).await {
+            lock(&self.proc.outgoing).remove(&id);
+            return Err(ControlError::NotSent(e.to_string()));
+        }
+        match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(r)) => r,
+            Ok(Err(_)) => Err(ControlError::Ended),
+            Err(_) => {
+                lock(&self.proc.outgoing).remove(&id);
+                Err(ControlError::NoResponse)
+            }
+        }
+    }
+}
+
+impl ChatShared {
     pub(super) async fn on_control(self: &Arc<Self>, proc: &Arc<Proc>, control: ControlIn) {
         match control {
             ControlIn::Response { request_id, result } => {
@@ -31,7 +393,7 @@ impl ChatShared {
                     return;
                 }
                 if let Some(tx) = lock(&proc.outgoing).remove(&request_id) {
-                    let _ = tx.send(result);
+                    let _ = tx.send(result.map_err(ControlError::Refused));
                 }
             }
             ControlIn::Cancel { request_id } => {
@@ -71,26 +433,9 @@ impl ChatShared {
     }
 
     /// `get_settings` (read-only): the effort and Ultracode the CLI applies now.
-    pub(super) async fn read_settings(&self, proc: &Arc<Proc>) -> Option<EffectiveSettings> {
-        let id = self.next_id("req");
-        if let Some(c) = &proc.capture {
-            c.settings_request(&id);
-        }
-        let (tx, rx) = oneshot::channel();
-        lock(&proc.outgoing).insert(id.clone(), tx);
-        let request = stream::control_request(&id, json!({ "subtype": "get_settings" }));
-        if self.write(proc, &request).await.is_err() {
-            lock(&proc.outgoing).remove(&id);
-            return None;
-        }
-        match tokio::time::timeout(self.options.chat_control_timeout, rx).await {
-            Ok(Ok(Ok(response))) => Some(effective_settings(&response)),
-            Ok(_) => None,
-            Err(_) => {
-                lock(&proc.outgoing).remove(&id);
-                None
-            }
-        }
+    pub(super) async fn read_settings(&self, proc: &Arc<Proc>, grant: ReadGrant) -> Option<EffectiveSettings> {
+        let r = self.client(proc).read(grant, ReadRequest::GetSettings, self.options.chat_control_timeout).await;
+        r.ok().map(|response| effective_settings(&response))
     }
 }
 
@@ -98,6 +443,7 @@ impl ChatSession {
     /// The model for this chat: a control request while a process runs, otherwise (or when
     /// the CLI refuses it) from the next launch on.
     pub async fn set_model(&self, model: Option<String>) -> Result<Applied, CoreError> {
+        let by = UserAction::clicked("session_set_model");
         {
             let mut st = lock(&self.shared.state);
             let mut probe = st.start.clone();
@@ -109,11 +455,8 @@ impl ChatSession {
             (Some(p), Some(m)) if *p.ready.borrow() && !*p.exited.borrow() => {
                 let r = self
                     .shared
-                    .control(
-                        &p,
-                        json!({ "subtype": "set_model", "model": m }),
-                        self.shared.options.chat_control_timeout,
-                    )
+                    .client(&p)
+                    .user(&by, UserRequest::SetModel { model: m.clone() }, self.shared.options.chat_control_timeout)
                     .await;
                 if r.is_ok() { Applied::Now } else { Applied::NextStart }
             }
@@ -134,23 +477,18 @@ impl ChatSession {
         if !LAUNCH_PERMISSION_MODES.contains(&mode) {
             return Err(invalid(format!("permission mode {mode:?} is not offered")));
         }
+        let by = UserAction::clicked("session_set_permission_mode");
         let before = std::mem::replace(&mut lock(&self.shared.state).mode, mode.to_string());
         let applied = match self.shared.current() {
             Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
-                let r = self
-                    .shared
-                    .control(
-                        &p,
-                        json!({ "subtype": "set_permission_mode", "mode": mode }),
-                        self.shared.options.chat_control_timeout,
-                    )
-                    .await;
+                let request = UserRequest::SetPermissionMode { mode: mode.to_string() };
+                let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
                 match r {
                     Ok(_) => Applied::Now,
-                    Err(e) if e == "no response" || e == "the process ended" => Applied::NextStart,
+                    Err(ControlError::NoResponse | ControlError::Ended) => Applied::NextStart,
                     Err(e) => {
                         lock(&self.shared.state).mode = before;
-                        let message = stream::clean_text(stream::truncate(&e, 500).0);
+                        let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
                         return Err(policy("modeRefused", message));
                     }
                 }
@@ -176,6 +514,7 @@ impl ChatSession {
         {
             return Err(invalid(format!("effort level {level:?} is not offered")));
         }
+        let by = UserAction::clicked("session_apply_settings");
         let before = {
             let mut st = lock(&self.shared.state);
             let before = (st.start.effort.clone(), st.ultracode);
@@ -186,31 +525,23 @@ impl ChatSession {
         let mut effective = None;
         let applied = match self.shared.current() {
             Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
-                // Only these two keys: `permissions` or `env` would replace the generated
-                // settings' own (cli-features.md §3.2).
-                let settings = json!({
-                    "effortLevel": effort,
-                    "ultracode": if ultracode { Value::Bool(true) } else { Value::Null },
-                });
-                let r = self
-                    .shared
-                    .control(
-                        &p,
-                        json!({ "subtype": "apply_flag_settings", "settings": settings }),
-                        self.shared.options.chat_control_timeout,
-                    )
-                    .await;
+                // Only these two keys (`FlagSettings` refuses `permissions`, `env`, `hooks`,
+                // which would replace the generated settings' own; cli-features.md §3.2).
+                let settings = FlagSettings::effort(effort.as_deref(), ultracode);
+                let request = UserRequest::ApplyFlagSettings(settings);
+                let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
                 match r {
                     Ok(_) => {
-                        effective = self.shared.read_settings(&p).await;
+                        // Part of the same click: what the CLI applies now (read-only).
+                        effective = self.shared.read_settings(&p, ReadGrant::from(&by)).await;
                         Applied::Now
                     }
-                    Err(e) if e == "no response" || e == "the process ended" => Applied::NextStart,
+                    Err(ControlError::NoResponse | ControlError::Ended) => Applied::NextStart,
                     Err(e) => {
                         let mut st = lock(&self.shared.state);
                         (st.start.effort, st.ultracode) = before;
                         drop(st);
-                        let message = stream::clean_text(stream::truncate(&e, 500).0);
+                        let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
                         return Err(policy("settingsRefused", message));
                     }
                 }
@@ -227,6 +558,7 @@ impl ChatSession {
 
     /// The control-protocol interrupt, only while a turn runs, once per turn (spec §4).
     pub(super) async fn interrupt_turn(&self) -> dardanus_core::Result<()> {
+        let by = UserAction::clicked("session_interrupt");
         let proc = self.shared.current().ok_or_else(|| policy("notRunning", "no process runs"))?;
         {
             let mut st = lock(&self.shared.state);
@@ -240,9 +572,257 @@ impl ChatSession {
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("interruptSent".into()), json!({}))]);
         self.shared
-            .control(&proc, json!({ "subtype": "interrupt" }), self.shared.options.chat_control_timeout)
+            .client(&proc)
+            .user(&by, UserRequest::Interrupt, self.shared.options.chat_control_timeout)
             .await
             .map(|_| ())
             .map_err(|e| policy("interruptFailed", e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn every_control_subtype_has_a_class() {
+        use ControlClass::{Launch, ReadOnly, UserAction as User};
+        let table: &[(ControlSubtype, &str, ControlClass)] = &[
+            (ControlSubtype::Initialize, "initialize", Launch),
+            (ControlSubtype::Interrupt, "interrupt", User),
+            (ControlSubtype::SetPermissionMode, "set_permission_mode", User),
+            (ControlSubtype::SetModel, "set_model", User),
+            (ControlSubtype::SetMaxThinkingTokens, "set_max_thinking_tokens", User),
+            (ControlSubtype::ApplyFlagSettings, "apply_flag_settings", User),
+            (ControlSubtype::GetSettings, "get_settings", ReadOnly),
+            (ControlSubtype::ListPermissionRules, "list_permission_rules", ReadOnly),
+            (ControlSubtype::McpStatus, "mcp_status", ReadOnly),
+            (ControlSubtype::McpToggle, "mcp_toggle", User),
+            (ControlSubtype::McpReconnect, "mcp_reconnect", User),
+            (ControlSubtype::McpReadResource, "mcp_read_resource", ReadOnly),
+            (ControlSubtype::GetContextUsage, "get_context_usage", ReadOnly),
+            (ControlSubtype::GetUsage, "get_usage", User),
+            (ControlSubtype::FileSuggestions, "file_suggestions", ReadOnly),
+            (ControlSubtype::ReloadPlugins, "reload_plugins", User),
+            (ControlSubtype::ReloadSkills, "reload_skills", User),
+            (ControlSubtype::ReloadOutputStyles, "reload_output_styles", User),
+            (ControlSubtype::RenameSession, "rename_session", User),
+            (ControlSubtype::StopTask, "stop_task", User),
+            (ControlSubtype::BackgroundTasks, "background_tasks", User),
+            (ControlSubtype::GetTaskOutput, "get_task_output", ReadOnly),
+            (ControlSubtype::CancelAsyncMessage, "cancel_async_message", User),
+            (ControlSubtype::RewindFiles, "rewind_files", User),
+        ];
+        assert_eq!(table.iter().map(|r| r.0).collect::<Vec<_>>(), ControlSubtype::ALL, "one row per subtype");
+        for (subtype, wire, class) in table {
+            assert_eq!(subtype.wire(), *wire);
+            assert_eq!(subtype.class(), *class, "{wire}");
+        }
+        let mut names: Vec<&str> = ControlSubtype::ALL.iter().map(|s| s.wire()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), ControlSubtype::ALL.len(), "wire names are unique");
+        // Only `initialize` is a launch request.
+        assert_eq!(ControlSubtype::ALL.iter().filter(|s| s.class() == Launch).count(), 1);
+    }
+
+    #[test]
+    fn typed_requests_carry_their_class_and_internal_subtypes_cannot_be_built() {
+        let user = [
+            UserRequest::Interrupt,
+            UserRequest::SetModel { model: "opus".into() },
+            UserRequest::SetPermissionMode { mode: "plan".into() },
+            UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+        ];
+        for r in &user {
+            assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
+            assert_eq!(r.body()["subtype"], r.subtype().wire());
+        }
+        let read = [ReadRequest::GetSettings];
+        for r in &read {
+            assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
+            assert_eq!(r.body()["subtype"], r.subtype().wire());
+        }
+        assert_eq!(initialize_body()["subtype"], ControlSubtype::Initialize.wire());
+        // protocol.md §1.8: in the SDK bundle, not in its public typings (constraints 2, 10, 12).
+        let internal = [
+            "claude_authenticate",
+            "claude_oauth_callback",
+            "claude_oauth_wait_for_completion",
+            "set_cwd",
+            "remote_control",
+            "submit_feedback",
+            "submit_survey_feedback",
+            "message_rated",
+            "ultrareview_launch",
+            "side_question",
+            "generate_session_title",
+            "export_conversation",
+            "get_plan",
+            "get_status",
+            "get_skills_dialog",
+            "get_memory_dialog",
+            "get_sandbox_dialog",
+            "get_chrome_browsers",
+            "select_chrome_browser",
+            "set_chrome_browser_hints",
+            "get_chrome_dialog",
+            "mcp_authenticate",
+            "mcp_oauth_callback_url",
+            "mcp_clear_auth",
+            "set_mcp_permission_mode_override",
+            "channel_enable",
+            "claim_session",
+            "set_prompt_suggestions_paused",
+        ];
+        for name in internal {
+            assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != name), "{name} must not be representable");
+        }
+    }
+
+    #[test]
+    fn apply_flag_settings_takes_only_the_allowed_keys() {
+        let one = |k: &str| {
+            let mut m = serde_json::Map::new();
+            m.insert(k.to_string(), json!(true));
+            FlagSettings::new(m)
+        };
+        for k in FLAG_SETTINGS_KEYS {
+            assert!(one(k).is_ok(), "{k}");
+        }
+        for k in ["permissions", "env", "hooks", "apiKeyHelper", "model", "outputStyle", "enableAllProjectMcpServers"] {
+            let e = one(k).unwrap_err();
+            assert!(e.contains(k), "{e}");
+        }
+        let mut mixed = serde_json::Map::new();
+        mixed.insert("effortLevel".into(), json!("high"));
+        mixed.insert("permissions".into(), json!({ "allow": ["Bash"] }));
+        assert!(FlagSettings::new(mixed).is_err(), "one bad key refuses the whole request");
+        assert_eq!(
+            FLAG_SETTINGS_KEYS,
+            ["effortLevel", "ultracode", "fastMode", "skillOverrides", "enabledPlugins", "agent"]
+        );
+    }
+
+    /// Every control request sent before the ControlClient keeps its bytes on the wire.
+    #[test]
+    fn todays_control_requests_keep_their_wire_bytes() {
+        let wire = |id: &str, body: Value| String::from_utf8(stream::line(&stream::control_request(id, body))).unwrap();
+        // (new builder, the request object the code built before, the bytes on the wire)
+        let cases: Vec<(Value, Value, &str)> = vec![
+            (
+                initialize_body(),
+                json!({ "subtype": "initialize" }),
+                "{\"request\":{\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                UserRequest::Interrupt.body(),
+                json!({ "subtype": "interrupt" }),
+                "{\"request\":{\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                UserRequest::SetModel { model: "claude-opus-5-5".into() }.body(),
+                json!({ "subtype": "set_model", "model": "claude-opus-5-5" }),
+                "{\"request\":{\"model\":\"claude-opus-5-5\",\"subtype\":\"set_model\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                UserRequest::SetPermissionMode { mode: "acceptEdits".into() }.body(),
+                json!({ "subtype": "set_permission_mode", "mode": "acceptEdits" }),
+                "{\"request\":{\"mode\":\"acceptEdits\",\"subtype\":\"set_permission_mode\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                UserRequest::ApplyFlagSettings(FlagSettings::effort(Some("max"), false)).body(),
+                json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": Some("max"), "ultracode": Value::Null } }),
+                "{\"request\":{\"settings\":{\"effortLevel\":\"max\",\"ultracode\":null},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                UserRequest::ApplyFlagSettings(FlagSettings::effort(None, true)).body(),
+                json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": None::<String>, "ultracode": Value::Bool(true) } }),
+                "{\"request\":{\"settings\":{\"effortLevel\":null,\"ultracode\":true},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+            (
+                ReadRequest::GetSettings.body(),
+                json!({ "subtype": "get_settings" }),
+                "{\"request\":{\"subtype\":\"get_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
+            ),
+        ];
+        for (new, old, bytes) in cases {
+            assert_eq!(wire("r1", new), bytes);
+            assert_eq!(wire("r1", old), bytes);
+        }
+    }
+
+    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
+    fn production_sources() -> Vec<(String, String)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
+                    out.push((path.display().to_string(), code));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
+        out
+    }
+
+    /// The name of the function a line belongs to (the nearest `fn` above it).
+    fn enclosing_fn(lines: &[&str], at: usize) -> String {
+        for line in lines[..=at].iter().rev() {
+            let t = line.trim_start();
+            let t = t.strip_prefix("pub(super) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
+            let t = t.strip_prefix("async ").unwrap_or(t);
+            if let Some(rest) = t.strip_prefix("fn ") {
+                return rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            }
+        }
+        String::new()
+    }
+
+    /// Where each guarded call may appear in production code: `UserAction::clicked` only in
+    /// the chat's user entry points, the `initialize` handshake only in the spawn, the
+    /// launch's read grant only after `initialize`, and control requests only here.
+    #[test]
+    fn user_actions_come_only_from_user_entry_points() {
+        let rules: &[(&str, &[&str])] = &[
+            (
+                "UserAction::clicked(",
+                &["set_model", "set_permission_mode", "apply_settings", "interrupt_turn", "stop_process"],
+            ),
+            (".send_initialize(", &["spawn"]),
+            ("ReadGrant::launch(", &["on_initialized"]),
+            ("stream::control_request(", &["send_initialize", "send"]),
+        ];
+        let sources = production_sources();
+        assert!(sources.len() > 20, "the crate's sources were found");
+        for (needle, allowed) in rules {
+            let mut seen = 0;
+            for (path, code) in &sources {
+                let lines: Vec<&str> = code.lines().collect();
+                for (i, line) in lines.iter().enumerate() {
+                    let t = line.trim_start();
+                    if t.starts_with("//") || !line.contains(needle) {
+                        continue;
+                    }
+                    let f = enclosing_fn(&lines, i);
+                    assert!(allowed.contains(&f.as_str()), "{needle} in {f} ({path}:{})", i + 1);
+                    if *needle == "stream::control_request(" {
+                        assert!(
+                            path.ends_with("control.rs"),
+                            "control requests are written only in control.rs: {path}"
+                        );
+                    }
+                    seen += 1;
+                }
+            }
+            assert!(seen > 0, "{needle} is used somewhere");
+        }
     }
 }

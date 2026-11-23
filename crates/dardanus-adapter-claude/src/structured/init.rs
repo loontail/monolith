@@ -115,7 +115,8 @@ impl ChatShared {
                 let shared = Arc::clone(self);
                 let proc = Arc::clone(proc);
                 tokio::spawn(async move {
-                    if let Some(effective) = shared.read_settings(&proc).await {
+                    let Some(grant) = ReadGrant::launch(&proc) else { return };
+                    if let Some(effective) = shared.read_settings(&proc, grant).await {
                         shared.publish(vec![app_event(
                             &shared.id,
                             EventKind::Other("settingsReported".into()),
