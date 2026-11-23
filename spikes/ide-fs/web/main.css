@@ -1,0 +1,6 @@
+html, body { margin: 0; background: #111316; color: #d4d4d4; font: 12px system-ui, sans-serif; }
+header { padding: 6px 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; }
+#stage { display: flex; gap: 8px; padding: 0 10px; flex-wrap: wrap; }
+#stage video, #stage canvas, #stage iframe { border: 1px solid #333; max-width: 420px; max-height: 240px; }
+pre { padding: 6px 10px; white-space: pre-wrap; max-height: 45vh; overflow: auto; }
