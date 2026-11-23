@@ -57,7 +57,14 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
-Also merged: W2-00a (4a9c2e1).
+Also merged: W2-00a (4a9c2e1), and W2-14, the IDE spikes ([spike-ide.md](research/discovery-2026-11-22/spike-ide.md)).
+
+W2-14's main results:
+- **Frames.** On Windows, Tauri injects `__TAURI_INTERNALS__` into every frame. Viewer frames must therefore be served by Dardanus's own WebView2 handler on a host Tauri does not register (W4-01 acceptance updated).
+- **Media and CORS.** Range video seeking and canvas/WebGL CORS pass.
+- **Editor.** CodeMirror handles 5 MB with highlighting.
+- **Watcher.** Use notify without the debouncer's `FileIdMap` cache, and filter `target`/`node_modules` before batching.
+- **Optional, not done.** A private report to Tauri about the frame injection would go to an outside party, so it needs the user's yes.
 - Module splits: `stream/`, `structured/`, `sessions/`, runtime tests by area, fake-claude `chat/` with a knob registry.
 - One `ControlClient` with Launch / UserAction / ReadOnly classes. ADR 0009 is accepted with D1 (a); the view-open grant arrives with W3-05 or W3-02a.
 - 14 reserved `EventKind` variants.
@@ -70,8 +77,7 @@ Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-12: managed-policy detection;
 - W2-13: early fixes CU-05, CU-08, CU-13;
 - W2-07b: sidebar state and account rows;
-- W2-08: trust gate;
-- W2-14: IDE spikes.
+- W2-08: trust gate.
 
 The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
 
