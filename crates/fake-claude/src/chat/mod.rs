@@ -1,50 +1,64 @@
 //! Structured print mode: `-p --input-format stream-json --output-format stream-json`, the
-//! transport of Dardanus chats (ADR 0008). Shapes follow the Agent SDK reference
-//! (code.claude.com/docs/en/agent-sdk/typescript) and B2 headless.md.
+//! transport of Dardanus chats (ADR 0008). By default the frames follow what Claude Code
+//! 2.1.330 sends (docs/research/discovery-2026-11-22/protocol.md §1, its rows F1-F11, and
+//! the Agent SDK reference it cites); the fake's earlier shapes stay behind knobs.
 //!
 //! - **Long-lived.** stdin is read on its own thread; one turn runs per `user` line, more
 //!   lines queue; control requests are answered while a turn runs. End of input finishes
 //!   the queued turns and exits 0 (an open permission request is cancelled and denied).
-//! - **Output.** `system/init` (at start, or before the first turn with
-//!   `FAKE_CLAUDE_STREAM_INIT=first-message`), per model call the partial `stream_event`s
-//!   (`--include-partial-messages`, main conversation only) and one `assistant` message
-//!   per content block (same message id), `user` tool results, subagent messages with
-//!   `parent_tool_use_id`, `system/status`, and one `result` per turn with `usage`,
-//!   `total_cost_usd` (process total), `num_turns`, `duration_ms`, `permission_denials`.
-//! - **Control protocol.** `initialize` (commands, the model catalog `models` with effort
-//!   levels and Auto support, an `account` with `apiKeySource`, `fast_mode_state`),
-//!   `interrupt` (the turn ends with `error_during_execution`; an open permission request
-//!   gets a `control_cancel_request`), `set_model`, `set_permission_mode` (`auto` only on a
-//!   model with Auto: "Cannot set permission mode to auto: auto mode unavailable for this
-//!   model"), `apply_flag_settings` (`effortLevel`, `ultracode`; the keys sent are logged),
-//!   `get_settings` (`applied.effort` / `applied.ultracode`, plus an `effective.env` value a
-//!   host must not keep); any other subtype gets an error response.
+//! - **Per turn.** A `command_lifecycle` frame for a uuid-stamped message, then
+//!   `system/init` (after every user message; `FAKE_CLAUDE_STREAM_INIT` moves it), then per
+//!   model call `system/status` `requesting`, the partial `stream_event`s
+//!   (`--include-partial-messages`, main conversation only) and one `assistant` message per
+//!   content block (same message id, `stop_reason: null`, the `message_start` usage
+//!   placeholder; the real output count comes in `message_delta.usage`), `user` tool
+//!   results, subagent messages with `parent_tool_use_id`, one `rate_limit_event` per
+//!   process (claude.ai sign-in), `tool_progress` heartbeats while a main-thread tool runs
+//!   (every 30 s), and one `result` per turn with `usage` (`output_tokens_details`),
+//!   `total_cost_usd` and `modelUsage` (process totals), `num_turns`, `terminal_reason`,
+//!   `queued_turn_count`, `user_message_uuid(s)` and `permission_denials`. Thinking text is
+//!   omitted (`system/thinking_tokens` show progress). With
+//!   `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, `system/session_state_changed`. The
+//!   transcript file appears with the first user message.
+//! - **Control protocol.** `initialize` (commands, agents, output styles, the model catalog
+//!   `models` with effort levels and Auto support, an `account` with `apiKeySource` and
+//!   `subscriptionType`, `fast_mode_state`; the wrapper's `pending_*` arrays), `interrupt`
+//!   (the receipt; `cancel_queued` drops the queued messages; a cut block arrives as an
+//!   `aborted` assistant message; the turn ends with `error_during_execution`; an open
+//!   permission request gets a `control_cancel_request`), `set_model`,
+//!   `set_permission_mode` (`auto` only on a model with Auto: "Cannot set permission mode to
+//!   auto: auto mode unavailable for this model"), `apply_flag_settings` (`effortLevel`,
+//!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /
+//!   `applied.ultracode`, plus an `effective.env` value a host must not keep); any other
+//!   subtype gets an error response.
 //! - **Auto mode** approves the calls that would ask (the classifier), logged as
 //!   `auto_approved`.
 //! - **Permission host.** With `--permission-prompt-tool stdio`, a call that needs
-//!   approval, AskUserQuestion and ExitPlanMode send `can_use_tool` control requests and
-//!   wait for the `control_response` (`allow` with `updatedInput` / `updatedPermissions`,
-//!   or `deny`). Without it, AskUserQuestion and ExitPlanMode are unavailable and a call
-//!   that needs approval goes to a PermissionRequest hook or is denied, as in `-p`.
+//!   approval, AskUserQuestion and ExitPlanMode send `can_use_tool` control requests (with
+//!   the CLI's display copy, the reason and its type, and `matched_ask_rule` when an ask
+//!   rule of `--settings` matched) and wait for the `control_response` (`allow` with
+//!   `updatedInput` / `updatedPermissions`, or `deny`). Without it, AskUserQuestion and
+//!   ExitPlanMode are unavailable and a call that needs approval goes to a
+//!   PermissionRequest hook or is denied, as in `-p`.
 //!
 //! What a turn does follows words in the prompt (case-insensitive; combinable):
 //! `think` (a thinking block with `system/thinking_tokens` frames), `ponder` (a long
-//! thinking block whose text is omitted, as on Opus 5.5), `slow` (a long streamed reply,
-//! interruptible), `read`
+//! thinking block), `slow` (a long streamed reply, interruptible), `read`
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
-//! `agent` (an Explore subagent that reads a file), `todo` (TodoWrite), `ask`
-//! (AskUserQuestion), `plan` (ExitPlanMode), `elicit` (an MCP elicitation through the
-//! Elicitation hook), `big` (a 100 KB tool result), `hidden` (a tool input with a bidi
-//! control), `apierror` (an API error result), `bye` (exit 0 after the result), `crash`
-//! (exit 3 in the middle of the turn).
+//! `agent` (an Explore subagent that reads a file), `todo` (TodoWrite, only with
+//! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
+//! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
+//! `hidden` (a tool input with a bidi control), `apierror` (an API error result), `bye`
+//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn).
 //!
-//! Knobs: `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces, default 2;
-//! `slow` turns use at least 40, `ponder` at least 80), `FAKE_CLAUDE_API_KEY_SOURCE`
-//! (overrides `apiKeySource`), `FAKE_CLAUDE_STREAM_INIT`, `FAKE_CLAUDE_THINKING_DISPLAY`
-//! (`omitted`: thinking text is never sent, as on Opus 5.5), `FAKE_CLAUDE_CAPABILITIES`
-//! (replaces the `capabilities` of `system/init`); all in `--help`. Every stdin line is logged by
-//! type and subtype only (`stdin`), and every permission answer by its shape
-//! (`permission_answer`, with the `updatedPermissions` types and destinations).
+//! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
+//! default 2; `slow` turns use at least 40, `ponder` at least 80),
+//! `FAKE_CLAUDE_API_KEY_SOURCE` (overrides `apiKeySource`), `FAKE_CLAUDE_STREAM_INIT`,
+//! `FAKE_CLAUDE_THINKING_DISPLAY`, `FAKE_CLAUDE_CAPABILITIES`, `FAKE_CLAUDE_PLAN`,
+//! `FAKE_CLAUDE_HEARTBEAT_MS` and `FAKE_CLAUDE_LEGACY` (the earlier fake shapes, item by
+//! item). Every stdin line is logged by type and subtype only (`stdin`), every permission
+//! answer by its shape (`permission_answer`, with the `updatedPermissions` types and
+//! destinations), and every interrupt (`interrupt`, with `cancel_queued`).
 //!
 //! Modules: this file holds the chat state, the stdin thread and the event loop;
 //! `init` the `system/init` frame and the `initialize` response; `turn` one user
@@ -57,7 +71,7 @@ mod init;
 mod scenarios;
 mod turn;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{BufRead, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -73,13 +87,106 @@ use crate::session::Session;
 #[rustfmt::skip]
 const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_STREAM_DELAY_MS", "<ms>", "2", "structured mode: pause between streamed pieces (`slow` at least 40, `ponder` 80)"),
-    knob("FAKE_CLAUDE_STREAM_INIT", "first-message", "at start", "structured mode: system/init before the first turn instead of at start"),
+    knob("FAKE_CLAUDE_STREAM_INIT", "per-message|start|first-message", "per-message", "structured mode: system/init after every user message (2.1.330), once at start, or once before the first turn"),
     knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
+    knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
 ];
 
 /// Every knob of the structured mode, for the registry.
 pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(init::KNOBS).chain(scenarios::knobs())
+    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(scenarios::knobs())
+}
+
+/// When `system/init` is sent (`FAKE_CLAUDE_STREAM_INIT`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InitMode {
+    /// After every user message, at the start of its turn (2.1.330: DTS:6617, REAL).
+    PerMessage,
+    /// Once, at start (the fake before 2.1.330's shapes).
+    Start,
+    /// Once, before the first turn.
+    FirstMessage,
+}
+
+impl InitMode {
+    fn parse(v: Option<&str>) -> InitMode {
+        match v.map(str::trim) {
+            Some("start") => InitMode::Start,
+            Some("first-message") => InitMode::FirstMessage,
+            Some("" | "per-message") | None => InitMode::PerMessage,
+            Some(other) => {
+                log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_STREAM_INIT", "value": other }));
+                InitMode::PerMessage
+            }
+        }
+    }
+}
+
+/// `FAKE_CLAUDE_LEGACY`: shapes kept as the fake sent them before it followed 2.1.330's
+/// defaults (README "Legacy shapes"). Init timing, thinking display and capabilities have
+/// knobs of their own (`FAKE_CLAUDE_STREAM_INIT`, `FAKE_CLAUDE_THINKING_DISPLAY`,
+/// `FAKE_CLAUDE_CAPABILITIES`; `command_lifecycle` follows `msg_lifecycle_v1`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Legacy {
+    /// `initialize`: `agents: []`, one output style, no `pending_*` wrapper arrays.
+    initialize: bool,
+    /// `can_use_tool` with `decision_reason` only.
+    permission: bool,
+    /// `interrupt`: `{still_queued: []}` whatever is queued, `cancel_queued` ignored, no
+    /// `aborted` partial.
+    interrupt: bool,
+    /// `result` without `terminal_reason`, `queued_turn_count`, `user_message_uuid(s)` (nor
+    /// those echoes on the first reply frames) and with a short per-turn `modelUsage`.
+    result: bool,
+    /// `assistant` messages with the call's final `stop_reason` and output count, after
+    /// their `content_block_stop`; `message_delta.usage` with `output_tokens` only.
+    assistant: bool,
+    /// No `rate_limit_event`.
+    rate_limit: bool,
+    /// No `system/status` `requesting`.
+    requesting: bool,
+    /// The transcript file is created at start.
+    transcript: bool,
+    /// The earlier tool list (with `TodoWrite`, without the 2.1.330 tools) and the `todo`
+    /// scenario's TodoWrite call.
+    tools: bool,
+}
+
+impl Legacy {
+    /// Every item (the knob's meaning in `KNOBS` lists them too).
+    #[cfg(test)]
+    const ITEMS: &[&str] = &[
+        "initialize",
+        "permission",
+        "interrupt",
+        "result",
+        "assistant",
+        "rate-limit",
+        "requesting",
+        "transcript",
+        "tools",
+    ];
+
+    /// The comma-separated items (trimmed, empty ones dropped) and the unknown ones.
+    fn parse(v: Option<&str>) -> (Legacy, Vec<String>) {
+        let mut l = Legacy::default();
+        let mut unknown = Vec::new();
+        for item in v.unwrap_or("").split(',').map(str::trim).filter(|i| !i.is_empty()) {
+            match item {
+                "initialize" => l.initialize = true,
+                "permission" => l.permission = true,
+                "interrupt" => l.interrupt = true,
+                "result" => l.result = true,
+                "assistant" => l.assistant = true,
+                "rate-limit" => l.rate_limit = true,
+                "requesting" => l.requesting = true,
+                "transcript" => l.transcript = true,
+                "tools" => l.tools = true,
+                other => unknown.push(other.to_string()),
+            }
+        }
+        (l, unknown)
+    }
 }
 
 enum Input {
@@ -91,6 +198,15 @@ enum Input {
 enum Stop {
     Interrupted,
     Eof,
+}
+
+/// A main-thread tool call that is running (its `tool_progress` heartbeats).
+struct Running {
+    tool_use_id: String,
+    tool_name: String,
+    started: Instant,
+    /// When the next heartbeat is due, from `started`.
+    next: Duration,
 }
 
 struct Chat {
@@ -106,23 +222,49 @@ struct Chat {
     replay: bool,
     forward_text: bool,
     init_sent: bool,
-    init_at_start: bool,
+    init_mode: InitMode,
+    legacy: Legacy,
+    /// The `capabilities` of `system/init`; the behaviours they name follow them.
+    capabilities: Vec<String>,
+    /// `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`.
+    session_state: bool,
+    /// `FAKE_CLAUDE_HEARTBEAT_MS` (`None`: no heartbeats).
+    heartbeat: Option<Duration>,
     delay: Duration,
     cost_total: f64,
+    /// Per-model totals of the process (`result.modelUsage`).
+    model_usage: BTreeMap<String, turn::ModelTotals>,
     api_key_source: String,
     /// The flag layer's `effortLevel` (`apply_flag_settings`); `None`: never set.
     flag_effort: Option<Option<String>>,
     /// Ultracode on (`--effort ultracode`, `"ultracode": true` in `--settings`, or
     /// `apply_flag_settings`).
     ultracode: bool,
-    /// `FAKE_CLAUDE_THINKING_DISPLAY=omitted`.
+    /// Thinking text is omitted (the default; `FAKE_CLAUDE_THINKING_DISPLAY=summarized`
+    /// sends it).
     thinking_omitted: bool,
+    /// The `uuid` of the user message the running turn answers.
+    answering: Option<String>,
+    /// The turn's first non-ping stream event and first assistant message still have to
+    /// echo `user_message_uuid(s)`.
+    echo_stream: bool,
+    echo_assistant: bool,
+    rate_limit_sent: bool,
+    /// The `can_use_tool` request waiting for its answer (`pending_permission_requests`).
+    open_request: Option<Value>,
+    running: Option<Running>,
 }
 
 fn emit(v: &Value) {
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "{v}");
     let _ = o.flush();
+}
+
+/// `FAKE_CLAUDE_HEARTBEAT_MS`: unset gives 2.1.330's 30 s (TS:5744); `0` none.
+fn heartbeat(v: Option<&str>) -> Option<Duration> {
+    let ms = v.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(30_000);
+    (ms > 0).then(|| Duration::from_millis(ms))
 }
 
 pub fn run(p: &Parsed, s: Session) -> i32 {
@@ -148,17 +290,21 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         }
         let _ = tx.send(Input::Eof);
     });
-    let delay = std::env::var("FAKE_CLAUDE_STREAM_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
-    let api_key_source = std::env::var("FAKE_CLAUDE_API_KEY_SOURCE")
-        .ok()
+    let var = |name: &str| std::env::var(name).ok();
+    let delay = var("FAKE_CLAUDE_STREAM_DELAY_MS").and_then(|v| v.parse().ok()).unwrap_or(2);
+    let api_key_source = var("FAKE_CLAUDE_API_KEY_SOURCE")
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| s.auth.api_key_source().to_string());
     let ultracode =
         s.effort.as_deref() == Some("ultracode") || s.settings.get("ultracode").and_then(Value::as_bool) == Some(true);
+    let (legacy, unknown) = Legacy::parse(var("FAKE_CLAUDE_LEGACY").as_deref());
+    if !unknown.is_empty() {
+        log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_LEGACY", "items": unknown }));
+    }
     let mut c = Chat {
         flag_effort: None,
         ultracode,
-        thinking_omitted: std::env::var("FAKE_CLAUDE_THINKING_DISPLAY").ok().as_deref() == Some("omitted"),
+        thinking_omitted: scenarios::thinking_omitted(var("FAKE_CLAUDE_THINKING_DISPLAY").as_deref()),
         rx,
         queue: VecDeque::new(),
         responses: HashMap::new(),
@@ -170,10 +316,24 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         replay: p.flag("replay-user-messages"),
         forward_text: p.flag("forward-subagent-text"),
         init_sent: false,
-        init_at_start: std::env::var("FAKE_CLAUDE_STREAM_INIT").ok().as_deref() != Some("first-message"),
+        init_mode: InitMode::parse(var("FAKE_CLAUDE_STREAM_INIT").as_deref()),
+        legacy,
+        capabilities: init::capabilities(var("FAKE_CLAUDE_CAPABILITIES").as_deref()),
+        session_state: matches!(
+            var("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS").as_deref().map(str::trim),
+            Some("1" | "true")
+        ),
+        heartbeat: heartbeat(var("FAKE_CLAUDE_HEARTBEAT_MS").as_deref()),
         delay: Duration::from_millis(delay),
         cost_total: 0.0,
+        model_usage: BTreeMap::new(),
         api_key_source,
+        answering: None,
+        echo_stream: false,
+        echo_assistant: false,
+        rate_limit_sent: false,
+        open_request: None,
+        running: None,
         s,
     };
     if let Some(tool) = p.value("permission-prompt-tool")
@@ -181,10 +341,13 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     {
         log("not_simulated", json!({ "flag": "--permission-prompt-tool", "value": tool }));
     }
-    c.s.transcript.touch();
+    // 2.1.330 writes the transcript with the first user message (BT-07; append creates it).
+    if c.legacy.transcript {
+        c.s.transcript.touch();
+    }
     let extra = json!({ "source": c.s.source, "model": c.s.model });
     c.s.fire("SessionStart", extra);
-    if c.init_at_start {
+    if c.init_mode == InitMode::Start {
         c.emit_init();
     }
     loop {
@@ -257,7 +420,8 @@ impl Chat {
         }
     }
 
-    /// A pause between streamed pieces, reading stdin meanwhile.
+    /// A pause between streamed pieces, reading stdin meanwhile (and sending the running
+    /// tool's heartbeats).
     fn pause(&mut self, d: Duration) -> Result<(), Stop> {
         let until = Instant::now() + d;
         loop {
@@ -265,6 +429,7 @@ impl Chat {
             if self.interrupted {
                 return Err(Stop::Interrupted);
             }
+            self.beat();
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 return Ok(());
@@ -276,6 +441,43 @@ impl Chat {
             }
         }
     }
+
+    /// Whether init's `capabilities` list `cap`.
+    fn offers(&self, cap: &str) -> bool {
+        self.capabilities.iter().any(|c| c == cap)
+    }
+
+    /// `system/session_state_changed` (only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`,
+    /// TS:5932-5958; the same state may repeat).
+    fn session_state(&mut self, state: &str) {
+        if self.session_state {
+            emit(
+                &json!({ "type": "system", "subtype": "session_state_changed", "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+            );
+        }
+    }
+
+    /// `command_lifecycle` for a uuid-stamped user message, when init offers
+    /// `msg_lifecycle_v1`.
+    // shape: undocumented in 2.1.330 (protocol.md §1.4 and Q1): REAL shows one top-level
+    // frame per uuid-stamped message about 31 ms after it, before init. The keys are a
+    // guess until V1 (W2-02): `user_message_uuid` as on every other echo (TS:2000-2036) and
+    // a `state`, `started` here and `cancelled` as the interrupt docs name it (DTS:5088).
+    fn lifecycle(&mut self, message_uuid: &str, state: &str) {
+        if self.offers("msg_lifecycle_v1") {
+            emit(
+                &json!({ "type": "command_lifecycle", "state": state, "user_message_uuid": message_uuid, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+            );
+        }
+    }
+
+    /// The queued messages the user typed (`origin.kind` human), for `queued_turn_count`.
+    fn queued_human(&self) -> usize {
+        self.queue
+            .iter()
+            .filter(|m| m.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str) == Some("human"))
+            .count()
+    }
 }
 
 /// Block types of a user message (for the log; no content).
@@ -284,5 +486,51 @@ fn blocks(msg: &Value) -> Vec<Value> {
         Some(Value::Array(b)) => b.iter().map(|x| x.get("type").cloned().unwrap_or(Value::Null)).collect(),
         Some(Value::String(_)) => vec![json!("string")],
         _ => vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InitMode, Legacy, heartbeat};
+    use std::time::Duration;
+
+    #[test]
+    fn init_mode_defaults_to_every_message() {
+        assert_eq!(InitMode::parse(None), InitMode::PerMessage);
+        assert_eq!(InitMode::parse(Some("per-message")), InitMode::PerMessage);
+        assert_eq!(InitMode::parse(Some(" start ")), InitMode::Start);
+        assert_eq!(InitMode::parse(Some("first-message")), InitMode::FirstMessage);
+        assert_eq!(InitMode::parse(Some("sometimes")), InitMode::PerMessage);
+    }
+
+    #[test]
+    fn legacy_items_parse_one_by_one() {
+        assert_eq!(Legacy::parse(None), (Legacy::default(), vec![]));
+        let (l, unknown) = Legacy::parse(Some(" transcript , tools,,nope "));
+        assert!(l.transcript && l.tools && !l.result);
+        assert_eq!(unknown, ["nope"]);
+        let all = Legacy::ITEMS.join(",");
+        let (l, unknown) = Legacy::parse(Some(&all));
+        assert!(unknown.is_empty());
+        let every = Legacy {
+            initialize: true,
+            permission: true,
+            interrupt: true,
+            result: true,
+            assistant: true,
+            rate_limit: true,
+            requesting: true,
+            transcript: true,
+            tools: true,
+        };
+        assert_eq!(l, every, "ITEMS lists every field");
+    }
+
+    #[test]
+    fn heartbeat_interval_is_30_s_unless_set() {
+        assert_eq!(heartbeat(None), Some(Duration::from_secs(30)));
+        assert_eq!(heartbeat(Some("5")), Some(Duration::from_millis(5)));
+        assert_eq!(heartbeat(Some("0")), None);
+        assert_eq!(heartbeat(Some("x")), Some(Duration::from_secs(30)));
     }
 }

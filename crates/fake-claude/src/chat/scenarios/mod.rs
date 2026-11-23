@@ -14,6 +14,8 @@ mod read;
 mod thinking;
 mod todo;
 
+pub(super) use thinking::thinking_omitted;
+
 use super::turn::Acc;
 use super::{Chat, Stop};
 use crate::knobs::Knob;

@@ -12,7 +12,9 @@ use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tools_subagents_and_todos_are_mapped_and_nested() {
-    let h = Harness::new(Options::default()).await;
+    // TodoWrite: 2.1.330 offers no todo tools on Opus 5.5 by default (its Task* tools come
+    // with W2-10), so the fake's earlier tool list keeps the TodoWrite mapping covered.
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LEGACY", "tools")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let from = rec.mark();
@@ -55,7 +57,8 @@ async fn tools_subagents_and_todos_are_mapped_and_nested() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_THINKING_DISPLAY", "omitted")).await;
+    // The omitted display is 2.1.330's default (Opus 5.5).
+    let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let from = rec.mark();

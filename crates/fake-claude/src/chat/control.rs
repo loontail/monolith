@@ -16,6 +16,119 @@ pub(super) enum Decision {
     Deny(String),
 }
 
+/// What the CLI tells the permission host about one ask, beside the call itself
+/// (`can_use_tool`, protocol.md §1.7; DTS:5287-5348; PY `ToolPermissionContext`).
+#[derive(Clone, Debug, Default)]
+pub(super) struct Ask {
+    /// Why it asks (`decision_reason`); the fake's earlier text when `None`.
+    pub decision_reason: Option<String>,
+    /// `rule`, `mode`, `workingDir`, `other`, ... (TS:2316).
+    pub decision_reason_type: Option<&'static str>,
+    /// The full prompt sentence, such as "Claude wants to read foo.txt" (PY).
+    pub title: Option<String>,
+    /// A short noun phrase for the action, such as "Read file" (PY).
+    pub display_name: Option<String>,
+    /// A subtitle (PY).
+    pub description: Option<String>,
+    /// The path that triggered the ask, when one did.
+    pub blocked_path: Option<String>,
+    /// The subagent the call comes from.
+    pub agent_id: Option<String>,
+    /// `{source, tool_name, rule_content}` of the ask rule that matched.
+    pub matched_ask_rule: Option<Value>,
+    /// The card is the interaction surface: asks even where a mode would approve.
+    pub requires_user_interaction: bool,
+}
+
+impl Ask {
+    /// An ask that no mode answers for the user (ask rules and interaction tools reach
+    /// the host even in bypass and auto, protocol.md §1.11).
+    fn forced(&self) -> bool {
+        self.matched_ask_rule.is_some() || self.requires_user_interaction
+    }
+}
+
+/// The `can_use_tool` control request. `legacy` (`FAKE_CLAUDE_LEGACY=permission`) sends
+/// only `decision_reason` beside the call, as the fake did before.
+// shape: field names and meanings from protocol.md §1.7 (DTS:5287-5348) and PY
+// `ToolPermissionContext`; the display texts are the fake's own wording.
+pub(super) fn can_use_tool(
+    request_id: &str,
+    tool: &str,
+    input: &Value,
+    suggestions: &Value,
+    tool_use_id: &str,
+    ask: &Ask,
+    legacy: bool,
+) -> Value {
+    let mut r = json!({
+        "subtype": "can_use_tool",
+        "tool_name": tool,
+        "input": input,
+        "permission_suggestions": suggestions,
+        "tool_use_id": tool_use_id,
+    });
+    let reason = match (&ask.decision_reason, legacy) {
+        (Some(reason), false) => reason.clone(),
+        _ => "This command requires approval".to_string(),
+    };
+    r["decision_reason"] = json!(reason);
+    if !legacy {
+        let fields = [
+            ("decision_reason_type", ask.decision_reason_type.map(str::to_string)),
+            ("title", ask.title.clone()),
+            ("display_name", ask.display_name.clone()),
+            ("description", ask.description.clone()),
+            ("blocked_path", ask.blocked_path.clone()),
+            ("agent_id", ask.agent_id.clone()),
+        ];
+        for (key, value) in fields {
+            if let Some(v) = value {
+                r[key] = json!(v);
+            }
+        }
+        if let Some(rule) = &ask.matched_ask_rule {
+            r["matched_ask_rule"] = rule.clone();
+        }
+        if ask.requires_user_interaction {
+            r["requires_user_interaction"] = json!(true);
+        }
+    }
+    json!({ "type": "control_request", "request_id": request_id, "request": r })
+}
+
+/// An ask rule of `rules` (`permissions.ask` of `--settings`) that matches `tool` with
+/// `content` (a command or a path): a bare tool name, `Tool(content)`, or a prefix rule
+/// `Tool(prefix:*)` / `Tool(prefix*)`. The fake's matching is simpler than the CLI's.
+pub(super) fn ask_rule(rules: Option<&Value>, tool: &str, content: &str) -> Option<Value> {
+    for rule in rules.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+        let (name, rule_content) = match rule.split_once('(') {
+            Some((name, rest)) => (name.trim(), rest.strip_suffix(')')),
+            None => (rule.trim(), None),
+        };
+        if name != tool {
+            continue;
+        }
+        let hit = match rule_content {
+            None => true,
+            Some(rc) => {
+                rc == content
+                    || rc.strip_suffix(":*").or_else(|| rc.strip_suffix('*')).is_some_and(|p| content.starts_with(p))
+            }
+        };
+        if hit {
+            // shape: protocol.md §1.7 `matched_ask_rule {source, tool_name, rule_content}`;
+            // rules from `--settings` have the source `flagSettings`.
+            let mut m = json!({ "source": "flagSettings", "tool_name": tool });
+            if let Some(rc) = rule_content {
+                m["rule_content"] = json!(rc);
+            }
+            return Some(m);
+        }
+    }
+    None
+}
+
 /// Auto mode needs a model that supports it (here: every model but Haiku).
 fn supports_auto(model: &str) -> bool {
     !model.to_ascii_lowercase().contains("haiku")
@@ -35,6 +148,23 @@ impl Chat {
         }
     }
 
+    /// The ask an ask rule of `--settings` raises for `tool` with `content`, if one
+    /// matches (`decision_reason_type` `rule`).
+    pub(super) fn rule_ask(&self, tool: &str, content: &str) -> Option<Ask> {
+        let rules = self.s.settings.get("permissions").and_then(|p| p.get("ask"));
+        let rule = ask_rule(rules, tool, content)?;
+        let text = match rule.get("rule_content").and_then(Value::as_str) {
+            Some(rc) => format!("{tool}({rc})"),
+            None => tool.to_string(),
+        };
+        Some(Ask {
+            decision_reason: Some(format!("Permission rule '{text}' from the command line settings requires approval")),
+            decision_reason_type: Some("rule"),
+            matched_ask_rule: Some(rule),
+            ..Ask::default()
+        })
+    }
+
     pub(super) fn control(&mut self, v: &Value) {
         let id = v.get("request_id").cloned().unwrap_or(Value::Null);
         let req = v.get("request").cloned().unwrap_or(Value::Null);
@@ -44,12 +174,10 @@ impl Chat {
             );
         };
         match req.get("subtype").and_then(Value::as_str) {
-            Some("initialize") => ok(self.initialize_response()),
+            Some("initialize") => emit(&self.initialize_reply(&id)),
             Some("interrupt") => {
-                if self.in_turn {
-                    self.interrupted = true;
-                }
-                ok(json!({ "still_queued": [] }));
+                let receipt = self.interrupt(&req);
+                ok(receipt);
             }
             Some("set_model") => {
                 if let Some(m) = req.get("model").and_then(Value::as_str) {
@@ -120,6 +248,37 @@ impl Chat {
         }
     }
 
+    /// `interrupt`: the running turn stops at its next step; the receipt lists the queued
+    /// uuid-stamped messages (TS:935-960, `interrupt_receipt_v1`). With `cancel_queued:
+    /// true` (`interrupt_cancel_queued_v1`) they are dropped and listed under `cancelled`,
+    /// each with a `cancelled` `command_lifecycle` frame. Without the receipt capability the
+    /// answer is empty, as on CLIs before 2.1.205.
+    fn interrupt(&mut self, req: &Value) -> Value {
+        let in_turn = self.in_turn;
+        if in_turn {
+            self.interrupted = true;
+        }
+        let asked = req.get("cancel_queued").and_then(Value::as_bool) == Some(true);
+        let cancel = asked && !self.legacy.interrupt && self.offers("interrupt_cancel_queued_v1");
+        let queued: Vec<String> =
+            self.queue.iter().filter_map(|m| m.get("uuid").and_then(Value::as_str).map(str::to_string)).collect();
+        log("interrupt", json!({ "in_turn": in_turn, "cancel_queued": asked, "queued": queued.len() }));
+        if self.legacy.interrupt {
+            return json!({ "still_queued": [] });
+        }
+        if !self.offers("interrupt_receipt_v1") {
+            return json!({});
+        }
+        if !cancel {
+            return json!({ "still_queued": queued });
+        }
+        self.queue.retain(|m| m.get("uuid").and_then(Value::as_str).is_none());
+        for uuid in &queued {
+            self.lifecycle(uuid, "cancelled");
+        }
+        json!({ "still_queued": [], "cancelled": queued })
+    }
+
     /// Asks the permission host (or the PermissionRequest hook, or denies).
     pub(super) fn permission(
         &mut self,
@@ -127,16 +286,18 @@ impl Chat {
         input: &Value,
         suggestions: Value,
         tool_use_id: &str,
+        ask: Ask,
     ) -> Result<Decision, Stop> {
+        let forced = ask.forced();
         match self.s.permission_mode.as_str() {
-            "bypassPermissions" => return Ok(Decision::Allow { input: input.clone(), permissions: vec![] }),
+            "bypassPermissions" if !forced => return Ok(Decision::Allow { input: input.clone(), permissions: vec![] }),
             // The classifier approves it (AskUserQuestion and ExitPlanMode still ask).
-            "auto" if !matches!(tool, "AskUserQuestion" | "ExitPlanMode") => {
+            "auto" if !forced && !matches!(tool, "AskUserQuestion" | "ExitPlanMode") => {
                 log("auto_approved", json!({ "tool": tool }));
                 return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
             }
             "dontAsk" => return Ok(Decision::Deny(format!("Permission to use {tool} was denied (dontAsk mode)"))),
-            "acceptEdits" if matches!(tool, "Edit" | "Write") => {
+            "acceptEdits" if !forced && matches!(tool, "Edit" | "Write") => {
                 return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
             }
             _ => {}
@@ -157,20 +318,21 @@ impl Chat {
             });
         }
         let id = format!("perm-{}", self.s.uuid());
-        emit(&json!({
-            "type": "control_request",
-            "request_id": id,
-            "request": {
-                "subtype": "can_use_tool",
-                "tool_name": tool,
-                "input": input,
-                "permission_suggestions": suggestions,
-                "tool_use_id": tool_use_id,
-                "decision_reason": "This command requires approval"
-            }
-        }));
+        let request = can_use_tool(&id, tool, input, &suggestions, tool_use_id, &ask, self.legacy.permission);
+        self.session_state("requires_action");
+        emit(&request);
+        self.open_request = Some(request);
+        let answer = self.wait_answer(&id, tool, input);
+        self.open_request = None;
+        self.session_state("running");
+        answer
+    }
+
+    /// Waits for the host's answer to `can_use_tool` `id`; an interrupt or the end of
+    /// input withdraws the request.
+    fn wait_answer(&mut self, id: &str, tool: &str, input: &Value) -> Result<Decision, Stop> {
         loop {
-            if let Some(r) = self.responses.remove(&id) {
+            if let Some(r) = self.responses.remove(id) {
                 let resp = r.get("response").cloned().unwrap_or(Value::Null);
                 let behavior = resp.get("behavior").and_then(Value::as_str).unwrap_or("");
                 let perms: Vec<Value> =
@@ -211,5 +373,83 @@ impl Chat {
                 Err(RecvTimeoutError::Disconnected) => self.eof = true,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use serde_json::json;
+
+    use super::{Ask, ask_rule, can_use_tool};
+
+    /// F6: every field of the permission display, the reason and its type, the path, the
+    /// subagent, the ask rule and the interaction flag.
+    #[test]
+    fn f6_can_use_tool_carries_the_cli_display_and_reason_fields() {
+        let ask = Ask {
+            decision_reason: Some("Permission rule 'Read' requires approval".into()),
+            decision_reason_type: Some("rule"),
+            title: Some("Claude wants to read README.md".into()),
+            display_name: Some("Read file".into()),
+            description: Some("README.md".into()),
+            blocked_path: Some(r"C:\outside\README.md".into()),
+            agent_id: Some("a0123".into()),
+            matched_ask_rule: Some(json!({ "source": "flagSettings", "tool_name": "Read" })),
+            requires_user_interaction: true,
+        };
+        let input = json!({ "file_path": "README.md" });
+        let v = can_use_tool("perm-1", "Read", &input, &json!([]), "toolu_1", &ask, false);
+        assert_eq!((v["type"].as_str(), v["request_id"].as_str()), (Some("control_request"), Some("perm-1")));
+        let r = &v["request"];
+        assert_eq!(r["subtype"], "can_use_tool");
+        assert_eq!(r["tool_name"], "Read");
+        assert_eq!(r["input"], input);
+        assert_eq!(r["tool_use_id"], "toolu_1");
+        assert_eq!(r["permission_suggestions"], json!([]));
+        assert_eq!(r["decision_reason"], "Permission rule 'Read' requires approval");
+        assert_eq!(r["decision_reason_type"], "rule");
+        assert_eq!(r["title"], "Claude wants to read README.md");
+        assert_eq!(r["display_name"], "Read file");
+        assert_eq!(r["description"], "README.md");
+        assert_eq!(r["blocked_path"], r"C:\outside\README.md");
+        assert_eq!(r["agent_id"], "a0123");
+        assert_eq!(r["matched_ask_rule"], json!({ "source": "flagSettings", "tool_name": "Read" }));
+        assert_eq!(r["requires_user_interaction"], true);
+
+        // Absent fields stay absent (REAL's Read ask had no blocked_path).
+        let bare = can_use_tool("perm-2", "Bash", &json!({}), &json!([]), "toolu_2", &Ask::default(), false);
+        let mut keys: Vec<&String> = bare["request"].as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            ["decision_reason", "input", "permission_suggestions", "subtype", "tool_name", "tool_use_id"],
+            "{bare}"
+        );
+
+        // FAKE_CLAUDE_LEGACY=permission: the earlier request, `decision_reason` only.
+        let old = can_use_tool("perm-3", "Read", &input, &json!([]), "toolu_3", &ask, true);
+        assert_eq!(old["request"]["decision_reason"], "This command requires approval");
+        for key in ["title", "display_name", "decision_reason_type", "agent_id", "matched_ask_rule"] {
+            assert!(old["request"].get(key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn ask_rules_match_by_name_content_or_prefix() {
+        let rules = json!(["Read(./secret)", "Bash(echo:*)", "WebSearch"]);
+        assert_eq!(
+            ask_rule(Some(&rules), "Bash", "echo fake-claude"),
+            Some(json!({ "source": "flagSettings", "tool_name": "Bash", "rule_content": "echo:*" }))
+        );
+        assert_eq!(
+            ask_rule(Some(&rules), "WebSearch", "x"),
+            Some(json!({ "source": "flagSettings", "tool_name": "WebSearch" }))
+        );
+        assert!(ask_rule(Some(&rules), "Read", "./other").is_none());
+        assert!(ask_rule(Some(&rules), "Read", "./secret").is_some());
+        assert!(ask_rule(Some(&rules), "Edit", "x").is_none());
+        assert!(ask_rule(None, "Bash", "x").is_none());
     }
 }

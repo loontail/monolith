@@ -1,4 +1,6 @@
-//! `todo`: a TodoWrite call with three todos.
+//! `todo`: a TodoWrite call with three todos, only with `FAKE_CLAUDE_LEGACY=tools`.
+//! 2.1.330 offers no todo tools on Opus 5.5 by default (TD:13-30; REAL's init), so by
+//! default the turn only says so; the Task* tools of the opt-in belong to W2-10.
 
 use serde_json::{Value, json};
 
@@ -7,6 +9,10 @@ use crate::chat::{Chat, Stop};
 
 impl Chat {
     pub(super) fn todos(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
+        if !self.legacy.tools {
+            notes.push("I have no todo tool here.".into());
+            return Ok(());
+        }
         let id = self.tool_id();
         let input = json!({ "todos": [
             { "content": "Read the code", "activeForm": "Reading the code", "status": "completed" },

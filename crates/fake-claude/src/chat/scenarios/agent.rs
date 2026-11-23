@@ -1,14 +1,18 @@
 //! `agent`: an Explore subagent that reads the README; its messages carry
-//! `parent_tool_use_id` (its text only with `--forward-subagent-text`).
+//! `parent_tool_use_id` (its text only with `--forward-subagent-text`). The call is
+//! `Agent` in `tool_use` (init lists the tool as `Task`). An ask rule of `--settings` for
+//! Read makes the subagent's Read ask, with its `agent_id`.
 
 use serde_json::{Value, json};
 
+use crate::chat::control::Decision;
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop, emit};
 
 impl Chat {
     pub(super) fn subagent(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let task = self.tool_id();
+        let agent_id = format!("a{}", self.s.rng.hex(16));
         let input = json!({ "subagent_type": "Explore", "description": "Look around", "prompt": "Find the README" });
         self.model_call(
             acc,
@@ -16,34 +20,42 @@ impl Chat {
             "tool_use",
             1,
         )?;
+        // A foreground Agent call has heartbeats too since 2.1.257 (TS:5744).
+        self.tool_started(&task, "Agent");
         self.sub(&task, json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": "Find the README" }] }, "parent_tool_use_id": task }));
         let read = self.tool_id();
-        let rinput = json!({ "file_path": self.s.cwd.join("README.md").to_string_lossy() });
+        let path = self.s.cwd.join("README.md").to_string_lossy().into_owned();
+        let rinput = json!({ "file_path": path });
         let msg = self.s.assistant_message(
             json!([{ "type": "tool_use", "id": read, "name": "Read", "input": rinput }]),
             "tool_use",
             0,
         );
         self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
-        self.pause(self.delay)?;
-        self.tool_result(&read, json!("1\t# Fake project\n"), false, Some(&task), Value::Null);
+        let found = match self.read_ask(&rinput, &path, &read, Some(&agent_id))? {
+            Decision::Allow { .. } => {
+                self.pause(self.delay)?;
+                self.tool_result(&read, json!("1\t# Fake project\n"), false, Some(&task), Value::Null);
+                "The README is at the root."
+            }
+            Decision::Deny(message) => {
+                self.tool_result(&read, json!(message), true, Some(&task), Value::Null);
+                "I could not read the README."
+            }
+        };
         if self.forward_text {
-            let msg = self.s.assistant_message(
-                json!([{ "type": "text", "text": "The README is at the root." }]),
-                "end_turn",
-                26,
-            );
+            let msg = self.s.assistant_message(json!([{ "type": "text", "text": found }]), "end_turn", found.len());
             self.sub(&task, json!({ "type": "assistant", "message": msg, "parent_tool_use_id": task }));
         }
         self.pause(self.delay)?;
         self.tool_result(
             &task,
-            json!([{ "type": "text", "text": "The README is at the root." }]),
+            json!([{ "type": "text", "text": found }]),
             false,
             None,
             json!({ "status": "completed" }),
         );
-        notes.push("The agent found the README.".into());
+        notes.push(if found.starts_with("The README") { "The agent found the README.".into() } else { found.into() });
         Ok(())
     }
 

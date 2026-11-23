@@ -1,0 +1,622 @@
+//! The structured mode's default frames follow Claude Code 2.1.330 (protocol.md §2.2 rows
+//! F1-F11, BT-17): one test per row on the frames the built binary writes, each also
+//! checking the knob that keeps the fake's earlier shape. The chat runs on piped stdio
+//! with a hermetic environment and a temporary `CLAUDE_CONFIG_DIR`.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+const BIN: &str = env!("CARGO_BIN_EXE_fake-claude");
+const WAIT: Duration = Duration::from_secs(15);
+const PASS_ENV: &[&str] =
+    &["SystemRoot", "windir", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOME", "SystemDrive", "ComSpec"];
+const ARGS: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-prompt-tool",
+    "stdio",
+];
+const UUID_A: &str = "0b5e6c1e-1111-4aaa-8aaa-000000000001";
+const UUID_B: &str = "0b5e6c1e-2222-4bbb-8bbb-000000000002";
+const SESSION: &str = "7d0c7a52-3c1e-4d55-9a0e-5b8f3c2a1d00";
+
+struct Dirs {
+    _tmp: tempfile::TempDir,
+    cwd: PathBuf,
+    config: PathBuf,
+}
+
+impl Dirs {
+    fn new() -> Dirs {
+        let tmp = tempfile::tempdir().unwrap();
+        let cwd = tmp.path().join("project");
+        let config = tmp.path().join("config");
+        std::fs::create_dir_all(&cwd).unwrap();
+        std::fs::create_dir_all(&config).unwrap();
+        Dirs { _tmp: tmp, cwd, config }
+    }
+
+    fn transcripts(&self) -> Vec<PathBuf> {
+        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "jsonl") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.config.join("projects"), &mut out);
+        out
+    }
+}
+
+/// A running structured chat: lines in, parsed frames out.
+struct Chat {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    rx: Receiver<Value>,
+    seen: Vec<Value>,
+}
+
+impl Chat {
+    fn start(dirs: &Dirs, extra: &[&str], env: &[(&str, &str)]) -> Chat {
+        let mut c = Command::new(BIN);
+        c.env_clear();
+        for k in PASS_ENV {
+            if let Some(v) = std::env::var_os(k) {
+                c.env(k, v);
+            }
+        }
+        c.env("CLAUDE_CONFIG_DIR", &dirs.config).env("FAKE_CLAUDE_STEP_MS", "0").current_dir(&dirs.cwd);
+        c.args(ARGS).args(extra).envs(env.iter().copied());
+        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = c.spawn().unwrap();
+        let stdin = child.stdin.take();
+        let stdout = child.stdout.take().unwrap();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                let v: Value = serde_json::from_str(&line).unwrap_or_else(|e| panic!("not JSON ({e}): {line}"));
+                if tx.send(v).is_err() {
+                    break;
+                }
+            }
+        });
+        Chat { child, stdin, rx, seen: Vec::new() }
+    }
+
+    fn send(&mut self, v: Value) {
+        let stdin = self.stdin.as_mut().unwrap();
+        writeln!(stdin, "{v}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    /// A user message as Dardanus sends it (`origin` human), with an optional `uuid`.
+    fn user(&mut self, text: &str, uuid: Option<&str>) {
+        let mut v = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null, "origin": { "kind": "human" } });
+        if let Some(u) = uuid {
+            v["uuid"] = json!(u);
+        }
+        self.send(v);
+    }
+
+    fn control(&mut self, id: &str, request: Value) {
+        self.send(json!({ "type": "control_request", "request_id": id, "request": request }));
+    }
+
+    /// Waits for the next frame matching `pred` (every frame read is kept in `seen`).
+    fn wait(&mut self, what: &str, pred: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(left) {
+                Ok(v) => {
+                    self.seen.push(v.clone());
+                    if pred(&v) {
+                        return v;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => panic!("timed out waiting for {what}; seen: {:#?}", self.seen),
+                Err(RecvTimeoutError::Disconnected) => panic!("stdout closed before {what}; seen: {:#?}", self.seen),
+            }
+        }
+    }
+
+    fn result(&mut self) -> Value {
+        self.wait("result", |v| v["type"] == "result")
+    }
+
+    fn reply(&mut self, id: &str) -> Value {
+        let id = id.to_string();
+        self.wait("control_response", move |v| v["type"] == "control_response" && v["response"]["request_id"] == id)
+    }
+
+    /// Closes stdin, waits for the exit and returns every frame.
+    fn finish(mut self) -> Vec<Value> {
+        self.stdin = None;
+        let deadline = Instant::now() + WAIT;
+        while self.child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "fake-claude did not exit");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        while let Ok(v) = self.rx.recv_timeout(Duration::from_millis(500)) {
+            self.seen.push(v);
+        }
+        std::mem::take(&mut self.seen)
+    }
+}
+
+impl Drop for Chat {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+    }
+}
+
+fn is(v: &Value, kind: &str, subtype: Option<&str>) -> bool {
+    v["type"] == kind && subtype.is_none_or(|s| v["subtype"] == s)
+}
+
+fn stream_event<'a>(v: &'a Value, kind: &str) -> Option<&'a Value> {
+    (v["type"] == "stream_event" && v["event"]["type"] == kind).then_some(&v["event"])
+}
+
+fn count(frames: &[Value], pred: impl Fn(&Value) -> bool) -> usize {
+    frames.iter().filter(|v| pred(v)).count()
+}
+
+fn position(frames: &[Value], what: &str, pred: impl Fn(&Value) -> bool) -> usize {
+    frames.iter().position(pred).unwrap_or_else(|| panic!("no {what} in {frames:#?}"))
+}
+
+#[test]
+fn f1_init_follows_every_user_message() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.control("init-1", json!({ "subtype": "initialize" }));
+    chat.reply("init-1");
+    chat.user("hello", Some(UUID_A));
+    chat.result();
+    chat.user("again", Some(UUID_B));
+    chat.result();
+    let frames = chat.finish();
+    let reply = position(&frames, "initialize reply", |v| v["type"] == "control_response");
+    let inits: Vec<usize> = (0..frames.len()).filter(|&i| is(&frames[i], "system", Some("init"))).collect();
+    assert_eq!(inits.len(), 2, "one init per user message");
+    assert!(reply < inits[0], "nothing before the first message but the initialize reply");
+    let first_result = position(&frames, "result", |v| v["type"] == "result");
+    assert!(inits[0] < first_result && first_result < inits[1]);
+    assert_eq!(frames[inits[0]]["capabilities"].as_array().unwrap().len(), 22);
+    assert!(frames[inits[0]].get("effort").is_none(), "no effort in -p init (S2)");
+
+    // FAKE_CLAUDE_STREAM_INIT=start: the earlier fake, one init at start.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_STREAM_INIT", "start")]);
+    chat.wait("init at start", |v| is(v, "system", Some("init")));
+    chat.user("hello", None);
+    chat.result();
+    let frames = chat.finish();
+    assert_eq!(count(&frames, |v| is(v, "system", Some("init"))), 1);
+}
+
+#[test]
+fn f2_thinking_is_omitted_and_progress_comes_as_thinking_tokens() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("think", Some(UUID_A));
+    chat.result();
+    let frames = chat.finish();
+    let thinking = frames
+        .iter()
+        .find(|v| v["type"] == "assistant" && v["message"]["content"][0]["type"] == "thinking")
+        .expect("a thinking block");
+    let block = &thinking["message"]["content"][0];
+    assert_eq!(block["thinking"], "", "omitted display");
+    assert!(block.get("steps").is_none(), "no fake-only keys in the block");
+    assert_eq!(
+        count(&frames, |v| stream_event(v, "content_block_delta")
+            .is_some_and(|e| e["delta"]["type"] == "thinking_delta")),
+        0
+    );
+    let tokens: Vec<&Value> = frames.iter().filter(|v| is(v, "system", Some("thinking_tokens"))).collect();
+    assert!(tokens.len() >= 3, "{}", tokens.len());
+    assert!(tokens.iter().all(|t| t["user_message_uuid"] == UUID_A), "each frame names the message");
+    let estimates: Vec<u64> = tokens.iter().map(|t| t["estimated_tokens"].as_u64().unwrap()).collect();
+    assert!(estimates.windows(2).all(|w| w[0] < w[1]), "a running estimate: {estimates:?}");
+    let sum: u64 = tokens.iter().map(|t| t["estimated_tokens_delta"].as_u64().unwrap()).sum();
+    assert_eq!(sum, *estimates.last().unwrap());
+
+    // FAKE_CLAUDE_THINKING_DISPLAY=summarized: the text streams as thinking deltas.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_THINKING_DISPLAY", "summarized")]);
+    chat.user("think", None);
+    chat.result();
+    let frames = chat.finish();
+    assert!(
+        count(&frames, |v| stream_event(v, "content_block_delta")
+            .is_some_and(|e| e["delta"]["type"] == "thinking_delta"))
+            > 0
+    );
+    assert!(count(&frames, |v| is(v, "system", Some("thinking_tokens"))) > 0, "progress in both displays");
+}
+
+#[test]
+fn f3_command_lifecycle_per_uuid_stamped_message() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("hello", Some(UUID_A));
+    chat.result();
+    chat.user("no uuid", None);
+    chat.result();
+    let frames = chat.finish();
+    let lifecycle: Vec<&Value> = frames.iter().filter(|v| v["type"] == "command_lifecycle").collect();
+    assert_eq!(lifecycle.len(), 1, "only the uuid-stamped message: {lifecycle:?}");
+    assert_eq!(lifecycle[0]["user_message_uuid"], UUID_A);
+    assert_eq!(lifecycle[0]["state"], "started");
+    let at = position(&frames, "lifecycle", |v| v["type"] == "command_lifecycle");
+    assert!(at < position(&frames, "init", |v| is(v, "system", Some("init"))), "before init, as in REAL");
+
+    // Without `msg_lifecycle_v1` (the fake's earlier capabilities) there is none.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_CAPABILITIES", "interrupt_receipt_v1")]);
+    chat.user("hello", Some(UUID_A));
+    chat.result();
+    assert_eq!(count(&chat.finish(), |v| v["type"] == "command_lifecycle"), 0);
+}
+
+#[test]
+fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_PLAN", "pro")]);
+    chat.control("init-1", json!({ "subtype": "initialize" }));
+    let reply = chat.reply("init-1");
+    let wrapper = &reply["response"];
+    assert_eq!(wrapper["subtype"], "success");
+    assert_eq!(wrapper["pending_permission_requests"], json!([]));
+    assert_eq!(wrapper["pending_user_dialog_requests"], json!([]));
+    let r = &wrapper["response"];
+    let models = r["models"].as_array().unwrap();
+    assert!(models.iter().all(|m| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"].is_boolean()));
+    assert!(models.iter().any(|m| m["value"] == "fable"));
+    let agents = r["agents"].as_array().unwrap();
+    assert!(agents.iter().any(|a| a["name"] == "Explore" && a["description"].is_string()), "{agents:?}");
+    assert!(r["available_output_styles"].as_array().unwrap().len() > 1);
+    assert_eq!(r["output_style"], "default");
+    assert_eq!(r["fast_mode_state"], "off");
+    assert_eq!(r["account"]["subscriptionType"], "pro");
+    assert_eq!(r["account"]["apiKeySource"], "none");
+    assert_eq!(r["claude_code_version"], "2.1.330");
+
+    // A repeated initialize while a card is open lists it again.
+    chat.user("perm", Some(UUID_A));
+    let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
+    chat.control("init-2", json!({ "subtype": "initialize" }));
+    let again = chat.reply("init-2");
+    assert_eq!(again["response"]["pending_permission_requests"], json!([ask.clone()]));
+    let id = ask["request_id"].as_str().unwrap();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "deny", "message": "no" } } }));
+    chat.result();
+    chat.finish();
+
+    // FAKE_CLAUDE_LEGACY=initialize: no wrapper arrays and no agents.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "initialize")]);
+    chat.control("init-1", json!({ "subtype": "initialize" }));
+    let old = chat.reply("init-1");
+    assert!(old["response"].get("pending_permission_requests").is_none());
+    assert_eq!(old["response"]["response"]["agents"], json!([]));
+    assert_eq!(old["response"]["response"]["account"]["subscriptionType"], "max");
+    chat.finish();
+}
+
+#[test]
+fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
+    let dirs = Dirs::new();
+    // An ask rule for Read: the subagent's Read asks, from inside the subagent.
+    let settings = r#"{"permissions":{"ask":["Read"]}}"#;
+    let mut chat = Chat::start(&dirs, &["--settings", settings], &[]);
+    let deny = |chat: &mut Chat, ask: &Value| {
+        let id = ask["request_id"].as_str().unwrap().to_string();
+        chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "deny", "message": "no" } } }));
+    };
+
+    chat.user("perm", None);
+    let ask = chat.wait("Bash ask", |v| v["type"] == "control_request");
+    let r = &ask["request"];
+    assert_eq!(r["tool_name"], "Bash");
+    assert_eq!(r["title"], "Claude wants to run echo fake-claude");
+    assert_eq!(r["display_name"], "Bash command");
+    assert_eq!(r["description"], "Print a test line");
+    assert_eq!(r["decision_reason"], "This command requires approval");
+    assert_eq!(r["decision_reason_type"], "other");
+    assert!(r["tool_use_id"].as_str().unwrap().starts_with("toolu_"));
+    assert!(r.get("agent_id").is_none() && r.get("matched_ask_rule").is_none() && r.get("blocked_path").is_none());
+    deny(&mut chat, &ask);
+    chat.result();
+
+    chat.user("agent", None);
+    let ask = chat.wait("Read ask", |v| v["type"] == "control_request");
+    let r = &ask["request"];
+    assert_eq!(r["tool_name"], "Read");
+    assert_eq!(r["decision_reason_type"], "rule");
+    assert_eq!(r["matched_ask_rule"], json!({ "source": "flagSettings", "tool_name": "Read" }));
+    assert_eq!(r["display_name"], "Read file");
+    assert_eq!(r["title"], "Claude wants to read README.md");
+    assert!(r["agent_id"].as_str().unwrap().starts_with('a'), "the subagent's id");
+    deny(&mut chat, &ask);
+    chat.result();
+
+    chat.user("ask", None);
+    let ask = chat.wait("question", |v| v["type"] == "control_request");
+    assert_eq!(ask["request"]["tool_name"], "AskUserQuestion");
+    assert_eq!(ask["request"]["requires_user_interaction"], true);
+    deny(&mut chat, &ask);
+    chat.result();
+    chat.finish();
+
+    // FAKE_CLAUDE_LEGACY=permission: `decision_reason` only.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "permission")]);
+    chat.user("perm", None);
+    let ask = chat.wait("Bash ask", |v| v["type"] == "control_request");
+    assert!(ask["request"].get("title").is_none() && ask["request"].get("decision_reason_type").is_none());
+    deny(&mut chat, &ask);
+    chat.result();
+    chat.finish();
+}
+
+#[test]
+fn f7_interrupt_cancels_queued_messages_and_sends_the_cut_block_as_aborted() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("slow story", Some(UUID_A));
+    chat.wait("a text delta", |v| {
+        stream_event(v, "content_block_delta").is_some_and(|e| e["delta"]["type"] == "text_delta")
+    });
+    chat.user("and then", Some(UUID_B));
+    chat.control("int-1", json!({ "subtype": "interrupt", "cancel_queued": true }));
+    let receipt = chat.reply("int-1");
+    assert_eq!(receipt["response"]["response"], json!({ "still_queued": [], "cancelled": [UUID_B] }));
+    let result = chat.result();
+    assert_eq!(result["subtype"], "error_during_execution");
+    assert_eq!(result["terminal_reason"], "aborted_streaming");
+    let frames = chat.finish();
+    assert_eq!(count(&frames, |v| v["type"] == "result"), 1, "the cancelled message never runs");
+    assert!(
+        frames
+            .iter()
+            .any(|v| v["type"] == "command_lifecycle" && v["state"] == "cancelled" && v["user_message_uuid"] == UUID_B)
+    );
+    let streamed: String = frames
+        .iter()
+        .filter_map(|v| stream_event(v, "content_block_delta"))
+        .filter(|e| e["delta"]["type"] == "text_delta")
+        .map(|e| e["delta"]["text"].as_str().unwrap().to_string())
+        .collect();
+    let at = position(&frames, "aborted", |v| v["aborted"] == true);
+    let aborted = &frames[at];
+    assert_eq!(aborted["type"], "assistant");
+    assert!(aborted["message"]["stop_reason"].is_null());
+    assert_eq!(aborted["message"]["content"][0]["text"], streamed.as_str(), "the text streamed so far");
+    assert!(stream_event(&frames[at + 1], "content_block_stop").is_some());
+    assert!(stream_event(&frames[at + 2], "message_delta").is_some());
+    assert!(stream_event(&frames[at + 3], "message_stop").is_some());
+    let receipt_at = position(&frames, "receipt", |v| v["type"] == "control_response");
+    assert!(receipt_at < position(&frames, "result", |v| v["type"] == "result"), "the receipt precedes the result");
+
+    // A plain interrupt keeps the queued message: listed as still queued, and it runs.
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("slow story", Some(UUID_A));
+    chat.wait("a text delta", |v| stream_event(v, "content_block_delta").is_some());
+    chat.user("and then", Some(UUID_B));
+    chat.control("int-1", json!({ "subtype": "interrupt" }));
+    assert_eq!(chat.reply("int-1")["response"]["response"], json!({ "still_queued": [UUID_B] }));
+    chat.result();
+    let second = chat.result();
+    assert_eq!(second["subtype"], "success");
+    assert_eq!(second["user_message_uuid"], UUID_B);
+    chat.finish();
+
+    // FAKE_CLAUDE_LEGACY=interrupt: an empty list, no aborted partial, the message runs.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "interrupt")]);
+    chat.user("slow story", Some(UUID_A));
+    chat.wait("a text delta", |v| stream_event(v, "content_block_delta").is_some());
+    chat.user("and then", Some(UUID_B));
+    chat.control("int-1", json!({ "subtype": "interrupt", "cancel_queued": true }));
+    assert_eq!(chat.reply("int-1")["response"]["response"], json!({ "still_queued": [] }));
+    chat.result();
+    chat.result();
+    assert_eq!(count(&chat.finish(), |v| v["aborted"] == true), 0);
+}
+
+#[test]
+fn f8_result_reports_terminal_reason_queue_uuids_and_process_usage() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("slow think", Some(UUID_A));
+    chat.wait("a text delta", |v| {
+        stream_event(v, "content_block_delta").is_some_and(|e| e["delta"]["type"] == "text_delta")
+    });
+    chat.user("next", Some(UUID_B));
+    let first = chat.result();
+    let second = chat.result();
+    chat.finish();
+    assert_eq!(first["terminal_reason"], "completed");
+    assert_eq!(first["queued_turn_count"], 1, "the typed message still waiting");
+    assert_eq!(first["user_message_uuid"], UUID_A);
+    assert_eq!(first["user_message_uuids"], json!([UUID_A]));
+    assert!(first["usage"]["output_tokens_details"]["thinking_tokens"].as_u64().unwrap() > 0);
+    assert_eq!(second["queued_turn_count"], 0);
+    assert_eq!(second["user_message_uuid"], UUID_B);
+    let row = |r: &Value| r["modelUsage"]["fake-model"].clone();
+    let (a, b) = (row(&first), row(&second));
+    for key in [
+        "inputTokens",
+        "outputTokens",
+        "thinkingTokens",
+        "cacheReadInputTokens",
+        "cacheCreationInputTokens",
+        "webSearchRequests",
+        "costUSD",
+        "contextWindow",
+        "maxOutputTokens",
+    ] {
+        assert!(a[key].is_number(), "{key} in {a}");
+    }
+    assert!(b["inputTokens"].as_u64() > a["inputTokens"].as_u64(), "cumulative over the process");
+    assert_eq!(b["thinkingTokens"], a["thinkingTokens"], "the second turn did not think");
+    assert_eq!(a["outputTokens"].as_u64().unwrap(), first["usage"]["output_tokens"].as_u64().unwrap());
+
+    // FAKE_CLAUDE_LEGACY=result: none of these fields.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "result")]);
+    chat.user("hello", Some(UUID_A));
+    let old = chat.result();
+    chat.finish();
+    for key in ["terminal_reason", "queued_turn_count", "user_message_uuid", "user_message_uuids"] {
+        assert!(old.get(key).is_none(), "{key}");
+    }
+    assert!(old["modelUsage"]["fake-model"].get("contextWindow").is_none());
+}
+
+#[test]
+fn f9_rate_limit_requesting_heartbeats_and_session_state() {
+    let dirs = Dirs::new();
+    let env = [
+        ("FAKE_CLAUDE_HEARTBEAT_MS", "5"),
+        ("FAKE_CLAUDE_STREAM_DELAY_MS", "60"),
+        ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1"),
+    ];
+    let mut chat = Chat::start(&dirs, &[], &env);
+    chat.user("perm", Some(UUID_A));
+    let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
+    let id = ask["request_id"].as_str().unwrap();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "allow", "updatedInput": ask["request"]["input"] } } }));
+    let first = chat.result();
+    chat.user("hello", None);
+    chat.result();
+    let frames = chat.finish();
+
+    let limits: Vec<&Value> = frames.iter().filter(|v| v["type"] == "rate_limit_event").collect();
+    assert_eq!(limits.len(), 1, "once per process here");
+    assert_eq!(limits[0]["rate_limit_info"]["status"], "allowed");
+    assert!(limits[0]["rate_limit_info"]["resetsAt"].as_i64().unwrap() < 10_000_000_000, "seconds");
+    let calls = first["num_turns"].as_u64().unwrap() as usize + 1;
+    assert_eq!(count(&frames, |v| is(v, "system", Some("status")) && v["status"] == "requesting"), calls);
+    let beats: Vec<&Value> = frames.iter().filter(|v| v["type"] == "tool_progress").collect();
+    assert!(!beats.is_empty(), "heartbeats while Bash ran");
+    assert!(
+        beats.iter().all(|b| b["tool_name"] == "Bash" && b["heartbeat"] == true && b["parent_tool_use_id"].is_null())
+    );
+    assert!(beats.iter().all(|b| b["tool_use_id"] == ask["request"]["tool_use_id"]));
+    let states: Vec<&str> = frames
+        .iter()
+        .filter(|v| is(v, "system", Some("session_state_changed")))
+        .map(|v| v["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(states, ["running", "requires_action", "running", "idle", "running", "idle"]);
+
+    // Defaults: no session state without the variable; FAKE_CLAUDE_LEGACY drops the others.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "rate-limit,requesting")]);
+    chat.user("tool", None);
+    chat.result();
+    let frames = chat.finish();
+    assert_eq!(count(&frames, |v| v["type"] == "rate_limit_event"), 0);
+    assert_eq!(count(&frames, |v| v["status"] == "requesting"), 0);
+    assert_eq!(count(&frames, |v| is(v, "system", Some("session_state_changed"))), 0);
+    assert_eq!(count(&frames, |v| v["type"] == "tool_progress"), 0, "30 s heartbeats: none in a short call");
+}
+
+#[test]
+fn f10_the_transcript_appears_with_the_first_user_message() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &["--session-id", SESSION], &[]);
+    chat.control("init-1", json!({ "subtype": "initialize" }));
+    chat.reply("init-1");
+    chat.finish();
+    assert!(dirs.transcripts().is_empty(), "no transcript without a message (BT-07)");
+
+    let mut chat = Chat::start(&dirs, &["--session-id", SESSION], &[]);
+    chat.user("hello", None);
+    chat.result();
+    chat.finish();
+    let files = dirs.transcripts();
+    assert_eq!(files.len(), 1);
+    assert!(files[0].ends_with(format!("{SESSION}.jsonl")));
+
+    // FAKE_CLAUDE_LEGACY=transcript: created at start.
+    let dirs = Dirs::new();
+    let chat = Chat::start(&dirs, &["--session-id", SESSION], &[("FAKE_CLAUDE_LEGACY", "transcript")]);
+    chat.finish();
+    assert_eq!(dirs.transcripts().len(), 1);
+}
+
+#[test]
+fn f11_tools_have_no_todo_write_and_the_subagent_is_task_then_agent() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("agent todo", None);
+    chat.result();
+    let frames = chat.finish();
+    let init = frames.iter().find(|v| is(v, "system", Some("init"))).unwrap();
+    let tools: Vec<&str> = init["tools"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+    assert!(tools.contains(&"Task") && !tools.contains(&"Agent") && !tools.contains(&"TodoWrite"), "{tools:?}");
+    assert!(tools.contains(&"AskUserQuestion"), "with the stdio host");
+    let uses: Vec<&str> = frames
+        .iter()
+        .filter(|v| v["type"] == "assistant")
+        .flat_map(|v| v["message"]["content"].as_array().unwrap())
+        .filter(|b| b["type"] == "tool_use")
+        .map(|b| b["name"].as_str().unwrap())
+        .collect();
+    assert!(uses.contains(&"Agent") && !uses.contains(&"TodoWrite"), "{uses:?}");
+
+    // FAKE_CLAUDE_LEGACY=tools: the earlier list with TodoWrite, and the todo call.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "tools")]);
+    chat.user("todo", None);
+    chat.result();
+    let frames = chat.finish();
+    let init = frames.iter().find(|v| is(v, "system", Some("init"))).unwrap();
+    assert!(init["tools"].as_array().unwrap().iter().any(|t| t == "TodoWrite"));
+    assert!(frames.iter().any(|v| v["type"] == "assistant" && v["message"]["content"][0]["name"] == "TodoWrite"));
+}
+
+#[test]
+fn message_delta_has_the_output_count_and_assistant_messages_the_placeholder() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("tool", Some(UUID_A));
+    let result = chat.result();
+    let frames = chat.finish();
+    let deltas: Vec<&Value> = frames.iter().filter_map(|v| stream_event(v, "message_delta")).collect();
+    assert_eq!(deltas.len(), 2, "one per model call");
+    let total: u64 = deltas.iter().map(|d| d["usage"]["output_tokens"].as_u64().unwrap()).sum();
+    assert_eq!(total, result["usage"]["output_tokens"].as_u64().unwrap(), "the real counts");
+    assert!(deltas.iter().all(|d| d["usage"]["input_tokens"].is_number()));
+    let assistants: Vec<&Value> = frames.iter().filter(|v| v["type"] == "assistant").collect();
+    assert!(assistants.iter().all(|a| a["message"]["stop_reason"].is_null()));
+    assert!(assistants.iter().all(|a| a["message"]["usage"]["output_tokens"].as_u64().unwrap() <= 8), "placeholders");
+    // Only the first reply frames echo the message; the assistant precedes its block's stop.
+    assert_eq!(count(&frames, |v| v["type"] == "assistant" && v["user_message_uuid"] == UUID_A), 1);
+    assert_eq!(count(&frames, |v| v["type"] == "stream_event" && v["user_message_uuid"] == UUID_A), 1);
+    let first = position(&frames, "assistant", |v| v["type"] == "assistant");
+    assert!(stream_event(&frames[first + 1], "content_block_stop").is_some());
+
+    // FAKE_CLAUDE_LEGACY=assistant: the final count on the messages, after the stop.
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_LEGACY", "assistant")]);
+    chat.user("tool", None);
+    chat.result();
+    let frames = chat.finish();
+    let first = position(&frames, "assistant", |v| v["type"] == "assistant");
+    assert!(stream_event(&frames[first - 1], "content_block_stop").is_some());
+    assert!(!frames[first]["message"]["stop_reason"].is_null());
+}

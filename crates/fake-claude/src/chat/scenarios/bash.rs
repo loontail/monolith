@@ -1,10 +1,10 @@
-//! `tool`: a Bash call (`echo fake-claude`, no approval). `perm`: the same call needs
-//! approval (the permission card). `hidden`: it needs approval and its input carries a
-//! bidi control.
+//! `tool`: a Bash call (`echo fake-claude`, no approval, unless an ask rule of `--settings`
+//! matches it). `perm`: the same call needs approval (the permission card). `hidden`: it
+//! needs approval and its input carries a bidi control.
 
 use serde_json::{Value, json};
 
-use crate::chat::control::Decision;
+use crate::chat::control::{Ask, Decision};
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
 
@@ -12,7 +12,8 @@ impl Chat {
     pub(super) fn bash(&mut self, lower: &str, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let id = self.tool_id();
         let command = if lower.contains("hidden") { "echo fake\u{202e}-claude" } else { "echo fake-claude" };
-        let input = json!({ "command": command, "description": "Print a test line" });
+        let description = "Print a test line";
+        let input = json!({ "command": command, "description": description });
         self.model_call(
             acc,
             vec![
@@ -22,18 +23,32 @@ impl Chat {
             "tool_use",
             2,
         )?;
-        let needs = lower.contains("perm") || lower.contains("hidden");
-        let decision = if needs {
-            let suggestions = json!([
-                { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "echo fake-claude" }], "behavior": "allow", "destination": "localSettings" },
-                { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "echo fake-claude" }], "behavior": "allow", "destination": "session" }
-            ]);
-            self.permission("Bash", &input, suggestions, &id)?
+        let asks = if lower.contains("perm") || lower.contains("hidden") {
+            Some(Ask {
+                decision_reason: Some("This command requires approval".into()),
+                decision_reason_type: Some("other"),
+                ..Ask::default()
+            })
         } else {
-            Decision::Allow { input: input.clone(), permissions: vec![] }
+            self.rule_ask("Bash", command)
+        };
+        let decision = match asks {
+            Some(mut ask) => {
+                // shape: field meanings from PY `ToolPermissionContext`; the wording is the fake's.
+                ask.title = Some(format!("Claude wants to run {command}"));
+                ask.display_name = Some("Bash command".into());
+                ask.description = Some(description.into());
+                let suggestions = json!([
+                    { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "echo fake-claude" }], "behavior": "allow", "destination": "localSettings" },
+                    { "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "echo fake-claude" }], "behavior": "allow", "destination": "session" }
+                ]);
+                self.permission("Bash", &input, suggestions, &id, ask)?
+            }
+            None => Decision::Allow { input: input.clone(), permissions: vec![] },
         };
         match decision {
             Decision::Allow { .. } => {
+                self.tool_started(&id, "Bash");
                 self.pause(self.delay)?;
                 self.tool_result(
                     &id,
