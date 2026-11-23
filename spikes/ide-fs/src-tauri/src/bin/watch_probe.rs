@@ -82,6 +82,7 @@ struct Stats {
     bins_all: BTreeMap<u64, u32>,
     kinds: BTreeMap<String, u64>,
     error_samples: Vec<String>,
+    rescan_ms: Vec<u64>,
     deb_max_batch: u64,
     probe_written: BTreeMap<String, Instant>,
     probe_raw_seen: BTreeMap<String, f64>,
@@ -223,6 +224,7 @@ fn main() {
                     s.sec_events[sec] += 1;
                     if e.need_rescan() {
                         s.sec_rescan[sec] += 1;
+                        s.rescan_ms.push(el.as_millis() as u64);
                     }
                     *s.kinds.entry(kind_name(&e.kind)).or_default() += 1;
                     for p in &e.paths {
@@ -294,7 +296,7 @@ fn main() {
             sec_private.push(pb);
             last_cpu = cpu;
         }
-        if args.probe_every > 0 && sec % args.probe_every == 0 {
+        if args.probe_every > 0 && sec.is_multiple_of(args.probe_every) {
             probe_n += 1;
             let name = format!("{PROBE_PREFIX}{probe_n}.txt");
             let path = roots[0].join(&name);
@@ -318,7 +320,14 @@ fn main() {
             totals[i] += v;
         }
     }
-    let lat = |m: &BTreeMap<String, f64>| m.values().copied().collect::<Vec<f64>>();
+    // Keyed by marker number, so the analysis can place each one in its phase.
+    let lat = |m: &BTreeMap<String, f64>| {
+        m.iter()
+            .filter_map(|(k, v)| {
+                Some((k.trim_start_matches(PROBE_PREFIX).trim_end_matches(".txt").parse::<u64>().ok()?, *v))
+            })
+            .collect::<BTreeMap<u64, f64>>()
+    };
     let summary = json!({
         "label": args.label,
         "notify": "9.0.0",
@@ -337,6 +346,7 @@ fn main() {
         "totalPaths": totals,
         "totalEvents": s.sec_events.iter().sum::<u64>(),
         "totalRescans": s.sec_rescan.iter().sum::<u64>(),
+        "rescanAtMs": s.rescan_ms,
         "totalErrors": s.sec_errors.iter().sum::<u64>(),
         "errorSamples": s.error_samples,
         "kinds": s.kinds,

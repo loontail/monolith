@@ -27,7 +27,7 @@ and the pnpm workspace.
 | `web/` | main-page harness (`main.js`), the second webview (`other.js`), the CodeMirror bench (`cm.js`) |
 | `view/` | frame pages: `probe.js` plays hostile content, `worker.js`, navigation helpers |
 | `scripts/drive.mjs` | runs the app and every S-IDE-1 and CodeMirror check over CDP |
-| `scripts/watch-run.ps1`, `scripts/analyze-watch.mjs` | the S-IDE-2 watcher storm and its summary |
+| `scripts/watch-run.ps1`, `scripts/analyze-watch.mjs`, `scripts/pnpm-contention.ps1` | the S-IDE-2 watcher storm, its summary, and the install-contention check |
 
 ## Build
 
@@ -69,6 +69,9 @@ S-IDE-2 watcher storm (clones the repository into scratch, about 10 minutes):
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\watch-run.ps1 -Source <repo>
 node scripts/analyze-watch.mjs         # writes watch\out\summary.json
+# Optional, on the clone the run left: pnpm install per watcher mode (none, raw,
+# deb-nocache, deb-fileid, all3), checking for sharing violations.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\pnpm-contention.ps1 -Rounds 3
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\watch-run.ps1 -Cleanup
 ```
 

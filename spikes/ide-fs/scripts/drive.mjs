@@ -213,8 +213,8 @@ try {
           r.typing.push({ where: w, cdpKeys: await evaluate('cm.typingStats()'), synthetic: await evaluate(`cm.syntheticTyping(${JSON.stringify(w)}, 60)`) });
         }
         r.scroll = await evaluate('cm.scrollTest()');
-        if (kind === 'line1m' && !opts.wrap) r.scrollHorizontal = await evaluate('cm.scrollTest({ horizontal: true, px: 400 })');
-        if (kind !== 'line1m') r.jumps = await evaluate('cm.jumpTest()');
+        if (kind.startsWith('line') && !opts.wrap) r.scrollHorizontal = await evaluate('cm.scrollTest({ horizontal: true, px: 400 })');
+        if (!kind.startsWith('line')) r.jumps = await evaluate('cm.jumpTest()');
         results.cm.push(r);
       }
       say('cm reload');

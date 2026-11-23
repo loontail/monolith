@@ -86,6 +86,7 @@ pub fn serve(s: &Shared, method: &str, path: &str, query: &str) -> Served {
     Served { status: 200, headers, body }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn record(
     s: &Shared,
     proto: &'static str,

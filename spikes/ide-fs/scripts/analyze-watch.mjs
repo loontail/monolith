@@ -90,20 +90,21 @@ for (const [label, p] of Object.entries(probes)) {
     s.phases[ph.name] = phaseStats(p, ph);
   }
   if (p.probeWrites) {
-    const names = Array.from({ length: p.probeWrites }, (_, i) => `.idefs-probe-${i + 1}.txt`).sort();
-    const byN = (arr) => (arr.length === names.length ? names.map((n, i) => [+n.match(/(\d+)/)[1], arr[i]]).sort((a, b) => a[0] - b[0]) : null);
-    const raw = byN(p.probeRawLatencyMs);
-    const deb = byN(p.probeDebLatencyMs);
-    s.probeLatency = { writes: p.probeWrites, rawSeen: p.probeRawLatencyMs.length, debSeen: p.probeDebLatencyMs.length, phases: {} };
-    if (raw && deb) {
-      for (const ph of meta.phases) {
-        const inPh = (n) => { const t = p.epochStartMs + n * 5 * 1000; return t >= ph.startMs && t < ph.endMs; };
-        const r = raw.filter(([n]) => inPh(n)).map(([, v]) => v);
-        const d = deb.filter(([n]) => inPh(n)).map(([, v]) => v);
-        if (r.length) s.probeLatency.phases[ph.name] = { n: r.length, rawMaxMs: +Math.max(...r).toFixed(1), rawMedMs: +r.sort((a, b) => a - b)[r.length >> 1].toFixed(1), debMaxMs: d.length ? +Math.max(...d).toFixed(1) : null, debMedMs: d.length ? +d.sort((a, b) => a - b)[d.length >> 1].toFixed(1) : null };
-      }
+    // probe*LatencyMs: { markerNumber: ms }; marker n was written n * 5 s after the start.
+    const raw = p.probeRawLatencyMs;
+    const deb = p.probeDebLatencyMs;
+    s.probeLatency = { writes: p.probeWrites, rawSeen: Object.keys(raw).length, debSeen: Object.keys(deb).length, debMissing: [], phases: {} };
+    for (let n = 1; n <= p.probeWrites; n++) if (!(n in deb)) s.probeLatency.debMissing.push(n);
+    for (const ph of meta.phases) {
+      const inPh = (n) => { const t = p.epochStartMs + n * 5000; return t >= ph.startMs && t < ph.endMs; };
+      const ns = Array.from({ length: p.probeWrites }, (_, i) => i + 1).filter(inPh);
+      if (!ns.length) continue;
+      const r = ns.filter((n) => n in raw).map((n) => raw[n]).sort((x, y) => x - y);
+      const d = ns.filter((n) => n in deb).map((n) => deb[n]).sort((x, y) => x - y);
+      s.probeLatency.phases[ph.name] = { n: ns.length, rawSeen: r.length, rawMedMs: r.length ? +r[r.length >> 1].toFixed(1) : null, rawMaxMs: r.length ? +r[r.length - 1].toFixed(1) : null, debSeen: d.length, debMedMs: d.length ? +d[d.length >> 1].toFixed(1) : null, debMaxMs: d.length ? +d[d.length - 1].toFixed(1) : null };
     }
   }
+  if (p.rescanAtMs) s.rescanPhases = p.rescanAtMs.map((ms) => meta.phases.find((ph) => p.epochStartMs + ms >= ph.startMs && p.epochStartMs + ms < ph.endMs)?.name ?? 'outside');
   summary.probes[label] = s;
 }
 const repo = join(run, 'repo');

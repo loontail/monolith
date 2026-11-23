@@ -78,6 +78,8 @@ const DOCS = {};
 const makers = {
   code50k: () => genCode(50_000, 5 * 1024 * 1024),
   line1m: () => genLongLine(1024 * 1024),
+  line64k: () => genLongLine(64 * 1024),
+  line256k: () => genLongLine(256 * 1024),
   code20m: () => genCode(200_000, 20 * 1024 * 1024),
 };
 const doc = (kind) => (DOCS[kind] ??= makers[kind]());

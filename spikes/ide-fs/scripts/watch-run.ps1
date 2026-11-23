@@ -19,8 +19,11 @@ param(
 $ErrorActionPreference = 'Stop'
 $scratch = Join-Path $env:LOCALAPPDATA 'Dardanus-dev\scratch\w2-14'
 $run = Join-Path $scratch 'watch'
+# rmdir does not follow junctions (pnpm's node_modules is full of them); Remove-Item in
+# Windows PowerShell 5.1 can.
+function Remove-Tree([string]$dir) { if (Test-Path $dir) { & cmd.exe /d /c "rmdir /s /q `"$dir`"" } }
 if ($Cleanup) {
-    if (Test-Path $run) { Remove-Item -LiteralPath $run -Recurse -Force }
+    Remove-Tree $run
     Write-Host "removed $run"
     return
 }
@@ -28,7 +31,7 @@ $probe = Join-Path $PSScriptRoot '..\src-tauri\target\release\watch_probe.exe' |
 $repo = Join-Path $run 'repo'
 $out = Join-Path $run 'out'
 $logs = Join-Path $run 'logs'
-if (Test-Path $run) { Remove-Item -LiteralPath $run -Recurse -Force }
+Remove-Tree $run
 New-Item -ItemType Directory -Force $out, $logs | Out-Null
 
 function Now-Ms { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
@@ -44,6 +47,8 @@ function Mark([string]$name, [scriptblock]$body) {
 function Run-Logged([string]$name, [string]$exe, [string[]]$argv, [string]$cwd) {
     $p = Start-Process -FilePath $exe -ArgumentList $argv -WorkingDirectory $cwd -NoNewWindow -PassThru `
         -RedirectStandardOutput (Join-Path $logs "$name.out.txt") -RedirectStandardError (Join-Path $logs "$name.err.txt")
+    # Windows PowerShell 5.1 reports ExitCode only if the handle was read before the exit.
+    $null = $p.Handle
     $p.WaitForExit()
     return $p.ExitCode
 }
