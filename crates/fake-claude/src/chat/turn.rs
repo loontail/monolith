@@ -127,7 +127,7 @@ impl Chat {
         emit(&msg);
     }
 
-    fn result(
+    pub(super) fn result(
         &mut self,
         acc: &Acc,
         subtype: &str,

@@ -6,6 +6,7 @@
 
 mod agent;
 mod ask;
+mod background;
 mod bash;
 mod big;
 mod elicit;
@@ -18,9 +19,11 @@ use super::turn::Acc;
 use super::{Chat, Stop};
 use crate::knobs::Knob;
 
+pub(super) use background::Background;
+
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -43,6 +46,9 @@ impl Chat {
         }
         if lower.contains("agent") {
             self.subagent(acc, notes)?;
+        }
+        if lower.contains("background") {
+            self.background_agent(acc, notes)?;
         }
         if lower.contains("todo") {
             self.todos(acc, notes)?;
