@@ -41,7 +41,8 @@
 //! Knobs: `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces, default 2;
 //! `slow` turns use at least 40, `ponder` at least 80), `FAKE_CLAUDE_API_KEY_SOURCE`
 //! (overrides `apiKeySource`), `FAKE_CLAUDE_STREAM_INIT`, `FAKE_CLAUDE_THINKING_DISPLAY`
-//! (`omitted`: thinking text is never sent, as on Opus 5.5). Every stdin line is logged by
+//! (`omitted`: thinking text is never sent, as on Opus 5.5), `FAKE_CLAUDE_CAPABILITIES`
+//! (replaces the `capabilities` of `system/init`); all in `--help`. Every stdin line is logged by
 //! type and subtype only (`stdin`), and every permission answer by its shape
 //! (`permission_answer`, with the `updatedPermissions` types and destinations).
 //!
@@ -78,7 +79,7 @@ const KNOBS: &[Knob] = &[
 
 /// Every knob of the structured mode, for the registry.
 pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(scenarios::knobs())
+    KNOBS.iter().chain(init::KNOBS).chain(scenarios::knobs())
 }
 
 enum Input {

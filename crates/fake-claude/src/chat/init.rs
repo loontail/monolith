@@ -3,6 +3,24 @@
 use serde_json::{Value, json};
 
 use super::{Chat, emit};
+use crate::knobs::{Knob, knob};
+
+#[rustfmt::skip]
+pub(super) const KNOBS: &[Knob] = &[
+    knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "interrupt_receipt_v1", "structured mode: replaces the `capabilities` list of system/init"),
+];
+
+/// The `capabilities` of `system/init` when `FAKE_CLAUDE_CAPABILITIES` is unset.
+const DEFAULT_CAPABILITIES: &[&str] = &["interrupt_receipt_v1"];
+
+/// `FAKE_CLAUDE_CAPABILITIES`: unset gives the default list; a value gives its
+/// comma-separated items, trimmed, with empty items dropped (an empty value gives `[]`).
+fn capabilities(var: Option<&str>) -> Vec<String> {
+    match var {
+        None => DEFAULT_CAPABILITIES.iter().map(|c| (*c).to_string()).collect(),
+        Some(list) => list.split(',').map(str::trim).filter(|c| !c.is_empty()).map(str::to_string).collect(),
+    }
+}
 
 /// The model catalog `initialize` reports (shapes of `ModelInfo`, sdk.d.ts 0.3.330).
 fn catalog(default_model: &str) -> Value {
@@ -52,7 +70,7 @@ impl Chat {
             "agents": ["general-purpose", "Explore"],
             "skills": [],
             "plugins": plugins,
-            "capabilities": ["interrupt_receipt_v1"]
+            "capabilities": capabilities(std::env::var("FAKE_CLAUDE_CAPABILITIES").ok().as_deref())
         }));
     }
 
@@ -73,5 +91,22 @@ impl Chat {
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "claude_code_version": self.s.version
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::capabilities;
+
+    #[test]
+    fn capabilities_knob_replaces_the_init_list() {
+        assert_eq!(capabilities(None), ["interrupt_receipt_v1"]);
+        assert!(capabilities(Some("")).is_empty());
+        assert!(capabilities(Some(" , ,")).is_empty());
+        assert_eq!(capabilities(Some("mcp_resources_v1")), ["mcp_resources_v1"]);
+        assert_eq!(
+            capabilities(Some(" interrupt_receipt_v1 ,, mcp_resources_v1 ,")),
+            ["interrupt_receipt_v1", "mcp_resources_v1"]
+        );
     }
 }

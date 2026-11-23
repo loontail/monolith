@@ -455,6 +455,52 @@ fn print_reads_stream_json_input_and_replays() {
 }
 
 #[test]
+fn chat_capabilities_knob_and_an_unknown_control_subtype() {
+    let f = Fixture::new();
+    let args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"];
+    let init_capabilities = |o: &Output| {
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let lines = json_lines(o);
+        let init = lines.iter().find(|l| l["type"] == "system" && l["subtype"] == "init").unwrap();
+        init["capabilities"].clone()
+    };
+    assert_eq!(init_capabilities(&f.run(&args, &[], "")), json!(["interrupt_receipt_v1"]));
+    assert_eq!(init_capabilities(&f.run(&args, &[("FAKE_CLAUDE_CAPABILITIES", "")], "")), json!([]));
+
+    // A subtype the fake does not implement gets an error response; the chat goes on.
+    let log = f.root.join("fake.log");
+    let input = concat!(
+        r#"{"type":"control_request","request_id":"req-1","request":{"subtype":"mcp_read_resource","server_name":"fake-mcp","uri":"file:///x"}}"#,
+        "\n",
+        r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#,
+        "\n"
+    );
+    let env = [
+        ("FAKE_CLAUDE_CAPABILITIES", " interrupt_receipt_v1 , mcp_resources_v1 ,"),
+        ("FAKE_CLAUDE_LOG", log.to_str().unwrap()),
+    ];
+    let o = f.run(&args, &env, input);
+    assert_eq!(init_capabilities(&o), json!(["interrupt_receipt_v1", "mcp_resources_v1"]));
+    let lines = json_lines(&o);
+    let reply = lines.iter().find(|l| l["type"] == "control_response").unwrap();
+    assert_eq!(
+        reply["response"],
+        json!({ "subtype": "error", "request_id": "req-1", "error": "fake-claude: unsupported control request Some(\"mcp_read_resource\")" })
+    );
+    let result = lines.iter().find(|l| l["type"] == "result").unwrap();
+    assert_eq!(result["subtype"], "success");
+    let stdin: Vec<Value> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter(|e| e["event"] == "stdin")
+        .collect();
+    assert_eq!(stdin[0]["type"], "control_request");
+    assert_eq!(stdin[0]["subtype"], "mcp_read_resource");
+    assert_eq!(stdin[1]["type"], "user");
+}
+
+#[test]
 fn http_hook_round_trip_in_the_tui() {
     let f = Fixture::new();
     let server = Server::start(|_| (200, String::new()));
