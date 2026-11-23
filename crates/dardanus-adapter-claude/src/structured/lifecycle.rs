@@ -1,0 +1,939 @@
+//! The chat's processes: opening a chat, the launch (trust gate, flags, spawn, the
+//! `initialize` handshake), the stdout and stderr readers, the per-process task with its
+//! timers (card expiry, the idle ceiling), the exit cleanup, and the user's send, Stop
+//! and process end.
+
+use super::*;
+
+/// A bounded tail of stderr (never stored raw; an excerpt explains a failed start).
+#[derive(Default)]
+pub(super) struct Tail {
+    lines: std::collections::VecDeque<String>,
+}
+
+impl Tail {
+    pub(super) fn push(&mut self, line: String) {
+        if line.trim().is_empty() {
+            return;
+        }
+        if self.lines.len() >= STDERR_LINES {
+            self.lines.pop_front();
+        }
+        self.lines.push_back(stream::truncate(&line, 2000).0.to_string());
+    }
+
+    /// The last few lines, cleaned and redacted, for an error message.
+    pub(super) fn excerpt(&self) -> Option<String> {
+        let last: Vec<&str> = self.lines.iter().rev().take(5).map(String::as_str).collect();
+        if last.is_empty() {
+            return None;
+        }
+        let text = last.into_iter().rev().collect::<Vec<_>>().join("\n");
+        let text = dardanus_core::redact::redact(&stream::clean_text(&text)).into_owned();
+        Some(stream::truncate(&text, 1000).0.to_string())
+    }
+}
+
+/// What one stdout line became on the reader thread.
+enum Line {
+    Json(Value),
+    Invalid,
+    TooLong(usize),
+}
+
+/// Reads stdout as NDJSON with a per-line cap (blocking thread).
+fn read_lines(file: File, tx: mpsc::Sender<Line>) {
+    let mut reader = BufReader::with_capacity(1 << 16, file);
+    let mut buf: Vec<u8> = Vec::new();
+    let mut dropping = false;
+    let mut dropped = 0usize;
+    loop {
+        let chunk = match reader.fill_buf() {
+            Ok([]) | Err(_) => break,
+            Ok(c) => c,
+        };
+        let (take, end) = match chunk.iter().position(|b| *b == b'\n') {
+            Some(i) => (i + 1, true),
+            None => (chunk.len(), false),
+        };
+        if dropping {
+            dropped += take;
+        } else if buf.len() + take > stream::MAX_LINE_BYTES {
+            dropping = true;
+            dropped = buf.len() + take;
+            buf.clear();
+        } else {
+            buf.extend_from_slice(&chunk[..take]);
+        }
+        reader.consume(take);
+        if end {
+            let line = if dropping {
+                dropping = false;
+                Line::TooLong(std::mem::take(&mut dropped))
+            } else {
+                let text = String::from_utf8_lossy(&buf);
+                let t = text.trim();
+                if t.is_empty() {
+                    buf.clear();
+                    continue;
+                }
+                match serde_json::from_str::<Value>(t) {
+                    Ok(v) => Line::Json(v),
+                    Err(_) => Line::Invalid,
+                }
+            };
+            buf.clear();
+            if tx.blocking_send(line).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+/// Keeps the last stderr lines (blocking thread); nothing is logged.
+fn read_stderr(file: File, tail: Arc<Mutex<Tail>>) {
+    let reader = BufReader::new(file.take(64 << 20));
+    for line in reader.split(b'\n') {
+        let Ok(line) = line else { break };
+        lock(&tail).push(String::from_utf8_lossy(&line).trim_end().to_string());
+    }
+}
+
+impl ClaudeAdapter {
+    /// Opens a chat: no process yet ([`ChatSession::launch`] or the first
+    /// [`ChatSession::send`] starts one).
+    pub fn open_chat(self: &Arc<Self>, req: ChatRequest) -> Result<ChatSession, AdapterError> {
+        let start = req.start;
+        if !crate::plugin::is_safe_id(start.session.id.as_str()) {
+            return Err(AdapterError::Invalid(format!("session id {:?}", start.session.id)));
+        }
+        if !start.profile.id.is_valid() || start.session.profile_id != start.profile.id {
+            return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
+        }
+        check_launch_options(&start)?;
+        let first = start.session.vendor_sessions.first().map(|v| v.vendor_session_id.clone());
+        let vendor = match start.session.current_vendor_session() {
+            Some(v) => Some(
+                vendor::session_id(&v.vendor_session_id)
+                    .ok_or_else(|| AdapterError::Invalid("the conversation id is not a UUID".into()))?,
+            ),
+            None => None,
+        };
+        if first.is_none() {
+            return Err(AdapterError::Invalid("a chat needs a conversation id assigned by Dardanus".into()));
+        }
+        let id = start.session.id.clone();
+        let profile = start.profile.id.clone();
+        let mode = start.permission_mode.clone().unwrap_or_else(|| "default".to_string());
+        let shared = Arc::new(ChatShared {
+            id: id.clone(),
+            adapter: Arc::clone(self),
+            bus: EventBus::new(id.clone()),
+            state: Mutex::new(ChatState {
+                start,
+                trusted: req.trusted_fingerprint,
+                resumable: req.resume,
+                vendor,
+                mode,
+                proc: None,
+                generation: 0,
+                launching: false,
+                ultracode: req.ultracode,
+                status: "exited",
+                reason: None,
+                pending: HashMap::new(),
+                turn_running: false,
+                interrupt_sent: false,
+                background: 0,
+                last_total_cost: None,
+                last_activity: now(),
+                closed: false,
+                faulted: false,
+                hold_error: false,
+                cost_known: !req.resume,
+            }),
+            mapper: Mutex::new(StreamMapper::new(id.clone())),
+            launch_lock: tokio::sync::Mutex::new(()),
+            options: self.config.session.clone(),
+            seq: AtomicU64::new(0),
+            cli_version: Mutex::new(String::new()),
+            timer_wakeups: AtomicU64::new(0),
+        });
+        Ok(ChatSession { id, profile, shared })
+    }
+}
+
+impl ChatShared {
+    /// Starts a process if none runs (the caller holds `launch_lock`).
+    async fn ensure_running(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
+        if let Some(p) = self.current() {
+            let ending = *p.exited.borrow()
+                || lock(&p.stdin).is_none()
+                || p.stop_requested.load(Ordering::Acquire)
+                || p.child.wait(Some(Duration::ZERO)).is_some();
+            if !ending {
+                return Ok(p);
+            }
+            // Its cleanup releases the conversation lock the next launch needs.
+            let mut rx = p.exited.clone();
+            let _ = tokio::time::timeout(Duration::from_secs(20), async {
+                while !*rx.borrow() {
+                    if rx.changed().await.is_err() {
+                        break;
+                    }
+                }
+            })
+            .await;
+        }
+        self.launch_now().await
+    }
+
+    async fn launch_now(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
+        let (req, trusted, mode, ultracode) = {
+            let mut st = lock(&self.state);
+            if st.closed {
+                return Err(policy("notRunning", "the chat was closed"));
+            }
+            st.launching = true;
+            st.hold_error = false;
+            let mut out = Vec::new();
+            self.refresh(&mut st, &mut out);
+            drop(st);
+            self.publish(out);
+            let st = lock(&self.state);
+            let mut start = st.start.clone();
+            start.permission_mode = Some(st.mode.clone());
+            let resume = if st.resumable { st.vendor.clone() } else { None };
+            (LaunchRequest { start, resume }, st.trusted.clone(), st.mode.clone(), st.ultracode)
+        };
+        let result = self.spawn(req, trusted, &mode, ultracode).await;
+        let mut out = Vec::new();
+        let mut st = lock(&self.state);
+        st.launching = false;
+        match &result {
+            Ok(p) => {
+                st.proc = Some(Arc::clone(p));
+                st.resumable = true;
+                st.turn_running = false;
+                st.interrupt_sent = false;
+                st.background = 0;
+                st.last_activity = now();
+                self.refresh(&mut st, &mut out);
+            }
+            Err(e) => {
+                let code = e.code();
+                self.set_error(&mut st, code, &mut out);
+            }
+        }
+        drop(st);
+        self.publish(out);
+        result.map_err(AdapterError::into_core)
+    }
+
+    async fn spawn(
+        self: &Arc<Self>,
+        req: LaunchRequest,
+        trusted: Option<String>,
+        mode: &str,
+        ultracode: bool,
+    ) -> Result<Arc<Proc>, AdapterError> {
+        // Dardanus's trust gate (spec §1): what the folder runs, against what the user
+        // trusted. Checked on every launch, resumes included.
+        let cwd_source = req.start.worktree.as_ref().map_or(&req.start.project.path, |w| &w.path).clone();
+        let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
+        let report = tokio::task::spawn_blocking(move || trust::inspect(&cwd))
+            .await
+            .map_err(|e| AdapterError::Io(e.to_string()))?;
+        if let Some(item) = report.blocking() {
+            return Err(AdapterError::ProjectCredentialHelper(format!("{} in {}", item.name, item.source)));
+        }
+        if trusted.as_deref() != Some(report.fingerprint.as_str()) {
+            return Err(AdapterError::TrustRequired);
+        }
+
+        let extra: Vec<(String, String)> =
+            STREAM_ENV.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        // Ultracode with a level of its own goes in the generated settings.
+        let settings_ultracode = ultracode && req.start.effort.is_some();
+        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
+        let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
+        args.extend(prepared.session_args());
+        args.extend(["--permission-mode".to_string(), mode.to_string()]);
+        if let Some(model) = &req.start.model {
+            args.extend(["--model".to_string(), model.clone()]);
+        }
+        args.extend(effort_args(req.start.effort.as_deref(), ultracode));
+        if let Some(bad) = args.iter().find(|a| FORBIDDEN_FLAGS.contains(&a.as_str())) {
+            return Err(AdapterError::Invalid(format!("{bad} is never passed")));
+        }
+        let crate::adapter::Prepared {
+            hub,
+            session_id,
+            cwd,
+            vendor_id,
+            resumed,
+            cli,
+            guard,
+            cli_hold,
+            bridge_rx,
+            runtime_dir,
+            generated,
+            child_env,
+            undo,
+            ..
+        } = prepared;
+        let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
+        let child = tokio::task::spawn_blocking(move || PipeChild::spawn(&config))
+            .await
+            .map_err(|e| AdapterError::Io(e.to_string()))?
+            .map_err(|e| AdapterError::Spawn(e.to_string()))?;
+        drop(cli_hold);
+        undo.disarm();
+        *lock(&self.cli_version) = cli.version.to_string();
+
+        let child = Arc::new(child);
+        let pid = child.pid();
+        let (stdout, stderr, stdin) = (child.take_stdout(), child.take_stderr(), child.take_stdin());
+        let (exit_tx, exit_rx) = watch::channel(false);
+        let (ready_tx, _ready_rx) = watch::channel(false);
+        let generation = {
+            let mut st = lock(&self.state);
+            st.generation += 1;
+            st.generation
+        };
+        let proc = Arc::new(Proc {
+            generation,
+            pid,
+            child: Arc::clone(&child),
+            stdin: Mutex::new(stdin),
+            outgoing: Mutex::new(HashMap::new()),
+            ready: ready_tx,
+            exited: exit_rx,
+            stop_requested: AtomicBool::new(false),
+            idle_exit: AtomicBool::new(false),
+            refused: AtomicBool::new(false),
+            stderr: Arc::new(Mutex::new(Tail::default())),
+            runtime_files: generated.clone(),
+            files_checked_at: Mutex::new(now()),
+            tampered: AtomicBool::new(false),
+            initialize_id: self.next_id("init"),
+            capture: Capture::open(&self.adapter.config.paths, &self.id),
+        });
+        let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
+        let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
+        let threads = (|| -> std::io::Result<()> {
+            if let Some(out) = stdout {
+                std::thread::Builder::new()
+                    .name(format!("chat-stdout-{pid}"))
+                    .spawn(move || read_lines(out, line_tx))?;
+            }
+            if let Some(err) = stderr {
+                let tail = Arc::clone(&proc.stderr);
+                std::thread::Builder::new().name(format!("chat-stderr-{pid}")).spawn(move || read_stderr(err, tail))?;
+            }
+            let waiter = Arc::clone(&child);
+            std::thread::Builder::new().name(format!("chat-exit-{pid}")).spawn(move || {
+                let _ = code_tx.send(waiter.wait(None));
+            })?;
+            Ok(())
+        })();
+        if let Err(e) = threads {
+            child.terminate();
+            hub.unsubscribe(&session_id);
+            remove_runtime_dir(&runtime_dir);
+            return Err(AdapterError::Io(e.to_string()));
+        }
+
+        let ts = now();
+        let mut initial = vec![app_event(
+            &session_id,
+            EventKind::ProcessStarted,
+            json!({
+                "pid": pid,
+                "exe": cli.exe,
+                "cliVersion": cli.version.to_string(),
+                "transport": "streamJson",
+                "vendorSessionId": vendor_id,
+                "resumed": resumed,
+                "cwd": cwd,
+                "permissionMode": mode,
+                "model": req.start.model,
+                "effort": req.start.effort,
+                "ultracode": ultracode,
+            }),
+        )];
+        initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
+        self.publish(initial);
+        tracing::info!(session = %session_id, pid, resumed, "chat process started");
+
+        let task_shared = Arc::clone(self);
+        let task_proc = Arc::clone(&proc);
+        tokio::spawn(run(task_shared, task_proc, line_rx, bridge_rx, code_rx, runtime_dir, guard, exit_tx, hub));
+
+        // The launch's protocol handshake (the SDK sends the same): its response marks the
+        // process ready and lists the slash commands. `account` is read for
+        // `apiKeySource` only.
+        let init = stream::control_request(&proc.initialize_id, json!({ "subtype": "initialize" }));
+        if let Err(e) = self.write(&proc, &init).await {
+            tracing::debug!(error = %e, "initialize could not be written");
+        }
+        Ok(proc)
+    }
+
+    pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {
+        if let Some(c) = &proc.capture {
+            c.stdout(&v);
+        }
+        let ts = now();
+        let mapped = {
+            let mut m = lock(&self.mapper);
+            m.map(&v, ts)
+        };
+        let mut events = mapped.events;
+        let mut out_after: Vec<Event> = Vec::new();
+        let mut refuse: Option<(String, String)> = None;
+        {
+            let mut st = lock(&self.state);
+            st.last_activity = ts;
+            for sig in &mapped.signals {
+                match sig {
+                    Signal::Init { session_id, api_key_source, .. } => {
+                        self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
+                        match api_key_source {
+                            // Refused before the process counts as ready: no send slips in.
+                            Some(source) if source != "none" => refuse = Some((source.clone(), "init".into())),
+                            _ => {
+                                proc.ready.send_replace(true);
+                            }
+                        }
+                    }
+                    Signal::Reset { session_id } => {
+                        self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
+                    }
+                    Signal::Activity => {
+                        if !st.turn_running {
+                            st.turn_running = true;
+                        }
+                    }
+                    Signal::TurnEnded { failed, total_cost_usd } => {
+                        let interrupted = st.interrupt_sent;
+                        st.turn_running = false;
+                        st.interrupt_sent = false;
+                        let delta = match (total_cost_usd, st.last_total_cost) {
+                            (Some(t), Some(last)) if *t >= last => Some(t - last),
+                            (Some(t), None) if st.cost_known => Some(*t),
+                            _ => None,
+                        };
+                        if let Some(t) = total_cost_usd {
+                            st.last_total_cost = Some(*t);
+                        }
+                        for e in events.iter_mut() {
+                            match e.kind {
+                                EventKind::TurnCompleted => {
+                                    if let Some(d) = delta {
+                                        e.payload["costUsd"] = json!((d * 1_000_000.0).round() / 1_000_000.0);
+                                    }
+                                }
+                                EventKind::TurnFailed if *failed && interrupted => {
+                                    e.payload["interrupted"] = Value::Bool(true);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Signal::PermissionMode(m) => {
+                        if LAUNCH_PERMISSION_MODES.contains(&m.as_str()) {
+                            st.mode = m.clone();
+                        }
+                    }
+                    Signal::BackgroundTasks(n) => st.background = *n,
+                }
+            }
+            self.refresh(&mut st, &mut out_after);
+        }
+        events.extend(out_after);
+        self.publish(events);
+        if let Some((source, _)) = refuse {
+            self.refuse_api_key(proc, &source).await;
+            return;
+        }
+        if let Some(control) = mapped.control {
+            self.on_control(proc, control).await;
+        }
+        if !proc.tampered.load(Ordering::Acquire) {
+            self.check_files(proc, false).await;
+        }
+    }
+
+    pub(super) fn next_deadline(&self, proc: &Proc) -> Option<Timestamp> {
+        let st = lock(&self.state);
+        let mut next: Option<Timestamp> = None;
+        let mut consider = |t: Timestamp| next = Some(next.map_or(t, |n| n.min(t)));
+        for c in st.pending.values().filter(|c| c.generation == proc.generation) {
+            if let Some(t) = c.expires_at {
+                consider(t);
+            }
+        }
+        // The idle ceiling only while nothing runs (the conditions `on_timer` closes on);
+        // otherwise a past deadline would wake the loop at once, over and over (BT-02).
+        if let Some(idle) = self.options.chat_idle_exit
+            && !proc.idle_exit.load(Ordering::Acquire)
+            && *proc.ready.borrow()
+            && !st.turn_running
+            && st.pending.is_empty()
+            && st.background == 0
+            && lock(&proc.outgoing).is_empty()
+        {
+            let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
+            consider(Timestamp(st.last_activity.0.saturating_add(ms)));
+        }
+        next
+    }
+
+    pub(super) async fn on_timer(&self, proc: &Arc<Proc>) {
+        self.timer_wakeups.fetch_add(1, Ordering::Relaxed);
+        let ts = now();
+        let expired: Vec<(RequestId, Card)> = {
+            let mut st = lock(&self.state);
+            let ids: Vec<RequestId> = st
+                .pending
+                .iter()
+                .filter(|(_, c)| c.generation == proc.generation && c.expires_at.is_some_and(|t| t <= ts))
+                .map(|(k, _)| k.clone())
+                .collect();
+            ids.into_iter().filter_map(|k| st.pending.remove(&k).map(|c| (k, c))).collect()
+        };
+        let mut out = Vec::new();
+        for (id, card) in expired {
+            self.refuse_card(proc, &card, "Denied: no answer in time.").await;
+            out.push(app_event(
+                &self.id,
+                EventKind::InteractionClosed,
+                json!({ "requestId": id, "reason": "expired" }),
+            ));
+        }
+        if let Some(idle) = self.options.chat_idle_exit {
+            let close = {
+                let st = lock(&self.state);
+                let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
+                *proc.ready.borrow()
+                    && !st.turn_running
+                    && st.pending.is_empty()
+                    && st.background == 0
+                    && lock(&proc.outgoing).is_empty()
+                    && ts.0 >= st.last_activity.0.saturating_add(ms)
+            };
+            if close && !proc.idle_exit.swap(true, Ordering::AcqRel) {
+                tracing::info!(session = %self.id, "idle ceiling: closing stdin");
+                drop(lock(&proc.stdin).take());
+                out.push(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})));
+            }
+        }
+        let mut st = lock(&self.state);
+        self.refresh(&mut st, &mut out);
+        drop(st);
+        self.publish(out);
+    }
+
+    /// A handler panicked: open cards are denied, sends are refused from now on.
+    pub(super) async fn fault(&self, proc: &Arc<Proc>, what: &str) {
+        tracing::error!(session = %self.id, what, "a chat handler panicked");
+        {
+            let mut st = lock(&self.state);
+            if st.faulted {
+                return;
+            }
+            st.faulted = true;
+        }
+        self.deny_all(proc, "internalError", "Denied: Dardanus hit an internal error.").await;
+        self.publish(vec![warning(
+            &self.id,
+            "internalError",
+            "Dardanus hit an internal error in this chat; stop it and start a new one.",
+        )]);
+    }
+}
+
+/// Exit cleanup that runs even if the task ends early (panic outside a handler).
+struct ExitGuard {
+    shared: Arc<ChatShared>,
+    proc: Arc<Proc>,
+    runtime_dir: PathBuf,
+    exited_tx: watch::Sender<bool>,
+    launch: Option<LaunchGuard>,
+    hub: Arc<crate::hub::BridgeHub>,
+    done: bool,
+}
+
+impl Drop for ExitGuard {
+    fn drop(&mut self) {
+        if !self.done {
+            tracing::error!(session = %self.shared.id, "the chat task ended early; cleaning up");
+            {
+                let mut st = lock(&self.shared.state);
+                st.pending.retain(|_, c| c.generation != self.proc.generation);
+                if st.proc.as_ref().is_some_and(|p| p.generation == self.proc.generation) {
+                    st.proc = None;
+                }
+                st.turn_running = false;
+            }
+            self.hub.unsubscribe(&self.shared.id);
+            self.proc.child.terminate();
+            let removed = remove_runtime_dir(&self.runtime_dir);
+            drop(self.launch.take());
+            self.shared.bus.publish(vec![app_event(
+                &self.shared.id,
+                EventKind::ProcessExited,
+                json!({ "exitCode": null, "stopRequested": false, "runtimeRemoved": removed, "internalError": true }),
+            )]);
+        }
+        let _ = self.exited_tx.send(true);
+    }
+}
+
+async fn sleep_until(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d).await,
+        None => std::future::pending::<()>().await,
+    }
+}
+
+/// Runs `f`; a panic in it faults the chat instead of ending the task.
+async fn contained<F: std::future::Future<Output = ()>>(shared: &ChatShared, proc: &Arc<Proc>, what: &str, f: F) {
+    let mut f = Box::pin(f);
+    let caught = std::future::poll_fn(|cx| {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f.as_mut().poll(cx))) {
+            Ok(std::task::Poll::Ready(())) => std::task::Poll::Ready(false),
+            Ok(std::task::Poll::Pending) => std::task::Poll::Pending,
+            Err(_) => std::task::Poll::Ready(true),
+        }
+    })
+    .await;
+    if caught {
+        shared.fault(proc, what).await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run(
+    shared: Arc<ChatShared>,
+    proc: Arc<Proc>,
+    mut lines: mpsc::Receiver<Line>,
+    bridge: Arc<SessionQueue>,
+    mut code_rx: oneshot::Receiver<Option<u32>>,
+    runtime_dir: PathBuf,
+    launch: LaunchGuard,
+    exited_tx: watch::Sender<bool>,
+    hub: Arc<crate::hub::BridgeHub>,
+) {
+    let mut guard = ExitGuard {
+        shared: Arc::clone(&shared),
+        proc: Arc::clone(&proc),
+        runtime_dir: runtime_dir.clone(),
+        exited_tx,
+        launch: Some(launch),
+        hub: Arc::clone(&hub),
+        done: false,
+    };
+    let mut bridge_open = true;
+    let mut stdout_open = true;
+    let mut exit_code: Option<Option<u32>> = None;
+    let mut warned_long = false;
+    loop {
+        let deadline = shared.next_deadline(&proc).map(|t| {
+            let wait = u64::try_from((t.0 - now().0).max(0)).unwrap_or(0);
+            tokio::time::Instant::now() + Duration::from_millis(wait)
+        });
+        tokio::select! {
+            biased;
+            line = lines.recv(), if stdout_open => match line {
+                Some(Line::Json(v)) => contained(&shared, &proc, "stdout line", shared.on_line(&proc, v)).await,
+                Some(Line::Invalid) => tracing::debug!(session = %shared.id, "a stdout line was not JSON"),
+                Some(Line::TooLong(n)) => {
+                    if !warned_long {
+                        warned_long = true;
+                        shared.publish(vec![app_event(&shared.id, EventKind::Warning, json!({
+                            "code": "lineTooLong", "bytes": n,
+                            "message": "Claude Code sent a message larger than 16 MiB; it was dropped.",
+                        }))]);
+                    }
+                }
+                None => stdout_open = false,
+            },
+            msg = bridge.recv(), if bridge_open => match msg {
+                Some(m) => contained(&shared, &proc, "bridge message", shared.on_bridge(&proc, m)).await,
+                None => bridge_open = false,
+            },
+            code = &mut code_rx, if exit_code.is_none() => {
+                exit_code = Some(code.unwrap_or(None));
+                // The rest of stdout, briefly: a descendant may hold the pipe open.
+                let until = tokio::time::Instant::now() + DRAIN_AFTER_EXIT;
+                while stdout_open {
+                    match tokio::time::timeout_at(until, lines.recv()).await {
+                        Ok(Some(Line::Json(v))) => contained(&shared, &proc, "stdout line", shared.on_line(&proc, v)).await,
+                        Ok(Some(_)) => {}
+                        Ok(None) | Err(_) => stdout_open = false,
+                    }
+                }
+                break;
+            },
+            () = sleep_until(deadline), if deadline.is_some() => contained(&shared, &proc, "timer", shared.on_timer(&proc)).await,
+        }
+        if !stdout_open && exit_code.is_none() {
+            // stdout ended first: the exit follows (bounded).
+            if let Ok(code) = tokio::time::timeout(Duration::from_secs(5), &mut code_rx).await {
+                exit_code = Some(code.unwrap_or(None));
+            }
+            break;
+        }
+    }
+    let code = exit_code.flatten();
+    let launch = guard.launch.take();
+    finish(&shared, &proc, &hub, code, runtime_dir, launch).await;
+    guard.done = true;
+}
+
+/// Exit cleanup, as for the pseudo-console transport: open cards close (the call is gone
+/// with the process), running tool calls fail, the tokens are revoked, the job ends what
+/// is left, the runtime folder goes, the locks are released, then `processExited`.
+async fn finish(
+    shared: &Arc<ChatShared>,
+    proc: &Arc<Proc>,
+    hub: &crate::hub::BridgeHub,
+    exit_code: Option<u32>,
+    runtime_dir: PathBuf,
+    launch: Option<LaunchGuard>,
+) {
+    let ts = now();
+    let mut out = Vec::new();
+    {
+        let mut st = lock(&shared.state);
+        let ids: Vec<RequestId> =
+            st.pending.iter().filter(|(_, c)| c.generation == proc.generation).map(|(k, _)| k.clone()).collect();
+        for id in ids {
+            st.pending.remove(&id);
+            out.push(app_event(
+                &shared.id,
+                EventKind::InteractionClosed,
+                json!({ "requestId": id, "reason": "sessionEnded" }),
+            ));
+        }
+        st.turn_running = false;
+        st.interrupt_sent = false;
+        st.background = 0;
+    }
+    out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
+    for (_, tx) in lock(&proc.outgoing).drain() {
+        let _ = tx.send(Err("the process ended".into()));
+    }
+    hub.unsubscribe(&shared.id);
+    proc.child.terminate();
+    let dir = runtime_dir.clone();
+    let removed = tokio::task::spawn_blocking(move || remove_runtime_dir(&dir)).await.unwrap_or(false);
+    if !removed {
+        tracing::warn!(dir = %runtime_dir.display(), "the runtime folder could not be removed; the startup sweep will retry");
+    }
+    drop(launch);
+    let stop_requested = proc.stop_requested.load(Ordering::Acquire);
+    let idle_exit = proc.idle_exit.load(Ordering::Acquire);
+    let clean = stop_requested || idle_exit || exit_code == Some(0);
+    let mut payload = json!({
+        "exitCode": exit_code,
+        "stopRequested": stop_requested,
+        "idleExit": idle_exit,
+        "runtimeRemoved": removed,
+        "pid": proc.pid,
+    });
+    if !clean && let Some(excerpt) = lock(&proc.stderr).excerpt() {
+        payload["error"] = Value::String(excerpt);
+    }
+    out.push(app_event(&shared.id, EventKind::ProcessExited, payload));
+    {
+        let mut st = lock(&shared.state);
+        if st.proc.as_ref().is_some_and(|p| p.generation == proc.generation) {
+            st.proc = None;
+        }
+        if !st.hold_error {
+            if clean {
+                st.status = "exited";
+                st.reason = if idle_exit { Some("idle".into()) } else { None };
+                out.push(app_event(
+                    &shared.id,
+                    EventKind::StatusChanged,
+                    json!({ "state": "exited", "reason": st.reason, "status": SessionStatus::Exited }),
+                ));
+            } else {
+                shared.set_error(&mut st, "processExited", &mut out);
+            }
+        }
+    }
+    tracing::info!(session = %shared.id, ?exit_code, stop_requested, idle_exit, "chat process ended");
+    shared.publish(out);
+}
+
+impl ChatSession {
+    /// Starts the process now (session start); a no-op while one runs.
+    pub async fn launch(&self) -> Result<(), CoreError> {
+        let _one = self.shared.launch_lock.lock().await;
+        self.shared.ensure_running().await.map(|_| ())
+    }
+
+    /// Waits up to `timeout` until no process runs.
+    pub async fn wait_stopped(&self, timeout: Duration) -> bool {
+        let Some(proc) = self.shared.current() else { return true };
+        let mut rx = proc.exited.clone();
+        tokio::time::timeout(timeout, async {
+            while !*rx.borrow() {
+                if rx.changed().await.is_err() {
+                    break;
+                }
+            }
+        })
+        .await
+        .is_ok()
+    }
+
+    /// One user message (spec §4 `session_send`): text and attachments as content blocks,
+    /// `origin: {kind: "human"}`. Starts (resumes) the process first when none runs.
+    /// `Queued` while a turn runs or a card is open: the CLI queues it.
+    pub async fn send(&self, msg: ChatMessage) -> Result<SendOutcome, CoreError> {
+        let (blocks, attachments) = content_blocks(&msg)?;
+        let _one = self.shared.launch_lock.lock().await;
+        if lock(&self.shared.state).faulted {
+            return Ok(SendOutcome::Held("internalError".into()));
+        }
+        let proc = self.shared.ensure_running().await?;
+        if !*proc.ready.borrow() {
+            let mut rx = proc.ready.subscribe();
+            let mut exited = proc.exited.clone();
+            let _ = tokio::time::timeout(self.shared.options.chat_ready_wait, async {
+                loop {
+                    if *rx.borrow() || *exited.borrow() {
+                        break;
+                    }
+                    tokio::select! {
+                        r = rx.changed() => if r.is_err() { break },
+                        r = exited.changed() => if r.is_err() { break },
+                    }
+                }
+            })
+            .await;
+        }
+        {
+            let st = lock(&self.shared.state);
+            if st.hold_error {
+                let reason = st.reason.clone().unwrap_or_else(|| "notRunning".into());
+                return Err(policy(
+                    &reason,
+                    "the chat's process was refused or ended before the message could be sent",
+                ));
+            }
+        }
+        if *proc.exited.borrow() {
+            return Err(policy("notRunning", "the chat's process ended before the message could be sent"));
+        }
+        let uuid = uuid::Uuid::new_v4().to_string();
+        let queued = {
+            let st = lock(&self.shared.state);
+            st.turn_running || !st.pending.is_empty()
+        };
+        // The prompt is published before the line is written, so it precedes everything
+        // the CLI answers with on the timeline.
+        let mut prompt = app_event(
+            &self.id,
+            EventKind::UserPrompt,
+            json!({ "text": msg.text, "attachments": attachments, "queued": queued }),
+        );
+        prompt.item_id = Some(dardanus_core::ItemId::new(uuid.clone()));
+        let mut out = vec![prompt];
+        {
+            let mut st = lock(&self.shared.state);
+            st.turn_running = true;
+            self.shared.refresh(&mut st, &mut out);
+        }
+        self.shared.publish(out);
+        if let Err(e) = self.shared.write(&proc, &stream::user_message(&uuid, blocks)).await {
+            let mut out = vec![app_event(
+                &self.id,
+                EventKind::Warning,
+                json!({ "code": "inputNotSent", "itemId": uuid, "message": "The message could not be sent: the process ended." }),
+            )];
+            let mut st = lock(&self.shared.state);
+            st.turn_running = false;
+            self.shared.refresh(&mut st, &mut out);
+            drop(st);
+            self.shared.publish(out);
+            return Err(e);
+        }
+        Ok(if queued { SendOutcome::Queued } else { SendOutcome::Sent })
+    }
+
+    /// Closes the chat: the process ends through the job (no write) and the event stream
+    /// ends.
+    pub async fn close(&self) {
+        lock(&self.shared.state).closed = true;
+        let _ = SessionHandle::terminate(self).await;
+        self.shared.bus.close();
+    }
+
+    /// The user's Stop: the interrupt while a turn runs, then stdin closes (the CLI ends
+    /// and cancels its open prompts), a bounded wait, then the job.
+    pub(super) async fn stop_process(&self) -> dardanus_core::Result<()> {
+        let Some(proc) = self.shared.current() else { return Ok(()) };
+        if *proc.exited.borrow() {
+            return Ok(());
+        }
+        if proc.stop_requested.swap(true, Ordering::AcqRel) {
+            return Err(policy("stopSent", "Stop was already sent; end the process instead"));
+        }
+        self.shared.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
+        let working = {
+            let mut st = lock(&self.shared.state);
+            let w = st.turn_running && !st.interrupt_sent;
+            if w {
+                st.interrupt_sent = true;
+            }
+            w
+        };
+        if working {
+            let _ = self.shared.control(&proc, json!({ "subtype": "interrupt" }), Duration::from_secs(2)).await;
+        }
+        drop(lock(&proc.stdin).take());
+        if !self.wait_stopped(self.shared.options.stop_grace).await {
+            proc.child.terminate();
+            let _ = self.wait_stopped(Duration::from_secs(5)).await;
+        }
+        Ok(())
+    }
+
+    /// Ends the process tree at once through the job; nothing is written (app exit
+    /// without the user's confirmation, or "End process").
+    pub(super) async fn terminate_process(&self) -> dardanus_core::Result<()> {
+        let Some(proc) = self.shared.current() else { return Ok(()) };
+        proc.stop_requested.store(true, Ordering::Release);
+        proc.child.terminate();
+        if !self.wait_stopped(Duration::from_secs(15)).await {
+            return Err(CoreError::Io("the chat process did not end".into()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::super::*;
+    use super::*;
+
+    #[test]
+    fn flags_never_include_the_forbidden_ones() {
+        for f in STREAM_FLAGS {
+            assert!(!FORBIDDEN_FLAGS.contains(f));
+        }
+        assert!(STREAM_FLAGS.contains(&"--permission-prompt-tool"));
+        let tail = Tail { lines: ["x".into(), "Authorization: Bearer abcdefabcdef".into()].into_iter().collect() };
+        let e = tail.excerpt().unwrap();
+        assert!(!e.contains("abcdefabcdef"), "{e}");
+    }
+}
