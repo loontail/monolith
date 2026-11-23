@@ -17,7 +17,7 @@ import type {
   SessionStatus,
 } from '$lib/runtime/types';
 import { PERMISSION_MODES } from '$lib/runtime/types';
-import { effectiveOf, isEffort, modelsOf } from './models';
+import { effectiveOf, isEffort, modelsOf } from '../models';
 
 /** A chat's state as the UI shows it (chat-structured.md 5). */
 export type ChatState = 'starting' | 'idle' | 'working' | 'needsYou' | 'error' | 'exited';
