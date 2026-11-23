@@ -13,12 +13,12 @@ use std::time::Duration;
 
 use common::*;
 use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatMessage, FORBIDDEN_FLAGS, STREAM_FLAGS};
+use dardanus_adapter_claude::structured::{Applied, ChatMessage, FORBIDDEN_FLAGS, STREAM_FLAGS};
 use dardanus_core::{EventKind, InteractionAnswer, RequestId, SendOutcome, SessionHandle};
 use serde_json::{Value, json};
 
 fn pick(id: &str) -> InteractionAnswer {
-    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None }
+    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None, destination: None }
 }
 
 fn text(t: &str) -> ChatMessage {
@@ -166,7 +166,9 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     assert_eq!(req["payload"]["route"], "canUseTool");
     assert_eq!(req["payload"]["deniedWhenUnanswered"], true);
     let ids: Vec<&str> = req["options"].as_array().unwrap().iter().map(|o| o["id"].as_str().unwrap()).collect();
-    assert!(ids.contains(&"allow-once") && ids.contains(&"deny") && ids.len() == 4, "{ids:?}");
+    // The fake suggests one rule for localSettings and for session: one option, both in its picker.
+    assert!(ids.contains(&"allow-once") && ids.contains(&"deny") && ids.len() == 3, "{ids:?}");
+    assert_eq!(req["options"][1]["scopes"], json!(["localSettings", "session", "projectSettings", "userSettings"]));
     rec.wait_from(from, "needsYou", |e| state(e, "needsYou")).await;
     assert_eq!(chat.open_interactions().len(), 1);
     // Text sent while the card is open is queued by the CLI.
@@ -193,7 +195,12 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
     let from = rec.mark();
     chat.send(text("perm once more")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
-    let deny = InteractionAnswer { option_id: Some("deny".into()), form_values: None, message: Some("not now".into()) };
+    let deny = InteractionAnswer {
+        option_id: Some("deny".into()),
+        form_values: None,
+        message: Some("not now".into()),
+        destination: None,
+    };
     chat.answer(request_id(&opened), deny).await.unwrap();
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
     assert_eq!(failed.payload["error"], "not now");
@@ -237,6 +244,7 @@ async fn ask_user_question_answers_reach_the_cli() {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "Red" })),
         message: None,
+        destination: None,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -271,6 +279,7 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
         option_id: Some("keep-planning".into()),
         form_values: None,
         message: Some("add tests first".into()),
+        destination: None,
     };
     chat.answer(request_id(&opened), keep).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -474,19 +483,21 @@ async fn argv_env_files_and_events_hold_no_secrets_or_forbidden_flags() {
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
 
-    // stdin: the launch's initialize only; nothing is written without a call.
+    // stdin: the launch's initialize and its read-only get_settings only; nothing is
+    // written without a call.
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let stdin = h.log_events("stdin");
-    assert_eq!(stdin.len(), 1, "{stdin:?}");
+    assert_eq!(stdin.len(), 2, "{stdin:?}");
     assert_eq!(stdin[0]["subtype"], "initialize");
+    assert_eq!(stdin[1]["subtype"], "get_settings");
 
     let from = rec.mark();
     chat.send(text("tool please")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
     let stdin = h.log_events("stdin");
-    assert_eq!(stdin.len(), 2, "one line per call: {stdin:?}");
-    assert_eq!(stdin[1]["type"], "user");
+    assert_eq!(stdin.len(), 3, "one line per call: {stdin:?}");
+    assert_eq!(stdin[2]["type"], "user");
 
     let start = &h.chat_starts()[0];
     let argv: Vec<String> = start["argv"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect();
@@ -538,6 +549,7 @@ async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
         option_id: Some("accept".into()),
         form_values: Some(json!({ "color": "teal" })),
         message: None,
+        destination: None,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -599,4 +611,228 @@ async fn the_no_console_sign_in_runs_auth_login_and_reports_only_its_exit() {
     login.terminate();
     let code = tokio::task::spawn_blocking(move || login.wait(Some(TIMEOUT))).await.unwrap();
     assert!(code.is_some(), "the cancelled sign-in ended");
+}
+
+/// The settings file a running chat was started with (`--settings <file>`).
+fn launch_settings(start: &Value) -> Value {
+    let argv = start["argv"].as_array().unwrap();
+    let at = argv.iter().position(|a| a == "--settings").unwrap();
+    serde_json::from_str(&std::fs::read_to_string(argv[at + 1].as_str().unwrap()).unwrap()).unwrap()
+}
+
+fn argv_after(start: &Value, flag: &str) -> Option<String> {
+    let argv = start["argv"].as_array().unwrap();
+    argv.iter().position(|a| a == flag).and_then(|i| argv.get(i + 1)).and_then(Value::as_str).map(str::to_string)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    // No process yet: the choice is kept for the start and nothing is written.
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    let r = chat.apply_settings(Some("high".into()), true).await.unwrap();
+    assert_eq!(r.applied, Applied::NextStart);
+    assert!(r.effective.is_none());
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let start = h.chat_starts().last().unwrap().clone();
+    assert_eq!(argv_after(&start, "--effort").as_deref(), Some("high"), "the level stays the level");
+    assert_eq!(launch_settings(&start)["ultracode"], true, "Ultracode with a level goes in the settings");
+
+    // The catalog of the initialize response: Fable, effort levels per model, Auto.
+    let models = rec.wait("models", |e| is_other(e, "modelsChanged")).await;
+    let list = models.payload["models"].as_array().unwrap();
+    let fable = list.iter().find(|m| m["value"] == "fable").expect("Fable is listed");
+    assert_eq!(fable["displayName"], "Fable 5.2");
+    assert!(fable["supportedEffortLevels"].as_array().unwrap().iter().any(|l| l == "xhigh"));
+    assert_eq!(list.iter().find(|m| m["value"] == "haiku").unwrap()["supportsAutoMode"], false);
+    assert!(!models.payload.to_string().contains("example.invalid"), "nothing of the account is kept");
+    // The launch read the applied effort back (get_settings), and only that.
+    let reported = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true }));
+
+    // A live change sends both keys, then reads back what the CLI applies.
+    let from = rec.mark();
+    let r = chat.apply_settings(Some("low".into()), false).await.unwrap();
+    assert_eq!(r.applied, Applied::Now);
+    let effective = r.effective.unwrap();
+    assert_eq!((effective.effort.as_deref(), effective.ultracode), (Some("low"), Some(false)));
+    let sent = h.log_events("apply_flag_settings");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["keys"], json!(["effortLevel", "ultracode"]), "only these two keys, both every time");
+    assert_eq!(sent[0]["effortLevel"], "low");
+    let changed = rec.wait_from(from, "effortChanged", |e| is_other(e, "effortChanged")).await;
+    assert_eq!(changed.payload["applied"], "now");
+    assert_eq!(changed.payload["effective"]["effort"], "low");
+    // Back to the model's default with Ultracode on: `effortLevel: null`, `ultracode: true`.
+    chat.apply_settings(None, true).await.unwrap();
+    let sent = h.log_events("apply_flag_settings");
+    assert_eq!((sent[1]["effortLevel"].clone(), sent[1]["ultracode"].clone()), (Value::Null, json!(true)));
+    assert!(chat.apply_settings(Some("ultra".into()), false).await.is_err(), "only the known levels");
+    assert_eq!(h.log_events("apply_flag_settings").len(), 2, "a refused value is never sent");
+    // get_settings carries env values: none of them reaches an event.
+    rec.drain().await;
+    assert!(rec.seen.iter().all(|e| !e.payload.to_string().contains("fake-secret-value")));
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    // Ultracode without a level of its own starts as `--effort ultracode`.
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    chat.apply_settings(None, true).await.unwrap();
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let start = h.chat_starts().last().unwrap().clone();
+    assert_eq!(argv_after(&start, "--effort").as_deref(), Some("ultracode"));
+    assert!(launch_settings(&start).get("ultracode").is_none());
+    chat.terminate().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn control_requests_reach_the_cli_only_from_the_users_calls() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello think")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    let control = |h: &Harness| -> Vec<String> {
+        h.log_events("stdin")
+            .into_iter()
+            .filter(|l| l["type"] == "control_request")
+            .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
+            .collect()
+    };
+    // The launch: its handshake and one read-only settings query; nothing else by itself.
+    assert_eq!(control(&h), vec!["initialize", "get_settings"]);
+    chat.apply_settings(Some("max".into()), false).await.unwrap();
+    chat.set_permission_mode("plan").await.unwrap();
+    assert_eq!(
+        control(&h),
+        vec!["initialize", "get_settings", "apply_flag_settings", "get_settings", "set_permission_mode"]
+    );
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn auto_mode_runs_where_the_model_has_it_and_is_refused_elsewhere() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    assert_eq!(chat.set_permission_mode("auto").await.unwrap(), Applied::Now);
+    rec.wait("auto", |e| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == "auto").await;
+    // The classifier of the CLI approves what would ask: no card.
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    rec.next_kind(from, EventKind::ToolCallFinished).await;
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(rec.seen[from..].iter().all(|e| e.kind != EventKind::InteractionOpened));
+    assert_eq!(h.log_events("auto_approved").len(), 1);
+    // A model without Auto: the CLI drops to Manual, and Auto is refused with its reason.
+    chat.set_model(Some("haiku".into())).await.unwrap();
+    rec.wait("manual", |e| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == "default").await;
+    let err = chat.set_permission_mode("auto").await.unwrap_err();
+    assert_eq!(error_code(&err), Some("modeRefused"));
+    assert!(err.to_string().contains("auto mode unavailable"), "{err}");
+    assert_eq!(chat.permission_mode(), "default", "a refused mode is not kept");
+    for mode in ["bypassPermissions", "dontAsk"] {
+        assert!(chat.set_permission_mode(mode).await.is_err(), "{mode}");
+    }
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    // Auto at launch (the next start of a chat that chose it).
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("auto"), Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--permission-mode").as_deref(), Some("auto"));
+    chat.terminate().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_user_picks_where_an_always_rule_is_saved() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let option = opened.payload["request"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == "always-0")
+        .unwrap()
+        .clone();
+    assert_eq!(option["scope"], "localSettings", "the suggestion of the CLI is the default");
+    let answer = InteractionAnswer { destination: Some("userSettings".into()), ..pick("always-0") };
+    chat.answer(request_id(&opened), answer).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let sent = &h.log_events("permission_answer")[0];
+    assert_eq!(sent["destinations"], json!(["userSettings"]));
+    assert_eq!(sent["update_types"], json!(["addRules"]));
+    assert_eq!(sent["rules"], json!([[{ "toolName": "Bash", "ruleContent": "echo fake-claude" }]]), "the same rule");
+
+    // Without a pick the destination of the CLI goes back; a scope never offered is refused.
+    let from = rec.mark();
+    chat.send(text("perm again")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let bad = InteractionAnswer { destination: Some("cliArg".into()), ..pick("always-0") };
+    assert!(chat.answer(request_id(&opened), bad).await.is_err());
+    chat.answer(request_id(&opened), pick("always-0")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(h.log_events("permission_answer")[1]["destinations"], json!(["localSettings"]));
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_THINKING_DISPLAY", "omitted")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("ponder this")).await.unwrap();
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    let progress: Vec<&dardanus_core::Event> =
+        rec.seen[from..].iter().filter(|e| e.kind == EventKind::AgentThinkingProgress).collect();
+    assert!(progress.len() >= 10, "{}", progress.len());
+    assert_eq!(progress[0].payload["started"], true, "the start of the block opens the live row");
+    assert!(progress.iter().all(|e| e.seq == 0 && e.kind.is_transient()));
+    let estimates: Vec<u64> = progress[1..].iter().map(|e| e.payload["estimatedTokens"].as_u64().unwrap()).collect();
+    assert!(estimates.windows(2).all(|w| w[0] < w[1]), "a running estimate: {estimates:?}");
+    let thinking = rec.seen[from..].iter().find(|e| e.kind == EventKind::AgentThinking).unwrap();
+    assert_eq!(thinking.payload["text"], "", "omitted display");
+    assert_eq!(progress[1].payload["messageId"], thinking.payload["messageId"]);
+    assert_eq!(progress[1].payload["blockIndex"], thinking.payload["blockIndex"]);
+    assert!(
+        rec.seen[from..]
+            .iter()
+            .any(|e| e.kind == EventKind::OutputProgress && e.payload["outputTokens"].as_u64().unwrap() > 0)
+    );
+    assert_eq!(done.payload["usage"]["thinking"].as_u64().unwrap(), *estimates.last().unwrap());
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_open_card_past_the_idle_deadline_does_not_spin_the_timer() {
+    let h = Harness::new(Options {
+        chat_idle_exit: Some(Duration::from_millis(200)),
+        chat_decision_timeout: Some(Duration::from_secs(30)),
+        ..Options::default()
+    })
+    .await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let before = chat.timer_wakeups();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let woke = chat.timer_wakeups() - before;
+    assert!(woke <= 3, "the timer woke {woke} times while a card was open past the idle deadline");
+    assert!(chat.is_running(), "an open card keeps the process");
+    chat.answer(request_id(&opened), pick("deny")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    // Once nothing runs, the idle ceiling still ends the process.
+    rec.wait_from(from, "idle exit", |e| is_other(e, "idleExit")).await;
+    rec.next_kind(from, EventKind::ProcessExited).await;
 }
