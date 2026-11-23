@@ -1,9 +1,10 @@
 //! `ask`: an AskUserQuestion call answered through `can_use_tool` (only with
-//! `--permission-prompt-tool stdio`).
+//! `--permission-prompt-tool stdio`); it needs the user's interaction, so it asks in every
+//! mode but `dontAsk` (agent-sdk permissions.md).
 
 use serde_json::{Value, json};
 
-use crate::chat::control::Decision;
+use crate::chat::control::{Ask, Decision};
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
 
@@ -25,7 +26,13 @@ impl Chat {
                 "tool_use",
                 1,
             )?;
-            match self.permission("AskUserQuestion", &input, json!([]), &id)? {
+            // The card is where the user answers: no mode answers it (`requires_user_interaction`).
+            let ask = Ask {
+                display_name: Some("Answer questions".into()),
+                requires_user_interaction: true,
+                ..Ask::default()
+            };
+            match self.permission("AskUserQuestion", &input, json!([]), &id, ask)? {
                 Decision::Allow { input: answered, .. } => {
                     let answers = answered.get("answers").cloned().unwrap_or(Value::Null);
                     let pairs: Vec<String> = answers

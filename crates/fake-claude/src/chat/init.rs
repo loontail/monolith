@@ -7,18 +7,101 @@ use crate::knobs::{Knob, knob};
 
 #[rustfmt::skip]
 pub(super) const KNOBS: &[Knob] = &[
-    knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "interrupt_receipt_v1", "structured mode: replaces the `capabilities` list of system/init"),
+    knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 22 of 2.1.330", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
+    knob("FAKE_CLAUDE_PLAN", "<subscriptionType> (empty: none)", "max", "structured mode: initialize `account.subscriptionType` (claude.ai sign-in only)"),
 ];
 
-/// The `capabilities` of `system/init` when `FAKE_CLAUDE_CAPABILITIES` is unset.
-const DEFAULT_CAPABILITIES: &[&str] = &["interrupt_receipt_v1"];
+/// The `capabilities` 2.1.330 reported in REAL's init (protocol.md §1.9).
+const DEFAULT_CAPABILITIES: &[&str] = &[
+    "interrupt_receipt_v1",
+    "interrupt_cancel_queued_v1",
+    "interrupt_send_now_v1",
+    "interrupt_requeue_taken_v1",
+    "msg_lifecycle_v1",
+    "request_marker_lists_v1",
+    "ask_user_question_unanswered_v1",
+    "lifecycle_wakeup_source_v1",
+    "sdk_mcp_tools_list_changed",
+    "sdk_mcp_manifests",
+    "mcp_read_resource_v1",
+    "mcp_tool_ui_meta_v1",
+    "ui_surface_v1",
+    "mcp_call_result_not_for_model_v1",
+    "mcp_call_check_permissions_v1",
+    "voice_call_talk_line_v1",
+    "withdrawn_files_note_v2",
+    "withdrawn_tools_v1",
+    "ui_pane_widget_v1",
+    "reload_plugins_refuse_if_busy_v1",
+    "get_usage_detached_v1",
+    "silent_resend_files_v1",
+];
+
+/// The built-in tools of REAL's init (protocol.md §1.2; MCP tools omitted): no `TodoWrite`
+/// or Task* tools on Opus 5.5 by default (TD:13-30), and the subagent tool is listed as
+/// `Task` (its `tool_use` blocks name it `Agent`). AskUserQuestion and ExitPlanMode only
+/// with the stdio permission host (the fake's rule; REAL ran with it).
+const TOOLS: &[&str] = &[
+    "Task",
+    "AskUserQuestion",
+    "Bash",
+    "CronCreate",
+    "CronDelete",
+    "CronList",
+    "DesignSync",
+    "Edit",
+    "EnterPlanMode",
+    "EnterWorktree",
+    "ExitPlanMode",
+    "ExitWorktree",
+    "Glob",
+    "Grep",
+    "ListAgents",
+    "Monitor",
+    "NotebookEdit",
+    "PowerShell",
+    "PushNotification",
+    "Read",
+    "RemoteTrigger",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "SendMessage",
+    "SendToProject",
+    "SendToProjectContext",
+    "Skill",
+    "TaskStop",
+    "ToolSearch",
+    "WebSearch",
+    "Workflow",
+    "Write",
+];
+
+/// The subagents: `AgentInfo` rows of `initialize` and the names in init's `agents`.
+const AGENTS: &[(&str, &str, Option<&str>)] = &[
+    ("general-purpose", "General-purpose agent for multi-step tasks and open-ended searches", None),
+    (
+        "Explore",
+        "Fast agent for exploring a codebase: finds files, searches code, answers questions about it",
+        Some("haiku"),
+    ),
+    ("Plan", "Software architect agent that designs implementation plans", Some("inherit")),
+];
 
 /// `FAKE_CLAUDE_CAPABILITIES`: unset gives the default list; a value gives its
 /// comma-separated items, trimmed, with empty items dropped (an empty value gives `[]`).
-fn capabilities(var: Option<&str>) -> Vec<String> {
+pub(super) fn capabilities(var: Option<&str>) -> Vec<String> {
     match var {
         None => DEFAULT_CAPABILITIES.iter().map(|c| (*c).to_string()).collect(),
         Some(list) => list.split(',').map(str::trim).filter(|c| !c.is_empty()).map(str::to_string).collect(),
+    }
+}
+
+/// `FAKE_CLAUDE_PLAN`: unset gives `max`, an empty value none.
+fn plan(var: Option<&str>) -> Option<String> {
+    match var.map(str::trim) {
+        None => Some("max".into()),
+        Some("") => None,
+        Some(p) => Some(p.to_string()),
     }
 }
 
@@ -45,14 +128,27 @@ fn catalog(default_model: &str) -> Value {
 }
 
 impl Chat {
+    /// The tool names of init, minus bare `--disallowedTools` names.
+    pub(super) fn chat_tools(&self) -> Vec<String> {
+        if self.legacy.tools {
+            let mut tools = self.s.tools();
+            if self.stdio_host {
+                tools.extend(["AskUserQuestion".to_string(), "ExitPlanMode".to_string()]);
+            }
+            return tools;
+        }
+        TOOLS
+            .iter()
+            .filter(|t| self.stdio_host || !matches!(**t, "AskUserQuestion" | "ExitPlanMode"))
+            .map(|t| (*t).to_string())
+            .filter(|t| !self.s.disallowed_tools.contains(t))
+            .collect()
+    }
+
     pub(super) fn emit_init(&mut self) {
         self.init_sent = true;
         let plugins: Vec<Value> =
             self.s.plugins.iter().map(|p| json!({ "name": p.name, "path": p.root.to_string_lossy() })).collect();
-        let mut tools = self.s.tools();
-        if self.stdio_host {
-            tools.extend(["AskUserQuestion".to_string(), "ExitPlanMode".to_string()]);
-        }
         emit(&json!({
             "type": "system",
             "subtype": "init",
@@ -61,46 +157,84 @@ impl Chat {
             "apiKeySource": self.api_key_source,
             "claude_code_version": self.s.version,
             "cwd": self.s.cwd.to_string_lossy(),
-            "tools": tools,
+            "tools": self.chat_tools(),
             "mcp_servers": [{ "name": "fake-mcp", "status": "connected" }],
             "model": self.s.model,
             "permissionMode": self.s.permission_mode,
             "slash_commands": ["clear", "compact", "context", "cost"],
             "output_style": "default",
-            "agents": ["general-purpose", "Explore"],
+            "agents": AGENTS.iter().map(|a| a.0).collect::<Vec<_>>(),
             "skills": [],
             "plugins": plugins,
-            "capabilities": capabilities(std::env::var("FAKE_CLAUDE_CAPABILITIES").ok().as_deref())
+            "fast_mode_state": "off",
+            "fast_mode_disabled_reason": "sdk_opt_in_required",
+            "capabilities": self.capabilities
         }));
     }
 
-    /// The `response` of a successful `initialize` control request.
+    /// The `response` of a successful `initialize` control request (`SDKControlInitializeResponse`, TS:884-927).
     pub(super) fn initialize_response(&self) -> Value {
+        let legacy = self.legacy.initialize;
+        let agents: Vec<Value> = if legacy {
+            vec![]
+        } else {
+            AGENTS
+                .iter()
+                .map(|(name, description, model)| {
+                    let mut a = json!({ "name": name, "description": description });
+                    if let Some(m) = model {
+                        a["model"] = json!(m);
+                    }
+                    a
+                })
+                .collect()
+        };
+        let styles = if legacy { json!(["default"]) } else { json!(["default", "Explanatory", "Learning"]) };
+        let mut account = json!({ "email": "someone@example.invalid", "apiKeySource": self.api_key_source });
+        let plan = if legacy { Some("max".into()) } else { plan(std::env::var("FAKE_CLAUDE_PLAN").ok().as_deref()) };
+        if let Some(plan) = plan.filter(|_| legacy || self.s.auth.subscription()) {
+            account["subscriptionType"] = json!(plan);
+        }
         json!({
             "commands": [
-                { "name": "clear", "description": "Clear the conversation", "argumentHint": "" },
-                { "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]" },
+                { "name": "clear", "description": "Clear the conversation", "argumentHint": "", "aliases": ["reset", "new"], "builtin": true },
+                { "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]", "builtin": true },
                 { "name": "review", "description": "Review a pull request", "argumentHint": "<pr>" }
             ],
-            "agents": [],
+            "agents": agents,
             "output_style": "default",
-            "available_output_styles": ["default"],
+            "available_output_styles": styles,
             "models": catalog(&self.s.model),
-            "account": { "email": "someone@example.invalid", "subscriptionType": "max", "apiKeySource": self.api_key_source },
+            "account": account,
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "claude_code_version": self.s.version
         })
     }
+
+    /// The success `control_response` to `initialize`. Its wrapper (beside `request_id`)
+    /// carries the requests still waiting for the host (TS:929-933: always present since
+    /// 2.1.268 for permission and dialog requests; protocol.md §1.6). The fake has no
+    /// dialog or elicitation requests, so `pending_elicitation_requests` never appears.
+    // shape: protocol.md §1.6 places the arrays on the success wrapper, not in its payload.
+    pub(super) fn initialize_reply(&self, request_id: &Value) -> Value {
+        let mut response =
+            json!({ "subtype": "success", "request_id": request_id, "response": self.initialize_response() });
+        if !self.legacy.initialize {
+            response["pending_permission_requests"] = json!(self.open_request.iter().cloned().collect::<Vec<_>>());
+            response["pending_user_dialog_requests"] = json!([]);
+        }
+        json!({ "type": "control_response", "response": response })
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::capabilities;
+    use super::{DEFAULT_CAPABILITIES, TOOLS, capabilities, plan};
 
     #[test]
     fn capabilities_knob_replaces_the_init_list() {
-        assert_eq!(capabilities(None), ["interrupt_receipt_v1"]);
+        assert_eq!(capabilities(None).len(), 22);
         assert!(capabilities(Some("")).is_empty());
         assert!(capabilities(Some(" , ,")).is_empty());
         assert_eq!(capabilities(Some("mcp_resources_v1")), ["mcp_resources_v1"]);
@@ -108,5 +242,34 @@ mod tests {
             capabilities(Some(" interrupt_receipt_v1 ,, mcp_resources_v1 ,")),
             ["interrupt_receipt_v1", "mcp_resources_v1"]
         );
+    }
+
+    /// F4: the 22 capabilities of REAL, with the two the fake's behaviour follows.
+    #[test]
+    fn f4_default_capabilities_are_the_22_of_2_1_330() {
+        let caps = capabilities(None);
+        assert_eq!(caps.len(), 22);
+        let unique: std::collections::BTreeSet<&String> = caps.iter().collect();
+        assert_eq!(unique.len(), 22, "no duplicates");
+        for c in ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "msg_lifecycle_v1", "mcp_read_resource_v1"] {
+            assert!(DEFAULT_CAPABILITIES.contains(&c), "{c}");
+        }
+    }
+
+    /// F11: REAL's 32 built-in tools, no TodoWrite or Task* tools, the subagent tool `Task`.
+    #[test]
+    fn f11_tools_are_those_of_2_1_330() {
+        assert_eq!(TOOLS.len(), 32);
+        assert!(TOOLS.contains(&"Task") && !TOOLS.contains(&"Agent"));
+        for gone in ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"] {
+            assert!(!TOOLS.contains(&gone), "{gone}");
+        }
+    }
+
+    #[test]
+    fn plan_knob_defaults_to_max() {
+        assert_eq!(plan(None).as_deref(), Some("max"));
+        assert_eq!(plan(Some(" pro ")).as_deref(), Some("pro"));
+        assert_eq!(plan(Some("")), None);
     }
 }

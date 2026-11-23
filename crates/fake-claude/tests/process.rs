@@ -464,8 +464,15 @@ fn chat_capabilities_knob_and_an_unknown_control_subtype() {
         let init = lines.iter().find(|l| l["type"] == "system" && l["subtype"] == "init").unwrap();
         init["capabilities"].clone()
     };
-    assert_eq!(init_capabilities(&f.run(&args, &[], "")), json!(["interrupt_receipt_v1"]));
-    assert_eq!(init_capabilities(&f.run(&args, &[("FAKE_CLAUDE_CAPABILITIES", "")], "")), json!([]));
+    // Init comes with a user message (2.1.330), and lists REAL's 22 capabilities.
+    let hello =
+        concat!(r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#, "\n");
+    let default = init_capabilities(&f.run(&args, &[], hello));
+    assert_eq!(default.as_array().unwrap().len(), 22, "{default}");
+    for cap in ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "msg_lifecycle_v1"] {
+        assert!(default.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
+    }
+    assert_eq!(init_capabilities(&f.run(&args, &[("FAKE_CLAUDE_CAPABILITIES", "")], hello)), json!([]));
 
     // A subtype the fake does not implement gets an error response; the chat goes on.
     let log = f.root.join("fake.log");

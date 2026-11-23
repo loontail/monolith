@@ -3,7 +3,7 @@
 
 use serde_json::{Value, json};
 
-use crate::chat::control::Decision;
+use crate::chat::control::{Ask, Decision};
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop, emit};
 
@@ -21,7 +21,8 @@ impl Chat {
                 1,
             )?;
             let suggestions = json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }]);
-            match self.permission("ExitPlanMode", &input, suggestions, &id)? {
+            let ask = Ask { display_name: Some("Exit plan mode".into()), ..Ask::default() };
+            match self.permission("ExitPlanMode", &input, suggestions, &id, ask)? {
                 Decision::Allow { permissions, .. } => {
                     let mode = permissions
                         .iter()

@@ -1,25 +1,254 @@
 //! One user message turn: the prompt-triggered scenarios, the closing reply (`slow`
-//! streams it long), model calls (partial `stream_event`s and `assistant` frames), `user`
-//! tool results, and the `result` frame; `apierror`, `crash` and `bye` end the turn.
+//! streams it long), model calls (`system/status` `requesting`, partial `stream_event`s
+//! and `assistant` frames, an `aborted` partial when an interrupt cuts a block), `user`
+//! tool results with the running tool's `tool_progress` heartbeats, the process's one
+//! `rate_limit_event`, and the `result` frame; `apierror`, `crash` and `bye` end the turn.
 
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{Chat, Stop, emit};
+use super::{Chat, InitMode, Running, Stop, emit};
+use crate::knobs::{Knob, knob};
 use crate::log::log;
 use crate::turn;
 
+#[rustfmt::skip]
+pub(super) const KNOBS: &[Knob] = &[
+    knob("FAKE_CLAUDE_HEARTBEAT_MS", "<ms> (0: none)", "30000", "structured mode: tool_progress heartbeat interval while a main-thread tool runs"),
+];
+
 const INPUT_PRICE: f64 = 3.0 / 1_000_000.0;
 const OUTPUT_PRICE: f64 = 15.0 / 1_000_000.0;
+const CACHE_READ: u64 = 40;
+/// `ModelUsage.contextWindow` and `maxOutputTokens` of the fake's models.
+const CONTEXT_WINDOW: u64 = 200_000;
+const MAX_OUTPUT_TOKENS: u64 = 64_000;
+
+/// The process's totals for one model (`result.modelUsage`, TS:5355-5382).
+#[derive(Clone, Debug, Default)]
+pub(super) struct ModelTotals {
+    input: u64,
+    output: u64,
+    thinking: u64,
+    cache_read: u64,
+    cost: f64,
+}
+
+/// The `output_tokens` a call's `message_start` reports, and with it every `assistant`
+/// message of the call: a placeholder, not the count (CT:300-304; REAL 8, 17 and 3
+/// against 187 and 1131 in the results).
+fn placeholder(output_tokens: u64) -> u64 {
+    output_tokens.clamp(1, 8)
+}
+
+/// A `tool_progress` heartbeat of a main-thread tool call (TS:5717-5744).
+pub(super) fn heartbeat_frame(
+    tool_use_id: &str,
+    tool_name: &str,
+    elapsed: Duration,
+    uuid: &str,
+    session: &str,
+) -> Value {
+    json!({
+        "type": "tool_progress",
+        "tool_use_id": tool_use_id,
+        "tool_name": tool_name,
+        "parent_tool_use_id": null,
+        "elapsed_time_seconds": elapsed.as_millis() as f64 / 1000.0,
+        "heartbeat": true,
+        "uuid": uuid,
+        "session_id": session
+    })
+}
+
+/// The `rate_limit_event` of a claude.ai sign-in: allowed, the weekly window, no
+/// `utilization` while allowed, `resetsAt` in Unix seconds (protocol.md §1.4 and §5, REAL).
+pub(super) fn rate_limit_frame(now_secs: i64, uuid: &str, session: &str) -> Value {
+    json!({
+        "type": "rate_limit_event",
+        "rate_limit_info": { "status": "allowed", "resetsAt": now_secs + 5 * 86_400, "rateLimitType": "seven_day" },
+        "uuid": uuid,
+        "session_id": session
+    })
+}
 
 impl Chat {
     fn stream(&mut self, event: Value) {
-        if self.partial {
-            emit(
-                &json!({ "type": "stream_event", "event": event, "parent_tool_use_id": null, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+        if !self.partial {
+            return;
+        }
+        let ping = event.get("type").and_then(Value::as_str) == Some("ping");
+        let mut v = json!({ "type": "stream_event", "event": event, "parent_tool_use_id": null, "uuid": self.s.uuid(), "session_id": self.s.session_id });
+        if self.echo_stream && !ping {
+            self.echo_stream = false;
+            self.echo(&mut v);
+        }
+        emit(&v);
+    }
+
+    /// `user_message_uuid` and `user_message_uuids` of the message the turn answers
+    /// (TS:2000-2036); nothing for a message sent without a `uuid`.
+    pub(super) fn echo(&self, v: &mut Value) {
+        if let Some(u) = &self.answering {
+            v["user_message_uuid"] = json!(u);
+            v["user_message_uuids"] = json!([u]);
+        }
+    }
+
+    /// A main-thread `assistant` message (the turn's first one echoes the message uuid).
+    fn assistant(&mut self, message: Value, aborted: bool) {
+        let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid() });
+        if aborted {
+            v["aborted"] = json!(true);
+        }
+        if self.echo_assistant {
+            self.echo_assistant = false;
+            self.echo(&mut v);
+        }
+        emit(&v);
+    }
+
+    /// Adds a model call's tokens to the process totals of the current model.
+    fn charge(&mut self, input: u64, output: u64, thinking: u64, cost: f64) {
+        let t = self.model_usage.entry(self.s.model.clone()).or_default();
+        t.input += input;
+        t.output += output;
+        t.thinking += thinking;
+        t.cache_read += if input > 0 { CACHE_READ } else { 0 };
+        t.cost += cost;
+    }
+
+    /// `result.modelUsage`: the process totals per model (cumulative, TS:5355-5382).
+    fn model_usage_json(&self) -> Value {
+        let mut m = serde_json::Map::new();
+        for (model, t) in &self.model_usage {
+            m.insert(
+                model.clone(),
+                json!({
+                    "inputTokens": t.input,
+                    "outputTokens": t.output,
+                    "thinkingTokens": t.thinking,
+                    "cacheReadInputTokens": t.cache_read,
+                    "cacheCreationInputTokens": 0,
+                    "webSearchRequests": 0,
+                    "costUSD": (t.cost * 1_000_000.0).round() / 1_000_000.0,
+                    "contextWindow": CONTEXT_WINDOW,
+                    "maxOutputTokens": MAX_OUTPUT_TOKENS,
+                    "canonicalModel": model,
+                    "provider": "firstParty",
+                    "costBasis": "list"
+                }),
             );
         }
+        Value::Object(m)
+    }
+
+    /// A main-thread tool call starts running: heartbeats from now on (2.1.330 sends none
+    /// for tool calls inside a subagent, TS:5744).
+    pub(super) fn tool_started(&mut self, tool_use_id: &str, tool_name: &str) {
+        if let Some(every) = self.heartbeat {
+            self.running = Some(Running {
+                tool_use_id: tool_use_id.to_string(),
+                tool_name: tool_name.to_string(),
+                started: Instant::now(),
+                next: every,
+            });
+        }
+    }
+
+    /// The running tool's heartbeat, when one is due (called from [`Chat::pause`]).
+    pub(super) fn beat(&mut self) {
+        let (Some(every), Some(r)) = (self.heartbeat, self.running.as_mut()) else { return };
+        let elapsed = r.started.elapsed();
+        if elapsed < r.next {
+            return;
+        }
+        while r.next <= elapsed {
+            r.next += every;
+        }
+        let (id, name) = (r.tool_use_id.clone(), r.tool_name.clone());
+        let uuid = self.s.uuid();
+        emit(&heartbeat_frame(&id, &name, elapsed, &uuid, &self.s.session_id));
+    }
+
+    /// Streams block `i` (its start and deltas). On an interrupt: the stop and the text
+    /// streamed so far.
+    fn stream_block(&mut self, i: usize, block: &Value, pieces: usize, acc: &mut Acc) -> Result<(), (Stop, String)> {
+        let mut sent = String::new();
+        match block.get("type").and_then(Value::as_str) {
+            Some("thinking") => {
+                self.stream(json!({ "type": "content_block_start", "index": i, "content_block": { "type": "thinking", "thinking": "", "signature": "" } }));
+                let text = block["thinking"].as_str().unwrap_or("").to_string();
+                let omitted = text.is_empty();
+                // Omitted display: no text, only pings and the token estimate.
+                let steps = if omitted { block.get("steps").and_then(Value::as_u64).unwrap_or(6) as usize } else { 3 };
+                let pieces = split(&text, steps);
+                let mut estimate = 0u64;
+                for n in 0..steps.max(pieces.len()) {
+                    self.pause(self.delay).map_err(|stop| (stop, sent.clone()))?;
+                    if let Some(piece) = pieces.get(n) {
+                        self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "thinking_delta", "thinking": piece } }));
+                        sent.push_str(piece);
+                    }
+                    let delta = 40 + 7 * n as u64;
+                    estimate += delta;
+                    acc.thinking += delta;
+                    self.charge(0, delta, delta, 0.0);
+                    let mut frame = json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": estimate, "estimated_tokens_delta": delta, "uuid": self.s.uuid(), "session_id": self.s.session_id });
+                    if let Some(u) = &self.answering {
+                        frame["user_message_uuid"] = json!(u);
+                    }
+                    emit(&frame);
+                }
+                self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "signature_delta", "signature": "sig" } }));
+            }
+            Some("text") => {
+                self.stream(json!({ "type": "content_block_start", "index": i, "content_block": { "type": "text", "text": "" } }));
+                let text = block["text"].as_str().unwrap_or("").to_string();
+                for piece in split(&text, pieces) {
+                    self.pause(self.delay).map_err(|stop| (stop, sent.clone()))?;
+                    self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "text_delta", "text": piece } }));
+                    sent.push_str(&piece);
+                }
+            }
+            _ => {
+                let mut b = block.clone();
+                b["input"] = json!({});
+                self.stream(json!({ "type": "content_block_start", "index": i, "content_block": b }));
+                let partial = block.get("input").map(Value::to_string).unwrap_or_default();
+                self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "input_json_delta", "partial_json": partial } }));
+            }
+        }
+        Ok(())
+    }
+
+    /// An interrupt cut block `i` of `message`: the text so far as an `assistant`
+    /// message with `aborted: true` and no `stop_reason` (TS:1751), then the open block's
+    /// `content_block_stop`, `message_delta` and `message_stop` (SO:122-130). An empty
+    /// block sends no assistant message (only non-empty blocks do, SO:101).
+    fn cut(&mut self, message: &Value, i: usize, block: &Value, partial: &str, output: u64) {
+        if self.legacy.interrupt {
+            return;
+        }
+        let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
+        if matches!(kind, "text" | "thinking") && !partial.is_empty() {
+            let mut b = block.clone();
+            if let Some(o) = b.as_object_mut() {
+                o.remove("steps");
+            }
+            b[kind] = json!(partial);
+            let mut m = message.clone();
+            m["content"] = json!([b]);
+            m["stop_reason"] = Value::Null;
+            self.assistant(m.clone(), true);
+            self.s.record_assistant(m);
+        }
+        if kind != "tool_use" {
+            self.stream(json!({ "type": "content_block_stop", "index": i }));
+        }
+        self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": null, "stop_sequence": null }, "usage": { "output_tokens": output } }));
+        self.stream(json!({ "type": "message_stop" }));
     }
 
     /// One model call: partial events, then one `assistant` message per block.
@@ -31,74 +260,92 @@ impl Chat {
         pieces: usize,
     ) -> Result<(), Stop> {
         acc.calls += 1;
+        let legacy = self.legacy.assistant;
+        if !self.legacy.requesting {
+            // shape: protocol.md §1.4 (DTS: `status: "compacting" | "requesting" | null`). Q10
+            // asks whether every status carries `permissionMode`; this one does not.
+            emit(
+                &json!({ "type": "system", "subtype": "status", "status": "requesting", "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+            );
+        }
         let text_len: usize = content.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).map(str::len).sum();
         let input_tokens = 100 + acc.input / 2;
         let output_tokens = (text_len / 4 + 1) as u64 + 8 * content.len() as u64;
         acc.input += input_tokens;
         acc.output += output_tokens;
-        self.cost_total += input_tokens as f64 * INPUT_PRICE + output_tokens as f64 * OUTPUT_PRICE;
+        let cost = input_tokens as f64 * INPUT_PRICE + output_tokens as f64 * OUTPUT_PRICE;
+        self.cost_total += cost;
+        self.charge(input_tokens, output_tokens, 0, cost);
         let message = self.s.assistant_message(json!([]), stop_reason, text_len);
-        let id = message["id"].as_str().unwrap_or("msg").to_string();
-        let usage = json!({ "input_tokens": input_tokens, "output_tokens": output_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 40 });
+        let usage = json!({ "input_tokens": input_tokens, "output_tokens": output_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ });
+        let mut start_usage = usage.clone();
+        start_usage["output_tokens"] = json!(placeholder(output_tokens));
         let mut start = message.clone();
         start["stop_reason"] = Value::Null;
-        self.stream(json!({ "type": "message_start", "message": start }));
-        for (i, block) in content.iter().enumerate() {
-            match block.get("type").and_then(Value::as_str) {
-                Some("thinking") => {
-                    self.stream(json!({ "type": "content_block_start", "index": i, "content_block": { "type": "thinking", "thinking": "", "signature": "" } }));
-                    let text = block["thinking"].as_str().unwrap_or("").to_string();
-                    let omitted = text.is_empty();
-                    // Omitted display: no text, only pings and the token estimate.
-                    let steps =
-                        if omitted { block.get("steps").and_then(Value::as_u64).unwrap_or(6) as usize } else { 3 };
-                    let pieces = split(&text, steps);
-                    let mut estimate = 0u64;
-                    for n in 0..steps.max(pieces.len()) {
-                        self.pause(self.delay)?;
-                        if let Some(piece) = pieces.get(n) {
-                            self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "thinking_delta", "thinking": piece } }));
-                        }
-                        estimate += 40 + 7 * n as u64;
-                        emit(
-                            &json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": estimate, "estimated_tokens_delta": 40 + 7 * n as u64, "user_message_uuid": self.s.prompt_id, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
-                        );
-                    }
-                    acc.thinking += estimate;
-                    self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "signature_delta", "signature": "sig" } }));
-                }
-                Some("text") => {
-                    self.stream(json!({ "type": "content_block_start", "index": i, "content_block": { "type": "text", "text": "" } }));
-                    let text = block["text"].as_str().unwrap_or("").to_string();
-                    for piece in split(&text, pieces) {
-                        self.pause(self.delay)?;
-                        self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "text_delta", "text": piece } }));
-                    }
-                }
-                _ => {
-                    let mut b = block.clone();
-                    b["input"] = json!({});
-                    self.stream(json!({ "type": "content_block_start", "index": i, "content_block": b }));
-                    let partial = block.get("input").map(Value::to_string).unwrap_or_default();
-                    self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "input_json_delta", "partial_json": partial } }));
-                }
-            }
-            self.stream(json!({ "type": "content_block_stop", "index": i }));
-            let mut m = message.clone();
-            m["content"] = json!([block]);
-            m["usage"] = usage.clone();
-            emit(
-                &json!({ "type": "assistant", "message": m, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid() }),
-            );
+        if !legacy {
+            start["usage"] = start_usage.clone();
         }
-        let output_tokens = output_tokens + acc.thinking_in_call(content.len());
-        self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason, "stop_sequence": null }, "usage": { "output_tokens": output_tokens } }));
+        // What every `assistant` message of the call carries: one block, `stop_reason:
+        // null`, the start usage (DTS:3903; protocol.md §1.4).
+        let mut each = message.clone();
+        if !legacy {
+            each["stop_reason"] = Value::Null;
+        }
+        each["usage"] = if legacy { usage.clone() } else { start_usage };
+        self.stream(json!({ "type": "message_start", "message": start }));
+        let thinking_before = acc.thinking;
+        for (i, block) in content.iter().enumerate() {
+            if let Err((stop, partial)) = self.stream_block(i, block, pieces, acc) {
+                acc.aborted_streaming = true;
+                let so_far = (partial.len() / 4) as u64 + (acc.thinking - thinking_before);
+                self.cut(&each, i, block, &partial, so_far);
+                return Err(stop);
+            }
+            let mut b = block.clone();
+            if let Some(o) = b.as_object_mut() {
+                o.remove("steps");
+            }
+            let mut m = each.clone();
+            m["content"] = json!([b]);
+            if legacy {
+                // The earlier order: the block's stop, then its message.
+                self.stream(json!({ "type": "content_block_stop", "index": i }));
+                self.assistant(m, false);
+            } else {
+                // Each non-empty block's message comes before its `content_block_stop` (SO:99-120).
+                self.assistant(m, false);
+                self.stream(json!({ "type": "content_block_stop", "index": i }));
+            }
+        }
+        let call_output = output_tokens + (acc.thinking - thinking_before);
+        // shape: the API's `message_delta.usage` (protocol.md §1.5): the real output count of
+        // the call, with the input and cache counts beside it.
+        let delta_usage = if legacy {
+            json!({ "output_tokens": call_output })
+        } else {
+            json!({ "input_tokens": input_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ, "output_tokens": call_output })
+        };
+        self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason, "stop_sequence": null }, "usage": delta_usage }));
         self.stream(json!({ "type": "message_stop" }));
         let mut full = message;
-        full["content"] = Value::Array(content);
+        full["content"] = Value::Array(
+            content
+                .into_iter()
+                .map(|mut b| {
+                    if let Some(o) = b.as_object_mut() {
+                        o.remove("steps");
+                    }
+                    b
+                })
+                .collect(),
+        );
         full["usage"] = usage;
         self.s.record_assistant(full);
-        let _ = id;
+        if !self.rate_limit_sent && !self.legacy.rate_limit && self.s.auth.subscription() {
+            self.rate_limit_sent = true;
+            let uuid = self.s.uuid();
+            emit(&rate_limit_frame(crate::time::unix_ms() / 1000, &uuid, &self.s.session_id));
+        }
         self.pump();
         if self.interrupted {
             return Err(Stop::Interrupted);
@@ -114,6 +361,9 @@ impl Chat {
         parent: Option<&str>,
         structured: Value,
     ) {
+        if self.running.as_ref().is_some_and(|r| r.tool_use_id == tool_use_id) {
+            self.running = None;
+        }
         let mut msg = json!({
             "type": "user",
             "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": tool_use_id, "content": content, "is_error": is_error }] },
@@ -127,6 +377,7 @@ impl Chat {
         emit(&msg);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn result(
         &mut self,
         acc: &Acc,
@@ -135,7 +386,13 @@ impl Chat {
         text: &str,
         errors: Vec<String>,
         started: Instant,
+        terminal_reason: &str,
     ) -> Value {
+        let model_usage = if self.legacy.result {
+            json!({ self.s.model.clone(): { "inputTokens": acc.input, "outputTokens": acc.output + acc.thinking, "thinkingTokens": acc.thinking, "costUSD": self.cost_total } })
+        } else {
+            self.model_usage_json()
+        };
         let mut r = json!({
             "type": "result",
             "subtype": subtype,
@@ -147,8 +404,8 @@ impl Chat {
             "num_turns": acc.calls,
             "stop_reason": if subtype == "success" && !is_error { json!("end_turn") } else { Value::Null },
             "total_cost_usd": (self.cost_total * 1_000_000.0).round() / 1_000_000.0,
-            "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 40 * u64::from(acc.calls), "output_tokens_details": { "thinking_tokens": acc.thinking } },
-            "modelUsage": { self.s.model.clone(): { "inputTokens": acc.input, "outputTokens": acc.output + acc.thinking, "thinkingTokens": acc.thinking, "costUSD": self.cost_total } },
+            "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ * u64::from(acc.calls), "output_tokens_details": { "thinking_tokens": acc.thinking } },
+            "modelUsage": model_usage,
             "permission_denials": acc.denials,
         });
         if subtype == "success" {
@@ -156,14 +413,26 @@ impl Chat {
         } else {
             r["errors"] = json!(errors);
         }
+        if !self.legacy.result {
+            r["terminal_reason"] = json!(terminal_reason);
+            r["queued_turn_count"] = json!(self.queued_human());
+            self.echo(&mut r);
+        }
         r
     }
 
     /// Runs one turn; `Some(code)` ends the process.
     pub(super) fn turn(&mut self, msg: &Value) -> Option<i32> {
-        if !self.init_sent {
+        self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
+        if let Some(uuid) = self.answering.clone() {
+            self.lifecycle(&uuid, "started");
+        }
+        self.session_state("running");
+        if self.init_mode == InitMode::PerMessage || !self.init_sent {
             self.emit_init();
         }
+        let echo = !self.legacy.result && self.answering.is_some();
+        (self.echo_stream, self.echo_assistant) = (echo, echo);
         let prompt = text_of(msg);
         self.in_turn = true;
         self.interrupted = false;
@@ -175,15 +444,17 @@ impl Chat {
         let lower = prompt.to_lowercase();
         let outcome = self.script(&lower, &prompt, &mut acc);
         self.in_turn = false;
+        self.running = None;
         let code = lower.contains("bye").then_some(0);
+        let aborted = if acc.aborted_streaming { "aborted_streaming" } else { "aborted_tools" };
         match outcome {
             Ok(Ending::Done(text)) => {
                 self.s.fire("Stop", json!({ "stop_hook_active": false, "last_assistant_message": text }));
-                let r = self.result(&acc, "success", false, &text, vec![], started);
+                let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
                 emit(&r);
             }
             Ok(Ending::ApiError) => {
-                let mut r = self.result(&acc, "success", true, turn::API_ERROR_TEXT, vec![], started);
+                let mut r = self.result(&acc, "success", true, turn::API_ERROR_TEXT, vec![], started, "api_error");
                 r["api_error_status"] = json!(500);
                 emit(&r);
             }
@@ -192,16 +463,23 @@ impl Chat {
                 return Some(3);
             }
             Err(Stop::Interrupted) => {
-                let r =
-                    self.result(&acc, "error_during_execution", true, "", vec!["Request was aborted.".into()], started);
+                let errors = vec!["Request was aborted.".into()];
+                let r = self.result(&acc, "error_during_execution", true, "", errors, started, aborted);
                 emit(&r);
             }
             Err(Stop::Eof) => {
-                let r = self.result(&acc, "error_during_execution", true, "", vec!["Input ended.".into()], started);
+                let errors = vec!["Input ended.".into()];
+                let r = self.result(&acc, "error_during_execution", true, "", errors, started, aborted);
                 emit(&r);
             }
         }
         self.interrupted = false;
+        self.answering = None;
+        (self.echo_stream, self.echo_assistant) = (false, false);
+        // `idle` once nothing is queued (TS: it may come before or after the result).
+        if self.queue.is_empty() {
+            self.session_state("idle");
+        }
         code
     }
 
@@ -253,19 +531,10 @@ pub(super) struct Acc {
     output: u64,
     /// Thinking tokens of the turn (estimated as the frames said).
     thinking: u64,
-    /// `thinking` before the current model call (for its `message_delta`).
-    thinking_before_call: u64,
+    /// An interrupt cut a model call's stream (`terminal_reason` `aborted_streaming`; else
+    /// `aborted_tools`).
+    aborted_streaming: bool,
     pub(super) denials: Vec<Value>,
-}
-
-impl Acc {
-    /// The thinking tokens this model call added (its `message_delta` counts them), then
-    /// marks the call done.
-    fn thinking_in_call(&mut self, _blocks: usize) -> u64 {
-        let added = self.thinking - self.thinking_before_call;
-        self.thinking_before_call = self.thinking;
-        added
-    }
 }
 
 fn text_of(msg: &Value) -> String {
@@ -289,4 +558,43 @@ fn split(text: &str, n: usize) -> Vec<String> {
     }
     let size = chars.len().div_ceil(n.max(1)).max(1);
     chars.chunks(size).map(|c| c.iter().collect()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{heartbeat_frame, placeholder, rate_limit_frame};
+
+    /// F9: a heartbeat names the main-thread tool and the elapsed seconds.
+    #[test]
+    fn f9_tool_progress_heartbeat_frame() {
+        let v = heartbeat_frame("toolu_1", "Bash", Duration::from_millis(30_250), "u", "s");
+        assert_eq!(v["type"], "tool_progress");
+        assert_eq!(v["tool_use_id"], "toolu_1");
+        assert_eq!(v["tool_name"], "Bash");
+        assert!(v["parent_tool_use_id"].is_null());
+        assert_eq!(v["elapsed_time_seconds"], 30.25);
+        assert_eq!(v["heartbeat"], true);
+        assert_eq!((v["uuid"].as_str(), v["session_id"].as_str()), (Some("u"), Some("s")));
+    }
+
+    /// F9: the rate-limit frame of a subscription while allowed (resets in seconds).
+    #[test]
+    fn f9_rate_limit_event_frame() {
+        let v = rate_limit_frame(1_795_000_000, "u", "s");
+        assert_eq!(v["type"], "rate_limit_event");
+        let info = &v["rate_limit_info"];
+        assert_eq!(info["status"], "allowed");
+        assert_eq!(info["rateLimitType"], "seven_day");
+        assert_eq!(info["resetsAt"], 1_795_000_000 + 5 * 86_400);
+        assert!(info.get("utilization").is_none(), "absent while allowed (REAL)");
+    }
+
+    #[test]
+    fn message_start_output_is_a_small_placeholder() {
+        assert_eq!(placeholder(0), 1);
+        assert_eq!(placeholder(5), 5);
+        assert_eq!(placeholder(1131), 8);
+    }
 }

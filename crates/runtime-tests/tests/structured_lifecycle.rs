@@ -20,26 +20,30 @@ use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
-    let h = Harness::new(Options::default()).await;
+    // Summarized thinking: this test checks that streamed thinking text is mapped (2.1.330
+    // omits it by default; `thinking_and_output_counters_*` covers the omitted display).
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_THINKING_DISPLAY", "summarized")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let started = rec.wait_kind(EventKind::ProcessStarted).await;
     assert_eq!(started.payload["transport"], "streamJson");
     assert_eq!(started.payload["resumed"], false);
-    let init = rec.wait_kind(EventKind::VendorSessionStarted).await;
-    assert_eq!(init.payload["main"], true);
-    assert_eq!(init.payload["apiKeySource"], "none");
-    assert_eq!(init.payload["assigned"], true, "the id Dardanus assigned with --session-id");
-    assert!(init.payload["tools"].as_array().unwrap().iter().any(|t| t == "AskUserQuestion"));
+    // Before the first message only the initialize response exists (no init yet).
     let commands = rec.wait("commands", |e| is_other(e, "commandsChanged")).await;
     assert!(commands.payload["commands"].as_array().unwrap().iter().any(|c| c["name"] == "review"));
     assert!(rec.seen.iter().any(|e| state(e, "starting")), "starting before idle");
+    assert!(!rec.seen.iter().any(|e| e.kind == EventKind::VendorSessionStarted), "init comes with a message");
 
     let from = rec.mark();
     assert_eq!(chat.send(text("hello think")).await.unwrap(), SendOutcome::Sent);
     let prompt = rec.next_kind(from, EventKind::UserPrompt).await;
     assert_eq!(prompt.payload["text"], "hello think");
     assert!(prompt.item_id.is_some());
+    let init = rec.next_kind(from, EventKind::VendorSessionStarted).await;
+    assert_eq!(init.payload["main"], true);
+    assert_eq!(init.payload["apiKeySource"], "none");
+    assert_eq!(init.payload["assigned"], true, "the id Dardanus assigned with --session-id");
+    assert!(init.payload["tools"].as_array().unwrap().iter().any(|t| t == "AskUserQuestion"));
     rec.wait_from(from, "working", |e| state(e, "working")).await;
     let thinking = rec.next_kind(from, EventKind::AgentThinking).await;
     assert_eq!(thinking.payload["redacted"], false);
@@ -145,7 +149,8 @@ async fn the_idle_ceiling_ends_the_process_and_a_send_resumes() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_changes() {
-    let h = Harness::new(Options::default()).await;
+    // The trusted chat stops before its first message and is sent to later (BT-07).
+    let h = Harness::new(until_bt07(Options::default())).await;
     let profile = h.signed_in_profile().await;
     let (chat, _rec) = h.open_chat(&h.adapter, &profile, None, None);
     let err = chat.launch().await.unwrap_err();
@@ -193,7 +198,8 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
+    // The send after the refusal starts the process again with `--resume` (BT-07).
+    let h = Harness::new(until_bt07(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY"))).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
     chat.launch().await.unwrap();
