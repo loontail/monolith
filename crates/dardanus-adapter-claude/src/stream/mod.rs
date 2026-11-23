@@ -217,7 +217,6 @@ const KNOWN_QUIET: &[&str] = &[
     "system/task_started",
     "system/task_progress",
     "system/task_updated",
-    "system/task_notification",
     "system/session_state_changed",
     "system/files_persisted",
     "system/plugin_install",
@@ -246,6 +245,10 @@ pub struct StreamMapper {
     compacting: bool,
     last_usage: Option<Value>,
     context_tokens: Option<u64>,
+    /// Agent calls launched in the background (`async_launched`, `remote_launched`) whose
+    /// task has not ended: task id (the agent id) to the call's tool use id. Kept across
+    /// processes, so a notification without `tool_use_id` still finds its call.
+    background: HashMap<String, String>,
 }
 
 impl StreamMapper {
@@ -260,6 +263,7 @@ impl StreamMapper {
             compacting: false,
             last_usage: None,
             context_tokens: None,
+            background: HashMap::new(),
         }
     }
 

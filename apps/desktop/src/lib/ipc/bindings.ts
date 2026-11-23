@@ -449,7 +449,10 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 { type: "taskStarted" } | 
 /**  A background task changed (`system/task_updated`; W2-10). */
 { type: "taskUpdated" } | 
-/**  A background task ended (`system/task_notification`; W2-10). */
+/**
+ *  A background task ended (`system/task_notification`; emitted since W2-13,
+ *  docs/design/activity.md; W2-10 extends it).
+ */
 { type: "taskEnded" } | 
 /**  Progress of a background task (`system/task_progress`; W2-10) (*transient*). */
 { type: "taskProgress" } | 
