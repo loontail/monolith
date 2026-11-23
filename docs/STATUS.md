@@ -26,12 +26,35 @@ Wave 1 open items:
 - the real-CLI checks in chat-structured.md §7.1 (catalog, `get_settings` shape, `apply_flag_settings`, Auto under the stdio host, re-scoped rule destinations, `thinking_tokens` frames) wait for V1 (W2-02).
 
 Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22 rows below), with the proposed defaults:
-- **D1:** read-only control requests without a click only while the view that shows them is visible, rate-limited, never for hidden chats; ADR in W2-00, accepted when it merges.
+- **D1:**
+  - (a) Read-only control requests are sent without a separate click only on these triggers:
+    - while a panel, tab or popover the user opened is visible;
+    - an explicit 500 ms hover;
+    - at most one request after each finished turn while that view is open.
+  - Never from always-visible chips, from hidden chats, or on timers. `get_usage` is sent only on "Check plan usage".
+  - (b) No launch-config request. The thinking display uses the launch flag only.
+  - The ADR is drafted in W2-00a and accepted at its merge.
 - **D2:** bypass stays as hard constraint 7 says: Dardanus worktree chats only, per-chat opt-in (W2-11, then W3-03).
-- **D3, D4, D5:** per-chat accounts with "Continue in another account…", browser identities and cookie rules, CLI-driven extension installs.
-- **D6:** waits for the user to sign in `spike-a` and `spike-b` (needed by W2-02 / V1).
+- **D3, D4, D5:** the proposed defaults:
+  - per-chat accounts with "Continue in another account…";
+  - browser identities and cookie rules;
+  - CLI-driven extension installs.
+- **D6:** waits for the user to sign in `spike-a` and `spike-b`. W2-02 (V1) needs it.
+- **D7:** env additions and launch flags:
+  - (1) `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for structured chats;
+  - (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS` unchanged;
+  - (3) TODO tools behind a per-profile switch, off by default;
+  - (4) SDK file checkpointing behind a per-profile switch, off by default, with an Appendix B amendment in its ADR;
+  - (5) `--thinking-display summarized` if V1 confirms it;
+  - (6) `--resume-session-at` only on a rewind click after V3.
+- **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 
-Running: W2-00, seams for parallel work (`E:\workspace\dardanus-wt\w2-00`, `task/w2-00`). It merges alone; the other wave-2 packages fork after it.
+Running:
+- W2-00a: Rust seams and the ControlClient (`E:\workspace\dardanus-wt\w2-00`, `task/w2-00`).
+- W2-00b: UI seams, registries and dev-loop isolation (`E:\workspace\dardanus-wt\w2-00b`, `task/w2-00b`).
+- W2-14: IDE spikes S-IDE-1 and S-IDE-2 (`E:\workspace\dardanus-wt\w2-14`, `task/w2-14`).
+
+The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
@@ -53,10 +76,15 @@ Merged:
 
 The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
 
-Discovery reports: `docs/research/discovery-2026-11-22/`. The workflow `dardanus-roadmap` (verification of the three bug reports, then the roadmap, its critic and the revision) is finishing; roadmap.md is committed when it ends.
+Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
 Next:
-- Merge W2-00, then fork wave 2 in the roadmap's order (W2-01, W2-03, W2-09, W2-08, W2-04 … W2-07, W2-11, W2-10; W2-02 when the dev profiles are signed in).
+- Merge W2-00a, then W2-00b.
+- Batch A: W2-01, W2-12, W2-03, W2-13.
+- Point 2A: a mid-wave fast-forward of `stable`.
+- Batch B: W2-09, W2-04, W2-05, W2-06, W2-07a, W2-07b.
+- Then W2-08, W2-11, W2-10.
+- W2-02 and W2-14 merge whenever they are done.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Open follow-ups:
