@@ -49,8 +49,16 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 
+Merged in wave 2: W2-00a (4a9c2e1).
+- Module splits: `stream/`, `structured/`, `sessions/`, runtime tests by area, fake-claude `chat/` with a knob registry.
+- One `ControlClient` with Launch / UserAction / ReadOnly classes. ADR 0009 is accepted with D1 (a); the view-open grant arrives with W3-05 or W3-02a.
+- 14 reserved `EventKind` variants.
+- Design stubs per area.
+
+Gate green (12/12) at c778747.
+
 Running:
-- W2-00a: Rust seams and the ControlClient (`E:\workspace\dardanus-wt\w2-00`, `task/w2-00`).
+- W2-01: fake-claude speaks 2.1.330 by default (`E:\workspace\dardanus-wt\w2-01`, `task/w2-01`).
 - W2-00b: UI seams, registries and dev-loop isolation (`E:\workspace\dardanus-wt\w2-00b`, `task/w2-00b`).
 - W2-14: IDE spikes S-IDE-1 and S-IDE-2 (`E:\workspace\dardanus-wt\w2-14`, `task/w2-14`).
 
