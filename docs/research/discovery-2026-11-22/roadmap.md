@@ -574,9 +574,9 @@ Merge order: W4-01, W4-02, W4-05, W4-03, W4-04, W4-06, W4-07, W4-09, W4-08a, W4-
 - **In.** A `dardanus-view` protocol serving bundled viewer pages from a separate Vite build, each with its own CSP (`'wasm-unsafe-eval'` only there, `connect-src 'none'` plus capability URLs); `<iframe sandbox="allow-scripts allow-same-origin">`; a versioned `postMessage` schema with source checks and size caps, ArrayBuffer transfer, capability URLs above 64 MiB; a frame pool per kind; the PDF viewer (pinned `pdfjs-dist`, `isEvalSupported: false`, scripting off, no Liberation fonts; thumbnails, text layer, find); a script-less static HTML view ("Run" opens the browser pane once W4-08b lands); the chat's PDF card opens it; ADR "Viewer frames and the CSP split"; `dardanus-fs` and `dardanus-view` hosts added to the browser's navigation block list.
 - **Areas.** `apps/desktop/src-viewers/` (new Vite project), `apps/desktop/src-tauri/src/viewproto.rs` (new), `tauri.conf.json` (`frame-src`), `components/workspace/ViewerFrame.svelte`, licence checks and notices.
 - **Depends on.** W3-06a, W3-06b, W3-00, W2-14 (S-IDE-1).
-- **Accept.** No `__TAURI_INTERNALS__` in a frame; a fetch to `ipc.localhost` fails; frame navigation is limited; a PDF with JavaScript and a FontMatrix payload never runs code; a 100 MB ArrayBuffer transfers; HTML previews run no scripts.
+- **Accept.** Frame IPC is refused even with a captured invoke key (S-IDE-1: on Windows Tauri injects `__TAURI_INTERNALS__` into every frame, so viewer pages are served by Dardanus's own WebView2 request handler on a host Tauri does not register, with the frame CSP on every response including workers; the probe reruns on every Tauri upgrade; see spike-ide.md items 1-27); a fetch to `ipc.localhost` fails; frame navigation is limited; a PDF with JavaScript and a FontMatrix payload never runs code; a 100 MB ArrayBuffer transfers; HTML previews run no scripts.
 - **Constraints.** Brief §9.2; C12; brief §12.4 (bundled files reviewed by hand).
-- **Risks.** Out-of-process frames on WebView2 157 (answered by S-IDE-1; if not, workers inside the frame).
+- **Risks.** Out-of-process frames on WebView2 157: confirmed by S-IDE-1 (separate CDP targets, parent unaffected by a busy frame).
 
 ### W4-02 Files, tabs and the editor · L
 - **Goal.** User priority 4, part two: edit files (ide §3, §4.2, §4.3, §4.5; S-IDE-2).
