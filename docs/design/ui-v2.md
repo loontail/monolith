@@ -87,6 +87,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
   - Settings (`Ctrl+,`);
   - About Dardanus.
 - Row metrics: 32px high, 8px radius, hover white/5%, selected white/8% with full-brightness text.
+- Chat rows (wave 1, bugs-reported.md item 3): the chats of a project hang from a 1 px tree line under the centre of the folder icon, 30 px rows, with the state icon first, a 12.5 px muted title (selected: foreground and a 2 px bar on the line), and the account dot last. Project rows show the chevron (always), the folder icon and the name (13 px, weight 500); a collapsed project shows how many of its chats work or need the user.
 
 ### 2.3 Projects (data)
 - A project is a folder Dardanus knows. It is added by the user through the folder picker or implicitly when a chat starts in a folder. Its name defaults to the folder name and can be renamed. Paths are canonicalized and deduplicated (`find_project_by_path`).
