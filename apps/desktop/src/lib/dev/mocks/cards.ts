@@ -1,205 +1,14 @@
-// DEV ONLY. Sample requests, profiles and chats for the dev mocks (scripts/ui-snapshot.mjs).
-// Nothing here is real data; paths use placeholders.
+// DEV ONLY. Interaction cards in the dev mocks: requests shaped as the runtime's mapper builds
+// them (crates/dardanus-adapter-claude mapper), m2's history that ends with one waiting, and
+// what follows an answer. Nothing here is real data; paths use placeholders.
 
-import type { Profile_Serialize } from '$lib/ipc/bindings';
-import type { ProjectItem, SessionListItem, SessionStatus, Value } from '$lib/ipc/client';
-import type {
-  InteractionOption,
-  InteractionRequest,
-  OptionKind,
-  ProfileView,
-  SignInState,
-} from '$lib/runtime/types';
+import type { Value } from '$lib/ipc/client';
+import type { InteractionOption, InteractionRequest, OptionKind } from '$lib/runtime/types';
+import { fail, ok, wait, type MockArea } from './registry';
+import { p, Script } from './script';
+import { initScript } from './session';
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
-
-export function mockProfile(
-  id: string,
-  label: string,
-  color: string,
-  pinned: boolean,
-  now: number,
-): Profile_Serialize {
-  return {
-    id,
-    providerId: 'claude',
-    label,
-    color,
-    homeDir:
-      id === 'default' ? null : `C:\\Users\\<user>\\AppData\\Local\\Dardanus-dev\\profiles\\${id}\\claude`,
-    envAllowlist: [],
-    identityPin: pinned
-      ? {
-          authMethod: 'claude.ai',
-          configDirectory: `C:\\Users\\<user>\\AppData\\Local\\Dardanus-dev\\profiles\\${id}\\claude`,
-          organizationId: null,
-          emailHash: null,
-          pinnedAt: now - 3 * DAY,
-        }
-      : null,
-    policyFlags: {
-      managedKeys: [],
-      noSideloadFlags: false,
-      noMods: false,
-      noHttpHooks: false,
-      terminalOnly: false,
-      noOtel: false,
-      noBypass: false,
-      noAgentView: false,
-      retentionDays: null,
-    },
-    createdAt: now - 10 * DAY,
-  };
-}
-
-export function mockView(
-  profile: Profile_Serialize,
-  signIn: SignInState,
-  now: number,
-  extra: Partial<ProfileView> = {},
-): ProfileView {
-  return {
-    profile,
-    isDefault: profile.id === 'default',
-    signIn,
-    message: null,
-    loginExpiresAt: signIn === 'signedIn' ? now + 40 * DAY : null,
-    checkedAt: now - 5 * MINUTE,
-    sameAccountAs: [],
-    removed: false,
-    runningSessions: 0,
-    loginTerminal: null,
-    pendingIdentity: null,
-    reloginReplacesSystemLogin: profile.id === 'default',
-    ...extra,
-  };
-}
-
-export function baseViews(now: number, accounts: boolean): ProfileView[] {
-  const views = [
-    mockView(mockProfile('mockwork', 'Work', '#5b8def', true, now), 'signedIn', now),
-    mockView(mockProfile('mockhome', 'Personal', '#e0a94a', true, now), 'signedIn', now, {
-      loginExpiresAt: now + 6 * DAY,
-    }),
-  ];
-  if (!accounts) return views;
-  return [
-    ...views,
-    mockView(mockProfile('default', 'Claude Code (existing)', '#4fb39c', true, now), 'signedIn', now),
-    mockView(mockProfile('mockcli1', 'Client project', '#d0679d', false, now), 'needsSignIn', now),
-    mockView(mockProfile('mockold1', 'Old laptop', '#9a7cf0', true, now), 'signedOut', now, {
-      message: 'Not logged in. Run the sign-in again.',
-    }),
-    mockView(mockProfile('mockapi1', 'Console', '#e07a55', true, now), 'mismatch', now, {
-      message:
-        'The CLI reports a Console (API key) sign-in; sessions start only with a claude.ai subscription sign-in.',
-    }),
-    mockView(mockProfile('mockgone', 'Archive', '#a3a3a3', false, now), 'signedOut', now, { removed: true }),
-  ];
-}
-
-export const PROJECTS: ProjectItem[] = [
-  { id: 'mockp1', name: 'dardanus', path: 'C:\\src\\dardanus', missing: false },
-  { id: 'mockp2', name: 'loontail-launcher', path: 'C:\\src\\loontail-launcher', missing: false },
-];
-
-export interface MockChat {
-  id: string;
-  projectId: string;
-  profileId: string;
-  title: string;
-  status: SessionStatus;
-  minutesAgo: number;
-  /** A chat from the terminal days (read-only now). */
-  transport?: 'pty' | 'streamJson';
-}
-
-export const CHATS: MockChat[] = [
-  {
-    id: 'm1',
-    projectId: 'mockp1',
-    profileId: 'mockwork',
-    title: 'Wire the PTY host into the session view',
-    status: { state: 'idle' },
-    minutesAgo: 2,
-  },
-  {
-    id: 'm2',
-    projectId: 'mockp1',
-    profileId: 'mockwork',
-    title: "Review the bridge plugin's hook responses",
-    status: { state: 'idle' },
-    minutesAgo: 6,
-  },
-  {
-    id: 'm3',
-    projectId: 'mockp1',
-    profileId: 'mockhome',
-    title: 'Sketch the Usage pane',
-    status: { state: 'idle' },
-    minutesAgo: 35,
-  },
-  {
-    id: 'm4',
-    projectId: 'mockp1',
-    profileId: 'mockwork',
-    title: 'Fix flaky store migration test',
-    status: { state: 'exited' },
-    minutesAgo: 90,
-  },
-  {
-    id: 'm5',
-    projectId: 'mockp1',
-    profileId: 'mockwork',
-    title: 'Profile sign-in flow research',
-    status: { state: 'failed' },
-    minutesAgo: 180,
-  },
-  {
-    id: 'm6',
-    projectId: 'mockp2',
-    profileId: 'mockhome',
-    title: 'Update the release checklist',
-    status: { state: 'exited' },
-    minutesAgo: 50,
-    transport: 'pty',
-  },
-];
-
-export function listItem(
-  chat: MockChat,
-  views: readonly ProfileView[],
-  now: number,
-  open = 0,
-): SessionListItem {
-  const profile = views.find((v) => v.profile.id === chat.profileId)?.profile;
-  return {
-    session: {
-      id: chat.id,
-      providerId: 'claude',
-      profileId: chat.profileId,
-      projectId: chat.projectId,
-      worktreeId: null,
-      transport: chat.transport ?? 'streamJson',
-      vendorSessions: [],
-      title: chat.title,
-      status: chat.status,
-      parentSessionId: null,
-      createdAt: now - chat.minutesAgo * MINUTE,
-      archived: false,
-    },
-    projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
-    profileLabel: profile?.label ?? '',
-    profileColor: profile?.color ?? '#a3a3a3',
-    lastEventAt: now - chat.minutesAgo * MINUTE,
-    openInteractions: open,
-    runningSubagents: 0,
-  };
-}
-
-// ---------------------------------------------------------------------------------------
-// Cards, shaped as the runtime's mapper builds them (crates/dardanus-adapter-claude mapper)
 
 const opt = (
   id: string,
@@ -530,3 +339,124 @@ export function closedCards(sessionId: string, now: number): InteractionRequest[
     { ...c, id: 'mr-closed-3' },
   ];
 }
+
+/** A short history that ends with a card waiting (m2). */
+export function cardHistory(id: string, request: InteractionRequest | null): Script {
+  const s = new Script(id);
+  s.status('idle', 0);
+  s.user("Review the bridge plugin's hook responses and run its tests.");
+  s.status('working');
+  s.thinking('The hook responses are built in crates/dardanus-bridge/src/respond.rs.', 2400);
+  s.tool('Read', 'read', { file_path: p('crates/dardanus-bridge/src/respond.rs') }, '…');
+  s.tool('Read', 'read', { file_path: p('plugins/claude-bridge/hooks/hooks.json') }, '…');
+  s.text('The responses match the documented shapes. I’ll run the bridge tests to be sure.');
+  if (request) {
+    if (request.kind.type === 'permission') {
+      const input = (request.payload as Record<string, Value>).toolInput as Record<string, Value>;
+      const name = String((request.payload as Record<string, Value>).toolName);
+      const kind = name === 'Bash' ? 'bash' : name === 'Write' ? 'write' : name === 'Read' ? 'read' : 'edit';
+      s.tool(name, kind, input, null);
+    }
+    s.card(request);
+    s.status('needsYou', 10);
+  } else s.turn(6_400, 820, 260, 18_000, 0.04).status('idle');
+  return s;
+}
+
+export const cards: MockArea = {
+  flags: {
+    'card-permission': 'm2 waits on a Bash permission card',
+    'card-read': 'm2 waits on a Read outside the folders with a session-only rule (the scope picker)',
+    'card-edit': 'm2 waits on an Edit card',
+    'card-write': 'm2 waits on a Write card',
+    'card-question': 'm2 waits on a question card (with card-permission: both, stacked)',
+    'card-plan': 'm2 waits on a plan card',
+    'card-elicitation': 'm2 waits on an MCP input request',
+    'cards-closed': 'm2 has three cards closed in each read-only way',
+  },
+  seed: (world) => {
+    const f = world.flags;
+    const now = world.now;
+    const m2 = world.session(world.chat('m2'));
+    const card = f.has('card-permission')
+      ? permissionCard('m2', now)
+      : f.has('card-read')
+        ? readCard('m2', now)
+        : f.has('card-edit')
+          ? editCard('m2', now)
+          : f.has('card-write')
+            ? writeCard('m2', now)
+            : f.has('card-question')
+              ? questionCard('m2', now)
+              : f.has('card-plan')
+                ? planCard('m2', now)
+                : f.has('card-elicitation')
+                  ? elicitationCard('m2', now)
+                  : null;
+    // A card that has waited a minute (its turn started then), not an hour.
+    m2.lastTs = now - 120_000;
+    m2.record(initScript('m2', !f.has('no-catalog')));
+    m2.record(cardHistory('m2', card));
+    if (card && f.has('card-question') && f.has('card-permission'))
+      m2.record(new Script('m2-more').card(questionCard('m2', now)));
+    if (f.has('cards-closed')) {
+      const closed = new Script('m2-closed');
+      const [a, b, c] = closedCards('m2', now);
+      if (a && b && c) {
+        closed.card(a).answered(a.id, 'allow-once', 400);
+        closed.card(b).add('interactionClosed', { requestId: b.id, reason: 'expired' }, 400);
+        closed.card(c).add('interactionClosed', { requestId: c.id, reason: 'closed' }, 400);
+      }
+      m2.record(closed);
+    }
+    m2.running = true;
+  },
+  runtime: (world) => ({
+    interactions: {
+      open: async (sessionId) =>
+        ok(
+          [...world.sessions.values()]
+            .filter((s) => sessionId === null || s.chat.id === sessionId)
+            .flatMap((s) => s.cards),
+        ),
+      answer: async (requestId, answer) => {
+        const s = [...world.sessions.values()].find((x) => x.cards.some((c) => c.id === requestId));
+        if (!s) return fail('notOpen', 'The request is no longer open.');
+        await wait(250);
+        s.emit('interactionAnswered', { requestId, optionId: answer.optionId });
+        if (s.cards.length === 0) {
+          s.emit('statusChanged', { state: 'working' });
+          const allowed = answer.optionId !== null && !/deny|decline|keep/u.test(answer.optionId);
+          const rest = new Script(`${s.chat.id}-after`);
+          // As in the real chat: the approved tool ends at once, then the model is quiet for
+          // a few seconds before it thinks (the Working row shows meanwhile).
+          const running = [...s.events]
+            .reverse()
+            .find(
+              (e) =>
+                e.kind.type === 'toolCallStarted' ||
+                (e.kind as { value?: string }).value === 'toolCallStarted',
+            );
+          const toolUseId = (running?.payload as Record<string, Value> | null)?.toolUseId ?? null;
+          if (toolUseId && allowed)
+            rest.add(
+              'toolCallFinished',
+              {
+                toolUseId,
+                result: { text: 'test result: ok. 41 passed; 0 failed', truncated: false, bytes: 37 },
+                durationMs: 2100,
+              },
+              250,
+            );
+          else if (toolUseId) rest.add('toolCallFailed', { toolUseId, error: 'Denied by the user' }, 100);
+          rest.thinkingLive('', 2400, 420, 3200);
+          if (allowed) rest.text('Allowed. The tests pass: **41 passed**, none failed.', { stream: true });
+          else rest.text('Understood — I won’t run it. Tell me what to do instead.', { stream: true });
+          rest.turn(5_200, 300, 120, 8_000, 0.02).status('idle', 20);
+          s.play(rest);
+        }
+        return ok(null);
+      },
+    },
+  }),
+};

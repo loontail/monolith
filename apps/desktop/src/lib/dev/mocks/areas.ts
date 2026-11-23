@@ -1,0 +1,29 @@
+// DEV ONLY. The areas of the dev mocks (registry.ts, W2-00b): a new area is one import and
+// one line in MOCK_AREAS. Order matters where areas answer the same question: the first
+// refusal of a start or send wins (session before trust).
+
+import { accounts } from './accounts';
+import { app } from './app';
+import { cards } from './cards';
+import { chat } from './chat';
+import { composer } from './composer';
+import type { MockArea } from './registry';
+import { session } from './session';
+import { settings } from './settings';
+import { sidebar } from './sidebar';
+import { trust } from './trust';
+
+export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
+  app,
+  accounts,
+  sidebar,
+  session,
+  composer,
+  chat,
+  cards,
+  trust,
+  settings,
+};
+
+/** Every flag the mocks understand (unknown ones are ignored), besides `open:` and `panel:`. */
+export const FLAGS: readonly string[] = Object.values(MOCK_AREAS).flatMap((a) => Object.keys(a.flags));

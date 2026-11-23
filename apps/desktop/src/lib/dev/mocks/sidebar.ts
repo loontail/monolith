@@ -1,0 +1,126 @@
+// DEV ONLY. Projects and chats of the dev mocks (the sidebar), and the data API that lists
+// them. Nothing here is real data; paths use placeholders.
+
+import type { SessionListItem_Serialize } from '$lib/ipc/bindings';
+import type { ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
+import type { ProfileView } from '$lib/runtime/types';
+import { okData, type MockArea } from './registry';
+
+const MINUTE = 60_000;
+
+export const PROJECTS: ProjectItem[] = [
+  { id: 'mockp1', name: 'dardanus', path: 'C:\\src\\dardanus', missing: false },
+  { id: 'mockp2', name: 'loontail-launcher', path: 'C:\\src\\loontail-launcher', missing: false },
+];
+
+export interface MockChat {
+  id: string;
+  projectId: string;
+  profileId: string;
+  title: string;
+  status: SessionStatus;
+  minutesAgo: number;
+  /** A chat from the terminal days (read-only now). */
+  transport?: 'pty' | 'streamJson';
+}
+
+export const CHATS: MockChat[] = [
+  {
+    id: 'm1',
+    projectId: 'mockp1',
+    profileId: 'mockwork',
+    title: 'Wire the PTY host into the session view',
+    status: { state: 'idle' },
+    minutesAgo: 2,
+  },
+  {
+    id: 'm2',
+    projectId: 'mockp1',
+    profileId: 'mockwork',
+    title: "Review the bridge plugin's hook responses",
+    status: { state: 'idle' },
+    minutesAgo: 6,
+  },
+  {
+    id: 'm3',
+    projectId: 'mockp1',
+    profileId: 'mockhome',
+    title: 'Sketch the Usage pane',
+    status: { state: 'idle' },
+    minutesAgo: 35,
+  },
+  {
+    id: 'm4',
+    projectId: 'mockp1',
+    profileId: 'mockwork',
+    title: 'Fix flaky store migration test',
+    status: { state: 'exited' },
+    minutesAgo: 90,
+  },
+  {
+    id: 'm5',
+    projectId: 'mockp1',
+    profileId: 'mockwork',
+    title: 'Profile sign-in flow research',
+    status: { state: 'failed' },
+    minutesAgo: 180,
+  },
+  {
+    id: 'm6',
+    projectId: 'mockp2',
+    profileId: 'mockhome',
+    title: 'Update the release checklist',
+    status: { state: 'exited' },
+    minutesAgo: 50,
+    transport: 'pty',
+  },
+];
+
+export function listItem(
+  chat: MockChat,
+  views: readonly ProfileView[],
+  now: number,
+  open = 0,
+): SessionListItem {
+  const profile = views.find((v) => v.profile.id === chat.profileId)?.profile;
+  return {
+    session: {
+      id: chat.id,
+      providerId: 'claude',
+      profileId: chat.profileId,
+      projectId: chat.projectId,
+      worktreeId: null,
+      transport: chat.transport ?? 'streamJson',
+      vendorSessions: [],
+      title: chat.title,
+      status: chat.status,
+      parentSessionId: null,
+      createdAt: now - chat.minutesAgo * MINUTE,
+      archived: false,
+    },
+    projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
+    profileLabel: profile?.label ?? '',
+    profileColor: profile?.color ?? '#a3a3a3',
+    lastEventAt: now - chat.minutesAgo * MINUTE,
+    openInteractions: open,
+    runningSubagents: 0,
+  };
+}
+
+export const sidebar: MockArea = {
+  flags: {},
+  init: (world) => {
+    world.chats = world.flags.has('empty')
+      ? []
+      : CHATS.map((c) => ({ ...c, status: { ...c.status } }) as MockChat);
+  },
+  api: (world) => ({
+    listSessions: async () =>
+      okData(
+        world.chats.map((c) =>
+          listItem(c, world.views, world.now, world.sessions.get(c.id)?.cards.length ?? 0),
+        ) as SessionListItem_Serialize[],
+      ),
+    projectsList: async () => okData(world.flags.has('empty') ? [] : PROJECTS),
+  }),
+};
