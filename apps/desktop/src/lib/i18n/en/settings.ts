@@ -1,6 +1,9 @@
 // English UI strings for the Settings dialog and its Command line section.
 
-export const settings = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const settings = area(['settings.', 'cli.'], {
   'settings.title': 'Settings',
   'settings.close': 'Close settings',
   'settings.sections': 'Settings sections',
@@ -48,4 +51,4 @@ export const settings = {
   'cli.candidates': 'Installs found',
   'cli.override':
     'A debug-build override is active: sessions start a test program instead of the installed CLI.',
-} as const satisfies Record<string, string>;
+});

@@ -1,6 +1,9 @@
 // English UI strings for the home screen and its first steps.
 
-export const home = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const home = area(['home.'], {
   'home.title': 'What should we build?',
   'home.placeholder': 'Describe a task, or ask anything…',
   'home.composer': 'Task description',
@@ -16,4 +19,4 @@ export const home = {
   'home.step.project.title': 'Choose a project folder',
   'home.step.project.body': 'Chats run in a folder on this computer. Dardanus never moves or changes it.',
   'home.step.project.action': 'Choose folder',
-} as const satisfies Record<string, string>;
+});

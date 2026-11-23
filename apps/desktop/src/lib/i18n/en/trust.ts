@@ -1,6 +1,9 @@
 // English UI strings for the folder trust dialog.
 
-export const trust = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const trust = area(['trust.'], {
   'trust.title': 'Trust this folder?',
   'trust.changedTitle': 'This folder changed since you trusted it',
   'trust.body':
@@ -41,4 +44,4 @@ export const trust = {
   'trust.then.start': 'Your message is sent once the chat starts.',
   'trust.then.send': 'Your message is sent right after.',
   'trust.then.retry': 'Claude Code starts again right after.',
-} as const satisfies Record<string, string>;
+});

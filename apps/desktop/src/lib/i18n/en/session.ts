@@ -1,6 +1,9 @@
 // English UI strings for a chat session's state pill and why a start or send was refused.
 
-export const session = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const session = area(['session.', 'refusal.'], {
   'session.menu': 'Chat actions',
   'session.state.startingShort': 'Starting',
   'session.state.working': 'Working',
@@ -37,4 +40,4 @@ export const session = {
   'refusal.apiKey.title': 'This chat would use an API key',
   'refusal.apiKey.body':
     'Chats run only on the account’s subscription sign-in; Claude Code reported another key source.',
-} as const satisfies Record<string, string>;
+});

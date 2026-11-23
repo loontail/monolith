@@ -1,6 +1,9 @@
 // English UI strings for accounts: the account menu, Add account and the browser sign-in.
 
-export const accounts = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.add': 'Add account',
   'account.addMenu': 'Add account…',
   'account.menu': 'Account menu',
@@ -103,4 +106,4 @@ export const accounts = {
     'The sign-in did not finish in the browser. Claude Code may need a console for it.',
   'signIn.browser.reattached': 'This sign-in was already running; finish it in your browser.',
   'signIn.console.open': 'Open sign-in console',
-} as const satisfies Record<string, string>;
+});

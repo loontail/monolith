@@ -1,6 +1,9 @@
 // English UI strings for interaction cards and their forms.
 
-export const cards = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const cards = area(['card.', 'form.'], {
   'card.kind.permission': 'Permission',
   'card.kind.question': 'Question',
   'card.kind.plan': 'Plan',
@@ -69,4 +72,4 @@ export const cards = {
   'form.error.maxLength': 'At most {max} characters.',
   'form.error.choice': 'Pick one of the options.',
   'form.error.minItems': 'Pick at least {min}.',
-} as const satisfies Record<string, string>;
+});

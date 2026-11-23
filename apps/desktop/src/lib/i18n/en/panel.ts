@@ -1,6 +1,9 @@
 // English UI strings for the chat's side panel: its tabs, Changes and Todos.
 
-export const panel = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const panel = area(['panel.', 'todos.', 'changes.'], {
   'panel.label': 'Side panel',
   'panel.changes': 'Changes',
   'panel.usage': 'Usage',
@@ -17,4 +20,4 @@ export const panel = {
 
   'changes.files': '{count} files changed in this chat',
   'changes.files.one': '1 file changed in this chat',
-} as const satisfies Record<string, string>;
+});

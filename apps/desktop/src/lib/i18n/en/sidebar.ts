@@ -1,6 +1,9 @@
 // English UI strings for the sidebar: projects and their chat rows.
 
-export const sidebar = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'sidebar.label': 'Sidebar',
   'sidebar.newChat': 'New chat',
   'sidebar.search': 'Search',
@@ -42,4 +45,4 @@ export const sidebar = {
   'chat.state.error': 'Error',
   'chat.state.done': 'Done',
   'chat.state.idle': 'Idle',
-} as const satisfies Record<string, string>;
+});

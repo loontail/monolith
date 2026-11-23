@@ -1,6 +1,9 @@
 // English UI strings for the chat view: header, conversation rows, tools, agents and turns.
 
-export const chat = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agent.', 'turn.', 'notice.'], {
   'chat.account': 'Account',
   'chat.readOnly.title': 'This chat ran in a terminal',
   'chat.readOnly.body': 'It stays readable here. Start a new chat to continue the work.',
@@ -112,4 +115,4 @@ export const chat = {
   'notice.compacting': 'Compacting the conversation…',
   'notice.compacted': 'Conversation compacted',
   'notice.interrupted': 'Interrupted',
-} as const satisfies Record<string, string>;
+});

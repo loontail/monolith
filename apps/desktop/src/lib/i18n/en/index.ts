@@ -1,6 +1,9 @@
 // English UI strings: the reference dictionary and, for now, the only one (docs/design/ui-v2.md
 // R12). A future locale must have exactly these keys and the same {placeholders} (checked by
-// i18n.test.ts and by the type). One file per area (W2-00b).
+// i18n.test.ts and by the type).
+//
+// One file per area (W2-00b), each owning its key prefixes (area.ts). A new area is one
+// import and one line in EN_AREAS; `en` and MessageKey follow from it.
 
 import { accounts } from './accounts';
 import { app } from './app';
@@ -15,20 +18,27 @@ import { sidebar } from './sidebar';
 import { trust } from './trust';
 import { usage } from './usage';
 
-export const en = {
-  ...app,
-  ...sidebar,
-  ...home,
-  ...settings,
-  ...accounts,
-  ...cards,
-  ...composer,
-  ...chat,
-  ...session,
-  ...panel,
-  ...usage,
-  ...trust,
-} as const satisfies Record<string, string>;
+export const EN_AREAS = {
+  app,
+  sidebar,
+  home,
+  settings,
+  accounts,
+  cards,
+  composer,
+  chat,
+  session,
+  panel,
+  usage,
+  trust,
+};
+
+type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
+  ? I
+  : never;
+type Strings = UnionToIntersection<(typeof EN_AREAS)[keyof typeof EN_AREAS]['strings']>;
+
+export const en: Strings = Object.assign({}, ...Object.values(EN_AREAS).map((a) => a.strings));
 
 export type MessageKey = keyof typeof en;
 export type Dictionary = Readonly<Record<MessageKey, string>>;

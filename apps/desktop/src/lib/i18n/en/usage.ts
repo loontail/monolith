@@ -1,6 +1,9 @@
 // English UI strings for usage: context, tokens, cost and plan limits.
 
-export const usage = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const usage = area(['usage.'], {
   'usage.context': 'Context',
   'usage.contextTokens': 'tokens in context',
   'usage.tokens': 'Tokens',
@@ -17,4 +20,4 @@ export const usage = {
   'usage.resets': 'Resets at {time}',
   'usage.window.fiveHour': '5-hour window',
   'usage.window.sevenDay': 'Weekly',
-} as const satisfies Record<string, string>;
+});

@@ -1,6 +1,9 @@
 // English UI strings for the composer and its model, mode and effort chips.
 
-export const composer = {
+import { area } from './area';
+
+// The key prefixes this area owns.
+export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.label': 'Message to Claude Code',
   'composer.placeholder': 'Reply to Claude Code…',
   'composer.placeholderWorking': 'Claude is working. Enter queues your message.',
@@ -60,4 +63,4 @@ export const composer = {
   'effort.ultracode.noModel': 'Needs a model with Extra high effort.',
   'effort.ultracode.noWorkflows': 'Needs workflows, which are off in this Claude Code.',
   'effort.ultracode.unknown': 'Available once Claude Code lists this model.',
-} as const satisfies Record<string, string>;
+});
