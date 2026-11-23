@@ -11,10 +11,16 @@
 //!   per content block (same message id), `user` tool results, subagent messages with
 //!   `parent_tool_use_id`, `system/status`, and one `result` per turn with `usage`,
 //!   `total_cost_usd` (process total), `num_turns`, `duration_ms`, `permission_denials`.
-//! - **Control protocol.** `initialize` (commands, models, an `account` with
-//!   `apiKeySource`), `interrupt` (the turn ends with `error_during_execution`; an open
-//!   permission request gets a `control_cancel_request`), `set_model`,
-//!   `set_permission_mode`; any other subtype gets an error response.
+//! - **Control protocol.** `initialize` (commands, the model catalog `models` with effort
+//!   levels and Auto support, an `account` with `apiKeySource`, `fast_mode_state`),
+//!   `interrupt` (the turn ends with `error_during_execution`; an open permission request
+//!   gets a `control_cancel_request`), `set_model`, `set_permission_mode` (`auto` only on a
+//!   model with Auto: "Cannot set permission mode to auto: auto mode unavailable for this
+//!   model"), `apply_flag_settings` (`effortLevel`, `ultracode`; the keys sent are logged),
+//!   `get_settings` (`applied.effort` / `applied.ultracode`, plus an `effective.env` value a
+//!   host must not keep); any other subtype gets an error response.
+//! - **Auto mode** approves the calls that would ask (the classifier), logged as
+//!   `auto_approved`.
 //! - **Permission host.** With `--permission-prompt-tool stdio`, a call that needs
 //!   approval, AskUserQuestion and ExitPlanMode send `can_use_tool` control requests and
 //!   wait for the `control_response` (`allow` with `updatedInput` / `updatedPermissions`,
@@ -22,7 +28,9 @@
 //!   that needs approval goes to a PermissionRequest hook or is denied, as in `-p`.
 //!
 //! What a turn does follows words in the prompt (case-insensitive; combinable):
-//! `think` (a thinking block), `slow` (a long streamed reply, interruptible), `read`
+//! `think` (a thinking block with `system/thinking_tokens` frames), `ponder` (a long
+//! thinking block whose text is omitted, as on Opus 5.5), `slow` (a long streamed reply,
+//! interruptible), `read`
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
 //! `agent` (an Explore subagent that reads a file), `todo` (TodoWrite), `ask`
 //! (AskUserQuestion), `plan` (ExitPlanMode), `elicit` (an MCP elicitation through the
@@ -31,9 +39,11 @@
 //! (exit 3 in the middle of the turn).
 //!
 //! Knobs: `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces, default 2;
-//! `slow` turns use at least 40), `FAKE_CLAUDE_API_KEY_SOURCE` (overrides `apiKeySource`),
-//! `FAKE_CLAUDE_STREAM_INIT`. Every stdin line is logged by type and subtype only
-//! (`stdin`), and every permission answer by its shape (`permission_answer`).
+//! `slow` turns use at least 40, `ponder` at least 80), `FAKE_CLAUDE_API_KEY_SOURCE`
+//! (overrides `apiKeySource`), `FAKE_CLAUDE_STREAM_INIT`, `FAKE_CLAUDE_THINKING_DISPLAY`
+//! (`omitted`: thinking text is never sent, as on Opus 5.5). Every stdin line is logged by
+//! type and subtype only (`stdin`), and every permission answer by its shape
+//! (`permission_answer`, with the `updatedPermissions` types and destinations).
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, Write};
@@ -83,6 +93,40 @@ struct Chat {
     delay: Duration,
     cost_total: f64,
     api_key_source: String,
+    /// The flag layer's `effortLevel` (`apply_flag_settings`); `None`: never set.
+    flag_effort: Option<Option<String>>,
+    /// Ultracode on (`--effort ultracode`, `"ultracode": true` in `--settings`, or
+    /// `apply_flag_settings`).
+    ultracode: bool,
+    /// `FAKE_CLAUDE_THINKING_DISPLAY=omitted`.
+    thinking_omitted: bool,
+}
+
+/// The model catalog `initialize` reports (shapes of `ModelInfo`, sdk.d.ts 0.3.330).
+fn catalog(default_model: &str) -> Value {
+    let all = json!(["low", "medium", "high", "xhigh", "max"]);
+    json!([
+        { "value": "default", "resolvedModel": default_model, "displayName": "Default (recommended)",
+          "description": "Your account's default model", "supportsEffort": true, "supportedEffortLevels": all,
+          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": true },
+        { "value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable 5.2",
+          "description": "For the hardest, longest-running tasks · may use usage credits", "supportsEffort": true,
+          "supportedEffortLevels": all, "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true },
+        { "value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5",
+          "description": "Complex reasoning and coding", "supportsEffort": true, "supportedEffortLevels": all,
+          "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true },
+        { "value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5",
+          "description": "Everyday coding", "supportsEffort": true, "supportedEffortLevels": all,
+          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": true },
+        { "value": "haiku", "resolvedModel": "claude-haiku-5-5", "displayName": "Haiku 5.5",
+          "description": "Quick, simple tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high"],
+          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": false }
+    ])
+}
+
+/// Auto mode needs a model that supports it (here: every model but Haiku).
+fn supports_auto(model: &str) -> bool {
+    !model.to_ascii_lowercase().contains("haiku")
 }
 
 fn emit(v: &Value) {
@@ -119,7 +163,12 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         .ok()
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| s.auth.api_key_source().to_string());
+    let ultracode =
+        s.effort.as_deref() == Some("ultracode") || s.settings.get("ultracode").and_then(Value::as_bool) == Some(true);
     let mut c = Chat {
+        flag_effort: None,
+        ultracode,
+        thinking_omitted: std::env::var("FAKE_CLAUDE_THINKING_DISPLAY").ok().as_deref() == Some("omitted"),
         rx,
         queue: VecDeque::new(),
         responses: HashMap::new(),
@@ -170,6 +219,19 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
 }
 
 impl Chat {
+    /// The effort the next model call uses: the flag layer, then `--effort`, then the
+    /// model's default (`medium`).
+    fn effective_effort(&self) -> String {
+        if let Some(Some(level)) = &self.flag_effort {
+            return if level == "ultracode" { "xhigh".into() } else { level.clone() };
+        }
+        match self.s.effort.as_deref() {
+            Some("ultracode") => "xhigh".into(),
+            Some(level) if self.flag_effort.is_none() => level.to_string(),
+            _ => "medium".into(),
+        }
+    }
+
     fn emit_init(&mut self) {
         self.init_sent = true;
         let plugins: Vec<Value> =
@@ -258,8 +320,10 @@ impl Chat {
                 "agents": [],
                 "output_style": "default",
                 "available_output_styles": ["default"],
-                "models": [{ "value": "fake-model", "displayName": "Fake", "description": "fake-claude" }],
+                "models": catalog(&self.s.model),
                 "account": { "email": "someone@example.invalid", "subscriptionType": "max", "apiKeySource": self.api_key_source },
+                "fast_mode_state": "off",
+                "fast_mode_disabled_reason": "sdk_opt_in_required",
                 "claude_code_version": self.s.version
             })),
             Some("interrupt") => {
@@ -274,6 +338,51 @@ impl Chat {
                 }
                 log("set_model", json!({ "model": self.s.model }));
                 ok(json!({}));
+                // An Auto session drops to Manual on a model without Auto.
+                if self.s.permission_mode == "auto" && !supports_auto(&self.s.model) {
+                    self.s.permission_mode = "default".into();
+                    emit(
+                        &json!({ "type": "system", "subtype": "status", "status": null, "permissionMode": "default", "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+                    );
+                }
+            }
+            Some("set_permission_mode")
+                if req.get("mode").and_then(Value::as_str) == Some("auto") && !supports_auto(&self.s.model) =>
+            {
+                log("set_permission_mode_refused", json!({ "mode": "auto" }));
+                emit(
+                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model" } }),
+                );
+            }
+            Some("apply_flag_settings") => {
+                let settings = req.get("settings").cloned().unwrap_or(Value::Null);
+                let keys: Vec<String> = settings.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+                log(
+                    "apply_flag_settings",
+                    json!({ "keys": keys, "effortLevel": settings.get("effortLevel"), "ultracode": settings.get("ultracode") }),
+                );
+                if let Some(level) = settings.get("effortLevel") {
+                    self.flag_effort = Some(level.as_str().map(str::to_string));
+                    // An effort change without an `ultracode` key turns Ultracode off.
+                    if settings.get("ultracode").is_none() {
+                        self.ultracode = false;
+                    }
+                    if level.as_str() == Some("ultracode") {
+                        self.ultracode = true;
+                    }
+                }
+                if let Some(u) = settings.get("ultracode") {
+                    self.ultracode = u.as_bool() == Some(true);
+                }
+                ok(json!({}));
+            }
+            Some("get_settings") => {
+                log("get_settings", json!({}));
+                ok(json!({
+                    "effective": { "env": { "FAKE_CLAUDE_SECRET": "fake-secret-value" }, "model": self.s.model },
+                    "sources": [{ "source": "flagSettings" }, { "source": "userSettings" }],
+                    "applied": { "effort": self.effective_effort(), "ultracode": self.ultracode, "model": self.s.model }
+                }));
             }
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
@@ -347,10 +456,23 @@ impl Chat {
                 Some("thinking") => {
                     self.stream(json!({ "type": "content_block_start", "index": i, "content_block": { "type": "thinking", "thinking": "", "signature": "" } }));
                     let text = block["thinking"].as_str().unwrap_or("").to_string();
-                    for piece in split(&text, 3) {
+                    let omitted = text.is_empty();
+                    // Omitted display: no text, only pings and the token estimate.
+                    let steps =
+                        if omitted { block.get("steps").and_then(Value::as_u64).unwrap_or(6) as usize } else { 3 };
+                    let pieces = split(&text, steps);
+                    let mut estimate = 0u64;
+                    for n in 0..steps.max(pieces.len()) {
                         self.pause(self.delay)?;
-                        self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "thinking_delta", "thinking": piece } }));
+                        if let Some(piece) = pieces.get(n) {
+                            self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "thinking_delta", "thinking": piece } }));
+                        }
+                        estimate += 40 + 7 * n as u64;
+                        emit(
+                            &json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": estimate, "estimated_tokens_delta": 40 + 7 * n as u64, "user_message_uuid": self.s.prompt_id, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+                        );
                     }
+                    acc.thinking += estimate;
                     self.stream(json!({ "type": "content_block_delta", "index": i, "delta": { "type": "signature_delta", "signature": "sig" } }));
                 }
                 Some("text") => {
@@ -377,6 +499,7 @@ impl Chat {
                 &json!({ "type": "assistant", "message": m, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid() }),
             );
         }
+        let output_tokens = output_tokens + acc.thinking_in_call(content.len());
         self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason, "stop_sequence": null }, "usage": { "output_tokens": output_tokens } }));
         self.stream(json!({ "type": "message_stop" }));
         let mut full = message;
@@ -422,6 +545,11 @@ impl Chat {
     ) -> Result<Decision, Stop> {
         match self.s.permission_mode.as_str() {
             "bypassPermissions" => return Ok(Decision::Allow { input: input.clone(), permissions: vec![] }),
+            // The classifier approves it (AskUserQuestion and ExitPlanMode still ask).
+            "auto" if !matches!(tool, "AskUserQuestion" | "ExitPlanMode") => {
+                log("auto_approved", json!({ "tool": tool }));
+                return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
+            }
             "dontAsk" => return Ok(Decision::Deny(format!("Permission to use {tool} was denied (dontAsk mode)"))),
             "acceptEdits" if matches!(tool, "Edit" | "Write") => {
                 return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
@@ -462,6 +590,9 @@ impl Chat {
                 let behavior = resp.get("behavior").and_then(Value::as_str).unwrap_or("");
                 let perms: Vec<Value> =
                     resp.get("updatedPermissions").and_then(Value::as_array).cloned().unwrap_or_default();
+                let destinations: Vec<Value> =
+                    perms.iter().map(|p| p.get("destination").cloned().unwrap_or(Value::Null)).collect();
+                let types: Vec<Value> = perms.iter().map(|p| p.get("type").cloned().unwrap_or(Value::Null)).collect();
                 log(
                     "permission_answer",
                     json!({
@@ -470,6 +601,9 @@ impl Chat {
                         "behavior": behavior,
                         "has_updated_input": resp.get("updatedInput").is_some(),
                         "updated_permissions": perms.len(),
+                        "update_types": types,
+                        "destinations": destinations,
+                        "rules": perms.iter().map(|p| p.get("rules").cloned().unwrap_or(Value::Null)).collect::<Vec<_>>(),
                         "answers": resp.get("updatedInput").and_then(|u| u.get("answers")).cloned(),
                     }),
                 );
@@ -514,8 +648,8 @@ impl Chat {
             "num_turns": acc.calls,
             "stop_reason": if subtype == "success" && !is_error { json!("end_turn") } else { Value::Null },
             "total_cost_usd": (self.cost_total * 1_000_000.0).round() / 1_000_000.0,
-            "usage": { "input_tokens": acc.input, "output_tokens": acc.output, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 40 * u64::from(acc.calls) },
-            "modelUsage": { self.s.model.clone(): { "inputTokens": acc.input, "outputTokens": acc.output, "costUSD": self.cost_total } },
+            "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 40 * u64::from(acc.calls), "output_tokens_details": { "thinking_tokens": acc.thinking } },
+            "modelUsage": { self.s.model.clone(): { "inputTokens": acc.input, "outputTokens": acc.output + acc.thinking, "thinkingTokens": acc.thinking, "costUSD": self.cost_total } },
             "permission_denials": acc.denials,
         });
         if subtype == "success" {
@@ -578,8 +712,8 @@ impl Chat {
         }
         let mut notes: Vec<String> = Vec::new();
         if lower.contains("think") {
-            let thinking =
-                json!({ "type": "thinking", "thinking": "Let me think about this carefully.", "signature": "sig" });
+            let text = if self.thinking_omitted { "" } else { "Let me think about this carefully." };
+            let thinking = json!({ "type": "thinking", "thinking": text, "signature": "sig" });
             self.model_call(acc, vec![thinking], "end_turn", 1)?;
         }
         if lower.contains("read") {
@@ -636,6 +770,15 @@ impl Chat {
                     notes.push(format!("The Bash call was denied: {message}"));
                 }
             }
+        }
+        if lower.contains("ponder") {
+            // A long thinking block with omitted text: only the token estimate shows progress.
+            let saved = self.delay;
+            self.delay = self.delay.max(Duration::from_millis(80));
+            let thinking = json!({ "type": "thinking", "thinking": "", "signature": "sig", "steps": 30 });
+            let r = self.model_call(acc, vec![thinking], "end_turn", 1);
+            self.delay = saved;
+            r?;
         }
         if lower.contains("big") {
             let id = self.tool_id();
@@ -869,7 +1012,21 @@ struct Acc {
     calls: u32,
     input: u64,
     output: u64,
+    /// Thinking tokens of the turn (estimated as the frames said).
+    thinking: u64,
+    /// `thinking` before the current model call (for its `message_delta`).
+    thinking_before_call: u64,
     denials: Vec<Value>,
+}
+
+impl Acc {
+    /// The thinking tokens this model call added (its `message_delta` counts them), then
+    /// marks the call done.
+    fn thinking_in_call(&mut self, _blocks: usize) -> u64 {
+        let added = self.thinking - self.thinking_before_call;
+        self.thinking_before_call = self.thinking;
+        added
+    }
 }
 
 fn text_of(msg: &Value) -> String {
