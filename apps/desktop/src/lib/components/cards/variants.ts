@@ -1,0 +1,35 @@
+// Card variants (W2-00b), keyed by the card's kind (cardKind of the request's interaction
+// kind, lib/cards/model.ts): the eyebrow label and icon, and optionally the body of an open
+// card. Without `body` the card shows its built-in body for that kind. A new kind is a
+// CardKind (and its cardKind mapping) plus one entry here; the type requires the entry.
+// Whatever a body shows, the card's options and their buttons stay the runtime's, answered
+// only on the user's click (brief 8.4, C4).
+
+import CircleHelp from '@lucide/svelte/icons/circle-help';
+import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+import MessageSquareText from '@lucide/svelte/icons/message-square-text';
+import Puzzle from '@lucide/svelte/icons/puzzle';
+import ShieldQuestion from '@lucide/svelte/icons/shield-question';
+import type { Component } from 'svelte';
+import type { CardKind } from '$lib/cards/model';
+import type { MessageKey } from '$lib/i18n/index.svelte';
+import type { CardEntry } from '$lib/stores/sessions.svelte';
+
+export interface CardBodyProps {
+  entry: CardEntry;
+}
+
+export interface CardVariant {
+  label: MessageKey;
+  icon: Component<{ class?: string }>;
+  /** The open card's body; the built-in one when absent. */
+  body?: Component<CardBodyProps>;
+}
+
+export const CARD_VARIANTS: Readonly<Record<CardKind, CardVariant>> = {
+  permission: { label: 'card.kind.permission', icon: ShieldQuestion },
+  question: { label: 'card.kind.question', icon: CircleHelp },
+  plan: { label: 'card.kind.plan', icon: ClipboardList },
+  elicitation: { label: 'card.kind.elicitation', icon: MessageSquareText },
+  other: { label: 'card.kind.other', icon: Puzzle },
+};

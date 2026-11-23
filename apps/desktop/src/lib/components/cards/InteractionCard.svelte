@@ -6,21 +6,17 @@
   // (user decision 2026-11-23); "for everyone" (the repo's settings) asks once more. There
   // is no hand-back to a terminal: a request nobody answers is denied by the CLI. A card is
   // answerable only while its request is open; then it turns read-only. Nothing here
-  // answers on its own, and no shortcut answers a card that does not have focus.
+  // answers on its own, and no shortcut answers a card that does not have focus. Its label,
+  // icon and (optionally) body per kind come from the card-variant registry (./variants.ts).
   import Braces from '@lucide/svelte/icons/braces';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import CircleHelp from '@lucide/svelte/icons/circle-help';
-  import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import FileDiff from '@lucide/svelte/icons/file-diff';
   import Globe from '@lucide/svelte/icons/globe';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import MessageSquareText from '@lucide/svelte/icons/message-square-text';
-  import ShieldQuestion from '@lucide/svelte/icons/shield-question';
-  import Puzzle from '@lucide/svelte/icons/puzzle';
   import Users from '@lucide/svelte/icons/users';
-  import { untrack, type Component } from 'svelte';
+  import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { editDiffs } from '$lib/cards/diff';
@@ -39,7 +35,6 @@
     SCOPE_PHRASE,
     SCOPE_WHERE,
     toolSummary,
-    type CardKind,
     type CardStatus,
     type OptionView,
     type ScopeView,
@@ -53,24 +48,15 @@
   import CodeBlock from './CodeBlock.svelte';
   import DiffView from './DiffView.svelte';
   import SchemaForm from './SchemaForm.svelte';
+  import { CARD_VARIANTS } from './variants';
 
-  let { entry, focus = false }: { entry: CardEntry; focus?: boolean } = $props();
+  let {
+    entry,
+    focus = false,
+    variants = CARD_VARIANTS,
+  }: { entry: CardEntry; focus?: boolean; variants?: typeof CARD_VARIANTS } = $props();
 
   const t = i18n.t;
-  const kindLabel: Record<CardKind, MessageKey> = {
-    permission: 'card.kind.permission',
-    question: 'card.kind.question',
-    plan: 'card.kind.plan',
-    elicitation: 'card.kind.elicitation',
-    other: 'card.kind.other',
-  };
-  const kindIcon: Record<CardKind, Component<{ class?: string }>> = {
-    permission: ShieldQuestion,
-    question: CircleHelp,
-    plan: ClipboardList,
-    elicitation: MessageSquareText,
-    other: Puzzle,
-  };
   const statusText: Record<Exclude<CardStatus, 'open' | 'sending' | 'answered'>, MessageKey> = {
     closed: 'card.status.closed',
     expired: 'card.status.expired',
@@ -79,6 +65,7 @@
 
   let request = $derived(entry.request);
   let kind = $derived(cardKind(request.kind));
+  let variant = $derived(variants[kind]);
   let groups = $derived(optionGroups(request));
   let unanswerable = $derived(cannotAnswer(request));
 
@@ -208,7 +195,7 @@
     return view.tone;
   }
 
-  const Icon = $derived(kindIcon[kind]);
+  const Icon = $derived(variant.icon);
 </script>
 
 {#snippet scope(s: ScopeView | null)}
@@ -243,7 +230,7 @@
   <header class={cn('flex items-center gap-2.5 px-4', readOnly ? 'py-2.5' : 'pt-3 pb-2')}>
     <Icon class={cn('size-4 shrink-0', readOnly ? 'text-faint' : 'text-state-attention')} />
     <span class={cn('eyebrow shrink-0', readOnly ? 'text-faint' : 'text-state-attention')}>
-      {t(kindLabel[kind])}
+      {t(variant.label)}
     </span>
     <h3
       id={`card-${request.id}-title`}
@@ -294,7 +281,9 @@
     {/if}
   {:else}
     <div class="flex flex-col gap-3 px-4 pb-3">
-      {#if kind === 'permission'}
+      {#if variant.body}
+        <variant.body {entry} />
+      {:else if kind === 'permission'}
         {#if summary}
           <p class="font-mono text-[12.5px] leading-5 break-all text-foreground select-text">{summary}</p>
         {/if}
