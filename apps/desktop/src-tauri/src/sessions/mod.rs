@@ -289,3 +289,72 @@ pub async fn chat_rename(
     .await
     .map_err(CommandError::join)?
 }
+
+#[cfg(test)]
+mod tests {
+    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
+    fn production_sources() -> Vec<(String, String)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
+                    out.push((path.display().to_string(), code));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
+        out
+    }
+
+    /// Hard constraint 4: everything that writes to a chat's CLI (or creates the proof of a
+    /// user action, `UserAction::clicked`) is called only from a `#[tauri::command]`
+    /// handler, i.e. from the user's action in the window (`app_quit` is the user's
+    /// confirmed quit). The adapter's `user_actions_come_only_from_user_entry_points` pins
+    /// the other half.
+    #[test]
+    fn user_actions_come_only_from_click_handlers() {
+        let guarded = [
+            "UserAction::clicked(",
+            ".chat.launch(",
+            ".chat.send(",
+            ".chat.set_model(",
+            ".chat.set_permission_mode(",
+            ".chat.apply_settings(",
+            ".chat.read(",
+            ".handle.send_input(",
+            ".handle.interrupt(",
+            ".handle.stop(",
+            ".handle.answer(",
+        ];
+        let sources = production_sources();
+        let mut seen = 0;
+        for (path, code) in &sources {
+            let lines: Vec<&str> = code.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                if line.trim_start().starts_with("//") || !guarded.iter().any(|g| line.contains(g)) {
+                    continue;
+                }
+                // The nearest function above, and the attributes right above it.
+                let at = (0..=i).rev().find(|&j| {
+                    let t = lines[j].trim_start();
+                    let t = t.strip_prefix("pub(crate) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
+                    t.starts_with("async fn ") || t.starts_with("fn ")
+                });
+                let at = at.unwrap_or_else(|| panic!("no function around {path}:{}", i + 1));
+                let command = (0..at)
+                    .rev()
+                    .map(|j| lines[j].trim())
+                    .take_while(|l| l.starts_with("#[") || l.starts_with("///"))
+                    .any(|l| l == "#[tauri::command]");
+                assert!(command, "{} is not in a #[tauri::command] handler ({path}:{})", line.trim(), i + 1);
+                seen += 1;
+            }
+        }
+        assert!(seen >= 9, "the chat's entry points were found ({seen})");
+    }
+}
