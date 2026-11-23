@@ -2,19 +2,42 @@
 // panels, and which projects are expanded.
 
 import { SvelteSet } from 'svelte/reactivity';
+import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId } from '$lib/ipc/client';
 
-export type SettingsSection = 'general' | 'accounts' | 'projects' | 'commandLine' | 'about';
-export type PanelTab = 'changes' | 'todos' | 'usage';
+/**
+ * A registry entry: an id the view state keeps and the label of its button. Each view
+ * registry (W2-00b) pairs it with its component: PANEL_TAB_VIEWS for the chat panel's tabs,
+ * SETTINGS_SECTION_VIEWS for Settings. The pair is checked by the type (a Record over the
+ * ids); the components stay out of the stores, which components import.
+ */
+export interface ViewEntry<Id extends string = string> {
+  readonly id: Id;
+  readonly label: MessageKey;
+}
 
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  'general',
-  'accounts',
-  'projects',
-  'commandLine',
-  'about',
-];
-export const PANEL_TABS: readonly PanelTab[] = ['changes', 'todos', 'usage'];
+/** Settings sections, in the order of the dialog's list (components/settings/sections.ts). */
+export const SETTINGS_SECTIONS = [
+  { id: 'general', label: 'settings.general' },
+  { id: 'accounts', label: 'settings.accounts' },
+  { id: 'projects', label: 'settings.projects' },
+  { id: 'commandLine', label: 'settings.commandLine' },
+  { id: 'about', label: 'settings.about' },
+] as const satisfies readonly ViewEntry[];
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
+
+/** The chat panel's tabs, in order (components/chat/panel/tabs.ts). */
+export const PANEL_TABS = [
+  { id: 'changes', label: 'panel.changes' },
+  { id: 'todos', label: 'panel.todos' },
+  { id: 'usage', label: 'panel.usage' },
+] as const satisfies readonly ViewEntry[];
+export type PanelTab = (typeof PANEL_TABS)[number]['id'];
+
+/** A registered tab's id, or null (a stale or unknown name). */
+export function panelTabOf(name: string): PanelTab | null {
+  return PANEL_TABS.find((tab) => tab.id === name)?.id ?? null;
+}
 
 /** Where the expanded projects are remembered (a per-window convenience, not a setting). */
 const EXPANDED_KEY = 'dardanus.sidebar.expanded';

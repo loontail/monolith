@@ -12,6 +12,7 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { ui } from '$lib/stores';
+import { panelTabOf } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { MockWorld } from './world';
 
@@ -36,8 +37,8 @@ export async function installDevMocks(scenario: string): Promise<void> {
       if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
     }
     if (flag.startsWith('panel:')) {
-      const tab = flag.slice(6);
-      if (tab === 'changes' || tab === 'todos' || tab === 'usage')
+      const tab = panelTabOf(flag.slice(6));
+      if (tab)
         queueMicrotask(() => {
           ui.panelTab = tab;
           ui.panelOpen = true;
