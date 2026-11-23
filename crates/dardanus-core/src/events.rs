@@ -64,22 +64,110 @@ pub enum EventKind {
     TurnFailed,
     ProcessExited,
     Warning,
+    // -- Reserved for waves 2-3 (roadmap §2.2, W2-00a). Nothing emits these yet; the
+    // owning work package documents the payload in its area's design doc
+    // (docs/design/<area>.md) and starts emitting it.
+    /// A background task started (`system/task_started`; W2-10, docs/design/activity.md).
+    TaskStarted,
+    /// A background task changed (`system/task_updated`; W2-10).
+    TaskUpdated,
+    /// A background task ended (`system/task_notification`; W2-10).
+    TaskEnded,
+    /// Progress of a background task (`system/task_progress`; W2-10) (*transient*).
+    TaskProgress,
+    /// A tool heartbeat (`tool_progress`; W2-10) (*transient*).
+    ToolProgress,
+    /// The input of a tool call while it streams (W2-04, E3) (*transient*).
+    ToolInputProgress,
+    /// The CLI's session state (`system/session_state_changed`; W2-10).
+    SessionStateChanged,
+    /// The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md).
+    McpStatusChanged,
+    /// The context window's use (`get_context_usage`; W3-05).
+    ContextUsageUpdated,
+    /// What the chat loaded: agents, output styles, skills (`initialize`; W3-02a).
+    SessionCatalogChanged,
+    /// Scheduled work: wakeups and crons (W2-10, docs/design/activity.md).
+    ScheduleChanged,
+    /// A tool call the CLI denied (today `other` `permissionDenied`; W2-05).
+    PermissionDenied,
+    /// The managed policy that applies to a chat (W2-12, docs/design/policy.md).
+    PolicyViewChanged,
+    /// The CLI's version changed between launches (W3-11).
+    CliVersionChanged,
     Other(String),
 }
 
+/// Whether events of a kind are kept in the event log or go to the live channel only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Persistence {
+    /// Appended to the event log and replayed.
+    Stored,
+    /// Live channel only, never stored, `seq` 0.
+    Transient,
+}
+
 impl EventKind {
+    /// The persistence of every kind, one row each (docs/design/chat-structured.md §2 and
+    /// the per-area design docs). Transient kinds are the streamed deltas, whose final text
+    /// arrives as `AgentText` / `AgentThinking`, and the live counters and progress frames,
+    /// whose totals or outcomes arrive in stored events. A new kind picks its row here.
+    pub fn persistence(&self) -> Persistence {
+        use Persistence::{Stored, Transient};
+        match self {
+            EventKind::SessionCreated => Stored,
+            EventKind::ProcessStarted => Stored,
+            EventKind::VendorSessionStarted => Stored,
+            EventKind::VendorSessionEnded => Stored,
+            EventKind::StatusChanged => Stored,
+            EventKind::UserPrompt => Stored,
+            EventKind::AgentTextDelta => Transient,
+            EventKind::AgentText => Stored,
+            EventKind::AgentThinkingDelta => Transient,
+            EventKind::AgentThinking => Stored,
+            EventKind::AgentThinkingProgress => Transient,
+            EventKind::OutputProgress => Transient,
+            EventKind::ToolCallStarted => Stored,
+            EventKind::ToolCallFinished => Stored,
+            EventKind::ToolCallFailed => Stored,
+            EventKind::InteractionOpened => Stored,
+            EventKind::InteractionAnswered => Stored,
+            EventKind::InteractionClosed => Stored,
+            EventKind::SubagentStarted => Stored,
+            EventKind::SubagentStopped => Stored,
+            EventKind::TaskListChanged => Stored,
+            EventKind::BackgroundTasksChanged => Stored,
+            EventKind::CompactionStarted => Stored,
+            EventKind::CompactionFinished => Stored,
+            EventKind::UsageUpdated => Stored,
+            EventKind::RateLimitUpdated => Stored,
+            EventKind::Notification => Stored,
+            EventKind::TurnCompleted => Stored,
+            EventKind::TurnFailed => Stored,
+            EventKind::ProcessExited => Stored,
+            EventKind::Warning => Stored,
+            EventKind::TaskStarted => Stored,
+            EventKind::TaskUpdated => Stored,
+            EventKind::TaskEnded => Stored,
+            EventKind::TaskProgress => Transient,
+            EventKind::ToolProgress => Transient,
+            EventKind::ToolInputProgress => Transient,
+            EventKind::SessionStateChanged => Stored,
+            EventKind::McpStatusChanged => Stored,
+            EventKind::ContextUsageUpdated => Stored,
+            EventKind::SessionCatalogChanged => Stored,
+            EventKind::ScheduleChanged => Stored,
+            EventKind::PermissionDenied => Stored,
+            EventKind::PolicyViewChanged => Stored,
+            EventKind::CliVersionChanged => Stored,
+            EventKind::Other(_) => Stored,
+        }
+    }
+
     /// Transient events go to the live channel only and are never stored in the event log
-    /// (docs/design/chat-structured.md §2): the streamed deltas, whose final text arrives
-    /// as `AgentText` / `AgentThinking`, and the live token counters, whose totals arrive
-    /// with `TurnCompleted`.
+    /// ([`EventKind::persistence`]).
     pub fn is_transient(&self) -> bool {
-        matches!(
-            self,
-            EventKind::AgentTextDelta
-                | EventKind::AgentThinkingDelta
-                | EventKind::AgentThinkingProgress
-                | EventKind::OutputProgress
-        )
+        self.persistence() == Persistence::Transient
     }
 }
 
@@ -127,5 +215,33 @@ mod tests {
         }
         let v = serde_json::to_value(EventKind::AgentThinkingDelta).unwrap_or_default();
         assert_eq!(v, serde_json::json!({ "type": "agentThinkingDelta" }));
+    }
+
+    #[test]
+    fn reserved_kinds_have_their_wire_names_and_rows() {
+        let rows = [
+            (EventKind::TaskStarted, "taskStarted", Persistence::Stored),
+            (EventKind::TaskUpdated, "taskUpdated", Persistence::Stored),
+            (EventKind::TaskEnded, "taskEnded", Persistence::Stored),
+            (EventKind::TaskProgress, "taskProgress", Persistence::Transient),
+            (EventKind::ToolProgress, "toolProgress", Persistence::Transient),
+            (EventKind::ToolInputProgress, "toolInputProgress", Persistence::Transient),
+            (EventKind::SessionStateChanged, "sessionStateChanged", Persistence::Stored),
+            (EventKind::McpStatusChanged, "mcpStatusChanged", Persistence::Stored),
+            (EventKind::ContextUsageUpdated, "contextUsageUpdated", Persistence::Stored),
+            (EventKind::SessionCatalogChanged, "sessionCatalogChanged", Persistence::Stored),
+            (EventKind::ScheduleChanged, "scheduleChanged", Persistence::Stored),
+            (EventKind::PermissionDenied, "permissionDenied", Persistence::Stored),
+            (EventKind::PolicyViewChanged, "policyViewChanged", Persistence::Stored),
+            (EventKind::CliVersionChanged, "cliVersionChanged", Persistence::Stored),
+        ];
+        for (kind, name, row) in rows {
+            assert_eq!(kind.persistence(), row, "{kind:?}");
+            let v = serde_json::to_value(&kind).unwrap_or_default();
+            assert_eq!(v, serde_json::json!({ "type": name }));
+        }
+        // A reserved kind never captures a stored `other` event of the same name.
+        let other = serde_json::to_value(EventKind::Other("permissionDenied".into())).unwrap_or_default();
+        assert_eq!(other, serde_json::json!({ "type": "other", "value": "permissionDenied" }));
     }
 }

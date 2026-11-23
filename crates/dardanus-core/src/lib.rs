@@ -23,7 +23,7 @@ pub use capabilities::{
     TransportKind,
 };
 pub use error::{CoreError, Result};
-pub use events::{Event, EventKind, EventSource};
+pub use events::{Event, EventKind, EventSource, Persistence};
 pub use ids::{ItemId, ProfileId, ProjectId, ProviderId, RequestId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;
