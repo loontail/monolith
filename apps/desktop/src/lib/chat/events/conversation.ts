@@ -1,0 +1,174 @@
+// The conversation itself (chat-structured.md 2): the user's prompts, the assistant's text
+// and thinking (final blocks, live deltas and live counters), turn ends and compaction.
+
+import type { Value } from '$lib/ipc/client';
+import { list, num, obj, str, text } from './read';
+import type { EventParser, EventParsers } from './registry';
+
+export interface MessageAttachment {
+  kind: 'image' | 'file';
+  name: string;
+  mediaType: string;
+}
+
+export interface TokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Of the output, thinking (0 when the CLI gives no breakdown). */
+  thinking: number;
+}
+
+export type ConversationEvent =
+  | {
+      type: 'userPrompt';
+      text: string;
+      attachments: MessageAttachment[];
+      /** Sent while a turn ran or a card was open: the CLI takes it after its current step. */
+      queued: boolean;
+    }
+  | {
+      type: 'textDelta' | 'thinkingDelta';
+      messageId: string;
+      blockIndex: number;
+      delta: string;
+      parent: string | null;
+    }
+  | { type: 'text'; messageId: string; blockIndex: number; text: string; parent: string | null }
+  | {
+      type: 'thinking';
+      messageId: string;
+      blockIndex: number;
+      text: string;
+      redacted: boolean;
+      parent: string | null;
+    }
+  | {
+      type: 'turnCompleted';
+      durationMs: number | null;
+      numTurns: number | null;
+      /** This turn's cost (an API-equivalent estimate); null when it is not known. */
+      costUsd: number | null;
+      /** The CLI's running total for the conversation. */
+      totalCostUsd: number | null;
+      usage: TokenUsage;
+      contextTokens: number | null;
+    }
+  | { type: 'turnFailed'; subtype: string; message: string; interrupted: boolean }
+  | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
+  | {
+      /** A thinking block began (`started`), or the CLI's running token estimate for it (live only). */
+      type: 'thinkingProgress';
+      messageId: string | null;
+      blockIndex: number | null;
+      estimatedTokens: number;
+      started: boolean;
+    }
+  | { type: 'outputProgress'; messageId: string; outputTokens: number };
+
+function attachments(v: Value | undefined): MessageAttachment[] {
+  return list(v).flatMap((raw) => {
+    const a = obj(raw);
+    if (!a) return [];
+    return [
+      {
+        kind: a.kind === 'image' ? 'image' : 'file',
+        name: text(a.name),
+        mediaType: text(a.mediaType),
+      },
+    ];
+  });
+}
+
+const delta: EventParser<ConversationEvent> = ({ p, base, kind, parent }) => ({
+  ...base,
+  type: kind === 'agentTextDelta' ? 'textDelta' : 'thinkingDelta',
+  messageId: text(p.messageId),
+  blockIndex: num(p.blockIndex) ?? 0,
+  delta: text(p.delta),
+  parent,
+});
+
+const compaction: EventParser<ConversationEvent> = ({ p, base, kind }) => ({
+  ...base,
+  type: 'compaction',
+  phase: kind === 'compactionStarted' ? 'started' : 'finished',
+  trigger: str(p.trigger),
+});
+
+export const conversationParsers: EventParsers<ConversationEvent> = {
+  userPrompt: ({ p, base }) => ({
+    ...base,
+    type: 'userPrompt',
+    text: text(p.text) || text(p.prompt),
+    attachments: attachments(p.attachments),
+    queued: p.queued === true,
+  }),
+  agentTextDelta: delta,
+  agentThinkingDelta: delta,
+  agentText: ({ p, base, event, parent }) => ({
+    ...base,
+    type: 'text',
+    messageId: text(p.messageId) || `seq-${event.seq}`,
+    blockIndex: num(p.blockIndex) ?? 0,
+    text: text(p.text),
+    parent,
+  }),
+  agentThinking: ({ p, base, event, parent }) => ({
+    ...base,
+    type: 'thinking',
+    messageId: text(p.messageId) || `seq-${event.seq}`,
+    blockIndex: num(p.blockIndex) ?? 0,
+    text: text(p.text),
+    redacted: p.redacted === true,
+    parent,
+  }),
+  turnCompleted: ({ p, base }) => {
+    const u = obj(p.usage) ?? {};
+    return {
+      ...base,
+      type: 'turnCompleted',
+      durationMs: num(p.durationMs),
+      numTurns: num(p.numTurns),
+      costUsd: num(p.costUsd),
+      totalCostUsd: num(p.totalCostUsd),
+      usage: {
+        input: num(u.input) ?? 0,
+        output: num(u.output) ?? 0,
+        cacheRead: num(u.cacheRead) ?? 0,
+        cacheWrite: num(u.cacheWrite) ?? 0,
+        thinking: num(u.thinking) ?? 0,
+      },
+      contextTokens: num(p.contextTokens),
+    };
+  },
+  turnFailed: ({ p, base }) => ({
+    ...base,
+    type: 'turnFailed',
+    subtype: text(p.subtype) || 'error',
+    message: text(p.message) || text(p.error),
+    interrupted: p.interrupted === true,
+  }),
+  compactionStarted: compaction,
+  compactionFinished: compaction,
+  agentThinkingProgress: ({ p, base }) => ({
+    ...base,
+    type: 'thinkingProgress',
+    messageId: str(p.messageId),
+    blockIndex: num(p.blockIndex),
+    estimatedTokens: num(p.estimatedTokens) ?? 0,
+    started: p.started === true,
+  }),
+  outputProgress: ({ p, base }) => {
+    const tokens = num(p.outputTokens);
+    return tokens === null
+      ? null
+      : {
+          ...base,
+          type: 'outputProgress',
+          messageId: text(p.messageId) || 'message',
+          outputTokens: tokens,
+        };
+  },
+};
