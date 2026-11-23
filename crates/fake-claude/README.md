@@ -225,6 +225,8 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 ## Environment variables
 
+`fake-claude --help` lists every knob with its values and default, from the registry in `src/knobs.rs` (a unit test fails when the sources read a `FAKE_CLAUDE_*` name the registry lacks). A knob is one line in the table next to the code that reads it: `src/knobs.rs`, `src/chat/mod.rs`, or a scenario file under `src/chat/scenarios/`.
+
 | Variable | Effect |
 |---|---|
 | `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also records the session, every hook call (status, header names, no values), the probe result, every OSC 7501 report and turn events. |

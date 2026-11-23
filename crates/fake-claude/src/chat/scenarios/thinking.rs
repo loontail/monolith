@@ -8,6 +8,12 @@ use serde_json::json;
 
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
+use crate::knobs::{Knob, knob};
+
+#[rustfmt::skip]
+pub(super) const KNOBS: &[Knob] = &[
+    knob("FAKE_CLAUDE_THINKING_DISPLAY", "omitted", "text sent", "structured mode: thinking text is never sent (as on Opus 5.5)"),
+];
 
 impl Chat {
     pub(super) fn think(&mut self, acc: &mut Acc) -> Result<(), Stop> {

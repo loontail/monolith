@@ -64,8 +64,22 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::cli::Parsed;
+use crate::knobs::{Knob, knob};
 use crate::log::log;
 use crate::session::Session;
+
+/// The structured mode's knobs (`crate::knobs`); a scenario lists its own in its file.
+#[rustfmt::skip]
+const KNOBS: &[Knob] = &[
+    knob("FAKE_CLAUDE_STREAM_DELAY_MS", "<ms>", "2", "structured mode: pause between streamed pieces (`slow` at least 40, `ponder` 80)"),
+    knob("FAKE_CLAUDE_STREAM_INIT", "first-message", "at start", "structured mode: system/init before the first turn instead of at start"),
+    knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
+];
+
+/// Every knob of the structured mode, for the registry.
+pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
+    KNOBS.iter().chain(scenarios::knobs())
+}
 
 enum Input {
     Line(Value),

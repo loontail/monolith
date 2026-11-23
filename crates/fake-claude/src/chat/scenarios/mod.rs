@@ -1,7 +1,8 @@
 //! Prompt-triggered scenarios, one file each. A turn runs the ones its prompt names in
 //! the order of `Chat::scenarios`; each adds its model calls and tool results and may
 //! add a note to the closing reply. A new scenario is a file here, a `mod` line and one
-//! `if` in `Chat::scenarios`.
+//! `if` in `Chat::scenarios`; its environment knobs are a `KNOBS` table in its file,
+//! added to `knobs`.
 
 mod agent;
 mod ask;
@@ -15,6 +16,12 @@ mod todo;
 
 use super::turn::Acc;
 use super::{Chat, Stop};
+use crate::knobs::Knob;
+
+/// The scenarios' knobs (`crate::knobs`).
+pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
+    [thinking::KNOBS].into_iter().flatten()
+}
 
 impl Chat {
     /// Runs the scenarios that words of the prompt (lowercased) name, in a fixed order.
