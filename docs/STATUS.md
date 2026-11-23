@@ -57,6 +57,17 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-01 (ad192b4). fake-claude now emits 2.1.330's shapes F1-F11 by default, and `FAKE_CLAUDE_LEGACY` and other knobs bring back the old ones. Three runtime tests wait on `until_bt07()` until W2-03 lands. Mapper findings handed to W2-04:
+- `usageUpdated.output` carries the `message_start` placeholder (P9).
+- An `aborted: true` partial is not marked as interrupted.
+- Init now arrives every turn, so `vendorSessionStarted` and the mode signal also arrive every turn (P8/E11, BT-04).
+- Result fields `terminal_reason`, `queued_turn_count` (BT-09), `modelUsage` and the uuids are ignored.
+- The interrupt receipt's `cancelled` and `still_queued` are ignored. Stop sends a plain interrupt even though `interrupt_cancel_queued_v1` is offered.
+- `status: requesting` (P26) and `command_lifecycle` (E5) are not mapped.
+- Capabilities arrive only with init, so before the first message the ControlClient refuses gated requests as `notOffered`. Lead decision: W2-04 gates on the profile's last reported capabilities for the same CLI version until the first init.
+- For W2-06: `matched_ask_rule` and `requires_user_interaction` are not on the card yet.
+- The `ui-snapshot.mjs` live scenarios still expect todos, which 2.1.330 has no tool for (W2-05).
+
 Also merged: W2-00a (4a9c2e1), and W2-14, the IDE spikes ([spike-ide.md](research/discovery-2026-11-22/spike-ide.md)).
 
 W2-14's main results:
@@ -73,7 +84,7 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
-- W2-01: fake-claude on 2.1.330 shapes;
+- W2-03: session lifecycle hardening;
 - W2-12: managed-policy detection;
 - W2-13: early fixes CU-05, CU-08, CU-13;
 - W2-07b: sidebar state and account rows;
