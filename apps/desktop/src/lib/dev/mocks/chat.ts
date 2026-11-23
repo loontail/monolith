@@ -1,246 +1,15 @@
-// DEV ONLY. Conversations for the dev mocks, as the structured transport would report them
-// (docs/design/chat-structured.md 2): stored histories to replay, and replies that stream
-// with the pace a CLI has. Nothing here is real data; paths use placeholders.
+// DEV ONLY. Conversations in the dev mocks (the chat view): stored histories to replay (m1's
+// demo with every kind of row, a long one, older chats), the replies that stream after a
+// send, and the session controls. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
-import type { InteractionRequest } from '$lib/runtime/types';
-
-export interface MockEvent {
-  kind: string;
-  payload: Record<string, Value>;
-  /** Live only (deltas): never stored, never replayed. */
-  transient?: boolean;
-  itemId?: string;
-  /** Milliseconds after the event before it. */
-  delay: number;
-}
-
-const ROOT = 'C:\\src\\dardanus';
-const p = (rel: string) => `${ROOT}\\${rel.replace(/\//g, '\\')}`;
-
-/** Builds an event list with the CLI's shapes; `stream` splits text into deltas. */
-export class Script {
-  readonly events: MockEvent[] = [];
-  #msg = 0;
-  #tool = 0;
-  #user = 0;
-
-  constructor(readonly id: string) {}
-
-  add(kind: string, payload: Record<string, Value>, delay = 120, extra: Partial<MockEvent> = {}): this {
-    this.events.push({ kind, payload, delay, ...extra });
-    return this;
-  }
-
-  status(state: string, delay = 30): this {
-    return this.add('statusChanged', { state }, delay);
-  }
-
-  user(text: string, attachments: { name: string; mediaType: string }[] = [], delay = 900): this {
-    return this.add(
-      'userPrompt',
-      { text, attachments: attachments.map((a) => ({ kind: 'image', ...a })) },
-      delay,
-      { itemId: `${this.id}-u${++this.#user}` },
-    );
-  }
-
-  #deltas(
-    kind: 'agentTextDelta' | 'agentThinkingDelta',
-    base: Record<string, Value>,
-    text: string,
-    pace: number,
-  ) {
-    let i = 0;
-    let n = 0;
-    while (i < text.length) {
-      const size = 3 + ((n * 7) % 9);
-      this.add(kind, { ...base, delta: text.slice(i, i + size) }, pace, { transient: true });
-      i += size;
-      n++;
-    }
-  }
-
-  /**
-   * Thinking as Opus 5.5 reports it in `-p`: the block starts, the CLI's token estimate
-   * grows (live only), then the final block, whose text is often omitted.
-   */
-  thinkingLive(text: string, ms: number, tokens: number, lead = 120): this {
-    const base = { messageId: `${this.id}-m${++this.#msg}`, blockIndex: 0, parentToolUseId: null };
-    this.add(
-      'agentThinkingProgress',
-      { messageId: base.messageId, blockIndex: 0, estimatedTokens: 0, started: true },
-      lead,
-      { transient: true },
-    );
-    const steps = Math.max(2, Math.round(ms / 400));
-    for (let i = 1; i <= steps; i++)
-      this.add(
-        'agentThinkingProgress',
-        { messageId: base.messageId, blockIndex: 0, estimatedTokens: Math.round((tokens * i) / steps) },
-        Math.round(ms / steps),
-        { transient: true },
-      );
-    return this.add('agentThinking', { ...base, text, redacted: false }, 60);
-  }
-
-  /** The output count of the API response that streams now (live only). */
-  output(tokens: number, delay = 40): this {
-    return this.add(
-      'outputProgress',
-      { messageId: `${this.id}-m${this.#msg}`, outputTokens: tokens },
-      delay,
-      {
-        transient: true,
-      },
-    );
-  }
-
-  thinking(text: string, ms: number, opts: { stream?: boolean; parent?: string } = {}): this {
-    const base = {
-      messageId: `${this.id}-m${++this.#msg}`,
-      blockIndex: 0,
-      parentToolUseId: opts.parent ?? null,
-    };
-    if (opts.stream) {
-      const pace = Math.max(12, Math.round(ms / Math.max(1, text.length / 6)));
-      this.#deltas('agentThinkingDelta', base, text, pace);
-      return this.add('agentThinking', { ...base, text, redacted: false }, 60);
-    }
-    return this.add('agentThinking', { ...base, text, redacted: false }, ms);
-  }
-
-  text(md: string, opts: { stream?: boolean; parent?: string; pace?: number } = {}): this {
-    const base = {
-      messageId: `${this.id}-m${++this.#msg}`,
-      blockIndex: 1,
-      parentToolUseId: opts.parent ?? null,
-    };
-    if (opts.stream) {
-      this.#deltas('agentTextDelta', base, md, opts.pace ?? 22);
-      return this.add('agentText', { ...base, text: md }, 40);
-    }
-    return this.add('agentText', { ...base, text: md }, 600);
-  }
-
-  /** A tool call; `result` null leaves it running. Returns its id. */
-  tool(
-    name: string,
-    kind: string,
-    input: Record<string, Value>,
-    result: string | { error: string } | null,
-    opts: { ms?: number; parent?: string; truncated?: boolean; mcpServer?: string } = {},
-  ): string {
-    const toolUseId = `${this.id}-t${++this.#tool}`;
-    this.add(
-      'toolCallStarted',
-      {
-        toolUseId,
-        name,
-        kind,
-        input,
-        parentToolUseId: opts.parent ?? null,
-        mcpServer: opts.mcpServer ?? null,
-      },
-      120,
-    );
-    const ms = opts.ms ?? 380;
-    if (result === null) return toolUseId;
-    if (typeof result === 'string')
-      this.add(
-        'toolCallFinished',
-        {
-          toolUseId,
-          result: {
-            text: result,
-            truncated: opts.truncated === true,
-            bytes: opts.truncated ? 189_440 : result.length,
-          },
-          durationMs: ms,
-        },
-        ms,
-      );
-    else this.add('toolCallFailed', { toolUseId, error: result.error }, ms);
-    return toolUseId;
-  }
-
-  subagent(
-    agentType: string,
-    description: string,
-    body: (parent: string) => void,
-    report: string | null,
-    opts: { prompt?: string } = {},
-  ): string {
-    const toolUseId = `${this.id}-t${++this.#tool}`;
-    this.add('toolCallStarted', {
-      toolUseId,
-      name: 'Task',
-      kind: 'task',
-      input: { subagent_type: agentType, description, prompt: opts.prompt ?? description },
-    });
-    this.add('subagentStarted', { toolUseId, agentType, description }, 60);
-    body(toolUseId);
-    if (report !== null) {
-      this.add(
-        'toolCallFinished',
-        { toolUseId, result: { text: report, truncated: false, bytes: report.length } },
-        300,
-      );
-      this.add('subagentStopped', { toolUseId, agentType, description }, 20);
-    }
-    return toolUseId;
-  }
-
-  todos(list: [string, string, 'pending' | 'in_progress' | 'completed'][], delay = 200): this {
-    const todos = list.map(([content, activeForm, status]) => ({ content, activeForm, status }));
-    const toolUseId = `${this.id}-t${++this.#tool}`;
-    this.add('toolCallStarted', { toolUseId, name: 'TodoWrite', kind: 'todo', input: { todos } }, delay);
-    this.add('taskListChanged', { todos }, 10);
-    return this.add(
-      'toolCallFinished',
-      { toolUseId, result: { text: 'Todos updated', truncated: false, bytes: 13 } },
-      40,
-    );
-  }
-
-  card(request: InteractionRequest, delay = 300): this {
-    return this.add('interactionOpened', { request: request as unknown as Value }, delay);
-  }
-
-  answered(requestId: string, optionId: string, delay = 2400): this {
-    return this.add('interactionAnswered', { requestId, optionId }, delay);
-  }
-
-  turn(
-    durationMs: number,
-    input: number,
-    output: number,
-    cacheRead: number,
-    costUsd: number,
-    delay = 60,
-  ): this {
-    return this.add(
-      'turnCompleted',
-      {
-        durationMs,
-        numTurns: 6,
-        costUsd,
-        usage: {
-          input,
-          output,
-          cacheRead,
-          cacheWrite: Math.round(cacheRead / 9),
-          thinking: Math.round(output * 0.4),
-        },
-        contextTokens: cacheRead + input,
-      },
-      delay,
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------------------
-// Content
+import type { InteractionRequest, ChatSendResult } from '$lib/runtime/types';
+import { permissionCard } from './cards';
+import { fail, later, ok, wait, type MockArea } from './registry';
+import { p, Script } from './script';
+import { initLive, initScript } from './session';
+import type { MockChat } from './sidebar';
+import type { MockSession } from './world';
 
 const SESSION_RS_OLD = [
   'pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {',
@@ -480,29 +249,6 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
   return s;
 }
 
-/** A short history that ends with a card waiting (m2). */
-export function cardHistory(id: string, request: InteractionRequest | null): Script {
-  const s = new Script(id);
-  s.status('idle', 0);
-  s.user("Review the bridge plugin's hook responses and run its tests.");
-  s.status('working');
-  s.thinking('The hook responses are built in crates/dardanus-bridge/src/respond.rs.', 2400);
-  s.tool('Read', 'read', { file_path: p('crates/dardanus-bridge/src/respond.rs') }, '…');
-  s.tool('Read', 'read', { file_path: p('plugins/claude-bridge/hooks/hooks.json') }, '…');
-  s.text('The responses match the documented shapes. I’ll run the bridge tests to be sure.');
-  if (request) {
-    if (request.kind.type === 'permission') {
-      const input = (request.payload as Record<string, Value>).toolInput as Record<string, Value>;
-      const name = String((request.payload as Record<string, Value>).toolName);
-      const kind = name === 'Bash' ? 'bash' : name === 'Write' ? 'write' : name === 'Read' ? 'read' : 'edit';
-      s.tool(name, kind, input, null);
-    }
-    s.card(request);
-    s.status('needsYou', 10);
-  } else s.turn(6_400, 820, 260, 18_000, 0.04).status('idle');
-  return s;
-}
-
 /** About 2,000 messages: 1,000 turns of a question, an answer, a tool and a footer. */
 export function longHistory(id: string): Script {
   const s = new Script(id);
@@ -611,3 +357,248 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
   s.status('idle', 20);
   return s;
 }
+
+/** Streams a reply to the user's message, at the CLI's pace. */
+function respond(s: MockSession, text: string, slow = false): void {
+  s.play(reply(s.chat.id, ++s.replies, text, { slow }));
+}
+
+export const chat: MockArea = {
+  flags: {
+    demo: 'm1 has a long, rich history (every kind of row)',
+    long: 'm1 has about 2,000 messages',
+    working: 'm1 streams a reply (slowly) when opened',
+    starting: 'm1 has just started (no init event yet)',
+    error: 'm5 stopped with an error (Retry)',
+    thinking: 'm1 thinks for a while when opened (the live thinking row)',
+    perf: 'm1: long history plus a fast, endless stream (rAF budget)',
+  },
+  seed: (world) => {
+    const f = world.flags;
+    const now = world.now;
+    const byId = (id: string) => world.chat(id);
+
+    const catalog = !f.has('no-catalog');
+    const m1 = world.session(byId('m1'));
+    m1.running = true;
+    if (f.has('starting')) {
+      m1.record(new Script('m1-start').add('processStarted', { pid: 4242 }, 0).status('starting'));
+    } else {
+      m1.record(initScript('m1', catalog));
+      if (f.has('long') || f.has('perf')) m1.record(longHistory('m1'));
+      else
+        m1.record(
+          demoHistory('m1', {
+            permission: { ...permissionCard('m1', now), id: 'mr-demo-perm', expiresAt: null },
+          }),
+        );
+    }
+
+    // m3: an old chat, not running (the next message resumes it).
+    const m3 = world.session(byId('m3'));
+    const s3 = new Script('m3');
+    s3.status('idle', 0).user('Sketch the Usage pane: context, tokens and plan limits.');
+    s3.text('A first sketch: context as a bar, tokens as a small table, plan limits with “as of” times.');
+    s3.turn(6_100, 600, 300, 9_000, 0.03);
+    s3.add('processExited', { exitCode: 0, stopRequested: false }, 60_000).status('exited');
+    m3.record(s3);
+
+    // m6: a chat from the terminal days (stored PTY events): readable, not continued.
+    const m6 = world.session(byId('m6'));
+    m6.record(
+      new Script('m6')
+        .add('userPrompt', { prompt: 'Update the release checklist for 0.2.' }, 0)
+        .add(
+          'agentText',
+          { text: 'Updated: the checklist now lists the ConPTY pins and the licence report.' },
+          4000,
+        )
+        .add('turnCompleted', {}, 100)
+        .add('processExited', { exitCode: 0, stopRequested: true }, 60_000)
+        .status('exited'),
+    );
+
+    // m4: exited cleanly; m5: stopped with an error.
+    const m4 = world.session(byId('m4'));
+    m4.record(
+      new Script('m4')
+        .status('idle', 0)
+        .user('Fix the flaky store migration test.')
+        .text('Fixed: the test now waits for the WAL checkpoint.')
+        .turn(31_000, 900, 500, 14_000, 0.09)
+        .add('processExited', { exitCode: 0, stopRequested: true }, 4000)
+        .status('exited'),
+    );
+    const m5 = world.session(byId('m5'));
+    const s5 = new Script('m5').status('idle', 0).user('Research how the profile sign-in flow works.');
+    s5.tool('Bash', 'bash', { command: 'claude auth status --json' }, null);
+    s5.add('processExited', { exitCode: 1, stopRequested: false }, 2000);
+    s5.add(
+      'statusChanged',
+      {
+        state: 'error',
+        reason: 'exit 1: the CLI stopped while reading its settings (unexpected end of JSON)',
+      },
+      10,
+    );
+    m5.record(s5);
+    if (!f.has('error')) {
+      // Without the flag m5 reads as stopped, not failed.
+      m5.chat.status = { state: 'failed' };
+    }
+  },
+  afterAttach: (world, s) => {
+    const f = world.flags;
+    if (s.chat.id !== 'm1' || s.handlers.length !== 1) return;
+    if (f.has('working')) {
+      s.emit(
+        'userPrompt',
+        {
+          text: 'Move the status-line parsing into its own function and add a case for rate_limits.',
+          attachments: [],
+        },
+        { itemId: 'm1-live' },
+      );
+      respond(s, 'Move the status-line parsing', true);
+    }
+    if (f.has('thinking')) {
+      s.emit(
+        'userPrompt',
+        { text: 'Why does the bridge drop the second hook response?', attachments: [] },
+        { itemId: 'm1-think' },
+      );
+      s.emit('statusChanged', { state: 'working' });
+      const think = new Script('m1-think').thinkingLive('', 60_000, 18_000);
+      s.play(think);
+    }
+    if (f.has('perf')) {
+      s.emit('userPrompt', { text: 'Stream something long.', attachments: [] }, { itemId: 'm1-perf' });
+      s.emit('statusChanged', { state: 'working' });
+      let n = 0;
+      const pump = () => {
+        if (!s.running) return;
+        s.emit(
+          'agentTextDelta',
+          {
+            messageId: 'perf',
+            blockIndex: 1,
+            delta:
+              `Line ${n} of a long answer with \`code\` and **bold** text. ` + (n % 12 === 11 ? '\n\n' : ''),
+          },
+          { transient: true },
+        );
+        n++;
+        later(8, pump);
+      };
+      later(200, pump);
+    }
+  },
+  runtime: (world) => ({
+    sessions: {
+      start: async (projectId, profileId, options, onEvents) => {
+        await wait(200);
+        const refused = world.gate(projectId);
+        if (refused) return refused;
+        const chat: MockChat = {
+          id: `mnew${world.nextId()}`,
+          projectId,
+          profileId,
+          title: 'New chat',
+          status: { state: 'starting' },
+          minutesAgo: 0,
+        };
+        world.chats = [chat, ...world.chats];
+        const s = world.session(chat);
+        s.options = { ...options };
+        s.handlers.push(onEvents);
+        s.boot();
+        return ok({ sessionId: chat.id });
+      },
+      send: async (sessionId, message) => {
+        const s = world.sessions.get(sessionId);
+        if (!s) return fail('notFound', 'No such chat.', 'notFound');
+        await wait(120);
+        if (s.chat.transport === 'pty')
+          return fail('terminalSession', 'This chat ran in a terminal; it cannot continue as a chat.');
+        const refused = world.gate(s.chat.projectId);
+        if (refused) return refused;
+        const resumed = !s.running;
+        if (resumed) s.boot();
+        const queued = s.state === 'working' || s.state === 'needsYou';
+        const itemId = `${sessionId}-live-${world.nextId()}`;
+        s.emit(
+          'userPrompt',
+          {
+            text: message.text,
+            attachments: message.attachments.map((a) => ({
+              kind: 'image',
+              name: a.name,
+              mediaType: a.mediaType,
+            })),
+            queued,
+          },
+          { itemId },
+        );
+        if (s.chat.title === 'New chat') {
+          s.chat.title = message.text.slice(0, 48) || 'New chat';
+          s.emit('titleChanged', { title: s.chat.title });
+        }
+        if (!queued) {
+          later(resumed ? 500 : 60, () => {
+            if (resumed || s.state === 'starting') initLive(s);
+            respond(s, message.text);
+          });
+        }
+        return ok<ChatSendResult>({ queued, held: false, reason: null });
+      },
+      interrupt: async (sessionId) => {
+        const s = world.sessions.get(sessionId);
+        if (!s || (s.state !== 'working' && s.state !== 'needsYou'))
+          return fail('noTurnRunning', 'No turn is running.');
+        s.stopPlaying();
+        s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
+        s.emit('statusChanged', { state: 'idle' });
+        return ok(null);
+      },
+      stop: async (sessionId) => {
+        const s = world.sessions.get(sessionId);
+        if (!s?.running) return fail('notRunning', 'The chat is not running.');
+        await wait(300);
+        s.exit(0, true);
+        return ok({ exited: true });
+      },
+      attachEvents: async (sessionId, afterSeq, onEvents) => {
+        const s = world.sessions.get(sessionId);
+        if (!s) return ok(false);
+        const replay = s.events.filter((e) => e.seq > afterSeq);
+        onEvents(replay);
+        // The end of the replay, as the runtime marks it (chat-structured.md 4).
+        onEvents([
+          {
+            seq: 0,
+            ts: Date.now(),
+            sessionId,
+            turnId: null,
+            itemId: null,
+            kind: { type: 'other', value: 'replayDone' },
+            payload: {
+              lastSeq: replay.at(-1)?.seq ?? afterSeq,
+              running: s.running,
+              options: s.options as unknown as Value,
+            },
+            source: 'app',
+            raw: null,
+          },
+        ]);
+        s.handlers.push(onEvents);
+        world.attached(s);
+        return ok(s.running);
+      },
+      rename: async (sessionId, title) => {
+        const s = world.sessions.get(sessionId);
+        if (s) s.chat.title = title;
+        return ok(null);
+      },
+    },
+  }),
+};

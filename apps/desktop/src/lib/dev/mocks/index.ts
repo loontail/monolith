@@ -1,0 +1,48 @@
+// DEV ONLY: an in-memory core for looking at every chat state without a CLI
+// (scripts/ui-snapshot.mjs). Loaded only from AppShell inside `if (import.meta.env.DEV)`
+// and only when the page URL carries `?devMocks=<flags>`, so production builds contain none
+// of it (checked by scripts/check-dev-mocks.mjs on the built assets).
+//
+// Flags (comma-separated): each area's `flags` (FLAGS lists them all). Timers here only
+// simulate the CLI's own pace (a reply that streams, a sign-in that finishes in the
+// browser); there is no process.
+//
+// One file per area (registry.ts, W2-00b), listed in areas.ts.
+
+import { useApi } from '$lib/ipc/client';
+import { useRuntime } from '$lib/runtime';
+import { ui } from '$lib/stores';
+import { panelTabOf } from '$lib/stores/ui.svelte';
+import { MOCK_AREAS } from './areas';
+import { MockWorld } from './world';
+
+export { FLAGS, MOCK_AREAS } from './areas';
+
+/** Puts the mocks behind `api` and the runtime, then applies `open:<id>` / `panel:<tab>`. */
+export async function installDevMocks(scenario: string): Promise<void> {
+  if (!import.meta.env.DEV) return;
+  const flags = new Set(
+    scenario
+      .split(',')
+      .map((f) => f.trim())
+      .filter(Boolean),
+  );
+  const world = new MockWorld(flags, Object.values(MOCK_AREAS));
+  useApi(world.api());
+  useRuntime(world.runtime());
+  for (const flag of flags) {
+    if (flag.startsWith('open:')) {
+      const id = flag.slice(5);
+      const chat = world.chats.find((c) => c.id === id);
+      if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
+    }
+    if (flag.startsWith('panel:')) {
+      const tab = panelTabOf(flag.slice(6));
+      if (tab)
+        queueMicrotask(() => {
+          ui.panelTab = tab;
+          ui.panelOpen = true;
+        });
+    }
+  }
+}

@@ -1,7 +1,8 @@
 <script lang="ts">
   // The custom title bar of the frameless window (docs/design/ui-v2.md 2.1). The whole bar
   // is a drag region (Tauri's data-tauri-drag-region="deep"; buttons opt out on their own)
-  // and double-clicking it toggles maximize.
+  // and double-clicking it toggles maximize. Badges right of the search box come from the
+  // title-bar slot (./titlebar/slots.ts).
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import Search from '@lucide/svelte/icons/search';
@@ -10,13 +11,14 @@
   import { SHORTCUT_KEYS } from '$lib/keys';
   import { app, cli, ui, win } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import type { Slot } from '$lib/slots';
   import IconButton from './IconButton.svelte';
-  import InboxButton from './InboxButton.svelte';
   import Mark from './Mark.svelte';
   import Shortcut from './Shortcut.svelte';
-  import WarningsButton from './WarningsButton.svelte';
+  import { TITLEBAR_BADGES } from './titlebar/slots';
   import WindowControls from './WindowControls.svelte';
 
+  let { badges = TITLEBAR_BADGES }: { badges?: Slot } = $props();
   const t = i18n.t;
 
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
@@ -106,8 +108,9 @@
 
     <div class="flex h-full min-w-0 items-center justify-end">
       <div class="flex items-center gap-0.5 pr-2">
-        <InboxButton />
-        <WarningsButton />
+        {#each badges as badge (badge.id)}
+          <badge.component />
+        {/each}
         {#if chat}
           <IconButton
             label={ui.panelOpen ? t('titlebar.hidePanel') : t('titlebar.showPanel')}

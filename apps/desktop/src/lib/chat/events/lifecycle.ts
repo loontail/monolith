@@ -1,0 +1,144 @@
+// Lifecycle events of a chat's process (chat-structured.md 2, 4): the init event, the
+// state, the process starting and exiting, the end of a replay, warnings and API retries.
+
+import type { Value } from '$lib/ipc/client';
+import type { ChatOptions, PermissionMode, SessionStatus } from '$lib/runtime/types';
+import { PERMISSION_MODES } from '$lib/runtime/types';
+import { isEffort } from '../models';
+import type { McpServer } from './extensions';
+import { list, num, obj, str, strings, text, type Obj } from './read';
+import type { EventParsers } from './registry';
+
+/** A chat's state as the UI shows it (chat-structured.md 5). */
+export type ChatState = 'starting' | 'idle' | 'working' | 'needsYou' | 'error' | 'exited';
+
+export type LifecycleEvent =
+  | {
+      type: 'init';
+      vendorSessionId: string | null;
+      model: string | null;
+      permissionMode: string | null;
+      cwd: string | null;
+      tools: string[];
+      slashCommands: string[];
+      mcpServers: McpServer[];
+      apiKeySource: string | null;
+      effort: string | null;
+    }
+  | { type: 'status'; state: ChatState; reason: string | null }
+  | { type: 'warning'; code: string; message: string | null }
+  | { type: 'processStarted' }
+  | {
+      type: 'processExited';
+      exitCode: number | null;
+      stopRequested: boolean;
+      idleExit: boolean;
+      /** A cleaned excerpt of what the CLI printed, for an unexpected exit. */
+      error: string | null;
+    }
+  | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
+  | { type: 'replayDone'; lastSeq: number; running: boolean; options: ChatOptions | null };
+
+/** The state of a `statusChanged` payload: the spec's `{state}`, or a stored SessionStatus. */
+export function stateOf(p: Obj): ChatState | null {
+  const raw = str(p.state) ?? str(obj(p.status)?.state);
+  return raw ? chatStateOf(raw) : null;
+}
+
+/** Any status word (the spec's ChatState, or the stored SessionStatus states) as a ChatState. */
+export function chatStateOf(state: string): ChatState | null {
+  switch (state) {
+    case 'starting':
+    case 'idle':
+    case 'working':
+    case 'needsYou':
+    case 'error':
+    case 'exited':
+      return state;
+    case 'blocked':
+      return 'needsYou';
+    case 'background':
+      return 'working';
+    case 'failed':
+      return 'error';
+    default:
+      return null;
+  }
+}
+
+/** The stored status the sidebar keeps for a ChatState (between list reloads). */
+export function storedStatus(state: ChatState): SessionStatus {
+  switch (state) {
+    case 'needsYou':
+      return { state: 'blocked', kind: 'permission' };
+    case 'error':
+      return { state: 'failed' };
+    default:
+      return { state };
+  }
+}
+
+/** Stored chat options (the `replayDone` marker), read tolerantly. */
+export function optionsOf(v: Value | undefined): ChatOptions | null {
+  const o = obj(v);
+  if (!o) return null;
+  const mode = str(o.permissionMode);
+  return {
+    model: str(o.model),
+    permissionMode: PERMISSION_MODES.includes(mode as PermissionMode) ? (mode as PermissionMode) : null,
+    effort: isEffort(o.effort) ? o.effort : null,
+    ultracode: typeof o.ultracode === 'boolean' ? o.ultracode : null,
+  };
+}
+
+export const lifecycleParsers: EventParsers<LifecycleEvent> = {
+  vendorSessionStarted: ({ p, base }) => ({
+    ...base,
+    type: 'init',
+    vendorSessionId: str(p.vendorSessionId),
+    model: str(p.model),
+    permissionMode: str(p.permissionMode),
+    cwd: str(p.cwd),
+    tools: strings(p.tools),
+    slashCommands: strings(p.slashCommands),
+    mcpServers: list(p.mcpServers).flatMap((raw) => {
+      const s = obj(raw);
+      return s && str(s.name) ? [{ name: text(s.name), status: text(s.status) }] : [];
+    }),
+    apiKeySource: str(p.apiKeySource),
+    effort: str(p.effort),
+  }),
+  statusChanged: ({ p, base }) => {
+    const state = stateOf(p);
+    return state ? { ...base, type: 'status', state, reason: str(p.reason) } : null;
+  },
+  warning: ({ p, base }) => ({
+    ...base,
+    itemId: base.itemId ?? str(p.itemId),
+    type: 'warning',
+    code: text(p.code) || 'other',
+    message: str(p.message),
+  }),
+  processStarted: ({ base }) => ({ ...base, type: 'processStarted' }),
+  processExited: ({ p, base }) => ({
+    ...base,
+    type: 'processExited',
+    exitCode: num(p.exitCode),
+    stopRequested: p.stopRequested === true,
+    idleExit: p.idleExit === true,
+    error: str(p.error),
+  }),
+  apiRetry: ({ p, base }) => ({
+    ...base,
+    type: 'apiRetry',
+    attempt: num(p.attempt),
+    maxRetries: num(p.maxRetries),
+  }),
+  replayDone: ({ p, base }) => ({
+    ...base,
+    type: 'replayDone',
+    lastSeq: num(p.lastSeq) ?? 0,
+    running: p.running === true,
+    options: optionsOf(p.options),
+  }),
+};

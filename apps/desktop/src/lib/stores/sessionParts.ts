@@ -1,0 +1,61 @@
+// The contract between the session store (sessions.svelte.ts) and its sub-stores (W2-00b):
+// cards, options, home, activity and extensions, one file each. A sub-store keeps its own
+// per-session state in a part of LiveSession (`session.parts.<area>`) and reads its events
+// in `onEvent`; it reaches the runtime and the rest of the store only through this context.
+// Everything here runs on the user's action or on an event; nothing sends on its own (C4).
+
+import type { SvelteMap } from 'svelte/reactivity';
+import type { ChatEvent, ChatState, McpServer, SlashCommand } from '$lib/chat/events';
+import type { DraftAttachment } from '$lib/chat/composer';
+import type { Runtime } from '$lib/runtime/ports';
+import type { Effort, ProjectId, Result, SessionEvent, SessionId } from '$lib/runtime/types';
+import type { LiveSession, SessionHooks, TrustPrompt } from './sessions.svelte';
+
+export type SessionAction = 'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'effort' | 'rename';
+
+/** What the init event told about the running CLI. */
+export interface InitInfo {
+  model: string | null;
+  permissionMode: string | null;
+  cwd: string | null;
+  /** The `/` menu: from the init event, then the richer `commandsChanged` list. */
+  commands: SlashCommand[];
+  tools: string[];
+  mcpServers: McpServer[];
+  /** The effort the CLI runs with (chosen when the chat started). */
+  effort: Effort | null;
+}
+
+export const emptyInit = (): InitInfo => ({
+  model: null,
+  permissionMode: null,
+  cwd: null,
+  commands: [],
+  tools: [],
+  mcpServers: [],
+  effort: null,
+});
+
+/** What a sub-store may use of the session store. */
+export interface SessionsContext {
+  readonly rt: () => Runtime;
+  readonly hooks: SessionHooks;
+  readonly live: SvelteMap<SessionId, LiveSession>;
+  /** The chat's live state, created on first use. */
+  ensure(id: SessionId): LiveSession;
+  /** Sets the chat's state; the sidebar row follows live states only. */
+  setState(session: LiveSession, state: ChatState, reason: string | null, ts?: number): void;
+  /** Runs one control action (one at a time per chat); a failure lands in `actionError`. */
+  action(session: LiveSession, action: SessionAction, run: () => Promise<Result<unknown>>): Promise<boolean>;
+  /** Sends a message from the user's Enter or click (a refused one goes back to the draft). */
+  send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
+  /** Opens the trust gate; `resume` runs only on the user's "Trust this folder". */
+  askTrust(projectId: ProjectId, then: TrustPrompt['then'], resume: () => Promise<unknown>): void;
+  /** Where a runtime channel delivers a chat's events. */
+  onEvents(batch: SessionEvent[]): void;
+}
+
+/** A sub-store: reads the chat events of its area (after the session store's own). */
+export interface SessionPart {
+  onEvent?(session: LiveSession, event: ChatEvent): void;
+}

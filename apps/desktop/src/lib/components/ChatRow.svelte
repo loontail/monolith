@@ -2,14 +2,15 @@
   // A chat inside an expanded project (docs/research/discovery-2026-11-22/ux-audit.md P0-6):
   // under the project's tree line, the state first, then the title in muted, smaller type
   // than the project's name, then the account's colour. The open chat is bright, with a
-  // short bar on the tree line.
+  // short bar on the tree line. Badges come from the sidebar slots (./sidebar/slots.ts).
   import { chatState, safeColor } from '$lib/chats';
   import type { SessionListItem } from '$lib/ipc/client';
   import { ui } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { CHAT_ROW_SLOTS, type ChatRowSlots } from './sidebar/slots';
   import StateIcon from './StateIcon.svelte';
 
-  let { item }: { item: SessionListItem } = $props();
+  let { item, slots = CHAT_ROW_SLOTS }: { item: SessionListItem; slots?: ChatRowSlots } = $props();
   let selected = $derived(ui.chatId === item.session.id);
 </script>
 
@@ -29,8 +30,17 @@
       aria-hidden="true"
     ></span>
   {/if}
+  {#each slots.leading as badge (badge.id)}
+    <badge.component {item} />
+  {/each}
   <StateIcon state={chatState(item.session.status)} />
+  {#each slots.glyphs as glyph (glyph.id)}
+    <glyph.component {item} />
+  {/each}
   <span class="min-w-0 flex-1 truncate">{item.session.title}</span>
+  {#each slots.trailing as badge (badge.id)}
+    <badge.component {item} />
+  {/each}
   <span
     class="size-1.5 shrink-0 rounded-full opacity-80"
     style:background={safeColor(item.profileColor)}

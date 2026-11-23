@@ -1,0 +1,125 @@
+// DEV ONLY. A chat's CLI process in the dev mocks: what it reports when it starts (the init
+// sequence, its tools and commands) and the refusals of a start or send.
+
+import type { Value } from '$lib/ipc/client';
+import type { CommandError } from '$lib/runtime/types';
+import { MOCK_MODELS, resolved } from './composer';
+import { fail, type MockArea } from './registry';
+import { Script } from './script';
+import { PROJECTS } from './sidebar';
+import type { MockSession } from './world';
+
+const REFUSALS: Readonly<Record<string, [string, string, CommandError['kind']]>> = {
+  'refusal-cli': [
+    'noInstallation',
+    'No claude.exe was found (checked PATH and the default install folders).',
+    'unavailable',
+  ],
+  'refusal-gate': ['belowGate', 'claude.exe 2.1.200 is below the required 2.1.330.', 'refused'],
+  'refusal-identity': [
+    'identityMismatch',
+    'auth status reports configDirectory C:\\Users\\<user>\\.claude, not this profile’s folder.',
+    'refused',
+  ],
+  'refusal-bridge': [
+    'bridgeUnavailable',
+    'The loopback bridge did not start (port bind failed).',
+    'unavailable',
+  ],
+  'refusal-signin': ['notSignedIn', 'The profile Work has no sign-in yet.', 'refused'],
+};
+
+const SLASH = [
+  'compact',
+  'review',
+  'init',
+  'context',
+  'cost',
+  'memory',
+  'pr-comments',
+  'security-review',
+  'todos',
+];
+
+const TOOLS = ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch', 'Workflow'];
+
+/** What a started CLI reports first (the init event). */
+function initPayload(id: string): Record<string, Value> {
+  return {
+    vendorSessionId: `vendor-${id}`,
+    model: 'claude-opus-5-5',
+    permissionMode: 'default',
+    cwd: PROJECTS[0]?.path ?? '',
+    tools: TOOLS,
+    slashCommands: SLASH,
+    mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
+    apiKeySource: 'none',
+  };
+}
+
+/** The richer list the CLI reports for the `/` menu (`commandsChanged`). */
+const COMMANDS: Value = [
+  {
+    name: 'compact',
+    description: 'Clear the conversation but keep a summary in context',
+    argumentHint: '[instructions]',
+  },
+  { name: 'review', description: 'Review a pull request', argumentHint: null },
+  { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: null },
+  { name: 'context', description: 'Show what fills the context window', argumentHint: null },
+  { name: 'cost', description: 'Show the cost of this conversation', argumentHint: null },
+  { name: 'memory', description: 'Edit the memory files', argumentHint: null },
+  { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: null },
+  {
+    name: 'security-review',
+    description: 'Review the pending changes for security issues',
+    argumentHint: null,
+  },
+  { name: 'todos', description: 'Show the todo list', argumentHint: null },
+];
+
+export function initScript(id: string, catalog = true): Script {
+  const s = new Script(`${id}-init`)
+    .add('processStarted', { pid: 4242 }, 0)
+    .add('commandsChanged', { commands: COMMANDS }, 100);
+  if (catalog) s.add('modelsChanged', { models: MOCK_MODELS as unknown as Value }, 10);
+  return s
+    .add('settingsReported', { effort: 'medium', ultracode: false }, 40)
+    .add('vendorSessionStarted', initPayload(id), 200);
+}
+
+/** What a CLI that starts now reports, live (a send that starts or resumes the chat). */
+export function initLive(s: MockSession): void {
+  s.emit('commandsChanged', { commands: COMMANDS });
+  if (!s.world.flags.has('no-catalog')) s.emit('modelsChanged', { models: MOCK_MODELS as unknown as Value });
+  s.emit('settingsReported', {
+    effort: s.options.effort ?? 'medium',
+    ultracode: s.options.ultracode === true,
+  });
+  s.emit('vendorSessionStarted', {
+    vendorSessionId: `vendor-${s.chat.id}`,
+    model: resolved(s.options.model),
+    permissionMode: s.options.permissionMode ?? 'default',
+    cwd: PROJECTS.find((p) => p.id === s.chat.projectId)?.path ?? 'C:\\src',
+    tools: TOOLS,
+    slashCommands: SLASH,
+    mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
+    apiKeySource: 'none',
+  });
+}
+
+export const session: MockArea = {
+  flags: {
+    'refusal-cli': 'starts and sends are refused: no claude.exe',
+    'refusal-gate': 'starts and sends are refused: the CLI is below the gate',
+    'refusal-identity': 'starts and sends are refused: the sign-in does not match',
+    'refusal-bridge': 'starts and sends are refused: the bridge did not start',
+    'refusal-signin': 'starts and sends are refused: the account is not signed in',
+  },
+  gate: (world) => {
+    const refusal = Object.keys(REFUSALS).find((f) => world.flags.has(f));
+    if (!refusal) return null;
+    const [code, message, kind] = REFUSALS[refusal] as [string, string, CommandError['kind']];
+    return fail(code, message, kind);
+  },
+};

@@ -5,7 +5,7 @@
   "license": "MIT OR Apache-2.0",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "dev": "pnpm -C apps/desktop tauri dev",
+    "dev": "node scripts/dev.mjs",
     "build": "pnpm -C apps/desktop tauri build --config src-tauri/tauri.bundle.conf.json",
     "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1",
     "test": "cargo test --workspace && pnpm -C apps/desktop test",

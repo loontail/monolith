@@ -19,8 +19,12 @@
   import { accounts, addAccount, app, projects, sessions, settings, ui } from '$lib/stores';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
   import ProfileAvatar from './ProfileAvatar.svelte';
+  import type { Slot } from '$lib/slots';
 
+  // Chips after the option chips come from the composer chip slot (./composer/slots.ts).
+  let { homeChips = HOME_COMPOSER_CHIPS }: { homeChips?: Slot<HomeChipProps> } = $props();
   const t = i18n.t;
   let draft = $state('');
   let attachments = $state.raw<DraftAttachment[]>([]);
@@ -184,5 +188,8 @@
       onMode={(permissionMode) => (options = { ...options, permissionMode })}
       onEffort={(s) => (options = { ...options, effort: s.effort, ultracode: s.ultracode })}
     />
+    {#each homeChips as chip (chip.id)}
+      <chip.component projectId={project?.id ?? null} profileId={profile?.id ?? null} />
+    {/each}
   {/snippet}
 </PromptBox>

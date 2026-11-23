@@ -39,7 +39,7 @@ pub fn run() {
     // SAFETY: first statement of the process (main calls run directly); no other thread
     // exists yet.
     let cdp = unsafe { webview_env::prepare() };
-    let code = match start(cdp) {
+    let code = match start(&cdp) {
         Ok(code) => code,
         Err(e) => {
             tracing::error!("startup failed: {e:#}");
@@ -51,7 +51,7 @@ pub fn run() {
     std::process::exit(code);
 }
 
-fn start(cdp: bool) -> anyhow::Result<i32> {
+fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let paths = paths::resolve()?;
     // One instance per data root, before any sweep (instance.rs).
     let instance = match instance::acquire(&paths.root).context("cannot take the single-instance lock")? {
@@ -80,8 +80,14 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
         "Dardanus starting"
     );
     tracing::debug!(lock = %instance.path.display(), "single-instance lock held");
-    if cdp {
-        tracing::warn!("DARDANUS_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:9222 (debug build)");
+    match cdp {
+        webview_env::Cdp::On(port) => {
+            tracing::warn!("DARDANUS_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:{port} (debug build)");
+        }
+        webview_env::Cdp::BadPort(value) => {
+            tracing::warn!("DARDANUS_DEV_CDP_PORT={value:?} is not a port from 1024 to 65535; CDP stays off");
+        }
+        webview_env::Cdp::Off => {}
     }
 
     let unprotected = paths::protect(&paths);
@@ -111,7 +117,7 @@ fn start(cdp: bool) -> anyhow::Result<i32> {
     let webview_dir = paths::ui_webview_dir(&paths);
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
-    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp);
+    let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
     let state = AppState { paths, store, warnings };
 
     let app = tauri::Builder::default()

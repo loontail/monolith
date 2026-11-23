@@ -1,9 +1,9 @@
 <script lang="ts">
   // A project in the sidebar (docs/design/ui-v2.md 2.2, ux-audit P0-6): chevron, folder
   // icon and name, and on hover a "+" for a new chat and a "more" menu. Expanded, it lists
-  // its chats under a tree line; collapsed, it shows how many of them work or need you.
+  // its chats under a tree line; collapsed, it shows how many of them work or need you (the
+  // project counts slot, ./sidebar/slots.ts).
   import Archive from '@lucide/svelte/icons/archive';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Folder from '@lucide/svelte/icons/folder';
@@ -14,7 +14,7 @@
   import Trash from '@lucide/svelte/icons/trash-2';
   import { slide } from 'svelte/transition';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { chatState, VISIBLE_CHATS, visibleChats } from '$lib/chats';
+  import { VISIBLE_CHATS, visibleChats } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
   import { filterToken } from '$lib/palette';
@@ -22,9 +22,19 @@
   import { cn } from '$lib/utils';
   import ChatRow from './ChatRow.svelte';
   import IconButton from './IconButton.svelte';
+  import { PROJECT_COUNTS, projectCounts, type ProjectCount } from './sidebar/slots';
 
-  let { project, chats, totalChats }: { project: ProjectItem; chats: SessionListItem[]; totalChats: number } =
-    $props();
+  let {
+    project,
+    chats,
+    totalChats,
+    counts: countList = PROJECT_COUNTS,
+  }: {
+    project: ProjectItem;
+    chats: SessionListItem[];
+    totalChats: number;
+    counts?: readonly ProjectCount[];
+  } = $props();
 
   const t = i18n.t;
   let menuOpen = $state(false);
@@ -35,10 +45,7 @@
   let list = $derived(visibleChats(chats, showAll));
   let current = $derived(ui.chatId !== null && chats.some((c) => c.session.id === ui.chatId));
   // What a collapsed project says about its chats.
-  let working = $derived(chats.filter((c) => chatState(c.session.status) === 'working').length);
-  let waiting = $derived(
-    chats.filter((c) => chatState(c.session.status) === 'attention' || c.openInteractions > 0).length,
-  );
+  let counts = $derived(projectCounts(chats, countList));
 
   $effect(() => {
     if (renaming) draft = project.name;
@@ -132,7 +139,7 @@
         {/if}
       </button>
 
-      {#if !expanded && (working > 0 || waiting > 0)}
+      {#if !expanded && counts.length > 0}
         <span
           class={cn(
             'pointer-events-none absolute right-2 flex items-center gap-2 text-[11.5px] tabular-nums transition-opacity duration-150 group-focus-within/project:opacity-0 group-hover/project:opacity-0',
@@ -140,22 +147,9 @@
           )}
           data-project-counts
         >
-          {#if waiting > 0}
-            <span
-              class="flex items-center gap-1 text-state-attention"
-              title={t('project.waiting', { count: waiting })}
-            >
-              <CircleAlert class="size-3" strokeWidth={2.5} />{waiting}
-            </span>
-          {/if}
-          {#if working > 0}
-            <span
-              class="flex items-center gap-1 text-muted-foreground"
-              title={t('project.working', { count: working })}
-            >
-              <span class="working size-1.5 rounded-full bg-state-working"></span>{working}
-            </span>
-          {/if}
+          {#each counts as count (count.id)}
+            <count.component count={count.value} />
+          {/each}
         </span>
       {/if}
 
@@ -240,18 +234,3 @@
     </ul>
   {/if}
 </li>
-
-<style>
-  .working {
-    animation: pulse 1.6s var(--ease) infinite;
-  }
-  @keyframes pulse {
-    0%,
-    100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.45;
-    }
-  }
-</style>

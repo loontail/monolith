@@ -1,0 +1,213 @@
+// DEV ONLY. The in-memory core behind the dev mocks: the flags, the accounts, chats and
+// trusted folders, and one MockSession per chat that stores and plays events. What each part
+// of the app does lives in the area files (registry.ts); this file only joins them.
+
+import type { Api, Value } from '$lib/ipc/client';
+import { bindings } from '$lib/ipc/client';
+import type { EventKind } from '$lib/ipc/bindings';
+import type { EventsHandler, Runtime } from '$lib/runtime/ports';
+import type {
+  ChatOptions,
+  InteractionRequest,
+  ProfileView,
+  Result,
+  SessionEvent,
+  SessionId,
+  SessionStatus,
+} from '$lib/runtime/types';
+import { DEFAULT_OPTIONS } from '$lib/runtime/types';
+import { composeRuntime, later, type MockArea } from './registry';
+import type { MockEvent, Script } from './script';
+import type { MockChat } from './sidebar';
+
+/** Kinds the generated EventKind has as variants; the others go as `other`. */
+const VARIANTS = new Set([
+  'processStarted',
+  'vendorSessionStarted',
+  'statusChanged',
+  'userPrompt',
+  'agentText',
+  'toolCallStarted',
+  'toolCallFinished',
+  'toolCallFailed',
+  'interactionOpened',
+  'interactionAnswered',
+  'interactionClosed',
+  'subagentStarted',
+  'subagentStopped',
+  'taskListChanged',
+  'turnCompleted',
+  'turnFailed',
+  'processExited',
+  'warning',
+]);
+
+const kindOf = (name: string): EventKind =>
+  (VARIANTS.has(name) ? { type: name } : { type: 'other', value: name }) as EventKind;
+
+export class MockSession {
+  handlers: EventsHandler[] = [];
+  seq = 0;
+  events: SessionEvent[] = [];
+  running = false;
+  state: string = 'idle';
+  cards: InteractionRequest[] = [];
+  /** What the chat starts with (the stored `chat.options.<id>`). */
+  options: ChatOptions = { ...DEFAULT_OPTIONS };
+  /** Replies streamed so far (mocks/chat.ts). */
+  replies = 0;
+  #timers: ReturnType<typeof setTimeout>[] = [];
+  lastTs: number;
+
+  constructor(
+    readonly chat: MockChat,
+    readonly world: MockWorld,
+  ) {
+    this.lastTs = world.now - chat.minutesAgo * 60_000 - 3_600_000;
+  }
+
+  #event(e: MockEvent, ts: number): SessionEvent {
+    return {
+      seq: e.transient ? 0 : ++this.seq,
+      ts,
+      sessionId: this.chat.id,
+      turnId: null,
+      itemId: e.itemId ?? null,
+      kind: kindOf(e.kind),
+      payload: e.payload,
+      source: 'stream',
+      raw: null,
+    };
+  }
+
+  #track(e: MockEvent): void {
+    if (e.kind === 'statusChanged') {
+      this.state = String(e.payload.state);
+      this.chat.status = (
+        this.state === 'needsYou'
+          ? { state: 'blocked', kind: 'permission' }
+          : this.state === 'error'
+            ? { state: 'failed' }
+            : { state: this.state }
+      ) as SessionStatus;
+    }
+    if (e.kind === 'interactionOpened') this.cards.push(e.payload.request as unknown as InteractionRequest);
+    if (e.kind === 'interactionAnswered' || e.kind === 'interactionClosed')
+      this.cards = this.cards.filter((c) => c.id !== e.payload.requestId);
+  }
+
+  /** Stores a script as history (it replays on attach), with times spread to the past. */
+  record(script: Script): void {
+    for (const e of script.events) {
+      this.lastTs += e.delay;
+      this.#track(e);
+      if (e.transient) continue;
+      this.events.push(this.#event(e, this.lastTs));
+    }
+  }
+
+  emit(kind: string, payload: Record<string, Value>, extra: Partial<MockEvent> = {}): void {
+    const e: MockEvent = { kind, payload, delay: 0, ...extra };
+    this.#track(e);
+    const event = this.#event(e, Date.now());
+    if (!e.transient) this.events.push(event);
+    for (const handler of this.handlers) handler([event]);
+  }
+
+  /** Plays a script live, at its own pace. */
+  play(script: Script, scale = 1): void {
+    let at = 0;
+    for (const e of script.events) {
+      at += e.delay * scale;
+      this.#timers.push(later(at, () => this.emit(e.kind, e.payload, e)));
+    }
+  }
+
+  stopPlaying(): void {
+    for (const timer of this.#timers) clearTimeout(timer);
+    this.#timers = [];
+  }
+
+  boot(): void {
+    this.running = true;
+    this.emit('processStarted', { pid: 4242 });
+    this.emit('statusChanged', { state: 'starting' });
+  }
+
+  exit(code: number, stop: boolean): void {
+    this.stopPlaying();
+    this.running = false;
+    for (const card of this.cards)
+      this.emit('interactionClosed', { requestId: card.id, reason: 'sessionEnded' });
+    this.emit('processExited', { exitCode: code, stopRequested: stop });
+    this.emit('statusChanged', { state: code === 0 || stop ? 'exited' : 'error' });
+  }
+}
+
+export class MockWorld {
+  readonly flags: Set<string>;
+  readonly now = Date.now();
+  views: ProfileView[] = [];
+  chats: MockChat[] = [];
+  readonly sessions = new Map<SessionId, MockSession>();
+  trusted = new Set<string>();
+  #nextId = 1;
+
+  constructor(
+    flags: Set<string>,
+    readonly areas: readonly MockArea[],
+  ) {
+    this.flags = flags;
+    for (const area of areas) area.init?.(this);
+    if (!flags.has('empty')) for (const area of areas) area.seed?.(this);
+  }
+
+  /** A fresh number for new ids (accounts, chats, live messages). */
+  nextId(): number {
+    return this.#nextId++;
+  }
+
+  /** The chat's session, created on first use. */
+  session(chat: MockChat): MockSession {
+    let s = this.sessions.get(chat.id);
+    if (!s) {
+      s = new MockSession(chat, this);
+      this.sessions.set(chat.id, s);
+    }
+    return s;
+  }
+
+  chat(id: string): MockChat {
+    return this.chats.find((c) => c.id === id) as MockChat;
+  }
+
+  viewOf(profileId: string): ProfileView | undefined {
+    return this.views.find((v) => v.profile.id === profileId);
+  }
+
+  /** The first area's refusal of a start or send in this project, if any. */
+  gate(projectId: string): Result<never> | null {
+    for (const area of this.areas) {
+      const refused = area.gate?.(this, projectId);
+      if (refused) return refused;
+    }
+    return null;
+  }
+
+  /** The chat view attached to a session. */
+  attached(s: MockSession): void {
+    for (const area of this.areas) area.afterAttach?.(this, s);
+  }
+
+  api(): Api {
+    return Object.assign({ ...bindings }, ...this.areas.map((a) => a.api?.(this) ?? {}));
+  }
+
+  runtime(): Runtime {
+    return {
+      available: true,
+      replayMarker: true,
+      ...composeRuntime(this.areas.map((a) => a.runtime?.(this) ?? {})),
+    };
+  }
+}

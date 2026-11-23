@@ -1,10 +1,9 @@
 <script lang="ts">
   // The slim chat header (docs/design/chat-structured.md 5): the title (click to rename),
   // then project, account, model and permission mode, and the state. The menu holds Rename
-  // and Stop; both are the user's click.
+  // and Stop; both are the user's click. Badges and menu items are slots (./header/slots.ts).
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Pencil from '@lucide/svelte/icons/pencil';
-  import Square from '@lucide/svelte/icons/square';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { safeColor } from '$lib/chats';
   import { modeName } from '$lib/chat/composer';
@@ -15,10 +14,22 @@
   import { app, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
+  import type { Slot } from '$lib/slots';
   import IconButton from '../IconButton.svelte';
   import SessionPill from '../session/SessionPill.svelte';
+  import { HEADER_BADGES, HEADER_MENU_ITEMS, type HeaderMenuProps, type HeaderProps } from './header/slots';
 
-  let { chat, session }: { chat: SessionListItem; session: LiveSession | undefined } = $props();
+  let {
+    chat,
+    session,
+    badges = HEADER_BADGES,
+    menuItems = HEADER_MENU_ITEMS,
+  }: {
+    chat: SessionListItem;
+    session: LiveSession | undefined;
+    badges?: Slot<HeaderProps>;
+    menuItems?: Slot<HeaderMenuProps>;
+  } = $props();
   const t = i18n.t;
 
   let title = $derived(session?.title ?? chat.session.title);
@@ -120,6 +131,9 @@
     </p>
   </div>
 
+  {#each badges as badge (badge.id)}
+    <badge.component {chat} {session} />
+  {/each}
   <SessionPill {pill} />
 
   {#if sessions.available}
@@ -130,20 +144,9 @@
         {/snippet}
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end" class="w-64">
-        <DropdownMenu.Item onSelect={edit}>
-          <Pencil />{t('chat.rename')}
-        </DropdownMenu.Item>
-        <DropdownMenu.Item
-          class="h-auto items-start py-2"
-          disabled={!session?.running || !!session?.pending}
-          onSelect={() => void sessions.stop(chat.session.id)}
-        >
-          <Square />
-          <span class="flex min-w-0 flex-col">
-            <span>{t('chat.stop')}</span>
-            <span class="text-[11.5px] leading-4 text-muted-foreground">{t('chat.stopHint')}</span>
-          </span>
-        </DropdownMenu.Item>
+        {#each menuItems as item (item.id)}
+          <item.component {chat} {session} rename={edit} />
+        {/each}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   {/if}

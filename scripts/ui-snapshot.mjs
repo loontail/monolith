@@ -2,7 +2,7 @@
 // Captures what the Dardanus UI shows (brief 12.7). Debug builds only: start the app with
 // DARDANUS_DEV_CDP=1 so its main webview listens for CDP on 127.0.0.1:9222, then run
 //
-//   node scripts/ui-snapshot.mjs [--name=<prefix>] [--wait=<ms>] [--no-reload]
+//   node scripts/ui-snapshot.mjs [--port=<cdp port>] [--name=<prefix>] [--wait=<ms>] [--no-reload]
 //                                [--size=<width>x<height>]
 //                                [--click=<css>] [--hover=<css>] [--press=<key, e.g. Control+Comma>]
 //                                [--type=<text>] [--select=<css>::<value>] ...
@@ -11,6 +11,9 @@
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
+//
+// --port picks the CDP port of an app started with DARDANUS_DEV_CDP_PORT (a second app beside
+// the user's, roadmap 2.1); the default is 9222, the user app's.
 //
 // Writes to target/ui/ (git-ignored):
 //   <prefix>screenshot.png  the window content
@@ -29,6 +32,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // playwright-core is a devDependency of the desktop app (root package.json keeps scripts only).
@@ -39,7 +43,14 @@ const args = process.argv.slice(2);
 const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const waitMs = Number(option('wait') ?? 800);
 const reload = !args.includes('--no-reload');
-const endpoint = 'http://127.0.0.1:9222';
+let cdpPort;
+try {
+  cdpPort = portFrom(option('port'), '--port') ?? DEFAULT_CDP_PORT;
+} catch (e) {
+  console.error(`ui-snapshot: ${e.message}`);
+  process.exit(2);
+}
+const endpoint = `http://127.0.0.1:${cdpPort}`;
 const outDir = join(root, 'target', 'ui');
 
 // UI actions, run in the order given after the load.
@@ -845,7 +856,10 @@ const browser = launchUrl
       process.exit(2);
     })
   : await chromium.connectOverCDP(endpoint).catch((e) => {
-      console.error(`ui-snapshot: cannot reach ${endpoint}; start a debug build with DARDANUS_DEV_CDP=1.`);
+      console.error(
+        `ui-snapshot: cannot reach ${endpoint}; start a debug build with DARDANUS_DEV_CDP=1` +
+          (cdpPort === DEFAULT_CDP_PORT ? '.' : ` and DARDANUS_DEV_CDP_PORT=${cdpPort}.`),
+      );
       console.error(String(e?.message ?? e));
       process.exit(2);
     });
@@ -864,7 +878,7 @@ try {
   const pages = browser.contexts().flatMap((c) => c.pages());
   const page =
     pages.find((p) =>
-      /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost|http:\/\/localhost:1420)/.test(p.url()),
+      /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost|http:\/\/localhost:\d+)/.test(p.url()),
     ) ?? pages[0];
   if (!page) throw new Error('no page found over CDP');
 

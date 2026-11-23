@@ -52,7 +52,9 @@ $script:AssignAllowNames = @(
     'OTEL_METRICS_EXPORTER', 'OTEL_LOGS_EXPORTER', 'OTEL_EXPORTER_OTLP_PROTOCOL', 'OTEL_EXPORTER_OTLP_ENDPOINT',
     'OTEL_METRIC_EXPORT_INTERVAL', 'OTEL_LOGS_EXPORT_INTERVAL', 'OTEL_METRICS_INCLUDE_ENTRYPOINT',
     'OTEL_LOG_MANAGED_SETTINGS', 'RUST_LOG', 'RUST_BACKTRACE', 'DARDANUS_HOME', 'DARDANUS_DEV_CDP',
-    'DARDANUS_DEV_CAPTURE'
+    'DARDANUS_DEV_CAPTURE',
+    # Dev-loop ports for a second app beside the user's (scripts/dev.mjs, roadmap 2.1).
+    'DARDANUS_DEV_PORT', 'DARDANUS_DEV_CDP_PORT'
 )
 
 # Appendix B.5: provider variables blanked through the per-session --settings file.
