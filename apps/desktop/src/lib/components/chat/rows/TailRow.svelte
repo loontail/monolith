@@ -10,7 +10,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import RefusalCard from '$lib/components/session/RefusalCard.svelte';
   import type { TailKind } from '$lib/chat/view';
-  import { formatDuration } from '$lib/chat/format';
+  import { formatDuration, formatTokens } from '$lib/chat/format';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
@@ -31,17 +31,20 @@
   } = $props();
   const t = i18n.t;
 
-  // The Working row counts the seconds of the running turn (display only).
-  let since = $state(Date.now());
+  // The Working row counts the seconds of the running turn from its start (its user
+  // message), not from when the row appeared (bugs-reported E7); display only.
+  let mounted = $state(Date.now());
   let now = $state(Date.now());
   $effect(() => {
     if (tail !== 'working') return;
-    since = Date.now();
-    now = since;
+    mounted = Date.now();
+    now = mounted;
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
+  let since = $derived(Math.min(session.timeline.turnStartedAt ?? mounted, now));
   let elapsed = $derived(now - since >= 2000 ? formatDuration(Math.floor((now - since) / 1000) * 1000) : '');
+  let output = $derived(session.timeline.turnOutput);
 </script>
 
 {#if tail === 'starting'}
@@ -55,6 +58,11 @@
     </span>
     <span class="shimmer">{t('chat.working')}</span>
     {#if elapsed}<span class="text-faint tabular-nums">{elapsed}</span>{/if}
+    {#if output > 0}
+      <span class="text-faint tabular-nums" title={t('chat.outputTokensTitle')} data-output-tokens>
+        · {t('chat.outputTokens', { tokens: formatTokens(output) })}
+      </span>
+    {/if}
     {#if session.retrying}
       <span class="text-faint">
         · {session.retrying.attempt !== null && session.retrying.maxRetries !== null

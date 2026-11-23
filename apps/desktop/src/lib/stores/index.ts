@@ -24,6 +24,7 @@ export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
   patchSession: (id, patch) => app.patchSession(id, patch),
   projectOf: (id) => app.chat(id)?.session.projectId ?? null,
+  profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);

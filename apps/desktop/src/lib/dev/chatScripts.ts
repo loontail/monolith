@@ -61,6 +61,41 @@ export class Script {
     }
   }
 
+  /**
+   * Thinking as Opus 5.5 reports it in `-p`: the block starts, the CLI's token estimate
+   * grows (live only), then the final block, whose text is often omitted.
+   */
+  thinkingLive(text: string, ms: number, tokens: number, lead = 120): this {
+    const base = { messageId: `${this.id}-m${++this.#msg}`, blockIndex: 0, parentToolUseId: null };
+    this.add(
+      'agentThinkingProgress',
+      { messageId: base.messageId, blockIndex: 0, estimatedTokens: 0, started: true },
+      lead,
+      { transient: true },
+    );
+    const steps = Math.max(2, Math.round(ms / 400));
+    for (let i = 1; i <= steps; i++)
+      this.add(
+        'agentThinkingProgress',
+        { messageId: base.messageId, blockIndex: 0, estimatedTokens: Math.round((tokens * i) / steps) },
+        Math.round(ms / steps),
+        { transient: true },
+      );
+    return this.add('agentThinking', { ...base, text, redacted: false }, 60);
+  }
+
+  /** The output count of the API response that streams now (live only). */
+  output(tokens: number, delay = 40): this {
+    return this.add(
+      'outputProgress',
+      { messageId: `${this.id}-m${this.#msg}`, outputTokens: tokens },
+      delay,
+      {
+        transient: true,
+      },
+    );
+  }
+
   thinking(text: string, ms: number, opts: { stream?: boolean; parent?: string } = {}): this {
     const base = {
       messageId: `${this.id}-m${++this.#msg}`,
@@ -190,7 +225,13 @@ export class Script {
         durationMs,
         numTurns: 6,
         costUsd,
-        usage: { input, output, cacheRead, cacheWrite: Math.round(cacheRead / 9) },
+        usage: {
+          input,
+          output,
+          cacheRead,
+          cacheWrite: Math.round(cacheRead / 9),
+          thinking: Math.round(output * 0.4),
+        },
         contextTokens: cacheRead + input,
       },
       delay,
@@ -453,11 +494,12 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
     if (request.kind.type === 'permission') {
       const input = (request.payload as Record<string, Value>).toolInput as Record<string, Value>;
       const name = String((request.payload as Record<string, Value>).toolName);
-      s.tool(name, name === 'Bash' ? 'bash' : name === 'Write' ? 'write' : 'edit', input, null);
+      const kind = name === 'Bash' ? 'bash' : name === 'Write' ? 'write' : name === 'Read' ? 'read' : 'edit';
+      s.tool(name, kind, input, null);
     }
     s.card(request);
     s.status('needsYou', 10);
-  } else s.status('idle');
+  } else s.turn(6_400, 820, 260, 18_000, 0.04).status('idle');
   return s;
 }
 
@@ -515,11 +557,12 @@ const REPLY_PLAN = [
 export function reply(id: string, n: number, text: string, opts: { slow?: boolean } = {}): Script {
   const s = new Script(`${id}-r${n}`);
   s.status('working', 20);
-  s.thinking(
+  s.thinkingLive(
     `The user asked: “${text.slice(0, 80)}”. I should look at the handler first, then decide whether the parsing belongs in its own function.`,
-    1300,
-    { stream: true },
+    opts.slow ? 6000 : 1600,
+    opts.slow ? 1840 : 620,
   );
+  s.output(opts.slow ? 1840 : 620);
   s.todos([
     ['Read the status-line handler', 'Reading the status-line handler', 'in_progress'],
     ['Move the parsing into parse_status', 'Moving the parsing into parse_status', 'pending'],
@@ -537,6 +580,7 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
     ['Run the status-line tests', 'Running the status-line tests', 'pending'],
   ]);
   s.text(REPLY_PLAN, { stream: true, pace: opts.slow ? 70 : 18 });
+  s.output(opts.slow ? 2410 : 1190);
   s.tool(
     'Edit',
     'edit',
@@ -562,6 +606,7 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
     ['Run the status-line tests', 'Running the status-line tests', 'completed'],
   ]);
   s.text('The parsing now lives in `parse_status`, and all 12 status-line tests pass.', { stream: true });
+  s.output(opts.slow ? 2560 : 1340);
   s.turn(9_400, 1_220, 640, 22_000, 0.07);
   s.status('idle', 20);
   return s;

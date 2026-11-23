@@ -1,7 +1,9 @@
 <script lang="ts">
-  // A project in the sidebar (docs/design/ui-v2.md 2.2): folder icon (a chevron on hover),
-  // name, and on hover a "+" for a new chat and a "more" menu. Expanded, it lists its chats.
+  // A project in the sidebar (docs/design/ui-v2.md 2.2, ux-audit P0-6): chevron, folder
+  // icon and name, and on hover a "+" for a new chat and a "more" menu. Expanded, it lists
+  // its chats under a tree line; collapsed, it shows how many of them work or need you.
   import Archive from '@lucide/svelte/icons/archive';
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Folder from '@lucide/svelte/icons/folder';
@@ -12,7 +14,7 @@
   import Trash from '@lucide/svelte/icons/trash-2';
   import { slide } from 'svelte/transition';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { VISIBLE_CHATS, visibleChats } from '$lib/chats';
+  import { chatState, VISIBLE_CHATS, visibleChats } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem, SessionListItem } from '$lib/ipc/client';
   import { filterToken } from '$lib/palette';
@@ -32,6 +34,11 @@
   let showAll = $derived(ui.showAll.has(project.id));
   let list = $derived(visibleChats(chats, showAll));
   let current = $derived(ui.chatId !== null && chats.some((c) => c.session.id === ui.chatId));
+  // What a collapsed project says about its chats.
+  let working = $derived(chats.filter((c) => chatState(c.session.status) === 'working').length);
+  let waiting = $derived(
+    chats.filter((c) => chatState(c.session.status) === 'attention' || c.openInteractions > 0).length,
+  );
 
   $effect(() => {
     if (renaming) draft = project.name;
@@ -95,37 +102,62 @@
       <button
         type="button"
         class={cn(
-          'flex h-8 min-w-0 flex-1 items-center gap-2.5 rounded-md pr-[60px] pl-2 text-left text-[13px] text-body group-hover/project:text-foreground',
+          'flex h-8 min-w-0 flex-1 items-center rounded-md pr-[60px] pl-1 text-left text-[13px] font-medium text-body group-hover/project:text-foreground',
           current && !expanded && 'text-foreground',
         )}
         aria-expanded={expanded}
         title={project.missing ? `${t('project.missing')}: ${project.path}` : project.path}
         onclick={() => ui.toggleExpanded(project.id)}
       >
-        <span class="relative grid size-4 shrink-0 place-items-center text-muted-foreground">
+        <ChevronRight
+          class={cn(
+            'size-3.5 shrink-0 text-faint transition-transform duration-150 group-hover/project:text-muted-foreground',
+            expanded && 'rotate-90',
+          )}
+        />
+        <span class="ml-1 grid size-4 shrink-0 place-items-center text-muted-foreground">
           {#if project.missing}
-            <FolderX
-              class="size-4 text-faint transition-opacity duration-150 group-hover/project:opacity-0"
-            />
+            <FolderX class="size-4 text-faint" />
           {:else if expanded}
-            <FolderOpen class="size-4 transition-opacity duration-150 group-hover/project:opacity-0" />
+            <FolderOpen class="size-4" />
           {:else}
-            <Folder class="size-4 transition-opacity duration-150 group-hover/project:opacity-0" />
+            <Folder class="size-4" />
           {/if}
-          <ChevronRight
-            class={cn(
-              'absolute size-4 opacity-0 transition-[opacity,transform] duration-150 group-hover/project:opacity-100',
-              expanded && 'rotate-90',
-            )}
-          />
         </span>
-        <span class={cn('min-w-0 truncate', project.missing && 'text-muted-foreground')}>
+        <span class={cn('ml-2 min-w-0 truncate', project.missing && 'text-muted-foreground')}>
           {project.name}
         </span>
         {#if project.missing}
           <span class="sr-only">({t('project.missing')})</span>
         {/if}
       </button>
+
+      {#if !expanded && (working > 0 || waiting > 0)}
+        <span
+          class={cn(
+            'pointer-events-none absolute right-2 flex items-center gap-2 text-[11.5px] tabular-nums transition-opacity duration-150 group-focus-within/project:opacity-0 group-hover/project:opacity-0',
+            menuOpen && 'opacity-0',
+          )}
+          data-project-counts
+        >
+          {#if waiting > 0}
+            <span
+              class="flex items-center gap-1 text-state-attention"
+              title={t('project.waiting', { count: waiting })}
+            >
+              <CircleAlert class="size-3" strokeWidth={2.5} />{waiting}
+            </span>
+          {/if}
+          {#if working > 0}
+            <span
+              class="flex items-center gap-1 text-muted-foreground"
+              title={t('project.working', { count: working })}
+            >
+              <span class="working size-1.5 rounded-full bg-state-working"></span>{working}
+            </span>
+          {/if}
+        </span>
+      {/if}
 
       <div
         class={cn(
@@ -187,17 +219,18 @@
   {/if}
 
   {#if expanded}
-    <ul transition:slide={{ duration: 150 }} class="pb-1">
+    <!-- The tree line runs under the folder icon's centre; chats sit to its right. -->
+    <ul transition:slide={{ duration: 150 }} class="mt-px mb-1.5 ml-[29.5px] border-l border-border pl-1.5">
       {#each list.shown as item (item.session.id)}
         <li><ChatRow {item} /></li>
       {:else}
-        <li class="flex h-8 items-center pl-8 text-[12.5px] text-faint">{t('project.noChats')}</li>
+        <li class="flex h-[30px] items-center pl-1.5 text-[12px] text-faint">{t('project.noChats')}</li>
       {/each}
       {#if chats.length > VISIBLE_CHATS}
         <li>
           <button
             type="button"
-            class="flex h-7 w-full items-center rounded-md pl-8 text-left text-[12.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+            class="flex h-7 w-full items-center rounded-md pl-1.5 text-left text-[12px] text-faint hover:bg-hover hover:text-foreground"
             onclick={toggleShowAll}
           >
             {showAll ? t('project.showFewer') : t('project.showAll', { count: chats.length })}
@@ -207,3 +240,18 @@
     </ul>
   {/if}
 </li>
+
+<style>
+  .working {
+    animation: pulse 1.6s var(--ease) infinite;
+  }
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+</style>

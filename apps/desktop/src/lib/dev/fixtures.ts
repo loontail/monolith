@@ -207,7 +207,18 @@ const opt = (
   kind: OptionKind,
   scope: string | null = null,
   detail: string | null = null,
-): InteractionOption => ({ id, label, kind, scope, detail });
+  scopes: string[] = [],
+): InteractionOption => ({ id, label, kind, scope, detail, scopes });
+
+/** The rule destinations a chat card lets the user pick (the CLI's suggestion first). */
+const pickable = (first: string): string[] => [
+  first,
+  ...['session', 'localSettings', 'projectSettings', 'userSettings'].filter((d) => d !== first),
+];
+
+/** An "allow" rule suggestion as the CLI sends it (the option's `detail`). */
+const ruleSuggestion = (toolName: string, ruleContent: string, destination: string): string =>
+  JSON.stringify({ type: 'addRules', rules: [{ toolName, ruleContent }], behavior: 'allow', destination });
 
 function request(
   id: string,
@@ -238,22 +249,21 @@ export function permissionCard(sessionId: string, now: number): InteractionReque
         description: 'Run the bridge tests',
       },
       permissionSuggestions: [],
+      route: 'canUseTool',
+      decisionReason: 'No allow rule matches Bash(cargo test:*)',
+      decisionReasonType: 'rule',
     },
     [
       opt('allow-once', 'Allow once', 'allowOnce'),
+      // The CLI suggested this project; the card lets the user pick another scope.
       opt(
         'always-0',
-        'Always allow Bash(cargo test:*) (this project, for me)',
+        'Always allow Bash(cargo test:*) in this project (for you)',
         'allowAlways',
         'localSettings',
+        ruleSuggestion('Bash', 'cargo test:*', 'localSettings'),
+        pickable('localSettings'),
       ),
-      opt(
-        'always-1',
-        'Always allow Bash(cargo test:*) (save for everyone in this repo)',
-        'allowAlways',
-        'projectSettings',
-      ),
-      opt('always-2', 'Always allow Bash(cargo test:*) (all projects)', 'allowAlways', 'userSettings'),
       opt('deny', 'Deny', 'deny'),
     ],
     null,
@@ -294,11 +304,44 @@ export function editCard(sessionId: string, now: number): InteractionRequest {
     },
     [
       opt('allow-once', 'Allow once', 'allowOnce'),
-      opt('always-0', 'Allow, and switch to acceptEdits mode (this session)', 'allowSession', 'session'),
+      opt('always-0', 'Allow, and switch to Accept edits for this chat', 'allowSession', 'session'),
       opt('deny', 'Deny', 'deny'),
     ],
     null,
     now + 10 * MINUTE,
+  );
+}
+
+/** The user's real first card: a Read outside the working folders, a session-only rule. */
+export function readCard(sessionId: string, now: number): InteractionRequest {
+  return request(
+    'mr-read',
+    sessionId,
+    { type: 'permission' },
+    'Read',
+    {
+      ...common,
+      toolName: 'Read',
+      toolInput: { file_path: 'C:\\Users\\<user>\\notes\\release-plan.md' },
+      permissionSuggestions: [],
+      route: 'canUseTool',
+      decisionReason: 'Path is outside allowed working directories',
+      decisionReasonType: 'workingDir',
+    },
+    [
+      opt('allow-once', 'Allow once', 'allowOnce'),
+      opt(
+        'always-0',
+        'Allow Read(//c/Users/<user>/notes/**) for this chat',
+        'allowSession',
+        'session',
+        ruleSuggestion('Read', '//c/Users/<user>/notes/**', 'session'),
+        pickable('session'),
+      ),
+      opt('deny', 'Deny', 'deny'),
+    ],
+    null,
+    now + 59 * MINUTE,
   );
 }
 

@@ -58,6 +58,7 @@ function ports(over: Partial<ProfilePort> = {}) {
     update: vi.fn(async () => ok(view('x', 'signedIn'))),
     logout: vi.fn(async () => ok(view('x', 'signedOut'))),
     remove: vi.fn(async () => ok(null)),
+    models: vi.fn(async () => ok([])),
     ...over,
   };
   return { port, terminal, closeSpy, handle, signInEvents };

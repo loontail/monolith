@@ -138,36 +138,38 @@ export function formatBytes(bytes: number): string {
 // ---------------------------------------------------------------------------------------
 // Model, permission mode, effort
 
-/** The model choices: the account's default, then the CLI's aliases. */
-export const MODELS: readonly (string | null)[] = [null, 'opus', 'sonnet', 'haiku'];
-
-const FAMILY: Readonly<Record<string, string>> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku' };
-
-/** A model id or alias as people say it: "Opus 4.5", "Sonnet"; null when it is the default. */
-export function modelName(model: string | null): string | null {
-  if (!model) return null;
-  const m = /(opus|sonnet|haiku)(?:[-_ ]?(\d+)(?:[-.](\d))?)?/iu.exec(model);
-  if (!m) return model;
-  const family = FAMILY[(m[1] ?? '').toLowerCase()] ?? m[1] ?? model;
-  if (!m[2]) return family;
-  return m[3] ? `${family} ${m[2]}.${m[3]}` : `${family} ${m[2]}`;
-}
+// The model list is the CLI's own catalog ($lib/chat/models); names come from there.
+export { modelName } from './models';
 
 export const MODE_LABEL: Readonly<Record<PermissionMode, MessageKey>> = {
   default: 'mode.default',
   acceptEdits: 'mode.acceptEdits',
   plan: 'mode.plan',
+  auto: 'mode.auto',
 };
 
 export const MODE_HINT: Readonly<Record<PermissionMode, MessageKey>> = {
   default: 'mode.default.hint',
   acceptEdits: 'mode.acceptEdits.hint',
   plan: 'mode.plan.hint',
+  auto: 'mode.auto.hint',
 };
 
-/** A reported mode as one of the three a chat offers; anything else reads as default. */
+/** A reported mode as one a chat offers; anything else reads as Manual (for the chips). */
 export function modeOf(mode: string | null | undefined): PermissionMode {
   return PERMISSION_MODES.includes(mode as PermissionMode) ? (mode as PermissionMode) : 'default';
+}
+
+/**
+ * A mode's name: one a chat offers by its label, `manual` as Manual, any other mode the
+ * CLI reports as it reported it (bugs-reported E6), never as "Manual".
+ */
+export function modeName(mode: string | null | undefined, t: (key: MessageKey) => string): string {
+  if (!mode || mode === 'manual') return t('mode.default');
+  if (PERMISSION_MODES.includes(mode as PermissionMode)) return t(MODE_LABEL[mode as PermissionMode]);
+  if (mode === 'bypassPermissions') return t('mode.bypass');
+  if (mode === 'dontAsk') return t('mode.dontAsk');
+  return mode;
 }
 
 export const EFFORT_LABEL: Readonly<Record<Effort, MessageKey>> = {

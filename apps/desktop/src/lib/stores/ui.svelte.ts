@@ -16,6 +16,27 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 ];
 export const PANEL_TABS: readonly PanelTab[] = ['changes', 'todos', 'usage'];
 
+/** Where the expanded projects are remembered (a per-window convenience, not a setting). */
+const EXPANDED_KEY = 'dardanus.sidebar.expanded';
+
+function loadExpanded(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(EXPANDED_KEY);
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveExpanded(ids: Iterable<string>): void {
+  try {
+    globalThis.localStorage?.setItem(EXPANDED_KEY, JSON.stringify([...ids]));
+  } catch {
+    // No storage (private window, tests): the set lives for this run.
+  }
+}
+
 export class UiStore {
   sidebarOpen = $state(true);
   paletteOpen = $state(false);
@@ -31,7 +52,7 @@ export class UiStore {
   terminalFocused = $state(false);
   panelOpen = $state(false);
   panelTab = $state<PanelTab>('changes');
-  expanded = new SvelteSet<ProjectId>();
+  expanded = new SvelteSet<ProjectId>(loadExpanded());
   /** Projects whose chat list shows every chat, not only the first few. */
   showAll = new SvelteSet<ProjectId>();
   /** The project being renamed or removed (their dialogs). */
@@ -67,11 +88,15 @@ export class UiStore {
 
   openChat(id: string, projectId: ProjectId): void {
     this.chatId = id;
-    this.expanded.add(projectId);
+    if (!this.expanded.has(projectId)) {
+      this.expanded.add(projectId);
+      saveExpanded(this.expanded);
+    }
   }
 
   toggleExpanded(id: ProjectId): void {
     if (this.expanded.has(id)) this.expanded.delete(id);
     else this.expanded.add(id);
+    saveExpanded(this.expanded);
   }
 }

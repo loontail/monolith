@@ -31,6 +31,11 @@
     profile ? accountState(accounts.view(profile.id) ?? { signIn: 'signedIn', removed: false }) : null,
   );
   let ready = $derived(sessions.available && !!project && !project.missing && !!profile);
+  // The account's model catalog as its CLI last reported it (a read; empty before any chat).
+  let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
+  $effect(() => {
+    if (profile) void sessions.loadProfileModels(profile.id);
+  });
   let canSend = $derived(ready && draft.trim() !== '' && !sessions.starting);
 
   /** The user's Send: start the chat, then its first message (one action). */
@@ -170,12 +175,14 @@
     <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
     <OptionChips
       model={options.model}
+      {catalog}
       mode={options.permissionMode ?? 'default'}
       effort={options.effort}
+      ultracode={options.ultracode === true}
       compact
       onModel={(model) => (options = { ...options, model })}
       onMode={(permissionMode) => (options = { ...options, permissionMode })}
-      onEffort={(effort) => (options = { ...options, effort })}
+      onEffort={(s) => (options = { ...options, effort: s.effort, ultracode: s.ultracode })}
     />
   {/snippet}
 </PromptBox>

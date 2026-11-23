@@ -70,10 +70,19 @@ export class AppStore {
     }
   }
 
-  /** Live facts of a running chat (status, title, open cards) between list reloads. */
+  /**
+   * Live facts of a running chat (status, title, open cards) between list reloads. `ts` is
+   * the time of the event behind them: the row's last activity follows it and never moves
+   * back, so opening (replaying) an older chat does not move it up (CU-07).
+   */
   patchSession(
     id: string,
-    patch: { status?: SessionListItem['session']['status']; title?: string; openInteractions?: number },
+    patch: {
+      status?: SessionListItem['session']['status'];
+      title?: string;
+      openInteractions?: number;
+      ts?: number;
+    },
   ): void {
     const index = this.sessions.findIndex((s) => s.session.id === id);
     const item = this.sessions[index];
@@ -81,11 +90,12 @@ export class AppStore {
     const session = { ...item.session };
     if (patch.status) session.status = patch.status;
     if (patch.title !== undefined && patch.title !== '') session.title = patch.title;
+    const last = item.lastEventAt ?? null;
     const next: SessionListItem = {
       ...item,
       session,
       openInteractions: patch.openInteractions ?? item.openInteractions,
-      lastEventAt: Date.now(),
+      lastEventAt: patch.ts !== undefined && (last === null || patch.ts > last) ? patch.ts : last,
     };
     this.sessions = this.sessions.with(index, next);
   }

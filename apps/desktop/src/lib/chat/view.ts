@@ -2,11 +2,26 @@
 // "States"), and the height a row is assumed to have before it was measured.
 
 import type { ChatState } from './events';
-import type { ChatItem, ChatRow, RowSpace } from './timeline.svelte';
+import type { ChatItem, ChatRow, RowSpace, UserItem } from './timeline.svelte';
 
 export type TailKind = 'starting' | 'working' | 'error' | 'exited' | 'refusal' | 'empty';
 
-export type ListRow = ChatRow | { kind: 'tail'; key: string; tail: TailKind; space: RowSpace };
+export type ListRow =
+  | ChatRow
+  | { kind: 'tail'; key: string; tail: TailKind; space: RowSpace }
+  /** A message that waits for the running turn (after the conversation, CU-06). */
+  | { kind: 'queued'; key: string; item: UserItem; space: RowSpace; first: boolean };
+
+/** The queued messages as rows after everything else. */
+export function queuedRows(items: readonly UserItem[], after: boolean): ListRow[] {
+  return items.map((item, i) => ({
+    kind: 'queued',
+    key: `queued:${item.key}`,
+    item,
+    space: i === 0 ? (after ? 'block' : 'none') : 'tight',
+    first: i === 0,
+  }));
+}
 
 export interface TailFacts {
   state: ChatState | null;
@@ -23,7 +38,11 @@ export interface TailFacts {
   readOnly?: boolean;
 }
 
-/** Whether the last item already shows that work goes on (streaming text, a running tool). */
+/**
+ * Whether the last item already shows that work goes on (streaming text, a running tool).
+ * A card never does: an open one is "needs you" (the state hides the row), and an answered
+ * or closed one is the past, so the Working row must show (BT-18, bugs-reported 7).
+ */
 function showsProgress(item: ChatItem | undefined): boolean {
   if (!item) return false;
   switch (item.kind) {
@@ -33,8 +52,6 @@ function showsProgress(item: ChatItem | undefined): boolean {
     case 'tool':
     case 'subagent':
       return item.phase === 'running';
-    case 'card':
-      return true;
     default:
       return false;
   }
@@ -71,6 +88,8 @@ export function estimateRow(row: ListRow): number {
   const space = SPACE_PX[row.space];
   if (row.kind === 'group') return space + 32;
   if (row.kind === 'tail') return space + (row.tail === 'error' || row.tail === 'refusal' ? 120 : 32);
+  if (row.kind === 'queued')
+    return space + (row.first ? 22 : 0) + 46 + Math.ceil(row.item.text.length / 70) * 23;
   const item = row.item;
   switch (item.kind) {
     case 'user':

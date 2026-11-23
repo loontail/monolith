@@ -1,11 +1,15 @@
 <script lang="ts">
   // One interaction card (brief 8.4, docs/design/chat-structured.md 3). It always shows the
   // complete request before any decision; its buttons are exactly the runtime's options
-  // ("always" ones with their scope named exactly). There is no hand-back to a terminal: a
-  // request nobody answers is denied by the CLI. A card is answerable only while its
-  // request is open; then it turns read-only. Nothing here answers on its own, and no
-  // shortcut answers a card that does not have focus.
+  // ("always" ones with their scope named exactly). An "allow" rule can be saved somewhere
+  // else than the CLI suggested, but only where the user picks it in its "Save for" menu
+  // (user decision 2026-11-23); "for everyone" (the repo's settings) asks once more. There
+  // is no hand-back to a terminal: a request nobody answers is denied by the CLI. A card is
+  // answerable only while its request is open; then it turns read-only. Nothing here
+  // answers on its own, and no shortcut answers a card that does not have focus.
   import Braces from '@lucide/svelte/icons/braces';
+  import Check from '@lucide/svelte/icons/check';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleHelp from '@lucide/svelte/icons/circle-help';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
@@ -18,6 +22,7 @@
   import Users from '@lucide/svelte/icons/users';
   import { untrack, type Component } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { editDiffs } from '$lib/cards/diff';
   import {
     answerFor,
@@ -30,14 +35,18 @@
     permissionPayload,
     planText,
     prettyJson,
+    SCOPE_LABELS,
+    SCOPE_PHRASE,
+    SCOPE_WHERE,
     toolSummary,
     type CardKind,
     type CardStatus,
     type OptionView,
+    type ScopeView,
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { links, sessions } from '$lib/stores';
+  import { accounts, app, links, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -124,16 +133,66 @@
   });
 
   let title = $derived(cardHeadline(request));
-  let answeredLabel = $derived(request.options.find((o) => o.id === entry.answeredWith)?.label ?? null);
+  let reason = $derived.by(() => {
+    const p = request.payload as Record<string, unknown> | null;
+    const r = p && typeof p === 'object' ? p.decisionReason : null;
+    return typeof r === 'string' && r.trim() !== '' ? r.trim() : null;
+  });
 
-  async function choose(view: OptionView): Promise<void> {
+  // "Always" rules: where the user chose to save each (the CLI's suggestion until picked).
+  let picked = $state<Record<string, string>>({});
+  let confirming = $state<string | null>(null);
+  const scopeOf = (view: OptionView): string | null => picked[view.option.id] ?? view.scope?.raw ?? null;
+  // The default login's user settings are the user's own ~/.claude/settings.json.
+  let defaultLogin = $derived.by(() => {
+    const profile = app.chat(request.sessionId)?.session.profileId;
+    return profile ? accounts.view(profile)?.isDefault === true : false;
+  });
+
+  function alwaysLabel(view: OptionView, scope: string | null): string {
+    const phrase = scope ? SCOPE_PHRASE[scope] : undefined;
+    if (!view.rule || !phrase) return view.option.label;
+    return t(scope === 'session' ? 'card.scope.allowSession' : 'card.scope.allowAlways', {
+      rule: view.rule,
+      phrase: t(phrase),
+    });
+  }
+
+  function scopeName(scope: ScopeView): string {
+    return scope.label ? t(scope.label) : scope.raw;
+  }
+
+  function scopeWhere(raw: string): string {
+    if (raw === 'userSettings' && defaultLogin) return t('card.scope.userSettings.whereDefault');
+    const key = SCOPE_WHERE[raw];
+    return key ? t(key) : raw;
+  }
+
+  let answeredLabel = $derived.by(() => {
+    const option = request.options.find((o) => o.id === entry.answeredWith);
+    if (!option) return null;
+    const view = [...groups.always, ...groups.main].find((v) => v.option.id === option.id);
+    return view && entry.answeredScope ? alwaysLabel(view, entry.answeredScope) : option.label;
+  });
+
+  /** An "always" option: saving for everyone (the repo's settings) asks once more. */
+  function chooseAlways(view: OptionView): void {
+    if (scopeOf(view) === 'projectSettings' && confirming !== view.option.id) {
+      confirming = view.option.id;
+      return;
+    }
+    confirming = null;
+    void choose(view, scopeOf(view));
+  }
+
+  async function choose(view: OptionView, destination: string | null = null): Promise<void> {
     if (!answerable) return;
     if (view.carriesForm && Object.keys(errors).length > 0) {
       showErrors = true;
       return;
     }
     const formValues = view.carriesForm ? toFormValues(form.fields, values) : null;
-    const ok = await sessions.answer(request.id, answerFor(view, formValues, message));
+    const ok = await sessions.answer(request.id, answerFor(view, formValues, message, destination));
     // A URL-mode elicitation's own option: the address opens only through the confirm
     // dialog (brief 3.2), never directly.
     if (ok && view.option.kind === 'custom' && elicitation?.mode === 'url' && elicitation.url)
@@ -152,18 +211,18 @@
   const Icon = $derived(kindIcon[kind]);
 </script>
 
-{#snippet scope(view: OptionView)}
-  {#if view.scope}
+{#snippet scope(s: ScopeView | null)}
+  {#if s}
     <span
       class={cn(
         'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-px text-[11.5px] leading-[18px]',
-        view.scope.shared
+        s.shared
           ? 'border-state-attention/40 text-state-attention'
           : 'border-border-strong text-muted-foreground',
       )}
     >
-      {#if view.scope.shared}<Users class="size-3" />{/if}
-      {view.scope.label ? t(view.scope.label) : view.scope.raw}
+      {#if s.shared}<Users class="size-3" />{/if}
+      {scopeName(s)}
     </span>
   {/if}
 {/snippet}
@@ -238,6 +297,11 @@
       {#if kind === 'permission'}
         {#if summary}
           <p class="font-mono text-[12.5px] leading-5 break-all text-foreground select-text">{summary}</p>
+        {/if}
+        {#if reason}
+          <p class="-mt-1.5 text-[12px] leading-[18px] text-muted-foreground select-text" data-card-reason>
+            {t('card.reason', { reason })}
+          </p>
         {/if}
         {#if perm.server || perm.agentType}
           <p class="-mt-1.5 text-[12px] text-muted-foreground">
@@ -352,16 +416,93 @@
       {#if groups.always.length > 0 && !unanswerable}
         <div class="flex flex-col gap-1">
           {#each groups.always as view (view.option.id)}
-            <button
-              type="button"
-              disabled={!answerable || sending}
-              class="flex min-h-8 w-full items-center gap-2 rounded-md border border-border-strong px-3 py-1 text-left text-[12.5px] text-foreground transition-colors duration-150 hover:bg-hover disabled:opacity-40"
-              title={view.option.detail ?? undefined}
-              onclick={() => void choose(view)}
-            >
-              <span class="min-w-0 flex-1 select-text">{view.option.label}</span>
-              {@render scope(view)}
-            </button>
+            {@const chosen = scopeOf(view)}
+            {@const chosenView = view.scopes.find((s) => s.raw === chosen) ?? view.scope}
+            <div class="flex items-stretch gap-1" data-always-option={view.option.id}>
+              <button
+                type="button"
+                disabled={!answerable || sending}
+                class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border-strong px-3 py-1 text-left text-[12.5px] text-foreground transition-colors duration-150 hover:bg-hover disabled:opacity-40"
+                onclick={() => chooseAlways(view)}
+              >
+                <span class="min-w-0 flex-1 select-text [overflow-wrap:anywhere]">
+                  {alwaysLabel(view, chosen)}
+                </span>
+                {#if view.scopes.length < 2}{@render scope(view.scope)}{/if}
+              </button>
+              {#if view.scopes.length > 1 && chosenView}
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger disabled={!answerable || sending}>
+                    {#snippet child({ props })}
+                      <button
+                        type="button"
+                        {...props}
+                        class={cn(
+                          'flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover disabled:opacity-40',
+                          chosenView.shared
+                            ? 'border-state-attention/40 text-state-attention'
+                            : 'border-border-strong text-muted-foreground hover:text-foreground',
+                        )}
+                        aria-label={t('card.scope.pickLabel', { scope: scopeName(chosenView) })}
+                        data-scope-picker
+                      >
+                        {#if chosenView.shared}<Users class="size-3" />{/if}
+                        <span class="text-faint">{t('card.scope.pick')}</span>
+                        <span>{scopeName(chosenView)}</span>
+                        <ChevronDown class="size-3 opacity-60" />
+                      </button>
+                    {/snippet}
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Content align="end" class="w-80">
+                    <DropdownMenu.Group>
+                      <DropdownMenu.GroupHeading>{t('card.scope.pick')}</DropdownMenu.GroupHeading>
+                      {#each view.scopes as s (s.raw)}
+                        <DropdownMenu.Item
+                          class="h-auto items-start py-2"
+                          data-scope={s.raw}
+                          onSelect={() => {
+                            picked = { ...picked, [view.option.id]: s.raw };
+                            if (confirming === view.option.id) confirming = null;
+                          }}
+                        >
+                          {#if s.shared}<Users class="mt-0.5 text-state-attention" />{/if}
+                          <span class="flex min-w-0 flex-1 flex-col">
+                            <span class="flex items-center gap-2">
+                              <span class={cn(s.shared && 'text-state-attention')}>
+                                {s.label ? t(SCOPE_LABELS[s.raw] ?? s.label) : s.raw}
+                              </span>
+                              {#if s.raw === view.scope?.raw}
+                                <span class="text-[10.5px] text-faint">{t('card.scope.suggested')}</span>
+                              {/if}
+                            </span>
+                            <span class="text-[11.5px] leading-4 text-muted-foreground">
+                              {scopeWhere(s.raw)}
+                            </span>
+                          </span>
+                          {#if s.raw === chosen}<Check class="mt-0.5 text-foreground" />{/if}
+                        </DropdownMenu.Item>
+                      {/each}
+                    </DropdownMenu.Group>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Root>
+              {/if}
+            </div>
+            {#if confirming === view.option.id}
+              <div
+                class="flex flex-wrap items-center gap-2 rounded-md border border-state-attention/35 bg-state-attention/[0.06] px-3 py-2"
+                role="alert"
+                data-scope-confirm
+              >
+                <Users class="size-3.5 shrink-0 text-state-attention" />
+                <p class="min-w-0 flex-1 text-[12.5px] leading-[18px] text-body">{t('card.scope.confirm')}</p>
+                <Button size="sm" disabled={!answerable || sending} onclick={() => chooseAlways(view)}>
+                  {t('card.scope.confirmYes')}
+                </Button>
+                <Button size="sm" variant="ghost" onclick={() => (confirming = null)}>
+                  {t('common.cancel')}
+                </Button>
+              </div>
+            {/if}
           {/each}
         </div>
       {/if}

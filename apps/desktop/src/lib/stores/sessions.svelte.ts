@@ -23,11 +23,15 @@ import type { Runtime } from '$lib/runtime/ports';
 import {
   DEFAULT_OPTIONS,
   EFFORTS,
+  PERMISSION_MODES,
   type ChatOptions,
   type CommandError,
+  type EffectiveSettings,
   type Effort,
+  type EffortSettings,
   type InteractionAnswer,
   type InteractionRequest,
+  type ModelInfo,
   type OutgoingMessage,
   type PermissionMode,
   type ProfileId,
@@ -45,10 +49,12 @@ export interface CardEntry {
   status: CardStatus;
   /** The option the user picked, for the read-only "Answered" line. */
   answeredWith: string | null;
+  /** Where the user chose to save an "always" rule (the option's own scope or another). */
+  answeredScope?: string | null;
   error: CommandError | null;
 }
 
-export type SessionAction = 'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'rename';
+export type SessionAction = 'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'effort' | 'rename';
 
 /** What the init event told about the running CLI. */
 export interface InitInfo {
@@ -99,8 +105,14 @@ export class LiveSession {
   pending = $state<SessionAction | null>(null);
   /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
   retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
+  /** The model catalog this chat's CLI reported (`modelsChanged`); empty until it did. */
+  models = $state.raw<ModelInfo[]>([]);
+  /** The effort the CLI reports it applies (`get_settings`), when it said. */
+  effective = $state.raw<EffectiveSettings | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
+  /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
+  replaying = false;
   lastSeq = 0;
 
   constructor(id: SessionId, schedule?: Schedule) {
@@ -131,13 +143,18 @@ export interface TrustPrompt {
 export interface SessionHooks {
   /** The chat list changed (a session was created): reload it. */
   reloadSessions(): Promise<void>;
-  /** Live facts for the sidebar row between reloads. */
+  /**
+   * Live facts for the sidebar row between reloads; `ts` is the time of the event behind
+   * them (the row's last activity, never moved back).
+   */
   patchSession(
     id: SessionId,
-    patch: { status?: SessionStatus; title?: string; openInteractions?: number },
+    patch: { status?: SessionStatus; title?: string; openInteractions?: number; ts?: number },
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
   projectOf(id: SessionId): ProjectId | null;
+  /** The account of a chat (its model catalog is the account's). */
+  profileOf?(id: SessionId): ProfileId | null;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
 }
@@ -166,6 +183,8 @@ export class SessionsStore {
   /** The card the Inbox asked to show (scrolled into view and focused once). */
   focusRequest = $state<string | null>(null);
   trust = $state.raw<TrustPrompt | null>(null);
+  /** Each account's model catalog as its CLI last reported it (the home composer's list). */
+  readonly profileModels = new SvelteMap<ProfileId, ModelInfo[]>();
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -185,6 +204,20 @@ export class SessionsStore {
 
   get(id: SessionId): LiveSession | undefined {
     return this.live.get(id);
+  }
+
+  /** Reads an account's model catalog (`profile_models`); a read, nothing reaches the CLI. */
+  async loadProfileModels(profileId: ProfileId): Promise<void> {
+    if (!this.available) return;
+    const result = await call(() => this.#rt().profiles.models(profileId));
+    if (result.status === 'ok' && (result.data.length > 0 || !this.profileModels.has(profileId)))
+      this.profileModels.set(profileId, result.data);
+  }
+
+  /** The models a chat offers: its own CLI's catalog, else its account's last one. */
+  catalog(session: LiveSession | undefined, profileId: ProfileId | null): ModelInfo[] {
+    if (session && session.models.length > 0) return session.models;
+    return (profileId ? this.profileModels.get(profileId) : undefined) ?? [];
   }
 
   #ensure(id: SessionId): LiveSession {
@@ -252,17 +285,39 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
+    // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
+    // there (CU-04: large batches can arrive after the call resolved).
+    const marker = this.#rt().replayMarker === true;
+    session.replaying = marker;
     const result = await call(() =>
       this.#rt().sessions.attachEvents(id, session.lastSeq, (batch) => this.#onEvents(batch)),
     );
     if (result.status === 'error') {
       session.attached = false;
+      session.replaying = false;
       return;
     }
+    if (marker) return;
     session.running = result.data;
     // The replay rebuilt every card of the chat's history; the open ones come back below.
     this.#closeOpenCards(session, 'sessionEnded', true);
     await this.refreshCards(id);
+  }
+
+  /** The replay ended (`replayDone`): what it means for the chat now. */
+  #replayDone(session: LiveSession, e: Extract<ChatEvent, { type: 'replayDone' }>): void {
+    session.replaying = false;
+    session.running = e.running;
+    // The stored options are what the next start uses (CU-15).
+    if (e.options) session.options = e.options;
+    if (
+      !e.running &&
+      (session.state === 'starting' || session.state === 'working' || session.state === 'needsYou')
+    )
+      this.#setState(session, 'exited', null, e.ts);
+    // The replay rebuilt every card of the chat's history; the open ones come back below.
+    this.#closeOpenCards(session, 'sessionEnded');
+    void this.refreshCards(session.id);
   }
 
   /** Picks up open cards (e.g. opened before this view attached). */
@@ -286,9 +341,12 @@ export class SessionsStore {
     session.sending = true;
     session.refusal = null;
     // The message shows at once and the box clears; a refused send puts both back.
+    // Sent while a turn runs, it waits after the conversation until that turn ends.
     const local: UserItem = session.timeline.addLocal(
       text,
       attachments.map((a) => ({ kind: 'image', name: a.name, mediaType: a.mediaType, url: a.url })),
+      Date.now(),
+      session.working,
     );
     if (session.draft === text) session.draft = '';
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
@@ -389,14 +447,42 @@ export class SessionsStore {
    */
   async setModel(id: SessionId, model: string | null): Promise<void> {
     const session = this.#ensure(id);
+    const before = session.options;
     session.options = { ...session.options, model };
-    await this.#action(session, 'model', () => this.#rt().sessions.setModel(id, model));
+    const ok = await this.#action(session, 'model', () => this.#rt().sessions.setModel(id, model));
+    if (!ok && session.options.model === model) session.options = before;
   }
 
+  /** The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept. */
   async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
     const session = this.#ensure(id);
+    const before = session.options;
     session.options = { ...session.options, permissionMode: mode };
-    await this.#action(session, 'mode', () => this.#rt().sessions.setPermissionMode(id, mode));
+    const ok = await this.#action(session, 'mode', () => this.#rt().sessions.setPermissionMode(id, mode));
+    if (!ok && session.options.permissionMode === mode) session.options = before;
+  }
+
+  /**
+   * The effort chip and the Ultracode switch: both go together (the CLI turns Ultracode off
+   * on an effort change that leaves it out). Now while the process runs, else at the next
+   * start; a change the CLI refuses is not kept.
+   */
+  async applySettings(id: SessionId, settings: EffortSettings): Promise<void> {
+    const session = this.#ensure(id);
+    const before = session.options;
+    session.options = { ...session.options, effort: settings.effort, ultracode: settings.ultracode };
+    let effective: EffectiveSettings | null = null;
+    const ok = await this.#action(session, 'effort', async () => {
+      const result = await this.#rt().sessions.applySettings(id, settings);
+      if (result.status === 'ok') effective = result.data.effective;
+      return result;
+    });
+    if (!ok) {
+      if (session.options.effort === settings.effort && session.options.ultracode === settings.ultracode)
+        session.options = before;
+      return;
+    }
+    if (effective) session.effective = effective;
   }
 
   async rename(id: SessionId, title: string): Promise<boolean> {
@@ -513,7 +599,12 @@ export class SessionsStore {
       });
       return false;
     }
-    this.#setCard(sessionId, requestId, { status: 'answered', answeredWith: answer.optionId });
+    const scope = entry.request.options.find((o) => o.id === answer.optionId)?.scope ?? null;
+    this.#setCard(sessionId, requestId, {
+      status: 'answered',
+      answeredWith: answer.optionId,
+      answeredScope: answer.destination ?? scope,
+    });
     return true;
   }
 
@@ -555,16 +646,22 @@ export class SessionsStore {
   }
 
   #syncCount(session: LiveSession): void {
+    // A replay rebuilds old cards; the count follows once it ended.
+    if (session.replaying) return;
     this.#hooks.patchSession(session.id, { openInteractions: session.openCards.length });
   }
 
   // -------------------------------------------------------------------------------------
   // Events
 
-  #setState(session: LiveSession, state: ChatState, reason: string | null): void {
+  /**
+   * The chat's state. The sidebar row follows live states only (a replay must not move or
+   * re-colour it, CU-07), with the event's own time as its last activity.
+   */
+  #setState(session: LiveSession, state: ChatState, reason: string | null, ts?: number): void {
     session.state = state;
     session.stateReason = reason;
-    this.#hooks.patchSession(session.id, { status: storedStatus(state) });
+    if (!session.replaying) this.#hooks.patchSession(session.id, { status: storedStatus(state), ts });
   }
 
   #onEvents(batch: SessionEvent[]): void {
@@ -619,6 +716,23 @@ export class SessionsStore {
   /** Session-level facts of one event; the conversation itself is the timeline's. */
   #onEvent(session: LiveSession, event: ChatEvent): void {
     switch (event.type) {
+      case 'replayDone':
+        this.#replayDone(session, event);
+        break;
+      case 'models': {
+        if (event.models.length === 0) break;
+        session.models = event.models;
+        const profile = this.#hooks.profileOf?.(session.id);
+        if (profile) this.profileModels.set(profile, event.models);
+        break;
+      }
+      case 'settingsReported':
+        session.effective = event.effective;
+        break;
+      case 'effortChanged':
+        session.options = { ...session.options, effort: event.effort, ultracode: event.ultracode };
+        if (event.effective) session.effective = event.effective;
+        break;
       case 'init':
         session.init = {
           model: event.model,
@@ -633,13 +747,15 @@ export class SessionsStore {
           mcpServers: event.mcpServers,
           effort: EFFORTS.includes(event.effort as Effort) ? (event.effort as Effort) : null,
         };
-        session.running = true;
-        if (session.state === 'starting' || session.state === null) this.#setState(session, 'idle', null);
+        // A replayed init says the process ran then, not that it runs now (CU-04).
+        if (!session.replaying) session.running = true;
+        if (session.state === 'starting' || session.state === null)
+          this.#setState(session, 'idle', null, event.ts);
         break;
       case 'status': {
         // An unexpected exit's excerpt (processExited.error) says more than its code.
         const keep = event.reason === 'processExited' && session.state === 'error' && session.stateReason;
-        this.#setState(session, event.state, keep ? session.stateReason : event.reason);
+        this.#setState(session, event.state, keep ? session.stateReason : event.reason, event.ts);
         if (event.state === 'exited') session.running = false;
         if (event.state !== 'working') session.retrying = null;
         break;
@@ -653,12 +769,8 @@ export class SessionsStore {
       case 'modeChanged':
         session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
         // The CLI changed the mode (e.g. "Approve and accept edits"): it is the chat's now.
-        if (
-          event.permissionMode === 'default' ||
-          event.permissionMode === 'acceptEdits' ||
-          event.permissionMode === 'plan'
-        )
-          session.options = { ...session.options, permissionMode: event.permissionMode };
+        if (PERMISSION_MODES.includes(event.permissionMode as PermissionMode))
+          session.options = { ...session.options, permissionMode: event.permissionMode as PermissionMode };
         break;
       case 'apiRetry':
         session.retrying = { attempt: event.attempt, maxRetries: event.maxRetries };
@@ -668,7 +780,7 @@ export class SessionsStore {
         session.retrying = null;
         break;
       case 'processStarted':
-        session.running = true;
+        if (!session.replaying) session.running = true;
         session.exitCode = null;
         break;
       case 'processExited': {
@@ -677,10 +789,13 @@ export class SessionsStore {
         this.#closeOpenCards(session, 'sessionEnded');
         const failed =
           !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
+        // An error status that came first (a refused start) is not replaced (BT-12).
+        if (!failed && session.state === 'error' && event.stopRequested) break;
         this.#setState(
           session,
           failed ? 'error' : 'exited',
           failed ? (event.error ?? `exit ${event.exitCode}`) : event.idleExit ? 'idle' : null,
+          event.ts,
         );
         break;
       }
