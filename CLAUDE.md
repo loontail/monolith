@@ -37,7 +37,12 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
 - Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
 - Logs: stdout in debug builds and `<DARDANUS_HOME>\logs\`; filter with `RUST_LOG`.
-- UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs` writes `target/ui/`.
+- UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/`; `--launch=http://127.0.0.1:<vite>/` captures dev-mock scenarios without Tauri.
+- Agents' dev apps never use the user's ports 1420, 1421 or 9222 and never the user's data root. Run from your own worktree: `scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe DARDANUS_HOME=%LOCALAPPDATA%\Dardanus-dev\<wp> DARDANUS_DEV_PORT=<p> DARDANUS_DEV_CDP=1 DARDANUS_DEV_CDP_PORT=<c> pnpm dev`.
+  - Vite runs on `<p>` with HMR on `<p>+1`, both on loopback.
+  - Without `DARDANUS_DEV_PORT`, `pnpm dev` is plain `tauri dev` on 1420.
+  - A second app from the same worktree needs `node scripts/dev.mjs -- --target-dir target/<name>`, which runs without the native helpers.
+  - Stop only processes started from your own worktree.
 - Raw chat capture (debug builds only): `DARDANUS_DEV_CAPTURE=1` writes each chat's stdin/stdout stream-json lines to `<DARDANUS_HOME>\captures\<session>.ndjson` (local only, never commit; fixtures only via `crates/scrub-fixtures`).
 - Before rebuilding: `Get-Process dardanus* -ErrorAction SilentlyContinue | Stop-Process`.
 
