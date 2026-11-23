@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ide-fs: CodeMirror bench</title>
+    <!-- No inline <style>: Tauri would add a style-src nonce and CodeMirror's style-mod <style> would be blocked. -->
+    <link rel="stylesheet" href="cm.css" />
+  </head>
+  <body>
+    <header>
+      <b>S-IDE-2 CodeMirror</b>
+      <button data-open="code50k">50k lines / 5 MB (JS)</button>
+      <button data-open="code50k" data-lang="0">50k lines / 5 MB (plain)</button>
+      <button data-open="line1m">1 MB line (JS)</button>
+      <button data-open="line1m" data-lang="0" data-wrap="1">1 MB line (plain, wrap)</button>
+      <button data-open="code20m" data-lang="0">20 MB (plain)</button>
+      <button id="reload">reload by diff</button>
+      <a href="index.html" style="color:#8ab4f8">back</a>
+    </header>
+    <div id="host"></div>
+    <pre id="log"></pre>
+    <script type="module" src="cm.js"></script>
+  </body>
+</html>

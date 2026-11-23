@@ -1,0 +1,6 @@
+html, body { margin: 0; height: 100%; background: #111316; color: #d4d4d4; font: 12px system-ui, sans-serif; }
+header { padding: 6px 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#host { height: calc(100vh - 220px); border-top: 1px solid #333; border-bottom: 1px solid #333; }
+#host .cm-editor { height: 100%; background: #fafafa; color: #222; }
+#host .cm-scroller { font: 13px/1.45 Consolas, monospace; }
+pre { margin: 0; padding: 6px 10px; height: 150px; overflow: auto; white-space: pre-wrap; }

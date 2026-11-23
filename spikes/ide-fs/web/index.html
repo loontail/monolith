@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>ide-fs spike</title>
+    <!-- No inline <style>: Tauri would add a style-src nonce and CodeMirror's style-mod <style> would be blocked. -->
+    <link rel="stylesheet" href="main.css" />
+  </head>
+  <body>
+    <header>
+      <b>S-IDE-1</b>
+      <button data-run="info">info</button>
+      <button data-run="prepareFiles">prepare files</button>
+      <button data-run="fsTests">fs tests</button>
+      <button data-run="otherWindowTest">label check</button>
+      <button data-run="frameTest">frame (view)</button>
+      <button data-run="navTest">frame navigation</button>
+      <button data-run="transferTest">100 MB transfer</button>
+      <button data-run="busyTest">busy frame</button>
+      <a href="cm.html" style="color:#8ab4f8">CodeMirror bench</a>
+    </header>
+    <div id="stage"></div>
+    <pre id="log"></pre>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>
