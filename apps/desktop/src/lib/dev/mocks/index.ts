@@ -49,7 +49,7 @@ import {
   writeCard,
   type MockChat,
 } from './fixtures';
-import { encode, loginScreen } from './sampleAnsi';
+import { encode, loginScreen } from '../sampleAnsi';
 
 /** Every flag the mocks understand (unknown ones are ignored). */
 export const FLAGS = [
