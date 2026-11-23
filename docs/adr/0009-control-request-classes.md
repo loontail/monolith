@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
-decision-makers: lead agent; decision D1 (roadmap §9) by the user
+decision-makers: lead agent; D1 (roadmap §9) decided by the lead under the user's standing delegation (STATUS, user decisions of 2026-11-22); the user may override it
 ---
 
 # Control requests: classes and when they are sent
 
-Status stays **proposed** until the user decides D1. The number is provisional; the lead assigns the final one at merge (roadmap §2.1).
+Accepted at the W2-00a merge (2026-11-24), together with D1 part (a) as stated below. D1 part (b), a launch-configuration request, is declined: the thinking display uses the launch flag only.
 
 ## Context and Problem Statement
 
@@ -31,7 +31,7 @@ Hard constraint 4 (brief §3.4) allows stdin writes only from a user action in t
 
 ## Decision Outcome
 
-Chosen option: B. It enforces constraint 4 in the type system where Rust can and with tests where it cannot. It changes no behaviour, and it leaves D1 to the user.
+Chosen option: B, with D1 part (a) added as a bounded carve-out. B enforces constraint 4 in the type system where Rust can, and with tests where it cannot. The carve-out lets a view the user opened read state; it never lets anything change state.
 
 ### Classes
 
@@ -60,15 +60,15 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 * An error reply from the CLI is a `ControlError::Refused`. Existing callers keep their codes (`modeRefused`, `settingsRefused`, `interruptFailed`, the silent next-start fallback of `set_model`). The read-only route `ChatSession::read` publishes `controlRequestRefused {…, reason: "cliError", message}`.
 * CLI-to-host requests Dardanus does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
 
-### D1: the proposed default, not enabled
+### D1: read-only requests while a view is open (accepted, not built yet)
 
-D1 (roadmap §9) asks whether read-only requests may be sent without a separate click. The proposed default, to be recorded here once the user agrees:
+D1 (roadmap §9) asked whether read-only requests may be sent without a separate click. Decision:
 * Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
 * Always-visible chips, hidden or background chats, and timers never trigger one.
 * Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `file_suggestions` debounced 150 ms while the user types in the `@` picker; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
 * `get_usage` stays click-only, and so does every state-changing request.
 
-If D1 is approved, the grant gains one more constructor, a "view open" grant created by the view's IPC call and bounded by these rates, plus a test that counts stdin writes with only the composer on screen: zero. Until then `ReadGrant` has only the two constructors above, and no read-only request is sent on any trigger beyond today's.
+The first work package that needs it (W3-05 or W3-02a, whichever merges first) adds one more `ReadGrant` constructor, a "view open" grant created by the view's IPC call and bounded by these rates. It also adds a test that counts stdin writes with only the composer on screen and expects zero. Until then `ReadGrant` has only the two constructors above, and no read-only request is sent on any trigger beyond today's.
 
 ### Consequences
 
@@ -100,7 +100,7 @@ If D1 is approved, the grant gains one more constructor, a "view open" grant cre
 ### C. B plus D1 decided now
 
 * Good, because views could show live data sooner.
-* Bad, because D1 is the user's decision: it adds stdin writes that no click caused.
+* Bad, because it would have enabled the triggers before any view needs them. B ships the mechanism now, and the triggers arrive with their views.
 
 ## More Information
 
