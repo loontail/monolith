@@ -32,6 +32,7 @@ export function chat(
     lastEventAt,
     openInteractions: 0,
     runningSubagents: 0,
+    interrupted: false,
     ...more,
   };
 }

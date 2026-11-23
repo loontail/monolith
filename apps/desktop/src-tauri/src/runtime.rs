@@ -429,6 +429,9 @@ fn startup_pass(db: &Store) {
                 if !running {
                     continue;
                 }
+                // The exit cut a turn or a wait (the sidebar's "Interrupted"); a chat idle at
+                // its prompt only lost its process.
+                let interrupted = !matches!(row.session.status, SessionStatus::Idle);
                 if let Err(e) = db.set_session_status(&row.session.id, SessionStatus::Exited) {
                     tracing::warn!(error = %e, "cannot mark a stale session exited");
                 }
@@ -440,7 +443,12 @@ fn startup_pass(db: &Store) {
                 append(
                     &row.session.id,
                     EventKind::StatusChanged,
-                    serde_json::json!({ "state": "exited", "reason": "appExit", "status": SessionStatus::Exited }),
+                    serde_json::json!({
+                        "state": "exited",
+                        "reason": "appExit",
+                        "interrupted": interrupted,
+                        "status": SessionStatus::Exited,
+                    }),
                 );
             }
         }
@@ -672,6 +680,9 @@ mod tests {
             archived: false,
         };
         db.upsert_session(&session).unwrap();
+        // A second chat sat idle at its prompt: the exit ends its process, no turn.
+        let idle = Session { id: SessionId::new("s2"), status: SessionStatus::Idle, ..session.clone() };
+        db.upsert_session(&idle).unwrap();
         let req = InteractionRequest {
             id: RequestId::new("r1"),
             session_id: session.id.clone(),
@@ -692,5 +703,10 @@ mod tests {
         assert_eq!(kinds, vec![EventKind::InteractionClosed, EventKind::ProcessExited, EventKind::StatusChanged]);
         startup_pass(&db);
         assert_eq!(db.events_after(&session.id, 0, 100).unwrap().len(), 3, "a second pass adds nothing");
+        // The sidebar reads the working chat as interrupted, the idle one as idle.
+        let rows = db.list_sessions(&SessionFilter::default()).unwrap();
+        let flag = |id: &str| rows.iter().find(|r| r.session.id.as_str() == id).map(|r| r.interrupted);
+        assert_eq!((flag("s1"), flag("s2")), (Some(true), Some(false)));
+        assert_eq!(db.get_session(&idle.id).unwrap().unwrap().status, SessionStatus::Exited);
     }
 }
