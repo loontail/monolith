@@ -17,7 +17,7 @@ use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapte
 use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
 use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
 use dardanus_adapter_claude::identity;
-use dardanus_core::{CoreError, Paths, SessionStatus};
+use dardanus_core::{CoreError, Event, EventKind, EventSource, Paths, SessionStatus};
 use dardanus_store::{InteractionState, SessionFilter, Store, StoreError};
 use serde::Serialize;
 use tauri::State;
@@ -392,14 +392,29 @@ pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Startup pass over the store: expire cards left open, mark sessions that were running
-/// as exited. The archive pass (brief §5.6) is not implemented yet (TODO, documented).
+/// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
+/// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
+/// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
+/// pass (brief §5.6) is not implemented yet (TODO, documented).
 fn startup_pass(db: &Store) {
+    let ts = dardanus_adapter_claude::session::now();
+    let append = |session: &dardanus_core::SessionId, kind: EventKind, payload: serde_json::Value| {
+        let mut e = Event::new(session.clone(), ts, kind, EventSource::App, payload);
+        if let Err(err) = db.append_event(&mut e) {
+            tracing::warn!(error = %err, "cannot record the end of the last run");
+        }
+    };
     match db.open_interactions(None) {
         Ok(open) => {
             for req in &open {
                 if let Err(e) = db.upsert_interaction(req, InteractionState::Expired) {
                     tracing::warn!(error = %e, "cannot expire an interaction");
                 }
+                append(
+                    &req.session_id,
+                    EventKind::InteractionClosed,
+                    serde_json::json!({ "requestId": req.id, "reason": "sessionEnded" }),
+                );
             }
             if !open.is_empty() {
                 tracing::info!(count = open.len(), "expired interactions left open by the last run");
@@ -411,9 +426,22 @@ fn startup_pass(db: &Store) {
         Ok(rows) => {
             for row in rows {
                 let running = !matches!(row.session.status, SessionStatus::Exited | SessionStatus::Failed);
-                if running && let Err(e) = db.set_session_status(&row.session.id, SessionStatus::Exited) {
+                if !running {
+                    continue;
+                }
+                if let Err(e) = db.set_session_status(&row.session.id, SessionStatus::Exited) {
                     tracing::warn!(error = %e, "cannot mark a stale session exited");
                 }
+                append(
+                    &row.session.id,
+                    EventKind::ProcessExited,
+                    serde_json::json!({ "exitCode": null, "stopRequested": false, "idleExit": false, "appExit": true }),
+                );
+                append(
+                    &row.session.id,
+                    EventKind::StatusChanged,
+                    serde_json::json!({ "state": "exited", "reason": "appExit", "status": SessionStatus::Exited }),
+                );
             }
         }
         Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
@@ -659,5 +687,10 @@ mod tests {
         startup_pass(&db);
         assert!(db.open_interactions(None).unwrap().is_empty());
         assert_eq!(db.get_session(&session.id).unwrap().unwrap().status, SessionStatus::Exited);
+        // The log says how the last run ended, so a replay does not show it as running.
+        let kinds: Vec<EventKind> = db.events_after(&session.id, 0, 100).unwrap().into_iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, vec![EventKind::InteractionClosed, EventKind::ProcessExited, EventKind::StatusChanged]);
+        startup_pass(&db);
+        assert_eq!(db.events_after(&session.id, 0, 100).unwrap().len(), 3, "a second pass adds nothing");
     }
 }
