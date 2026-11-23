@@ -23,11 +23,14 @@ tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
+# The policy registry values are read with RegGetValueW (policy.rs).
 [target.'cfg(windows)'.dependencies]
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_Registry"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+# The policy reader's log-capture test.
+tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]
