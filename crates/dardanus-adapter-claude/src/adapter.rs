@@ -577,6 +577,7 @@ impl ClaudeAdapter {
         req: &LaunchRequest,
         structured: bool,
         extra_env: &[(String, String)],
+        ultracode: bool,
     ) -> Result<Prepared, AdapterError> {
         let hub = self.hub.clone().ok_or_else(|| AdapterError::BridgeUnavailable(self.hub_error.clone()))?;
         let start = &req.start;
@@ -647,6 +648,7 @@ impl ClaudeAdapter {
                 managed_cleanup: false,
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
                 structured,
+                ultracode,
             };
             plugin::generate_session(&plan)?
         };
@@ -686,7 +688,7 @@ impl ClaudeAdapter {
 
     /// Starts or resumes a session (the sequence in the module docs).
     pub async fn launch(self: &Arc<Self>, req: LaunchRequest) -> Result<ClaudeSession, AdapterError> {
-        let prepared = self.prepare(&req, false, &[]).await?;
+        let prepared = self.prepare(&req, false, &[], false).await?;
         let start = &req.start;
         let mut args = prepared.session_args();
         if let Some(mode) = &start.permission_mode {
@@ -934,10 +936,12 @@ pub(crate) fn runtime_warnings(
         .collect()
 }
 
-/// Permission modes a launch may pass (`--permission-mode`). Never `bypassPermissions`,
-/// `dontAsk` or `auto` from here: brief §3.7's conditions for bypass (opt-in per session,
-/// a Dardanus worktree, policy) are not implemented.
-pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan"];
+/// Permission modes a launch may pass (`--permission-mode`). `auto` is the CLI's own
+/// classifier mode (the CLI refuses it for a model without it and starts in Manual). Never
+/// `bypassPermissions`: brief §3.7's conditions for bypass (opt-in per session, a Dardanus
+/// worktree, policy) are not implemented. Never `dontAsk` either: it denies instead of
+/// asking, which an attended chat never wants (amendments §A.13).
+pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
 
 /// Checks the optional launch values before they reach the command line: a known
 /// permission mode, a model name of 1-100 characters from `A-Z a-z 0-9 . _ : / @ [ ] -`
@@ -1150,11 +1154,11 @@ mod tests {
             rows: 24,
         };
         assert!(check_launch_options(&start).is_ok());
-        for mode in ["default", "acceptEdits", "plan"] {
+        for mode in ["default", "acceptEdits", "plan", "auto"] {
             start.permission_mode = Some(mode.into());
             assert!(check_launch_options(&start).is_ok(), "{mode}");
         }
-        for mode in ["bypassPermissions", "dontAsk", "auto", "manual", "", "--dangerously-skip-permissions"] {
+        for mode in ["bypassPermissions", "dontAsk", "manual", "", "--dangerously-skip-permissions"] {
             start.permission_mode = Some(mode.into());
             assert!(check_launch_options(&start).is_err(), "{mode}");
         }

@@ -31,6 +31,7 @@
 
 pub mod adapter;
 pub mod auth;
+pub mod capture;
 pub mod console;
 pub mod detect;
 pub mod env;

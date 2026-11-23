@@ -16,8 +16,9 @@
 //! the observe-only plugin's `Elicitation` hook and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
-//! answer, interrupt, model or mode change, Stop) and the launch the user started (its
-//! `initialize` request). The only other writes are refusals: the denial of a card whose
+//! answer, interrupt, model, mode, effort or Ultracode change, Stop) and the launch the
+//! user started (its `initialize` request and one read-only `get_settings` for the effort
+//! the CLI applies). The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
@@ -41,6 +42,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_launch_options};
+use crate::capture::Capture;
 use crate::hub::SessionQueue;
 use crate::locks::LaunchGuard;
 use crate::mapper::{self, DecisionContext, MapContext, PendingInteraction};
@@ -123,6 +125,8 @@ pub struct ChatRequest {
     pub trusted_fingerprint: Option<String>,
     /// The conversation exists already: the first launch resumes it.
     pub resume: bool,
+    /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
+    pub ultracode: bool,
 }
 
 /// One file the user attached (base64 as the UI sends it).
@@ -155,6 +159,46 @@ impl Applied {
             Applied::Now => "now",
             Applied::NextStart => "nextStart",
         }
+    }
+}
+
+/// The effort the CLI reports it applies (`get_settings` `applied`); `None` where the
+/// response did not say.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct EffectiveSettings {
+    pub effort: Option<String>,
+    pub ultracode: Option<bool>,
+}
+
+/// Where an effort or Ultracode change took effect, and what the CLI applies after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsApplied {
+    pub applied: Applied,
+    /// Read back with `get_settings` after a change the process took; `None` without.
+    pub effective: Option<EffectiveSettings>,
+}
+
+/// The `applied` part of a `get_settings` response; everything else in it (sources,
+/// `env` values) is dropped unread.
+pub fn effective_settings(response: &Value) -> EffectiveSettings {
+    let applied = response.get("applied").unwrap_or(&Value::Null);
+    let effort = match applied.get("effort") {
+        Some(Value::String(level)) => Some(level.as_str()),
+        Some(Value::Object(o)) => o.get("level").and_then(Value::as_str),
+        _ => None,
+    }
+    .filter(|l| stream::EFFORT_LEVELS.contains(l) || *l == "ultracode")
+    .map(str::to_string);
+    EffectiveSettings { effort, ultracode: applied.get("ultracode").and_then(Value::as_bool) }
+}
+
+/// The effort flags of a launch: `--effort <level>`, or `--effort ultracode` for Ultracode
+/// without a level of its own (with a level, Ultracode goes in the generated settings).
+pub fn effort_args(effort: Option<&str>, ultracode: bool) -> Vec<String> {
+    match (effort, ultracode) {
+        (Some(level), _) => vec!["--effort".into(), level.into()],
+        (None, true) => vec!["--effort".into(), "ultracode".into()],
+        (None, false) => vec![],
     }
 }
 
@@ -321,6 +365,8 @@ struct Proc {
     tampered: AtomicBool,
     /// The `initialize` request id (its response marks the process ready).
     initialize_id: String,
+    /// Debug builds with `DARDANUS_DEV_CAPTURE=1`: the raw stream-json lines ([`crate::capture`]).
+    capture: Option<Capture>,
 }
 
 struct ChatState {
@@ -331,6 +377,8 @@ struct ChatState {
     vendor: Option<String>,
     /// The permission mode the next launch passes (whitelisted).
     mode: String,
+    /// The chat's Ultracode switch (the next launch's, and the last one sent).
+    ultracode: bool,
     proc: Option<Arc<Proc>>,
     generation: u64,
     launching: bool,
@@ -362,6 +410,8 @@ pub(crate) struct ChatShared {
     options: SessionOptions,
     seq: AtomicU64,
     cli_version: Mutex<String>,
+    /// How often the timer woke the chat's task (tests: a past deadline must not spin).
+    timer_wakeups: AtomicU64,
 }
 
 /// A chat on the structured transport.
@@ -453,6 +503,9 @@ impl ChatShared {
 
     /// Writes one line to the process's stdin (blocking work off the async runtime).
     async fn write(&self, proc: &Arc<Proc>, v: &Value) -> Result<(), CoreError> {
+        if let Some(c) = &proc.capture {
+            c.stdin(v);
+        }
         let bytes = stream::line(v);
         let p = Arc::clone(proc);
         let kind = v.get("type").and_then(Value::as_str).unwrap_or("").to_string();
@@ -568,6 +621,9 @@ impl ChatShared {
     // -- stdout ---------------------------------------------------------------------
 
     async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {
+        if let Some(c) = &proc.capture {
+            c.stdout(&v);
+        }
         let ts = now();
         let mapped = {
             let mut m = lock(&self.mapper);
@@ -762,7 +818,30 @@ impl ChatShared {
         }
     }
 
-    async fn on_initialized(&self, proc: &Arc<Proc>, result: Result<Value, String>) {
+    /// `get_settings` (read-only): the effort and Ultracode the CLI applies now.
+    async fn read_settings(&self, proc: &Arc<Proc>) -> Option<EffectiveSettings> {
+        let id = self.next_id("req");
+        if let Some(c) = &proc.capture {
+            c.settings_request(&id);
+        }
+        let (tx, rx) = oneshot::channel();
+        lock(&proc.outgoing).insert(id.clone(), tx);
+        let request = stream::control_request(&id, json!({ "subtype": "get_settings" }));
+        if self.write(proc, &request).await.is_err() {
+            lock(&proc.outgoing).remove(&id);
+            return None;
+        }
+        match tokio::time::timeout(self.options.chat_control_timeout, rx).await {
+            Ok(Ok(Ok(response))) => Some(effective_settings(&response)),
+            Ok(_) => None,
+            Err(_) => {
+                lock(&proc.outgoing).remove(&id);
+                None
+            }
+        }
+    }
+
+    async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, String>) {
         let mut out = Vec::new();
         match &result {
             Ok(r) => {
@@ -786,6 +865,34 @@ impl ChatShared {
                         json!({ "commands": commands }),
                     ));
                 }
+                // The model catalog of this CLI and account (Fable, effort levels, Auto).
+                let models = stream::models(r.get("models"));
+                if !models.is_empty() {
+                    let mut p = json!({ "models": models });
+                    if let Some(state) = r.get("fast_mode_state").and_then(Value::as_str) {
+                        p["fastModeState"] = Value::String(stream::clean_text(state));
+                    }
+                    out.push(Event::new(
+                        self.id.clone(),
+                        now(),
+                        EventKind::Other("modelsChanged".into()),
+                        EventSource::Stream,
+                        p,
+                    ));
+                }
+                // Part of the launch the user started: which effort the CLI applies (`-p`
+                // init does not say). Read-only; its own task, since this one reads stdout.
+                let shared = Arc::clone(self);
+                let proc = Arc::clone(proc);
+                tokio::spawn(async move {
+                    if let Some(effective) = shared.read_settings(&proc).await {
+                        shared.publish(vec![app_event(
+                            &shared.id,
+                            EventKind::Other("settingsReported".into()),
+                            json!({ "effort": effective.effort, "ultracode": effective.ultracode }),
+                        )]);
+                    }
+                });
             }
             Err(e) => {
                 proc.ready.send_replace(true);
@@ -829,6 +936,8 @@ impl ChatShared {
             expires_at,
             managed_rules_only: self.options.managed_rules_only,
             bypass_available: false,
+            // The user picks where an "allow" rule is saved (docs/design/chat-structured.md §3).
+            choose_scope: true,
         };
         let Some(mut pending) = mapper::map_decision("PermissionRequest", &body, &ctx) else {
             let _ = self.write(proc, &deny("Denied: the request could not be shown in full.")).await;
@@ -851,6 +960,10 @@ impl ChatShared {
                 ("tool_use_id", "toolUseId"),
                 ("blocked_path", "blockedPath"),
                 ("decision_reason", "decisionReason"),
+                ("decision_reason_type", "decisionReasonType"),
+                ("title", "displayTitle"),
+                ("display_name", "displayName"),
+                ("description", "description"),
                 ("agent_id", "agentId"),
                 ("parent_tool_use_id", "parentToolUseId"),
             ] {
@@ -908,6 +1021,7 @@ impl ChatShared {
                     expires_at,
                     managed_rules_only: self.options.managed_rules_only,
                     bypass_available: false,
+                    choose_scope: false,
                 };
                 match mapper::map_decision("Elicitation", &body, &ctx) {
                     Some(pending) => {
@@ -966,8 +1080,15 @@ impl ChatShared {
                 consider(t);
             }
         }
+        // The idle ceiling only while nothing runs (the conditions `on_timer` closes on);
+        // otherwise a past deadline would wake the loop at once, over and over (BT-02).
         if let Some(idle) = self.options.chat_idle_exit
             && !proc.idle_exit.load(Ordering::Acquire)
+            && *proc.ready.borrow()
+            && !st.turn_running
+            && st.pending.is_empty()
+            && st.background == 0
+            && lock(&proc.outgoing).is_empty()
         {
             let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
             consider(Timestamp(st.last_activity.0.saturating_add(ms)));
@@ -976,6 +1097,7 @@ impl ChatShared {
     }
 
     async fn on_timer(&self, proc: &Arc<Proc>) {
+        self.timer_wakeups.fetch_add(1, Ordering::Relaxed);
         let ts = now();
         let expired: Vec<(RequestId, Card)> = {
             let mut st = lock(&self.state);
@@ -1146,6 +1268,7 @@ impl ClaudeAdapter {
                 proc: None,
                 generation: 0,
                 launching: false,
+                ultracode: req.ultracode,
                 status: "exited",
                 reason: None,
                 pending: HashMap::new(),
@@ -1164,6 +1287,7 @@ impl ClaudeAdapter {
             options: self.config.session.clone(),
             seq: AtomicU64::new(0),
             cli_version: Mutex::new(String::new()),
+            timer_wakeups: AtomicU64::new(0),
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -1195,7 +1319,7 @@ impl ChatShared {
     }
 
     async fn launch_now(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
-        let (req, trusted, mode) = {
+        let (req, trusted, mode, ultracode) = {
             let mut st = lock(&self.state);
             if st.closed {
                 return Err(policy("notRunning", "the chat was closed"));
@@ -1210,9 +1334,9 @@ impl ChatShared {
             let mut start = st.start.clone();
             start.permission_mode = Some(st.mode.clone());
             let resume = if st.resumable { st.vendor.clone() } else { None };
-            (LaunchRequest { start, resume }, st.trusted.clone(), st.mode.clone())
+            (LaunchRequest { start, resume }, st.trusted.clone(), st.mode.clone(), st.ultracode)
         };
-        let result = self.spawn(req, trusted, &mode).await;
+        let result = self.spawn(req, trusted, &mode, ultracode).await;
         let mut out = Vec::new();
         let mut st = lock(&self.state);
         st.launching = false;
@@ -1241,6 +1365,7 @@ impl ChatShared {
         req: LaunchRequest,
         trusted: Option<String>,
         mode: &str,
+        ultracode: bool,
     ) -> Result<Arc<Proc>, AdapterError> {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
         // trusted. Checked on every launch, resumes included.
@@ -1258,16 +1383,16 @@ impl ChatShared {
 
         let extra: Vec<(String, String)> =
             STREAM_ENV.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
-        let prepared = self.adapter.prepare(&req, true, &extra).await?;
+        // Ultracode with a level of its own goes in the generated settings.
+        let settings_ultracode = ultracode && req.start.effort.is_some();
+        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
         args.extend(["--permission-mode".to_string(), mode.to_string()]);
         if let Some(model) = &req.start.model {
             args.extend(["--model".to_string(), model.clone()]);
         }
-        if let Some(effort) = &req.start.effort {
-            args.extend(["--effort".to_string(), effort.clone()]);
-        }
+        args.extend(effort_args(req.start.effort.as_deref(), ultracode));
         if let Some(bad) = args.iter().find(|a| FORBIDDEN_FLAGS.contains(&a.as_str())) {
             return Err(AdapterError::Invalid(format!("{bad} is never passed")));
         }
@@ -1322,6 +1447,7 @@ impl ChatShared {
             files_checked_at: Mutex::new(now()),
             tampered: AtomicBool::new(false),
             initialize_id: self.next_id("init"),
+            capture: Capture::open(&self.adapter.config.paths, &self.id),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -1362,6 +1488,8 @@ impl ChatShared {
                 "cwd": cwd,
                 "permissionMode": mode,
                 "model": req.start.model,
+                "effort": req.start.effort,
+                "ultracode": ultracode,
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -1648,6 +1776,11 @@ impl ChatSession {
         lock(&self.shared.state).pending.values().map(|c| c.pending.request.clone()).collect()
     }
 
+    /// How often the chat's timer fired so far (tests).
+    pub fn timer_wakeups(&self) -> u64 {
+        self.shared.timer_wakeups.load(Ordering::Relaxed)
+    }
+
     /// The PID of the running process (tests).
     pub fn pid(&self) -> Option<u32> {
         self.shared.current().map(|p| p.pid)
@@ -1775,13 +1908,14 @@ impl ChatSession {
         Ok(applied)
     }
 
-    /// The permission mode (`default`, `acceptEdits` or `plan`): a control request while a
-    /// process runs, otherwise from the next launch on.
+    /// The permission mode (`default`, `acceptEdits`, `plan` or `auto`): a control request
+    /// while a process runs, otherwise from the next launch on. A mode the running CLI
+    /// refuses (`auto` on a model without it) is not kept: the error says why.
     pub async fn set_permission_mode(&self, mode: &str) -> Result<Applied, CoreError> {
         if !LAUNCH_PERMISSION_MODES.contains(&mode) {
             return Err(invalid(format!("permission mode {mode:?} is not offered")));
         }
-        lock(&self.shared.state).mode = mode.to_string();
+        let before = std::mem::replace(&mut lock(&self.shared.state).mode, mode.to_string());
         let applied = match self.shared.current() {
             Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
                 let r = self
@@ -1792,7 +1926,15 @@ impl ChatSession {
                         self.shared.options.chat_control_timeout,
                     )
                     .await;
-                if r.is_ok() { Applied::Now } else { Applied::NextStart }
+                match r {
+                    Ok(_) => Applied::Now,
+                    Err(e) if e == "no response" || e == "the process ended" => Applied::NextStart,
+                    Err(e) => {
+                        lock(&self.shared.state).mode = before;
+                        let message = stream::clean_text(stream::truncate(&e, 500).0);
+                        return Err(policy("modeRefused", message));
+                    }
+                }
             }
             _ => Applied::NextStart,
         };
@@ -1802,6 +1944,66 @@ impl ChatSession {
             json!({ "permissionMode": mode, "applied": applied.as_str(), "requested": true }),
         )]);
         Ok(applied)
+    }
+
+    /// The effort level (`low` … `max`, `None` for the model's default) and the Ultracode
+    /// switch, always both (the CLI turns Ultracode off on an effort change that omits it):
+    /// an `apply_flag_settings` control request while a process runs, then `get_settings`
+    /// for what the CLI applies; otherwise, or when the process cannot take it now, from the
+    /// next launch on (`--effort`). A change the running CLI refuses is not kept.
+    pub async fn apply_settings(&self, effort: Option<String>, ultracode: bool) -> Result<SettingsApplied, CoreError> {
+        if let Some(level) = &effort
+            && !stream::EFFORT_LEVELS.contains(&level.as_str())
+        {
+            return Err(invalid(format!("effort level {level:?} is not offered")));
+        }
+        let before = {
+            let mut st = lock(&self.shared.state);
+            let before = (st.start.effort.clone(), st.ultracode);
+            st.start.effort = effort.clone();
+            st.ultracode = ultracode;
+            before
+        };
+        let mut effective = None;
+        let applied = match self.shared.current() {
+            Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
+                // Only these two keys: `permissions` or `env` would replace the generated
+                // settings' own (cli-features.md §3.2).
+                let settings = json!({
+                    "effortLevel": effort,
+                    "ultracode": if ultracode { Value::Bool(true) } else { Value::Null },
+                });
+                let r = self
+                    .shared
+                    .control(
+                        &p,
+                        json!({ "subtype": "apply_flag_settings", "settings": settings }),
+                        self.shared.options.chat_control_timeout,
+                    )
+                    .await;
+                match r {
+                    Ok(_) => {
+                        effective = self.shared.read_settings(&p).await;
+                        Applied::Now
+                    }
+                    Err(e) if e == "no response" || e == "the process ended" => Applied::NextStart,
+                    Err(e) => {
+                        let mut st = lock(&self.shared.state);
+                        (st.start.effort, st.ultracode) = before;
+                        drop(st);
+                        let message = stream::clean_text(stream::truncate(&e, 500).0);
+                        return Err(policy("settingsRefused", message));
+                    }
+                }
+            }
+            _ => Applied::NextStart,
+        };
+        let mut payload = json!({ "effort": effort, "ultracode": ultracode, "applied": applied.as_str() });
+        if let Some(e) = &effective {
+            payload["effective"] = json!({ "effort": e.effort, "ultracode": e.ultracode });
+        }
+        self.shared.publish(vec![app_event(&self.id, EventKind::Other("effortChanged".into()), payload)]);
+        Ok(SettingsApplied { applied, effective })
     }
 
     /// Closes the chat: the process ends through the job (no write) and the event stream
@@ -2052,6 +2254,7 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
+            choose_scope: true,
         };
         let input = json!({ "command": "ls" });
         let p = mapper::map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": input }), &ctx)
@@ -2060,7 +2263,12 @@ mod tests {
         assert_eq!(deny["behavior"], "deny");
         let allow = structured_decision(
             &p,
-            &InteractionAnswer { option_id: Some("allow-once".into()), form_values: None, message: None },
+            &InteractionAnswer {
+                option_id: Some("allow-once".into()),
+                form_values: None,
+                message: None,
+                destination: None,
+            },
             &input,
         )
         .unwrap();
@@ -2073,6 +2281,24 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn effort_flags_and_the_applied_settings() {
+        assert!(effort_args(None, false).is_empty());
+        assert_eq!(effort_args(Some("high"), false), vec!["--effort", "high"]);
+        assert_eq!(effort_args(None, true), vec!["--effort", "ultracode"]);
+        assert_eq!(
+            effort_args(Some("high"), true),
+            vec!["--effort", "high"],
+            "the level stays; Ultracode is a setting"
+        );
+        let r = json!({ "applied": { "effort": "high", "ultracode": true }, "effective": { "env": { "TOKEN": "x" } } });
+        assert_eq!(effective_settings(&r), EffectiveSettings { effort: Some("high".into()), ultracode: Some(true) });
+        let r = json!({ "applied": { "effort": { "level": "xhigh" } } });
+        assert_eq!(effective_settings(&r).effort.as_deref(), Some("xhigh"));
+        assert_eq!(effective_settings(&json!({ "applied": { "effort": "--x" } })), EffectiveSettings::default());
+        assert_eq!(effective_settings(&json!({})), EffectiveSettings::default());
     }
 
     #[test]
