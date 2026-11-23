@@ -14,18 +14,22 @@ import type { EventsHandler, Runtime, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type {
   Applied,
+  ChatOptions,
   ChatSendResult,
   CliInfo,
   CommandError,
   InteractionRequest,
+  ModelInfo,
   ProfileView,
   Result,
   SessionEvent,
   SessionId,
   SessionStatus,
+  SettingsApplied,
   TrustItem,
   TrustStatus,
 } from '$lib/runtime/types';
+import { DEFAULT_OPTIONS } from '$lib/runtime/types';
 import { ui } from '$lib/stores';
 import { cardHistory, demoHistory, longHistory, reply, Script, type MockEvent } from './chatScripts';
 import {
@@ -41,6 +45,7 @@ import {
   planCard,
   PROJECTS,
   questionCard,
+  readCard,
   writeCard,
   type MockChat,
 } from './fixtures';
@@ -66,7 +71,10 @@ export const FLAGS = [
   'trust-changed', // the folder was trusted before with another fingerprint
   'trust-empty', // a folder that runs nothing on its own
   'trust-blocking', // a folder with its own apiKeyHelper: chats are refused there
+  'thinking', // m1 thinks for a while when opened (the live thinking row)
+  'no-catalog', // the CLI reports no model catalog
   'card-permission',
+  'card-read', // a Read outside the folders with a session-only rule (the scope picker)
   'card-edit',
   'card-write',
   'card-question',
@@ -151,14 +159,80 @@ const SLASH = [
   'todos',
 ];
 
+const TOOLS = ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch', 'Workflow'];
+const ALL_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+/** The model catalog the CLI's `initialize` reports (as the runtime cleaned it). */
+export const MOCK_MODELS: ModelInfo[] = [
+  {
+    value: 'default',
+    resolvedModel: 'claude-opus-5-5',
+    displayName: 'Default (recommended)',
+    description: 'Opus 5.5 · Most capable for complex work',
+    supportsEffort: true,
+    supportedEffortLevels: [...ALL_LEVELS],
+    supportsAdaptiveThinking: true,
+    supportsFastMode: true,
+    supportsAutoMode: true,
+  },
+  {
+    value: 'fable',
+    resolvedModel: 'claude-fable-5-2',
+    displayName: 'Fable 5.2',
+    description: 'For the hardest, longest-running tasks · may use usage credits',
+    supportsEffort: true,
+    supportedEffortLevels: [...ALL_LEVELS],
+    supportsAdaptiveThinking: true,
+    supportsFastMode: true,
+    supportsAutoMode: true,
+  },
+  {
+    value: 'opus',
+    resolvedModel: 'claude-opus-5-5',
+    displayName: 'Opus 5.5',
+    description: 'Complex reasoning and long tasks',
+    supportsEffort: true,
+    supportedEffortLevels: [...ALL_LEVELS],
+    supportsAdaptiveThinking: true,
+    supportsFastMode: true,
+    supportsAutoMode: true,
+  },
+  {
+    value: 'sonnet',
+    resolvedModel: 'claude-sonnet-5-5',
+    displayName: 'Sonnet 5.5',
+    description: 'Everyday coding',
+    supportsEffort: true,
+    supportedEffortLevels: [...ALL_LEVELS],
+    supportsAdaptiveThinking: true,
+    supportsFastMode: false,
+    supportsAutoMode: true,
+  },
+  {
+    value: 'haiku',
+    resolvedModel: 'claude-haiku-5-5',
+    displayName: 'Haiku 5.5',
+    description: 'Quick, simple tasks',
+    supportsEffort: true,
+    supportedEffortLevels: ['low', 'medium', 'high'],
+    supportsAdaptiveThinking: true,
+    supportsFastMode: false,
+    supportsAutoMode: false,
+  },
+];
+
+/** The model id a catalog value runs as. */
+const resolved = (model: string | null): string =>
+  MOCK_MODELS.find((m) => m.value === (model ?? 'default'))?.resolvedModel ?? model ?? 'claude-opus-5-5';
+
 /** What a started CLI reports first (the init event). */
 function initPayload(id: string): Record<string, Value> {
   return {
     vendorSessionId: `vendor-${id}`,
-    model: 'claude-opus-4-5',
+    model: 'claude-opus-5-5',
     permissionMode: 'default',
     cwd: PROJECTS[0]?.path ?? '',
-    tools: ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch'],
+    tools: TOOLS,
     slashCommands: SLASH,
     mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
     apiKeySource: 'none',
@@ -186,10 +260,13 @@ const COMMANDS: Value = [
   { name: 'todos', description: 'Show the todo list', argumentHint: null },
 ];
 
-function initScript(id: string): Script {
-  return new Script(`${id}-init`)
+function initScript(id: string, catalog = true): Script {
+  const s = new Script(`${id}-init`)
     .add('processStarted', { pid: 4242 }, 0)
-    .add('commandsChanged', { commands: COMMANDS }, 100)
+    .add('commandsChanged', { commands: COMMANDS }, 100);
+  if (catalog) s.add('modelsChanged', { models: MOCK_MODELS as unknown as Value }, 10);
+  return s
+    .add('settingsReported', { effort: 'medium', ultracode: false }, 40)
     .add('vendorSessionStarted', initPayload(id), 200);
 }
 
@@ -200,6 +277,8 @@ class MockSession {
   running = false;
   state: string = 'idle';
   cards: InteractionRequest[] = [];
+  /** What the chat starts with (the stored `chat.options.<id>`). */
+  options: ChatOptions = { ...DEFAULT_OPTIONS };
   #timers: ReturnType<typeof setTimeout>[] = [];
   #replies = 0;
   lastTs: number;
@@ -275,12 +354,18 @@ class MockSession {
 
   init(): void {
     this.emit('commandsChanged', { commands: COMMANDS });
+    if (!this.world.flags.has('no-catalog'))
+      this.emit('modelsChanged', { models: MOCK_MODELS as unknown as Value });
+    this.emit('settingsReported', {
+      effort: this.options.effort ?? 'medium',
+      ultracode: this.options.ultracode === true,
+    });
     this.emit('vendorSessionStarted', {
       vendorSessionId: `vendor-${this.chat.id}`,
-      model: 'claude-opus-4-5',
-      permissionMode: 'default',
+      model: resolved(this.options.model),
+      permissionMode: this.options.permissionMode ?? 'default',
       cwd: PROJECTS.find((p) => p.id === this.chat.projectId)?.path ?? 'C:\\src',
-      tools: ['Read', 'Edit', 'Write', 'Bash', 'Grep', 'Glob', 'Task', 'TodoWrite', 'WebFetch'],
+      tools: TOOLS,
       slashCommands: SLASH,
       mcpServers: [{ name: 'issue-tracker', status: 'connected' }],
       apiKeySource: 'none',
@@ -340,12 +425,13 @@ class MockWorld {
     const byId = (id: string) => this.chats.find((c) => c.id === id) as MockChat;
     const now = this.now;
 
+    const catalog = !f.has('no-catalog');
     const m1 = this.#session(byId('m1'));
     m1.running = true;
     if (f.has('starting')) {
       m1.record(new Script('m1-start').add('processStarted', { pid: 4242 }, 0).status('starting'));
     } else {
-      m1.record(initScript('m1'));
+      m1.record(initScript('m1', catalog));
       if (f.has('long') || f.has('perf')) m1.record(longHistory('m1'));
       else
         m1.record(
@@ -358,18 +444,22 @@ class MockWorld {
     const m2 = this.#session(byId('m2'));
     const card = f.has('card-permission')
       ? permissionCard('m2', now)
-      : f.has('card-edit')
-        ? editCard('m2', now)
-        : f.has('card-write')
-          ? writeCard('m2', now)
-          : f.has('card-question')
-            ? questionCard('m2', now)
-            : f.has('card-plan')
-              ? planCard('m2', now)
-              : f.has('card-elicitation')
-                ? elicitationCard('m2', now)
-                : null;
-    m2.record(initScript('m2'));
+      : f.has('card-read')
+        ? readCard('m2', now)
+        : f.has('card-edit')
+          ? editCard('m2', now)
+          : f.has('card-write')
+            ? writeCard('m2', now)
+            : f.has('card-question')
+              ? questionCard('m2', now)
+              : f.has('card-plan')
+                ? planCard('m2', now)
+                : f.has('card-elicitation')
+                  ? elicitationCard('m2', now)
+                  : null;
+    // A card that has waited a minute (its turn started then), not an hour.
+    m2.lastTs = now - 120_000;
+    m2.record(initScript('m2', catalog));
     m2.record(cardHistory('m2', card));
     if (card && f.has('card-question') && f.has('card-permission'))
       m2.record(new Script('m2-more').card(questionCard('m2', now)));
@@ -454,6 +544,16 @@ class MockWorld {
       );
       s.respond('Move the status-line parsing', true);
     }
+    if (f.has('thinking')) {
+      s.emit(
+        'userPrompt',
+        { text: 'Why does the bridge drop the second hook response?', attachments: [] },
+        { itemId: 'm1-think' },
+      );
+      s.emit('statusChanged', { state: 'working' });
+      const think = new Script('m1-think').thinkingLive('', 60_000, 18_000);
+      s.play(think);
+    }
     if (f.has('perf')) {
       s.emit('userPrompt', { text: 'Stream something long.', attachments: [] }, { itemId: 'm1-perf' });
       s.emit('statusChanged', { state: 'working' });
@@ -511,6 +611,11 @@ class MockWorld {
   // The runtime
 
   runtime(): Runtime {
+    const catalogFor = (profileId: string): ModelInfo[] =>
+      this.flags.has('no-catalog') ||
+      this.views.find((v) => v.profile.id === profileId)?.signIn !== 'signedIn'
+        ? []
+        : MOCK_MODELS;
     const refusal = Object.keys(REFUSALS).find((f) => this.flags.has(f));
     const refuse = (): Result<never> | null => {
       if (!refusal) return null;
@@ -523,7 +628,12 @@ class MockWorld {
 
     return {
       available: true,
+      replayMarker: true,
       profiles: {
+        models: async (profileId) => {
+          await wait(80);
+          return ok(catalogFor(profileId));
+        },
         list: async () => ok(this.views),
         create: async (label, color) => {
           const id = `mocknew${this.#nextId++}`;
@@ -654,7 +764,7 @@ class MockWorld {
         },
       },
       sessions: {
-        start: async (projectId, profileId, _options, onEvents) => {
+        start: async (projectId, profileId, options, onEvents) => {
           await wait(200);
           const refused = refuse() ?? untrusted(projectId);
           if (refused) return refused;
@@ -668,6 +778,7 @@ class MockWorld {
           };
           this.chats = [chat, ...this.chats];
           const s = this.#session(chat);
+          s.options = { ...options };
           s.handlers.push(onEvents);
           s.boot();
           return ok({ sessionId: chat.id });
@@ -730,7 +841,8 @@ class MockWorld {
           if (this.flags.has('action-error'))
             return fail('controlRequestRefused', 'The CLI refused to change the model.');
           const s = this.sessions.get(sessionId);
-          if (s?.running) s.emit('modelChanged', { model: model ?? 'claude-opus-4-5', applied: 'now' });
+          if (s) s.options = { ...s.options, model };
+          if (s?.running) s.emit('modelChanged', { model: resolved(model), applied: 'now' });
           return ok<Applied>(s?.running ? 'now' : 'nextStart');
         },
         setPermissionMode: async (sessionId, mode) => {
@@ -738,13 +850,58 @@ class MockWorld {
           if (this.flags.has('action-error'))
             return fail('controlRequestRefused', 'The mode change was refused.');
           const s = this.sessions.get(sessionId);
+          const model = MOCK_MODELS.find((m) => m.value === (s?.options.model ?? 'default'));
+          if (mode === 'auto' && s?.running && model && !model.supportsAutoMode)
+            return fail(
+              'modeRefused',
+              'Cannot set permission mode to auto: auto mode unavailable for this model',
+            );
+          if (s) s.options = { ...s.options, permissionMode: mode };
           if (s?.running) s.emit('permissionModeChanged', { permissionMode: mode, applied: 'now' });
           return ok<Applied>(s?.running ? 'now' : 'nextStart');
+        },
+        applySettings: async (sessionId, settings) => {
+          await wait(150);
+          if (this.flags.has('action-error'))
+            return fail('settingsRefused', 'The CLI refused the effort change.');
+          const s = this.sessions.get(sessionId);
+          if (!s) return fail('notFound', 'No such chat.', 'notFound');
+          s.options = { ...s.options, effort: settings.effort, ultracode: settings.ultracode };
+          const now = s.running;
+          const effective = now
+            ? { effort: settings.effort ?? 'medium', ultracode: settings.ultracode }
+            : null;
+          s.emit('effortChanged', {
+            effort: settings.effort,
+            ultracode: settings.ultracode,
+            applied: now ? 'now' : 'nextStart',
+            ...(effective ? { effective } : {}),
+          });
+          return ok<SettingsApplied>({ applied: now ? 'now' : 'nextStart', effective });
         },
         attachEvents: async (sessionId, afterSeq, onEvents) => {
           const s = this.sessions.get(sessionId);
           if (!s) return ok(false);
-          onEvents(s.events.filter((e) => e.seq > afterSeq));
+          const replay = s.events.filter((e) => e.seq > afterSeq);
+          onEvents(replay);
+          // The end of the replay, as the runtime marks it (chat-structured.md 4).
+          onEvents([
+            {
+              seq: 0,
+              ts: Date.now(),
+              sessionId,
+              turnId: null,
+              itemId: null,
+              kind: { type: 'other', value: 'replayDone' },
+              payload: {
+                lastSeq: replay.at(-1)?.seq ?? afterSeq,
+                running: s.running,
+                options: s.options as unknown as Value,
+              },
+              source: 'app',
+              raw: null,
+            },
+          ]);
           s.handlers.push(onEvents);
           this.#afterAttach(s);
           return ok(s.running);
@@ -784,6 +941,28 @@ class MockWorld {
             s.emit('statusChanged', { state: 'working' });
             const allowed = answer.optionId !== null && !/deny|decline|keep/u.test(answer.optionId);
             const rest = new Script(`${s.chat.id}-after`);
+            // As in the real chat: the approved tool ends at once, then the model is quiet for
+            // a few seconds before it thinks (the Working row shows meanwhile).
+            const running = [...s.events]
+              .reverse()
+              .find(
+                (e) =>
+                  e.kind.type === 'toolCallStarted' ||
+                  (e.kind as { value?: string }).value === 'toolCallStarted',
+              );
+            const toolUseId = (running?.payload as Record<string, Value> | null)?.toolUseId ?? null;
+            if (toolUseId && allowed)
+              rest.add(
+                'toolCallFinished',
+                {
+                  toolUseId,
+                  result: { text: 'test result: ok. 41 passed; 0 failed', truncated: false, bytes: 37 },
+                  durationMs: 2100,
+                },
+                250,
+              );
+            else if (toolUseId) rest.add('toolCallFailed', { toolUseId, error: 'Denied by the user' }, 100);
+            rest.thinkingLive('', 2400, 420, 3200);
             if (allowed) rest.text('Allowed. The tests pass: **41 passed**, none failed.', { stream: true });
             else rest.text('Understood — I won’t run it. Tell me what to do instead.', { stream: true });
             rest.turn(5_200, 300, 120, 8_000, 0.02).status('idle', 20);

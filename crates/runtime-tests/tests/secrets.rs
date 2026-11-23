@@ -47,7 +47,12 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     let id: dardanus_core::RequestId = serde_json::from_value(opened.payload["request"]["id"].clone()).unwrap();
     s.answer(
         id,
-        dardanus_core::InteractionAnswer { option_id: Some("allow-once".into()), form_values: None, message: None },
+        dardanus_core::InteractionAnswer {
+            option_id: Some("allow-once".into()),
+            form_values: None,
+            message: None,
+            destination: None,
+        },
     )
     .await
     .unwrap();

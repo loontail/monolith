@@ -92,6 +92,8 @@ export class ThinkingItem extends StreamedItem {
   readonly kind = 'thinking';
   redacted = $state(false);
   endedAt = $state<number | null>(null);
+  /** The CLI's token estimate for the block (live), or null when it reported none. */
+  tokens = $state<number | null>(null);
 }
 
 export class ToolItem {
@@ -253,6 +255,15 @@ export class ChatTimeline {
   edits = $state.raw<ToolItem[]>([]);
   /** A turn is in progress since the last user message (for the Working row). */
   turnOpen = $state(false);
+  /** When the open turn began (its user message), for the Working row's timer. */
+  turnStartedAt = $state<number | null>(null);
+  /** Output tokens of the open turn so far (live `outputProgress`, all its API calls). */
+  turnOutput = $state(0);
+  /**
+   * Messages sent while a turn ran: shown after the conversation until that turn ends, so
+   * the turn's own text keeps streaming above them (CU-06).
+   */
+  queued = $state.raw<UserItem[]>([]);
 
   readonly #schedule: Schedule;
   // Indexes and buffers, not state: views read the published lists and the items' fields.
@@ -262,9 +273,15 @@ export class ChatTimeline {
   readonly #byItemId = new Map<string, UserItem>();
   readonly #dirty = new Set<SubagentItem | null>();
   readonly #pending = new Map<StreamedItem, string>();
+  /** The latest output count per API response of the open turn. */
+  readonly #output = new Map<string, number>();
   /* eslint-enable svelte/prefer-svelte-reactivity */
+  readonly #queued: UserItem[] = [];
+  #queuedDirty = false;
   #flushQueued = false;
   #lastTs = 0;
+  /** The time of the main conversation's last visible step (thinking is timed from it). */
+  #lastStep = 0;
   #local = 0;
   /** Text items of the current turn, for the footer's Copy. */
   #turnText: TextItem[] = [];
@@ -286,24 +303,50 @@ export class ChatTimeline {
     this.#pending.clear();
   }
 
-  /** The user's message, shown at once; the `userPrompt` event confirms it later. */
-  addLocal(text: string, attachments: AttachmentView[], ts = Date.now()): UserItem {
+  /**
+   * The user's message, shown at once; the `userPrompt` event confirms it later. Sent while
+   * a turn runs (`queued`), it waits after the conversation until that turn ends.
+   */
+  addLocal(text: string, attachments: AttachmentView[], ts = Date.now(), queued = false): UserItem {
     const item = new UserItem(`local:${++this.#local}`, ts, text, attachments, true);
-    this.#append(null, item);
-    this.turnOpen = true;
+    if (queued && this.turnOpen) {
+      this.#queued.push(item);
+      this.#queuedDirty = true;
+    } else {
+      this.#append(null, item);
+      this.#beginTurn(ts);
+    }
     this.#publish();
     return item;
   }
 
   /** A message that could not be sent goes away again (its text returns to the draft). */
   removeLocal(item: UserItem): void {
+    const q = this.#queued.indexOf(item);
+    if (q >= 0) {
+      this.#queued.splice(q, 1);
+      this.#queuedDirty = true;
+      this.#publish();
+      return;
+    }
     const i = this.#root.indexOf(item);
     if (i < 0) return;
     this.#root.splice(i, 1);
     this.#byKey.delete(item.key);
     this.#dirty.add(null);
     this.turnOpen = false;
+    this.turnStartedAt = null;
     this.#publish();
+  }
+
+  /**
+   * The replay of a chat ended (`replayDone`): without a process nothing it shows runs on
+   * (streaming, tools, the open turn), and messages that waited go into the transcript.
+   */
+  settle(running: boolean): void {
+    this.apply([
+      { type: 'replayDone', running, lastSeq: 0, options: null, seq: 0, ts: this.#lastTs, itemId: null },
+    ]);
   }
 
   get(key: string): ChatItem | undefined {
@@ -312,6 +355,8 @@ export class ChatTimeline {
 
   /** The user's last message (Retry sends its text again, on the click). */
   lastUserMessage(): UserItem | undefined {
+    const waiting = this.#queued.at(-1);
+    if (waiting) return waiting;
     for (let i = this.#root.length - 1; i >= 0; i--) {
       const item = this.#root[i];
       if (item instanceof UserItem) return item;
@@ -319,37 +364,102 @@ export class ChatTimeline {
     return undefined;
   }
 
+  /** A turn begins with its user message: the timer and the live counter start. */
+  #beginTurn(ts: number): void {
+    if (!this.turnOpen || this.turnStartedAt === null) {
+      this.turnStartedAt = ts;
+      this.#output.clear();
+      this.turnOutput = 0;
+    }
+    this.turnOpen = true;
+    this.#lastStep = ts;
+  }
+
+  /** The turn ended: messages that waited for it join the transcript (they come next). */
+  #endTurn(): void {
+    this.turnOpen = false;
+    this.turnStartedAt = null;
+    if (this.#queued.length === 0) return;
+    for (const item of this.#queued.splice(0)) this.#append(null, item);
+    this.#queuedDirty = true;
+  }
+
+  #userPrompt(e: Extract<ChatEvent, { type: 'userPrompt' }>): void {
+    const pendingText = (x: ChatItem) => x instanceof UserItem && x.pending && x.text === e.text;
+    const known = e.itemId ? this.#byItemId.get(e.itemId) : undefined;
+    const local =
+      known ??
+      (this.#queued.find(pendingText) as UserItem | undefined) ??
+      (this.#root.find(pendingText) as UserItem | undefined);
+    const waiting = local !== undefined && this.#queued.includes(local);
+    // Queued behind a running turn: that turn's text keeps streaming above it (CU-06).
+    const queued = e.queued && this.turnOpen && (local === undefined || waiting);
+    if (!queued) this.#finishStreaming();
+    if (local) {
+      local.pending = false;
+      if (e.itemId) {
+        local.itemId = e.itemId;
+        this.#byItemId.set(e.itemId, local);
+      }
+      if (waiting && !queued) {
+        // The runtime started a turn with it after all.
+        this.#queued.splice(this.#queued.indexOf(local), 1);
+        this.#queuedDirty = true;
+        this.#append(null, local);
+      }
+    } else {
+      const item = new UserItem(
+        `user:${e.itemId ?? e.seq}`,
+        e.ts,
+        e.text,
+        e.attachments.map((a) => ({ ...a, url: null })),
+        false,
+      );
+      item.itemId = e.itemId;
+      if (e.itemId) this.#byItemId.set(e.itemId, item);
+      if (queued) {
+        this.#queued.push(item);
+        this.#queuedDirty = true;
+      } else this.#append(null, item);
+    }
+    if (queued) return;
+    this.#turnText = [];
+    this.#beginTurn(e.ts);
+  }
+
   #apply(e: ChatEvent): void {
     const prevTs = this.#lastTs || e.ts;
     this.#lastTs = e.ts;
     switch (e.type) {
-      case 'userPrompt': {
-        this.#finishStreaming();
-        const known = e.itemId ? this.#byItemId.get(e.itemId) : undefined;
-        const local =
-          known ??
-          (this.#root.find((x) => x.kind === 'user' && x.pending && x.text === e.text) as
-            UserItem | undefined);
-        if (local) {
-          local.pending = false;
-          if (e.itemId) {
-            local.itemId = e.itemId;
-            this.#byItemId.set(e.itemId, local);
+      case 'userPrompt':
+        this.#userPrompt(e);
+        break;
+      case 'thinkingProgress': {
+        if (e.messageId !== null && e.blockIndex !== null) {
+          const known = this.#byKey.get(`th:${e.messageId}:${e.blockIndex}`);
+          if (known instanceof ThinkingItem) {
+            if (known.streaming) known.tokens = e.estimatedTokens;
+            break;
           }
-        } else {
-          const item = new UserItem(
-            `user:${e.itemId ?? e.seq}`,
+          // The block began now: it shows at once, timed from here.
+          const item = this.#streamed(
+            'thinking',
+            { messageId: e.messageId, blockIndex: e.blockIndex, parent: null, ts: e.ts },
             e.ts,
-            e.text,
-            e.attachments.map((a) => ({ ...a, url: null })),
-            false,
-          );
-          item.itemId = e.itemId;
-          if (e.itemId) this.#byItemId.set(e.itemId, item);
-          this.#append(null, item);
+            true,
+          ) as ThinkingItem;
+          item.tokens = e.estimatedTokens;
+          break;
         }
-        this.#turnText = [];
-        this.turnOpen = true;
+        const open = this.#root.findLast((x) => x instanceof ThinkingItem && x.streaming);
+        if (open instanceof ThinkingItem) open.tokens = e.estimatedTokens;
+        break;
+      }
+      case 'outputProgress': {
+        this.#output.set(e.messageId, e.outputTokens);
+        let sum = 0;
+        for (const n of this.#output.values()) sum += n;
+        this.turnOutput = sum;
         break;
       }
       case 'textDelta':
@@ -374,10 +484,15 @@ export class ChatTimeline {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
         }
+        if (e.parent === null) this.#lastStep = e.ts;
         break;
       }
+      case 'cardAnswered':
+        this.#lastStep = e.ts;
+        break;
       case 'toolStarted': {
         if (this.#byKey.has(e.toolUseId)) break;
+        if (e.parent === null) this.#lastStep = e.ts;
         this.#finishStreaming(e.parent);
         if (e.kind === 'task') {
           const sub = this.#subagent(e.toolUseId, e.parent, e.ts);
@@ -401,6 +516,7 @@ export class ChatTimeline {
       }
       case 'toolFinished': {
         const item = this.#byKey.get(e.toolUseId);
+        if (item && 'parent' in item && item.parent === null) this.#lastStep = e.ts;
         if (item instanceof ToolItem) {
           item.phase = 'done';
           item.result = e.result;
@@ -414,6 +530,7 @@ export class ChatTimeline {
       }
       case 'toolFailed': {
         const item = this.#byKey.get(e.toolUseId);
+        if (item && 'parent' in item && item.parent === null) this.#lastStep = e.ts;
         if (item instanceof ToolItem || item instanceof SubagentItem) {
           item.phase = 'failed';
           item.error = e.error;
@@ -471,7 +588,8 @@ export class ChatTimeline {
           contextPercent: u.contextPercent,
         };
         this.#turnText = [];
-        this.turnOpen = false;
+        this.#lastStep = e.ts;
+        this.#endTurn();
         break;
       }
       case 'turnFailed': {
@@ -486,7 +604,8 @@ export class ChatTimeline {
             : new FailedItem(`fail:${e.seq || e.ts}`, e.subtype, e.message),
         );
         this.#turnText = [];
-        this.turnOpen = false;
+        this.#lastStep = e.ts;
+        this.#endTurn();
         break;
       }
       case 'compaction':
@@ -524,24 +643,44 @@ export class ChatTimeline {
         this.flush();
         this.#finishStreaming();
         this.#settleRunning('failed');
-        this.turnOpen = false;
+        this.#endTurn();
+        break;
+      case 'replayDone':
+        // The replay ended without a process: nothing it showed runs on (CU-04).
+        if (!e.running) {
+          this.flush();
+          this.#finishStreaming();
+          this.#settleRunning('failed');
+          this.#endTurn();
+        }
         break;
       default:
         break;
     }
   }
 
-  /** The text or thinking item of a content block, created on its first delta or final. */
+  /**
+   * The text or thinking item of a content block, created on its first delta, its start or
+   * its final. Thinking without a start of its own is timed from the main conversation's
+   * last visible step (a tool result, an answer, the prompt), not from the event just before
+   * it, which often shares its time (CU-09).
+   */
   #streamed(
     kind: 'text' | 'thinking',
     e: { messageId: string; blockIndex: number; parent: string | null; ts: number },
     prevTs: number,
+    exactStart = false,
   ): StreamedItem {
     const key = `${kind === 'text' ? 't' : 'th'}:${e.messageId}:${e.blockIndex}`;
     const known = this.#byKey.get(key);
     if (known instanceof StreamedItem) return known;
+    const thinkingStart = exactStart
+      ? e.ts
+      : e.parent === null && this.#lastStep > 0
+        ? Math.min(this.#lastStep, e.ts)
+        : prevTs;
     const item =
-      kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, prevTs);
+      kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, thinkingStart);
     this.#append(e.parent, item);
     if (item instanceof TextItem && e.parent === null) this.#turnText.push(item);
     return item;
@@ -622,6 +761,10 @@ export class ChatTimeline {
       else owner.children = owner.list.slice();
     }
     this.#dirty.clear();
+    if (this.#queuedDirty) {
+      this.queued = this.#queued.slice();
+      this.#queuedDirty = false;
+    }
   }
 }
 

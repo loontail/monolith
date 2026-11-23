@@ -7,7 +7,8 @@
   import Square from '@lucide/svelte/icons/square';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { safeColor } from '$lib/chats';
-  import { MODE_LABEL, modelName, modeOf } from '$lib/chat/composer';
+  import { modeName } from '$lib/chat/composer';
+  import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { pillOf, sessionPill } from '$lib/sessions/state';
@@ -27,8 +28,14 @@
       ? pillOf(session.state, session.running)
       : sessionPill({ status: chat.session.status, running: session?.running ?? false, exitCode: null }),
   );
-  let model = $derived(modelName(session?.options.model ?? null) ?? modelName(session?.init?.model ?? null));
-  let mode = $derived(modeOf(session?.options.permissionMode ?? session?.init?.permissionMode));
+  let model = $derived(
+    modelLabel(
+      sessions.catalog(session, chat.session.profileId),
+      session?.options.model ?? null,
+      session?.init?.model ?? null,
+    ),
+  );
+  let mode = $derived(session?.options.permissionMode ?? session?.init?.permissionMode ?? 'default');
 
   let editing = $state(false);
   let draft = $state('');
@@ -45,6 +52,9 @@
   }
 
   async function save(): Promise<void> {
+    // Esc (or a save already done) ended the edit; the blur of the removed input must not
+    // save it (CU-12).
+    if (!editing) return;
     const next = draft.trim();
     editing = false;
     if (next === '' || next === title) return;
@@ -105,7 +115,7 @@
       {/if}
       <span class="text-faint" aria-hidden="true">·</span>
       <span class={cn('shrink-0', mode !== 'default' && 'text-body')} title={t('mode.label')}>
-        {t(MODE_LABEL[mode])}
+        {modeName(mode, t)}
       </span>
     </p>
   </div>

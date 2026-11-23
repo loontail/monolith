@@ -19,7 +19,7 @@ fn typed(t: &str) -> UserInput {
 }
 
 fn pick(id: &str) -> InteractionAnswer {
-    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None }
+    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None, destination: None }
 }
 
 /// Stops the session and checks the exit cleanup.

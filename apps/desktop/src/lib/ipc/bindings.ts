@@ -132,9 +132,11 @@ export const commands = {
 	 */
 	sessionSend: (sessionId: SessionId, message: SendMessage_Deserialize, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send", { sessionId, message }, options)),
 	/**
-	 *  Re-attaches the timeline after a UI reload: stored events after `after_seq`, then live
-	 *  ones (dedupe by `seq`; transient deltas are live only and carry `seq` 0). Works for
-	 *  open and closed chats; true while the chat's process runs.
+	 *  Re-attaches the timeline after a UI reload or an app restart: stored events after
+	 *  `after_seq`, then a `replayDone { lastSeq, running, options }` marker, then live ones
+	 *  (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
+	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
+	 *  True while the chat's process runs.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
 	/**  The control-protocol interrupt, only while a turn runs (once per turn). */
@@ -152,10 +154,23 @@ export const commands = {
 	 */
 	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
-	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`): a control request while
-	 *  its process runs, otherwise from the next start.
+	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
+	 *  while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
+	 *  running CLI does not take it (`auto` on a model without it).
 	 */
 	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
+	/**
+	 *  The effort level and the Ultracode switch, always both (spec §4): an
+	 *  `apply_flag_settings` control request while the chat's process runs (then
+	 *  `get_settings` for what the CLI applies), otherwise from the next start (`--effort`).
+	 *  Refused (`settingsRefused`) when the running CLI does not take it.
+	 */
+	sessionApplySettings: (sessionId: SessionId, settings: ChatSettings_Deserialize, options?: InvokeOptions) => typedError<SettingsResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_apply_settings", { sessionId, settings }, options)),
+	/**
+	 *  The model catalog a profile's CLI last reported (kept from each chat start), for the
+	 *  home composer before a chat runs. Empty when no chat of the profile has run yet.
+	 */
+	profileModels: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models", { profileId }, options)),
 	/**  Renames a chat (1-200 printable characters). */
 	chatRename: (sessionId: SessionId, title: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("chat_rename", { sessionId, title }, options)),
 	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
@@ -262,17 +277,40 @@ export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions_Deserialize = {
 	model?: string | null,
-	/**  `default`, `acceptEdits` or `plan`. */
+	/**  `default`, `acceptEdits`, `plan` or `auto`. */
 	permissionMode?: string | null,
+	/**  `low`, `medium`, `high`, `xhigh` or `max`. */
 	effort?: string | null,
+	/**  Ultracode on (`None` and `false`: off). */
+	ultracode?: boolean | null,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions_Serialize = {
 	model: string | null,
-	/**  `default`, `acceptEdits` or `plan`. */
+	/**  `default`, `acceptEdits`, `plan` or `auto`. */
 	permissionMode: string | null,
+	/**  `low`, `medium`, `high`, `xhigh` or `max`. */
 	effort: string | null,
+	/**  Ultracode on (`None` and `false`: off). */
+	ultracode: boolean | null,
+};
+
+/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+export type ChatSettings = ChatSettings_Serialize | ChatSettings_Deserialize;
+
+/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+export type ChatSettings_Deserialize = {
+	/**  `low` … `max`; `None` is the model's default. */
+	effort?: string | null,
+	ultracode: boolean,
+};
+
+/**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
+export type ChatSettings_Serialize = {
+	/**  `low` … `max`; `None` is the model's default. */
+	effort: string | null,
+	ultracode: boolean,
 };
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
@@ -375,13 +413,38 @@ export type DefaultLoginView_Serialize = {
 	alreadyAdopted: boolean,
 };
 
+/**  What the CLI reports it applies (`get_settings`). */
+export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
+
+/**  What the CLI reports it applies (`get_settings`). */
+export type EffectiveView_Deserialize = {
+	effort?: string | null,
+	ultracode?: boolean | null,
+};
+
+/**  What the CLI reports it applies (`get_settings`). */
+export type EffectiveView_Serialize = {
+	effort: string | null,
+	ultracode: boolean | null,
+};
+
 export type Event = Event_Serialize | Event_Deserialize;
 
 export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
 /**  A streamed piece of assistant text (*transient*: live channel only). */
 { type: "agentTextDelta" } | { type: "agentText" } | 
 /**  A streamed piece of a thinking block (*transient*: live channel only). */
-{ type: "agentThinkingDelta" } | { type: "agentThinking" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | { type: "other"; value: string };
+{ type: "agentThinkingDelta" } | { type: "agentThinking" } | 
+/**
+ *  Live progress of a thinking block: its start, then the CLI's running token
+ *  estimate (`system/thinking_tokens`) (*transient*: live channel only).
+ */
+{ type: "agentThinkingProgress" } | 
+/**
+ *  The output tokens of the API response being streamed (`message_delta.usage`)
+ *  (*transient*: live channel only).
+ */
+{ type: "outputProgress" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
@@ -468,6 +531,11 @@ export type InteractionAnswer_Deserialize = {
 	optionId?: string | null,
 	formValues?: Value | null,
 	message?: string | null,
+	/**
+	 *  The scope the user picked for an "always" option (one of its `scopes`); `None`
+	 *  keeps the option's own `scope`.
+	 */
+	destination?: string | null,
 };
 
 export type InteractionAnswer_Serialize = {
@@ -475,6 +543,11 @@ export type InteractionAnswer_Serialize = {
 	optionId: string | null,
 	formValues: Value | null,
 	message: string | null,
+	/**
+	 *  The scope the user picked for an "always" option (one of its `scopes`); `None`
+	 *  keeps the option's own `scope`.
+	 */
+	destination: string | null,
 };
 
 export type InteractionKind = { type: "permission" } | { type: "question" } | { type: "planApproval" } | { type: "elicitation" } | { type: "auth" } | { type: "other"; value: string };
@@ -487,10 +560,17 @@ export type InteractionOption_Deserialize = {
 	kind: OptionKind,
 	/**
 	 *  For "always" options: the exact scope the vendor offered (e.g. "session",
-	 *  "localSettings", "projectSettings", "userSettings"); never widened (brief 8.4).
+	 *  "localSettings", "projectSettings", "userSettings").
 	 */
 	scope?: string | null,
 	detail?: string | null,
+	/**
+	 *  The scopes the user may pick for this "always" option instead of `scope` (the
+	 *  first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
+	 *  the other rule destinations here on the user's request (docs/design/chat-structured.md
+	 *  §3); nothing is ever saved to a scope the user did not pick.
+	 */
+	scopes?: string[],
 };
 
 export type InteractionOption_Serialize = {
@@ -499,10 +579,17 @@ export type InteractionOption_Serialize = {
 	kind: OptionKind,
 	/**
 	 *  For "always" options: the exact scope the vendor offered (e.g. "session",
-	 *  "localSettings", "projectSettings", "userSettings"); never widened (brief 8.4).
+	 *  "localSettings", "projectSettings", "userSettings").
 	 */
 	scope: string | null,
 	detail: string | null,
+	/**
+	 *  The scopes the user may pick for this "always" option instead of `scope` (the
+	 *  first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
+	 *  the other rule destinations here on the user's request (docs/design/chat-structured.md
+	 *  §3); nothing is ever saved to a scope the user did not pick.
+	 */
+	scopes: string[],
 };
 
 export type InteractionRequest = InteractionRequest_Serialize | InteractionRequest_Deserialize;
@@ -555,6 +642,54 @@ export type LoginMode =
 "browser" | 
 /**  The CLI's own sign-in in an embedded console (the fallback). */
 "console";
+
+/**  A profile's model catalog as its CLI last reported it. */
+export type ModelCatalog = ModelCatalog_Serialize | ModelCatalog_Deserialize;
+
+/**  A profile's model catalog as its CLI last reported it. */
+export type ModelCatalog_Deserialize = {
+	models?: ModelInfo_Deserialize[],
+	/**  When a chat of the profile last reported it; `None`: never. */
+	updatedAt?: Timestamp | null,
+};
+
+/**  A profile's model catalog as its CLI last reported it. */
+export type ModelCatalog_Serialize = {
+	models: ModelInfo_Serialize[],
+	/**  When a chat of the profile last reported it; `None`: never. */
+	updatedAt: Timestamp | null,
+};
+
+/**  One model the CLI offers (`initialize.models`, cleaned by the adapter). */
+export type ModelInfo = ModelInfo_Serialize | ModelInfo_Deserialize;
+
+/**  One model the CLI offers (`initialize.models`, cleaned by the adapter). */
+export type ModelInfo_Deserialize = {
+	/**  What `--model` / `set_model` take (`default`, `fable`, an alias or an id). */
+	value?: string,
+	resolvedModel?: string | null,
+	displayName?: string | null,
+	description?: string | null,
+	supportsEffort?: boolean,
+	supportedEffortLevels?: string[],
+	supportsAdaptiveThinking?: boolean,
+	supportsFastMode?: boolean,
+	supportsAutoMode?: boolean,
+};
+
+/**  One model the CLI offers (`initialize.models`, cleaned by the adapter). */
+export type ModelInfo_Serialize = {
+	/**  What `--model` / `set_model` take (`default`, `fable`, an alias or an id). */
+	value: string,
+	resolvedModel: string | null,
+	displayName: string | null,
+	description: string | null,
+	supportsEffort: boolean,
+	supportedEffortLevels: string[],
+	supportsAdaptiveThinking: boolean,
+	supportsFastMode: boolean,
+	supportsAutoMode: boolean,
+};
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -932,6 +1067,25 @@ export type SettingKey =
  *  a valid profile id.
  */
 "ui.defaultProfile";
+
+/**  Where an effort change took effect, and what the CLI applies after it. */
+export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
+
+/**  Where an effort change took effect, and what the CLI applies after it. */
+export type SettingsResult_Deserialize = {
+	/**  "now" (the running process took it) or "nextStart". */
+	applied: string,
+	/**  Read back from the CLI after a change it took; `None` when it was not asked. */
+	effective?: EffectiveView_Deserialize | null,
+};
+
+/**  Where an effort change took effect, and what the CLI applies after it. */
+export type SettingsResult_Serialize = {
+	/**  "now" (the running process took it) or "nextStart". */
+	applied: string,
+	/**  Read back from the CLI after a change it took; `None` when it was not asked. */
+	effective: EffectiveView_Serialize | null,
+};
 
 export type SignInState = 
 /**  Created, never signed in. */

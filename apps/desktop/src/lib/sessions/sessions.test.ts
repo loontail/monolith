@@ -254,7 +254,9 @@ const card: InteractionRequest = {
   kind: { type: 'permission' },
   title: 'Bash',
   payload: {},
-  options: [{ id: 'allow-once', label: 'Allow once', kind: 'allowOnce', scope: null, detail: null }],
+  options: [
+    { id: 'allow-once', label: 'Allow once', kind: 'allowOnce', scope: null, detail: null, scopes: [] },
+  ],
   form: null,
   expiresAt: null,
 };
@@ -459,7 +461,10 @@ describe('SessionsStore', () => {
     expect(live?.state).toBe('working');
     expect(live?.working).toBe(true);
     expect(live?.timeline.items.filter((i) => i.kind === 'user')).toHaveLength(1);
-    expect(h.patchSession).toHaveBeenCalledWith('s1', { status: { state: 'working' } });
+    expect(h.patchSession).toHaveBeenCalledWith('s1', {
+      status: { state: 'working' },
+      ts: expect.any(Number),
+    });
     emit([event('titleChanged', { title: ' Fix CI ' })]);
     expect(live?.title).toBe('Fix CI');
   });
@@ -476,9 +481,23 @@ describe('SessionsStore', () => {
     expect(store.inbox.map((c) => c.request.id)).toEqual(['r1', 'r2', 'r3']);
     expect(store.get('s1')?.timeline.items.map((i) => i.key)).toEqual(['card:r1', 'card:r2', 'card:r3']);
     expect(answer).not.toHaveBeenCalled();
-    expect(await store.answer('r1', { optionId: 'allow-once', formValues: null, message: null })).toBe(true);
+    expect(
+      await store.answer('r1', {
+        optionId: 'allow-once',
+        formValues: null,
+        message: null,
+        destination: null,
+      }),
+    ).toBe(true);
     expect(store.card('r1')).toMatchObject({ status: 'answered', answeredWith: 'allow-once' });
-    expect(await store.answer('r1', { optionId: 'allow-once', formValues: null, message: null })).toBe(false);
+    expect(
+      await store.answer('r1', {
+        optionId: 'allow-once',
+        formValues: null,
+        message: null,
+        destination: null,
+      }),
+    ).toBe(false);
     emit([
       event('interactionClosed', { requestId: 'r2', reason: 'expired' }),
       event('processExited', { exitCode: 0, stopRequested: true }),
@@ -576,8 +595,8 @@ describe('SessionsStore', () => {
     await store.open('s1');
     await store.setModel('s1', 'haiku');
     expect(store.get('s1')?.actionError?.message).toBe('later');
-    // The choice is kept for the next resume anyway.
-    expect(store.get('s1')?.options.model).toBe('haiku');
+    // A refused change is not kept: the chip shows what the chat really uses.
+    expect(store.get('s1')?.options.model).toBeNull();
   });
 
   it('renames through chat_rename and patches the sidebar', async () => {

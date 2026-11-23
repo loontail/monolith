@@ -261,6 +261,9 @@ struct ToolCall {
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
 const KNOWN_QUIET: &[&str] = &[
     "keep_alive",
+    // 2.1.330 sends it per uuid-stamped user message (capability `msg_lifecycle_v1`);
+    // undocumented, so not mapped yet (bugs-reported.md E5).
+    "command_lifecycle",
     "tool_progress",
     "tool_use_summary",
     "prompt_suggestion",
@@ -268,7 +271,6 @@ const KNOWN_QUIET: &[&str] = &[
     "system/hook_started",
     "system/hook_progress",
     "system/hook_response",
-    "system/thinking_tokens",
     "system/task_started",
     "system/task_progress",
     "system/task_updated",
@@ -295,6 +297,9 @@ pub struct StreamMapper {
     tools: HashMap<String, ToolCall>,
     /// The message id of the main conversation's current streamed message.
     stream_message: Option<String>,
+    /// The thinking block that streams now (its block index), between its
+    /// `content_block_start` and `content_block_stop`.
+    open_thinking: Option<u64>,
     compacting: bool,
     last_usage: Option<Value>,
     context_tokens: Option<u64>,
@@ -308,6 +313,7 @@ impl StreamMapper {
             blocks: HashMap::new(),
             tools: HashMap::new(),
             stream_message: None,
+            open_thinking: None,
             compacting: false,
             last_usage: None,
             context_tokens: None,
@@ -349,6 +355,7 @@ impl StreamMapper {
         }
         self.blocks.clear();
         self.stream_message = None;
+        self.open_thinking = None;
         if self.compacting {
             self.compacting = false;
             out.push(self.event(ts, EventKind::CompactionFinished, json!({ "ended": reason })));
@@ -541,6 +548,18 @@ impl StreamMapper {
                     EventKind::Other("commandsChanged".into()),
                     json!({ "commands": commands(v.get("commands")) }),
                 ));
+            }
+            "thinking_tokens" => {
+                // The CLI's running estimate for the thinking block that streams now (also
+                // when its text is omitted or redacted); main conversation only.
+                let mut p = json!({ "estimatedTokens": u(v, "estimated_tokens") });
+                if let Some(id) = &self.stream_message {
+                    p["messageId"] = Value::String(id.clone());
+                }
+                if let Some(index) = self.open_thinking {
+                    p["blockIndex"] = json!(index);
+                }
+                out.events.push(self.event(ts, EventKind::AgentThinkingProgress, p));
             }
             "background_tasks_changed" => {
                 let tasks: Vec<Value> = v
@@ -797,6 +816,40 @@ impl StreamMapper {
         match s(e, "type") {
             Some("message_start") => {
                 self.stream_message = e.get("message").and_then(|m| s(m, "id")).map(str::to_string);
+                self.open_thinking = None;
+            }
+            Some("content_block_start") if parent.is_none() => {
+                let block = e.get("content_block").unwrap_or(&Value::Null);
+                if matches!(s(block, "type"), Some("thinking" | "redacted_thinking")) {
+                    // A thinking block began: the chat shows it at once, before any text (the
+                    // text is often omitted) or the final block arrives.
+                    let index = e.get("index").and_then(Value::as_u64).unwrap_or(0);
+                    self.open_thinking = Some(index);
+                    let message_id = self.stream_message.clone().unwrap_or_else(|| "message".into());
+                    out.events.push(self.event(
+                        ts,
+                        EventKind::AgentThinkingProgress,
+                        json!({ "messageId": message_id, "blockIndex": index, "estimatedTokens": 0, "started": true }),
+                    ));
+                }
+            }
+            Some("content_block_stop") => {
+                let index = e.get("index").and_then(Value::as_u64);
+                if index.is_some() && index == self.open_thinking {
+                    self.open_thinking = None;
+                }
+            }
+            Some("message_delta") if parent.is_none() => {
+                // The real output count of this API response so far (the `assistant`
+                // messages carry only the start placeholder).
+                if let Some(tokens) = e.get("usage").and_then(|us| us.get("output_tokens")).and_then(Value::as_u64) {
+                    let message_id = self.stream_message.clone().unwrap_or_else(|| "message".into());
+                    out.events.push(self.event(
+                        ts,
+                        EventKind::OutputProgress,
+                        json!({ "messageId": message_id, "outputTokens": tokens }),
+                    ));
+                }
             }
             Some("content_block_delta") => {
                 let Some(delta) = e.get("delta") else { return };
@@ -860,6 +913,10 @@ impl StreamMapper {
             if let Some(t) = total {
                 p["totalCostUsd"] = json!(t);
             }
+            // Of the output, the thinking tokens (main loop only; 0 without a breakdown).
+            p["usage"]["thinking"] = json!(
+                v.get("usage").and_then(|us| us.get("output_tokens_details")).map_or(0, |d| u(d, "thinking_tokens"))
+            );
             if let Some(c) = self.context_tokens {
                 p["contextTokens"] = json!(c);
             }
@@ -867,6 +924,7 @@ impl StreamMapper {
         }
         self.blocks.clear();
         self.stream_message = None;
+        self.open_thinking = None;
         out.signals.push(Signal::TurnEnded { failed, total_cost_usd: total });
     }
 
@@ -921,6 +979,52 @@ pub fn commands(v: Option<&Value>) -> Vec<Value> {
             }
             _ => None,
         })
+        .collect()
+}
+
+/// The effort levels a model may list (`supportedEffortLevels`).
+pub const EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
+/// The model catalog of an `initialize` response (`models: ModelInfo[]`), cleaned: each
+/// entry `{value, resolvedModel, displayName, description, supportsEffort,
+/// supportedEffortLevels, supportsAdaptiveThinking, supportsFastMode, supportsAutoMode}`.
+/// An entry without a usable `value` is dropped; at most 100 entries.
+pub fn models(v: Option<&Value>) -> Vec<Value> {
+    let flag = |m: &Map<String, Value>, key: &str| m.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let text = |m: &Map<String, Value>, key: &str, max: usize| {
+        m.get(key).and_then(Value::as_str).map(|t| Value::String(clean_text(truncate(t, max).0)))
+    };
+    v.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter_map(|m| {
+            let value = m.get("value").and_then(Value::as_str).map(clean_text)?;
+            if value.is_empty() || value.len() > 100 {
+                return None;
+            }
+            let levels: Vec<Value> = m
+                .get("supportedEffortLevels")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|l| EFFORT_LEVELS.contains(l))
+                .map(|l| Value::String(l.to_string()))
+                .collect();
+            Some(json!({
+                "value": value,
+                "resolvedModel": text(m, "resolvedModel", 100),
+                "displayName": text(m, "displayName", 100),
+                "description": text(m, "description", 500),
+                "supportsEffort": flag(m, "supportsEffort"),
+                "supportedEffortLevels": levels,
+                "supportsAdaptiveThinking": flag(m, "supportsAdaptiveThinking"),
+                "supportsFastMode": flag(m, "supportsFastMode"),
+                "supportsAutoMode": flag(m, "supportsAutoMode"),
+            }))
+        })
+        .take(100)
         .collect()
 }
 
@@ -1072,6 +1176,54 @@ mod tests {
     }
 
     #[test]
+    fn thinking_and_output_progress_are_transient_counters() {
+        let mut m = mapper();
+        m.map(&json!({ "type": "stream_event", "event": { "type": "message_start", "message": { "id": "msg_1" } }, "parent_tool_use_id": null }), Timestamp(1));
+        let start = m.map(&json!({ "type": "stream_event", "event": { "type": "content_block_start", "index": 0, "content_block": { "type": "thinking", "thinking": "" } }, "parent_tool_use_id": null }), Timestamp(2));
+        assert_eq!(kinds(&start), vec![EventKind::AgentThinkingProgress]);
+        assert_eq!(
+            start.events[0].payload,
+            json!({ "messageId": "msg_1", "blockIndex": 0, "estimatedTokens": 0, "started": true })
+        );
+        let tok = m.map(&json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": 1200, "estimated_tokens_delta": 40, "user_message_uuid": "u1" }), Timestamp(3));
+        assert_eq!(kinds(&tok), vec![EventKind::AgentThinkingProgress]);
+        assert_eq!(tok.events[0].payload, json!({ "estimatedTokens": 1200, "messageId": "msg_1", "blockIndex": 0 }));
+        assert!(tok.events[0].kind.is_transient());
+        m.map(&json!({ "type": "stream_event", "event": { "type": "content_block_stop", "index": 0 }, "parent_tool_use_id": null }), Timestamp(4));
+        let later =
+            m.map(&json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": 5 }), Timestamp(5));
+        assert!(later.events[0].payload.get("blockIndex").is_none(), "no open block after its stop");
+        let out = m.map(&json!({ "type": "stream_event", "event": { "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "output_tokens": 1131 } }, "parent_tool_use_id": null }), Timestamp(6));
+        assert_eq!(kinds(&out), vec![EventKind::OutputProgress]);
+        assert_eq!(out.events[0].payload, json!({ "messageId": "msg_1", "outputTokens": 1131 }));
+        assert!(out.events[0].kind.is_transient());
+        let text = m.map(&json!({ "type": "stream_event", "event": { "type": "content_block_start", "index": 1, "content_block": { "type": "text", "text": "" } }, "parent_tool_use_id": null }), Timestamp(7));
+        assert!(text.events.is_empty(), "only thinking blocks open a live row");
+        assert!(m.map(&json!({ "type": "command_lifecycle", "state": "started" }), Timestamp(8)).events.is_empty());
+        let done = m.map(&json!({ "type": "result", "subtype": "success", "usage": { "input_tokens": 1, "output_tokens": 1131, "output_tokens_details": { "thinking_tokens": 820 } } }), Timestamp(9));
+        assert_eq!(done.events[0].payload["usage"]["thinking"], 820);
+    }
+
+    #[test]
+    fn the_model_catalog_is_cleaned() {
+        let list = models(Some(&json!([
+            { "value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)", "description": "Opus\u{202e} 5.5",
+              "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max", "ultra"], "supportsAutoMode": true },
+            { "value": "fable", "displayName": "Fable 5.2", "supportsFastMode": true },
+            { "displayName": "no value" },
+            "fable"
+        ])));
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["supportedEffortLevels"], json!(["low", "medium", "high", "xhigh", "max"]));
+        assert_eq!(list[0]["description"], "Opus 5.5");
+        assert_eq!(list[0]["supportsAutoMode"], true);
+        assert_eq!(list[1]["value"], "fable");
+        assert_eq!(list[1]["resolvedModel"], Value::Null);
+        assert_eq!(list[1]["supportsEffort"], false);
+        assert!(models(None).is_empty());
+    }
+
+    #[test]
     fn large_results_are_truncated_for_storage() {
         let big = "x".repeat(MAX_RESULT_BYTES + 10);
         let p = result_payload(Some(&Value::String(big)));
@@ -1091,7 +1243,7 @@ mod tests {
         let ok = m.map(&json!({ "type": "result", "subtype": "success", "is_error": false, "duration_ms": 900, "num_turns": 2, "result": "Done", "total_cost_usd": 0.01, "usage": { "input_tokens": 5, "output_tokens": 7, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 3 }, "permission_denials": [] }), Timestamp(2));
         assert_eq!(kinds(&ok), vec![EventKind::TurnCompleted]);
         let p = &ok.events[0].payload;
-        assert_eq!(p["usage"], json!({ "input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 3 }));
+        assert_eq!(p["usage"], json!({ "input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 3, "thinking": 0 }));
         assert_eq!(p["contextTokens"], 112);
         assert_eq!(p["lastAssistantMessage"], "Done");
         assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: Some(0.01) }]);

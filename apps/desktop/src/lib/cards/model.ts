@@ -58,6 +58,22 @@ export const SCOPE_LABELS: Readonly<Record<string, MessageKey>> = {
   userSettings: 'card.scope.userSettings',
 };
 
+/** Where a rule saved to each scope goes (the picker's second line). */
+export const SCOPE_WHERE: Readonly<Record<string, MessageKey>> = {
+  session: 'card.scope.session.where',
+  localSettings: 'card.scope.localSettings.where',
+  projectSettings: 'card.scope.projectSettings.where',
+  userSettings: 'card.scope.userSettings.where',
+};
+
+/** The end of an option's text for each scope ("… in this project, for everyone"). */
+export const SCOPE_PHRASE: Readonly<Record<string, MessageKey>> = {
+  session: 'card.scope.session.phrase',
+  localSettings: 'card.scope.localSettings.phrase',
+  projectSettings: 'card.scope.projectSettings.phrase',
+  userSettings: 'card.scope.userSettings.phrase',
+};
+
 export interface ScopeView {
   /** The scope as the runtime sent it. */
   raw: string;
@@ -78,6 +94,13 @@ export interface OptionView {
   option: InteractionOption;
   tone: OptionTone;
   scope: ScopeView | null;
+  /**
+   * The scopes the user may save this rule to instead (the first is `scope`, the CLI's
+   * suggestion); fewer than two: no picker.
+   */
+  scopes: ScopeView[];
+  /** The rules the option saves, as `Tool(content)` (from the CLI's suggestion), or null. */
+  rule: string | null;
   /** The option sends the card's message field (deny and cancel kinds carry it). */
   carriesMessage: boolean;
   /** The option sends the card's form (the first allow-kind option of a form card). */
@@ -110,6 +133,11 @@ export function optionGroups(request: Pick<InteractionRequest, 'options' | 'form
       option,
       tone,
       scope: scopeView(option.scope),
+      scopes: (option.scopes ?? []).flatMap((s) => {
+        const v = scopeView(s);
+        return v ? [v] : [];
+      }),
+      rule: ruleText(option.detail),
       carriesMessage: option.kind === 'deny' || option.kind === 'cancel',
       carriesForm: hasForm && option.kind === 'allowOnce',
     };
@@ -119,13 +147,41 @@ export function optionGroups(request: Pick<InteractionRequest, 'options' | 'form
   return { main, always };
 }
 
-/** The answer for the option the user clicked. */
-export function answerFor(view: OptionView, formValues: Value | null, message: string): InteractionAnswer {
+/** The rules of a suggestion (an option's `detail`), as `Tool(content), …`; null without. */
+export function ruleText(detail: string | null): string | null {
+  if (!detail) return null;
+  try {
+    const sugg = JSON.parse(detail) as { rules?: { toolName?: unknown; ruleContent?: unknown }[] };
+    const rules = (Array.isArray(sugg.rules) ? sugg.rules : []).flatMap((r) => {
+      if (typeof r?.toolName !== 'string') return [];
+      return [typeof r.ruleContent === 'string' ? `${r.toolName}(${r.ruleContent})` : r.toolName];
+    });
+    return rules.length > 0 ? rules.join(', ') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The answer for the option the user clicked. `destination` is the scope the user picked
+ * for an "always" rule: sent only when the option offers it, never another one.
+ */
+export function answerFor(
+  view: OptionView,
+  formValues: Value | null,
+  message: string,
+  destination: string | null = null,
+): InteractionAnswer {
   const text = message.trim();
+  const picked =
+    destination !== null && view.scopes.some((s) => s.raw === destination) && destination !== view.scope?.raw
+      ? destination
+      : null;
   return {
     optionId: view.option.id,
     formValues: view.carriesForm ? formValues : null,
     message: view.carriesMessage && text !== '' ? text : null,
+    destination: picked,
   };
 }
 

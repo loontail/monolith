@@ -118,6 +118,9 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     "preferredNotifChannel",
     "enabledPlugins",
     "permissions",
+    // The chat's Ultracode switch at launch when it also has an effort level (a level of
+    // its own would be replaced by `--effort ultracode`'s xhigh).
+    "ultracode",
 ];
 
 /// Keys that must never appear in the generated settings (brief §3.2-§3.4, §3.7; B2
@@ -226,6 +229,8 @@ pub struct SessionPlan<'a> {
     /// A structured (`-p` stream-json) session: only [`STRUCTURED_HOOK_EVENTS`], no
     /// SessionStart relay, no mod and no statusline (neither applies in `-p`, B2 SDK-65).
     pub structured: bool,
+    /// The user turned Ultracode on for this chat (`"ultracode": true`).
+    pub ultracode: bool,
 }
 
 /// What the launcher needs from the generated folder.
@@ -570,6 +575,9 @@ fn settings_json_with(
     }
     s.insert("env".into(), Value::Object(env));
     s.insert("permissions".into(), json!({ "deny": deny }));
+    if plan.ultracode {
+        s.insert("ultracode".into(), Value::Bool(true));
+    }
     Ok(Value::Object(s))
 }
 
@@ -711,6 +719,7 @@ mod tests {
             managed_cleanup: false,
             decision_timeout_s: DEFAULT_DECISION_TIMEOUT_S,
             structured: false,
+            ultracode: false,
         }
     }
 

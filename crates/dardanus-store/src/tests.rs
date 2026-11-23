@@ -76,6 +76,7 @@ fn request(id: &str, session: &str) -> InteractionRequest {
             kind: OptionKind::AllowOnce,
             scope: None,
             detail: None,
+            scopes: vec![],
         }],
         form: None,
         expires_at: None,
@@ -657,6 +658,7 @@ fn interactions_projection() -> TestResult {
         kind: OptionKind::AllowAlways,
         scope: Some("localSettings".to_string()),
         detail: Some("Write(src/**)".to_string()),
+        scopes: vec![],
     });
     let b = request("r-b", "s1");
     let c = request("r-c", "s3");

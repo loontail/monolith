@@ -4,7 +4,7 @@
 // swap in the dev mocks ($lib/dev). Components never call the core for these directly.
 //
 // Every method that reaches a CLI process (SessionPort.send, interrupt, stop, setModel,
-// setPermissionMode, InteractionPort.answer, TrustPort.accept, the sign-in
+// setPermissionMode, applySettings, InteractionPort.answer, TrustPort.accept, the sign-in
 // starts, TerminalSource.write) is called only from a user action in the window: a key in
 // the composer or the focused login console, a click (hard constraint 4).
 
@@ -14,8 +14,10 @@ import type {
   ChatSendResult,
   CliInfo,
   DefaultLoginView,
+  EffortSettings,
   InteractionAnswer,
   InteractionRequest,
+  ModelInfo,
   OutgoingMessage,
   PermissionMode,
   ProfileId,
@@ -26,6 +28,7 @@ import type {
   RuntimeStatus,
   SessionEvent,
   SessionId,
+  SettingsApplied,
   SignInEvent,
   TerminalEvent,
   TrustStatus,
@@ -109,6 +112,11 @@ export interface ProfilePort {
   logout(profileId: ProfileId): Promise<Result<ProfileView>>;
   /** -> `profile_remove(profileId)` */
   remove(profileId: ProfileId): Promise<Result<null>>;
+  /**
+   * -> `profile_models(profileId)`: the model catalog the profile's CLI last reported (a
+   * read; empty before any chat of the profile ran).
+   */
+  models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
 }
 
 export interface SessionPort {
@@ -136,6 +144,11 @@ export interface SessionPort {
   setModel(sessionId: SessionId, model: string | null): Promise<Result<Applied>>;
   /** -> `session_set_permission_mode`: now while the process runs, otherwise at the next start. */
   setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<Applied>>;
+  /**
+   * -> `session_apply_settings(sessionId, {effort, ultracode})`: always both. Now while the
+   * process runs (then what the CLI applies), otherwise at the next start.
+   */
+  applySettings(sessionId: SessionId, settings: EffortSettings): Promise<Result<SettingsApplied>>;
   /**
    * -> `session_attach_events(sessionId, afterSeq, onEvents)`: stored events after
    * `afterSeq` first, then live ones (transient deltas live only). True while running.
@@ -172,6 +185,11 @@ export interface CliPort {
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
+  /**
+   * `attachEvents` ends its replay with a `replayDone` event: the view applies what the
+   * replay means (running, stale cards) only then, not when the call resolves.
+   */
+  readonly replayMarker?: boolean;
   readonly profiles: ProfilePort;
   readonly sessions: SessionPort;
   readonly trust: TrustPort;

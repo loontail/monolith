@@ -6,7 +6,18 @@
 // (constraint 11).
 
 import type { Value } from '$lib/ipc/client';
-import type { InteractionRequest, SessionEvent, SessionStatus } from '$lib/runtime/types';
+import type {
+  ChatOptions,
+  EffectiveSettings,
+  Effort,
+  InteractionRequest,
+  ModelInfo,
+  PermissionMode,
+  SessionEvent,
+  SessionStatus,
+} from '$lib/runtime/types';
+import { PERMISSION_MODES } from '$lib/runtime/types';
+import { effectiveOf, isEffort, modelsOf } from './models';
 
 /** A chat's state as the UI shows it (chat-structured.md 5). */
 export type ChatState = 'starting' | 'idle' | 'working' | 'needsYou' | 'error' | 'exited';
@@ -59,6 +70,8 @@ export interface TokenUsage {
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  /** Of the output, thinking (0 when the CLI gives no breakdown). */
+  thinking: number;
 }
 
 export interface ToolResult {
@@ -101,7 +114,13 @@ export type ChatEvent = Base &
         effort: string | null;
       }
     | { type: 'status'; state: ChatState; reason: string | null }
-    | { type: 'userPrompt'; text: string; attachments: MessageAttachment[] }
+    | {
+        type: 'userPrompt';
+        text: string;
+        attachments: MessageAttachment[];
+        /** Sent while a turn ran or a card was open: the CLI takes it after its current step. */
+        queued: boolean;
+      }
     | {
         type: 'textDelta' | 'thinkingDelta';
         messageId: string;
@@ -168,6 +187,25 @@ export type ChatEvent = Base &
     | { type: 'modelChanged'; model: string | null }
     | { type: 'modeChanged'; permissionMode: string | null }
     | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
+    | {
+        /** A thinking block began (`started`), or the CLI's running token estimate for it (live only). */
+        type: 'thinkingProgress';
+        messageId: string | null;
+        blockIndex: number | null;
+        estimatedTokens: number;
+        started: boolean;
+      }
+    | { type: 'outputProgress'; messageId: string; outputTokens: number }
+    | { type: 'models'; models: ModelInfo[] }
+    | { type: 'settingsReported'; effective: EffectiveSettings }
+    | {
+        type: 'effortChanged';
+        effort: Effort | null;
+        ultracode: boolean;
+        applied: 'now' | 'nextStart';
+        effective: EffectiveSettings | null;
+      }
+    | { type: 'replayDone'; lastSeq: number; running: boolean; options: ChatOptions | null }
   );
 
 /** A slash command the CLI offers (from `initialize` or `system/commands_changed`). */
@@ -288,6 +326,19 @@ export function todosOf(v: Value | undefined): Todo[] {
   });
 }
 
+/** Stored chat options (the `replayDone` marker), read tolerantly. */
+export function optionsOf(v: Value | undefined): ChatOptions | null {
+  const o = obj(v);
+  if (!o) return null;
+  const mode = str(o.permissionMode);
+  return {
+    model: str(o.model),
+    permissionMode: PERMISSION_MODES.includes(mode as PermissionMode) ? (mode as PermissionMode) : null,
+    effort: isEffort(o.effort) ? o.effort : null,
+    ultracode: typeof o.ultracode === 'boolean' ? o.ultracode : null,
+  };
+}
+
 function attachments(v: Value | undefined): MessageAttachment[] {
   return list(v).flatMap((raw) => {
     const a = obj(raw);
@@ -359,6 +410,7 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
         type: 'userPrompt',
         text: text(p.text) || text(p.prompt),
         attachments: attachments(p.attachments),
+        queued: p.queued === true,
       };
     case 'agentTextDelta':
     case 'agentThinkingDelta':
@@ -454,6 +506,7 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
           output: num(u.output) ?? 0,
           cacheRead: num(u.cacheRead) ?? 0,
           cacheWrite: num(u.cacheWrite) ?? 0,
+          thinking: num(u.thinking) ?? 0,
         },
         contextTokens: num(p.contextTokens),
       };
@@ -544,6 +597,49 @@ export function chatEvent(event: SessionEvent): ChatEvent | null {
       return { ...base, type: 'modeChanged', permissionMode: str(p.permissionMode) };
     case 'apiRetry':
       return { ...base, type: 'apiRetry', attempt: num(p.attempt), maxRetries: num(p.maxRetries) };
+    case 'agentThinkingProgress':
+      return {
+        ...base,
+        type: 'thinkingProgress',
+        messageId: str(p.messageId),
+        blockIndex: num(p.blockIndex),
+        estimatedTokens: num(p.estimatedTokens) ?? 0,
+        started: p.started === true,
+      };
+    case 'outputProgress': {
+      const tokens = num(p.outputTokens);
+      return tokens === null
+        ? null
+        : {
+            ...base,
+            type: 'outputProgress',
+            messageId: text(p.messageId) || 'message',
+            outputTokens: tokens,
+          };
+    }
+    case 'modelsChanged':
+      return { ...base, type: 'models', models: modelsOf(p.models) };
+    case 'settingsReported': {
+      const effective = effectiveOf(p);
+      return effective ? { ...base, type: 'settingsReported', effective } : null;
+    }
+    case 'effortChanged':
+      return {
+        ...base,
+        type: 'effortChanged',
+        effort: isEffort(p.effort) ? p.effort : null,
+        ultracode: p.ultracode === true,
+        applied: p.applied === 'now' ? 'now' : 'nextStart',
+        effective: effectiveOf(p.effective),
+      };
+    case 'replayDone':
+      return {
+        ...base,
+        type: 'replayDone',
+        lastSeq: num(p.lastSeq) ?? 0,
+        running: p.running === true,
+        options: optionsOf(p.options),
+      };
     default:
       return null;
   }

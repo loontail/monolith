@@ -13,9 +13,12 @@ import { commands } from '$lib/ipc/bindings';
 import type {
   Event_Deserialize,
   SendResult_Serialize,
+  SettingsResult_Serialize,
   TerminalEvent_Deserialize,
   TrustStatus_Serialize,
 } from '$lib/ipc/bindings';
+import { effectiveOf, modelsOf } from '$lib/chat/models';
+import type { Value } from '$lib/ipc/client';
 import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
 import { BufferedTerminal } from './terminal';
 import type {
@@ -23,6 +26,7 @@ import type {
   ChatSendResult,
   Result,
   SessionEvent,
+  SettingsApplied,
   SignInEvent,
   TerminalEvent,
   TrustItem,
@@ -124,6 +128,13 @@ export function appliedOf(value: { applied: string }): Applied {
   return value.applied === 'now' ? 'now' : 'nextStart';
 }
 
+/** `session_apply_settings`'s answer: where it applied, and what the CLI applies now. */
+export function settingsAppliedOf(
+  value: Pick<SettingsResult_Serialize, 'applied' | 'effective'>,
+): SettingsApplied {
+  return { applied: appliedOf(value), effective: effectiveOf((value.effective ?? null) as Value) };
+}
+
 const TRUST_KINDS: readonly TrustItemKind[] = [
   'hook',
   'env',
@@ -185,6 +196,7 @@ const handleOf = (terminalId: string): SignInHandle => ({
 
 export const ipcRuntime: Runtime = {
   available: true,
+  replayMarker: true,
   profiles: {
     list: () => run(() => commands.profilesList()),
     create: (label, color) => run(() => commands.profileCreate(label, color)),
@@ -236,6 +248,11 @@ export const ipcRuntime: Runtime = {
     update: (profileId, label, color) => run(() => commands.profileUpdate(profileId, label, color)),
     logout: (profileId) => run(() => commands.profileLogout(profileId)),
     remove: (profileId) => run(() => commands.profileRemove(profileId)),
+    models: (profileId) =>
+      map(
+        () => commands.profileModels(profileId),
+        (catalog) => modelsOf(catalog.models as unknown as Value),
+      ),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents) =>
@@ -249,6 +266,15 @@ export const ipcRuntime: Runtime = {
     setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), appliedOf),
     setPermissionMode: (sessionId, mode) =>
       map(() => commands.sessionSetPermissionMode(sessionId, mode), appliedOf),
+    applySettings: (sessionId, settings) =>
+      map(
+        () =>
+          commands.sessionApplySettings(sessionId, {
+            effort: settings.effort,
+            ultracode: settings.ultracode,
+          }),
+        settingsAppliedOf,
+      ),
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),

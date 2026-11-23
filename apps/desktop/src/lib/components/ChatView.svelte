@@ -4,13 +4,14 @@
   // the todo list above it while a turn runs. There is no terminal. Every action here is a
   // click or a key of the user; nothing is sent, resumed or answered on its own.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
   import { Button } from '$lib/components/ui/button/index.js';
   import { chatRows } from '$lib/chat/timeline.svelte';
-  import { estimateRow, spacePx, tailRow, type ListRow } from '$lib/chat/view';
+  import { estimateRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, links, sessions, ui } from '$lib/stores';
@@ -19,6 +20,7 @@
   import ChatPanel from './chat/ChatPanel.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
+  import UserBubble from './chat/rows/UserBubble.svelte';
   import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
@@ -50,7 +52,10 @@
       empty: items.length === 0,
       readOnly,
     });
-    return tail ? [...base, tail] : base;
+    const withTail = tail ? [...base, tail] : base;
+    // Messages that wait for the running turn come last (CU-06).
+    const queued = live.timeline.queued;
+    return queued.length > 0 ? [...withTail, ...queuedRows(queued, withTail.length > 0)] : withTail;
   });
 
   let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
@@ -115,7 +120,19 @@
         onBottomChange={(bottom) => (atEnd = bottom)}
       >
         {#snippet row(r)}
-          {#if r.kind === 'tail'}
+          {#if r.kind === 'queued'}
+            <div style:padding-top="{spacePx(r.space)}px" class="opacity-75" data-queued>
+              {#if r.first}
+                <p
+                  class="mb-1.5 flex items-center justify-end gap-1.5 text-[11.5px] text-faint"
+                  title={t('chat.queuedHint')}
+                >
+                  <Clock class="size-3" />{t('chat.queued')}
+                </p>
+              {/if}
+              <UserBubble item={r.item} />
+            </div>
+          {:else if r.kind === 'tail'}
             {#if live}
               <div style:padding-top="{spacePx(r.space)}px">
                 <TailRow

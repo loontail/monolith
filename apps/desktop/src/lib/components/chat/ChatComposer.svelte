@@ -1,10 +1,10 @@
 <script lang="ts">
   // The chat's composer: the prompt box with the model, mode and effort chips. Enter sends
   // (while a turn runs the CLI queues it); Stop and Esc interrupt. A chat that is not
-  // running resumes when the user sends (the runtime does that, on this send).
-  import { modeOf } from '$lib/chat/composer';
+  // running resumes when the user sends (the runtime does that, on this send). Model, mode,
+  // effort and Ultracode apply live where the CLI takes them, else from the next start.
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions } from '$lib/stores';
+  import { app, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import OptionChips from '../composer/OptionChips.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
@@ -24,7 +24,19 @@
           ? t('composer.placeholder')
           : t('composer.placeholderResume'),
   );
-  let mode = $derived(modeOf(session.options.permissionMode ?? session.init?.permissionMode));
+  // The chosen mode, else the one the CLI reports (shown as reported, bugs-reported E6).
+  let mode = $derived(session.options.permissionMode ?? session.init?.permissionMode ?? 'default');
+  let profileId = $derived(app.chat(session.id)?.session.profileId ?? null);
+  let catalog = $derived(sessions.catalog(session, profileId));
+  // A chat whose CLI has not reported its catalog in this run (not running since the app
+  // started) shows its account's last one (a read).
+  $effect(() => {
+    if (profileId && session.models.length === 0 && !sessions.profileModels.has(profileId))
+      void sessions.loadProfileModels(profileId);
+  });
+  let busy = $derived(
+    session.pending === 'model' || session.pending === 'mode' || session.pending === 'effort',
+  );
 </script>
 
 <PromptBox
@@ -49,14 +61,17 @@
     <OptionChips
       model={session.options.model}
       reportedModel={session.init?.model ?? null}
+      {catalog}
       {mode}
       effort={session.options.effort ?? session.init?.effort ?? null}
-      effortFixed
-      disabled={!sessions.available || session.pending === 'model' || session.pending === 'mode'}
+      ultracode={session.options.ultracode === true}
+      effective={session.effective}
+      tools={session.init ? session.init.tools : null}
+      disabled={!sessions.available || busy}
       {compact}
       onModel={(m) => void sessions.setModel(session.id, m)}
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
-      onEffort={() => {}}
+      onEffort={(settings) => void sessions.applySettings(session.id, settings)}
     />
   {/snippet}
 </PromptBox>

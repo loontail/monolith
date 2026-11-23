@@ -801,6 +801,7 @@ impl Shared {
                         expires_at: Some(expires_at),
                         managed_rules_only: self.options.managed_rules_only,
                         bypass_available: self.options.bypass_available,
+                        choose_scope: false,
                     };
                     match mapper::map_decision(&event, &body, &ctx) {
                         Some(pending) => {
@@ -1575,6 +1576,7 @@ mod tests {
             managed_cleanup: false,
             decision_timeout_s: 600,
             structured: false,
+            ultracode: false,
         };
         let generated = crate::plugin::generate_session(&plan).unwrap();
         let hooks = generated.plugin_dir.clone().unwrap().join("hooks").join("hooks.json");

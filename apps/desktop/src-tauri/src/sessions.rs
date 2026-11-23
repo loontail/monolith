@@ -1,6 +1,6 @@
 //! Chats (ADR 0008; docs/design/chat-structured.md §4): start, send, interrupt, stop, the
-//! model and permission mode, the event pipeline into the store and the timeline channel,
-//! interaction cards and renames.
+//! model, permission mode, effort and Ultracode, the event pipeline into the store and the
+//! timeline channel, interaction cards, renames, and each profile's model catalog.
 //!
 //! Every chat runs on the structured transport (`claude -p` stream-json): a
 //! [`ChatSession`] per open chat, which outlives its CLI processes. Per chat, one task
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use dardanus_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
 use dardanus_adapter_claude::session::now;
-use dardanus_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest, ChatSession};
+use dardanus_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest, ChatSession, EffectiveSettings};
 use dardanus_adapter_claude::vendor;
 use dardanus_core::{
     Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
@@ -32,6 +32,7 @@ use tauri::ipc::Channel;
 use crate::ops::ProfileOp;
 use crate::profiles::{get_profile, is_removed};
 use crate::runtime::{CommandError, Runtime};
+use dardanus_core::Timestamp;
 
 /// Timeline batches are at least this far apart (brief §6.2).
 const FRAME: Duration = Duration::from_millis(16);
@@ -46,6 +47,11 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn options_key(id: &SessionId) -> String {
     format!("chat.options.{id}")
+}
+
+/// The last model catalog a profile's CLI reported (`initialize.models`).
+fn models_key(id: &ProfileId) -> String {
+    format!("profile.models.{id}")
 }
 
 /// An open chat (its process may or may not run).
@@ -81,6 +87,9 @@ impl LiveSession {
 #[derive(Default)]
 pub struct SessionRegistry {
     live: Mutex<HashMap<SessionId, Arc<LiveSession>>>,
+    /// Timeline channels attached to chats that are not open in this run yet (a chat
+    /// opened after an app restart): the chat takes its channel when it opens (BT-01).
+    waiting: Mutex<HashMap<SessionId, Channel<Vec<Event>>>>,
 }
 
 impl SessionRegistry {
@@ -105,7 +114,13 @@ impl SessionRegistry {
     }
 
     fn insert(&self, s: Arc<LiveSession>) {
+        lock(&self.waiting).remove(&s.id);
         lock(&self.live).insert(s.id.clone(), s);
+    }
+
+    /// The channel a view attached to a chat that was not open then.
+    fn take_waiting(&self, id: &SessionId) -> Option<Channel<Vec<Event>>> {
+        lock(&self.waiting).remove(id)
     }
 
     fn remove(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
@@ -122,9 +137,65 @@ impl SessionRegistry {
 #[serde(rename_all = "camelCase")]
 pub struct ChatOptions {
     pub model: Option<String>,
-    /// `default`, `acceptEdits` or `plan`.
+    /// `default`, `acceptEdits`, `plan` or `auto`.
     pub permission_mode: Option<String>,
+    /// `low`, `medium`, `high`, `xhigh` or `max`.
     pub effort: Option<String>,
+    /// Ultracode on (`None` and `false`: off).
+    #[serde(default)]
+    pub ultracode: Option<bool>,
+}
+
+/// The effort settings of a chat, always both (spec §4 `session_apply_settings`).
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSettings {
+    /// `low` … `max`; `None` is the model's default.
+    pub effort: Option<String>,
+    pub ultracode: bool,
+}
+
+/// What the CLI reports it applies (`get_settings`).
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EffectiveView {
+    pub effort: Option<String>,
+    pub ultracode: Option<bool>,
+}
+
+/// Where an effort change took effect, and what the CLI applies after it.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsResult {
+    /// "now" (the running process took it) or "nextStart".
+    pub applied: String,
+    /// Read back from the CLI after a change it took; `None` when it was not asked.
+    pub effective: Option<EffectiveView>,
+}
+
+/// One model the CLI offers (`initialize.models`, cleaned by the adapter).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModelInfo {
+    /// What `--model` / `set_model` take (`default`, `fable`, an alias or an id).
+    pub value: String,
+    pub resolved_model: Option<String>,
+    pub display_name: Option<String>,
+    pub description: Option<String>,
+    pub supports_effort: bool,
+    pub supported_effort_levels: Vec<String>,
+    pub supports_adaptive_thinking: bool,
+    pub supports_fast_mode: bool,
+    pub supports_auto_mode: bool,
+}
+
+/// A profile's model catalog as its CLI last reported it.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModelCatalog {
+    pub models: Vec<ModelInfo>,
+    /// When a chat of the profile last reported it; `None`: never.
+    pub updated_at: Option<Timestamp>,
 }
 
 /// What `session_start` returns.
@@ -215,6 +286,18 @@ fn title_from(text: &str) -> String {
 fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind.is_transient() {
         return e;
+    }
+    if e.kind == EventKind::Other("modelsChanged".into())
+        && let Ok(models) = serde_json::from_value::<Vec<ModelInfo>>(e.payload["models"].clone())
+        && !models.is_empty()
+    {
+        // The home composer lists them before any chat of this profile runs.
+        let catalog = ModelCatalog { models, updated_at: Some(e.ts) };
+        if let Ok(v) = serde_json::to_value(&catalog)
+            && let Err(err) = rt.store.setting_set(&models_key(live.chat.profile_id()), &v)
+        {
+            tracing::warn!(error = %err, "cannot keep the model catalog");
+        }
     }
     let Ok(db) = rt.db() else { return e };
     if let Err(err) = db.append_event(&mut e) {
@@ -360,6 +443,22 @@ fn save_options(rt: &Runtime, id: &SessionId, o: &ChatOptions) {
     }
 }
 
+fn chat_request(
+    session: Session,
+    profile: Profile,
+    project: Project,
+    o: &ChatOptions,
+    trusted: Option<String>,
+    resume: bool,
+) -> ChatRequest {
+    ChatRequest {
+        start: start_request(session, profile, project, o),
+        trusted_fingerprint: trusted,
+        resume,
+        ultracode: o.ultracode == Some(true),
+    }
+}
+
 fn start_request(session: Session, profile: Profile, project: Project, o: &ChatOptions) -> StartSession {
     StartSession {
         session,
@@ -430,11 +529,7 @@ pub async fn session_start(
         .map_err(CommandError::join)??
     };
     let id = session.id.clone();
-    let opened = rt.adapter.open_chat(ChatRequest {
-        start: start_request(session, profile, project, &options),
-        trusted_fingerprint: Some(trusted),
-        resume: false,
-    });
+    let opened = rt.adapter.open_chat(chat_request(session, profile, project, &options, Some(trusted), false));
     let chat = match opened {
         Ok(c) => c,
         Err(e) => {
@@ -493,12 +588,10 @@ async fn open_or_reopen(rt: &Arc<Runtime>, session_id: &SessionId) -> Result<Arc
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
     }
     let options = load_options(rt, session_id);
-    let chat = rt.adapter.open_chat(ChatRequest {
-        start: start_request(session, profile, project, &options),
-        trusted_fingerprint: trusted,
-        resume: true,
-    })?;
-    Ok(register(rt, chat, None))
+    let chat = rt.adapter.open_chat(chat_request(session, profile, project, &options, trusted, true))?;
+    // A view attached before the chat opened (after an app restart) gets its live events.
+    let waiting = rt.sessions.take_waiting(session_id);
+    Ok(register(rt, chat, waiting))
 }
 
 /// One composer message (spec §4): text and attachments (images as image blocks, PDFs and
@@ -585,8 +678,9 @@ pub async fn session_set_model(
     Ok(ApplyResult { applied: applied.as_str().to_string() })
 }
 
-/// The chat's permission mode (`default`, `acceptEdits`, `plan`): a control request while
-/// its process runs, otherwise from the next start.
+/// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
+/// while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
+/// running CLI does not take it (`auto` on a model without it).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_permission_mode(
@@ -603,9 +697,56 @@ pub async fn session_set_permission_mode(
     Ok(ApplyResult { applied: applied.as_str().to_string() })
 }
 
-/// Re-attaches the timeline after a UI reload: stored events after `after_seq`, then live
-/// ones (dedupe by `seq`; transient deltas are live only and carry `seq` 0). Works for
-/// open and closed chats; true while the chat's process runs.
+/// The effort level and the Ultracode switch, always both (spec §4): an
+/// `apply_flag_settings` control request while the chat's process runs (then
+/// `get_settings` for what the CLI applies), otherwise from the next start (`--effort`).
+/// Refused (`settingsRefused`) when the running CLI does not take it.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_apply_settings(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    settings: ChatSettings,
+) -> Result<SettingsResult, CommandError> {
+    let rt = Arc::clone(&rt);
+    let live = open_or_reopen(&rt, &session_id).await?;
+    let result =
+        live.chat.apply_settings(settings.effort.clone(), settings.ultracode).await.map_err(CommandError::from_core)?;
+    let mut o = load_options(&rt, &session_id);
+    o.effort = settings.effort;
+    o.ultracode = Some(settings.ultracode);
+    save_options(&rt, &session_id, &o);
+    Ok(SettingsResult {
+        applied: result.applied.as_str().to_string(),
+        effective: result.effective.map(|EffectiveSettings { effort, ultracode }| EffectiveView { effort, ultracode }),
+    })
+}
+
+/// The model catalog a profile's CLI last reported (kept from each chat start), for the
+/// home composer before a chat runs. Empty when no chat of the profile has run yet.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_models(rt: State<'_, Arc<Runtime>>, profile_id: ProfileId) -> Result<ModelCatalog, CommandError> {
+    Ok(rt.store.setting_get(&models_key(&profile_id))?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+}
+
+/// The end of a replay on the timeline channel (spec §4 `session_attach_events`): what
+/// the view applies only once the stored events are in. Never stored.
+fn replay_done(id: &SessionId, last_seq: u64, running: bool, options: &ChatOptions) -> Event {
+    Event::new(
+        id.clone(),
+        now(),
+        EventKind::Other("replayDone".into()),
+        dardanus_core::EventSource::App,
+        serde_json::json!({ "lastSeq": last_seq, "running": running, "options": options }),
+    )
+}
+
+/// Re-attaches the timeline after a UI reload or an app restart: stored events after
+/// `after_seq`, then a `replayDone { lastSeq, running, options }` marker, then live ones
+/// (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
+/// and closed chats; a chat opened later in this run (its first send) takes this channel.
+/// True while the chat's process runs.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_attach_events(
@@ -615,21 +756,40 @@ pub async fn session_attach_events(
     on_events: Channel<Vec<Event>>,
 ) -> Result<bool, CommandError> {
     let rt = Arc::clone(&rt);
-    let live = rt.sessions.find(&session_id);
-    if let Some(l) = &live {
-        *lock(&l.timeline) = Some(on_events.clone());
-    }
     let rt2 = Arc::clone(&rt);
     let id = session_id.clone();
-    let stored = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<Event>, CommandError> {
-        Ok(rt2.db()?.events_after(&id, after_seq, 100_000)?)
+    // The replay and the switch to the new channel happen under the chat's timeline lock:
+    // a batch the pipeline stores meanwhile follows the replay instead of overtaking it
+    // (BT-03); events the replay already holds come again and are dropped by `seq`.
+    let running = tauri::async_runtime::spawn_blocking(move || -> Result<bool, CommandError> {
+        let options = load_options(&rt2, &id);
+        let replay = |events: &[Event], running: bool| {
+            for chunk in events.chunks(500) {
+                let _ = on_events.send(chunk.to_vec());
+            }
+            let last = events.last().map_or(after_seq, |e| e.seq);
+            let _ = on_events.send(vec![replay_done(&id, last, running, &options)]);
+        };
+        match rt2.sessions.find(&id) {
+            Some(live) => {
+                let mut timeline = lock(&live.timeline);
+                let stored = rt2.db()?.events_after(&id, after_seq, 100_000)?;
+                let running = live.chat.is_running();
+                replay(&stored, running);
+                *timeline = Some(on_events.clone());
+                Ok(running)
+            }
+            None => {
+                let stored = rt2.db()?.events_after(&id, after_seq, 100_000)?;
+                replay(&stored, false);
+                lock(&rt2.sessions.waiting).insert(id.clone(), on_events.clone());
+                Ok(false)
+            }
+        }
     })
     .await
     .map_err(CommandError::join)??;
-    for chunk in stored.chunks(500) {
-        let _ = on_events.send(chunk.to_vec());
-    }
-    Ok(live.is_some_and(|l| l.chat.is_running()))
+    Ok(running)
 }
 
 /// Renames a chat (1-200 printable characters).
@@ -717,12 +877,35 @@ mod tests {
 
     #[test]
     fn chat_options_serialize_camel_case() {
-        let o = ChatOptions { model: None, permission_mode: Some("plan".into()), effort: None };
+        let o = ChatOptions { model: None, permission_mode: Some("plan".into()), effort: None, ultracode: Some(true) };
         assert_eq!(
             serde_json::to_value(&o).unwrap(),
-            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null })
+            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true })
         );
+        // Options stored before Ultracode existed still read.
+        let old: ChatOptions =
+            serde_json::from_value(serde_json::json!({ "model": "opus", "permissionMode": null, "effort": "high" }))
+                .unwrap();
+        assert_eq!(old.ultracode, None);
         let m: SendMessage = serde_json::from_value(serde_json::json!({ "text": "hi" })).unwrap();
         assert!(m.attachments.is_empty());
+    }
+
+    #[test]
+    fn model_catalogs_read_the_adapter_shape_tolerantly() {
+        let models: Vec<ModelInfo> = serde_json::from_value(serde_json::json!([
+            { "value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable 5.2", "description": null,
+              "supportsEffort": true, "supportedEffortLevels": ["low", "xhigh"], "supportsAdaptiveThinking": true,
+              "supportsFastMode": false, "supportsAutoMode": true, "later": 1 },
+            { "value": "haiku" }
+        ]))
+        .unwrap();
+        assert_eq!(models[0].supported_effort_levels, vec!["low", "xhigh"]);
+        assert!(models[0].supports_auto_mode);
+        assert_eq!(models[1].display_name, None);
+        let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default());
+        assert!(!marker.kind.is_transient() && marker.seq == 0);
+        assert_eq!(marker.payload["lastSeq"], 7);
+        assert_eq!(marker.payload["running"], true);
     }
 }

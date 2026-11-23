@@ -58,27 +58,67 @@ export type RuntimeWarning = RuntimeWarning_Serialize;
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
 // $lib/runtime/ipc maps the generated bindings onto these, one place each.
 
-/** Permission modes a chat may use: never bypass (brief 3.7). */
-export type PermissionMode = 'default' | 'acceptEdits' | 'plan';
-export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan'];
+/**
+ * Permission modes a chat may use. `auto` is the CLI's own classifier mode (only for models
+ * that support it). Never bypass (brief 3.7) and never `dontAsk` (it denies instead of
+ * asking).
+ */
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
+export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
-/** `--effort` levels (B2 CLI-14); null is the CLI's own default. */
+/** `--effort` levels (B2 CLI-14); null is the model's own default. */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 /** What a chat starts (or resumes) with; null leaves the CLI's default. */
 export interface ChatOptions {
-  /** A model alias (`opus`, `sonnet`, `haiku`) or id; null is the account's default. */
+  /** A value of the CLI's model catalog (`fable`, `opus`, an id); null is the account's default. */
   model: string | null;
   permissionMode: PermissionMode | null;
   effort: Effort | null;
+  /** Ultracode on (null and false: off). */
+  ultracode: boolean | null;
 }
 
 export const DEFAULT_OPTIONS: Readonly<ChatOptions> = Object.freeze({
   model: null,
   permissionMode: null,
   effort: null,
+  ultracode: null,
 });
+
+/** One model the CLI offers (`initialize.models`, as the runtime cleaned it). */
+export interface ModelInfo {
+  /** What `--model` takes (`default`, `fable`, an alias or a full id). */
+  value: string;
+  resolvedModel: string | null;
+  displayName: string | null;
+  description: string | null;
+  supportsEffort: boolean;
+  supportedEffortLevels: Effort[];
+  supportsAdaptiveThinking: boolean;
+  supportsFastMode: boolean;
+  supportsAutoMode: boolean;
+}
+
+/** The effort a chat's CLI reports it applies (`get_settings`). */
+export interface EffectiveSettings {
+  /** A level, `ultracode` (xhigh plus Ultracode), or null when the CLI did not say. */
+  effort: Effort | 'ultracode' | null;
+  ultracode: boolean | null;
+}
+
+/** The effort settings the user picked for a chat: always both (the CLI wants both). */
+export interface EffortSettings {
+  effort: Effort | null;
+  ultracode: boolean;
+}
+
+/** Where an effort change took effect, and what the CLI applies after it. */
+export interface SettingsApplied {
+  applied: Applied;
+  effective: EffectiveSettings | null;
+}
 
 /** One attachment of a message the user sends (images go as content blocks). */
 export interface OutgoingAttachment {

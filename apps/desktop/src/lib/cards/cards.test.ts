@@ -26,6 +26,7 @@ const opt = (
   kind,
   scope,
   detail: null,
+  scopes: [],
 });
 
 const req = (extra: Partial<InteractionRequest> = {}): InteractionRequest => ({
@@ -89,15 +90,27 @@ describe('card options (brief 8.4)', () => {
       optionId: 'deny',
       formValues: null,
       message: 'not now',
+      destination: null,
     });
-    expect(answerFor(deny, null, '   ')).toEqual({ optionId: 'deny', formValues: null, message: null });
+    expect(answerFor(deny, null, '   ')).toEqual({
+      optionId: 'deny',
+      formValues: null,
+      message: null,
+      destination: null,
+    });
     // An allow never carries the deny message.
     expect(answerFor(allow, null, 'text')).toEqual({
       optionId: 'allow-once',
       formValues: null,
       message: null,
+      destination: null,
     });
-    expect(answerFor(shared, null, '')).toEqual({ optionId: 'always-1', formValues: null, message: null });
+    expect(answerFor(shared, null, '')).toEqual({
+      optionId: 'always-1',
+      formValues: null,
+      message: null,
+      destination: null,
+    });
   });
 
   it('sends form values only with the form option', () => {
@@ -113,11 +126,13 @@ describe('card options (brief 8.4)', () => {
       optionId: 'submit',
       formValues: { q0: 'A' },
       message: null,
+      destination: null,
     });
     expect(answerFor(decline, { q0: 'A' }, 'my own words')).toEqual({
       optionId: 'decline',
       formValues: null,
       message: 'my own words',
+      destination: null,
     });
   });
 

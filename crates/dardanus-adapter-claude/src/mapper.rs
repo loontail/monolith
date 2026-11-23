@@ -5,7 +5,9 @@
 //!
 //! Interaction answers echo only what the vendor offered: an "always" option is exactly
 //! one `permission_suggestions` entry with its own destination as the scope; nothing is
-//! synthesized or widened; `updatedInput` only carries the user's own AskUserQuestion
+//! synthesized; the only change ever made to a suggestion is the destination of a rule
+//! the user re-scoped on the card themselves ([`DecisionContext::choose_scope`], structured
+//! chats, user decision 2026-11-23); `updatedInput` only carries the user's own AskUserQuestion
 //! answers or the unchanged ExitPlanMode input; no answer ever carries `displayContent`,
 //! `additionalContext` or rewritten tool arguments (hard constraint 9). A hand-back
 //! produces no body (the terminal answers).
@@ -577,6 +579,10 @@ pub struct DecisionContext<'a> {
     pub managed_rules_only: bool,
     /// The user enabled bypass for this session and policy allows it (brief A.2).
     pub bypass_available: bool,
+    /// The card lets the user pick where an "allow" rule suggestion is saved (structured
+    /// chats, docs/design/chat-structured.md §3): such options list the other rule
+    /// destinations in `scopes`, and an answer may name one of them.
+    pub choose_scope: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -620,16 +626,34 @@ impl PendingInteraction {
 }
 
 fn option(id: &str, label: String, kind: OptionKind, scope: Option<&str>, detail: Option<String>) -> InteractionOption {
-    InteractionOption { id: id.to_string(), label, kind, scope: scope.map(str::to_string), detail }
+    InteractionOption { id: id.to_string(), label, kind, scope: scope.map(str::to_string), detail, scopes: vec![] }
 }
 
-fn destination_label(dest: &str) -> Option<&'static str> {
+/// The rule destinations a user may pick on a card, in the order the picker lists them.
+pub const RULE_DESTINATIONS: &[&str] = &["session", "localSettings", "projectSettings", "userSettings"];
+
+/// Where a rule saved to `dest` applies, as the end of an option label. `cliArg` and
+/// unknown destinations are not offered.
+fn destination_phrase(dest: &str) -> Option<&'static str> {
     match dest {
-        "session" => Some("this session"),
-        "localSettings" => Some("this project, for me"),
-        "projectSettings" => Some("save for everyone in this repo"),
-        "userSettings" => Some("all projects"),
+        "session" => Some("for this chat"),
+        "localSettings" => Some("in this project (for you)"),
+        "projectSettings" => Some("in this project, for everyone"),
+        "userSettings" => Some("in all your projects"),
         _ => None,
+    }
+}
+
+/// A permission mode as the UI names it.
+fn mode_label(mode: &str) -> &str {
+    match mode {
+        "default" => "Manual",
+        "acceptEdits" => "Accept edits",
+        "plan" => "Plan",
+        "auto" => "Auto",
+        "dontAsk" => "Don't ask",
+        "bypassPermissions" => "Bypass permissions",
+        other => other,
     }
 }
 
@@ -649,11 +673,17 @@ fn rules_text(sugg: &Value) -> String {
         .join(", ")
 }
 
-/// A label for one permission suggestion, or `None` when it must not be offered.
+/// An "allow" rule suggestion the user may re-scope on the card.
+fn is_allow_rule(sugg: &Value) -> bool {
+    s(sugg, "type") == Some("addRules") && s(sugg, "behavior") == Some("allow")
+}
+
+/// A label for one permission suggestion, or `None` when it must not be offered. The label
+/// names where the CLI suggested to save it (the card's picker may change that).
 fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> Option<InteractionOption> {
     let kind = s(sugg, "type")?;
     let dest = s(sugg, "destination")?;
-    let dest_label = destination_label(dest)?;
+    let phrase = destination_phrase(dest)?;
     let text = match kind {
         "addRules" | "replaceRules" | "removeRules" => {
             if ctx.managed_rules_only {
@@ -664,9 +694,10 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
                 return None;
             }
             match (kind, s(sugg, "behavior")) {
-                ("addRules", Some("allow")) => format!("Always allow {rules}"),
+                ("addRules", Some("allow")) if dest == "session" => format!("Allow {rules} {phrase}"),
+                ("addRules", Some("allow")) => format!("Always allow {rules} {phrase}"),
                 (_, Some(behavior)) => {
-                    format!("Allow, and {} {behavior} rules: {rules}", &kind[..kind.len() - 5].to_lowercase())
+                    format!("Allow, and {} {behavior} rules {rules} {phrase}", &kind[..kind.len() - 5].to_lowercase())
                 }
                 _ => return None,
             }
@@ -676,7 +707,7 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
             if mode == "bypassPermissions" && !ctx.bypass_available {
                 return None;
             }
-            format!("Allow, and switch to {mode} mode")
+            format!("Allow, and switch to {} {phrase}", mode_label(mode))
         }
         "addDirectories" | "removeDirectories" => {
             let dirs: Vec<&str> =
@@ -685,18 +716,25 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
                 return None;
             }
             let verb = if kind == "addDirectories" { "add" } else { "remove" };
-            format!("Allow, and {verb} {}", dirs.join(", "))
+            format!("Allow, and {verb} {} {phrase}", dirs.join(", "))
         }
         _ => return None,
     };
     let option_kind = if dest == "session" { OptionKind::AllowSession } else { OptionKind::AllowAlways };
-    Some(option(
+    let mut opt = option(
         &format!("always-{index}"),
-        format!("{text} ({dest_label})"),
+        text,
         option_kind,
         Some(dest),
         Some(serde_json::to_string(sugg).unwrap_or_default()),
-    ))
+    );
+    if ctx.choose_scope && is_allow_rule(sugg) {
+        opt.scopes = std::iter::once(dest)
+            .chain(RULE_DESTINATIONS.iter().copied().filter(|d| *d != dest))
+            .map(str::to_string)
+            .collect();
+    }
+    Some(opt)
 }
 
 fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
@@ -824,10 +862,10 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
                     continue;
                 }
                 let id = format!("approve-mode-{i}");
-                let label = if mode == "acceptEdits" {
-                    "Approve and accept edits".to_string()
-                } else {
-                    format!("Approve and switch to {mode} mode")
+                let label = match mode {
+                    "acceptEdits" => "Approve and accept edits".to_string(),
+                    "auto" => "Approve and switch to Auto".to_string(),
+                    _ => format!("Approve and switch to {}", mode_label(mode)),
                 };
                 req.options.push(option(
                     &id,
@@ -850,8 +888,16 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
         _ => {
             let mut req = request(ctx, InteractionKind::Permission, tool, Value::Object(payload));
             req.options.push(option("allow-once", "Allow once".into(), OptionKind::AllowOnce, None, None));
-            let mut offered = Vec::new();
+            let mut offered: Vec<(String, Value)> = Vec::new();
             for (i, sugg) in suggestions.iter().enumerate() {
+                // With the scope picker, one option per rule set: the same rules suggested
+                // for another destination are a scope the picker already offers.
+                let same_rules = |o: &Value| {
+                    is_allow_rule(o) && o.get("rules") == sugg.get("rules") && o.get("behavior") == sugg.get("behavior")
+                };
+                if ctx.choose_scope && is_allow_rule(sugg) && offered.iter().any(|(_, o)| same_rules(o)) {
+                    continue;
+                }
                 if let Some(opt) = suggestion_option(i, sugg, ctx) {
                     offered.push((opt.id.clone(), sugg.clone()));
                     req.options.push(opt);
@@ -941,11 +987,26 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
             "allow-once" => permission_output(json!({ "behavior": "allow" })),
             "deny" => deny_decision(answer.message.as_deref(), "Denied by the user in Dardanus."),
             id => {
-                let sugg = suggestions
+                let mut sugg = suggestions
                     .iter()
                     .find(|(o, _)| o == id)
                     .map(|(_, s)| s.clone())
                     .ok_or_else(|| AnswerError::UnknownOption(id.to_string()))?;
+                if let Some(dest) = answer.destination.as_deref()
+                    && Some(dest) != s(&sugg, "destination")
+                {
+                    // Only a scope the card offered for this option, picked by the user.
+                    let offered = pending
+                        .request
+                        .options
+                        .iter()
+                        .find(|o| o.id == id)
+                        .is_some_and(|o| o.scopes.iter().any(|d| d == dest));
+                    if !offered {
+                        return Err(AnswerError::Invalid(format!("{dest:?} is not a scope offered for {id}")));
+                    }
+                    sugg["destination"] = Value::String(dest.to_string());
+                }
                 permission_output(json!({ "behavior": "allow", "updatedPermissions": [sugg] }))
             }
         },
@@ -1159,6 +1220,7 @@ mod tests {
             expires_at: None,
             managed_rules_only: false,
             bypass_available: false,
+            choose_scope: false,
         };
         let p =
             map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } }), &d)

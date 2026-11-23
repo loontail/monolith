@@ -33,6 +33,7 @@ export const notConnected: Runtime = {
     update: refuse,
     logout: refuse,
     remove: refuse,
+    models: refuse,
   },
   sessions: {
     start: refuse,
@@ -41,6 +42,7 @@ export const notConnected: Runtime = {
     stop: refuse,
     setModel: refuse,
     setPermissionMode: refuse,
+    applySettings: refuse,
     attachEvents: refuse,
     rename: refuse,
   },

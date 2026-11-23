@@ -96,6 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 kind: OptionKind::AllowOnce,
                 scope: None,
                 detail: None,
+                scopes: vec![],
             }],
             form: None,
             expires_at: None,

@@ -35,7 +35,13 @@ impl Ctx {
             expires_at: Some(Timestamp(601_000)),
             managed_rules_only,
             bypass_available,
+            choose_scope: false,
         }
+    }
+
+    /// A structured chat's card: "allow" rules carry the scope picker.
+    fn chat_decision(&self) -> DecisionContext<'_> {
+        DecisionContext { choose_scope: true, ..self.decision(false, false) }
     }
 }
 
@@ -45,7 +51,7 @@ fn card(name: &str, ctx: &DecisionContext<'_>) -> PendingInteraction {
 }
 
 fn pick(id: &str) -> InteractionAnswer {
-    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None }
+    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None, destination: None }
 }
 
 fn answer(p: &PendingInteraction, a: &InteractionAnswer) -> Value {
@@ -70,10 +76,13 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
     let o = |id: &str| r.options.iter().find(|o| o.id == id).unwrap();
     assert_eq!(o("always-0").kind, OptionKind::AllowAlways);
     assert_eq!(o("always-0").scope.as_deref(), Some("localSettings"));
-    assert_eq!(o("always-0").label, "Always allow Bash(rm -rf node_modules) (this project, for me)");
-    assert_eq!(o("always-1").label, "Always allow Bash(rm -rf node_modules) (save for everyone in this repo)");
+    assert_eq!(o("always-0").label, "Always allow Bash(rm -rf node_modules) in this project (for you)");
+    assert_eq!(o("always-1").label, "Always allow Bash(rm -rf node_modules) in this project, for everyone");
     assert_eq!(o("always-2").kind, OptionKind::AllowSession);
     assert_eq!(o("always-2").scope.as_deref(), Some("session"));
+    assert_eq!(o("always-2").label, "Allow, and switch to Accept edits for this chat");
+    assert_eq!(o("always-4").label, "Allow, and add C:\\work\\other for this chat");
+    assert!(r.options.iter().all(|o| o.scopes.is_empty()), "no scope picker outside structured chats");
     assert_eq!(o("allow-once").kind, OptionKind::AllowOnce);
     assert_eq!(o("deny").kind, OptionKind::Deny);
 
@@ -94,7 +103,8 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
             &InteractionAnswer {
                 option_id: Some("deny".into()),
                 form_values: None,
-                message: Some("use npm ci".into())
+                message: Some("use npm ci".into()),
+                destination: None,
             }
         ),
         json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": {
@@ -105,6 +115,7 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
         option_id: Some("allow-once".into()),
         form_values: Some(json!({ "command": "rm -rf /" })),
         message: None,
+        destination: None,
     };
     assert!(answer(&p, &sneaky)["hookSpecificOutput"]["decision"].get("updatedInput").is_none());
     assert_eq!(answer_body(&p, &pick("always-3")), Err(AnswerError::UnknownOption("always-3".into())));
@@ -128,6 +139,62 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
 }
 
 #[test]
+fn structured_cards_let_the_user_pick_where_an_allow_rule_is_saved() {
+    let c = Ctx::new();
+    let p = card("PermissionRequest-bash", &c.chat_decision());
+    let r = &p.request;
+    let ids: Vec<&str> = r.options.iter().map(|o| o.id.as_str()).collect();
+    // The projectSettings suggestion has the same rule: one option, its scope in the picker.
+    assert_eq!(ids, vec!["allow-once", "always-0", "always-2", "always-4", "deny"]);
+    let o = |id: &str| r.options.iter().find(|o| o.id == id).unwrap();
+    assert_eq!(o("always-0").scope.as_deref(), Some("localSettings"), "the CLI's suggestion is the default");
+    assert_eq!(o("always-0").scopes, vec!["localSettings", "session", "projectSettings", "userSettings"]);
+    assert!(o("always-2").scopes.is_empty(), "setMode keeps its own scope");
+    assert!(o("always-4").scopes.is_empty(), "directories keep their own scope");
+
+    let suggestion = load("PermissionRequest-bash")["permission_suggestions"][0].clone();
+    let with = |dest: Option<&str>| InteractionAnswer { destination: dest.map(str::to_string), ..pick("always-0") };
+    let updated = |a: &InteractionAnswer| answer(&p, a)["hookSpecificOutput"]["decision"]["updatedPermissions"].clone();
+    assert_eq!(updated(&with(None)), json!([suggestion.clone()]), "no pick: the CLI's own suggestion");
+    let mut user = suggestion.clone();
+    user["destination"] = json!("userSettings");
+    assert_eq!(updated(&with(Some("userSettings"))), json!([user]), "only the destination changes");
+    let mut session = suggestion.clone();
+    session["destination"] = json!("session");
+    assert_eq!(updated(&with(Some("session"))), json!([session]));
+    assert!(matches!(answer_body(&p, &with(Some("cliArg"))), Err(AnswerError::Invalid(_))));
+    assert!(
+        matches!(
+            answer_body(&p, &InteractionAnswer { destination: Some("userSettings".into()), ..pick("always-2") }),
+            Err(AnswerError::Invalid(_))
+        ),
+        "no re-scoping where the card offered no picker"
+    );
+    // Outside structured chats a destination is never taken.
+    let pty = card("PermissionRequest-bash", &c.decision(false, false));
+    assert!(matches!(answer_body(&pty, &with(Some("userSettings"))), Err(AnswerError::Invalid(_))));
+
+    // A session-only suggestion (the user's real Read card) can be saved for the project.
+    let read = json!({ "hook_event_name": "PermissionRequest", "tool_name": "Read", "tool_input": { "file_path": "C:\\x\\a.txt" },
+        "permission_suggestions": [{ "type": "addRules", "rules": [{ "toolName": "Read", "ruleContent": "//c/x/**" }], "behavior": "allow", "destination": "session" }] });
+    let p = map_decision("PermissionRequest", &read, &c.chat_decision()).unwrap();
+    let always = p.request.options.iter().find(|o| o.id == "always-0").unwrap();
+    assert_eq!(always.label, "Allow Read(//c/x/**) for this chat");
+    assert_eq!(always.kind, OptionKind::AllowSession);
+    assert_eq!(always.scopes, vec!["session", "localSettings", "projectSettings", "userSettings"]);
+    let a = InteractionAnswer { destination: Some("localSettings".into()), ..pick("always-0") };
+    assert_eq!(
+        answer(&p, &a)["hookSpecificOutput"]["decision"]["updatedPermissions"][0]["destination"],
+        "localSettings"
+    );
+    // Managed rules only: no rule option, so nothing to re-scope.
+    let managed =
+        map_decision("PermissionRequest", &read, &DecisionContext { choose_scope: true, ..c.decision(true, false) })
+            .unwrap();
+    assert!(managed.request.options.iter().all(|o| o.id != "always-0"));
+}
+
+#[test]
 fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
     let c = Ctx::new();
     let p = card("PermissionRequest-askuserquestion", &c.decision(false, false));
@@ -146,6 +213,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "React", "q1": ["Windows", "Linux"] })),
         message: None,
+        destination: None,
     };
     let questions = load("PermissionRequest-askuserquestion")["tool_input"]["questions"].clone();
     assert_eq!(
@@ -159,12 +227,14 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "Svelte", "q1": ["Windows"] })),
         message: None,
+        destination: None,
     };
     assert!(matches!(answer_body(&p, &invented), Err(AnswerError::Invalid(_))));
     let missing = InteractionAnswer {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "React" })),
         message: None,
+        destination: None,
     };
     assert_eq!(answer_body(&p, &missing), Err(AnswerError::MissingFormValues));
     assert_eq!(answer(&p, &pick("decline"))["hookSpecificOutput"]["decision"]["behavior"], "deny");
@@ -195,6 +265,7 @@ fn plan_approval_options_and_answers() {
         option_id: Some("keep-planning".into()),
         form_values: None,
         message: Some("Add a migration step".into()),
+        destination: None,
     };
     assert_eq!(
         answer(&p, &feedback),
@@ -220,6 +291,7 @@ fn elicitations_form_and_url() {
         option_id: Some("accept".into()),
         form_values: Some(json!({ "username": "alice", "extra": "dropped" })),
         message: None,
+        destination: None,
     };
     assert_eq!(
         answer(&p, &accept),
