@@ -3,34 +3,27 @@
 // draft and the trust gate. Every call that reaches a CLI process is a method the UI calls
 // from a user action (Enter, a click): nothing here sends, retries, resumes or answers on
 // its own (hard constraint 4). Events only update what the UI shows (constraint 11).
+//
+// Sub-stores (W2-00b): cards, options, home, activity and extensions each live in their own
+// file with their part of a chat's state (`session.parts`) and their events; this store
+// keeps the lifecycle (open, send, controls, the trust gate) and the public API, which
+// forwards to them. A new sub-store is a SessionPart plus one line in `#parts`.
 
 import { SvelteMap } from 'svelte/reactivity';
-import type { CardStatus } from '$lib/cards/model';
-import {
-  chatEvent,
-  kindName,
-  storedStatus,
-  type ChatEvent,
-  type ChatState,
-  type McpServer,
-  type SlashCommand,
-} from '$lib/chat/events';
+import { chatEvent, kindName, storedStatus, type ChatEvent, type ChatState } from '$lib/chat/events';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
 import type { Value } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import {
-  DEFAULT_OPTIONS,
   EFFORTS,
-  PERMISSION_MODES,
   type ChatOptions,
   type CommandError,
   type EffectiveSettings,
   type Effort,
   type EffortSettings,
   type InteractionAnswer,
-  type InteractionRequest,
   type ModelInfo,
   type OutgoingMessage,
   type PermissionMode,
@@ -43,45 +36,27 @@ import {
   type TrustStatus,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
+import { ActivityStore, SessionActivity } from './activity.svelte';
+import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
+import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
+import { HomeStore, type StartRequest } from './home.svelte';
+import { OptionsStore, SessionOptions } from './options.svelte';
+import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
-export interface CardEntry {
-  request: InteractionRequest;
-  status: CardStatus;
-  /** The option the user picked, for the read-only "Answered" line. */
-  answeredWith: string | null;
-  /** Where the user chose to save an "always" rule (the option's own scope or another). */
-  answeredScope?: string | null;
-  error: CommandError | null;
-}
-
-export type SessionAction = 'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'effort' | 'rename';
-
-/** What the init event told about the running CLI. */
-export interface InitInfo {
-  model: string | null;
-  permissionMode: string | null;
-  cwd: string | null;
-  /** The `/` menu: from the init event, then the richer `commandsChanged` list. */
-  commands: SlashCommand[];
-  tools: string[];
-  mcpServers: McpServer[];
-  /** The effort the CLI runs with (chosen when the chat started). */
-  effort: Effort | null;
-}
-
-const emptyInit = (): InitInfo => ({
-  model: null,
-  permissionMode: null,
-  cwd: null,
-  commands: [],
-  tools: [],
-  mcpServers: [],
-  effort: null,
-});
+export type { CardEntry } from './cards.svelte';
+export type { StartRequest } from './home.svelte';
+export type { InitInfo, SessionAction } from './sessionParts';
 
 export class LiveSession {
   readonly id: SessionId;
   readonly timeline: ChatTimeline;
+  /** Each sub-store's state of this chat (W2-00b). */
+  readonly parts = {
+    cards: new SessionCards(),
+    options: new SessionOptions(),
+    activity: new SessionActivity(),
+    extensions: new SessionExtensions(),
+  };
   /** The live state from the runtime; null until it reports one. */
   state = $state<ChatState | null>(null);
   stateReason = $state<string | null>(null);
@@ -90,25 +65,14 @@ export class LiveSession {
   running = $state(false);
   exitCode = $state<number | null>(null);
   init = $state.raw<InitInfo | null>(null);
-  /** What the chips chose: the next start or resume uses it; model and mode apply live. */
-  options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
   /** Why the last send or retry was refused. */
   refusal = $state.raw<CommandError | null>(null);
-  /** Runtime warning codes of this run. */
-  warnings = $state.raw<string[]>([]);
-  cards = $state.raw<CardEntry[]>([]);
   draft = $state('');
   attachments = $state.raw<DraftAttachment[]>([]);
   sending = $state(false);
   /** A control request failed (interrupt, model, mode, rename). */
   actionError = $state.raw<CommandError | null>(null);
   pending = $state<SessionAction | null>(null);
-  /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
-  retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
-  /** The model catalog this chat's CLI reported (`modelsChanged`); empty until it did. */
-  models = $state.raw<ModelInfo[]>([]);
-  /** The effort the CLI reports it applies (`get_settings`), when it said. */
-  effective = $state.raw<EffectiveSettings | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
   /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
@@ -120,8 +84,55 @@ export class LiveSession {
     this.timeline = new ChatTimeline(schedule);
   }
 
+  /** What the chips chose: the next start or resume uses it; model and mode apply live. */
+  get options(): ChatOptions {
+    return this.parts.options.options;
+  }
+  set options(value: ChatOptions) {
+    this.parts.options.options = value;
+  }
+
+  /** The model catalog this chat's CLI reported (`modelsChanged`); empty until it did. */
+  get models(): ModelInfo[] {
+    return this.parts.options.models;
+  }
+  set models(value: ModelInfo[]) {
+    this.parts.options.models = value;
+  }
+
+  /** The effort the CLI reports it applies (`get_settings`), when it said. */
+  get effective(): EffectiveSettings | null {
+    return this.parts.options.effective;
+  }
+  set effective(value: EffectiveSettings | null) {
+    this.parts.options.effective = value;
+  }
+
+  get cards(): CardEntry[] {
+    return this.parts.cards.cards;
+  }
+  set cards(value: CardEntry[]) {
+    this.parts.cards.cards = value;
+  }
+
   get openCards(): CardEntry[] {
-    return this.cards.filter((c) => c.status === 'open' || c.status === 'sending');
+    return this.parts.cards.open;
+  }
+
+  /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
+  get retrying(): SessionActivity['retrying'] {
+    return this.parts.activity.retrying;
+  }
+  set retrying(value: SessionActivity['retrying']) {
+    this.parts.activity.retrying = value;
+  }
+
+  /** Runtime warning codes of this run. */
+  get warnings(): string[] {
+    return this.parts.activity.warnings;
+  }
+  set warnings(value: string[]) {
+    this.parts.activity.warnings = value;
   }
 
   /** A turn runs (Send becomes Stop, Esc interrupts). */
@@ -159,16 +170,6 @@ export interface SessionHooks {
   titleOf?(id: SessionId): string;
 }
 
-export interface StartRequest {
-  projectId: ProjectId;
-  profileId: ProfileId;
-  options: ChatOptions;
-  text: string;
-  attachments: DraftAttachment[];
-  /** The chat exists and its first message went out (the view opens it). */
-  onStarted?: (id: SessionId) => void;
-}
-
 const outgoing = (text: string, attachments: readonly DraftAttachment[]): OutgoingMessage => ({
   text,
   attachments: attachments.map((a) => ({ name: a.name, mediaType: a.mediaType, dataBase64: a.dataBase64 })),
@@ -176,19 +177,20 @@ const outgoing = (text: string, attachments: readonly DraftAttachment[]): Outgoi
 
 export class SessionsStore {
   readonly live = new SvelteMap<SessionId, LiveSession>();
-  /** A home-composer start in flight. */
-  starting = $state(false);
-  /** Why the last home-composer start was refused (shown above the composer). */
-  startError = $state.raw<CommandError | null>(null);
-  /** The card the Inbox asked to show (scrolled into view and focused once). */
-  focusRequest = $state<string | null>(null);
   trust = $state.raw<TrustPrompt | null>(null);
-  /** Each account's model catalog as its CLI last reported it (the home composer's list). */
-  readonly profileModels = new SvelteMap<ProfileId, ModelInfo[]>();
+
+  /** The sub-stores (W2-00b). */
+  readonly home: HomeStore;
+  readonly cards: CardsStore;
+  readonly options: OptionsStore;
+  readonly activity: ActivityStore;
+  readonly extensions: ExtensionsStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
   readonly #schedule: Schedule | undefined;
+  /** The sub-stores that read chat events, in this order, after this store's own. */
+  readonly #parts: readonly SessionPart[];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
 
@@ -196,6 +198,23 @@ export class SessionsStore {
     this.#rt = rt;
     this.#hooks = hooks;
     this.#schedule = schedule;
+    const ctx: SessionsContext = {
+      rt,
+      hooks,
+      live: this.live,
+      ensure: (id) => this.#ensure(id),
+      setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
+      action: (session, action, run) => this.#action(session, action, run),
+      send: (session, text, attachments) => this.#send(session, text, attachments),
+      askTrust: (projectId, then, resume) => this.#askTrust(projectId, then, resume),
+      onEvents: (batch) => this.#onEvents(batch),
+    };
+    this.home = new HomeStore(ctx);
+    this.cards = new CardsStore(ctx);
+    this.options = new OptionsStore(ctx);
+    this.activity = new ActivityStore();
+    this.extensions = new ExtensionsStore();
+    this.#parts = [this.cards, this.options, this.activity, this.extensions];
   }
 
   get available(): boolean {
@@ -204,20 +223,6 @@ export class SessionsStore {
 
   get(id: SessionId): LiveSession | undefined {
     return this.live.get(id);
-  }
-
-  /** Reads an account's model catalog (`profile_models`); a read, nothing reaches the CLI. */
-  async loadProfileModels(profileId: ProfileId): Promise<void> {
-    if (!this.available) return;
-    const result = await call(() => this.#rt().profiles.models(profileId));
-    if (result.status === 'ok' && (result.data.length > 0 || !this.profileModels.has(profileId)))
-      this.profileModels.set(profileId, result.data);
-  }
-
-  /** The models a chat offers: its own CLI's catalog, else its account's last one. */
-  catalog(session: LiveSession | undefined, profileId: ProfileId | null): ModelInfo[] {
-    if (session && session.models.length > 0) return session.models;
-    return (profileId ? this.profileModels.get(profileId) : undefined) ?? [];
   }
 
   #ensure(id: SessionId): LiveSession {
@@ -229,53 +234,89 @@ export class SessionsStore {
     return session;
   }
 
-  /** Every card that waits for the user, oldest first (the Inbox). */
-  get inbox(): CardEntry[] {
-    const out: CardEntry[] = [];
-    for (const session of this.live.values()) out.push(...session.openCards);
-    return out;
+  // -------------------------------------------------------------------------------------
+  // The sub-stores' API, as before (W2-00b)
+
+  /** A home-composer start in flight. */
+  get starting(): boolean {
+    return this.home.starting;
+  }
+  set starting(value: boolean) {
+    this.home.starting = value;
   }
 
-  // -------------------------------------------------------------------------------------
-  // Start, open, send
+  /** Why the last home-composer start was refused (shown above the composer). */
+  get startError(): CommandError | null {
+    return this.home.startError;
+  }
+  set startError(value: CommandError | null) {
+    this.home.startError = value;
+  }
 
-  /**
-   * The home composer's Send: starts the chat and sends the typed text as its first
-   * message, both as the result of that one click (chat-structured.md 5). Returns the new
-   * chat's id, or null (refused, or waiting for the trust gate).
-   */
-  async start(request: StartRequest): Promise<SessionId | null> {
-    if (this.starting || request.text.trim() === '') return null;
-    this.starting = true;
-    this.startError = null;
-    try {
-      const result = await call(() =>
-        this.#rt().sessions.start(request.projectId, request.profileId, request.options, (batch) =>
-          this.#onEvents(batch),
-        ),
-      );
-      if (result.status === 'error') {
-        if (needsTrust(result.error)) this.#askTrust(request.projectId, 'start', () => this.start(request));
-        else this.startError = result.error;
-        return null;
-      }
-      const session = this.#ensure(result.data.sessionId);
-      session.attached = true;
-      session.running = true;
-      session.options = request.options;
-      if (!session.state || session.state === 'exited') this.#setState(session, 'starting', null);
-      await this.#send(session, request.text, request.attachments);
-      await this.#hooks.reloadSessions();
-      request.onStarted?.(session.id);
-      return session.id;
-    } finally {
-      this.starting = false;
-    }
+  /** The card the Inbox asked to show (scrolled into view and focused once). */
+  get focusRequest(): string | null {
+    return this.cards.focusRequest;
+  }
+  set focusRequest(value: string | null) {
+    this.cards.focusRequest = value;
+  }
+
+  /** Each account's model catalog as its CLI last reported it (the home composer's list). */
+  get profileModels(): SvelteMap<ProfileId, ModelInfo[]> {
+    return this.options.profileModels;
+  }
+
+  /** Every card that waits for the user, oldest first (the Inbox). */
+  get inbox(): CardEntry[] {
+    return this.cards.inbox;
+  }
+
+  start(request: StartRequest): Promise<SessionId | null> {
+    return this.home.start(request);
   }
 
   dismissStartError(): void {
-    this.startError = null;
+    this.home.dismissStartError();
   }
+
+  loadProfileModels(profileId: ProfileId): Promise<void> {
+    return this.options.loadProfileModels(profileId);
+  }
+
+  catalog(session: LiveSession | undefined, profileId: ProfileId | null): ModelInfo[] {
+    return this.options.catalog(session, profileId);
+  }
+
+  setModel(id: SessionId, model: string | null): Promise<void> {
+    return this.options.setModel(id, model);
+  }
+
+  setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+    return this.options.setPermissionMode(id, mode);
+  }
+
+  applySettings(id: SessionId, settings: EffortSettings): Promise<void> {
+    return this.options.applySettings(id, settings);
+  }
+
+  card(requestId: string): CardEntry | undefined {
+    return this.cards.card(requestId);
+  }
+
+  answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {
+    return this.cards.answer(requestId, answer);
+  }
+
+  requestFocus(requestId: string): void {
+    this.cards.requestFocus(requestId);
+  }
+
+  refreshCards(sessionId: SessionId | null): Promise<void> {
+    return this.cards.refresh(sessionId);
+  }
+
+  // -------------------------------------------------------------------------------------
+  // Open, send
 
   /**
    * The chat view shows a chat: its stored events replay into the conversation, then live
@@ -300,7 +341,7 @@ export class SessionsStore {
     if (marker) return;
     session.running = result.data;
     // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.#closeOpenCards(session, 'sessionEnded', true);
+    this.cards.closeOpen(session, 'sessionEnded', true);
     await this.refreshCards(id);
   }
 
@@ -316,15 +357,8 @@ export class SessionsStore {
     )
       this.#setState(session, 'exited', null, e.ts);
     // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.#closeOpenCards(session, 'sessionEnded');
+    this.cards.closeOpen(session, 'sessionEnded');
     void this.refreshCards(session.id);
-  }
-
-  /** Picks up open cards (e.g. opened before this view attached). */
-  async refreshCards(sessionId: SessionId | null): Promise<void> {
-    const result = await call(() => this.#rt().interactions.open(sessionId));
-    if (result.status !== 'ok') return;
-    for (const request of result.data) this.#openCard(request);
   }
 
   /** Enter in the composer: the draft and its attachments go to the CLI. */
@@ -441,50 +475,6 @@ export class SessionsStore {
     }
   }
 
-  /**
-   * The model chip: the runtime applies it now while the process runs, else at the next
-   * start (it keeps the chat's options).
-   */
-  async setModel(id: SessionId, model: string | null): Promise<void> {
-    const session = this.#ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, model };
-    const ok = await this.#action(session, 'model', () => this.#rt().sessions.setModel(id, model));
-    if (!ok && session.options.model === model) session.options = before;
-  }
-
-  /** The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept. */
-  async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
-    const session = this.#ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, permissionMode: mode };
-    const ok = await this.#action(session, 'mode', () => this.#rt().sessions.setPermissionMode(id, mode));
-    if (!ok && session.options.permissionMode === mode) session.options = before;
-  }
-
-  /**
-   * The effort chip and the Ultracode switch: both go together (the CLI turns Ultracode off
-   * on an effort change that leaves it out). Now while the process runs, else at the next
-   * start; a change the CLI refuses is not kept.
-   */
-  async applySettings(id: SessionId, settings: EffortSettings): Promise<void> {
-    const session = this.#ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, effort: settings.effort, ultracode: settings.ultracode };
-    let effective: EffectiveSettings | null = null;
-    const ok = await this.#action(session, 'effort', async () => {
-      const result = await this.#rt().sessions.applySettings(id, settings);
-      if (result.status === 'ok') effective = result.data.effective;
-      return result;
-    });
-    if (!ok) {
-      if (session.options.effort === settings.effort && session.options.ultracode === settings.ultracode)
-        session.options = before;
-      return;
-    }
-    if (effective) session.effective = effective;
-  }
-
   async rename(id: SessionId, title: string): Promise<boolean> {
     const next = title.trim();
     if (next === '') return false;
@@ -573,85 +563,6 @@ export class SessionsStore {
   }
 
   // -------------------------------------------------------------------------------------
-  // Cards
-
-  card(requestId: string): CardEntry | undefined {
-    for (const session of this.live.values()) {
-      const entry = session.cards.find((c) => c.request.id === requestId);
-      if (entry) return entry;
-    }
-    return undefined;
-  }
-
-  /** The user's click on a full card (brief 8.4). */
-  async answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {
-    const entry = this.card(requestId);
-    if (!entry || entry.status !== 'open') return false;
-    const sessionId = entry.request.sessionId;
-    this.#setCard(sessionId, requestId, { status: 'sending', error: null });
-    const result = await call(() => this.#rt().interactions.answer(requestId, answer));
-    if (result.status === 'error') {
-      // A closed request is read-only now; anything else can be tried again by the user.
-      const closed = result.error.code === 'notOpen';
-      this.#setCard(sessionId, requestId, {
-        status: closed ? 'expired' : 'open',
-        error: closed ? null : result.error,
-      });
-      return false;
-    }
-    const scope = entry.request.options.find((o) => o.id === answer.optionId)?.scope ?? null;
-    this.#setCard(sessionId, requestId, {
-      status: 'answered',
-      answeredWith: answer.optionId,
-      answeredScope: answer.destination ?? scope,
-    });
-    return true;
-  }
-
-  /** The Inbox opened a card: the chat view scrolls to it. */
-  requestFocus(requestId: string): void {
-    this.focusRequest = requestId;
-  }
-
-  #openCard(request: InteractionRequest): void {
-    const session = this.#ensure(request.sessionId);
-    const known = session.cards.find((c) => c.request.id === request.id);
-    if (known) {
-      // Re-attached: the replay closed it, the runtime says it is still open.
-      if (known.status === 'sessionEnded') this.#setCard(session.id, request.id, { status: 'open', request });
-    } else {
-      session.cards = [...session.cards, { request, status: 'open', answeredWith: null, error: null }];
-      this.#syncCount(session);
-    }
-    // Its place in the conversation comes from the replay; one the replay lacks goes last.
-    if (session.attached && !session.timeline.get(`card:${request.id}`))
-      session.timeline.apply([
-        { type: 'cardOpened', request, seq: 0, ts: Date.now(), itemId: null } satisfies ChatEvent,
-      ]);
-  }
-
-  #setCard(sessionId: SessionId, requestId: string, patch: Partial<CardEntry>): void {
-    const session = this.live.get(sessionId);
-    if (!session) return;
-    session.cards = session.cards.map((c) => (c.request.id === requestId ? { ...c, ...patch } : c));
-    this.#syncCount(session);
-  }
-
-  #closeOpenCards(session: LiveSession, status: CardStatus, quiet = false): void {
-    if (!session.cards.some((c) => c.status === 'open' || c.status === 'sending')) return;
-    session.cards = session.cards.map((c) =>
-      c.status === 'open' || c.status === 'sending' ? { ...c, status } : c,
-    );
-    if (!quiet) this.#syncCount(session);
-  }
-
-  #syncCount(session: LiveSession): void {
-    // A replay rebuilds old cards; the count follows once it ended.
-    if (session.replaying) return;
-    this.#hooks.patchSession(session.id, { openInteractions: session.openCards.length });
-  }
-
-  // -------------------------------------------------------------------------------------
   // Events
 
   /**
@@ -713,25 +624,14 @@ export class SessionsStore {
     this.#hooks.patchSession(session.id, { title });
   }
 
-  /** Session-level facts of one event; the conversation itself is the timeline's. */
+  /**
+   * Session-level facts of one event: the lifecycle here, then each sub-store's own; the
+   * conversation itself is the timeline's.
+   */
   #onEvent(session: LiveSession, event: ChatEvent): void {
     switch (event.type) {
       case 'replayDone':
         this.#replayDone(session, event);
-        break;
-      case 'models': {
-        if (event.models.length === 0) break;
-        session.models = event.models;
-        const profile = this.#hooks.profileOf?.(session.id);
-        if (profile) this.profileModels.set(profile, event.models);
-        break;
-      }
-      case 'settingsReported':
-        session.effective = event.effective;
-        break;
-      case 'effortChanged':
-        session.options = { ...session.options, effort: event.effort, ultracode: event.ultracode };
-        if (event.effective) session.effective = event.effective;
         break;
       case 'init':
         session.init = {
@@ -757,28 +657,8 @@ export class SessionsStore {
         const keep = event.reason === 'processExited' && session.state === 'error' && session.stateReason;
         this.#setState(session, event.state, keep ? session.stateReason : event.reason, event.ts);
         if (event.state === 'exited') session.running = false;
-        if (event.state !== 'working') session.retrying = null;
         break;
       }
-      case 'commands':
-        session.init = { ...(session.init ?? emptyInit()), commands: event.commands };
-        break;
-      case 'modelChanged':
-        session.init = { ...(session.init ?? emptyInit()), model: event.model };
-        break;
-      case 'modeChanged':
-        session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
-        // The CLI changed the mode (e.g. "Approve and accept edits"): it is the chat's now.
-        if (PERMISSION_MODES.includes(event.permissionMode as PermissionMode))
-          session.options = { ...session.options, permissionMode: event.permissionMode as PermissionMode };
-        break;
-      case 'apiRetry':
-        session.retrying = { attempt: event.attempt, maxRetries: event.maxRetries };
-        break;
-      case 'text':
-      case 'textDelta':
-        session.retrying = null;
-        break;
       case 'processStarted':
         if (!session.replaying) session.running = true;
         session.exitCode = null;
@@ -786,7 +666,7 @@ export class SessionsStore {
       case 'processExited': {
         session.running = false;
         session.exitCode = event.exitCode;
-        this.#closeOpenCards(session, 'sessionEnded');
+        this.cards.closeOpen(session, 'sessionEnded');
         const failed =
           !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
         // An error status that came first (a refused start) is not replaced (BT-12).
@@ -799,39 +679,10 @@ export class SessionsStore {
         );
         break;
       }
-      case 'cardOpened': {
-        const known = session.cards.some((c) => c.request.id === event.request.id);
-        if (!known) {
-          session.cards = [
-            ...session.cards,
-            { request: event.request, status: 'open', answeredWith: null, error: null },
-          ];
-          this.#syncCount(session);
-        }
-        break;
-      }
-      case 'cardAnswered':
-        this.#setCard(session.id, event.requestId, { status: 'answered', answeredWith: event.optionId });
-        break;
-      case 'cardClosed': {
-        const entry = session.cards.find((c) => c.request.id === event.requestId);
-        if (entry && (entry.status === 'open' || entry.status === 'sending')) {
-          const status: CardStatus =
-            event.reason === 'expired'
-              ? 'expired'
-              : event.reason === 'sessionEnded'
-                ? 'sessionEnded'
-                : 'closed';
-          this.#setCard(session.id, event.requestId, { status });
-        }
-        break;
-      }
-      case 'warning':
-        if (!session.warnings.includes(event.code)) session.warnings = [...session.warnings, event.code];
-        break;
       default:
         break;
     }
+    for (const part of this.#parts) part.onEvent?.(session, event);
   }
 
   /** Forgets a chat's live state. */
