@@ -131,7 +131,7 @@ Statusline: when `--settings` has `statusLine: {"type": "command", "command": ..
 
 ## Structured mode (`-p --input-format stream-json`)
 
-The transport of Dardanus chats (ADR 0008), in `src/chat.rs`; shapes follow the Agent SDK reference. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
+The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`, `control.rs`, one file per prompt scenario under `scenarios/`); shapes follow the Agent SDK reference. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
 
 - One turn per `user` line; more lines queue. End of input finishes the queued turns and exits 0; a permission request still open gets a `control_cancel_request` and is denied.
 - Output: `system/init` (at start; before the first turn with `FAKE_CLAUDE_STREAM_INIT=first-message`), per model call the partial `stream_event`s (`message_start`, block start/delta/stop with `text_delta`, `thinking_delta`, `signature_delta`, `input_json_delta`, `message_delta`, `message_stop`; main conversation only, with `--include-partial-messages`), one `assistant` message per content block (the same message id), `user` tool results with `tool_use_result`, subagent messages with `parent_tool_use_id` (text and thinking only with `--forward-subagent-text`), `system/status` on mode changes, and one `result` per turn (`usage`, `total_cost_usd` for the process, `num_turns`, `duration_ms`, `permission_denials`).
