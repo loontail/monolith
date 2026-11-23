@@ -1,10 +1,39 @@
 # Status
 
-Last updated: 2026-11-22
+Last updated: 2026-11-24
 
 ## Current
 
-**Phase 2 running** on `main` (2026-11-22). Gate green (12/12) at a2e136a.
+**Post-discovery program, wave 2 starting** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 30502e6 (wave 1 merge).
+
+Wave 1 merged (30502e6, task/p3-wave1):
+- model catalog from `initialize.models` (Fable listed), stored per profile (`profile_models`);
+- effort and Ultracode, live through `apply_flag_settings` (`session_apply_settings`) with a `get_settings` readback;
+- Auto mode, plus a disabled Bypass row ("only in isolated worktree chats");
+- always-allow with a user-picked rule scope (deviation from brief §8.4, recorded in chat-structured.md §3);
+- the working indicator survives approvals;
+- live thinking and output token counters;
+- the sidebar tree;
+- dev raw capture (`DARDANUS_DEV_CAPTURE=1`, debug builds only);
+- BT-01, BT-02, BT-03, BT-12 (UI), CU-04, CU-06, CU-07, CU-09, CU-12, CU-14, CU-15, E2, E5, E6, E7;
+- `cookie` 0.18.3 for RUSTSEC-2026-0594.
+
+Wave 1 open items:
+- a tool waiting for approval still shows "Running" (E8, W2-05); cards open with the full input (CU-21, W2-06);
+- a queued message folded into the running turn renders after that turn's footer;
+- the home composer keeps an effort level the newly picked model lacks;
+- exited chats show a green "done" check (W2-07);
+- the real-CLI checks in chat-structured.md §7.1 (catalog, `get_settings` shape, `apply_flag_settings`, Auto under the stdio host, re-scoped rule destinations, `thinking_tokens` frames) wait for V1 (W2-02).
+
+Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22 rows below), with the proposed defaults:
+- **D1:** read-only control requests without a click only while the view that shows them is visible, rate-limited, never for hidden chats; ADR in W2-00, accepted when it merges.
+- **D2:** bypass stays as hard constraint 7 says: Dardanus worktree chats only, per-chat opt-in (W2-11, then W3-03).
+- **D3, D4, D5:** per-chat accounts with "Continue in another account…", browser identities and cookie rules, CLI-driven extension installs.
+- **D6:** waits for the user to sign in `spike-a` and `spike-b` (needed by W2-02 / V1).
+
+Running: W2-00, seams for parallel work (`E:\workspace\dardanus-wt\w2-00`, `task/w2-00`). It merges alone; the other wave-2 packages fork after it.
+
+Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
 Merged:
 - **Foundation:** workspace, `dardanus-core`, `dardanus-store` (SQLite, FTS5), quality gate (`scripts/check.ps1`, `deny.toml`, npm licence check, CI pinned by SHA), fake-claude, scrub-fixtures.
@@ -24,19 +53,18 @@ Merged:
 
 The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
 
-Resumed 2026-11-23. Running: (1) wave 1 in `E:\workspace\dardanus-wt\wave1` (task/p3-wave1): model catalog from `initialize.models` (Fable), effort and ultracode via `apply_flag_settings`, auto/dontAsk modes, always-allow with a user-chosen scope, working indicator after approvals, live thinking tokens, sidebar tree, dev raw capture, BT-01/BT-02/CU-04/CU-06; (2) workflow `dardanus-roadmap`: verification of the three bug reports, then `docs/research/discovery-2026-11-22/roadmap.md` with a completeness critic. Discovery reports: `docs/research/discovery-2026-11-22/`.
+Discovery reports: `docs/research/discovery-2026-11-22/`. The workflow `dardanus-roadmap` (verification of the three bug reports, then the roadmap, its critic and the revision) is finishing; roadmap.md is committed when it ends.
 
 Next:
-- Merge both tasks.
-- The user tries chats with the real CLI. Check `claude auth login` flags and TTY needs, and the stream-json shapes against 2.1.330.
-- Real-CLI spikes S2-S4/S9 on a signed-in dev profile.
+- Merge W2-00, then fork wave 2 in the roadmap's order (W2-01, W2-03, W2-09, W2-08, W2-04 … W2-07, W2-11, W2-10; W2-02 when the dev profiles are signed in).
+- At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Open follow-ups:
 - **Bridge:**
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
-- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; no event carries the stored title; effort only at chat start; images only as attachments; Stop has no "End process".
+- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; no event carries the stored title; images only as attachments; Stop has no "End process".
 - **Structured:** managed-policy detection (`denyInsteadOfPrompting`, SDK-56); session mods on a `-p` resume in the trust list (SDK-30); billing label for usage-credit models (CLN-23); idle ceiling 15 min and card expiry 60 min to confirm; chats stay registered for the app run; stored PTY sessions cannot continue as chats.
 - **Runtime:**
   - archive pass (§5.6);
@@ -74,7 +102,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## In progress
 
-- Nothing running; waiting for U1.
+- See Current. The Phase 0 items below (In progress, Next, Blockers) are kept as history; U1's installs are done, and the dev profiles `spike-a` and `spike-b` are still not signed in.
 
 ## Next
 
