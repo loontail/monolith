@@ -4,12 +4,16 @@
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::Arc;
 
 use dardanus_core::{Project, ProjectId};
 use dardanus_store::StoreError;
 use serde::Serialize;
+use tauri::State;
 
+use crate::ipc::{AppState, IpcError, join_error, platform_error};
 use crate::store::StoreHandle;
+use crate::{paths, platform};
 
 /// The longest project name, in characters.
 pub const MAX_NAME_CHARS: usize = 80;
@@ -222,6 +226,83 @@ fn same_path(a: &Path, b: &Path) -> bool {
 fn is_within(path: &Path, dir: &Path) -> bool {
     let (path, dir) = (key(path), key(dir));
     path.len() >= dir.len() && path[..dir.len()] == dir[..]
+}
+
+// ---------------------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------------------
+
+/// Projects known to Dardanus (docs/design/ui-v2.md 2.3), ordered by folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn projects_list(state: State<'_, AppState>) -> Result<Vec<ProjectItem>, IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        // `ProjectItem::new` checks whether each folder still exists: file-system IO.
+        Ok(store.list_projects()?.iter().map(ProjectItem::new).collect())
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Adds a folder as a project, or returns the project that already has it. The path is
+/// canonicalized; Dardanus's own data folders are refused.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<ProjectItem, IpcError> {
+    let store = Arc::clone(&state.store);
+    // The data root first (refused itself; its scratch area stays usable), then the
+    // folders Dardanus keeps its data in (refused with everything below them).
+    let reserved = paths::all_dirs(&state.paths);
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = canonical_folder(&path, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        let (project, new) = add(&store, folder)?;
+        if new {
+            tracing::info!(id = %project.id, "project added");
+        }
+        Ok(ProjectItem::new(&project))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Renames a project; the name is trimmed and checked.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_rename(state: State<'_, AppState>, id: ProjectId, name: String) -> Result<ProjectItem, IpcError> {
+    let name = valid_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || Ok(ProjectItem::new(&rename(&store, &id, name)?)))
+        .await
+        .map_err(join_error)?
+}
+
+/// Forgets a project; the folder itself is never touched. Refused (`inUse`) while chats,
+/// archived ones included, belong to it.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_remove(state: State<'_, AppState>, id: ProjectId) -> Result<(), IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        store.delete_project(&id)?;
+        tracing::info!(%id, "project removed");
+        Ok(())
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// Opens Explorer on a project's folder, after checking that it is an existing folder.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_reveal(state: State<'_, AppState>, id: ProjectId) -> Result<(), IpcError> {
+    let store = Arc::clone(&state.store);
+    tauri::async_runtime::spawn_blocking(move || {
+        let project = store.get_project(&id)?.ok_or_else(|| IpcError::NotFound(format!("project {id}")))?;
+        platform::open_folder(&project.path).map_err(platform_error("cannot open a project folder"))
+    })
+    .await
+    .map_err(join_error)?
 }
 
 #[cfg(test)]
