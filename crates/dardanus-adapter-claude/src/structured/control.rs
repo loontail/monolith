@@ -12,6 +12,11 @@
 //!   launch's one settings readback per process. Decision D1 (roadmap §9) may add triggers;
 //!   until it is taken there are no others.
 //!
+//! A subtype may need a capability from the init `capabilities` or a minimum CLI version
+//! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
+//! without writing anything and publishes `controlRequestRefused`; none of the requests
+//! sent today has a requirement.
+//!
 //! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
 //! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
 //! have no [`ControlSubtype`] variant, so they cannot be built at all.
@@ -151,6 +156,52 @@ impl ControlSubtype {
             ControlSubtype::RewindFiles => UserAction,
         }
     }
+
+    /// What the running CLI must offer for the subtype, one row each: a capability its
+    /// init lists (protocol.md §1.9) and a minimum version. `None` rows go to every CLI the
+    /// version gate admits. A field that needs a capability of its own (for example
+    /// `interrupt`'s `cancel_queued`, `interrupt_cancel_queued_v1`) gets its own check where
+    /// the field is built.
+    pub fn requirement(self) -> Requirement {
+        const NONE: Requirement = Requirement { capability: None, min_version: None };
+        match self {
+            ControlSubtype::McpReadResource => {
+                Requirement { capability: Some("mcp_read_resource_v1"), min_version: None }
+            }
+            ControlSubtype::Initialize
+            | ControlSubtype::Interrupt
+            | ControlSubtype::SetPermissionMode
+            | ControlSubtype::SetModel
+            | ControlSubtype::SetMaxThinkingTokens
+            | ControlSubtype::ApplyFlagSettings
+            | ControlSubtype::GetSettings
+            | ControlSubtype::ListPermissionRules
+            | ControlSubtype::McpStatus
+            | ControlSubtype::McpToggle
+            | ControlSubtype::McpReconnect
+            | ControlSubtype::GetContextUsage
+            | ControlSubtype::GetUsage
+            | ControlSubtype::FileSuggestions
+            | ControlSubtype::ReloadPlugins
+            | ControlSubtype::ReloadSkills
+            | ControlSubtype::ReloadOutputStyles
+            | ControlSubtype::RenameSession
+            | ControlSubtype::StopTask
+            | ControlSubtype::BackgroundTasks
+            | ControlSubtype::GetTaskOutput
+            | ControlSubtype::CancelAsyncMessage
+            | ControlSubtype::RewindFiles => NONE,
+        }
+    }
+}
+
+/// What a CLI must offer for a control subtype ([`ControlSubtype::requirement`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Requirement {
+    /// A capability the process's init lists.
+    pub capability: Option<&'static str>,
+    /// The lowest CLI version that has it.
+    pub min_version: Option<crate::detect::Version>,
 }
 
 /// Proof that a control request comes from the user's action in the window (hard
@@ -269,12 +320,18 @@ impl UserRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReadRequest {
     GetSettings,
+    /// An MCP App resource (`ui://` URIs; MCP Apps widgets, untrusted content).
+    McpReadResource {
+        server: String,
+        uri: String,
+    },
 }
 
 impl ReadRequest {
     pub fn subtype(&self) -> ControlSubtype {
         match self {
             ReadRequest::GetSettings => ControlSubtype::GetSettings,
+            ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
         }
     }
 
@@ -282,6 +339,9 @@ impl ReadRequest {
     pub fn body(&self) -> Value {
         match self {
             ReadRequest::GetSettings => json!({ "subtype": "get_settings" }),
+            ReadRequest::McpReadResource { server, uri } => {
+                json!({ "subtype": "mcp_read_resource", "serverName": server, "uri": uri })
+            }
         }
     }
 }
@@ -302,6 +362,9 @@ pub enum ControlError {
     NoResponse,
     /// The CLI answered with an error (its text).
     Refused(String),
+    /// The running CLI does not offer the subtype (the missing requirement); nothing was
+    /// written.
+    NotOffered(String),
 }
 
 impl std::fmt::Display for ControlError {
@@ -310,6 +373,7 @@ impl std::fmt::Display for ControlError {
             ControlError::NotSent(e) | ControlError::Refused(e) => f.write_str(e),
             ControlError::Ended => f.write_str("the process ended"),
             ControlError::NoResponse => f.write_str("no response"),
+            ControlError::NotOffered(r) => write!(f, "this Claude Code does not offer it ({r})"),
         }
     }
 }
@@ -359,8 +423,37 @@ impl ControlClient<'_> {
         self.send(request.subtype(), request.body(), timeout).await
     }
 
-    /// Writes one request and waits for its response.
+    /// Whether the running CLI offers `subtype` (its init capabilities and version); the
+    /// missing requirement otherwise.
+    fn offered(&self, subtype: ControlSubtype) -> Result<(), String> {
+        let req = subtype.requirement();
+        if let Some(cap) = req.capability {
+            let caps = lock(&self.proc.capabilities);
+            if !caps.as_ref().is_some_and(|c| c.iter().any(|c| c == cap)) {
+                return Err(cap.to_string());
+            }
+        }
+        if let Some(min) = req.min_version {
+            let version = crate::detect::Version::parse(&lock(&self.shared.cli_version));
+            if version.is_none_or(|v| v < min) {
+                return Err(format!("Claude Code {min} or later"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes one request and waits for its response. A subtype the CLI does not offer is
+    /// refused before anything is written, with a `controlRequestRefused` event.
     async fn send(&self, subtype: ControlSubtype, body: Value, timeout: Duration) -> Result<Value, ControlError> {
+        if let Err(requirement) = self.offered(subtype) {
+            tracing::info!(session = %self.shared.id, subtype = subtype.wire(), requirement, "control request not offered; not sent");
+            self.shared.publish(vec![app_event(
+                &self.shared.id,
+                EventKind::Other("controlRequestRefused".into()),
+                json!({ "subtype": subtype.wire(), "direction": "toCli", "reason": "notOffered", "requirement": requirement }),
+            )]);
+            return Err(ControlError::NotOffered(requirement));
+        }
         let id = self.shared.next_id("req");
         if subtype == ControlSubtype::GetSettings
             && let Some(c) = &self.proc.capture
@@ -556,6 +649,39 @@ impl ChatSession {
         Ok(SettingsApplied { applied, effective })
     }
 
+    /// A read-only control request as part of the user's action (class
+    /// [`ControlClass::ReadOnly`]; decision D1 adds no other trigger yet). Nothing in the app
+    /// calls it yet: it is the route for later read-only requests. A subtype the running CLI
+    /// does not offer is refused without a write; an error reply from the CLI is refused
+    /// too; both publish `controlRequestRefused` and fail with that code.
+    pub async fn read(&self, by: &UserAction, request: ReadRequest) -> Result<Value, CoreError> {
+        let proc = self
+            .shared
+            .current()
+            .filter(|p| *p.ready.borrow() && !*p.exited.borrow())
+            .ok_or_else(|| policy("notRunning", "no process runs"))?;
+        let subtype = request.subtype();
+        let r = self
+            .shared
+            .client(&proc)
+            .read(ReadGrant::from(by), request, self.shared.options.chat_control_timeout)
+            .await;
+        match r {
+            Ok(v) => Ok(v),
+            Err(ControlError::Refused(e)) => {
+                let message = stream::clean_text(stream::truncate(&e, 500).0);
+                self.shared.publish(vec![app_event(
+                    &self.id,
+                    EventKind::Other("controlRequestRefused".into()),
+                    json!({ "subtype": subtype.wire(), "direction": "toCli", "reason": "cliError", "message": message }),
+                )]);
+                Err(policy("controlRequestRefused", message))
+            }
+            Err(e @ ControlError::NotOffered(_)) => Err(policy("controlRequestRefused", e)),
+            Err(e) => Err(policy("controlFailed", e)),
+        }
+    }
+
     /// The control-protocol interrupt, only while a turn runs, once per turn (spec §4).
     pub(super) async fn interrupt_turn(&self) -> dardanus_core::Result<()> {
         let by = UserAction::clicked("session_interrupt");
@@ -640,7 +766,8 @@ mod tests {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
             assert_eq!(r.body()["subtype"], r.subtype().wire());
         }
-        let read = [ReadRequest::GetSettings];
+        let read =
+            [ReadRequest::GetSettings, ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() }];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
             assert_eq!(r.body()["subtype"], r.subtype().wire());
@@ -680,6 +807,26 @@ mod tests {
         for name in internal {
             assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != name), "{name} must not be representable");
         }
+    }
+
+    #[test]
+    fn todays_requests_need_nothing_and_gated_ones_name_their_capability() {
+        let today = [
+            ControlSubtype::Initialize,
+            ControlSubtype::Interrupt,
+            ControlSubtype::SetModel,
+            ControlSubtype::SetPermissionMode,
+            ControlSubtype::ApplyFlagSettings,
+            ControlSubtype::GetSettings,
+        ];
+        for s in today {
+            assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
+        }
+        assert_eq!(ControlSubtype::McpReadResource.requirement().capability, Some("mcp_read_resource_v1"));
+        assert_eq!(
+            ControlError::NotOffered("mcp_read_resource_v1".into()).to_string(),
+            "this Claude Code does not offer it (mcp_read_resource_v1)"
+        );
     }
 
     #[test]

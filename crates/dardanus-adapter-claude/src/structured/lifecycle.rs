@@ -318,6 +318,7 @@ impl ChatShared {
             tampered: AtomicBool::new(false),
             initialize_id: self.next_id("init"),
             launch_readback: AtomicBool::new(false),
+            capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
@@ -397,6 +398,13 @@ impl ChatShared {
                 match sig {
                     Signal::Init { session_id, api_key_source, .. } => {
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
+                        // What this process offers (the control client gates on it).
+                        if let Some(init) = events.iter().find(|e| e.kind == EventKind::VendorSessionStarted) {
+                            let caps = init.payload["capabilities"]
+                                .as_array()
+                                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
+                            *lock(&proc.capabilities) = Some(caps.unwrap_or_default());
+                        }
                         match api_key_source {
                             // Refused before the process counts as ready: no send slips in.
                             Some(source) if source != "none" => refuse = Some((source.clone(), "init".into())),

@@ -57,8 +57,8 @@ mod interactions;
 mod lifecycle;
 
 pub use control::{
-    ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FlagSettings, ReadGrant, ReadRequest, UserAction,
-    UserRequest,
+    ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FlagSettings, ReadGrant, ReadRequest, Requirement,
+    UserAction, UserRequest,
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
@@ -333,6 +333,9 @@ struct Proc {
     initialize_id: String,
     /// The launch's one read-only readback was used ([`ReadGrant::launch`]).
     launch_readback: AtomicBool,
+    /// The `capabilities` of this process's latest `system/init` (`None` before the first);
+    /// the control client gates subtypes on them.
+    capabilities: Mutex<Option<Vec<String>>>,
     /// Debug builds with `DARDANUS_DEV_CAPTURE=1`: the raw stream-json lines ([`crate::capture`]).
     capture: Option<Capture>,
 }

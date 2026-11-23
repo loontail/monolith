@@ -9,7 +9,7 @@ mod common;
 use common::chat::*;
 use common::*;
 use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::Applied;
+use dardanus_adapter_claude::structured::{Applied, ReadRequest, UserAction};
 use dardanus_core::{EventKind, SessionHandle};
 use serde_json::{Value, json};
 
@@ -194,4 +194,59 @@ async fn auto_mode_runs_where_the_model_has_it_and_is_refused_elsewhere() {
     chat_idle(&mut rec).await;
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--permission-mode").as_deref(), Some("auto"));
     chat.terminate().await.unwrap();
+}
+
+/// The control subtypes fake-claude received on stdin, in order.
+fn control_subtypes(h: &Harness) -> Vec<String> {
+    h.log_events("stdin")
+        .into_iter()
+        .filter(|l| l["type"] == "control_request")
+        .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+fn widget() -> ReadRequest {
+    ReadRequest::McpReadResource { server: "docs".into(), uri: "ui://docs/widget".into() }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_request_the_cli_does_not_offer_is_refused_without_a_write() {
+    // fake-claude's default init lists only `interrupt_receipt_v1`.
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let before = control_subtypes(&h);
+    let err = chat.read(&UserAction::clicked("test"), widget()).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("controlRequestRefused"), "{err}");
+    let refused = rec.wait_from(from, "refused", |e| is_other(e, "controlRequestRefused")).await;
+    assert_eq!(
+        refused.payload,
+        json!({ "subtype": "mcp_read_resource", "direction": "toCli", "reason": "notOffered", "requirement": "mcp_read_resource_v1" })
+    );
+    assert_eq!(control_subtypes(&h), before, "nothing was written");
+    assert!(!before.contains(&"mcp_read_resource".to_string()));
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_offered_request_is_written_and_a_cli_error_reply_is_a_refusal() {
+    let caps = "interrupt_receipt_v1,mcp_read_resource_v1";
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CAPABILITIES", caps)).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let err = chat.read(&UserAction::clicked("test"), widget()).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("controlRequestRefused"), "{err}");
+    let refused = rec.wait_from(from, "refused", |e| is_other(e, "controlRequestRefused")).await;
+    assert_eq!(refused.payload["subtype"], "mcp_read_resource");
+    assert_eq!(refused.payload["direction"], "toCli");
+    assert_eq!(refused.payload["reason"], "cliError");
+    assert!(refused.payload["message"].as_str().unwrap().contains("mcp_read_resource"));
+    assert_eq!(control_subtypes(&h).last().map(String::as_str), Some("mcp_read_resource"), "written once offered");
+    stop_and_check(&h, &chat, &mut rec).await;
 }
