@@ -40,9 +40,15 @@ pub struct InteractionOption {
     pub label: String,
     pub kind: OptionKind,
     /// For "always" options: the exact scope the vendor offered (e.g. "session",
-    /// "localSettings", "projectSettings", "userSettings"); never widened (brief 8.4).
+    /// "localSettings", "projectSettings", "userSettings").
     pub scope: Option<String>,
     pub detail: Option<String>,
+    /// The scopes the user may pick for this "always" option instead of `scope` (the
+    /// first is `scope`, the CLI's suggestion). Empty: only `scope`. Structured chats offer
+    /// the other rule destinations here on the user's request (docs/design/chat-structured.md
+    /// §3); nothing is ever saved to a scope the user did not pick.
+    #[serde(default)]
+    pub scopes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,6 +78,10 @@ pub struct InteractionAnswer {
     pub option_id: Option<String>,
     pub form_values: Option<serde_json::Value>,
     pub message: Option<String>,
+    /// The scope the user picked for an "always" option (one of its `scopes`); `None`
+    /// keeps the option's own `scope`.
+    #[serde(default)]
+    pub destination: Option<String>,
 }
 
 impl InteractionAnswer {

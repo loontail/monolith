@@ -39,6 +39,12 @@ pub enum EventKind {
     /// A streamed piece of a thinking block (*transient*: live channel only).
     AgentThinkingDelta,
     AgentThinking,
+    /// Live progress of a thinking block: its start, then the CLI's running token
+    /// estimate (`system/thinking_tokens`) (*transient*: live channel only).
+    AgentThinkingProgress,
+    /// The output tokens of the API response being streamed (`message_delta.usage`)
+    /// (*transient*: live channel only).
+    OutputProgress,
     ToolCallStarted,
     ToolCallFinished,
     ToolCallFailed,
@@ -64,9 +70,16 @@ pub enum EventKind {
 impl EventKind {
     /// Transient events go to the live channel only and are never stored in the event log
     /// (docs/design/chat-structured.md §2): the streamed deltas, whose final text arrives
-    /// as `AgentText` / `AgentThinking`.
+    /// as `AgentText` / `AgentThinking`, and the live token counters, whose totals arrive
+    /// with `TurnCompleted`.
     pub fn is_transient(&self) -> bool {
-        matches!(self, EventKind::AgentTextDelta | EventKind::AgentThinkingDelta)
+        matches!(
+            self,
+            EventKind::AgentTextDelta
+                | EventKind::AgentThinkingDelta
+                | EventKind::AgentThinkingProgress
+                | EventKind::OutputProgress
+        )
     }
 }
 
@@ -107,6 +120,8 @@ mod tests {
     fn only_deltas_are_transient() {
         assert!(EventKind::AgentTextDelta.is_transient());
         assert!(EventKind::AgentThinkingDelta.is_transient());
+        assert!(EventKind::AgentThinkingProgress.is_transient());
+        assert!(EventKind::OutputProgress.is_transient());
         for k in [EventKind::AgentText, EventKind::AgentThinking, EventKind::Warning, EventKind::Other("x".into())] {
             assert!(!k.is_transient(), "{k:?}");
         }
