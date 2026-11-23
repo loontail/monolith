@@ -38,6 +38,7 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
 - Logs: stdout in debug builds and `<DARDANUS_HOME>\logs\`; filter with `RUST_LOG`.
 - UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs` writes `target/ui/`.
+- Raw chat capture (debug builds only): `DARDANUS_DEV_CAPTURE=1` writes each chat's stdin/stdout stream-json lines to `<DARDANUS_HOME>\captures\<session>.ndjson` (local only, never commit; fixtures only via `crates/scrub-fixtures`).
 - Before rebuilding: `Get-Process dardanus* -ErrorAction SilentlyContinue | Stop-Process`.
 
 ## Layout (brief §6.1; most of it arrives in Phase 1)

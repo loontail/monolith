@@ -336,6 +336,57 @@ const SCENARIOS = {
     await page.getByRole('button', { name: /^Effort:/ }).click();
     await pause(page);
   }),
+  // Wave 1: the CLI's model catalog, effort and Ultracode, Auto and the disabled Bypass row
+  'chat-model-fable': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+    await page.locator('[data-model="fable"]').hover();
+    await pause(page);
+  }),
+  'chat-effort-ultracode': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await pause(page);
+    await page.locator('[data-ultracode]').click();
+    await pause(page, 500);
+  }),
+  'chat-effort-haiku': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+    await page.locator('[data-model="haiku"]').click();
+    await pause(page, 500);
+    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await pause(page);
+  }),
+  'chat-mode-haiku': mock('demo,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+    await page.locator('[data-model="haiku"]').click();
+    await pause(page, 500);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'chat-no-catalog': mock('demo,no-catalog,open:m1', async (page) => {
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+  }),
+  'home-model-menu': mock('demo', async (page) => {
+    await pause(page, 500);
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+  }),
+  'chat-thinking-live': mock('thinking,open:m1', (page) => pause(page, 4200)),
+  'chat-queued': mock('working,open:m1', async (page) => {
+    await pause(page, 7600);
+    await typeInComposer(page, 'Also add a test for the empty case.');
+    await pause(page, 900);
+  }),
+  'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
+  'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
+    await pause(page, 500);
+    const dardanus = page.getByRole('button', { name: 'dardanus', exact: true });
+    if ((await dardanus.getAttribute('aria-expanded')) === 'true') await dardanus.click();
+    await pause(page, 400);
+  }),
   'chat-action-error': mock('demo,action-error,open:m1', async (page) => {
     await page.getByRole('button', { name: /^Model:/ }).click();
     await pause(page);
@@ -418,6 +469,23 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Allow once' }).click();
     await pause(page, 2200);
   }),
+  'card-answered-working': mock('card-permission,open:m2', async (page) => {
+    await page.getByRole('button', { name: 'Allow once' }).click();
+    await pause(page, 2400);
+  }),
+  'card-scope-picker': mock('card-permission,open:m2', async (page) => {
+    await page.locator('[data-scope-picker]').click();
+    await pause(page);
+  }),
+  'card-scope-confirm': mock('card-permission,open:m2', async (page) => {
+    await page.locator('[data-scope-picker]').click();
+    await pause(page);
+    await page.locator('[data-scope="projectSettings"]').click();
+    await pause(page);
+    await page.locator('[data-always-option="always-0"] > button').first().click();
+    await pause(page, 400);
+  }),
+  'card-read-scope': mock('card-read,open:m2', (page) => pause(page, 600)),
   'cards-closed': mock('cards-closed,open:m2', (page) => pause(page, 600)),
   'card-stack': mock('card-permission,card-question,open:m2', (page) => pause(page, 600)),
   'inbox-cards': mock('card-permission', async (page) => {
@@ -611,6 +679,58 @@ const SCENARIOS = {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
+  },
+  // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
+  // thinking row, and the Working row after an approval.
+  'live-model-menu': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page);
+  },
+  'live-effort-menu': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await pause(page);
+  },
+  'live-effort-high': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /^Effort:/ }).click();
+    await pause(page);
+    await page.getByRole('menuitem', { name: /^High/ }).click();
+    await pause(page, 900);
+  },
+  'live-mode-menu': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  },
+  'live-thinking': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'ponder over it');
+    await pause(page, 1500);
+  },
+  'live-perm-scope': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm: run the tool');
+    await pause(page, 2500);
+    await page.locator('[data-scope-picker]').first().click();
+    await pause(page);
+  },
+  'live-perm-always-user': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-scope-picker]').first().click();
+    await pause(page);
+    await page.locator('[data-scope="userSettings"]').click();
+    await pause(page);
+    await page.locator('[data-always-option] > button').first().click();
+    await pause(page, 2500);
+  },
+  'live-perm-working': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm ponder: run the tool, then think');
+    await pause(page, 2500);
+    await page.getByRole('button', { name: 'Allow once' }).click();
+    await pause(page, 900);
   },
   'live-perm-allow': async (page) => {
     await SCENARIOS['live-chat'](page);
