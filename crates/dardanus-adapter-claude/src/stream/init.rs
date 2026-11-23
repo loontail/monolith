@@ -1,0 +1,188 @@
+//! `system/init` and the `initialize` response: the vendor session, the launch checks,
+//! the slash commands and the model catalog (docs/design/chat-structured.md §1-§2).
+
+use dardanus_core::{EventKind, Timestamp};
+use serde_json::{Map, Value, json};
+
+use super::{Mapped, Signal, StreamMapper, clean_text, s, truncate};
+
+impl StreamMapper {
+    /// `system/init`: the vendor session and the signals for the launch checks.
+    pub(super) fn init(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let names = |key: &str| -> Vec<Value> {
+            v.get(key)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|n| Value::String(clean_text(n)))
+                .collect()
+        };
+        let servers: Vec<Value> = v
+            .get("mcp_servers")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|m| json!({ "name": s(m, "name").map(clean_text), "status": s(m, "status") }))
+            .collect();
+        let plugins: Vec<Value> = v
+            .get("plugins")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| s(p, "name").map(|n| Value::String(clean_text(n))))
+            .collect();
+        let id = s(v, "session_id").map(str::to_string);
+        let mode = s(v, "permissionMode").map(str::to_string);
+        out.events.push(self.event(
+            ts,
+            EventKind::VendorSessionStarted,
+            json!({
+                "vendorSessionId": id,
+                "main": true,
+                "source": "init",
+                "model": s(v, "model"),
+                "permissionMode": mode,
+                "cwd": s(v, "cwd"),
+                "tools": names("tools"),
+                "slashCommands": names("slash_commands"),
+                "mcpServers": servers,
+                "plugins": plugins,
+                "apiKeySource": s(v, "apiKeySource"),
+                "claudeCodeVersion": s(v, "claude_code_version"),
+                "capabilities": names("capabilities"),
+                "outputStyle": s(v, "output_style"),
+                "effort": v.get("effort").cloned().unwrap_or(Value::Null),
+            }),
+        ));
+        out.signals.push(Signal::Init {
+            session_id: id,
+            api_key_source: s(v, "apiKeySource").map(str::to_string),
+            permission_mode: mode.clone(),
+            model: s(v, "model").map(str::to_string),
+        });
+        if let Some(m) = mode {
+            out.signals.push(Signal::PermissionMode(m));
+        }
+    }
+}
+
+/// `[{name, description, argumentHint}]` from SlashCommand objects (or plain names).
+pub fn commands(v: Option<&Value>) -> Vec<Value> {
+    v.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(500)
+        .filter_map(|c| match c {
+            Value::String(n) => Some(json!({ "name": clean_text(n) })),
+            Value::Object(m) => {
+                let name = m.get("name").and_then(Value::as_str)?;
+                let mut o = Map::new();
+                o.insert("name".into(), Value::String(clean_text(name)));
+                if let Some(d) = m.get("description").and_then(Value::as_str) {
+                    o.insert("description".into(), Value::String(clean_text(truncate(d, 1000).0)));
+                }
+                if let Some(h) = m.get("argumentHint").or_else(|| m.get("argument_hint")).and_then(Value::as_str) {
+                    o.insert("argumentHint".into(), Value::String(clean_text(truncate(h, 200).0)));
+                }
+                Some(Value::Object(o))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The effort levels a model may list (`supportedEffortLevels`).
+pub const EFFORT_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+
+/// The model catalog of an `initialize` response (`models: ModelInfo[]`), cleaned: each
+/// entry `{value, resolvedModel, displayName, description, supportsEffort,
+/// supportedEffortLevels, supportsAdaptiveThinking, supportsFastMode, supportsAutoMode}`.
+/// An entry without a usable `value` is dropped; at most 100 entries.
+pub fn models(v: Option<&Value>) -> Vec<Value> {
+    let flag = |m: &Map<String, Value>, key: &str| m.get(key).and_then(Value::as_bool).unwrap_or(false);
+    let text = |m: &Map<String, Value>, key: &str, max: usize| {
+        m.get(key).and_then(Value::as_str).map(|t| Value::String(clean_text(truncate(t, max).0)))
+    };
+    v.and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter_map(|m| {
+            let value = m.get("value").and_then(Value::as_str).map(clean_text)?;
+            if value.is_empty() || value.len() > 100 {
+                return None;
+            }
+            let levels: Vec<Value> = m
+                .get("supportedEffortLevels")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|l| EFFORT_LEVELS.contains(l))
+                .map(|l| Value::String(l.to_string()))
+                .collect();
+            Some(json!({
+                "value": value,
+                "resolvedModel": text(m, "resolvedModel", 100),
+                "displayName": text(m, "displayName", 100),
+                "description": text(m, "description", 500),
+                "supportsEffort": flag(m, "supportsEffort"),
+                "supportedEffortLevels": levels,
+                "supportsAdaptiveThinking": flag(m, "supportsAdaptiveThinking"),
+                "supportsFastMode": flag(m, "supportsFastMode"),
+                "supportsAutoMode": flag(m, "supportsAutoMode"),
+            }))
+        })
+        .take(100)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use crate::stream::tests::{kinds, mapper};
+    use crate::stream::*;
+
+    #[test]
+    fn init_maps_to_the_vendor_session_and_signals_the_checks() {
+        let mut m = mapper();
+        let out = m.map(
+            &json!({
+                "type": "system", "subtype": "init", "session_id": "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10",
+                "apiKeySource": "none", "model": "m", "permissionMode": "default", "cwd": "C:\\p",
+                "tools": ["Read", "Bash"], "slash_commands": ["clear"], "mcp_servers": [{ "name": "db", "status": "connected" }],
+                "claude_code_version": "2.1.330", "plugins": [{ "name": "dardanus-bridge", "path": "C:\\x" }]
+            }),
+            Timestamp(1),
+        );
+        assert_eq!(kinds(&out), vec![EventKind::VendorSessionStarted]);
+        let p = &out.events[0].payload;
+        assert_eq!(p["main"], true);
+        assert_eq!(p["tools"], json!(["Read", "Bash"]));
+        assert_eq!(p["mcpServers"][0]["status"], "connected");
+        assert_eq!(p["apiKeySource"], "none");
+        assert!(matches!(&out.signals[0], Signal::Init { api_key_source: Some(k), .. } if k == "none"));
+        assert_eq!(out.signals[1], Signal::PermissionMode("default".into()));
+    }
+
+    #[test]
+    fn the_model_catalog_is_cleaned() {
+        let list = models(Some(&json!([
+            { "value": "default", "resolvedModel": "claude-opus-5-5", "displayName": "Default (recommended)", "description": "Opus\u{202e} 5.5",
+              "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high", "xhigh", "max", "ultra"], "supportsAutoMode": true },
+            { "value": "fable", "displayName": "Fable 5.2", "supportsFastMode": true },
+            { "displayName": "no value" },
+            "fable"
+        ])));
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0]["supportedEffortLevels"], json!(["low", "medium", "high", "xhigh", "max"]));
+        assert_eq!(list[0]["description"], "Opus 5.5");
+        assert_eq!(list[0]["supportsAutoMode"], true);
+        assert_eq!(list[1]["value"], "fable");
+        assert_eq!(list[1]["resolvedModel"], Value::Null);
+        assert_eq!(list[1]["supportsEffort"], false);
+        assert!(models(None).is_empty());
+    }
+}

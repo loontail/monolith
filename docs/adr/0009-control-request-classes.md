@@ -1,0 +1,110 @@
+---
+status: proposed
+date: 2026-11-24
+decision-makers: lead agent; decision D1 (roadmap §9) by the user
+---
+
+# Control requests: classes and when they are sent
+
+Status stays **proposed** until the user decides D1. The number is provisional; the lead assigns the final one at merge (roadmap §2.1).
+
+## Context and Problem Statement
+
+On the structured transport (ADR 0008) Dardanus writes two kinds of lines to a chat's stdin: user messages and `control_request`s. The CLI accepts about forty host-to-CLI subtypes (`docs/research/discovery-2026-11-22/protocol.md` §1.8). Some change state (`set_model`, `apply_flag_settings`, `stop_task`), some only read (`get_settings`, `mcp_status`, `get_context_usage`), and some are internal to the SDK bundle and conflict with the hard constraints (`claude_authenticate`, `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`).
+
+Hard constraint 4 (brief §3.4) allows stdin writes only from a user action in the window. Until wave 1 every control request followed from a click, except the launch's `initialize` and one read-only `get_settings` readback right after it. Waves 2 and 3 add many more requests (W2-04, W2-10, W3-02a/b, W3-05, W3-07). Without one rule and one code path, each work package would decide on its own when a request may go out, and a timer or the stdout reader could start writing.
+
+## Decision Drivers
+
+* Hard constraint 4: no stdin write that the user did not cause; no timers, retries or auto-continue.
+* Hard constraint 11: nothing from a bridge endpoint can make Dardanus write.
+* Hard constraints 2, 10 and 12: the internal subtypes for sign-in, workspace trust and feedback must never be sent.
+* Hard constraint 9 and cli-features.md §3.2: `apply_flag_settings` must not replace the generated `--settings` file's `permissions`, `env` or `hooks`.
+* Parallel work: one module that later work packages extend by one row each.
+* Undocumented requests for raw clients: a request the running CLI does not offer must fail cleanly, without a write.
+
+## Considered Options
+
+* A. Leave each request to its caller, with a review rule.
+* B. One `ControlClient` with a class per subtype, typed requests per class and a proof value for user actions (chosen).
+* C. B, plus read-only requests on panel open and after turns now (D1 decided in advance).
+
+## Decision Outcome
+
+Chosen option: B. It enforces constraint 4 in the type system where Rust can and with tests where it cannot. It changes no behaviour, and it leaves D1 to the user.
+
+### Classes
+
+Every host-to-CLI subtype Dardanus can name is a `ControlSubtype` variant (`crates/dardanus-adapter-claude/src/structured/control.rs`) with a wire name and one class:
+
+| Class | Meaning | Sent when | Subtypes today |
+|---|---|---|---|
+| `Launch` | the protocol handshake of a launch the user started | once per process, right after the spawn | `initialize` |
+| `UserAction` | changes the CLI's state, or makes it call out | only with the `UserAction` proof of the click that asks for it | `interrupt`, `set_permission_mode`, `set_model`, `set_max_thinking_tokens`, `apply_flag_settings`, `mcp_toggle`, `mcp_reconnect`, `get_usage`, `reload_plugins`, `reload_skills`, `reload_output_styles`, `rename_session`, `stop_task`, `background_tasks`, `cancel_async_message`, `rewind_files` |
+| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, or the launch's one readback; D1 may add triggers | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `file_suggestions`, `get_task_output` |
+
+`get_usage` only reads, but the CLI calls the plan-usage endpoint for it, so it needs a click. `get_context_usage` with `detail: "full"` makes token-count API calls and is never built as a read-only request.
+
+The SDK bundle's internal subtypes have no variant, so they cannot be built: `claude_authenticate`, `claude_oauth_callback`, `claude_oauth_wait_for_completion`, `set_cwd`, `remote_control`, `submit_feedback`, `submit_survey_feedback`, `message_rated`, `ultrareview_launch`, the Chrome and dialog subtypes, `mcp_authenticate`, `mcp_oauth_callback_url`, `mcp_clear_auth` and the others protocol.md §1.8 lists. A `LaunchConfig` class, for one fixed request right after `initialize`, does not exist; it is added only if the user approves D1 part (b).
+
+### The proof value and the grants
+
+* State-changing requests exist only as `UserRequest` values. `ControlClient::user` takes `&UserAction` and is the only way to send them. `ControlClient::send`, the private writer behind it, is not visible outside `control.rs`, and `control_request` lines are written nowhere else.
+* `UserAction::clicked(command)` is created once per user action, where that action enters the runtime: the desktop's `#[tauri::command]` handler, or the chat's own entry point that only such a handler calls (`set_model`, `set_permission_mode`, `apply_settings`, the interrupt, Stop). It is never stored. Two source-scan tests pin this: the adapter's `user_actions_come_only_from_user_entry_points` and the desktop's `user_actions_come_only_from_click_handlers`.
+* Read-only requests exist only as `ReadRequest` values and need a `ReadGrant`. Today there are two kinds of grant: `ReadGrant::from(&UserAction)`, for example the effort readback after `apply_flag_settings` on the same click, and `ReadGrant::launch`, which a process yields once, for the `get_settings` after `initialize`.
+* `apply_flag_settings` takes a `FlagSettings`, which accepts only `effortLevel`, `ultracode`, `fastMode`, `skillOverrides`, `enabledPlugins` and `agent`. `permissions`, `env`, `hooks` and every other key are refused.
+
+### Gating and refusals
+
+* Each subtype has a requirement row (`ControlSubtype::requirement`): a capability from the process's latest init `capabilities`, and a minimum CLI version. A subtype the running process does not offer is refused before anything is written. The client publishes `controlRequestRefused {subtype, direction: "toCli", reason: "notOffered", requirement}`. No request sent today has a requirement. `mcp_read_resource` (`mcp_read_resource_v1`) is the first gated one.
+* An error reply from the CLI is a `ControlError::Refused`. Existing callers keep their codes (`modeRefused`, `settingsRefused`, `interruptFailed`, the silent next-start fallback of `set_model`). The read-only route `ChatSession::read` publishes `controlRequestRefused {…, reason: "cliError", message}`.
+* CLI-to-host requests Dardanus does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
+
+### D1: the proposed default, not enabled
+
+D1 (roadmap §9) asks whether read-only requests may be sent without a separate click. The proposed default, to be recorded here once the user agrees:
+* Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
+* Always-visible chips, hidden or background chats, and timers never trigger one.
+* Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `file_suggestions` debounced 150 ms while the user types in the `@` picker; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
+* `get_usage` stays click-only, and so does every state-changing request.
+
+If D1 is approved, the grant gains one more constructor, a "view open" grant created by the view's IPC call and bounded by these rates, plus a test that counts stdin writes with only the composer on screen: zero. Until then `ReadGrant` has only the two constructors above, and no read-only request is sent on any trigger beyond today's.
+
+### Consequences
+
+* Good: constraint 4 holds by construction. A timer, the stdout reader or the bridge has no `UserAction` and cannot build a state-changing request.
+* Good: internal subtypes cannot be sent by mistake (constraints 2, 10, 12).
+* Good: later work packages add a subtype by adding one variant with its class and requirement rows, one typed request and a test. The class test fails until the row exists.
+* Good: requests the CLI does not offer fail without a write and with a reason the UI can show ("not available").
+* Bad: the proof for today's entry points is created inside the adapter at the public method, not in the IPC handler. Keeping today's signatures, the runtime tests and the core `SessionHandle` trait unchanged costs that one indirection. The desktop scan test covers the gap.
+* Bad: source-scan tests are text checks and can miss unusual code shapes; reviews still apply.
+
+### Confirmation
+
+* `structured::control::tests`: every subtype with its wire name and class; no internal subtype is representable; `FlagSettings` refuses `permissions`, `env` and `hooks`; today's requests keep their wire bytes (golden); today's requests have no requirement; the call sites of `UserAction::clicked`, `send_initialize`, `ReadGrant::launch` and `control_request`.
+* `sessions::tests::user_actions_come_only_from_click_handlers` (desktop).
+* Runtime tests `structured_control.rs`: `control_requests_reach_the_cli_only_from_the_users_calls`, `a_request_the_cli_does_not_offer_is_refused_without_a_write`, `an_offered_request_is_written_and_a_cli_error_reply_is_a_refusal` (fake-claude's `FAKE_CLAUDE_CAPABILITIES` knob).
+
+## Pros and Cons of the Options
+
+### A. Each caller decides
+
+* Good, because there is no new code.
+* Bad, because constraint 4 then depends on review alone. A timer-driven `mcp_status` would compile and pass review as easily as a click handler.
+
+### B. One client, classes, proof value
+
+* Good, because of the consequences above.
+* Bad, because there is one more layer between the entry points and the stdin writer.
+
+### C. B plus D1 decided now
+
+* Good, because views could show live data sooner.
+* Bad, because D1 is the user's decision: it adds stdin writes that no click caused.
+
+## More Information
+
+* Roadmap §2.2 (the `structured.rs` hotspot), W2-00a, decision D1 (§9). protocol.md §1.8, §1.9 and §3. cli-features.md §3.2.
+* Follow-ups:
+  * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
+  * W2-10, W3-02a/b, W3-05 and W3-07 add their typed requests here.

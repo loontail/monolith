@@ -1,0 +1,341 @@
+//! Starting, sending to, interrupting and stopping a chat; reopening a stored chat on
+//! its first action after an app restart.
+
+use super::*;
+
+/// What `session_start` returns.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionStarted {
+    pub session_id: SessionId,
+}
+
+/// One attachment as the UI sends it.
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SendAttachment {
+    pub name: String,
+    pub media_type: String,
+    pub data_base64: String,
+}
+
+/// One composer message (spec §4 `session_send`).
+#[derive(Clone, Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SendMessage {
+    pub text: String,
+    #[serde(default)]
+    pub attachments: Vec<SendAttachment>,
+}
+
+/// The result of a send.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SendResult {
+    /// "sent", "queued" (a turn runs or a card is open: the CLI queues it) or "held"
+    /// (nothing was written; `reason` says why).
+    pub outcome: SendKind,
+    /// Whether the message was written to the CLI.
+    pub written: bool,
+    /// Why it was held: "internalError".
+    pub reason: Option<String>,
+    /// Notes about the text (none for chats today; kept for the composer).
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SendKind {
+    Sent,
+    Queued,
+    Held,
+}
+
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StopResult {
+    /// No process runs for the chat any more.
+    pub exited: bool,
+}
+
+pub(super) fn send_result(outcome: SendOutcome) -> SendResult {
+    match outcome {
+        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] },
+        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![] },
+        SendOutcome::Held(code) => {
+            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![] }
+        }
+    }
+}
+
+/// A chat title from the first prompt: its first line, trimmed and shortened.
+pub(super) fn title_from(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let mut t: String = line.chars().filter(|c| !c.is_control()).take(80).collect();
+    if line.chars().count() > 80 {
+        t.push('…');
+    }
+    t
+}
+
+pub(super) fn check_launchable_profile(rt: &Runtime, profile: &ProfileId) -> Result<(), CommandError> {
+    if is_removed(rt, profile) {
+        return Err(CommandError::refused("profileRemoved", "the profile was removed; its history is read-only"));
+    }
+    if rt.terminals.login_of(profile).is_some() {
+        return Err(CommandError::refused("signInRunning", "finish the sign-in first"));
+    }
+    Ok(())
+}
+
+pub(super) fn chat_request(
+    session: Session,
+    profile: Profile,
+    project: Project,
+    o: &ChatOptions,
+    trusted: Option<String>,
+    resume: bool,
+) -> ChatRequest {
+    ChatRequest {
+        start: start_request(session, profile, project, o),
+        trusted_fingerprint: trusted,
+        resume,
+        ultracode: o.ultracode == Some(true),
+    }
+}
+
+pub(super) fn start_request(session: Session, profile: Profile, project: Project, o: &ChatOptions) -> StartSession {
+    StartSession {
+        session,
+        profile,
+        project,
+        worktree: None,
+        permission_mode: o.permission_mode.clone(),
+        model: o.model.clone(),
+        effort: o.effort.clone(),
+        cols: 120,
+        rows: 30,
+    }
+}
+
+/// Starts a new chat of `profile_id` in `project_id`: refused with `trustRequired` when
+/// the folder is not trusted (or what it runs changed), and with the adapter's codes when
+/// the bridge is down, the CLI is below the gate, the profile is not signed in, the
+/// identity check fails or a limit is reached. Events arrive on `on_events` in batches;
+/// each stored event carries its `seq`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_start(
+    rt: State<'_, Arc<Runtime>>,
+    project_id: ProjectId,
+    profile_id: ProfileId,
+    options: ChatOptions,
+    on_events: Channel<Vec<Event>>,
+) -> Result<SessionStarted, CommandError> {
+    let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    // No logout, removal or sign-in of the profile while it starts (ops.rs).
+    let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
+    check_launchable_profile(&rt, &profile_id)?;
+    let (profile, project, session, trusted) = {
+        let rt = Arc::clone(&rt);
+        let (profile_id, project_id) = (profile_id.clone(), project_id.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
+            let db = rt.db()?;
+            let profile = get_profile(&rt, &profile_id)?;
+            let project = db
+                .get_project(&project_id)?
+                .ok_or_else(|| CommandError::not_found(format!("no project {project_id}")))?;
+            // The trust gate before anything is stored (the launch checks it again).
+            let trusted = crate::trust::require_trusted(&rt, &project)?;
+            let ts = now();
+            let session = Session {
+                id: new_session_id()?,
+                provider_id: ProviderId::new(dardanus_adapter_claude::PROVIDER_ID),
+                profile_id: profile.id.clone(),
+                project_id: project.id.clone(),
+                worktree_id: None,
+                transport: TransportKind::StreamJson,
+                vendor_sessions: vec![VendorSessionRef {
+                    vendor_session_id: new_vendor_session_id(),
+                    transcript_path: None,
+                    started_at: ts,
+                }],
+                title: String::new(),
+                status: SessionStatus::Starting,
+                parent_session_id: None,
+                created_at: ts,
+                archived: false,
+            };
+            db.upsert_session(&session)?;
+            Ok((profile, project, session, trusted))
+        })
+        .await
+        .map_err(CommandError::join)??
+    };
+    let id = session.id.clone();
+    let opened = rt.adapter.open_chat(chat_request(session, profile, project, &options, Some(trusted), false));
+    let chat = match opened {
+        Ok(c) => c,
+        Err(e) => {
+            if let Ok(db) = rt.db() {
+                let _ = db.delete_session(&id);
+            }
+            return Err(e.into());
+        }
+    };
+    let live = register(&rt, chat, Some(on_events));
+    if let Err(e) = live.chat.launch().await {
+        // A refused start leaves no row and no open chat behind.
+        live.chat.close().await;
+        rt.sessions.remove(&id);
+        if let Ok(db) = rt.db() {
+            let _ = db.delete_session(&id);
+        }
+        tracing::info!(error = %e, "chat start refused");
+        return Err(CommandError::from_core(e));
+    }
+    save_options(&rt, &id, &options);
+    Ok(SessionStarted { session_id: id })
+}
+
+/// The open chat of `session_id`, or the stored one opened again (after an app restart):
+/// its first launch resumes the conversation. The profile, project and trust are
+/// refreshed from the store either way.
+pub(super) async fn open_or_reopen(
+    rt: &Arc<Runtime>,
+    session_id: &SessionId,
+) -> Result<Arc<LiveSession>, CommandError> {
+    let (session, profile, project) = {
+        let rt = Arc::clone(rt);
+        let id = session_id.clone();
+        tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
+            let db = rt.db()?;
+            let session = db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            let profile = get_profile(&rt, &session.profile_id)?;
+            let project = db
+                .get_project(&session.project_id)?
+                .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
+            Ok((session, profile, project))
+        })
+        .await
+        .map_err(CommandError::join)??
+    };
+    let trusted = crate::trust::stored_fingerprint(rt, &project);
+    if let Some(live) = rt.sessions.find(session_id) {
+        live.chat.set_context(profile, project, trusted);
+        return Ok(live);
+    }
+    if session.transport != TransportKind::StreamJson {
+        return Err(CommandError::refused(
+            "terminalSession",
+            "this session ran in a terminal; it can be read but not continued as a chat",
+        ));
+    }
+    if rt.adapter.resume_target(&session, &profile).is_none() {
+        return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
+    }
+    let options = load_options(rt, session_id);
+    let chat = rt.adapter.open_chat(chat_request(session, profile, project, &options, trusted, true))?;
+    // A view attached before the chat opened (after an app restart) gets its live events.
+    let waiting = rt.sessions.take_waiting(session_id);
+    Ok(register(rt, chat, waiting))
+}
+
+/// One composer message (spec §4): text and attachments (images as image blocks, PDFs and
+/// text files as documents). A user action only. Starts the CLI (resuming the
+/// conversation) when no process runs; while a turn runs or a card is open the CLI queues
+/// it (`queued`).
+#[tauri::command]
+#[specta::specta]
+pub async fn session_send(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    message: SendMessage,
+) -> Result<SendResult, CommandError> {
+    let rt = Arc::clone(&rt);
+    if message.text.len() > MAX_SEND_BYTES {
+        return Err(CommandError::invalid(format!("the text is longer than {} KiB", MAX_SEND_BYTES >> 10)));
+    }
+    let live = open_or_reopen(&rt, &session_id).await?;
+    // A send that has to start the CLI is a launch (ops.rs); one into a running process is not.
+    let _op = if live.chat.is_running() {
+        None
+    } else {
+        rt.check_cdp()?;
+        let profile = live.chat.profile_id().clone();
+        check_launchable_profile(&rt, &profile)?;
+        Some(rt.profile_ops.begin(&profile, ProfileOp::Launch)?)
+    };
+    let msg = ChatMessage {
+        text: message.text,
+        attachments: message
+            .attachments
+            .into_iter()
+            .map(|a| ChatAttachment { name: a.name, media_type: a.media_type, data_base64: a.data_base64 })
+            .collect(),
+    };
+    let outcome = live.chat.send(msg).await.map_err(CommandError::from_core)?;
+    Ok(send_result(outcome))
+}
+
+/// The control-protocol interrupt, only while a turn runs (once per turn).
+#[tauri::command]
+#[specta::specta]
+pub async fn session_interrupt(rt: State<'_, Arc<Runtime>>, session_id: SessionId) -> Result<(), CommandError> {
+    let live = rt.sessions.get(&session_id)?;
+    live.handle.interrupt().await.map_err(CommandError::from_core)
+}
+
+/// Stop: the interrupt while a turn runs, then the CLI's input ends and it exits (open
+/// cards are denied); after a bounded wait the job object ends it. `force` (the second,
+/// explicit click) ends the process tree at once. The chat stays open: the next message
+/// resumes it.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_stop(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    force: bool,
+) -> Result<StopResult, CommandError> {
+    let live = rt.sessions.get(&session_id)?;
+    if force {
+        live.handle.terminate().await.map_err(CommandError::from_core)?;
+    } else {
+        live.handle.stop().await.map_err(CommandError::from_core)?;
+    }
+    let exited = live.has_exited() || live.wait_exited(Duration::from_millis(1500)).await;
+    Ok(StopResult { exited })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn send_outcomes_map_to_results() {
+        assert_eq!(
+            send_result(SendOutcome::Sent),
+            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] }
+        );
+        assert_eq!(send_result(SendOutcome::Queued).outcome, SendKind::Queued);
+        assert!(send_result(SendOutcome::Queued).written, "the CLI queues it");
+        assert_eq!(
+            send_result(SendOutcome::Held("internalError".into())),
+            SendResult {
+                outcome: SendKind::Held,
+                written: false,
+                reason: Some("internalError".into()),
+                warnings: vec![]
+            }
+        );
+    }
+
+    #[test]
+    fn titles_come_from_the_first_line() {
+        assert_eq!(title_from("\n  fix the build\nmore"), "fix the build");
+        assert_eq!(title_from(""), "");
+        let long = "x".repeat(100);
+        assert_eq!(title_from(&long).chars().count(), 81);
+    }
+}

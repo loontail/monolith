@@ -1,0 +1,360 @@
+//! Chats (ADR 0008; docs/design/chat-structured.md §4): start, send, interrupt, stop, the
+//! model, permission mode, effort and Ultracode, the event pipeline into the store and the
+//! timeline channel, interaction cards, renames, and each profile's model catalog.
+//!
+//! Every chat runs on the structured transport (`claude -p` stream-json): a
+//! [`ChatSession`] per open chat, which outlives its CLI processes. Per chat, one task
+//! reads the chat's events, appends the stored ones to the event log (which assigns
+//! `seq`), updates the projections (status, title, vendor sessions, interactions, rate
+//! limits, search text) and forwards batches to the UI's timeline channel at least 16 ms
+//! apart (brief §6.2). Transient events (streamed deltas) go to the channel only, with
+//! `seq` 0. Every stdin write here comes from a user command.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use dardanus_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
+use dardanus_adapter_claude::session::now;
+use dardanus_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest, ChatSession, EffectiveSettings};
+use dardanus_adapter_claude::vendor;
+use dardanus_core::{
+    Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
+    ProviderId, RateLimit, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
+    TransportKind, VendorSessionRef,
+};
+use dardanus_store::InteractionState;
+use futures_util::StreamExt;
+use serde::{Deserialize, Serialize};
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::ops::ProfileOp;
+use crate::profiles::{get_profile, is_removed};
+use crate::runtime::{CommandError, Runtime};
+use dardanus_core::Timestamp;
+
+pub(crate) mod attach;
+pub(crate) mod interactions;
+pub(crate) mod lifecycle;
+pub(crate) mod options;
+mod tasks;
+
+use lifecycle::{open_or_reopen, title_from};
+use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
+
+/// Timeline batches are at least this far apart (brief §6.2).
+const FRAME: Duration = Duration::from_millis(16);
+/// Longest title kept.
+const MAX_TITLE: usize = 200;
+/// Largest message text one `session_send` takes (the attachments are capped apart).
+pub const MAX_SEND_BYTES: usize = 256 << 10;
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// An open chat (its process may or may not run).
+pub struct LiveSession {
+    pub id: SessionId,
+    pub chat: Arc<ChatSession>,
+    pub handle: Arc<dyn SessionHandle>,
+    timeline: Mutex<Option<Channel<Vec<Event>>>>,
+    /// Open cards by id (for the store projection and `interaction_answer`).
+    requests: Mutex<HashMap<RequestId, InteractionRequest>>,
+}
+
+impl LiveSession {
+    fn send_timeline(&self, events: &[Event]) {
+        let mut tl = lock(&self.timeline);
+        if let Some(ch) = tl.as_ref()
+            && ch.send(events.to_vec()).is_err()
+        {
+            *tl = None;
+        }
+    }
+
+    /// True when no CLI process runs for the chat.
+    pub(crate) fn has_exited(&self) -> bool {
+        !self.chat.is_running()
+    }
+
+    pub(crate) async fn wait_exited(&self, timeout: Duration) -> bool {
+        self.chat.wait_stopped(timeout).await
+    }
+}
+
+#[derive(Default)]
+pub struct SessionRegistry {
+    live: Mutex<HashMap<SessionId, Arc<LiveSession>>>,
+    /// Timeline channels attached to chats that are not open in this run yet (a chat
+    /// opened after an app restart): the chat takes its channel when it opens (BT-01).
+    waiting: Mutex<HashMap<SessionId, Channel<Vec<Event>>>>,
+}
+
+impl SessionRegistry {
+    pub fn all(&self) -> Vec<Arc<LiveSession>> {
+        lock(&self.live).values().cloned().collect()
+    }
+
+    /// Chats with a CLI process running.
+    pub fn running(&self) -> usize {
+        lock(&self.live).values().filter(|s| s.chat.is_running()).count()
+    }
+
+    pub fn get(&self, id: &SessionId) -> Result<Arc<LiveSession>, CommandError> {
+        lock(&self.live)
+            .get(id)
+            .cloned()
+            .ok_or_else(|| CommandError::refused("notRunning", format!("chat {id} is not open")))
+    }
+
+    fn find(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
+        lock(&self.live).get(id).cloned()
+    }
+
+    fn insert(&self, s: Arc<LiveSession>) {
+        lock(&self.waiting).remove(&s.id);
+        lock(&self.live).insert(s.id.clone(), s);
+    }
+
+    /// The channel a view attached to a chat that was not open then.
+    fn take_waiting(&self, id: &SessionId) -> Option<Channel<Vec<Event>>> {
+        lock(&self.waiting).remove(id)
+    }
+
+    fn remove(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
+        lock(&self.live).remove(id)
+    }
+
+    fn owner_of(&self, request: &RequestId) -> Option<Arc<LiveSession>> {
+        lock(&self.live).values().find(|s| lock(&s.requests).contains_key(request)).cloned()
+    }
+}
+
+/// Applies one event to the store; returns it with its `seq` (transient events are not
+/// stored and keep `seq` 0).
+fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
+    if e.kind.is_transient() {
+        return e;
+    }
+    if e.kind == EventKind::Other("modelsChanged".into())
+        && let Ok(models) = serde_json::from_value::<Vec<ModelInfo>>(e.payload["models"].clone())
+        && !models.is_empty()
+    {
+        // The home composer lists them before any chat of this profile runs.
+        let catalog = ModelCatalog { models, updated_at: Some(e.ts) };
+        if let Ok(v) = serde_json::to_value(&catalog)
+            && let Err(err) = rt.store.setting_set(&models_key(live.chat.profile_id()), &v)
+        {
+            tracing::warn!(error = %err, "cannot keep the model catalog");
+        }
+    }
+    let Ok(db) = rt.db() else { return e };
+    if let Err(err) = db.append_event(&mut e) {
+        tracing::warn!(error = %err, "cannot append an event");
+        return e;
+    }
+    let result: Result<(), dardanus_store::StoreError> = (|| {
+        match &e.kind {
+            EventKind::StatusChanged => {
+                if let Ok(status) = serde_json::from_value::<SessionStatus>(e.payload["status"].clone()) {
+                    db.set_session_status(&live.id, status)?;
+                }
+            }
+            EventKind::VendorSessionStarted if e.payload["main"] == true => {
+                // The chat checked the id (a UUID from the CLI's own stdout); checked again
+                // here because a later resume runs what is stored.
+                if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
+                    && let Some(mut s) = db.get_session(&live.id)?
+                {
+                    let current = s.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id));
+                    if current.as_deref() != Some(vid.as_str()) {
+                        s.vendor_sessions.push(VendorSessionRef {
+                            vendor_session_id: vid,
+                            transcript_path: None,
+                            started_at: e.ts,
+                        });
+                        db.upsert_session(&s)?;
+                    }
+                }
+            }
+            EventKind::InteractionOpened => {
+                if let Ok(req) = serde_json::from_value::<InteractionRequest>(e.payload["request"].clone()) {
+                    db.upsert_interaction(&req, InteractionState::Open)?;
+                    lock(&live.requests).insert(req.id.clone(), req);
+                }
+            }
+            EventKind::InteractionAnswered | EventKind::InteractionClosed => {
+                if let Ok(id) = serde_json::from_value::<RequestId>(e.payload["requestId"].clone())
+                    && let Some(req) = lock(&live.requests).remove(&id)
+                {
+                    let state = match &e.kind {
+                        EventKind::InteractionAnswered => InteractionState::Answered,
+                        _ => InteractionState::Expired,
+                    };
+                    db.upsert_interaction(&req, state)?;
+                }
+            }
+            EventKind::RateLimitUpdated => {
+                if let Ok(limits) = serde_json::from_value::<Vec<RateLimit>>(e.payload["rateLimits"].clone()) {
+                    for l in &limits {
+                        db.upsert_rate_limit(l)?;
+                    }
+                }
+            }
+            EventKind::UserPrompt => {
+                if let Some(text) = e.payload["text"].as_str() {
+                    db.index_text(&live.id, e.seq, text)?;
+                    if let Some(s) = db.get_session(&live.id)?
+                        && s.title.trim().is_empty()
+                    {
+                        let t = title_from(text);
+                        if !t.is_empty() {
+                            db.set_session_title(&live.id, &t)?;
+                        }
+                    }
+                }
+            }
+            EventKind::TurnCompleted => {
+                if let Some(text) = e.payload["lastAssistantMessage"].as_str() {
+                    db.index_text(&live.id, e.seq, text)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    })();
+    if let Err(err) = result {
+        tracing::warn!(error = %err, kind = ?e.kind, "cannot update a projection");
+    }
+    e
+}
+
+/// Reads a chat's events into the store and the timeline until the chat closes.
+async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream) {
+    while let Some(first) = events.next().await {
+        let mut batch = vec![first];
+        let deadline = tokio::time::Instant::now() + FRAME;
+        while let Ok(Some(e)) = tokio::time::timeout_at(deadline, events.next()).await {
+            batch.push(e);
+        }
+        let (rt2, live2) = (Arc::clone(&rt), Arc::clone(&live));
+        let stored = tauri::async_runtime::spawn_blocking(move || {
+            batch.into_iter().map(|e| persist(&rt2, &live2, e)).collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        live.send_timeline(&stored);
+    }
+    tracing::debug!(session = %live.id, "chat pipeline ended");
+}
+
+fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<Event>>>) -> Arc<LiveSession> {
+    let chat = Arc::new(chat);
+    let handle: Arc<dyn SessionHandle> = Arc::clone(&chat) as Arc<dyn SessionHandle>;
+    let id = chat.session_id().clone();
+    let events = chat.events();
+    let live = Arc::new(LiveSession {
+        id,
+        chat,
+        handle,
+        timeline: Mutex::new(on_events),
+        requests: Mutex::new(HashMap::new()),
+    });
+    rt.sessions.insert(Arc::clone(&live));
+    tauri::async_runtime::spawn(pump(Arc::clone(rt), Arc::clone(&live), events));
+    live
+}
+
+/// Renames a chat (1-200 printable characters).
+#[tauri::command]
+#[specta::specta]
+pub async fn chat_rename(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    title: String,
+) -> Result<(), CommandError> {
+    let rt = Arc::clone(&rt);
+    let title = title.trim().to_string();
+    if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
+        return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = rt.db()?;
+        db.get_session(&session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
+        db.set_session_title(&session_id, &title)?;
+        Ok(())
+    })
+    .await
+    .map_err(CommandError::join)?
+}
+
+#[cfg(test)]
+mod tests {
+    /// The production code of this crate, file by file (everything before `#[cfg(test)]`).
+    fn production_sources() -> Vec<(String, String)> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    let code = text.split("#[cfg(test)]").next().unwrap_or("").to_string();
+                    out.push((path.display().to_string(), code));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut out);
+        out
+    }
+
+    /// Hard constraint 4: everything that writes to a chat's CLI (or creates the proof of a
+    /// user action, `UserAction::clicked`) is called only from a `#[tauri::command]`
+    /// handler, i.e. from the user's action in the window (`app_quit` is the user's
+    /// confirmed quit). The adapter's `user_actions_come_only_from_user_entry_points` pins
+    /// the other half.
+    #[test]
+    fn user_actions_come_only_from_click_handlers() {
+        let guarded = [
+            "UserAction::clicked(",
+            ".chat.launch(",
+            ".chat.send(",
+            ".chat.set_model(",
+            ".chat.set_permission_mode(",
+            ".chat.apply_settings(",
+            ".chat.read(",
+            ".handle.send_input(",
+            ".handle.interrupt(",
+            ".handle.stop(",
+            ".handle.answer(",
+        ];
+        let sources = production_sources();
+        let mut seen = 0;
+        for (path, code) in &sources {
+            let lines: Vec<&str> = code.lines().collect();
+            for (i, line) in lines.iter().enumerate() {
+                if line.trim_start().starts_with("//") || !guarded.iter().any(|g| line.contains(g)) {
+                    continue;
+                }
+                // The nearest function above, and the attributes right above it.
+                let at = (0..=i).rev().find(|&j| {
+                    let t = lines[j].trim_start();
+                    let t = t.strip_prefix("pub(crate) ").or_else(|| t.strip_prefix("pub ")).unwrap_or(t);
+                    t.starts_with("async fn ") || t.starts_with("fn ")
+                });
+                let at = at.unwrap_or_else(|| panic!("no function around {path}:{}", i + 1));
+                let command = (0..at)
+                    .rev()
+                    .map(|j| lines[j].trim())
+                    .take_while(|l| l.starts_with("#[") || l.starts_with("///"))
+                    .any(|l| l == "#[tauri::command]");
+                assert!(command, "{} is not in a #[tauri::command] handler ({path}:{})", line.trim(), i + 1);
+                seen += 1;
+            }
+        }
+        assert!(seen >= 9, "the chat's entry points were found ({seen})");
+    }
+}

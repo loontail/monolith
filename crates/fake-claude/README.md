@@ -131,14 +131,14 @@ Statusline: when `--settings` has `statusLine: {"type": "command", "command": ..
 
 ## Structured mode (`-p --input-format stream-json`)
 
-The transport of Dardanus chats (ADR 0008), in `src/chat.rs`; shapes follow the Agent SDK reference. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
+The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`, `control.rs`, one file per prompt scenario under `scenarios/`); shapes follow the Agent SDK reference. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
 
 - One turn per `user` line; more lines queue. End of input finishes the queued turns and exits 0; a permission request still open gets a `control_cancel_request` and is denied.
 - Output: `system/init` (at start; before the first turn with `FAKE_CLAUDE_STREAM_INIT=first-message`), per model call the partial `stream_event`s (`message_start`, block start/delta/stop with `text_delta`, `thinking_delta`, `signature_delta`, `input_json_delta`, `message_delta`, `message_stop`; main conversation only, with `--include-partial-messages`), one `assistant` message per content block (the same message id), `user` tool results with `tool_use_result`, subagent messages with `parent_tool_use_id` (text and thinking only with `--forward-subagent-text`), `system/status` on mode changes, and one `result` per turn (`usage`, `total_cost_usd` for the process, `num_turns`, `duration_ms`, `permission_denials`).
-- Control protocol: `initialize` (commands with descriptions, models, an `account` whose `apiKeySource` the session checks; it also carries a placeholder e-mail that Dardanus must drop), `interrupt` (the turn ends with `error_during_execution` and `errors: ["Request was aborted."]`), `set_model`, `set_permission_mode` (followed by `system/status`). Other subtypes get an error response.
+- Control protocol: `initialize` (commands with descriptions, models, an `account` whose `apiKeySource` the session checks; it also carries a placeholder e-mail that Dardanus must drop), `interrupt` (the turn ends with `error_during_execution` and `errors: ["Request was aborted."]`), `set_model`, `set_permission_mode` (followed by `system/status`). Other subtypes (for example `mcp_read_resource`) get `{"type":"control_response","response":{"subtype":"error","request_id":<same>,"error":"fake-claude: unsupported control request Some(\"<subtype>\")"}}` and the chat goes on.
 - Permission host: with `--permission-prompt-tool stdio`, a call that needs approval, AskUserQuestion and ExitPlanMode send `can_use_tool` control requests (`tool_name`, `input`, `permission_suggestions`, `tool_use_id`, `decision_reason`) and wait for the `control_response`. An allow runs the call with `updatedInput`; ExitPlanMode applies a `setMode` in `updatedPermissions`. Without the flag AskUserQuestion and ExitPlanMode are unavailable and approvals go to a PermissionRequest hook or are denied.
 - Prompt words: `think`, `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo`, `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
-- Knobs: `FAKE_CLAUDE_STREAM_DELAY_MS` (default 2), `FAKE_CLAUDE_API_KEY_SOURCE` (overrides `apiKeySource` in init and `initialize`).
+- Knobs: `FAKE_CLAUDE_STREAM_DELAY_MS` (default 2), `FAKE_CLAUDE_API_KEY_SOURCE` (overrides `apiKeySource` in init and `initialize`), `FAKE_CLAUDE_CAPABILITIES` (a comma-separated list that replaces the `capabilities` of `system/init`; unset: `["interrupt_receipt_v1"]`, empty: `[]`; items trimmed, empty items dropped).
 - Log events: `stdin` (type and subtype of every line, never content), `user_message` (`origin` kind and block types), `permission_answer` (behavior, whether `updatedInput` came, the count of `updatedPermissions`, the answers), `permission_cancelled`, `set_model`, `set_permission_mode`, `elicitation_answer`, `crash`.
 
 `auth login [--claudeai|--console|--sso]` is simulated for the no-console sign-in: it waits `FAKE_CLAUDE_LOGIN_MS` (200), prints two lines and exits with `FAKE_CLAUDE_LOGIN_EXIT` (0); `FAKE_CLAUDE_LOGIN=tty` makes it exit 1 when stdin is not a console. It never writes credentials; the sign-in state still comes from `FAKE_CLAUDE_AUTH`.
@@ -224,6 +224,8 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 - `--fork-session` copies the transcript to a new id, and SessionStart gets `source: "fork"`.
 
 ## Environment variables
+
+`fake-claude --help` lists every knob with its values and default, from the registry in `src/knobs.rs` (a unit test fails when the sources read a `FAKE_CLAUDE_*` name the registry lacks). A knob is one line in the table next to the code that reads it: `src/knobs.rs`, `src/chat/mod.rs`, or a scenario file under `src/chat/scenarios/`.
 
 | Variable | Effect |
 |---|---|

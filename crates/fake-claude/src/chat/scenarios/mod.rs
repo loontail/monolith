@@ -1,0 +1,61 @@
+//! Prompt-triggered scenarios, one file each. A turn runs the ones its prompt names in
+//! the order of `Chat::scenarios`; each adds its model calls and tool results and may
+//! add a note to the closing reply. A new scenario is a file here, a `mod` line and one
+//! `if` in `Chat::scenarios`; its environment knobs are a `KNOBS` table in its file,
+//! added to `knobs`.
+
+mod agent;
+mod ask;
+mod bash;
+mod big;
+mod elicit;
+mod plan;
+mod read;
+mod thinking;
+mod todo;
+
+use super::turn::Acc;
+use super::{Chat, Stop};
+use crate::knobs::Knob;
+
+/// The scenarios' knobs (`crate::knobs`).
+pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
+    [thinking::KNOBS].into_iter().flatten()
+}
+
+impl Chat {
+    /// Runs the scenarios that words of the prompt (lowercased) name, in a fixed order.
+    pub(super) fn scenarios(&mut self, lower: &str, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
+        if lower.contains("think") {
+            self.think(acc)?;
+        }
+        if lower.contains("read") {
+            self.read_file(acc, notes)?;
+        }
+        if lower.contains("tool") || lower.contains("perm") || lower.contains("hidden") {
+            self.bash(lower, acc, notes)?;
+        }
+        if lower.contains("ponder") {
+            self.ponder(acc)?;
+        }
+        if lower.contains("big") {
+            self.big_result(acc, notes)?;
+        }
+        if lower.contains("agent") {
+            self.subagent(acc, notes)?;
+        }
+        if lower.contains("todo") {
+            self.todos(acc, notes)?;
+        }
+        if lower.contains("ask") {
+            self.ask_question(acc, notes)?;
+        }
+        if lower.contains("plan") {
+            self.exit_plan(acc, notes)?;
+        }
+        if lower.contains("elicit") {
+            self.elicit(notes);
+        }
+        Ok(())
+    }
+}

@@ -33,6 +33,9 @@ Commands: auth status [--json|--text], agents --json [--all] [--cwd <path>]
 See crates/fake-claude/README.md for behaviours and FAKE_CLAUDE_* variables.",
         session::version()
     );
+    // Appended after a blank line; the text above stays as it was.
+    println!();
+    print!("{}", crate::knobs::help());
     0
 }
 

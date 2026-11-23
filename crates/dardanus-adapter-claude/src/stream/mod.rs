@@ -1,0 +1,425 @@
+//! The stream-json protocol of `claude -p --input-format stream-json --output-format
+//! stream-json --verbose --include-partial-messages` (ADR 0008; message shapes from the
+//! Agent SDK reference, code.claude.com/docs/en/agent-sdk/typescript, and B2
+//! headless.md SDK-43..SDK-81; docs/design/chat-structured.md §2).
+//!
+//! - Outgoing lines ([`user_message`], [`control_request`], [`control_success`],
+//!   [`control_error`]) are single-line JSON ending in LF, never blank lines (B2 SDK-74).
+//! - [`StreamMapper`] turns each parsed stdout line into core [`Event`]s, session
+//!   [`Signal`]s and at most one [`ControlIn`] (a control request, response or cancel
+//!   for the session to handle). Parsing is tolerant (brief §12.3): unknown fields are
+//!   ignored, unknown message types become one `warning` per type, nothing panics.
+//! - Strings shown to the user are cleaned after parsing ([`clean_text`]): C0 controls
+//!   except tab and line breaks, DEL, C1 and bidirectional overrides are removed, since
+//!   the stream escapes them but the parsed strings contain them again (B2 SDK-73).
+//!   Tool inputs are kept as sent; [`has_hidden`] flags hidden characters in them so a
+//!   card can say so.
+//! - Stored payloads are bounded: tool results at [`MAX_RESULT_BYTES`] of text, assistant
+//!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`]. Image data is never
+//!   stored (counted only).
+
+use std::collections::{HashMap, HashSet};
+
+use dardanus_core::{Event, EventKind, EventSource, ItemId, SessionId, Timestamp};
+use serde_json::{Value, json};
+
+mod assistant;
+mod init;
+mod result;
+mod system;
+mod tasks;
+mod tools;
+mod user;
+
+pub use init::{EFFORT_LEVELS, commands, models};
+pub use tools::tool_kind;
+pub use user::result_payload;
+
+use tools::is_subagent_tool;
+
+/// The longest stdout line read; a longer one is dropped with a warning (spec §1).
+pub const MAX_LINE_BYTES: usize = 16 << 20;
+/// Tool result text kept for storage (spec §2).
+pub const MAX_RESULT_BYTES: usize = 64 << 10;
+/// Assistant text or thinking kept per block.
+pub const MAX_TEXT_BYTES: usize = 1 << 20;
+/// A tool input larger than this (serialized) is stored as a stub.
+pub const MAX_INPUT_BYTES: usize = 256 << 10;
+
+// ---------------------------------------------------------------------------------------
+// Outgoing lines
+// ---------------------------------------------------------------------------------------
+
+/// One user message (SDKUserMessage): `content` blocks (text first, then images and
+/// documents), `parent_tool_use_id: null`, the Dardanus message id as `uuid`, and
+/// `origin: {kind: "human"}` because the user typed it (B2 SDK-68, CLN-23).
+pub fn user_message(uuid: &str, content: Vec<Value>) -> Value {
+    json!({
+        "type": "user",
+        "message": { "role": "user", "content": content },
+        "parent_tool_use_id": null,
+        "uuid": uuid,
+        "origin": { "kind": "human" }
+    })
+}
+
+/// `{type: "control_request", request_id, request}` (B2 SDK-57).
+pub fn control_request(request_id: &str, request: Value) -> Value {
+    json!({ "type": "control_request", "request_id": request_id, "request": request })
+}
+
+/// The success `control_response` echoing `request_id` (B2 SDK-57).
+pub fn control_success(request_id: &str, response: Value) -> Value {
+    json!({ "type": "control_response", "response": { "subtype": "success", "request_id": request_id, "response": response } })
+}
+
+/// The error `control_response` for a request Dardanus does not serve.
+pub fn control_error(request_id: &str, error: &str) -> Value {
+    json!({ "type": "control_response", "response": { "subtype": "error", "request_id": request_id, "error": error } })
+}
+
+/// Compact JSON plus LF: always one line (serde escapes line breaks inside strings).
+pub fn line(v: &Value) -> Vec<u8> {
+    let mut bytes = serde_json::to_vec(v).unwrap_or_else(|_| b"{}".to_vec());
+    bytes.push(b'\n');
+    bytes
+}
+
+// ---------------------------------------------------------------------------------------
+// Text helpers
+// ---------------------------------------------------------------------------------------
+
+fn hidden(c: char) -> bool {
+    let u = u32::from(c);
+    (u < 0x20 && !matches!(c, '\t' | '\n' | '\r'))
+        || u == 0x7f
+        || (0x80..=0x9f).contains(&u)
+        || (0x202a..=0x202e).contains(&u)
+        || (0x2066..=0x2069).contains(&u)
+        || u == 0x200e
+        || u == 0x200f
+        || u == 0x061c
+}
+
+/// Removes C0 controls except tab, LF and CR, DEL, C1 and bidirectional controls.
+pub fn clean_text(s: &str) -> String {
+    if !s.chars().any(hidden) {
+        return s.to_string();
+    }
+    s.chars().filter(|c| !hidden(*c)).collect()
+}
+
+/// True when any string in `v` holds a character [`clean_text`] would remove.
+pub fn has_hidden(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s.chars().any(hidden),
+        Value::Array(a) => a.iter().any(has_hidden),
+        Value::Object(m) => m.iter().any(|(k, v)| k.chars().any(hidden) || has_hidden(v)),
+        _ => false,
+    }
+}
+
+/// At most `max` bytes of `s`, cut at a character boundary.
+pub fn truncate(s: &str, max: usize) -> (&str, bool) {
+    if s.len() <= max {
+        return (s, false);
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&s[..end], true)
+}
+
+fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+    v.get(key).and_then(Value::as_str)
+}
+
+fn u(v: &Value, key: &str) -> u64 {
+    v.get(key).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// `{input, output, cacheRead, cacheWrite}` from an API usage object.
+pub fn usage(v: &Value) -> Value {
+    json!({
+        "input": u(v, "input_tokens"),
+        "output": u(v, "output_tokens"),
+        "cacheRead": u(v, "cache_read_input_tokens"),
+        "cacheWrite": u(v, "cache_creation_input_tokens"),
+    })
+}
+
+// ---------------------------------------------------------------------------------------
+// Inbound mapping
+// ---------------------------------------------------------------------------------------
+
+/// A control-protocol message for the session to handle.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ControlIn {
+    /// A request from the CLI (`can_use_tool`, or a subtype Dardanus does not serve).
+    Request { request_id: String, subtype: String, request: Value },
+    /// The answer to a request Dardanus sent.
+    Response { request_id: String, result: Result<Value, String> },
+    /// The CLI withdrew one of its requests (for example after an interrupt).
+    Cancel { request_id: String },
+}
+
+/// State changes the session needs besides the events.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Signal {
+    /// `system/init`.
+    Init {
+        session_id: Option<String>,
+        api_key_source: Option<String>,
+        permission_mode: Option<String>,
+        model: Option<String>,
+    },
+    /// `conversation_reset` (`/clear`): the conversation id changed.
+    Reset { session_id: Option<String> },
+    /// The main conversation produced model output (a turn is running).
+    Activity,
+    /// A `result`: the turn ended.
+    TurnEnded { failed: bool, total_cost_usd: Option<f64> },
+    /// The CLI reported a permission mode (init or `system/status`).
+    PermissionMode(String),
+    /// The live background-task set (`system/background_tasks_changed`).
+    BackgroundTasks(usize),
+}
+
+#[derive(Debug, Default)]
+pub struct Mapped {
+    pub events: Vec<Event>,
+    pub signals: Vec<Signal>,
+    pub control: Option<ControlIn>,
+}
+
+#[derive(Clone, Debug)]
+struct ToolCall {
+    name: String,
+    started: Timestamp,
+    agent_type: Option<String>,
+    description: Option<String>,
+}
+
+/// Message types and `system` subtypes that are understood and deliberately not mapped.
+const KNOWN_QUIET: &[&str] = &[
+    "keep_alive",
+    // 2.1.330 sends it per uuid-stamped user message (capability `msg_lifecycle_v1`);
+    // undocumented, so not mapped yet (bugs-reported.md E5).
+    "command_lifecycle",
+    "tool_progress",
+    "tool_use_summary",
+    "prompt_suggestion",
+    "auth_status",
+    "system/hook_started",
+    "system/hook_progress",
+    "system/hook_response",
+    "system/task_started",
+    "system/task_progress",
+    "system/task_updated",
+    "system/task_notification",
+    "system/session_state_changed",
+    "system/files_persisted",
+    "system/plugin_install",
+    "system/control_request_progress",
+    "system/local_command_output",
+    "system/worker_shutting_down",
+    "system/memory_recall",
+    "system/elicitation_complete",
+    "system/mirror_error",
+];
+
+/// Maps stdout lines of one chat (across its processes) to events.
+#[derive(Debug)]
+pub struct StreamMapper {
+    session: SessionId,
+    warned: HashSet<String>,
+    /// Content blocks already seen per assistant message id (the block index of the next
+    /// one; the CLI sends one `assistant` message per content block).
+    blocks: HashMap<String, usize>,
+    tools: HashMap<String, ToolCall>,
+    /// The message id of the main conversation's current streamed message.
+    stream_message: Option<String>,
+    /// The thinking block that streams now (its block index), between its
+    /// `content_block_start` and `content_block_stop`.
+    open_thinking: Option<u64>,
+    compacting: bool,
+    last_usage: Option<Value>,
+    context_tokens: Option<u64>,
+}
+
+impl StreamMapper {
+    pub fn new(session: SessionId) -> StreamMapper {
+        StreamMapper {
+            session,
+            warned: HashSet::new(),
+            blocks: HashMap::new(),
+            tools: HashMap::new(),
+            stream_message: None,
+            open_thinking: None,
+            compacting: false,
+            last_usage: None,
+            context_tokens: None,
+        }
+    }
+
+    fn event(&self, ts: Timestamp, kind: EventKind, payload: Value) -> Event {
+        Event::new(self.session.clone(), ts, kind, EventSource::Stream, payload)
+    }
+
+    fn warn_once(&mut self, key: &str, ts: Timestamp, out: &mut Mapped) {
+        if self.warned.insert(key.to_string()) {
+            out.events.push(Event::new(
+                self.session.clone(),
+                ts,
+                EventKind::Warning,
+                EventSource::App,
+                json!({ "code": "unknownMessage", "type": key, "message": format!("Claude Code sent a message type Dardanus does not know ({key}); it is ignored.") }),
+            ));
+        }
+    }
+
+    /// Tool calls (and subagents) still running when the process ended: they fail.
+    pub fn abandon(&mut self, ts: Timestamp, reason: &str) -> Vec<Event> {
+        let mut out = Vec::new();
+        let mut open: Vec<(String, ToolCall)> = self.tools.drain().collect();
+        open.sort_by_key(|a| a.1.started);
+        for (id, call) in open {
+            if is_subagent_tool(&call.name) {
+                out.push(self.event(
+                    ts,
+                    EventKind::SubagentStopped,
+                    json!({ "toolUseId": id, "agentType": call.agent_type, "description": call.description, "ended": reason }),
+                ));
+            }
+            let mut e = self.event(ts, EventKind::ToolCallFailed, json!({ "toolUseId": id, "error": reason }));
+            e.item_id = Some(ItemId::new(id));
+            out.push(e);
+        }
+        self.blocks.clear();
+        self.stream_message = None;
+        self.open_thinking = None;
+        if self.compacting {
+            self.compacting = false;
+            out.push(self.event(ts, EventKind::CompactionFinished, json!({ "ended": reason })));
+        }
+        out
+    }
+
+    /// Maps one parsed stdout line.
+    pub fn map(&mut self, v: &Value, ts: Timestamp) -> Mapped {
+        let mut out = Mapped::default();
+        let Some(kind) = s(v, "type") else {
+            self.warn_once("(no type)", ts, &mut out);
+            return out;
+        };
+        match kind {
+            "system" => self.system(v, ts, &mut out),
+            "assistant" => self.assistant(v, ts, &mut out),
+            "user" => self.user(v, ts, &mut out),
+            "stream_event" => self.stream_event(v, ts, &mut out),
+            "result" => self.result(v, ts, &mut out),
+            "rate_limit_event" => self.rate_limit(v, ts, &mut out),
+            "conversation_reset" => {
+                let id = s(v, "new_conversation_id").map(str::to_string);
+                out.events.push(self.event(
+                    ts,
+                    EventKind::VendorSessionStarted,
+                    json!({ "vendorSessionId": id, "main": true, "source": "reset", "trigger": s(v, "trigger") }),
+                ));
+                out.signals.push(Signal::Reset { session_id: id });
+            }
+            "control_request" => {
+                let request = v.get("request").cloned().unwrap_or(Value::Null);
+                out.control = Some(ControlIn::Request {
+                    request_id: s(v, "request_id").unwrap_or("").to_string(),
+                    subtype: s(&request, "subtype").unwrap_or("").to_string(),
+                    request,
+                });
+            }
+            "control_response" => {
+                let r = v.get("response").cloned().unwrap_or(Value::Null);
+                let request_id = s(&r, "request_id").unwrap_or("").to_string();
+                let result = match s(&r, "subtype") {
+                    Some("success") => Ok(r.get("response").cloned().unwrap_or(Value::Null)),
+                    _ => Err(s(&r, "error").unwrap_or("error").to_string()),
+                };
+                out.control = Some(ControlIn::Response { request_id, result });
+            }
+            "control_cancel_request" => {
+                out.control = Some(ControlIn::Cancel { request_id: s(v, "request_id").unwrap_or("").to_string() });
+            }
+            k if KNOWN_QUIET.contains(&k) => {}
+            other => {
+                let key = other.chars().take(64).collect::<String>();
+                self.warn_once(&key, ts, &mut out);
+            }
+        }
+        out
+    }
+
+    fn parent(v: &Value) -> Option<String> {
+        s(v, "parent_tool_use_id").filter(|p| !p.is_empty()).map(str::to_string)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    pub(super) fn mapper() -> StreamMapper {
+        StreamMapper::new(SessionId::new("s1"))
+    }
+
+    pub(super) fn kinds(m: &Mapped) -> Vec<EventKind> {
+        m.events.iter().map(|e| e.kind.clone()).collect()
+    }
+
+    #[test]
+    fn outgoing_lines_are_single_line_json() {
+        let l = line(&user_message("u1", vec![json!({ "type": "text", "text": "a\nb" })]));
+        assert_eq!(l.iter().filter(|b| **b == b'\n').count(), 1);
+        assert_eq!(*l.last().unwrap(), b'\n');
+        let v: Value = serde_json::from_slice(&l).unwrap();
+        assert_eq!(v["origin"], json!({ "kind": "human" }));
+        assert_eq!(v["parent_tool_use_id"], Value::Null);
+        assert_eq!(v["message"]["content"][0]["text"], "a\nb");
+        let r = control_success("r1", json!({ "behavior": "deny", "message": "no" }));
+        assert_eq!(r["response"]["request_id"], "r1");
+        assert_eq!(control_request("x", json!({ "subtype": "interrupt" }))["request"]["subtype"], "interrupt");
+        assert_eq!(control_error("y", "nope")["response"]["subtype"], "error");
+    }
+
+    #[test]
+    fn hidden_characters_are_cleaned_from_text_and_flagged_in_inputs() {
+        assert_eq!(clean_text("a\u{202e}b\u{7}c\td\n"), "abc\td\n");
+        assert_eq!(clean_text("plain"), "plain");
+        assert!(has_hidden(&json!({ "command": "rm -rf \u{202e}x" })));
+        assert!(!has_hidden(&json!({ "command": "ls", "n": 1 })));
+        assert_eq!(truncate("aé", 2), ("a", true));
+    }
+
+    #[test]
+    fn control_messages_and_unknown_types() {
+        let mut m = mapper();
+        let r = m.map(&json!({ "type": "control_request", "request_id": "r1", "request": { "subtype": "can_use_tool", "tool_name": "Bash" } }), Timestamp(1));
+        assert!(matches!(r.control, Some(ControlIn::Request { ref subtype, .. }) if subtype == "can_use_tool"));
+        let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "d1", "response": { "commands": [] } } }), Timestamp(1));
+        assert!(matches!(r.control, Some(ControlIn::Response { ref request_id, result: Ok(_) }) if request_id == "d1"));
+        let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "error", "request_id": "d2", "error": "nope" } }), Timestamp(1));
+        assert!(matches!(r.control, Some(ControlIn::Response { result: Err(ref e), .. }) if e == "nope"));
+        let r = m.map(&json!({ "type": "control_cancel_request", "request_id": "r1" }), Timestamp(1));
+        assert_eq!(r.control, Some(ControlIn::Cancel { request_id: "r1".into() }));
+        let w = m.map(&json!({ "type": "future_thing" }), Timestamp(1));
+        assert_eq!(kinds(&w), vec![EventKind::Warning]);
+        assert!(m.map(&json!({ "type": "future_thing" }), Timestamp(2)).events.is_empty(), "one warning per type");
+        assert!(m.map(&json!({ "type": "tool_progress", "tool_use_id": "x" }), Timestamp(2)).events.is_empty());
+        assert_eq!(
+            kinds(&m.map(&json!({ "type": "system", "subtype": "new_kind" }), Timestamp(2))),
+            vec![EventKind::Warning]
+        );
+        assert!(m.map(&json!({ "type": "system", "subtype": "hook_started" }), Timestamp(2)).events.is_empty());
+    }
+}

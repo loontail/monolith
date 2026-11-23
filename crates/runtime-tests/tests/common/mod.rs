@@ -18,6 +18,8 @@ use dardanus_core::{
     SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
 };
 
+pub mod chat;
+
 pub const FAKE: &str = env!("CARGO_BIN_EXE_rt-fake-claude");
 pub const RELAY: &str = env!("CARGO_BIN_EXE_rt-relay");
 /// Generous: ConPTY start-up and hook round trips on a loaded machine.

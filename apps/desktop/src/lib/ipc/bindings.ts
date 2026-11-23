@@ -444,7 +444,35 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
  *  The output tokens of the API response being streamed (`message_delta.usage`)
  *  (*transient*: live channel only).
  */
-{ type: "outputProgress" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | { type: "other"; value: string };
+{ type: "outputProgress" } | { type: "toolCallStarted" } | { type: "toolCallFinished" } | { type: "toolCallFailed" } | { type: "interactionOpened" } | { type: "interactionAnswered" } | { type: "interactionClosed" } | { type: "subagentStarted" } | { type: "subagentStopped" } | { type: "taskListChanged" } | { type: "backgroundTasksChanged" } | { type: "compactionStarted" } | { type: "compactionFinished" } | { type: "usageUpdated" } | { type: "rateLimitUpdated" } | { type: "notification" } | { type: "turnCompleted" } | { type: "turnFailed" } | { type: "processExited" } | { type: "warning" } | 
+/**  A background task started (`system/task_started`; W2-10, docs/design/activity.md). */
+{ type: "taskStarted" } | 
+/**  A background task changed (`system/task_updated`; W2-10). */
+{ type: "taskUpdated" } | 
+/**  A background task ended (`system/task_notification`; W2-10). */
+{ type: "taskEnded" } | 
+/**  Progress of a background task (`system/task_progress`; W2-10) (*transient*). */
+{ type: "taskProgress" } | 
+/**  A tool heartbeat (`tool_progress`; W2-10) (*transient*). */
+{ type: "toolProgress" } | 
+/**  The input of a tool call while it streams (W2-04, E3) (*transient*). */
+{ type: "toolInputProgress" } | 
+/**  The CLI's session state (`system/session_state_changed`; W2-10). */
+{ type: "sessionStateChanged" } | 
+/**  The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md). */
+{ type: "mcpStatusChanged" } | 
+/**  The context window's use (`get_context_usage`; W3-05). */
+{ type: "contextUsageUpdated" } | 
+/**  What the chat loaded: agents, output styles, skills (`initialize`; W3-02a). */
+{ type: "sessionCatalogChanged" } | 
+/**  Scheduled work: wakeups and crons (W2-10, docs/design/activity.md). */
+{ type: "scheduleChanged" } | 
+/**  A tool call the CLI denied (today `other` `permissionDenied`; W2-05). */
+{ type: "permissionDenied" } | 
+/**  The managed policy that applies to a chat (W2-12, docs/design/policy.md). */
+{ type: "policyViewChanged" } | 
+/**  The CLI's version changed between launches (W3-11). */
+{ type: "cliVersionChanged" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes

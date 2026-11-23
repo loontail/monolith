@@ -14,6 +14,7 @@ mod flood;
 mod hooks;
 mod http;
 mod input;
+mod knobs;
 mod log;
 mod paths;
 mod print;
