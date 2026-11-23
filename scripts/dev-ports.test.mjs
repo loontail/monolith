@@ -1,5 +1,7 @@
-// Unit tests for scripts/lib/dev-ports.mjs (roadmap 2.1, W2-00b). Run: node --test scripts/
+// Unit tests for scripts/lib/dev-ports.mjs and the clean-env allowlist of the dev-loop ports
+// (roadmap 2.1, W2-00b). Run: node --test scripts/
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -55,4 +57,31 @@ test('the tauri dev override moves the devUrl and every dev CSP origin', () => {
   const strip = (p) => p.replace(/connect-src [^;]*/, '');
   assert.equal(strip(csp), strip(tauriConf.app.security.devCsp));
   assert.equal(tauriConf.build.devUrl, 'http://localhost:1420');
+});
+
+test('clean-env allows the two dev-port names and still refuses others', { skip: process.platform !== 'win32' }, () => {
+  const run = (...assignments) =>
+    spawnSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        join(root, 'scripts', 'clean-env.ps1'),
+        '-ShowEnvironment',
+        '--',
+        ...assignments,
+      ],
+      { encoding: 'utf8', timeout: 120_000 },
+    );
+  const allowed = run('DARDANUS_DEV_PORT=1441', 'DARDANUS_DEV_CDP_PORT=9241');
+  assert.equal(allowed.status, 0, allowed.stderr);
+  assert.match(allowed.stdout, /^\s+DARDANUS_DEV_PORT$/m);
+  assert.match(allowed.stdout, /^\s+DARDANUS_DEV_CDP_PORT$/m);
+  for (const name of ['DARDANUS_DEV_HMR_PORT', 'DARDANUS_DEV_PORTS', 'VITE_PORT']) {
+    const refused = run(`${name}=1442`);
+    assert.notEqual(refused.status, 0, name);
+    assert.match(refused.stderr, new RegExp(`Refusing to set ${name}`), name);
+  }
 });
