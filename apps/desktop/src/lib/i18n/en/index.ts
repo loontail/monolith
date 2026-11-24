@@ -14,6 +14,7 @@ import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
 import { home } from './home';
+import { lsp } from './lsp';
 import { panel } from './panel';
 import { policy } from './policy';
 import { session } from './session';
@@ -41,6 +42,7 @@ export const EN_AREAS = {
   worktrees,
   activity,
   bypass,
+  lsp,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

@@ -10,6 +10,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { lsp } from './lsp';
 import { notices } from './notices';
 import { policy } from './policy';
 import type { MockArea } from './registry';
@@ -40,6 +41,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   worktrees,
   // After worktrees: its seeded bypass chat is the worktree chat.
   bypass,
+  // W4-12: the language-server manager (its own port, $lib/lsp/port).
+  lsp,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

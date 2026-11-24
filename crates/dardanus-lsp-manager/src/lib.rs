@@ -155,6 +155,8 @@ pub struct ServerView {
     pub licence_note: Option<String>,
     /// The licence is on brief §12.4's list; when false the UI shows the notice.
     pub licence_on_list: bool,
+    /// Off-list licences of the packages an npm lockfile install brings.
+    pub dependency_licences: Vec<String>,
     pub homepage: String,
     /// `github`, `npm`, `nodejs` or `eclipse`.
     pub source_kind: String,
@@ -335,6 +337,7 @@ impl Manager {
             licence_url: server.licence_url.clone(),
             licence_note: server.licence_note.clone(),
             licence_on_list: server.licence_on_list(),
+            dependency_licences: server.dependency_licences.clone(),
             homepage: server.homepage.clone(),
             source_kind: format!("{:?}", server.source.kind).to_ascii_lowercase(),
             source_label: server.source.label.clone(),

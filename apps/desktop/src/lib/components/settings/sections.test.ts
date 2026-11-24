@@ -11,6 +11,7 @@ describe('settings section registry (W2-00b)', () => {
       'accounts',
       'projects',
       'commandLine',
+      'languageServers',
       'about',
     ]);
     expect(Object.keys(SETTINGS_SECTION_VIEWS).sort()).toEqual(SETTINGS_SECTIONS.map((s) => s.id).sort());

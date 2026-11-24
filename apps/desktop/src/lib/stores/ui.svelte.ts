@@ -24,6 +24,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'commandLine', label: 'settings.commandLine' },
+  // W4-12: the section shell; W4-10 adds its panel inside (components/settings/languages).
+  { id: 'languageServers', label: 'lsp.section' },
   { id: 'about', label: 'settings.about' },
 ] as const satisfies readonly ViewEntry[];
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];

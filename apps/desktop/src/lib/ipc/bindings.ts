@@ -1874,6 +1874,8 @@ export type ServerView_Deserialize = {
 	licenceNote?: string | null,
 	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
 	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
 	homepage: string,
 	/**  `github`, `npm`, `nodejs` or `eclipse`. */
 	sourceKind: string,
@@ -1910,6 +1912,8 @@ export type ServerView_Serialize = {
 	licenceNote: string | null,
 	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
 	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
 	homepage: string,
 	/**  `github`, `npm`, `nodejs` or `eclipse`. */
 	sourceKind: string,
