@@ -100,6 +100,7 @@ export const app = area(
     'cmd.addProject': 'Add project',
     'cmd.settings': 'Open settings',
     'cmd.toggleSidebar': 'Toggle sidebar',
+    'cmd.toggleTerminal': 'Toggle terminal',
     'cmd.theme': 'Theme: {name}',
     'cmd.about': 'About Dardanus',
     'cmd.addAccount': 'Add account…',

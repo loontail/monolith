@@ -2,6 +2,7 @@
 // values; this store parses tolerantly and falls back to defaults.
 
 import type { Api, IpcError, SettingKey, Value } from '$lib/ipc/client';
+import type { ShellKind } from '$lib/ipc/bindings';
 
 export type ThemeSetting = 'dark' | 'light' | 'system';
 export type Theme = 'dark' | 'light';
@@ -14,6 +15,18 @@ function oneOf<T extends string>(allowed: readonly T[], value: Value | null): T 
 }
 
 export const parseTheme = (value: Value | null): ThemeSetting | null => oneOf(THEMES, value);
+
+/** The shell a new terminal starts (W3-15): 'auto' or a shell kind. */
+export type ShellSetting = 'auto' | ShellKind;
+export const SHELL_SETTINGS: readonly ShellSetting[] = [
+  'auto',
+  'pwsh',
+  'windowsPowerShell',
+  'cmd',
+  'gitBash',
+  'wsl',
+];
+export const parseShell = (value: Value | null): ShellSetting | null => oneOf(SHELL_SETTINGS, value);
 
 export function effectiveTheme(setting: ThemeSetting, prefersDark: boolean): Theme {
   if (setting === 'system') return prefersDark ? 'dark' : 'light';
@@ -30,6 +43,8 @@ export class SettingsStore {
   thinkingSummaries = $state(true);
   /** "Show cost estimates" (W3-05, ux-audit P2-3; default off): the turn footer's estimate. */
   showCostEstimate = $state(false);
+  /** The shell new terminals start (W3-15; 'auto': PowerShell 7, Windows PowerShell, cmd). */
+  defaultShell = $state<ShellSetting>('auto');
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
@@ -43,17 +58,19 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile, thinking, cost] = await Promise.all([
+      const [theme, profile, thinking, cost, shell] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
         this.#api.settingsGet('chat.thinkingSummaries'),
         this.#api.settingsGet('chat.showCostEstimate'),
+        this.#api.settingsGet('terminal.defaultShell'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
       if (thinking.status === 'ok' && typeof thinking.data === 'boolean')
         this.thinkingSummaries = thinking.data;
       if (cost.status === 'ok' && typeof cost.data === 'boolean') this.showCostEstimate = cost.data;
+      if (shell.status === 'ok') this.defaultShell = parseShell(shell.data) ?? 'auto';
     } finally {
       this.loaded = true;
     }
@@ -77,6 +94,11 @@ export class SettingsStore {
   setShowCostEstimate(on: boolean): Promise<boolean> {
     this.showCostEstimate = on;
     return this.#save('chat.showCostEstimate', on);
+  }
+
+  setDefaultShell(value: ShellSetting): Promise<boolean> {
+    this.defaultShell = value;
+    return this.#save('terminal.defaultShell', value);
   }
 
   /** The new value stays applied for this run even when saving fails. */
