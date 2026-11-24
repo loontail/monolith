@@ -282,7 +282,7 @@ pub async fn session_branch(
 
 /// The parents `id` continues, oldest first (empty for a chat that is no branch). The walk
 /// stops at a deleted parent (its stub ends the list), a loop, or [`MAX_LINEAGE`].
-pub(super) fn lineage(db: &Store, id: &SessionId) -> Result<Vec<LineageLink>, CommandError> {
+pub(crate) fn lineage(db: &Store, id: &SessionId) -> Result<Vec<LineageLink>, CommandError> {
     let mut out = Vec::new();
     let Some(mut current) = db.get_session(id)? else { return Ok(out) };
     let mut seen = vec![id.clone()];

@@ -528,6 +528,19 @@ export const commands = {
 	 *  back); refused on a volume without one. The UI confirms first.
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
+	/**
+	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
+	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
+	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
+	 *  review view. Returns the version now on disk.
+	 */
+	reviewWrite: (chat: SessionId, file: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("review_write", { chat, file, text, encoding, expected }, options)),
+	/**
+	 *  Reverts a file an agent created (W4-03): moves it to the Recycle Bin, only while the disk
+	 *  has `expected`, the version the review read, and only for a file the chat's own Write
+	 *  named. Only from the user's click in a review view.
+	 */
+	reviewTrash: (chat: SessionId, file: string, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("review_trash", { chat, file, expected }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**

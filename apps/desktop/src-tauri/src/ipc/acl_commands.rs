@@ -131,6 +131,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    // ---- Review (workspace/review.rs; W4-03) ----
+    "review_write",
+    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
