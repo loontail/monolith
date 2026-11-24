@@ -230,6 +230,9 @@ fn walk(base: &str, parts: &[&str], budget: &mut u32) -> Result<bool, FsErrorCod
             local_target(&target.substitute).ok_or(FsErrorCode::Denied)?
         };
         verify(&abs, budget)?;
+        // The rest resolves where the link points, as Windows does: a relative link further
+        // down is taken against its real folder.
+        cur = abs;
     }
     Ok(linked)
 }
