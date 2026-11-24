@@ -49,6 +49,7 @@ export const notConnected: Runtime = {
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },
   cli: { status: refuse, runtime: refuse },
+  policy: { view: refuse, onChanged: () => () => {} },
 };
 
 let current: Runtime = ipcRuntime;

@@ -10,7 +10,7 @@ import type { CommandError, Result } from '$lib/runtime/types';
 import type { MockSession, MockWorld } from './world';
 
 /** The runtime's method namespaces, each filled by one or more areas. */
-export type RuntimeNamespace = 'profiles' | 'sessions' | 'trust' | 'interactions' | 'cli';
+export type RuntimeNamespace = 'profiles' | 'sessions' | 'trust' | 'interactions' | 'cli' | 'policy';
 export type RuntimeParts = { [K in RuntimeNamespace]?: Partial<Runtime[K]> };
 
 export interface MockArea {

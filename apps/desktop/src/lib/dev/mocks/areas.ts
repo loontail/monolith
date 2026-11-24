@@ -7,6 +7,7 @@ import { app } from './app';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { policy } from './policy';
 import type { MockArea } from './registry';
 import { session } from './session';
 import { settings } from './settings';
@@ -23,6 +24,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   cards,
   trust,
   settings,
+  policy,
 };
 
 /** Every flag the mocks understand (unknown ones are ignored), besides `open:` and `panel:`. */

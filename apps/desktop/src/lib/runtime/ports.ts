@@ -20,6 +20,7 @@ import type {
   ModelInfo,
   OutgoingMessage,
   PermissionMode,
+  PolicyView,
   ProfileId,
   ProfileView,
   ProjectId,
@@ -182,6 +183,21 @@ export interface CliPort {
   runtime(): Promise<Result<RuntimeStatus>>;
 }
 
+/**
+ * The managed policy (docs/design/policy.md): read-only. Nothing here writes a setting or
+ * offers another account (C5, C8).
+ */
+export interface PolicyPort {
+  /**
+   * -> `policy_view(profileId, projectId)`: the keys that turn features off for the profile
+   * (and the project folder when given), each with its source. The view is watched from
+   * then on.
+   */
+  view(profileId: ProfileId, projectId: ProjectId | null): Promise<Result<PolicyView>>;
+  /** `policy-changed`: a watched view changed. Returns the unsubscribe function. */
+  onChanged(handler: (view: PolicyView) => void): () => void;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -195,4 +211,5 @@ export interface Runtime {
   readonly trust: TrustPort;
   readonly interactions: InteractionPort;
   readonly cli: CliPort;
+  readonly policy: PolicyPort;
 }

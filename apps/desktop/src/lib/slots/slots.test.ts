@@ -10,6 +10,11 @@ import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
 import { HEADER_BADGES, HEADER_MENU_ITEMS } from '$lib/components/chat/header/slots';
 import { CHAT_COMPOSER_CHIPS, HOME_COMPOSER_CHIPS } from '$lib/components/composer/slots';
 import { CHAT_ROW_SLOTS, PROJECT_COUNTS, projectCounts } from '$lib/components/sidebar/slots';
+import AccountsSection from '$lib/components/accounts/AccountsSection.svelte';
+import { ACCOUNT_ROW_BADGES } from '$lib/components/accounts/slots';
+import { viewFromProfile } from '$lib/accounts/model';
+import { accounts } from '$lib/stores';
+import { profile } from '$lib/testing';
 import { TITLEBAR_BADGES } from '$lib/components/titlebar/slots';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
@@ -37,11 +42,13 @@ describe('slots (W2-00b)', () => {
       CHAT_ROW_SLOTS.trailing,
       PROJECT_COUNTS,
       TITLEBAR_BADGES,
+      ACCOUNT_ROW_BADGES,
     ])
       expect(duplicateIds(slot)).toEqual([]);
     expect(duplicateIds([{ id: 'a' }, { id: 'b' }, { id: 'a' }])).toEqual(['a']);
     expect(HEADER_MENU_ITEMS.map((e) => e.id)).toEqual(['rename', 'stop']);
-    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['inbox', 'warnings']);
+    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['policy', 'inbox', 'warnings']);
+    expect(ACCOUNT_ROW_BADGES.map((e) => e.id)).toEqual(['policy']);
     expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working']);
   });
 
@@ -93,6 +100,15 @@ describe('slots (W2-00b)', () => {
     const html = show(TitleBar, { badges: [probe('one'), probe('two')] });
     expect(probes(html)).toEqual(['', '']);
     expect(html).not.toContain('aria-label="Inbox"');
+  });
+
+  it('account rows: badges render after the label with the account', () => {
+    accounts.views = [profile('work1234', 'Work'), profile('home1234', 'Personal')].map(viewFromProfile);
+    const html = show(AccountsSection, { badges: [probe('b')] });
+    expect(probes(html)).toEqual(['view', 'view']);
+    expect(html.indexOf('data-slot-probe')).toBeGreaterThan(html.indexOf('Work'));
+    expect(html.indexOf('data-slot-probe')).toBeLessThan(html.indexOf('Personal'));
+    accounts.views = [];
   });
 
   it('chat header: badges render before the state pill with the chat and its session', () => {

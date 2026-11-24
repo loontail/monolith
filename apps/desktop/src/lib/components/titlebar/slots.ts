@@ -4,9 +4,11 @@
 
 import type { Slot } from '$lib/slots';
 import InboxButton from '../InboxButton.svelte';
+import PolicyBadge from '../policy/PolicyBadge.svelte';
 import WarningsButton from '../WarningsButton.svelte';
 
 export const TITLEBAR_BADGES: Slot = [
+  { id: 'policy', component: PolicyBadge },
   { id: 'inbox', component: InboxButton },
   { id: 'warnings', component: WarningsButton },
 ];
