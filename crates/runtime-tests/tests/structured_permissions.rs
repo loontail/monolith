@@ -92,7 +92,10 @@ async fn the_view_lists_the_rules_with_their_sources_and_the_users_session_grant
     assert!(r.original_cwd.is_some());
     // Reading changed nothing: no settings request, no other write.
     let subtypes = control_subtypes(&h);
-    assert!(subtypes.iter().all(|s| ["initialize", "get_settings", "list_permission_rules"].contains(&s.as_str())), "{subtypes:?}");
+    assert!(
+        subtypes.iter().all(|s| ["initialize", "get_settings", "list_permission_rules"].contains(&s.as_str())),
+        "{subtypes:?}"
+    );
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -142,8 +145,9 @@ async fn an_open_view_reads_once_and_a_call_within_the_floor_writes_nothing() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn managed_only_skipped_files_and_the_withheld_cut_come_through() {
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_PERMISSION_RULES", "managed,errors,withheld,hidden,many"))
-        .await;
+    let h =
+        Harness::new(Options::default().knob("FAKE_CLAUDE_PERMISSION_RULES", "managed,errors,withheld,hidden,many"))
+            .await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     let r = rules_now(&chat).await;

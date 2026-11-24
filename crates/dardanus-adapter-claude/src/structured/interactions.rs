@@ -1077,19 +1077,26 @@ mod tests {
         let accept = |values: Value| {
             elicitation_response(
                 &p,
-                &InteractionAnswer { option_id: Some("accept".into()), form_values: Some(values), ..Default::default() },
+                &InteractionAnswer {
+                    option_id: Some("accept".into()),
+                    form_values: Some(values),
+                    ..Default::default()
+                },
             )
         };
         assert_eq!(
             accept(json!({ "color": "teal", "tags": ["a", "b"], "count": 3, "extra": "x" })).unwrap(),
             json!({ "action": "accept", "content": { "color": "teal", "tags": ["a", "b"], "count": 3 } })
         );
-        for bad in [json!({ "color": { "nested": 1 } }), json!({ "color": "x".repeat(CAP_VALUE + 1) }), json!({ "tags": [1] })]
+        for bad in
+            [json!({ "color": { "nested": 1 } }), json!({ "color": "x".repeat(CAP_VALUE + 1) }), json!({ "tags": [1] })]
         {
             let e = accept(bad).unwrap_err();
             assert_eq!(crate::adapter::error_code(&e), Some("invalidAnswer"), "{e}");
         }
-        let pick = |id: &str| elicitation_response(&p, &InteractionAnswer { option_id: Some(id.into()), ..Default::default() });
+        let pick = |id: &str| {
+            elicitation_response(&p, &InteractionAnswer { option_id: Some(id.into()), ..Default::default() })
+        };
         assert_eq!(pick("decline").unwrap(), json!({ "action": "decline" }));
         assert_eq!(pick("cancel").unwrap(), json!({ "action": "cancel" }));
         assert!(pick("open-url").is_err(), "a form card has no URL option");
@@ -1123,7 +1130,9 @@ mod tests {
         assert!(elicitation_body(&json!({ "message": "x", "mode": "form" })).is_none());
         let many: serde_json::Map<String, Value> =
             (0..=MAX_PROPERTIES).map(|i| (format!("f{i}"), json!({ "type": "string" }))).collect();
-        assert!(elicitation_body(&json!({ "mcp_server_name": "t", "requested_schema": { "properties": many } })).is_none());
+        assert!(
+            elicitation_body(&json!({ "mcp_server_name": "t", "requested_schema": { "properties": many } })).is_none()
+        );
         let big = json!({ "mcp_server_name": "t", "requested_schema": { "properties": { "a": { "description": "x".repeat(CAP_SCHEMA) } } } });
         assert!(elicitation_body(&big).is_none());
     }

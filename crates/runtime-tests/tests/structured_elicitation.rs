@@ -71,9 +71,10 @@ async fn with_the_hook_the_plugin_registers_only_the_elicitation_hook() {
     let (chat, mut rec) = h.started_chat(&profile).await;
     let start = h.chat_starts().pop().unwrap();
     let dir = argv_after(&start, "--plugin-dir").expect("the plugin while the hook route is on");
-    let hooks: Value =
-        serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(&dir).join("hooks").join("hooks.json")).unwrap())
-            .unwrap();
+    let hooks: Value = serde_json::from_str(
+        &std::fs::read_to_string(std::path::Path::new(&dir).join("hooks").join("hooks.json")).unwrap(),
+    )
+    .unwrap();
     let events: Vec<&String> = hooks["hooks"].as_object().unwrap().keys().collect();
     assert_eq!(events, ["Elicitation"]);
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();

@@ -180,7 +180,10 @@ mod tests {
         assert_eq!(r.rules[3].source, "policySettings");
         assert_eq!(r.rules[4].source, "unknown");
         assert_eq!(r.rules[4].editability, RuleEditability::Readonly, "unknown editability reads as read-only");
-        assert_eq!(r.workspace_directories, vec![WorkspaceDirectory { path: "C:\\notes".into(), source: "cliArg".into() }]);
+        assert_eq!(
+            r.workspace_directories,
+            vec![WorkspaceDirectory { path: "C:\\notes".into(), source: "cliArg".into() }]
+        );
         assert_eq!(r.original_cwd.as_deref(), Some("C:\\proj"));
         assert!(r.managed_only);
         assert!(!r.withheld && !r.truncated);

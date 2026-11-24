@@ -51,8 +51,8 @@ pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
         commands::KNOBS,
         elicit::KNOBS,
     ]
-        .into_iter()
-        .flatten()
+    .into_iter()
+    .flatten()
 }
 
 impl Chat {
