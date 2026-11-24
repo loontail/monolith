@@ -98,6 +98,12 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'agent.tools.one': '1 tool call',
   'agent.running': 'Starting…',
   'agent.report': 'Report',
+  'agent.background': 'Running in background',
+  'agent.background.hint':
+    'Claude started this agent in the background: it keeps working after the reply, until its task ends.',
+  'agent.background.waiting': 'Working in the background…',
+  'agent.background.failed': 'Failed',
+  'agent.background.stopped': 'Stopped',
 
   'turn.copy': 'Copy the answer',
   'turn.tokens': '{input} in · {output} out',

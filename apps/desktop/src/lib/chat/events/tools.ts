@@ -48,6 +48,16 @@ export interface ToolResult {
   bytes: number;
 }
 
+/**
+ * An Agent call launched in the background (`toolCallFinished.background`): the call
+ * returned at once and its subagent runs on until its task ends (`taskEnded`, CU-05).
+ */
+export interface BackgroundLaunch {
+  status: 'async_launched' | 'remote_launched';
+  /** The agent's task id (`agentId`, or `taskId` for a cloud session), when sent. */
+  taskId: string | null;
+}
+
 export type ToolEvent =
   | {
       type: 'toolStarted';
@@ -58,7 +68,14 @@ export type ToolEvent =
       parent: string | null;
       mcpServer: string | null;
     }
-  | { type: 'toolFinished'; toolUseId: string; result: ToolResult; durationMs: number | null }
+  | {
+      type: 'toolFinished';
+      toolUseId: string;
+      result: ToolResult;
+      durationMs: number | null;
+      /** Set when an Agent call only launched its subagent in the background. */
+      background: BackgroundLaunch | null;
+    }
   | { type: 'toolFailed'; toolUseId: string; error: string }
   | {
       type: 'subagentStarted' | 'subagentStopped';
@@ -103,6 +120,13 @@ function toolKind(raw: string | null, name: string): ToolKind {
     default:
       return name.startsWith('mcp__') ? 'mcp' : 'other';
   }
+}
+
+function backgroundOf(v: Value | undefined): BackgroundLaunch | null {
+  const b = obj(v);
+  if (!b) return null;
+  const status = b.status === 'remote_launched' ? 'remote_launched' : 'async_launched';
+  return { status, taskId: str(b.taskId) || null };
 }
 
 function todoStatus(v: Value | undefined): TodoStatus {
@@ -162,6 +186,7 @@ export const toolParsers: EventParsers<ToolEvent> = {
         bytes: num(r?.bytes) ?? resultText.length,
       },
       durationMs: num(p.durationMs),
+      background: backgroundOf(p.background),
     };
   },
   toolCallFailed: ({ p, base }) => {

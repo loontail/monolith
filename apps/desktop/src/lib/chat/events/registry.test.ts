@@ -43,6 +43,7 @@ describe('event parser registry (W2-00b)', () => {
         'subagentStarted',
         'subagentStopped',
         'taskListChanged',
+        'taskEnded',
         'interactionOpened',
         'interactionAnswered',
         'interactionClosed',
