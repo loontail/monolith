@@ -147,6 +147,38 @@ const openLiveChat = async (page, worktree) => {
   await (worktree ? rows.filter({ has: glyph }) : rows.filter({ hasNot: glyph })).first().click();
   await pause(page, 2500);
 };
+/**
+ * W4-04: the home composer of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then
+ * the context panel's Git view (Ctrl+Shift+G). Nothing is typed or sent.
+ */
+const openGitPanel = async (page) => {
+  const folder = process.env.UI_SNAPSHOT_PROJECT;
+  if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder with repositories');
+  const name = folder.split('\\').pop();
+  const row = page.getByRole('button', { name, exact: true });
+  await row.hover();
+  await page.getByRole('button', { name: `New chat in ${name}` }).click();
+  await pause(page, 1200);
+  // Git is listed once the project's repositories are known (the first ask lists them).
+  const panel = page.locator('[data-git-panel] [data-git-repo]').first();
+  for (let i = 0; i < 20 && !(await panel.isVisible().catch(() => false)); i++) {
+    await page.keyboard.press('Control+Shift+KeyG');
+    await pause(page, 1000);
+  }
+  await panel.waitFor({ timeout: 30_000 });
+  await pause(page, 800);
+};
+/** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
+const redactUser = async (page) => {
+  const name = process.env.USERNAME;
+  if (!name) return;
+  await page.evaluate((user) => {
+    const swap = (s) => s.split(user).join('user');
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue?.includes(user)) n.nodeValue = swap(n.nodeValue);
+    for (const el of document.querySelectorAll('[title]')) el.setAttribute('title', swap(el.getAttribute('title') ?? ''));
+  }, name);
+};
 const openModeMenu = async (page) => {
   await pause(page, 500);
   await page.getByRole('button', { name: /^Permission mode:/ }).click();
@@ -2442,6 +2474,136 @@ const SCENARIOS = {
       }),
     ]),
   ),
+  // W4-04 live (after live-project with UI_SNAPSHOT_PROJECT a scratch folder holding git
+  // repositories): the project's home composer, then the context panel on Git (Ctrl+Shift+G).
+  'live-git-panel': async (page) => {
+    await openGitPanel(page);
+    await page.locator('[data-git-repo] button[aria-expanded="false"]').first().click();
+    await pause(page, 800);
+    await redactUser(page);
+  },
+  // The root repository's full view as a tab, with a commit picked: graph, details, diff.
+  'live-git-tab': async (page) => {
+    await openGitPanel(page);
+    await page.locator('[data-git-open-tab]').first().click();
+    await page.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await page.locator('[data-git-row]').nth(2).click();
+    await pause(page, 1200);
+    await redactUser(page);
+  },
+  // The uncommitted changes' row with a change's diff (the panel's click on a file).
+  'live-git-change': async (page) => {
+    await openGitPanel(page);
+    const collapsed = page.locator('[data-git-panel] [data-git-repo] button[aria-expanded="false"]').first();
+    if (await collapsed.isVisible().catch(() => false)) await collapsed.click();
+    await page.locator('[data-git-panel] [data-git-change] button').first().click();
+    await page.locator('[data-git-diff-rows]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 800);
+    await redactUser(page);
+  },
+  // The writes on clicks in the repository tab (a change in UI_SNAPSHOT_STAGE, default
+  // src/render.rs): stage it, commit it, create a branch and switch to it, then switch back
+  // (the confirm while changes remain). Each step writes a picture.
+  'live-git-writes': async (page) => {
+    const file = process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs';
+    await openGitPanel(page);
+    await page.locator('[data-git-panel] [data-git-open-tab]').first().click();
+    const tab = page.locator('[data-git-tab]:visible');
+    await tab.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
+    const change = tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="unstaged"]`);
+    await change.hover();
+    await change.locator('[data-git-toggle]').click();
+    await tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="staged"]`).waitFor();
+    await tab.locator('[data-git-side] textarea').fill('feat(render): clear the frame');
+    await tab.locator('[data-git-side] [data-git-commit]').click();
+    // A scratch repository with a hook: its dialog names it; Run is the user's click here.
+    const hooks = page.locator('[data-git-hooks]');
+    await hooks.waitFor({ timeout: 3000 }).catch(() => {});
+    if (await hooks.isVisible().catch(() => false)) {
+      await redactUser(page);
+      await page.screenshot({ path: join(outDir, 'live-git-writes-0-hooks.png') });
+      await page.locator('[data-git-hooks-run]').click();
+    }
+    await tab.locator('[data-git-row]').filter({ hasText: 'clear the frame' }).waitFor({ timeout: 20_000 });
+    await pause(page, 800);
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-1-committed.png') });
+    await tab.locator('[data-git-branch-menu]').click();
+    await page.getByRole('menuitem', { name: 'New branch…' }).click();
+    await page.locator('[data-git-new-branch] input[aria-label="Branch name"]').fill('feature/live-check');
+    await page.locator('[data-git-branch-create]').click();
+    await tab.locator('[data-git-ref="feature/live-check"]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-2-branch.png') });
+    const main = tab.locator('[data-git-refs] [data-git-branch="main"]').locator('..');
+    await main.hover();
+    await main.locator('[data-git-switch="main"]').click();
+    await page.locator('[data-git-switch-confirm]').waitFor();
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-3-confirm.png') });
+    await page.locator('[data-git-switch-confirm]').getByRole('button', { name: 'Switch' }).click();
+    await pause(page, 1500);
+    await redactUser(page);
+  },
+  // Frame times while the graph of a big repository scrolls (UI_SNAPSHOT_PROJECT: a folder
+  // with a 10k-commit repository). Writes live-git-perf.json next to the screenshot.
+  'live-git-perf': async (page) => {
+    await openGitPanel(page);
+    const opened = Date.now();
+    await page.locator('[data-git-open-tab]').first().click();
+    await page.locator('[data-git-row]').nth(5).waitFor({ timeout: 60_000 });
+    const firstRows = Date.now() - opened;
+    await pause(page, 1500);
+    const stats = await page.evaluate(async () => {
+      const box = document.querySelector('[data-git-graph]');
+      const tab = document.querySelector('[data-git-tab]');
+      if (!box || !tab) return null;
+      const run = (stepPx, frames) =>
+        new Promise((resolve) => {
+          const times = [];
+          let last = performance.now();
+          let n = 0;
+          const tick = (now) => {
+            times.push(now - last);
+            last = now;
+            box.scrollTop += stepPx;
+            if (++n < frames) requestAnimationFrame(tick);
+            else resolve(times.slice(2));
+          };
+          requestAnimationFrame(tick);
+        });
+      const sum = (t) => {
+        const s = [...t].sort((a, b) => a - b);
+        const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+        return {
+          frames: t.length,
+          meanMs: +(t.reduce((a, b) => a + b, 0) / t.length).toFixed(2),
+          p50Ms: +q(0.5).toFixed(2),
+          p95Ms: +q(0.95).toFixed(2),
+          maxMs: +s[s.length - 1].toFixed(2),
+          over20Ms: t.filter((x) => x > 20).length,
+        };
+      };
+      box.scrollTop = 0;
+      const wheel = await run(72, 300);
+      box.scrollTop = 0;
+      const fling = await run(2400, 120);
+      return {
+        rows: Number(box.getAttribute('data-git-graph')),
+        rowsInDom: document.querySelectorAll('[data-git-row]').length,
+        logMs: Number(tab.getAttribute('data-git-log-ms')),
+        layoutMs: Number(tab.getAttribute('data-git-layout-ms')),
+        wheel: sum(wheel),
+        fling: sum(fling),
+      };
+    });
+    const result = { firstRowsMs: firstRows, ...stats };
+    console.log(`live-git-perf: ${JSON.stringify(result)}`);
+    await redactUser(page);
+    writeFileSync(join(outDir, 'live-git-perf.json'), JSON.stringify(result, null, 2));
+  },
   // W3-06b live (fake-claude; after live-signin-done, live-project with a scratch folder that
   // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
   'live-previews': async (page) => {
