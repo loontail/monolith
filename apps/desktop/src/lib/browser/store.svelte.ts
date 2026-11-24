@@ -336,6 +336,8 @@ export class BrowserStore {
 
   /** What the user typed in the address bar. */
   async go(id: string, text: string): Promise<void> {
+    // Whose sign-ins it uses and where words go are known first.
+    await this.ensure();
     const page = this.pages.get(id);
     if (!page || page.busy || !text.trim()) return;
     page.note = null;

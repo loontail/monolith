@@ -421,6 +421,23 @@ describe('whose sign-ins a new tab uses', () => {
     expect(e.calls.at(-1)).toBe('open private example.org');
   });
 
+  it('are known before a typed address opens', async () => {
+    const e = engine();
+    let loaded: () => void = () => {};
+    const known: Known = { ofProject: 'work', load: () => new Promise<void>((done) => (loaded = done)) };
+    const { store } = make(known);
+    const id = store.newTab();
+    const typed = store.go(id, 'example.org');
+    const again = store.go(id, 'other.example');
+    await tick();
+    expect(e.calls).toEqual([]);
+    known.profiles = both;
+    loaded();
+    await Promise.all([typed, again]);
+    // One page opens, as the first asked.
+    expect(e.calls).toEqual(['open work example.org']);
+  });
+
   it('are what the user picked meanwhile', async () => {
     const e = engine();
     let loaded: () => void = () => {};
@@ -577,6 +594,15 @@ describe('searching', () => {
     // Picking one without words is a setting like any other.
     await store.searchWith(id, 'bing');
     expect(e.calls).toHaveLength(2);
+  });
+
+  it('asks even when the words come before the settings are known', async () => {
+    const e = engine();
+    const { store } = make();
+    const id = store.newTab();
+    await store.go(id, 'two words');
+    expect(store.page(id)?.search).toBe('two words');
+    expect(e.calls).toEqual([]);
   });
 
   it('keeps the words when the choice cannot be stored', async () => {
