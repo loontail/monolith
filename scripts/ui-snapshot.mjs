@@ -1129,6 +1129,24 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
+  // more turns with only the composer on screen fill the ring and write no read; opening
+  // the Usage tab writes one get_context_usage and one get_settings.
+  'live-usage-ring': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    for (let i = 1; i <= 4; i++) {
+      await typeInComposer(page, `Turn ${i}: a short answer please`);
+      await pause(page, 2500);
+    }
+    await pause(page, 500);
+  },
+  'live-usage-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 300);
+    await page.getByRole('tab', { name: 'Usage' }).click();
+    await pause(page, 2500);
+  },
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
