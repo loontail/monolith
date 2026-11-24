@@ -180,6 +180,29 @@ pub(crate) fn purge_older_than(
     Ok(gone.len())
 }
 
+/// The bytes [`attachment_thumbnail`] returns (blocking): the chat's profile comes from
+/// the store, the hash is checked before a path is built.
+pub(crate) fn thumbnail_bytes(rt: &Runtime, session_id: &SessionId, hash: &str) -> Result<Vec<u8>, CommandError> {
+    if !files::is_hash(hash) {
+        return Err(CommandError::invalid("not an attachment hash"));
+    }
+    let session =
+        rt.db()?.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
+    let dir = files::session_dir(&rt.adapter.config().paths, &session.profile_id, &session.id)
+        .map_err(|e| CommandError::invalid(e.to_string()))?;
+    match files::thumbnail(&dir, hash) {
+        Ok(bytes) => Ok(bytes),
+        Err(files::AttachmentError::NotFound) => Err(CommandError::not_found("the image is not stored")),
+        Err(files::AttachmentError::BadHash | files::AttachmentError::BadId) => {
+            Err(CommandError::invalid("not an attachment"))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot read an attachment");
+            Err(CommandError::not_found("the image cannot be read"))
+        }
+    }
+}
+
 /// The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 /// raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
 /// chat or the file does not exist (evicted, purged, never stored). A read only.
@@ -190,31 +213,10 @@ pub async fn attachment_thumbnail(
     session_id: SessionId,
     hash: String,
 ) -> Result<AttachmentBytes, CommandError> {
-    if !files::is_hash(&hash) {
-        return Err(CommandError::invalid("not an attachment hash"));
-    }
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let session = rt
-            .db()?
-            .get_session(&session_id)?
-            .ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-        let dir = files::session_dir(&rt.adapter.config().paths, &session.profile_id, &session.id)
-            .map_err(|e| CommandError::invalid(e.to_string()))?;
-        match files::thumbnail(&dir, &hash) {
-            Ok(bytes) => Ok(AttachmentBytes(bytes)),
-            Err(files::AttachmentError::NotFound) => Err(CommandError::not_found("the image is not stored")),
-            Err(files::AttachmentError::BadHash | files::AttachmentError::BadId) => {
-                Err(CommandError::invalid("not an attachment"))
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "cannot read an attachment");
-                Err(CommandError::not_found("the image cannot be read"))
-            }
-        }
-    })
-    .await
-    .map_err(CommandError::join)?
+    tauri::async_runtime::spawn_blocking(move || thumbnail_bytes(&rt, &session_id, &hash).map(AttachmentBytes))
+        .await
+        .map_err(CommandError::join)?
 }
 
 #[cfg(test)]
@@ -415,5 +417,33 @@ mod tests {
         assert!(db.attachments(&s).unwrap().is_empty());
         remove_profile(&paths, &p);
         assert!(!paths.attachments().join(p.as_str()).exists());
+    }
+
+    #[test]
+    fn the_thumbnail_command_reads_only_valid_hashes_of_stored_chats() {
+        use crate::runtime::CommandErrorKind;
+        use crate::store::StoreHandle;
+        let (_tmp, paths, db, p, s) = setup();
+        let rt = Runtime::for_tests(&paths, Arc::new(StoreHandle::sqlite_in_memory().unwrap()));
+        let store = rt.db().unwrap();
+        // The same rows in the runtime's own store.
+        store.upsert_profile(&db.get_profile(&p).unwrap().unwrap()).unwrap();
+        store.upsert_project(&db.get_project(&ProjectId::new("p")).unwrap().unwrap()).unwrap();
+        store.upsert_session(&db.get_session(&s).unwrap().unwrap()).unwrap();
+        let img = NewAttachment::new(png(12, 7, 9), files::Origin::User).unwrap();
+        let e = stored_event(&paths, &p, &s, EventKind::UserPrompt, 10, std::slice::from_ref(&img));
+        index_event(&paths, store, &p, &e).unwrap();
+        assert_eq!(thumbnail_bytes(&rt, &s, &img.hash).unwrap(), img.data);
+        for bad in ["..\\x", "../x", &img.hash.to_uppercase(), ""] {
+            assert_eq!(thumbnail_bytes(&rt, &s, bad).unwrap_err().kind, CommandErrorKind::InvalidValue, "{bad}");
+        }
+        let other = files::sha256_hex(b"other");
+        assert_eq!(thumbnail_bytes(&rt, &s, &other).unwrap_err().kind, CommandErrorKind::NotFound);
+        assert_eq!(
+            thumbnail_bytes(&rt, &SessionId::new("nope"), &img.hash).unwrap_err().kind,
+            CommandErrorKind::NotFound
+        );
+        delete_chat(&paths, store, &p, &s).unwrap();
+        assert_eq!(thumbnail_bytes(&rt, &s, &img.hash).unwrap_err().kind, CommandErrorKind::NotFound);
     }
 }
