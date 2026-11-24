@@ -222,6 +222,13 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::quit::app_quit,
             // ---- Policy (policy.rs) ----
             crate::policy::policy_view,
+            // ---- Worktrees (worktrees.rs) ----
+            crate::worktrees::worktree_plan,
+            crate::worktrees::worktree_create,
+            crate::worktrees::worktree_list,
+            crate::worktrees::worktree_removal_check,
+            crate::worktrees::worktree_remove,
+            crate::worktrees::worktree_open_folder,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -331,6 +338,12 @@ mod tests {
             "quitRequested",
             "policyView",
             "policyChanged",
+            "worktreePlan",
+            "worktreeCreate",
+            "worktreeList",
+            "worktreeRemovalCheck",
+            "worktreeRemove",
+            "worktreeOpenFolder",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

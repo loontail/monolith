@@ -10,6 +10,7 @@ import type { Component } from 'svelte';
 import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
+import WorktreeGlyph from '../worktrees/WorktreeGlyph.svelte';
 import FailedCount from './FailedCount.svelte';
 import WaitingCount from './WaitingCount.svelte';
 import WorkingCount from './WorkingCount.svelte';
@@ -26,7 +27,8 @@ export interface ChatRowSlots {
 
 export const CHAT_ROW_SLOTS: ChatRowSlots = {
   leading: [],
-  glyphs: [],
+  // W2-11: worktree chats under their project with a branch glyph (ux-patterns 1.6).
+  glyphs: [{ id: 'worktree', component: WorktreeGlyph }],
   trailing: [],
 };
 

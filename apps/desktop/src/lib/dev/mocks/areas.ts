@@ -17,6 +17,7 @@ import { settings } from './settings';
 import { sidebar } from './sidebar';
 import { states } from './states';
 import { trust } from './trust';
+import { worktrees } from './worktrees';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   app,
@@ -32,6 +33,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   trust,
   settings,
   policy,
+  // After trust: a worktree's own folder is trusted apart from its project.
+  worktrees,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

@@ -18,6 +18,7 @@ dardanus-store = { path = "crates/dardanus-store" }
 dardanus-pty = { path = "crates/dardanus-pty" }
 dardanus-bridge = { path = "crates/dardanus-bridge" }
 dardanus-adapter-claude = { path = "crates/dardanus-adapter-claude" }
+dardanus-git = { path = "crates/dardanus-git" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
 tauri = { version = "=2.12.7", features = [] }
