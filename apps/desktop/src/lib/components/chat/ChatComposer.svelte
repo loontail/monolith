@@ -5,9 +5,12 @@
   // effort and Ultracode apply live where the CLI takes them, else from the next start.
   // Further chips come from the composer chip slot (../composer/slots.ts). Auto is off where
   // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
-  // worktree was removed can only be read: it offers no resume (W2-11).
+  // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03) is
+  // offered only in a Dardanus worktree chat where policy allows it, behind its dialog.
+  import { bypassBlock, bypassRow, chosenMode, shownMode } from '$lib/bypass/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, policy, sessions, worktrees } from '$lib/stores';
+  import BypassDialog from '../bypass/BypassDialog.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import OptionChips from '../composer/OptionChips.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
@@ -44,8 +47,19 @@
   let autoPolicy = $derived(policy.autoOff(profileId, projectId));
   // The chosen mode, else the one the CLI reports (shown as reported, bugs-reported E6);
   // Auto under policy runs as Manual (the runtime launches it so).
-  let chosen = $derived(session.options.permissionMode ?? session.init?.permissionMode ?? 'default');
-  let mode = $derived(autoPolicy && chosen === 'auto' ? 'default' : chosen);
+  let chosen = $derived(chosenMode(session.options.permissionMode, session.init?.permissionMode));
+  let worktreeId = $derived(app.chat(session.id)?.session.worktreeId ?? null);
+  let bypass = $derived(
+    bypassRow(
+      bypassBlock({
+        worktreeId,
+        removed: worktrees.isRemoved(worktreeId),
+        views: [policy.view(profileId, projectId), policy.view(profileId)],
+      }),
+      session.parts.bypass.optIn,
+    ),
+  );
+  let mode = $derived(shownMode(chosen, bypass, autoPolicy));
   let catalog = $derived(sessions.catalog(session, profileId));
   // A chat whose CLI has not reported its catalog in this run (not running since the app
   // started) shows its account's last one (a read).
@@ -89,12 +103,19 @@
       disabled={!sessions.available || busy || removed}
       {compact}
       {autoPolicy}
+      {bypass}
+      bypassOptIn={bypass.kind === 'on'}
+      bypassPending={session.parts.bypass.restartPending}
       onModel={(m) => void sessions.setModel(session.id, m)}
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
       onEffort={(settings) => void sessions.applySettings(session.id, settings)}
+      onBypassSetup={() => sessions.bypass.ask(session.id)}
+      onBypassOff={() => void sessions.bypass.turnOff(session.id)}
     />
     {#each extraChips as chip (chip.id)}
       <chip.component {session} {compact} />
     {/each}
   {/snippet}
 </PromptBox>
+
+<BypassDialog sessionId={session.id} />
