@@ -63,7 +63,12 @@ impl LspState {
         });
         let fetcher = Fetcher::new(env!("CARGO_PKG_VERSION"));
         let manager = Manager::new(crate::paths::lsp_dir(paths), catalog, fetcher);
-        LspState { manager: Arc::new(manager), hosts: HostRegistry::default(), spawns: AtomicU64::new(0), starting: std::sync::Mutex::new(()) }
+        LspState {
+            manager: Arc::new(manager),
+            hosts: HostRegistry::default(),
+            spawns: AtomicU64::new(0),
+            starting: std::sync::Mutex::new(()),
+        }
     }
 
     /// At startup: the opt-in daily update check, when the user turned it on (off by
