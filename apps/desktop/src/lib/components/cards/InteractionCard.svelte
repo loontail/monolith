@@ -257,12 +257,15 @@
     if (!answerable || sending || event.defaultPrevented) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const target = event.target as HTMLElement | null;
+    // Fields the user types or picks in keep every key; a focused button keeps Enter (it
+    // presses itself) but takes Esc and 1-4 for the card.
     if (
       target?.closest(
-        'input, textarea, select, button, a, [role="menu"], [role="menuitem"], [role="radio"], [role="checkbox"], [role="listbox"], [contenteditable="true"]',
+        'input, textarea, select, [role="menu"], [role="menuitem"], [role="radio"], [role="checkbox"], [role="listbox"], [contenteditable="true"]',
       )
     )
       return;
+    if (event.key === 'Enter' && target?.closest('button, a')) return;
     const view = keyOption(
       event.key,
       { main: orderedMain, always: groups.always },
