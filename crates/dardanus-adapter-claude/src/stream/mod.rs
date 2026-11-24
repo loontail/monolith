@@ -12,8 +12,9 @@
 //! - Strings shown to the user are cleaned after parsing ([`clean_text`]): C0 controls
 //!   except tab and line breaks, DEL, C1 and bidirectional overrides are removed, since
 //!   the stream escapes them but the parsed strings contain them again (B2 SDK-73).
-//!   Tool inputs are kept as sent; [`has_hidden`] flags hidden characters in them so a
-//!   card can say so.
+//!   Tool inputs are kept as sent; [`has_hidden`] flags hidden and zero-width characters
+//!   in them ([`hidden`], a wider set than the one removed from text) so a card can show
+//!   them and say so.
 //! - Stored payloads are bounded: tool results at [`MAX_RESULT_BYTES`] of text, assistant
 //!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`]. Image data is never
 //!   stored (counted only).
@@ -89,7 +90,10 @@ pub fn line(v: &Value) -> Vec<u8> {
 // Text helpers
 // ---------------------------------------------------------------------------------------
 
-fn hidden(c: char) -> bool {
+/// The characters [`clean_text`] removes from strings shown to the user: C0 controls
+/// except tab, LF and CR, DEL, C1 and the bidirectional controls. Zero-width joiners stay,
+/// so emoji sequences and scripts that need ZWJ / ZWNJ keep rendering.
+fn removed(c: char) -> bool {
     let u = u32::from(c);
     (u < 0x20 && !matches!(c, '\t' | '\n' | '\r'))
         || u == 0x7f
@@ -101,15 +105,48 @@ fn hidden(c: char) -> bool {
         || u == 0x061c
 }
 
-/// Removes C0 controls except tab, LF and CR, DEL, C1 and bidirectional controls.
-pub fn clean_text(s: &str) -> String {
-    if !s.chars().any(hidden) {
-        return s.to_string();
-    }
-    s.chars().filter(|c| !hidden(*c)).collect()
+/// Hidden and zero-width characters (BT-06): what a card shows as a visible `⟨U+XXXX⟩`
+/// token and what sets `hiddenCharacters` on a tool input. The same set as the UI's
+/// `lib/cards/visibleText.ts`; both are tested against `fixtures/unicode/hidden-chars.json`.
+/// Tab, LF and CR are not in it; U+FE0E and U+FE0F (text and emoji presentation selectors)
+/// are left out on purpose.
+pub fn hidden(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0x00..=0x08
+            | 0x0b..=0x0c
+            | 0x0e..=0x1f
+            | 0x7f..=0x9f
+            | 0xad
+            | 0x34f
+            | 0x61c
+            | 0x115f..=0x1160
+            | 0x17b4..=0x17b5
+            | 0x180b..=0x180f
+            | 0x200b..=0x200f
+            | 0x2028..=0x202e
+            | 0x2060..=0x2064
+            | 0x2066..=0x206f
+            | 0x3164
+            | 0xfe00..=0xfe0d
+            | 0xfeff
+            | 0xffa0
+            | 0xfff9..=0xfffb
+            | 0x1d173..=0x1d17a
+            | 0xe0000..=0xe007f
+            | 0xe0100..=0xe01ef
+    )
 }
 
-/// True when any string in `v` holds a character [`clean_text`] would remove.
+/// Removes C0 controls except tab, LF and CR, DEL, C1 and bidirectional controls.
+pub fn clean_text(s: &str) -> String {
+    if !s.chars().any(removed) {
+        return s.to_string();
+    }
+    s.chars().filter(|c| !removed(*c)).collect()
+}
+
+/// True when any string in `v` (keys included) holds a [`hidden`] character.
 pub fn has_hidden(v: &Value) -> bool {
     match v {
         Value::String(s) => s.chars().any(hidden),
@@ -403,6 +440,33 @@ mod tests {
         assert!(has_hidden(&json!({ "command": "rm -rf \u{202e}x" })));
         assert!(!has_hidden(&json!({ "command": "ls", "n": 1 })));
         assert_eq!(truncate("aé", 2), ("a", true));
+        // Zero-width characters are flagged in inputs but stay in text (emoji, ZWNJ scripts).
+        assert!(has_hidden(&json!({ "command": "echo a\u{200b}b" })));
+        assert!(has_hidden(&json!({ "content": "tag\u{e0041}" })));
+        assert!(!has_hidden(&json!({ "content": "ok \u{2705}\u{fe0f}" })), "emoji presentation selector");
+        assert_eq!(clean_text("👩\u{200d}💻 \u{200c}"), "👩\u{200d}💻 \u{200c}");
+    }
+
+    /// `hidden` is exactly the shared set the UI tests too (BT-06).
+    #[test]
+    fn the_hidden_set_matches_the_shared_fixture() {
+        let doc: Value = serde_json::from_str(include_str!("../../../../fixtures/unicode/hidden-chars.json")).unwrap();
+        let ranges: Vec<(u32, u32)> = doc["ranges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| (r[0].as_u64().unwrap() as u32, r[1].as_u64().unwrap() as u32))
+            .collect();
+        assert!(!ranges.is_empty());
+        for u in 0..=0x10_ffffu32 {
+            let Some(c) = char::from_u32(u) else { continue };
+            let listed = ranges.iter().any(|(a, b)| (*a..=*b).contains(&u));
+            assert_eq!(hidden(c), listed, "U+{u:04X}");
+            // Everything clean_text removes is hidden too.
+            if removed(c) {
+                assert!(listed, "U+{u:04X} is removed from text but not flagged");
+            }
+        }
     }
 
     #[test]
