@@ -30,8 +30,17 @@ export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';
 export { kindName } from './read';
 export type { TaskEndStatus, TaskEvent } from './tasks';
-export type { BackgroundLaunch, Todo, TodoStatus, ToolEvent, ToolKind, ToolResult } from './tools';
-export { todosOf } from './tools';
+export type {
+  BackgroundLaunch,
+  Denial,
+  DenialBy,
+  Todo,
+  TodoStatus,
+  ToolEvent,
+  ToolKind,
+  ToolResult,
+} from './tools';
+export { denialBy, todosOf } from './tools';
 export type { RateLimit, UsageEvent } from './usage';
 
 /** Every area's parsers (a kind belongs to exactly one area). */
