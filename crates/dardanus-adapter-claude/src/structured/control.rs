@@ -12,7 +12,9 @@
 //!   one settings readback per process, or a view the user opened while it is visible
 //!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
 //!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
-//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05).
+//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); an
+//!   Extensions view's `mcp_status` by its schedule: on open, then at 2, 5 and 15 s while a
+//!   server is pending (`McpWatch`, W3-02a).
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
