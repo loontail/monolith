@@ -32,7 +32,7 @@ use dardanus_core::{
     AgentAdapter, AuthOwner, AuthStatus, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event,
     EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, PolicyEffect, PolicyView,
     Profile, ProfileId, ProjectId, ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle,
-    SessionId, SessionSummary, StartSession, TransportKind,
+    SessionId, SessionSummary, StartSession, TransportKind, Worktree,
 };
 use dardanus_pty::{EventSink, PtyConfig, PtyEvent, PtySession};
 use serde_json::json;
@@ -661,8 +661,9 @@ impl ClaudeAdapter {
         }
         check_launch_options(start)?;
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
-        let cwd_source = start.worktree.as_ref().map_or(&start.project.path, |w| &w.path);
-        let cwd = normalize_cwd(cwd_source)?;
+        // A worktree chat runs at the project's place inside the worktree (W2-11).
+        let cwd_source = start.worktree.as_ref().map_or_else(|| start.project.path.clone(), Worktree::chat_dir);
+        let cwd = normalize_cwd(&cwd_source)?;
         let account_dir = self.account_config_dir(&profile);
         // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
         // conversation lock key and the id the session expects in SessionStart.
@@ -735,6 +736,11 @@ impl ClaudeAdapter {
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
                 structured,
                 ultracode,
+                main_checkout: start.worktree.as_ref().map(|w| plugin::MainCheckout {
+                    root: &w.main_checkout,
+                    worktree: &w.path,
+                    in_settings: !policy.has(PolicyEffect::NoRememberRules),
+                }),
             };
             plugin::generate_session(&plan)?
         };

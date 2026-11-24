@@ -153,7 +153,20 @@ pub const DARDANUS_ADDITIONS: &[&str] = &[
     "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS",
     "CLAUDE_CODE_STARTUP_FAILURE_RESULTS",
     "CLAUDE_CODE_ALT_SCREEN_FULL_REPAINT",
+    // A worktree chat's first port (W2-11, amendments BG-55: Desktop's `PORT` convention);
+    // not a client marker, and only ever a number from the worktree's own range.
+    "PORT",
 ];
+
+/// A worktree chat's port variables (W2-11, BG-55): `PORT` (the range's first port) and
+/// `DARDANUS_PORT_RANGE=<start>-<end>`; none outside a worktree or without a range.
+pub fn worktree_port_env(worktree: Option<&dardanus_core::Worktree>) -> Vec<(String, String)> {
+    let Some(range) = worktree.and_then(|w| w.ports) else { return Vec::new() };
+    vec![
+        ("PORT".to_string(), range.start.to_string()),
+        ("DARDANUS_PORT_RANGE".to_string(), format!("{}-{}", range.start, range.end())),
+    ]
+}
 
 /// Inherited names that change behaviour and get a one-time notice (B2 ENV-56).
 pub const INHERITED_WARNING_NAMES: &[&str] = &["IS_DEMO", "DISABLE_LOGIN_COMMAND", "CI"];

@@ -355,7 +355,11 @@ impl ChatShared {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
         // trusted. Checked on every launch, resumes included; a resume also covers the mods
         // in the conversation's own mods folder, which load without asking (SDK-30).
-        let cwd_source = req.start.worktree.as_ref().map_or(&req.start.project.path, |w| &w.path).clone();
+        let cwd_source = req
+            .start
+            .worktree
+            .as_ref()
+            .map_or_else(|| req.start.project.path.clone(), dardanus_core::Worktree::chat_dir);
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
         let mods = req
             .resume
@@ -378,8 +382,9 @@ impl ChatShared {
             return Err(AdapterError::TrustRequired);
         }
 
-        let extra: Vec<(String, String)> =
+        let mut extra: Vec<(String, String)> =
             STREAM_ENV.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;

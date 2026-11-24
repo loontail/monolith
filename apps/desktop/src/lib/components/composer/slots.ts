@@ -4,6 +4,7 @@
 import type { ProfileId, ProjectId } from '$lib/runtime/types';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
+import WorktreeChip from '../worktrees/WorktreeChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
 export interface ChatChipProps {
@@ -21,4 +22,7 @@ export interface HomeChipProps {
 
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [];
 
-export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [];
+export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [
+  // W2-11: new chat in a worktree, with its base branch (brief 8.3).
+  { id: 'worktree', component: WorktreeChip },
+];

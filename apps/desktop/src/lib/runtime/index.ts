@@ -54,6 +54,14 @@ export const notConnected: Runtime = {
   interactions: { open: refuse, answer: refuse },
   cli: { status: refuse, runtime: refuse },
   policy: { view: refuse, onChanged: () => () => {} },
+  worktrees: {
+    plan: refuse,
+    create: refuse,
+    list: refuse,
+    removalCheck: refuse,
+    remove: refuse,
+    openFolder: refuse,
+  },
 };
 
 let current: Runtime = ipcRuntime;

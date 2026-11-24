@@ -33,8 +33,17 @@ use serde_json::json;
 
 /// Environment variables whose values the debug log records (no secrets); for every
 /// other variable only the name is logged.
-const LOGGED_ENV_VALUES: &[&str] =
-    &["CLAUDE_CONFIG_DIR", "CLAUDE_CODE_TMPDIR", "TERM", "COLORTERM", "TERM_PROGRAM", "TERM_PROGRAM_VERSION"];
+const LOGGED_ENV_VALUES: &[&str] = &[
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_CODE_TMPDIR",
+    "TERM",
+    "COLORTERM",
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    // A worktree chat's ports (W2-11).
+    "PORT",
+    "DARDANUS_PORT_RANGE",
+];
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();

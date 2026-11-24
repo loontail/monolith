@@ -1,15 +1,139 @@
 # Worktrees: isolated worktree chats
 
-Date: 2026-11-24. Status: stub (W2-00a); the owning work packages fill it.
+Date: 2026-11-24. Status: in place (W2-11; decisions in ADR 0010); W3-03 (bypass in worktree chats) and W4-04 (the git view) build on it.
 
-Owned by W2-11 (`docs/research/discovery-2026-11-22/roadmap.md` §3), which names this file. W3-03 (bypass in worktree chats, roadmap §4) and W4-04 (the git view, roadmap §5) build on it. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/worktrees.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
+Owned by W2-11 (`docs/research/discovery-2026-11-22/roadmap.md` §3). Spec: brief §6.7 and §8.3, corrected by amendments §6.7 (BG-52, BG-54..BG-57, BG-62), §A.11 (BG-02) and CLO-26; roadmap L6. Hard constraints: C2 (no §3.2 file copied), C4 (git writes only on clicks; Dardanus never commits or pushes), C7 (this is only the prerequisite for bypass: nothing here enables it), C8 (policy-aware deny rules), C10 (Dardanus's own trust before any git command that runs hooks), C12 (no fetch).
 
-## Events
+## What a worktree chat is
+
+A chat whose `Session.worktree_id` names a Dardanus worktree (`dardanus_core::Worktree`): a `git worktree add` folder on its own branch `dardanus/<name>`, made from the user's base. The chat runs at the project's place inside the worktree (`Worktree::chat_dir`: `path` plus the project's `subdir` relative to its checkout), may read the main checkout but not edit or write it, gets the worktree's ports, and its folder has its own Dardanus trust. Worktrees the CLI makes itself (`<repo>\.claude\worktrees\*`, branch `worktree-<name>`) are never Dardanus worktrees: they are listed read-only (BG-52, BG-62, L6).
+
+## git (`crates/dardanus-git`)
+
+- **Which git.** `dardanus_git::locate`: the first `git.exe` in the absolute `PATH` entries of the user's default environment block (`CreateEnvironmentBlock`, the same block chats start from, `ClaudeAdapter::base_env`), then `%ProgramFiles%`, `%ProgramW6432%` and `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe` from that block. Relative and UNC `PATH` entries are skipped (a repository cannot plant `git.exe` through the current folder). `Git::new` checks `git --version` against 2.36 (`worktree list --porcelain -z`). The desktop resolves it once per app run (`WorktreeState::git`; a failure is tried again next time) and logs the path and version.
+- **How it runs.** That environment block minus the variables that point git at another repository (`REPOSITORY_VARIABLES`: `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, ...), no console window, stdin closed, `GIT_TERMINAL_PROMPT=0`, `-c core.fsmonitor=false` (an fsmonitor hook is a program the repository config names). Reads also set `GIT_OPTIONAL_LOCKS=0` (no index refresh) and stop after 60 s. Writes (`worktree add`, `worktree remove`, `worktree prune`) wait.
+- **Porcelain only.** `worktree list --porcelain -z`, `status --porcelain=v2 -z --untracked-files=all --ignore-submodules=none`, `for-each-ref` with NUL-separated fields, `ls-files -z`, `rev-parse --path-format=absolute`.
+- **Never** `fetch`, `commit`, `push`, `branch -d` or `reset`. The branch stays when the worktree goes.
+- **Hooks.** `git worktree add -b <branch> <path> <commit>` runs `reference-transaction` (the new branch) and `post-checkout`. `Git::hooks_for_add` resolves the hooks folder with `rev-parse --git-path hooks`, which follows `core.hooksPath` (this repository's `.githooks`), and lists those two hooks when present (also `<name>.exe`). `worktree_add` takes a `HookConsent`, which the desktop makes only after `require_trusted` passed for the project folder and the user clicked Create in the dialog that named the hooks.
+- **Base.** `--end-of-options <base>^{commit}` resolves the user's branch to a commit id, and `worktree add` gets that id: no upstream is set up, so nothing ties the branch to a remote.
+
+## Location (`dardanus_git::location`)
+
+One function, `worktree_dir(location, Paths::worktrees(), checkout, name)`, and one constant, `LOCATION`:
+
+| `Location` | Folder | Ignore line |
+|---|---|---|
+| `DardanusHome` (**current**, L6 fallback) | `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>` (`repo_hash`: 12 hex of SHA-256 over the lowercase checkout path) | none needed |
+| `InRepo` (brief default) | `<checkout>\.dardanus\worktrees\<name>` | `/.dardanus/` in the repository's `info/exclude` (`ensure_excluded`, on the create click) |
+
+After V1 part C (S3) confirms that the CLI's folder trust carries over and that an in-repository worktree is not treated as a nested repository, flip `LOCATION` to `Location::InRepo`. Nothing else changes: the exclude line, the deny-rule split below and the tests of both are in place. Names are `<tree>-<3 hex>` (`cedar-3f2`), branches `dardanus/<name>`.
+
+`Paths::worktrees()` is an ordinary folder: no protected DACL (it holds the user's code) and no deny rule.
+
+## Create (`worktree_create`)
+
+On the click in the create dialog, in this order:
+
+1. The project folder must be trusted for exactly what it runs now (`trust::require_trusted`), else `trustRequired` and nothing runs. Before that, only reads ran (`worktree_plan`).
+2. The base resolves to a commit; the branch and the folder must be free (`worktreeExists`).
+3. `InRepo` only: the exclude line.
+4. A port block (below), then `git worktree add`. If git fails after making the worktree (a failing `post-checkout`), the worktree is registered anyway with `warning` set, so it can be removed.
+5. `.worktreeinclude` (BG-54): a file at the checkout root in .gitignore syntax. A file is copied when it matches a pattern **and** the repository ignores it (`ls-files --others --ignored --exclude-from`, then `--exclude-standard` over literal pathspecs). Never a §3.2 name (any path component `.credentials.json`, `.claude.json`, `.config.json`, `backups`, `remote-settings*`, `policy-limits*`, `.oauth_refresh.lock`, from `profiles::SKIP_PREFIXES`), never a link or a file reached through a linked folder, never over an existing file, at most 2000 files and 256 MiB.
+6. The registry row (`worktrees`, migration `0004_w2-11_worktrees.sql`).
+
+Ports (BG-55, a Dardanus design): blocks of 10 in 41000-48999, skipping blocks another live worktree holds and blocks with a port that cannot be bound on 127.0.0.1 now (Windows refuses excluded ports, such as Hyper-V and WinNAT reservations, with an access error). Chats get `PORT=<first>` and `DARDANUS_PORT_RANGE=<first>-<last>` (`env::worktree_port_env`; `PORT` joined `env::DARDANUS_ADDITIONS`).
+
+## A chat in a worktree
+
+- `session_start(projectId, profileId, options, worktreeId, onEvents)`: the worktree must be the project's, not removed or being removed, its folder there (`worktreeRemoved`, `worktreeBusy`, `worktreeMissing`). `StartSession.worktree` is set; the adapter's cwd is `Worktree::chat_dir` (adapter `prepare` and the structured spawn).
+- **Trust.** The worktree folder asks for its own trust: the gate inspects `chat_dir` and records `worktree.trust.<worktreeId>` (trust.rs). The project's trust never carries over, since the worktree's files can differ from the checkout at any time. `project_trust_status` and `project_trust_accept` take the worktree id (a stored chat's own worktree wins).
+- **The main checkout** (BG-57: the CLI guards only worktrees it isolated itself). `plugin::main_checkout_rules` makes `Edit(<checkout>/**)` and `Write(<checkout>/**)` in the `//c/...` form; Read stays allowed. They go into the generated `--settings` and into the single `--disallowedTools` flag (`plugin::disallowed_tools_args`). Under a managed `allowManagedPermissionRulesOnly` (`PolicyEffect::NoRememberRules`), settings rules are ignored (CLO-26), so they travel on the command line only. With the `InRepo` location the worktree is inside the checkout and `!` carve-outs are not allowed, so the rules go to each top-level entry of the checkout except `.dardanus`. A top-level entry created after the launch is not covered until the next launch (open question for S3).
+- **Transcript paths** (A.11, BG-02): `Session::record_vendor_session` keeps every transcript path a conversation reported (a known id with a new path appends a reference) and `latest_transcript_path` is the latest. Structured chats report no path today (no SessionStart hook under `-p`); the rule applies to whatever path arrives.
+- A chat of a removed worktree is read-only: `session_send` and the option commands refuse with `worktreeRemoved`.
+
+## Removal (`worktree_removal_check`, `worktree_remove`)
+
+Only on a click. The checks (BG-56), each `ok`, `blocks`, `warns` or `unknown`:
+
+| id | Source | State when found |
+|---|---|---|
+| `changes` | tracked files that differ (status v2) | blocks, files listed |
+| `untracked` | untracked, not ignored files | blocks, files listed |
+| `submodules` | submodules with their own changes or untracked files | blocks |
+| `liveChats` | Dardanus chats in the worktree with a running process | blocks, titles listed |
+| `locked` | `git worktree lock` (with its reason) | blocks |
+| `commitsPastBase` | `rev-list --count <base commit>..HEAD` | warns: the branch keeps them |
+| `unpushed` | past the upstream, else past the base and not on any remote | warns |
+| `savedApprovals` | the worktree's `.claude\settings.local.json` exists (BG-53) | warns: they go with it |
+| `chats` | stored chats of the worktree | warns: they become read-only |
+| `outsideSessions` | always: terminals and the CLI's agent view cannot be seen | unknown |
+
+A check that cannot run (git failed) is `unknown` and names why. `worktree_remove` runs every check again and refuses with `worktreeNotClean` while one blocks, and with `confirmationNeeded` while an `unknown` id is missing from `confirmed` (the user's ticks). Then it removes every junction and symbolic link inside the worktree **as a link** (`dardanus_git::links::remove_links`: never entered, the target untouched), runs `git worktree remove` (`--force` only when it removed links, since git would see a removed tracked link as a deleted file; the checks just passed), prunes when the folder is gone anyway, removes the empty `<repo-hash>` folder and marks the row removed. Ignored files (copied includes, build output) go with the folder.
+
+**Finding (2026-11-24, git 2.51.0.windows.1).** `git worktree remove --force` follows a directory junction inside the worktree and deletes the files of its target. Without `--force` git refuses, because it lists the junction as untracked. This is the planted-junction vector of brief §9.1 (BG-56's open spike), and why links are removed first. Junctions in ignored folders (`node_modules`) do not block the checks and are removed as links.
 
 ## IPC
 
+```rust
+// apps/desktop/src-tauri/src/worktrees.rs (area block "Worktrees" in ipc.rs)
+worktree_plan(project_id) -> WorktreePlan                    // reads only; runs no hook
+worktree_create(project_id, base, name) -> WorktreeCreated   // trustRequired, worktreeExists, git codes
+worktree_list(project_id: Option<ProjectId>) -> Vec<Worktree> // removed ones included
+worktree_removal_check(worktree_id) -> RemovalCheck
+worktree_remove(worktree_id, confirmed: Vec<String>) -> RemovalDone // worktreeNotClean, confirmationNeeded
+worktree_open_folder(worktree_id) -> ()
+// changed signatures
+session_start(project_id, profile_id, options, worktree_id: Option<WorktreeId>, on_events)
+project_trust_status(project_id, session_id, worktree_id: Option<WorktreeId>)
+project_trust_accept(project_id, fingerprint, session_id, worktree_id: Option<WorktreeId>)
+```
+
+- `WorktreePlan {problem, problemDetail, git, gitVersion, checkout, bases[{name, current, upstream}], defaultBase, name, branch, path, location, hooksDir, hooksPathSetting, hooks[{name, path}], trusted, includes, includesTotal, ports, cliWorktrees[{path, branch, locked}]}`. `problem` is one of `projectMissing`, `notARepository`, `noCommits`, `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`.
+- `WorktreeCreated {worktree, copied, skipped, warning}`, `RemovalCheck {worktree, checks[{id, state, count, items, detail}], canRemove, needsConfirm}`, `RemovalDone {linksRemoved}`.
+- Refusal codes: `trustRequired`, `worktreeExists`, `worktreeBusy` (one create per project, one removal per worktree), `worktreeRemoved`, `worktreeMissing`, `worktreeNotClean`, `confirmationNeeded`, `linksUnremovable`, and the git codes above.
+
+## Events
+
+None. Worktree changes are the user's own clicks, and the UI reloads `worktree_list` after them. A worktree chat's `processStarted` carries its `cwd` as any chat's does.
+
+## Store
+
+Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → projects ON DELETE CASCADE, path, path_key, branch, created_at, removed_at, data)`, a unique index on `path_key` for live rows only, and `sessions_worktree` on `sessions.worktree_id`. API: `upsert_worktree`, `get_worktree`, `list_worktrees(project, include_removed)`, `set_worktree_removed`, `sessions_in_worktree`.
+
 ## UI
 
-## fake-claude
+- **Home composer.** The Worktree chip (`components/worktrees/WorktreeChip.svelte`, `HOME_COMPOSER_CHIPS`) is a toggle, off by default (brief §8.3). When on, it reads the plan and offers the base branch. It is disabled with the plan's problem. With the chip on, Send opens the create dialog instead of starting (Composer.svelte's only change).
+- **Create dialog** (`CreateWorktreeDialog.svelte`). It shows the branch and base, the folder, the ports, the git path and version, the hooks git will run with their resolved paths and `core.hooksPath`, the `.worktreeinclude` files, and the CLI's own worktrees (read-only, with the agent-view warning).
+  - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
+  - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
+- **Header.** `BranchBadge.svelte` (`HEADER_BADGES`) shows the branch, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
+- **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
+- **Sidebar.** `WorktreeGlyph.svelte` (`CHAT_ROW_SLOTS.glyphs`) is a branch glyph whose title is the branch, on chats under their project (ux-patterns §1.6).
+- Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
+
+## Dev mocks and snapshots
+
+- Area `apps/desktop/src/lib/dev/mocks/worktrees.ts`, flags:
+  - `worktree`: a repository project with branches, a post-checkout hook through `core.hooksPath`, `.worktreeinclude` files, a CLI worktree and the seeded worktree chat `mw1`;
+  - `worktree-untrusted`: the project folder not trusted yet, so creation is refused;
+  - `worktree-dirty`: changed and untracked files, so removal refuses.
+- Snapshot scenarios (`scripts/ui-snapshot.mjs`): `worktree-home`, `worktree-create`, `worktree-create-untrusted`, `worktree-trust`, `worktree-chat`, `worktree-remove-refused`.
+
+## fake-claude and tests
+
+- fake-claude needs no scenario: it reports its cwd (`system/init` `cwd`, the start log's `cwd`) and logs `PORT` and `DARDANUS_PORT_RANGE`.
+- `crates/runtime-tests/tests/structured_worktree.rs`: the chat runs in `chat_dir`; the main-checkout rules are in the settings and in `--disallowedTools`, and only in the flag under `allowManagedPermissionRulesOnly`; the ports; the worktree folder's own trust.
+- `apps/desktop/src-tauri/src/worktrees.rs` tests, on temporary repositories with an isolated git configuration:
+  - with `core.hooksPath` pointing at a `post-checkout` fixture, create is refused before the project's trust and the hook does not run; after the trust the plan names the hook's path and create runs it once;
+  - the branch and the copied includes, with the protected name skipped;
+  - the worktree folder's own trust;
+  - removal refused with the changed files listed, a lock that blocks, a commit past the base that warns;
+  - a junction's target untouched after removal.
+- `crates/dardanus-git` tests: porcelain parsers, `locate`, add and remove, hooks through `core.hooksPath`, includes, links, ports, the location function and the in-repo exclude line.
 
 ## Open questions
+
+- S3 (V1 part C): trust carry-over and nesting for `InRepo`; then flip `LOCATION`. The `InRepo` deny rules miss top-level entries created after the launch.
+- Whether the CLI accepts a `Write(...)` path rule exactly as `Edit(...)` (permissions.md says Edit rules cover every file-editing tool, so the Edit rule alone already covers Write); check it in V1.
+- Sessions started outside Dardanus inside a worktree cannot be detected; the removal dialog asks the user instead.
+- Location and branch-prefix settings (BG-62) are not offered; the defaults are fixed (L6).

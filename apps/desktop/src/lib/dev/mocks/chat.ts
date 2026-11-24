@@ -495,9 +495,9 @@ export const chat: MockArea = {
   },
   runtime: (world) => ({
     sessions: {
-      start: async (projectId, profileId, options, onEvents) => {
+      start: async (projectId, profileId, options, onEvents, worktreeId) => {
         await wait(200);
-        const refused = world.gate(projectId);
+        const refused = world.gate(worktreeId ?? projectId);
         if (refused) return refused;
         const chat: MockChat = {
           id: `mnew${world.nextId()}`,
@@ -506,6 +506,7 @@ export const chat: MockArea = {
           title: 'New chat',
           status: { state: 'starting' },
           minutesAgo: 0,
+          ...(worktreeId ? { worktreeId } : {}),
         };
         world.chats = [chat, ...world.chats];
         const s = world.session(chat);
@@ -520,7 +521,7 @@ export const chat: MockArea = {
         await wait(120);
         if (s.chat.transport === 'pty')
           return fail('terminalSession', 'This chat ran in a terminal; it cannot continue as a chat.');
-        const refused = world.gate(s.chat.projectId);
+        const refused = world.gate(s.chat.worktreeId ?? s.chat.projectId);
         if (refused) return refused;
         const resumed = !s.running;
         if (resumed) s.boot();

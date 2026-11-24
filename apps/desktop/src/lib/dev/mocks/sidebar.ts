@@ -24,6 +24,8 @@ export interface MockChat {
   transport?: 'pty' | 'streamJson';
   /** An app exit cut its turn (the startup pass); its status is `exited`. */
   interrupted?: boolean;
+  /** A chat in a Dardanus worktree (mocks/worktrees.ts). */
+  worktreeId?: string;
 }
 
 export const CHATS: MockChat[] = [
@@ -91,7 +93,7 @@ export function listItem(
       providerId: 'claude',
       profileId: chat.profileId,
       projectId: chat.projectId,
-      worktreeId: null,
+      worktreeId: chat.worktreeId ?? null,
       transport: chat.transport ?? 'streamJson',
       vendorSessions: [],
       title: chat.title,

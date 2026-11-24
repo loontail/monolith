@@ -1101,6 +1101,58 @@ fn search_over_1000_sessions_is_fast() -> TestResult {
     Ok(())
 }
 
+fn worktree(id: &str, project: &str, path: &str, created: i64) -> Worktree {
+    Worktree {
+        id: WorktreeId::new(id),
+        project_id: ProjectId::new(project),
+        path: PathBuf::from(path),
+        branch: format!("dardanus/{id}"),
+        base: "main".to_string(),
+        base_commit: Some("1111".to_string()),
+        main_checkout: PathBuf::from(r"C:\work\repo"),
+        subdir: String::new(),
+        ports: Some(dardanus_core::PortRange { start: 41000, count: 10 }),
+        created_at: Timestamp(created),
+        removed_at: None,
+    }
+}
+
+/// W2-11: the worktree registry: one live worktree per folder, removed rows kept for their
+/// chats, chats found by their worktree, and a 0001 database migrates to it.
+#[test]
+fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
+    let store = seeded()?;
+    let a = worktree("cedar-3f2", "p1", r"D:\dh\worktrees\abc\cedar-3f2", 10);
+    store.upsert_worktree(&a)?;
+    assert_eq!(store.get_worktree(&a.id)?, Some(a.clone()));
+    assert!(matches!(store.upsert_worktree(&worktree("x", "ghost", r"D:\x", 1)), Err(StoreError::NotFound(_))));
+    // Another live worktree in the same folder (case differs) is refused.
+    let twin = worktree("oak-001", "p1", r"d:\DH\worktrees\abc\cedar-3f2\", 11);
+    assert!(matches!(store.upsert_worktree(&twin), Err(StoreError::Invalid(_))));
+    let b = worktree("oak-001", "p2", r"D:\dh\worktrees\def\oak-001", 20);
+    store.upsert_worktree(&b)?;
+    let ids = |list: Vec<Worktree>| list.into_iter().map(|w| w.id.0).collect::<Vec<_>>();
+    assert_eq!(ids(store.list_worktrees(None, false)?), ["cedar-3f2", "oak-001"]);
+    assert_eq!(ids(store.list_worktrees(Some(&ProjectId::new("p1")), false)?), ["cedar-3f2"]);
+
+    let mut chat = session("s1", "alpha", "p1", 1000);
+    chat.worktree_id = Some(a.id.clone());
+    store.upsert_session(&chat)?;
+    assert_eq!(store.sessions_in_worktree(&a.id)?.iter().map(|s| s.id.0.clone()).collect::<Vec<_>>(), ["s1"]);
+
+    store.set_worktree_removed(&a.id, Timestamp(99))?;
+    store.set_worktree_removed(&a.id, Timestamp(120))?;
+    assert_eq!(store.get_worktree(&a.id)?.unwrap().removed_at, Some(Timestamp(99)), "the first removal stays");
+    assert!(matches!(store.upsert_worktree(&a), Err(StoreError::Invalid(_))), "a removed worktree stays removed");
+    assert_eq!(ids(store.list_worktrees(None, false)?), ["oak-001"]);
+    assert_eq!(ids(store.list_worktrees(None, true)?), ["cedar-3f2", "oak-001"]);
+    // The folder is free again for a new worktree; the chat keeps its link.
+    store.upsert_worktree(&twin)?;
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().worktree_id, Some(a.id.clone()));
+    assert!(matches!(store.set_worktree_removed(&WorktreeId::new("nope"), Timestamp(1)), Err(StoreError::NotFound(_))));
+    Ok(())
+}
+
 // Attachment index (W2-09)
 
 fn image(session: &str, hash_seed: &str, origin: AttachmentOrigin, original: u64, at: i64) -> AttachmentRow {
@@ -1153,6 +1205,21 @@ fn the_attachment_index_merges_records_of_one_hash() -> TestResult {
     let s2: Vec<i64> = store.attachments(&sid("s2"))?.iter().map(|r| r.created_at.0).collect();
     assert_eq!(s2, [50, 60]);
     assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_0001_database_migrates_to_the_worktree_registry() -> TestResult {
+    let mut conn = Connection::open_in_memory()?;
+    assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
+    conn.execute_batch(
+        "INSERT INTO profiles VALUES ('alpha', 'claude', 'Work', '#fff', 1, '{}');
+         INSERT INTO projects VALUES ('p1', 'C:\r', 'c:\r', '{}');",
+    )?;
+    assert_eq!(migrations::migrate(&mut conn)?, migrations::LATEST);
+    let tables: i64 =
+        conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'worktrees'", [], |r| r.get(0))?;
+    assert_eq!(tables, 1);
     Ok(())
 }
 

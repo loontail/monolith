@@ -28,6 +28,7 @@ mod terminals;
 mod trust;
 mod webview_env;
 mod window;
+mod worktrees;
 
 use std::sync::Arc;
 
