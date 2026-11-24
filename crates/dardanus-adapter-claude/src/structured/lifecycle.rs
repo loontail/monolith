@@ -135,6 +135,7 @@ impl ClaudeAdapter {
                 resumable: req.resume,
                 vendor,
                 mode,
+                mode_pending: 0,
                 proc: None,
                 generation: 0,
                 launching: false,
@@ -154,6 +155,7 @@ impl ClaudeAdapter {
             }),
             mapper: Mutex::new(StreamMapper::new(id.clone())),
             launch_lock: tokio::sync::Mutex::new(()),
+            options_lock: tokio::sync::Mutex::new(()),
             options: self.config.session.clone(),
             seq: AtomicU64::new(0),
             cli_version: Mutex::new(String::new()),
@@ -189,7 +191,7 @@ impl ChatShared {
     }
 
     async fn launch_now(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
-        let (req, trusted, mode, ultracode) = {
+        let (req, trusted, ultracode) = {
             let mut st = lock(&self.state);
             if st.closed {
                 return Err(policy("notRunning", "the chat was closed"));
@@ -204,9 +206,9 @@ impl ChatShared {
             let mut start = st.start.clone();
             start.permission_mode = Some(st.mode.clone());
             let resume = if st.resumable { st.vendor.clone() } else { None };
-            (LaunchRequest { start, resume }, st.trusted.clone(), st.mode.clone(), st.ultracode)
+            (LaunchRequest { start, resume }, st.trusted.clone(), st.ultracode)
         };
-        let result = self.spawn(req, trusted, &mode, ultracode).await;
+        let result = self.spawn(req, trusted, ultracode).await;
         let mut out = Vec::new();
         let mut st = lock(&self.state);
         st.launching = false;
@@ -234,7 +236,6 @@ impl ChatShared {
         self: &Arc<Self>,
         req: LaunchRequest,
         trusted: Option<String>,
-        mode: &str,
         ultracode: bool,
     ) -> Result<Arc<Proc>, AdapterError> {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
@@ -256,13 +257,21 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
+        // The mode and model as the user wants them now: a change made while `prepare` ran
+        // (seconds: detection, `auth status`) is not lost (BT-04).
+        let (mode, model) = {
+            let st = lock(&self.state);
+            (st.mode.clone(), st.start.model.clone())
+        };
+        let mut probe = req.start.clone();
+        (probe.permission_mode, probe.model) = (Some(mode.clone()), model.clone());
+        check_launch_options(&probe)?;
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
-        args.extend(["--permission-mode".to_string(), mode.to_string()]);
-        if let Some(model) = &req.start.model {
-            args.extend(["--model".to_string(), model.clone()]);
-        }
+        args.extend(["--permission-mode".to_string(), mode.clone()]);
+        args.extend(crate::adapter::model_args(model.as_deref(), prepared.resumed));
         args.extend(effort_args(req.start.effort.as_deref(), ultracode));
+        args.extend(crate::adapter::thinking_display_args(self.adapter.thinking_summaries()));
         if let Some(bad) = args.iter().find(|a| FORBIDDEN_FLAGS.contains(&a.as_str())) {
             return Err(AdapterError::Invalid(format!("{bad} is never passed")));
         }
@@ -359,7 +368,7 @@ impl ChatShared {
                 "resumed": resumed,
                 "cwd": cwd,
                 "permissionMode": mode,
-                "model": req.start.model,
+                "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
             }),
@@ -391,20 +400,17 @@ impl ChatShared {
         let mut events = mapped.events;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
+        let mut settings_lost: Option<String> = None;
         {
             let mut st = lock(&self.state);
             st.last_activity = ts;
             for sig in &mapped.signals {
                 match sig {
-                    Signal::Init { session_id, api_key_source, .. } => {
+                    Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
-                        // What this process offers (the control client gates on it).
-                        if let Some(init) = events.iter().find(|e| e.kind == EventKind::VendorSessionStarted) {
-                            let caps = init.payload["capabilities"]
-                                .as_array()
-                                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>());
-                            *lock(&proc.capabilities) = Some(caps.unwrap_or_default());
-                        }
+                        // What this process offers, and the profile's record (gating, the
+                        // CLI-version notice).
+                        self.note_init(proc, &st, cli_version.as_deref(), capabilities, &mut out_after);
                         match api_key_source {
                             // Refused before the process counts as ready: no send slips in.
                             Some(source) if source != "none" => refuse = Some((source.clone(), "init".into())),
@@ -421,9 +427,10 @@ impl ChatShared {
                             st.turn_running = true;
                         }
                     }
-                    Signal::TurnEnded { failed, total_cost_usd } => {
+                    Signal::TurnEnded { failed, total_cost_usd, queued } => {
                         let interrupted = st.interrupt_sent;
-                        st.turn_running = false;
+                        // Messages waiting for turns of their own keep the chat working (BT-09).
+                        st.turn_running = *queued > 0;
                         st.interrupt_sent = false;
                         let delta = match (total_cost_usd, st.last_total_cost) {
                             (Some(t), Some(last)) if *t >= last => Some(t - last),
@@ -448,11 +455,17 @@ impl ChatShared {
                         }
                     }
                     Signal::PermissionMode(m) => {
-                        if LAUNCH_PERMISSION_MODES.contains(&m.as_str()) {
+                        // Not while the user's own change is on its way (BT-04).
+                        if LAUNCH_PERMISSION_MODES.contains(&m.as_str()) && st.mode_pending == 0 {
                             st.mode = m.clone();
                         }
                     }
                     Signal::BackgroundTasks(n) => st.background = *n,
+                    Signal::SettingsNotInEffect(text) => {
+                        if self.names_own_settings(proc, text) {
+                            settings_lost = Some(text.clone());
+                        }
+                    }
                 }
             }
             self.refresh(&mut st, &mut out_after);
@@ -461,6 +474,10 @@ impl ChatShared {
         self.publish(events);
         if let Some((source, _)) = refuse {
             self.refuse_api_key(proc, &source).await;
+            return;
+        }
+        if let Some(text) = settings_lost {
+            self.refuse_settings(proc, &text).await;
             return;
         }
         if let Some(control) = mapped.control {
@@ -903,7 +920,7 @@ impl ChatSession {
             w
         };
         if working {
-            let _ = self.shared.client(&proc).user(&by, UserRequest::Interrupt, Duration::from_secs(2)).await;
+            let _ = self.shared.interrupt(&proc, &by, true, Duration::from_secs(2)).await;
         }
         drop(lock(&proc.stdin).take());
         if !self.wait_stopped(self.shared.options.stop_grace).await {

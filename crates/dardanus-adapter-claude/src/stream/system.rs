@@ -1,35 +1,35 @@
-//! `system` messages other than `init` and the task frames: status and compaction,
-//! permission denials, API retries, notifications, slash-command changes, thinking
-//! progress.
+//! `system` messages other than `init` and the task frames: status and compaction, API
+//! requests, permission denials, API retries, notifications, refusal fallbacks, lost
+//! transcript writes, slash-command changes, thinking progress.
 
-use dardanus_core::{EventKind, Timestamp};
+use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
 
-use super::{KNOWN_QUIET, Mapped, Signal, StreamMapper, clean_text, commands, s, u};
+use super::{KNOWN_QUIET, Mapped, Signal, StreamMapper, clean_text, commands, s, truncate, u};
+
+/// Longest notice text kept (notifications, refusal notices).
+const MAX_NOTICE_BYTES: usize = 2000;
+
+/// A short cleaned string field (a model name, a code), at most `max` bytes.
+fn short(v: &Value, key: &str, max: usize) -> Option<String> {
+    s(v, key).map(|t| clean_text(truncate(t, max).0)).filter(|t| !t.is_empty())
+}
+
+/// The level a `system/notification` priority shows as (DTS:6053-6063: `low` … `immediate`).
+fn priority_level(priority: Option<&str>) -> &'static str {
+    match priority {
+        Some("high" | "immediate") => "warning",
+        Some("medium") => "notice",
+        _ => "info",
+    }
+}
 
 impl StreamMapper {
     pub(super) fn system(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let sub = s(v, "subtype").unwrap_or("");
         match sub {
             "init" => self.init(v, ts, out),
-            "status" => {
-                let compacting = s(v, "status") == Some("compacting");
-                if compacting && !self.compacting {
-                    self.compacting = true;
-                    out.events.push(self.event(ts, EventKind::CompactionStarted, json!({})));
-                } else if !compacting && self.compacting && v.get("status").is_some_and(Value::is_null) {
-                    self.compacting = false;
-                    out.events.push(self.event(ts, EventKind::CompactionFinished, json!({})));
-                }
-                if let Some(mode) = s(v, "permissionMode") {
-                    out.events.push(self.event(
-                        ts,
-                        EventKind::Other("permissionModeChanged".into()),
-                        json!({ "permissionMode": mode }),
-                    ));
-                    out.signals.push(Signal::PermissionMode(mode.to_string()));
-                }
-            }
+            "status" => self.status(v, ts, out),
             "compact_boundary" => {
                 let meta = v.get("compact_metadata").cloned().unwrap_or(Value::Null);
                 if !self.compacting {
@@ -71,12 +71,25 @@ impl StreamMapper {
                     }),
                 ));
             }
-            "informational" | "notification" => {
-                let text = s(v, "content").or_else(|| s(v, "message")).map(clean_text);
-                out.events.push(self.event(
+            "informational" => self.informational(v, ts, out),
+            "notification" => self.notification(v, ts, out),
+            "model_refusal_fallback" | "model_refusal_no_fallback" => self.refusal(v, sub, ts, out),
+            "session_writes_lost" => {
+                // The disk is full (or over quota): transcript lines are lost, so a later
+                // resume misses part of the conversation (P13).
+                let code = short(v, "error_code", 32);
+                let lost = v.get("lost").and_then(Value::as_array).map_or(0, Vec::len);
+                let message = format!(
+                    "Claude Code could not save part of this conversation{}: {lost} entr{} will be missing when it resumes. Free some disk space.",
+                    code.as_deref().map(|c| format!(" ({c})")).unwrap_or_default(),
+                    if lost == 1 { "y" } else { "ies" },
+                );
+                out.events.push(Event::new(
+                    self.session.clone(),
                     ts,
-                    EventKind::Notification,
-                    json!({ "message": text, "level": s(v, "level"), "source": sub }),
+                    EventKind::Warning,
+                    EventSource::Stream,
+                    json!({ "code": "sessionWritesLost", "errorCode": code, "lost": lost, "message": message }),
                 ));
             }
             "commands_changed" => {
@@ -107,6 +120,123 @@ impl StreamMapper {
                 }
             }
         }
+    }
+
+    /// `system/status`: compaction (and its failure, P26), an API request in flight
+    /// (`requesting`, a transient that keeps the chat working), and the reported mode (a
+    /// stored `permissionModeChanged` only when it changed).
+    fn status(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let status = s(v, "status");
+        let compacting = status == Some("compacting");
+        let failed = s(v, "compact_result") == Some("failed");
+        let cleared = v.get("status").is_some_and(Value::is_null);
+        if compacting && !self.compacting {
+            self.compacting = true;
+            out.events.push(self.event(ts, EventKind::CompactionStarted, json!({})));
+        } else if !compacting && ((self.compacting && cleared) || (failed && status.is_none())) {
+            self.compacting = false;
+            let mut p = json!({});
+            if failed {
+                p["failed"] = Value::Bool(true);
+                p["error"] = json!(short(v, "compact_error", MAX_NOTICE_BYTES));
+            }
+            out.events.push(self.event(ts, EventKind::CompactionFinished, p));
+        }
+        if status == Some("requesting") {
+            out.signals.push(Signal::Activity);
+            out.events.push(self.event(ts, EventKind::Requesting, json!({})));
+        }
+        if let Some(mode) = s(v, "permissionMode") {
+            if self.reported_mode.as_deref() != Some(mode) {
+                self.reported_mode = Some(mode.to_string());
+                out.events.push(self.event(
+                    ts,
+                    EventKind::Other("permissionModeChanged".into()),
+                    json!({ "permissionMode": mode }),
+                ));
+            }
+            out.signals.push(Signal::PermissionMode(mode.to_string()));
+        }
+    }
+
+    /// `system/informational` (`content`, `level`, `tag`, `tool_use_id`,
+    /// `prevent_continuation`). `settings_not_in_effect` also signals the session (G13).
+    fn informational(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let text = s(v, "content").or_else(|| s(v, "message")).map(|t| clean_text(truncate(t, MAX_NOTICE_BYTES).0));
+        let tag = short(v, "tag", 64);
+        let mut p = json!({ "message": text, "level": s(v, "level"), "source": "informational" });
+        if let Some(tag) = &tag {
+            p["tag"] = Value::String(tag.clone());
+        }
+        if let Some(id) = s(v, "tool_use_id") {
+            p["toolUseId"] = Value::String(id.to_string());
+        }
+        if v.get("prevent_continuation").and_then(Value::as_bool) == Some(true) {
+            p["preventContinuation"] = Value::Bool(true);
+        }
+        out.events.push(self.event(ts, EventKind::Notification, p));
+        if tag.as_deref() == Some("settings_not_in_effect") {
+            out.signals.push(Signal::SettingsNotInEffect(text.unwrap_or_default()));
+        }
+    }
+
+    /// `system/notification` (`key`, `text`, `priority`, `color`, `timeout_ms`; P12): the
+    /// text, its priority as a level, and the key; the same text again under its key is not
+    /// stored twice in one process.
+    fn notification(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let text = s(v, "text")
+            .or_else(|| s(v, "content"))
+            .or_else(|| s(v, "message"))
+            .map(|t| clean_text(truncate(t, MAX_NOTICE_BYTES).0))
+            .filter(|t| !t.trim().is_empty());
+        let Some(text) = text else { return };
+        let key = short(v, "key", 200);
+        if let Some(k) = &key {
+            if self.notified.get(k) == Some(&text) {
+                return;
+            }
+            if self.notified.len() < 256 || self.notified.contains_key(k) {
+                self.notified.insert(k.clone(), text.clone());
+            }
+        }
+        let priority = short(v, "priority", 16);
+        let level = s(v, "level").map_or_else(
+            || priority_level(priority.as_deref()),
+            |l| match l {
+                "warning" | "error" => "warning",
+                "notice" | "suggestion" => "notice",
+                _ => "info",
+            },
+        );
+        out.events.push(self.event(
+            ts,
+            EventKind::Notification,
+            json!({ "message": text, "level": level, "source": "notification", "key": key, "priority": priority }),
+        ));
+    }
+
+    /// `system/model_refusal_fallback` (the model refused; the CLI retried on a fallback
+    /// model and withdrew the refused output) and `system/model_refusal_no_fallback` (P13):
+    /// a `modelRefusal` notice, and `messagesRetracted` for the withdrawn items.
+    fn refusal(&mut self, v: &Value, sub: &str, ts: Timestamp, out: &mut Mapped) {
+        let fallback = sub == "model_refusal_fallback";
+        let message = s(v, "content").map(|t| clean_text(truncate(t, MAX_NOTICE_BYTES).0));
+        let mut p = json!({
+            "fallback": fallback,
+            "originalModel": short(v, "original_model", 100),
+            "message": message,
+        });
+        if fallback {
+            p["fallbackModel"] = json!(short(v, "fallback_model", 100));
+            p["scope"] = json!(short(v, "scope", 32));
+        }
+        // The refused prompt is the user message Dardanus sent with that uuid (its item id).
+        if let Some(refused) = short(v, "refused_user_message_uuid", 64) {
+            p["refusedItemId"] = Value::String(refused);
+        }
+        out.events.push(self.event(ts, EventKind::Other("modelRefusal".into()), p));
+        let retracted = self.retract(v.get("retracted_message_uuids"));
+        self.retracted_event(ts, retracted, "refusalFallback", out);
     }
 }
 
@@ -143,5 +273,106 @@ mod tests {
         let k: Vec<EventKind> = gone.iter().map(|e| e.kind.clone()).collect();
         assert_eq!(k, vec![EventKind::SubagentStopped, EventKind::ToolCallFailed]);
         assert!(m.abandon(Timestamp(7), "x").is_empty());
+    }
+
+    /// P12: `system/notification {key, text, priority, color, timeout_ms}` (DTS:6053-6063).
+    #[test]
+    fn notifications_carry_their_text_priority_and_key() {
+        let mut m = mapper();
+        let frame = json!({ "type": "system", "subtype": "notification", "key": "update-available", "text": "Update available", "priority": "high", "color": "warning", "timeout_ms": 5000 });
+        let n = m.map(&frame, Timestamp(1));
+        assert_eq!(kinds(&n), vec![EventKind::Notification]);
+        assert_eq!(
+            n.events[0].payload,
+            json!({ "message": "Update available", "level": "warning", "source": "notification", "key": "update-available", "priority": "high" })
+        );
+        assert!(m.map(&frame, Timestamp(2)).events.is_empty(), "the same text under its key once");
+        let changed = m.map(&json!({ "type": "system", "subtype": "notification", "key": "update-available", "text": "Restart to update", "priority": "low" }), Timestamp(3));
+        assert_eq!(changed.events[0].payload["level"], "info");
+        assert!(
+            m.map(&json!({ "type": "system", "subtype": "notification", "key": "k", "text": " " }), Timestamp(4))
+                .events
+                .is_empty()
+        );
+        // `system/informational {content, level, tag}`.
+        let i = m.map(&json!({ "type": "system", "subtype": "informational", "content": "Hook said\u{202e} hi", "level": "notice", "tool_use_id": "t1" }), Timestamp(5));
+        assert_eq!(
+            i.events[0].payload,
+            json!({ "message": "Hook said hi", "level": "notice", "source": "informational", "toolUseId": "t1" })
+        );
+        assert!(i.signals.is_empty());
+    }
+
+    /// G13: `system/informational` with `tag: settings_not_in_effect` (protocol.md §1.4).
+    #[test]
+    fn settings_not_in_effect_signals_the_session() {
+        let mut m = mapper();
+        let out = m.map(&json!({ "type": "system", "subtype": "informational", "level": "warning", "tag": "settings_not_in_effect", "content": "Settings from --settings C:\\x\\settings.json were not applied: invalid" }), Timestamp(1));
+        assert_eq!(out.events[0].payload["tag"], "settings_not_in_effect");
+        assert_eq!(
+            out.signals,
+            vec![Signal::SettingsNotInEffect(
+                "Settings from --settings C:\\x\\settings.json were not applied: invalid".into()
+            )]
+        );
+    }
+
+    /// P13: `model_refusal_fallback {original_model, fallback_model, scope,
+    /// retracted_message_uuids, refused_user_message_uuid, content}`, `model_refusal_no_fallback`
+    /// and `session_writes_lost {error_code, lost, transcript_session_ids}` (protocol.md §1.4).
+    #[test]
+    fn refusal_fallbacks_and_lost_writes_are_mapped() {
+        let mut m = mapper();
+        m.map(&json!({ "type": "assistant", "uuid": "a-1", "message": { "id": "m1", "content": [{ "type": "text", "text": "I can't" }] } }), Timestamp(1));
+        let f = m.map(&json!({
+            "type": "system", "subtype": "model_refusal_fallback", "original_model": "claude-opus-5-5", "fallback_model": "claude-sonnet-5-5",
+            "scope": "turn", "retracted_message_uuids": ["a-1"], "refused_user_message_uuid": "u-1", "content": "Opus 5.5 declined; Sonnet 5.5 answers instead."
+        }), Timestamp(2));
+        assert_eq!(
+            kinds(&f),
+            vec![EventKind::Other("modelRefusal".into()), EventKind::Other("messagesRetracted".into())]
+        );
+        assert_eq!(
+            f.events[0].payload,
+            json!({ "fallback": true, "originalModel": "claude-opus-5-5", "fallbackModel": "claude-sonnet-5-5", "scope": "turn",
+                "refusedItemId": "u-1", "message": "Opus 5.5 declined; Sonnet 5.5 answers instead." })
+        );
+        assert_eq!(f.events[1].payload, json!({ "itemIds": ["m1:0"], "reason": "refusalFallback" }));
+        let none = m.map(&json!({ "type": "system", "subtype": "model_refusal_no_fallback", "original_model": "claude-opus-5-5", "content": "The model declined." }), Timestamp(3));
+        assert_eq!(kinds(&none), vec![EventKind::Other("modelRefusal".into())]);
+        assert_eq!(none.events[0].payload["fallback"], false);
+        let lost = m.map(&json!({ "type": "system", "subtype": "session_writes_lost", "error_code": "ENOSPC", "lost": [{}, {}], "transcript_session_ids": ["s"] }), Timestamp(4));
+        assert_eq!(kinds(&lost), vec![EventKind::Warning]);
+        assert_eq!(lost.events[0].payload["code"], "sessionWritesLost");
+        assert_eq!(lost.events[0].payload["errorCode"], "ENOSPC");
+        assert_eq!(lost.events[0].payload["lost"], 2);
+        assert!(lost.events[0].payload["message"].as_str().unwrap().contains("2 entries"));
+    }
+
+    /// P26: `system/status {status: "requesting" | "compacting" | null, compact_result,
+    /// compact_error, permissionMode}` (protocol.md §1.4).
+    #[test]
+    fn requests_failed_compactions_and_mode_changes() {
+        let mut m = mapper();
+        let r = m.map(&json!({ "type": "system", "subtype": "status", "status": "requesting" }), Timestamp(1));
+        assert_eq!(kinds(&r), vec![EventKind::Requesting]);
+        assert!(r.events[0].kind.is_transient());
+        assert_eq!(r.signals, vec![Signal::Activity], "a request keeps the chat working");
+        m.map(&json!({ "type": "system", "subtype": "status", "status": "compacting" }), Timestamp(2));
+        let failed = m.map(&json!({ "type": "system", "subtype": "status", "status": null, "compact_result": "failed", "compact_error": "Not enough messages" }), Timestamp(3));
+        assert_eq!(kinds(&failed), vec![EventKind::CompactionFinished]);
+        assert_eq!(failed.events[0].payload, json!({ "failed": true, "error": "Not enough messages" }));
+        // The reported mode is stored when it changes; every report still signals.
+        let a = m.map(
+            &json!({ "type": "system", "subtype": "status", "status": null, "permissionMode": "plan" }),
+            Timestamp(4),
+        );
+        assert_eq!(kinds(&a), vec![EventKind::Other("permissionModeChanged".into())]);
+        let same = m.map(
+            &json!({ "type": "system", "subtype": "status", "status": "requesting", "permissionMode": "plan" }),
+            Timestamp(5),
+        );
+        assert_eq!(kinds(&same), vec![EventKind::Requesting]);
+        assert!(same.signals.contains(&Signal::PermissionMode("plan".into())));
     }
 }

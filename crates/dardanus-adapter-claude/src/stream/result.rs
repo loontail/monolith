@@ -1,9 +1,58 @@
 //! The end of a turn (`result`) and rate limits (`rate_limit_event`).
+//!
+//! Both turn events carry what the result says about the turn beyond its outcome:
+//! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …),
+//! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
+//! stays working while it is above 0, BT-09) and `userMessageIds` (the uuids of the
+//! messages the turn answered, which are the `userPrompt` item ids). `turnCompleted` adds
+//! `modelUsage`, the CLI's running totals per model (all calls, subagents included).
 
 use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
 
 use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, truncate, u, usage};
+
+/// Models listed in `modelUsage` at most.
+const MAX_MODEL_ROWS: usize = 20;
+
+/// `result.modelUsage` (TS:5355-5382) as rows: `{model, inputTokens, outputTokens,
+/// thinkingTokens, cacheReadTokens, cacheWriteTokens, costUsd, contextWindow}`.
+fn model_usage(v: Option<&Value>) -> Vec<Value> {
+    v.and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .take(MAX_MODEL_ROWS)
+        .filter(|(_, row)| row.is_object())
+        .map(|(model, row)| {
+            json!({
+                "model": clean_text(truncate(model, 100).0),
+                "inputTokens": u(row, "inputTokens"),
+                "outputTokens": u(row, "outputTokens"),
+                "thinkingTokens": u(row, "thinkingTokens"),
+                "cacheReadTokens": u(row, "cacheReadInputTokens"),
+                "cacheWriteTokens": u(row, "cacheCreationInputTokens"),
+                "costUsd": row.get("costUSD").and_then(Value::as_f64),
+                "contextWindow": row.get("contextWindow").and_then(Value::as_u64),
+            })
+        })
+        .collect()
+}
+
+/// The uuids of the messages a frame answers (`user_message_uuids`, else
+/// `user_message_uuid`), cleaned, at most 50.
+pub(super) fn user_message_ids(v: &Value) -> Vec<Value> {
+    let many = v.get("user_message_uuids").and_then(Value::as_array);
+    let one = s(v, "user_message_uuid").map(|u| vec![Value::String(u.to_string())]);
+    many.cloned()
+        .or(one)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|u| !u.is_empty() && u.len() <= 64)
+        .take(50)
+        .map(|u| Value::String(clean_text(u)))
+        .collect()
+}
 
 impl StreamMapper {
     pub(super) fn result(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -11,6 +60,9 @@ impl StreamMapper {
         let is_error = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
         let total = v.get("total_cost_usd").and_then(Value::as_f64);
         let failed = subtype != "success" || is_error;
+        let queued = v.get("queued_turn_count").and_then(Value::as_u64).unwrap_or(0);
+        let terminal = s(v, "terminal_reason").map(|r| clean_text(truncate(r, 64).0));
+        let answered = user_message_ids(v);
         if failed {
             let errors: Vec<String> = v
                 .get("errors")
@@ -33,6 +85,9 @@ impl StreamMapper {
             if let Some(status) = v.get("api_error_status").filter(|x| !x.is_null()) {
                 p["apiErrorStatus"] = status.clone();
             }
+            p["terminalReason"] = json!(terminal);
+            p["queuedTurns"] = json!(queued);
+            p["userMessageIds"] = Value::Array(answered);
             out.events.push(self.event(ts, EventKind::TurnFailed, p));
         } else {
             let text = s(v, "result").unwrap_or("");
@@ -44,6 +99,9 @@ impl StreamMapper {
                 "lastAssistantMessage": clean_text(kept),
                 "stopReason": s(v, "stop_reason"),
                 "permissionDenials": v.get("permission_denials").and_then(Value::as_array).map_or(0, Vec::len),
+                "terminalReason": terminal,
+                "queuedTurns": queued,
+                "userMessageIds": answered,
             });
             if let Some(t) = total {
                 p["totalCostUsd"] = json!(t);
@@ -55,12 +113,15 @@ impl StreamMapper {
             if let Some(c) = self.context_tokens {
                 p["contextTokens"] = json!(c);
             }
+            let rows = model_usage(v.get("modelUsage"));
+            if !rows.is_empty() {
+                p["modelUsage"] = Value::Array(rows);
+            }
             out.events.push(self.event(ts, EventKind::TurnCompleted, p));
         }
         self.blocks.clear();
-        self.stream_message = None;
-        self.open_thinking = None;
-        out.signals.push(Signal::TurnEnded { failed, total_cost_usd: total });
+        self.end_stream_message();
+        out.signals.push(Signal::TurnEnded { failed, total_cost_usd: total, queued });
     }
 
     pub(super) fn rate_limit(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -109,7 +170,7 @@ mod tests {
         assert_eq!(p["usage"], json!({ "input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 3, "thinking": 0 }));
         assert_eq!(p["contextTokens"], 112);
         assert_eq!(p["lastAssistantMessage"], "Done");
-        assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: Some(0.01) }]);
+        assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: Some(0.01), queued: 0 }]);
         let bad = m.map(&json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["boom"], "startup_failure_reason": "org_pin_mismatch" }), Timestamp(3));
         assert_eq!(kinds(&bad), vec![EventKind::TurnFailed]);
         assert_eq!(bad.events[0].payload["subtype"], "error_during_execution");
@@ -120,5 +181,44 @@ mod tests {
             Timestamp(4),
         );
         assert_eq!(api.events[0].payload["subtype"], "api_error");
+    }
+
+    /// protocol.md §1.4 (`result`: `terminal_reason`, `queued_turn_count`,
+    /// `user_message_uuid(s)`, `modelUsage`) and BT-09.
+    #[test]
+    fn results_carry_the_queue_the_answered_messages_and_the_model_totals() {
+        let mut m = mapper();
+        let ok = m.map(&json!({
+            "type": "result", "subtype": "success", "is_error": false, "duration_ms": 900, "num_turns": 1, "result": "Done",
+            "usage": { "input_tokens": 5, "output_tokens": 187 }, "terminal_reason": "completed", "queued_turn_count": 2,
+            "user_message_uuid": "u-1", "user_message_uuids": ["u-1"],
+            "modelUsage": { "claude-opus-5-5": { "inputTokens": 900, "outputTokens": 1318, "thinkingTokens": 820,
+                "cacheReadInputTokens": 40, "cacheCreationInputTokens": 0, "webSearchRequests": 0, "costUSD": 0.0123,
+                "contextWindow": 200000, "maxOutputTokens": 64000, "canonicalModel": "claude-opus-5-5" } }
+        }), Timestamp(1));
+        let p = &ok.events[0].payload;
+        assert_eq!(p["terminalReason"], "completed");
+        assert_eq!(p["queuedTurns"], 2);
+        assert_eq!(p["userMessageIds"], json!(["u-1"]));
+        assert_eq!(
+            p["modelUsage"],
+            json!([{ "model": "claude-opus-5-5", "inputTokens": 900, "outputTokens": 1318, "thinkingTokens": 820,
+                "cacheReadTokens": 40, "cacheWriteTokens": 0, "costUsd": 0.0123, "contextWindow": 200000 }])
+        );
+        assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: None, queued: 2 }]);
+        // An interrupted turn: its reason, and what still waits.
+        let cut = m.map(&json!({
+            "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Request was aborted."],
+            "terminal_reason": "aborted_streaming", "queued_turn_count": 1, "user_message_uuid": "u-2"
+        }), Timestamp(2));
+        assert_eq!(cut.events[0].payload["terminalReason"], "aborted_streaming");
+        assert_eq!(cut.events[0].payload["queuedTurns"], 1);
+        assert_eq!(cut.events[0].payload["userMessageIds"], json!(["u-2"]));
+        assert_eq!(cut.signals, vec![Signal::TurnEnded { failed: true, total_cost_usd: None, queued: 1 }]);
+        // Before 2.1.330's fields: nothing queued, no reason.
+        let old = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(3));
+        assert_eq!(old.events[0].payload["queuedTurns"], 0);
+        assert!(old.events[0].payload["terminalReason"].is_null());
+        assert!(old.events[0].payload.get("modelUsage").is_none());
     }
 }

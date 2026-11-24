@@ -1,6 +1,9 @@
 //! What the CLI reports about itself: the `initialize` response (slash commands, the
 //! model catalog, the launch's settings readback), the conversation id of `system/init`
-//! and `conversation_reset`, and the `apiKeySource` refusal.
+//! and `conversation_reset`, the capabilities and version of each init (the profile's
+//! record and the CLI-version notice, [`crate::reports`]), and the two refusals: the
+//! `apiKeySource` one and a `settings_not_in_effect` that names Dardanus's own `--settings`
+//! file (extensions.md G13).
 
 use super::*;
 
@@ -9,7 +12,8 @@ impl ChatShared {
     /// resume, and the event payload replaced with the checked value.
     pub(super) fn adopt_vendor(&self, st: &mut ChatState, raw: Option<&str>, events: &mut [Event], ts: Timestamp) {
         let id = raw.and_then(vendor::session_id);
-        for e in events.iter_mut().filter(|e| e.kind == EventKind::VendorSessionStarted) {
+        let init = |k: &EventKind| matches!(k, EventKind::VendorSessionStarted | EventKind::SessionInfo);
+        for e in events.iter_mut().filter(|e| init(&e.kind)) {
             match &id {
                 Some(id) => e.payload["vendorSessionId"] = Value::String(id.clone()),
                 None => {
@@ -37,6 +41,94 @@ impl ChatShared {
             });
         }
         st.resumable = true;
+    }
+
+    /// One init's capabilities and version: the control client gates on them from now on,
+    /// the profile's record takes them, and a version the profile has not reported before
+    /// (or, without a record, one other than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
+    /// one notice and a `cliVersionChanged` event (brief §8.2; once per profile and version).
+    pub(super) fn note_init(
+        &self,
+        proc: &Proc,
+        st: &ChatState,
+        version: Option<&str>,
+        capabilities: &[String],
+        out: &mut Vec<Event>,
+    ) {
+        *lock(&proc.capabilities) = Some(capabilities.to_vec());
+        let Some(report) = version.and_then(|v| crate::reports::CliReport::new(v, capabilities)) else { return };
+        let profile = &st.start.profile.id;
+        let previous = self.adapter.cli_reports.update(profile, report.clone());
+        if !crate::reports::version_changed(previous.as_ref(), &report.cli_version) {
+            return;
+        }
+        let version = report.cli_version;
+        tracing::info!(session = %self.id, %profile, version, "Claude Code reports another version");
+        out.push(app_event(
+            &self.id,
+            EventKind::Notification,
+            json!({
+                "message": crate::reports::version_notice(&version),
+                "level": "notice",
+                "source": "dardanus",
+                "code": "cliVersionChanged",
+            }),
+        ));
+        out.push(app_event(
+            &self.id,
+            EventKind::CliVersionChanged,
+            json!({
+                "profileId": profile,
+                "version": version,
+                "previous": previous.map(|p| p.cli_version),
+                "verifiedVersion": crate::reports::VERIFIED_CLI_VERSION,
+            }),
+        ));
+    }
+
+    /// Whether a `settings_not_in_effect` text names this process's generated `--settings`
+    /// file: its path (or the chat's runtime folder), `--settings`, or the flag layer
+    /// (`flagSettings`), which only Dardanus's file fills. Not its bare file name: the
+    /// user's own settings file has the same one.
+    // shape: the text is undocumented (extensions.md §8 item 12 asks V2 for it); these are
+    // the names it can use for the file.
+    pub(super) fn names_own_settings(&self, proc: &Proc, text: &str) -> bool {
+        let fold = |s: &str| s.replace('/', "\\").to_lowercase();
+        let text = fold(text);
+        let file = fold(&proc.runtime_files.settings_file.display().to_string());
+        let dir = fold(&proc.runtime_files.runtime_dir.display().to_string());
+        (!file.is_empty() && text.contains(&file))
+            || (!dir.is_empty() && text.contains(&dir))
+            || text.contains("--settings")
+            || text.contains("flagsettings")
+            || text.contains("flag settings")
+    }
+
+    /// The CLI says Dardanus's `--settings` file is not in effect: the retention pin and
+    /// the deny rules it carries may not apply, so the chat is stopped with a warning,
+    /// writing nothing (the job ends the process; G13).
+    pub(super) async fn refuse_settings(&self, proc: &Arc<Proc>, text: &str) {
+        if proc.refused.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        tracing::warn!(session = %self.id, "Dardanus's settings are not in effect; stopping the chat");
+        let mut out = vec![app_event(
+            &self.id,
+            EventKind::Warning,
+            json!({
+                "code": "settingsNotInEffect",
+                "detail": stream::truncate(text, 500).0,
+                "message": "Claude Code did not apply Dardanus's settings for this chat (its safety rules among them); the chat was stopped.",
+            }),
+        )];
+        {
+            let mut st = lock(&self.state);
+            self.set_error(&mut st, "settingsNotInEffect", &mut out);
+        }
+        self.publish(out);
+        proc.stop_requested.store(true, Ordering::Release);
+        proc.child.terminate();
+        proc.ready.send_replace(true);
     }
 
     /// `apiKeySource` is not `none`: the session is stopped at once, writing nothing (an
