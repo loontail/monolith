@@ -374,9 +374,9 @@ fn mcp_login_refuses_without_a_console_an_unknown_name_or_a_stdio_server() {
     let list = dirs.cmd(&[]).args(["mcp", "list"]).stdin(Stdio::null()).output().unwrap();
     assert_eq!(list.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&list.stdout).starts_with("Checking MCP server health..."));
-    let logout = dirs.cmd(&[]).args(["mcp", "logout", "docs"]).stdin(Stdio::null()).output().unwrap();
-    assert_eq!(logout.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&logout.stderr).contains("'mcp logout' is not simulated"));
+    let get = dirs.cmd(&[]).args(["mcp", "get", "docs"]).stdin(Stdio::null()).output().unwrap();
+    assert_eq!(get.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&get.stderr).contains("'mcp get' is not simulated"));
 }
 
 #[test]
