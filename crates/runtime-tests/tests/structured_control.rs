@@ -252,3 +252,196 @@ async fn an_offered_request_is_written_and_a_cli_error_reply_is_a_refusal() {
     assert_eq!(control_subtypes(&h).last().map(String::as_str), Some("mcp_read_resource"), "written once offered");
     stop_and_check(&h, &chat, &mut rec).await;
 }
+
+use dardanus_core::SendOutcome;
+
+// ---------------------------------------------------------------------------------------
+// W2-04: Default while running (E4), changes during a launch (BT-04), the queue and Stop
+// (BT-09), gating before the first init, the thinking display (E1)
+// ---------------------------------------------------------------------------------------
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn default_while_running_resets_the_model_and_a_resume_names_it() {
+    let h = Harness::new(Options::default()).await;
+    h.adapter.set_thinking_summaries(true);
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(chat.set_model(Some("opus".into())).await.unwrap(), Applied::Now);
+    assert_eq!(chat.set_model(None).await.unwrap(), Applied::Now, "Default reaches the running CLI (E4)");
+    let sent = h.log_events("set_model");
+    let last = sent.last().unwrap();
+    assert_eq!(last["model_key"], false, "{{\"subtype\":\"set_model\"}}: no model at all");
+    assert_eq!(last["model"], "fake-model", "the CLI's default again");
+    let changed =
+        rec.wait_from(from, "modelChanged", |e| is_other(e, "modelChanged") && e.payload["model"].is_null()).await;
+    assert_eq!(changed.payload["applied"], "now");
+    let from = rec.mark();
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    // A resume restores the transcript's model: Default is named (P21).
+    let from = rec.mark();
+    chat.send(text("again")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let starts = h.chat_starts();
+    assert_eq!(argv_after(starts.last().unwrap(), "--model").as_deref(), Some("default"));
+    assert!(argv_after(&starts[0], "--model").is_none(), "a new conversation needs no flag for it");
+    // E1: with the setting on, every launch passes the thinking display flag once V1
+    // verified it (THINKING_DISPLAY_FLAG_VERIFIED), and none before.
+    for start in &starts {
+        let display = argv_after(start, "--thinking-display");
+        let expected =
+            dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED.then(|| "summarized".to_string());
+        assert_eq!(display, expected, "{start}");
+    }
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn changes_during_a_launch_are_applied_once_it_is_ready() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+
+    // While the launch checks the sign-in (seconds): the spawn reads both again.
+    let slow = h.with_options(Options::default().knob("FAKE_CLAUDE_AUTH_DELAY_MS", "1500"));
+    let (chat, mut rec) = h.open_chat(&slow, &profile, Some("acceptEdits"), Some(h.trusted()));
+    let (launched, (mode, model)) = tokio::join!(chat.launch(), async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        tokio::join!(chat.set_permission_mode("plan"), chat.set_model(Some("haiku".into())))
+    });
+    launched.unwrap();
+    assert_eq!(mode.unwrap(), Applied::Now, "applied, not left for the next start");
+    assert_eq!(model.unwrap(), Applied::Now);
+    let start = h.chat_starts().last().unwrap().clone();
+    assert_eq!(argv_after(&start, "--permission-mode").as_deref(), Some("plan"), "re-read before the arguments");
+    assert_eq!(argv_after(&start, "--model").as_deref(), Some("haiku"));
+    chat_idle(&mut rec).await;
+    chat.terminate().await.unwrap();
+
+    // While the process starts but is not ready yet: the call waits for it, then sends.
+    let late = h.with_options(Options::default().knob("FAKE_CLAUDE_INITIALIZE_DELAY_MS", "1500"));
+    let (chat, mut rec) = h.open_chat(&late, &profile, Some("acceptEdits"), Some(h.trusted()));
+    chat.launch().await.unwrap();
+    assert_eq!(chat.state(), "starting");
+    assert_eq!(chat.set_permission_mode("plan").await.unwrap(), Applied::Now);
+    let control = control_subtypes(&h);
+    let at = control.iter().rposition(|s| s == "initialize").unwrap();
+    assert!(control[at + 1..].iter().any(|s| s == "set_permission_mode"), "{control:?}");
+    // The next init reports the CLI's mode, which is the requested one: nothing undoes it.
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let init = rec.seen[from..].iter().find(|e| e.kind == EventKind::VendorSessionStarted).unwrap();
+    assert_eq!(init.payload["permissionMode"], "plan");
+    assert_eq!(chat.permission_mode(), "plan");
+    chat.terminate().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queued_message_keeps_the_chat_working_and_stop_drops_it() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow story")).await.unwrap();
+    rec.next_kind(from, EventKind::AgentTextDelta).await;
+    assert_eq!(chat.send(text("and then this")).await.unwrap(), SendOutcome::Queued);
+    let first = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(first.payload["queuedTurns"], 1);
+    let at = rec.seen.iter().position(|e| e.seq == first.seq && e.kind == EventKind::TurnCompleted).unwrap();
+    let second = rec.wait_from(at + 1, "second turn", |e| e.kind == EventKind::TurnCompleted).await;
+    assert_eq!(second.payload["queuedTurns"], 0);
+    let end = rec.seen.iter().position(|e| e.seq == second.seq && e.kind == EventKind::TurnCompleted).unwrap();
+    let idle = rec.seen[at..end].iter().find(|e| state(e, "idle"));
+    assert!(idle.is_none(), "working until the count is 0 (BT-09): {idle:?}");
+    rec.wait_from(end, "idle", |e| state(e, "idle")).await;
+
+    // Stop: the interrupt drops the queued message too, and the receipt names it.
+    let from = rec.mark();
+    chat.send(text("slow story again")).await.unwrap();
+    rec.next_kind(from, EventKind::AgentTextDelta).await;
+    chat.send(text("never mind")).await.unwrap();
+    let queued =
+        rec.wait_from(from, "queued prompt", |e| e.kind == EventKind::UserPrompt && e.payload["queued"] == true).await;
+    chat.stop().await.unwrap();
+    let cancelled = rec.wait_from(from, "cancelled", |e| is_other(e, "messagesCancelled")).await;
+    assert_eq!(cancelled.payload["itemIds"], json!([queued.item_id.as_ref().unwrap().as_str()]));
+    let interrupts = h.log_events("interrupt");
+    assert_eq!(interrupts.last().unwrap()["cancel_queued"], true);
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    let ended = |k: EventKind| rec.seen[from..].iter().filter(|e| e.kind == k).count();
+    assert_eq!((ended(EventKind::TurnFailed), ended(EventKind::TurnCompleted)), (1, 0), "no turn for it");
+
+    // A CLI without `interrupt_cancel_queued_v1`: Stop sends the plain interrupt.
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CAPABILITIES", "interrupt_receipt_v1")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow story")).await.unwrap();
+    rec.next_kind(from, EventKind::AgentTextDelta).await;
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(h.log_events("interrupt").last().unwrap()["cancel_queued"], false);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn before_its_first_init_a_process_is_gated_on_the_profiles_record() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    // No record yet: refused without a write, as before.
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let err = chat.read(&UserAction::clicked("test"), widget()).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("controlRequestRefused"));
+    let refused = rec.wait("refused", |e| is_other(e, "controlRequestRefused")).await;
+    assert_eq!(refused.payload["reason"], "notOffered");
+    assert!(!control_subtypes(&h).contains(&"mcp_read_resource".to_string()));
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    // The next process of the profile, same CLI version: offered before any message.
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let err = chat.read(&UserAction::clicked("test"), widget()).await.unwrap_err();
+    let refused = rec.wait("refused", |e| is_other(e, "controlRequestRefused")).await;
+    assert_eq!(refused.payload["reason"], "cliError", "{err}: written, and the fake answers it with an error");
+    assert!(control_subtypes(&h).iter().any(|s| s == "mcp_read_resource"), "written before any message");
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    // Another CLI version: the record does not count.
+    let newer = h.with_options(Options::default().knob("FAKE_CLAUDE_VERSION", "2.1.400"));
+    newer.seed_cli_report(&profile.id, h.adapter.cli_report(&profile.id).unwrap());
+    let (chat, mut rec) = h.open_chat(&newer, &profile, None, Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let before = control_subtypes(&h).len();
+    assert!(chat.read(&UserAction::clicked("test"), widget()).await.is_err());
+    let refused = rec.wait("refused", |e| is_other(e, "controlRequestRefused")).await;
+    assert_eq!(refused.payload["reason"], "notOffered");
+    assert_eq!(control_subtypes(&h).len(), before, "nothing was written");
+    chat.terminate().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_names_its_call_and_an_approved_call_is_timed_from_the_answer() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    // The user takes a while to decide: that time is not the tool's (P28).
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    chat.answer(request_id(&opened), pick("allow-once")).await.unwrap();
+    let finished = rec.next_kind(from, EventKind::ToolCallFinished).await;
+    let ms = finished.payload["durationMs"].as_i64().unwrap();
+    assert!(ms < 1000, "timed from the answer: {ms} ms");
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    // P24: the answer carries `toolUseID` and how the user decided.
+    let answer = h.log_events("permission_answer").pop().unwrap();
+    assert_eq!(answer["names_call"], true);
+    assert_eq!(answer["classification"], "user_temporary");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
