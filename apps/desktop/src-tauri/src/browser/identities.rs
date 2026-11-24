@@ -41,14 +41,15 @@ pub trait BrowserProfiles: Send + Sync {
     fn list(&self) -> Result<Vec<GitProfileId>, StoreError>;
 }
 
-/// There are no Git profiles (docs/design/redesign/git-profiles.md brings them): only Private is
-/// offered.
+/// This build has no Git profiles (docs/design/redesign/git-profiles.md brings them): only Private
+/// is offered. It does not know which there are either, so the folders that a build with profiles
+/// made on the same data are left alone.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoProfiles;
 
 impl BrowserProfiles for NoProfiles {
     fn list(&self) -> Result<Vec<GitProfileId>, StoreError> {
-        Ok(Vec::new())
+        Err(StoreError::NotFound("the Git profiles".to_string()))
     }
 }
 
@@ -93,12 +94,9 @@ fn no_legacy() -> CommandError {
 }
 
 impl BrowserState {
-    /// The identities the user may pick: one per Git profile, then Private.
+    /// The identities the user may pick: one per Git profile that is known, then Private.
     pub(super) fn identities(&self) -> Vec<Identity> {
-        let profiles = self.profiles.list().unwrap_or_else(|e| {
-            tracing::debug!(error = %e, "browser: the Git profiles are not known now");
-            Vec::new()
-        });
+        let profiles = self.profiles.list().unwrap_or_default();
         profiles.into_iter().map(Identity::Git).chain([Identity::Private]).collect()
     }
 

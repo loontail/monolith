@@ -383,10 +383,12 @@ fn what_is_not_known_is_left_alone() {
     let paths = paths(tmp.path());
     let listed = || profiles(&["kept1234"]);
     let unknown = || Arc::new(Profiles(Mutex::default()));
+    let no_profiles: Arc<dyn BrowserProfiles> = Arc::new(NoProfiles);
     for (store, known) in [
-        (Arc::new(StoreHandle::memory(false)), listed()),
+        (Arc::new(StoreHandle::memory(false)), listed() as Arc<dyn BrowserProfiles>),
         (Arc::new(StoreHandle::memory(true)), listed()),
         (store(), unknown()),
+        (store(), no_profiles),
     ] {
         let state = BrowserState::with_guard(&paths, store, known, guard(&[], &[]));
         let retention = state.retention();
@@ -433,10 +435,30 @@ fn only_private_and_listed_profiles_open() {
     known.set(&["home1234"]);
     assert_eq!(state.identities(), [profile("home1234"), Identity::Private]);
     assert_eq!(state.check(&profile("work1234")).unwrap_err().kind, CommandErrorKind::NotFound);
-    // Without Git profiles: Private only.
+    known.set(&[]);
+    assert_eq!(state.identities(), [Identity::Private]);
+    // A build without Git profiles: Private only.
     let state = plain_state(&paths(tmp.path()), store(), guard(&[], &[]));
     assert_eq!(state.identities(), [Identity::Private]);
-    assert_eq!(state.check(&profile("work1234")).unwrap_err().code.as_deref(), Some("gitProfileGone"));
+    assert!(state.check(&Identity::Private).is_ok() && state.check(&profile("work1234")).is_err());
+}
+
+/// A build without Git profiles on the data of one that has them: what a profile keeps, and what
+/// it does not, is left to that one.
+#[test]
+fn a_build_without_profiles_leaves_their_folders_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let paths = paths(tmp.path());
+    let store = store();
+    store.setting_set("browser.identity.git-work1234", &json!({ "keepData": true })).unwrap();
+    for name in ["git-work1234", "git-home1234", "private", "clean"] {
+        fill(&paths.browser().join(name));
+    }
+    plain_state(&paths, Arc::clone(&store), guard(&[], &[])).sweep_once();
+    let there = |name: &str| paths.browser().join(name).join(COOKIES).exists();
+    assert!(there("git-work1234") && there("git-home1234"));
+    assert!(!there("private") && !there("clean"), "these never stay");
+    assert_eq!(store.setting_keys("browser.identity.").unwrap(), ["browser.identity.git-work1234"]);
 }
 
 /// Accept: removing a Git profile ends its browser and removes its folder and its choice, and
