@@ -166,6 +166,9 @@ pub async fn session_start(
                 parent_session_id: None,
                 created_at: ts,
                 archived: false,
+                // T10: the identity this chat starts under (the launch checks the sign-in
+                // against the same pin).
+                started_identity: super::identity::current(&profile),
             };
             db.upsert_session(&session)?;
             Ok((profile, project, session, trusted))
@@ -211,11 +214,16 @@ pub(super) async fn open_or_reopen(
         let id = session_id.clone();
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
             let db = rt.db()?;
-            let session = db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            let mut session =
+                db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
             let profile = get_profile(&rt, &session.profile_id)?;
             let project = db
                 .get_project(&session.project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
+            // T10: a chat the startup pass could not fill in starts its record now.
+            if super::identity::fill_in(&mut session, &profile) {
+                db.upsert_session(&session)?;
+            }
             Ok((session, profile, project))
         })
         .await

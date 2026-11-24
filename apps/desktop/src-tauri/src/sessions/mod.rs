@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;

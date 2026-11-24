@@ -55,6 +55,7 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         parent_session_id: None,
         created_at: Timestamp(created),
         archived: false,
+        started_identity: None,
     }
 }
 
@@ -185,6 +186,43 @@ fn failed_migration_rolls_back_to_previous_version() -> TestResult {
     assert_eq!(half, 0);
     let fixed = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER);"];
     assert_eq!(migrations::migrate_with(&mut conn, &fixed)?, 2);
+    Ok(())
+}
+
+#[test]
+fn the_started_identity_migration_keeps_old_rows_and_copies_the_column() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("dardanus.sqlite");
+    // A version-1 database with a session stored before `startedIdentity` existed.
+    {
+        let mut conn = Connection::open(&path)?;
+        assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
+        conn.execute(
+            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES ('alpha', 'claude', 'Work', '#4f9fd5', 1, ?1)",
+            [serde_json::to_string(&profile("alpha", "Work", 1))?],
+        )?;
+        conn.execute(
+            "INSERT INTO projects (id, path, path_key, data) VALUES ('p1', 'C:\\w', 'c:\\w', ?1)",
+            [serde_json::to_string(&project("p1", r"C:\w"))?],
+        )?;
+        let mut old = serde_json::to_value(session("s1", "alpha", "p1", 1000))?;
+        old.as_object_mut().unwrap().remove("startedIdentity");
+        conn.execute(
+            "INSERT INTO sessions (id, provider_id, profile_id, project_id, transport, title, status, created_at, data)
+             VALUES ('s1', 'claude', 'alpha', 'p1', 'pty', 'Session s1', 'idle', 1000, ?1)",
+            [old.to_string()],
+        )?;
+    }
+    let store = Store::open(&path)?;
+    assert_eq!(store.schema_version()?, migrations::LATEST);
+    let s1 = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(s1.started_identity, None, "an old row has none until the startup pass fills it");
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE started_identity IS NULL"), 1);
+    store.upsert_session(&Session { started_identity: Some("0a1b2c3d4e5f60718293a4b5".into()), ..s1 })?;
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().started_identity.as_deref(), Some("0a1b2c3d4e5f60718293a4b5"));
+    let column: String =
+        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
+    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
     Ok(())
 }
 

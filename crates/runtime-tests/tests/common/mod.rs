@@ -190,6 +190,8 @@ impl Harness {
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
+            // The identity the chat starts under (T10): the profile's pin now.
+            started_identity: profile.identity_pin.as_ref().map(dardanus_adapter_claude::identity::pin_fingerprint),
         }
     }
 

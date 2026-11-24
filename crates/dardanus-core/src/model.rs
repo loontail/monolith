@@ -146,6 +146,12 @@ pub struct Session {
     pub parent_session_id: Option<SessionId>,
     pub created_at: Timestamp,
     pub archived: bool,
+    /// The fingerprint of the profile's identity pin when the chat first launched (method,
+    /// organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+    /// another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+    /// chats stored before it existed, until their profile's stored pin fills it in.
+    #[serde(default)]
+    pub started_identity: Option<String>,
 }
 
 impl Session {

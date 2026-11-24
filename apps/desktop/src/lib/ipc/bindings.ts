@@ -1070,6 +1070,13 @@ export type Session_Deserialize = {
 	parentSessionId?: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity: string | null,
 };
 
 export type Session_Serialize = {
@@ -1085,6 +1092,13 @@ export type Session_Serialize = {
 	parentSessionId: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity?: string | null,
 };
 
 export type SettingKey = 
