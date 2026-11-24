@@ -412,7 +412,13 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3):
+Running (wave 3, plus early wave 4):
+- **W3-02b (per-chat extension choices):** also the sign-in overlap fix, the `mcp_toggle` route and `FAKE_CLAUDE_*` passing through clean-env.
+- **W3-11 (attention, notifications, a slim status bar and login expiry):** also attaches running chats at load.
+- **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
+- **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
+- **W4-10 (LSP in the editor):** over W4-12's host channel.
+- **W4-05 (quick open, Ctrl+P, and project search and replace).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
