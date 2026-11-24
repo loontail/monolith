@@ -4,11 +4,18 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 119f20a (W3-02b merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e101c54 (W4-04 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started, and W3-10 (spike S8), which is running** (as of 119f20a).
+
+Merged: W4-04 (e101c54), the Git panel and per-repo Git tabs with the commit graph (report: [reports/w4-04.md](reports/w4-04.md)). Gate green (12/12).
+- **Project › Git panel** (Ctrl+Shift+G): the root, nested repositories (4 levels, at most 32), submodules and worktrees. Each row shows the branch, ahead/behind from local refs and the change count, with the chat's repository first. Staging and unstaging a file or a group, and a one-line commit box. A click on a change opens the repository's tab at its diff.
+- **Repository tab:** a branch switcher, a commit box, branches, remote branches, tags, worktrees, and the commit graph: branch lanes, ref pills, virtualised rows, a filter, and keyboard navigation. Commit details come with per-file diffs. The first 20,000 commits load, then "Show 20000 more".
+- **Writes:** commit, amend, stage, unstage, switch and branch create, each on a click. A write whose hooks are present needs the folder's Dardanus trust and the exact hook names confirmed in a dialog. Hooks are never skipped or redirected. Reads never run configured programs, and there is no fetch, pull or push (C12).
+- **Isolation:** git commands take repository ids that `git_repos` registered, never paths.
+- **Performance (real app, 10k commits):** rows after 839-863 ms, normal scroll frame p95 6.2 ms.
 
 Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups (report: [reports/w3-02b.md](reports/w3-02b.md); extensions.md; ADR 0009 updated). Gate green (12/12).
 - **Choices:** a chat turns plugins, skills, MCP servers, account connectors and agents off or on for itself, and picks the output style, without touching the user's or the project's files. They are stored as `ChatOptions.extensions` (`ExtensionChoices`). They are restrictions and selections only: never allow rules, never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`.
@@ -243,6 +250,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Git (W4-04):** no `gix`. The user's own `git.exe`, through `dardanus-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
 - **Attention (W3-11):**
   - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
   - Debug builds make no registry write for the notification name, so dev toasts show "Windows PowerShell". The release installer registers the app's AppUserModelID (follow-up for W6-05).
@@ -444,7 +452,6 @@ Gate green (12/12) at c778747.
 Running (wave 3, plus early wave 4):
 - **W2-02 (V1 real-CLI verification):** on `task/w2-02`, with a budget of 18 haiku turns and 2 Opus turns, and no Fable turn.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
-- **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
 - **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
@@ -483,6 +490,7 @@ The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `st
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
 Next:
+- **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - Merge W2-00a, then W2-00b.
 - Batch A: W2-01, W2-12, W2-03, W2-13.
 - Point 2A: a mid-wave fast-forward of `stable`.
@@ -596,6 +604,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Layout (A2): Git lists every repo in the project with its branch and changes, and each repo opens its full git view as its own tab. |
 | 2026-11-24 | Layout (A2): compact title-bar tabs (28 px, 12 px text). |
 | 2026-11-24 | Git tab: each repo's full Git view shows the history as a commit graph, GitKraken-style in function but in our own design, with no copied look or branding. It has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. Read-mostly, with no fetch, pull or push (C12). In W4-04's scope (ide-program.md). |
+| 2026-11-24 | HTML files open in the built-in browser pane (WebView2, Edge's Chromium engine, in its own isolated environment), with scripts. W4-01's scripts-off static preview stays as a safe quick preview. Input for W4-08b; S8 evaluates the local-file mapping. |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
