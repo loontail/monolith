@@ -58,6 +58,9 @@ export type ConversationEvent =
       text: string;
       redacted: boolean;
       parent: string | null;
+      /** When the block began and how long it took (its `content_block_start`, CU-09). */
+      startedAt: number | null;
+      durationMs: number | null;
     }
   | {
       type: 'turnCompleted';
@@ -97,6 +100,8 @@ export type ConversationEvent =
     }
   /** Stop dropped these queued messages (their `userPrompt` item ids, BT-09). */
   | { type: 'cancelled'; itemIds: string[] }
+  /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
+  | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
   | {
       /** A thinking block began (`started`), or the CLI's running token estimate for it (live only). */
@@ -168,6 +173,8 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     text: text(p.text),
     redacted: p.redacted === true,
     parent,
+    startedAt: num(p.startedAt),
+    durationMs: num(p.durationMs),
   }),
   turnCompleted: ({ p, base }) => {
     const u = obj(p.usage) ?? {};
@@ -225,6 +232,12 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     ...base,
     type: 'cancelled',
     itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
+  }),
+  messagesRetracted: ({ p, base }) => ({
+    ...base,
+    type: 'retracted',
+    itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
+    reason: p.reason === 'superseded' ? 'superseded' : 'refusalFallback',
   }),
   compactionStarted: compaction,
   compactionFinished: compaction,

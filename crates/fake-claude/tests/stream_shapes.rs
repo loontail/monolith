@@ -681,3 +681,46 @@ fn w2_04_notices_refusals_lost_writes_and_the_settings_notice() {
     );
     assert_eq!(frames.iter().find(|v| is(v, "system", Some("init"))).unwrap()["model"], "fake-model");
 }
+
+/// W2-05's scenarios: `autodeny` and `ruledeny` (`system/permission_denied` between the call
+/// and its failed result, and the call in `permission_denials`), `classifier` (auto mode's
+/// classifier-charges warning), `skill` (a Skill call with `args`).
+#[test]
+fn w2_05_denials_without_a_card_the_classifier_notice_and_a_skill() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("autodeny ruledeny classifier skill", None);
+    let result = chat.result();
+    let frames = chat.finish();
+    let denials: Vec<&Value> = frames.iter().filter(|v| is(v, "system", Some("permission_denied"))).collect();
+    assert_eq!(denials.len(), 2);
+    assert_eq!(
+        (denials[0]["tool_name"].as_str(), denials[0]["decision_reason_type"].as_str()),
+        (Some("Bash"), Some("classifier"))
+    );
+    assert_eq!(
+        (denials[1]["tool_name"].as_str(), denials[1]["decision_reason_type"].as_str()),
+        (Some("Read"), Some("rule"))
+    );
+    for d in &denials {
+        let id = d["tool_use_id"].as_str().unwrap();
+        assert!(d["message"].as_str().is_some_and(|m| !m.is_empty()) && d["decision_reason"].is_string());
+        let call =
+            position(&frames, "tool_use", |v| v["type"] == "assistant" && v["message"]["content"][0]["id"] == id);
+        let denied =
+            position(&frames, "denial", |v| v["tool_use_id"] == id && is(v, "system", Some("permission_denied")));
+        let failed = position(&frames, "result", |v| {
+            v["type"] == "user"
+                && v["message"]["content"][0]["tool_use_id"] == id
+                && v["message"]["content"][0]["is_error"] == true
+        });
+        assert!(call < denied && denied < failed, "the call, its denial, its failed result");
+        assert!(result["permission_denials"].as_array().unwrap().iter().any(|p| p["tool_use_id"] == id));
+    }
+    let notice = frames.iter().find(|v| is(v, "system", Some("informational"))).unwrap();
+    assert_eq!(notice["level"], "warning");
+    assert!(notice["content"].as_str().unwrap().contains("classifier requests"));
+    let skill =
+        frames.iter().find(|v| v["type"] == "assistant" && v["message"]["content"][0]["name"] == "Skill").unwrap();
+    assert_eq!(skill["message"]["content"][0]["input"], json!({ "skill": "review", "args": "the bridge responses" }));
+}

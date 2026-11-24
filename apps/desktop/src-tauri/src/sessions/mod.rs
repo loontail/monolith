@@ -35,11 +35,12 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod bypass;
 pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
-mod tasks;
+pub(crate) mod tasks;
 pub(crate) mod usage;
 
 use lifecycle::{open_or_reopen, title_from};
@@ -168,6 +169,15 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
         // The profile's plan limits (W3-05): they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
+    }
+    if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
+        // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
+        // later launches until the user picks Bypass again.
+        let mut o = load_options(rt, &live.id);
+        if o.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+            o.permission_mode = e.payload["permissionMode"].as_str().map(str::to_string);
+            save_options(rt, &live.id, &o);
+        }
     }
     let Ok(db) = rt.db() else { return e };
     if let Err(err) = db.append_event(&mut e) {
@@ -352,12 +362,18 @@ mod tests {
             ".chat.read(",
             ".chat.check_plan_usage(",
             ".chat.view_reads(",
-            "ViewOpen::opened(",
+            "ViewOpen::visible(",
             ".handle.send_input(",
             ".handle.interrupt(",
             ".handle.stop(",
             ".handle.answer(",
             ".chat.close_idle(",
+            ".chat.evict(",
+            ".chat.stop_task(",
+            ".chat.background(",
+            ".chat.task_output(",
+            ".chat.cancel_queued(",
+            ".chat.set_bypass_opt_in(",
         ];
         let sources = production_sources();
         let mut seen = 0;

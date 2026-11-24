@@ -86,13 +86,48 @@ function windows(world: MockWorld): PlanWindow[] {
   if (world.flags.has('usage-none')) return [];
   if (world.flags.has('usage-past'))
     return [
-      { window: 'five_hour', label: null, usedPercent: 78, resetsAt: now - 40 * 60_000, status: 'allowed', at: now - 4 * HOUR },
-      { window: 'seven_day', label: null, usedPercent: 46, resetsAt: now + 2 * DAY, status: 'allowed', at: now - 4 * HOUR },
+      {
+        window: 'five_hour',
+        label: null,
+        usedPercent: 78,
+        resetsAt: now - 40 * 60_000,
+        status: 'allowed',
+        at: now - 4 * HOUR,
+      },
+      {
+        window: 'seven_day',
+        label: null,
+        usedPercent: 46,
+        resetsAt: now + 2 * DAY,
+        status: 'allowed',
+        at: now - 4 * HOUR,
+      },
     ];
   return [
-    { window: 'five_hour', label: null, usedPercent: 34, resetsAt: now + 2 * HOUR, status: null, at: now - 20 * 60_000 },
-    { window: 'seven_day', label: null, usedPercent: 91, resetsAt: now + 3 * DAY, status: null, at: now - 20 * 60_000 },
-    { window: 'model_scoped', label: 'Fable', usedPercent: 12, resetsAt: now + 3 * DAY, status: null, at: now - 20 * 60_000 },
+    {
+      window: 'five_hour',
+      label: null,
+      usedPercent: 34,
+      resetsAt: now + 2 * HOUR,
+      status: null,
+      at: now - 20 * 60_000,
+    },
+    {
+      window: 'seven_day',
+      label: null,
+      usedPercent: 91,
+      resetsAt: now + 3 * DAY,
+      status: null,
+      at: now - 20 * 60_000,
+    },
+    {
+      window: 'model_scoped',
+      label: 'Fable',
+      usedPercent: 12,
+      resetsAt: now + 3 * DAY,
+      status: null,
+      at: now - 20 * 60_000,
+    },
   ];
 }
 
@@ -103,7 +138,7 @@ export const usage: MockArea = {
   flags: {
     'usage-high': "m1's context is at 92% of its window (the ring turns amber)",
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
-    'usage-past': "the plan windows were reported before a reset (the five-hour one greys out)",
+    'usage-past': 'the plan windows were reported before a reset (the five-hour one greys out)',
     'usage-none': 'no plan windows were reported ("Plan usage: run /usage")',
     'usage-report': 'm1 ends with typed /context and /usage answers (tables)',
     'usage-read': "m1's history holds a context breakdown an earlier Usage view read",
@@ -128,7 +163,12 @@ export const usage: MockArea = {
       for (const w of windows(world))
         s.add(
           'rateLimitUpdated',
-          { status: w.status, resetsAt: w.resetsAt, utilization: (w.usedPercent ?? 0) / 100, rateLimitType: w.window },
+          {
+            status: w.status,
+            resetsAt: w.resetsAt,
+            utilization: (w.usedPercent ?? 0) / 100,
+            rateLimitType: w.window,
+          },
           10,
         );
     }
@@ -157,11 +197,39 @@ export const usage: MockArea = {
           blockIndex: 0,
           text: 'Current session: 34% used',
           usageReport: {
-            session: { costUsd: 1.42, durationMs: 1_840_000, apiDurationMs: 910_000, linesAdded: 214, linesRemoved: 61 },
+            session: {
+              costUsd: 1.42,
+              durationMs: 1_840_000,
+              apiDurationMs: 910_000,
+              linesAdded: 214,
+              linesRemoved: 61,
+            },
             limits: [
-              { kind: 'session', group: 'session', percent: 34, resetsAt: now + 2 * HOUR, severity: 'normal', active: true },
-              { kind: 'weekly_all', group: 'weekly', percent: 91, resetsAt: now + 3 * DAY, severity: 'warning', active: false },
-              { kind: 'weekly_scoped', group: 'weekly', percent: 12, resetsAt: null, scope: 'Fable', severity: 'normal', active: false },
+              {
+                kind: 'session',
+                group: 'session',
+                percent: 34,
+                resetsAt: now + 2 * HOUR,
+                severity: 'normal',
+                active: true,
+              },
+              {
+                kind: 'weekly_all',
+                group: 'weekly',
+                percent: 91,
+                resetsAt: now + 3 * DAY,
+                severity: 'warning',
+                active: false,
+              },
+              {
+                kind: 'weekly_scoped',
+                group: 'weekly',
+                percent: 12,
+                resetsAt: null,
+                scope: 'Fable',
+                severity: 'normal',
+                active: false,
+              },
             ],
           },
         },
@@ -185,7 +253,10 @@ export const usage: MockArea = {
         await wait(180);
         s.emit('contextUsageReported', breakdown(Math.max(1_200, contextOf(s) - 20_000)));
         const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
-        s.emit('settingsReported', { effort: capped ? 'high' : (s.options.effort ?? 'medium'), ultracode: false });
+        s.emit('settingsReported', {
+          effort: capped ? 'high' : (s.options.effort ?? 'medium'),
+          ultracode: false,
+        });
         return ok(['get_context_usage', 'get_settings']);
       },
       checkPlan: async (sessionId) => {
@@ -194,11 +265,17 @@ export const usage: MockArea = {
         const fresh = windows(world).map((w) => ({ ...w, at: Date.now() }));
         s?.emit('planUsageReported', {
           available: true,
-          windows: fresh.map((w) => ({ window: w.window, label: w.label, utilization: w.usedPercent, resetsAt: w.resetsAt })),
+          windows: fresh.map((w) => ({
+            window: w.window,
+            label: w.label,
+            utilization: w.usedPercent,
+            resetsAt: w.resetsAt,
+          })),
         });
         return ok(fresh);
       },
-      limits: async () => ok(world.flags.has('usage-past') || world.flags.has('usage-none') ? [] : windows(world)),
+      limits: async () =>
+        ok(world.flags.has('usage-past') || world.flags.has('usage-none') ? [] : windows(world)),
     },
   }),
 };

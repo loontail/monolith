@@ -2,7 +2,7 @@
 
 Date: 2026-11-24. Status: in place (W2-11; decisions in ADR 0010); W3-03 (bypass in worktree chats) and W4-04 (the git view) build on it.
 
-Owned by W2-11 (`docs/research/discovery-2026-11-22/roadmap.md` §3). Spec: brief §6.7 and §8.3, corrected by amendments §6.7 (BG-52, BG-54..BG-57, BG-62), §A.11 (BG-02) and CLO-26; roadmap L6. Hard constraints: C2 (no §3.2 file copied), C4 (git writes only on clicks; Dardanus never commits or pushes), C7 (this is only the prerequisite for bypass: nothing here enables it), C8 (policy-aware deny rules), C10 (Dardanus's own trust before any git command that runs hooks), C12 (no fetch).
+Owned by W2-11 (`docs/research/discovery-2026-11-22/roadmap.md` §3). Spec: brief §6.7 and §8.3, corrected by amendments §6.7 (BG-52, BG-54..BG-57, BG-62), §A.11 (BG-02) and CLO-26; roadmap L6. Hard constraints: C2 (no §3.2 file copied), C4 (git writes only on clicks; Dardanus never commits or pushes), C7 (this is only the prerequisite for bypass: W3-03 adds the per-chat opt-in, ADR 0011), C8 (policy-aware deny rules), C10 (Dardanus's own trust before any git command that runs hooks), C12 (no fetch).
 
 ## What a worktree chat is
 

@@ -7,7 +7,10 @@
 //! messages the turn answered, which are the `userPrompt` item ids). `turnCompleted` adds
 //! `modelUsage`, the CLI's running totals per model (all calls, subagents included), and
 //! `contextWindow`, the window of the main conversation's model (its `modelUsage` row;
-//! W3-05: the context ring measures `contextTokens` against it).
+//! W3-05: the context ring measures `contextTokens` against it). Both
+//! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
+//! `task-notification`, `peer`, `channel`, `auto-continuation`, or a scheduled fire), or
+//! null when the result names none; a scheduled fire takes its job from the schedule.
 
 use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
@@ -56,6 +59,17 @@ pub(super) fn user_message_ids(v: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// `result.origin` as `{kind, runId?}`, cleaned, or null.
+fn origin(v: Option<&Value>) -> Value {
+    let Some(o) = v.filter(|o| o.is_object()) else { return Value::Null };
+    let Some(kind) = s(o, "kind").filter(|k| !k.is_empty()) else { return Value::Null };
+    let mut out = json!({ "kind": clean_text(truncate(kind, 64).0) });
+    if let Some(run) = s(o, "runId").filter(|r| !r.is_empty() && r.len() <= 128) {
+        out["runId"] = Value::String(clean_text(run));
+    }
+    out
+}
+
 impl StreamMapper {
     /// The context window of the main conversation's latest model among `rows` (the
     /// projected `modelUsage`), or of the only row when the model is not known.
@@ -76,6 +90,8 @@ impl StreamMapper {
         let queued = v.get("queued_turn_count").and_then(Value::as_u64).unwrap_or(0);
         let terminal = s(v, "terminal_reason").map(|r| clean_text(truncate(r, 64).0));
         let answered = user_message_ids(v);
+        let origin = origin(v.get("origin"));
+        let answered_ids: Vec<String> = answered.iter().filter_map(Value::as_str).map(str::to_string).collect();
         if failed {
             let errors: Vec<String> = v
                 .get("errors")
@@ -101,6 +117,7 @@ impl StreamMapper {
             p["terminalReason"] = json!(terminal);
             p["queuedTurns"] = json!(queued);
             p["userMessageIds"] = Value::Array(answered);
+            p["origin"] = origin.clone();
             out.events.push(self.event(ts, EventKind::TurnFailed, p));
         } else {
             let text = s(v, "result").unwrap_or("");
@@ -115,6 +132,7 @@ impl StreamMapper {
                 "terminalReason": terminal,
                 "queuedTurns": queued,
                 "userMessageIds": answered,
+                "origin": origin,
             });
             if let Some(t) = total {
                 p["totalCostUsd"] = json!(t);
@@ -137,7 +155,9 @@ impl StreamMapper {
         }
         self.blocks.clear();
         self.end_stream_message();
-        out.signals.push(Signal::TurnEnded { failed, total_cost_usd: total, queued });
+        let kind = v.get("origin").and_then(|o| s(o, "kind"));
+        self.schedule_fired(kind, ts, out);
+        out.signals.push(Signal::TurnEnded { failed, total_cost_usd: total, queued, answered: answered_ids });
     }
 
     pub(super) fn rate_limit(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
@@ -186,7 +206,11 @@ mod tests {
         assert_eq!(p["usage"], json!({ "input": 5, "output": 7, "cacheRead": 100, "cacheWrite": 3, "thinking": 0 }));
         assert_eq!(p["contextTokens"], 112);
         assert_eq!(p["lastAssistantMessage"], "Done");
-        assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: Some(0.01), queued: 0 }]);
+        assert_eq!(
+            ok.signals,
+            vec![Signal::TurnEnded { failed: false, total_cost_usd: Some(0.01), queued: 0, answered: vec![] }]
+        );
+        assert!(p["origin"].is_null(), "no origin named");
         let bad = m.map(&json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["boom"], "startup_failure_reason": "org_pin_mismatch" }), Timestamp(3));
         assert_eq!(kinds(&bad), vec![EventKind::TurnFailed]);
         assert_eq!(bad.events[0].payload["subtype"], "error_during_execution");
@@ -221,7 +245,10 @@ mod tests {
             json!([{ "model": "claude-opus-5-5", "inputTokens": 900, "outputTokens": 1318, "thinkingTokens": 820,
                 "cacheReadTokens": 40, "cacheWriteTokens": 0, "costUsd": 0.0123, "contextWindow": 200000 }])
         );
-        assert_eq!(ok.signals, vec![Signal::TurnEnded { failed: false, total_cost_usd: None, queued: 2 }]);
+        assert_eq!(
+            ok.signals,
+            vec![Signal::TurnEnded { failed: false, total_cost_usd: None, queued: 2, answered: vec!["u-1".into()] }]
+        );
         // An interrupted turn: its reason, and what still waits.
         let cut = m.map(&json!({
             "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Request was aborted."],
@@ -230,7 +257,16 @@ mod tests {
         assert_eq!(cut.events[0].payload["terminalReason"], "aborted_streaming");
         assert_eq!(cut.events[0].payload["queuedTurns"], 1);
         assert_eq!(cut.events[0].payload["userMessageIds"], json!(["u-2"]));
-        assert_eq!(cut.signals, vec![Signal::TurnEnded { failed: true, total_cost_usd: None, queued: 1 }]);
+        assert_eq!(
+            cut.signals,
+            vec![Signal::TurnEnded { failed: true, total_cost_usd: None, queued: 1, answered: vec!["u-2".into()] }]
+        );
+        // G13: what started the turn.
+        let note = m.map(
+            &json!({ "type": "result", "subtype": "success", "result": "x", "origin": { "kind": "task-notification", "runId": "r\u{202e}1" } }),
+            Timestamp(4),
+        );
+        assert_eq!(note.events[0].payload["origin"], json!({ "kind": "task-notification", "runId": "r1" }));
         // Before 2.1.330's fields: nothing queued, no reason.
         let old = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(3));
         assert_eq!(old.events[0].payload["queuedTurns"], 0);

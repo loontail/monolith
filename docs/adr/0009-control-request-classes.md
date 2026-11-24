@@ -41,7 +41,7 @@ Every host-to-CLI subtype Dardanus can name is a `ControlSubtype` variant (`crat
 |---|---|---|---|
 | `Launch` | the protocol handshake of a launch the user started | once per process, right after the spawn | `initialize` |
 | `UserAction` | changes the CLI's state, or makes it call out | only with the `UserAction` proof of the click that asks for it | `interrupt`, `set_permission_mode`, `set_model`, `set_max_thinking_tokens`, `apply_flag_settings`, `mcp_toggle`, `mcp_reconnect`, `get_usage`, `reload_plugins`, `reload_skills`, `reload_output_styles`, `rename_session`, `stop_task`, `background_tasks`, `cancel_async_message`, `rewind_files` |
-| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, or the launch's one readback; D1 may add triggers | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `file_suggestions`, `get_task_output` |
+| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, the launch's one readback, or a visible view the user opened (D1 (a), from W2-10) | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `file_suggestions`, `get_task_output` |
 
 `get_usage` only reads, but the CLI calls the plan-usage endpoint for it, so it needs a click. `get_context_usage` with `detail: "full"` makes token-count API calls and is never built as a read-only request.
 
@@ -51,7 +51,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 
 * State-changing requests exist only as `UserRequest` values. `ControlClient::user` takes `&UserAction` and is the only way to send them. `ControlClient::send`, the private writer behind it, is not visible outside `control.rs`, and `control_request` lines are written nowhere else.
 * `UserAction::clicked(command)` is created once per user action, where that action enters the runtime: the desktop's `#[tauri::command]` handler, or the chat's own entry point that only such a handler calls (`set_model`, `set_permission_mode`, `apply_settings`, the interrupt, Stop). It is never stored. Two source-scan tests pin this: the adapter's `user_actions_come_only_from_user_entry_points` and the desktop's `user_actions_come_only_from_click_handlers`.
-* Read-only requests exist only as `ReadRequest` values and need a `ReadGrant`. Today there are two kinds of grant: `ReadGrant::from(&UserAction)`, for example the effort readback after `apply_flag_settings` on the same click, and `ReadGrant::launch`, which a process yields once, for the `get_settings` after `initialize`.
+* Read-only requests exist only as `ReadRequest` values and need a `ReadGrant`. There are three kinds of grant: `ReadGrant::from(&UserAction)`, for example the effort readback after `apply_flag_settings` on the same click; `ReadGrant::launch`, which a process yields once, for the `get_settings` after `initialize`; and, since W2-10, `ReadGrant::from(&ViewOpen)` (below).
 * `apply_flag_settings` takes a `FlagSettings`, which accepts only `effortLevel`, `ultracode`, `fastMode`, `skillOverrides`, `enabledPlugins` and `agent`. `permissions`, `env`, `hooks` and every other key are refused.
 
 ### Gating and refusals
@@ -60,7 +60,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 * An error reply from the CLI is a `ControlError::Refused`. Existing callers keep their codes (`modeRefused`, `settingsRefused`, `interruptFailed`, the silent next-start fallback of `set_model`). The read-only route `ChatSession::read` publishes `controlRequestRefused {…, reason: "cliError", message}`.
 * CLI-to-host requests Dardanus does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
 
-### D1: read-only requests while a view is open (accepted, not built yet)
+### D1: read-only requests while a view is open (accepted; built in W2-10)
 
 D1 (roadmap §9) asked whether read-only requests may be sent without a separate click. Decision:
 * Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
@@ -68,7 +68,11 @@ D1 (roadmap §9) asked whether read-only requests may be sent without a separate
 * Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `file_suggestions` debounced 150 ms while the user types in the `@` picker; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
 * `get_usage` stays click-only, and so does every state-changing request.
 
-The first work package that needs it (W3-05 or W3-02a, whichever merges first) adds one more `ReadGrant` constructor, a "view open" grant created by the view's IPC call and bounded by these rates. It also adds a test that counts stdin writes with only the composer on screen and expects zero. Until then `ReadGrant` has only the two constructors above, and no read-only request is sent on any trigger beyond today's.
+W2-10 needed it first (`get_task_output` for an output expander) and added it:
+* `ViewOpen::visible(command)` is the proof that a view the user opened is visible now. Only a desktop `#[tauri::command]` handler that such a view calls creates it (`session_task_output` with `visible: true`); it is never stored, the adapter never creates one (`user_actions_come_only_from_user_entry_points` checks that), and `ReadGrant::from(&ViewOpen)` grants read-only requests only.
+* The rates live in `ControlSubtype::min_interval` and `ControlClient::read`: a request under a view's grant (and every `get_task_output`, a click included) sooner than its subtype's interval per key is refused without a write (`ControlError::TooSoon`). `get_task_output` is at most every 2 s per task; the passive tail of the task's output file (no stdin write) comes first and is read at most once a second.
+* The runtime test `nothing_is_written_while_background_work_runs_with_only_the_composer` (`structured_tasks.rs`) runs background agents, a shell, a watcher and a cron with progress frames and counts the stdin lines with nothing asking: zero.
+* W3-05 and W3-02a add their views' calls on the same grant.
 
 ### Consequences
 
@@ -107,4 +111,5 @@ The first work package that needs it (W3-05 or W3-02a, whichever merges first) a
 * Roadmap §2.2 (the `structured.rs` hotspot), W2-00a, decision D1 (§9). protocol.md §1.8, §1.9 and §3. cli-features.md §3.2.
 * Follow-ups:
   * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
-  * W2-10, W3-02a/b, W3-05 and W3-07 add their typed requests here.
+  * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` (and `perTaskStopAffordance` once W3-01a turns it on).
+  * W3-02a/b, W3-05 and W3-07 add their typed requests here.

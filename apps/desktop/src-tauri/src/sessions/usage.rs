@@ -155,7 +155,7 @@ pub async fn session_usage_view(
     session_id: SessionId,
 ) -> Result<UsageViewReads, CommandError> {
     let Some(live) = rt.sessions.find(&session_id) else { return Ok(UsageViewReads { asked: vec![] }) };
-    let by = ViewOpen::opened("session_usage_view");
+    let by = ViewOpen::visible("session_usage_view");
     let asked = live.chat.view_reads(&by).await;
     Ok(UsageViewReads { asked: asked.iter().map(|s| s.wire().to_string()).collect() })
 }

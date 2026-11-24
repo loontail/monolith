@@ -57,7 +57,9 @@
           {#each r.categories as c, i (i)}
             <tr class="border-b border-border last:border-0">
               <td class={cn(td, c.kind === 'used' ? 'text-body' : 'text-muted-foreground')}>
-                {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">{t(KIND[c.kind] as MessageKey)}</span>{/if}
+                {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">
+                    {t(KIND[c.kind] as MessageKey)}
+                  </span>{/if}
               </td>
               <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(c.tokens)}</td>
               <td class={cn(td, 'text-right font-mono text-muted-foreground tabular-nums')}>

@@ -1,8 +1,10 @@
 <script lang="ts">
   // The chat's state where the conversation does not show it (chat-structured.md 5):
-  // starting, working, an error with [Retry], not running, a refused send. Every button is
-  // the user's click; nothing retries or resumes by itself.
+  // starting, working, an error with [Retry], not running, a refused send, events that could
+  // not be read with [Reload] (CU-20: a read, on the click). Every button is the user's
+  // click; nothing retries or resumes by itself.
   import CircleX from '@lucide/svelte/icons/circle-x';
+  import DatabaseZap from '@lucide/svelte/icons/database-zap';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import MessageSquareText from '@lucide/svelte/icons/message-square-text';
   import Power from '@lucide/svelte/icons/power';
@@ -22,6 +24,7 @@
     onResend,
     onSignIn,
     onOpenCli,
+    onReload = () => {},
   }: {
     tail: TailKind;
     session: LiveSession;
@@ -29,6 +32,7 @@
     onResend: () => void;
     onSignIn: () => void;
     onOpenCli: () => void;
+    onReload?: () => void;
   } = $props();
   const t = i18n.t;
   // A chat whose worktree was removed is not resumed (W2-11).
@@ -106,6 +110,28 @@
     {onOpenCli}
     onDismiss={() => (session.refusal = null)}
   />
+{:else if tail === 'attachFailed'}
+  <div
+    class="flex items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5"
+    role="alert"
+    data-attach-failed
+  >
+    <DatabaseZap class="mt-0.5 size-[18px] shrink-0 text-muted-foreground" />
+    <div class="min-w-0 flex-1">
+      <p class="text-[13.5px] leading-5 font-medium text-foreground">{t('chat.attachFailed.title')}</p>
+      <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('chat.attachFailed.body')}</p>
+      {#if session.attachError?.message}
+        <p
+          class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
+        >
+          {session.attachError.message}
+        </p>
+      {/if}
+    </div>
+    <Button size="sm" variant="outline" onclick={onReload}>
+      <RotateCw />{t('chat.reload')}
+    </Button>
+  </div>
 {:else if tail === 'exited'}
   <p class="flex h-8 items-center gap-2.5 text-[12.5px] text-faint">
     <Power class="size-3.5" />{worktreeRemoved ? `${t('worktree.chat.removed')}.` : t('chat.exited')}

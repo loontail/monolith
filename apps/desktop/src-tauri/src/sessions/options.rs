@@ -207,9 +207,12 @@ pub async fn session_set_model(
     Ok(ApplyResult { applied: applied.as_str().to_string(), options })
 }
 
-/// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
-/// while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
-/// running CLI does not take it (`auto` on a model without it).
+/// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
+/// `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+/// process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
+/// the running CLI does not take it (`auto` on a model without it, bypass under a policy
+/// Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
+/// where the place or the policy blocks bypass (`bypassUnavailable`).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_permission_mode(
@@ -220,7 +223,11 @@ pub async fn session_set_permission_mode(
     let rt = Arc::clone(&rt);
     let live = open_or_reopen(&rt, &session_id).await?;
     let applied = live.chat.set_permission_mode(&mode).await.map_err(CommandError::from_core)?;
-    let options = keep_change(&rt, &session_id, applied, live.chat.is_running(), |o| o.permission_mode = Some(mode));
+    // A Bypass pick that waits for the restart at the next message (W3-03: the running
+    // process was launched without the opt-in's flag) is the pick the next start uses.
+    let waits_for_restart = mode == dardanus_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
+    let running = live.chat.is_running() && !waits_for_restart;
+    let options = keep_change(&rt, &session_id, applied, running, |o| o.permission_mode = Some(mode));
     Ok(ApplyResult { applied: applied.as_str().to_string(), options })
 }
 
@@ -324,7 +331,8 @@ mod tests {
         assert_eq!(models[0].supported_effort_levels, vec!["low", "xhigh"]);
         assert!(models[0].supports_auto_mode);
         assert_eq!(models[1].display_name, None);
-        let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default());
+        let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default(), true);
+        assert_eq!(marker.payload["bypassOptIn"], true);
         assert_eq!(marker.payload["running"], true);
         assert!(!marker.kind.is_transient() && marker.seq == 0);
         assert_eq!(marker.payload["lastSeq"], 7);

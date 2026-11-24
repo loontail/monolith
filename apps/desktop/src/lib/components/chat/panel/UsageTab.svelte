@@ -68,7 +68,8 @@
   const newest = (windows: readonly RateLimit[]): number => Math.max(...windows.map((w) => w.at));
   const width = (tokens: number, of: number | null): string =>
     `${of && of > 0 ? Math.min(100, Math.max(0, (tokens / of) * 100)) : 0}%`;
-  const fileName = (path: string): string => path.split(/[\\/]/u).filter(Boolean).slice(-2).join('\\') || path;
+  const fileName = (path: string): string =>
+    path.split(/[\\/]/u).filter(Boolean).slice(-2).join('\\') || path;
   const used = (r: ContextReport) => r.categories.filter((c) => c.kind === 'used');
   /** `mcp__<server>__<tool>` as the tool's own name. */
   const toolName = (name: string, server: string): string => {
@@ -84,7 +85,9 @@
   </div>
 {/snippet}
 
-{#snippet rows(items: { name: string; detail?: string | null; tokens: number; muted?: boolean; title?: string }[])}
+{#snippet rows(
+  items: { name: string; detail?: string | null; tokens: number; muted?: boolean; title?: string }[],
+)}
   <ul class="flex flex-col">
     {#each items.slice(0, ROWS) as row, i (i)}
       <li class="flex items-baseline gap-3 py-0.5 text-[12.5px]" title={row.title ?? row.name}>
@@ -164,23 +167,39 @@
             <li class="text-[12.5px]">
               <div class="flex items-baseline gap-3">
                 <span class={cn('min-w-0 flex-1 truncate', c.kind === 'used' ? 'text-body' : 'text-faint')}>
-                  {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">{t(KIND[c.kind] as MessageKey)}</span>{/if}
+                  {c.name}{#if KIND[c.kind]}<span class="ml-1.5 text-faint">
+                      {t(KIND[c.kind] as MessageKey)}
+                    </span>{/if}
                 </span>
                 <span class="font-mono text-muted-foreground tabular-nums">{formatTokens(c.tokens)}</span>
               </div>
               {#if c.kind === 'used'}
                 <div class="mt-1 h-1 overflow-hidden rounded-full bg-hover">
-                  <div class="h-full rounded-full bg-foreground/55" style:width={width(c.tokens, r.maxTokens)}></div>
+                  <div
+                    class="h-full rounded-full bg-foreground/55"
+                    style:width={width(c.tokens, r.maxTokens)}
+                  ></div>
                 </div>
               {/if}
             </li>
           {/each}
         </ul>
       {/snippet}
-      {@render group(t('usage.breakdown'), t('usage.breakdownAt', { time: formatWhen(breakdown.at, now) }), categories)}
+      {@render group(
+        t('usage.breakdown'),
+        t('usage.breakdownAt', { time: formatWhen(breakdown.at, now) }),
+        categories,
+      )}
       {#if r.memoryFiles.length > 0}
         {#snippet files()}
-          {@render rows(r.memoryFiles.map((f) => ({ name: fileName(f.path), detail: f.type, tokens: f.tokens, title: f.path })))}
+          {@render rows(
+            r.memoryFiles.map((f) => ({
+              name: fileName(f.path),
+              detail: f.type,
+              tokens: f.tokens,
+              title: f.path,
+            })),
+          )}
         {/snippet}
         {@render group(t('usage.files'), null, files)}
       {/if}
@@ -189,7 +208,10 @@
           {@render rows(
             r.mcpTools.map((tool) => ({
               name: toolName(tool.name, tool.serverName),
-              detail: tool.loaded === false ? `${tool.serverName} · ${t('usage.mcpTool.notLoaded')}` : tool.serverName,
+              detail:
+                tool.loaded === false
+                  ? `${tool.serverName} · ${t('usage.mcpTool.notLoaded')}`
+                  : tool.serverName,
               tokens: tool.tokens,
               muted: tool.loaded === false,
               title: tool.name,
@@ -222,7 +244,9 @@
         <p class="mb-4 text-[12px] text-faint">{t('usage.breakdownNone')}</p>
       {/if}
     {:else if session.running}
-      <p class="mb-4 text-[12px] leading-4 text-faint" data-usage-breakdown-none>{t('usage.breakdownNone')}</p>
+      <p class="mb-4 text-[12px] leading-4 text-faint" data-usage-breakdown-none>
+        {t('usage.breakdownNone')}
+      </p>
     {/if}
 
     {#if session.effective?.effort}
@@ -266,11 +290,20 @@
         <ul class="flex flex-col gap-3">
           {#each limits as limit (`${limit.window}:${limit.label ?? ''}`)}
             {@const past = isPast(limit, now)}
-            {@const warn = !past && (limit.status === 'allowed_warning' || limit.status === 'rejected' || (limit.usedPercent ?? 0) >= 90)}
+            {@const warn =
+              !past &&
+              (limit.status === 'allowed_warning' ||
+                limit.status === 'rejected' ||
+                (limit.usedPercent ?? 0) >= 90)}
             <li class={cn(past && 'opacity-45')} data-limit={limit.window} data-past={past ? '' : undefined}>
               <div class="flex items-baseline justify-between gap-3 text-[12.5px]">
                 <span class="text-body">{windowLabel(limit, t)}</span>
-                <span class={cn('font-mono tabular-nums', warn ? 'text-state-attention' : 'text-muted-foreground')}>
+                <span
+                  class={cn(
+                    'font-mono tabular-nums',
+                    warn ? 'text-state-attention' : 'text-muted-foreground',
+                  )}
+                >
                   {limit.usedPercent === null
                     ? limit.status && STATUS[limit.status]
                       ? t(STATUS[limit.status] as MessageKey)
@@ -290,7 +323,9 @@
                 {#if past}
                   {t('usage.limit.past')} ·
                 {/if}
-                {#if limit.resetsAt !== null}{t('usage.resets', { time: formatWhen(limit.resetsAt, now) })}{/if}
+                {#if limit.resetsAt !== null}{t('usage.resets', {
+                    time: formatWhen(limit.resetsAt, now),
+                  })}{/if}
                 {#if limit.usedPercent !== null && limit.status && STATUS[limit.status] && limit.status !== 'allowed'}
                   · {t(STATUS[limit.status] as MessageKey)}
                 {/if}
@@ -308,7 +343,9 @@
           data-check-plan-usage
           onclick={() => void sessions.usage.checkPlanUsage(session.id)}
         >
-          {#if checking}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw class="size-3.5" />{/if}
+          {#if checking}<LoaderCircle class="size-3.5 animate-spin" />{:else}<RefreshCw
+              class="size-3.5"
+            />{/if}
           {checking ? t('usage.limitsChecking') : t('usage.limitsCheck')}
         </button>
         <p class="text-[11.5px] leading-4 text-faint">

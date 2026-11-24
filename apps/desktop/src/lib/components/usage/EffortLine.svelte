@@ -16,7 +16,8 @@
   let view = $derived(chipView(session, false));
   let applied = $derived(session.effective?.effort ?? null);
   let gap = $derived(effortGap(view.effort, view.ultracode, session.effective));
-  const label = (level: Effort | 'ultracode'): string => t(EFFORT_LABEL[level === 'ultracode' ? 'xhigh' : level]);
+  const label = (level: Effort | 'ultracode'): string =>
+    t(EFFORT_LABEL[level === 'ultracode' ? 'xhigh' : level]);
 </script>
 
 {#if applied}
@@ -29,7 +30,9 @@
           class={cn(gap.kind === 'capped' ? 'text-state-attention' : 'text-muted-foreground')}
           data-effort-gap={gap.kind}
         >
-          · {t(gap.kind === 'capped' ? 'usage.effort.capped' : 'usage.effort.differs', { level: label(gap.level) })}
+          · {t(gap.kind === 'capped' ? 'usage.effort.capped' : 'usage.effort.differs', {
+            level: label(gap.level),
+          })}
         </span>
       {/if}
     {:else}

@@ -48,7 +48,11 @@ const rank = (level: Effort | 'ultracode'): number =>
  * when the CLI runs a lower level, "differs" otherwise; null when they match or either is
  * unknown (Default picks the model's level, which is never a cap).
  */
-export function effortGap(picked: Effort | null, ultracode: boolean, effective: EffectiveSettings | null): EffortGap {
+export function effortGap(
+  picked: Effort | null,
+  ultracode: boolean,
+  effective: EffectiveSettings | null,
+): EffortGap {
   const applied = effective?.effort ?? null;
   if (picked === null || applied === null) return null;
   if (applied === picked || (applied === 'ultracode' && ultracode)) return null;
@@ -144,6 +148,7 @@ export function windowLabel(
 /** A time within a day as its clock time, a later one with its weekday. */
 export function formatWhen(ts: number, now: number): string {
   const d = new Date(ts);
-  if (Math.abs(ts - now) < 20 * 3_600_000) return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (Math.abs(ts - now) < 20 * 3_600_000)
+    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }

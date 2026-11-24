@@ -10,7 +10,9 @@ import { sessions, win } from '$lib/stores';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 
 /** Call while a component initializes; `view` says which chat it shows and whether it is open. */
-export function trackUsageReads(view: () => { session: LiveSession | null | undefined; open: boolean }): void {
+export function trackUsageReads(
+  view: () => { session: LiveSession | null | undefined; open: boolean },
+): void {
   const reads = new UsageReads((id) => void sessions.usage.viewReads(id));
   $effect(() => {
     const { session, open } = view();

@@ -89,7 +89,12 @@
               : formatTokens(fill.tokens)}
           </span>
           {#if percent !== null}
-            <span class={cn('ml-auto font-mono tabular-nums', fill.warn ? 'text-state-attention' : 'text-muted-foreground')}>
+            <span
+              class={cn(
+                'ml-auto font-mono tabular-nums',
+                fill.warn ? 'text-state-attention' : 'text-muted-foreground',
+              )}
+            >
               {percent}%
             </span>
           {/if}

@@ -9,13 +9,13 @@ use super::*;
 /// the job ends what is left (BT-15).
 pub const EXIT_GRACE: Duration = Duration::from_millis(2500);
 
-/// Scheduling tools whose pending work the stream does not show yet: a call to one leaves
-/// the process busy for the close predicate until it ends (W2-10 tracks them).
-const SCHEDULING_TOOLS: &[&str] = &["ScheduleWakeup", "CronCreate"];
+/// How long a send or launch waits for a process whose input is closed but that has not
+/// ended yet, before it says Claude Code is finishing background work (BT-14).
+pub const BACKGROUND_WORK_WAIT: Duration = Duration::from_secs(2);
 
-/// What the shared close predicate looks at (roadmap W2-03; [`CloseFacts::may_close`]).
-/// The idle ceiling, "Stop idle chats of <account>" (BT-10) and, from W2-10, eviction close
-/// a chat's process only while it holds. Data Dardanus does not have counts as busy.
+/// What the shared close predicate looks at (roadmap W2-03, W2-10; [`CloseFacts::may_close`]).
+/// The idle ceiling, "Stop idle chats of <account>" (BT-10) and automatic eviction close a
+/// chat's process only while it holds. Data Dardanus does not have counts as busy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CloseFacts {
     /// A process runs, answered its launch (ready) and is not ending already.
@@ -28,22 +28,73 @@ pub struct CloseFacts {
     pub control_requests: usize,
     /// The last `background_tasks_changed` set, ambient tasks included.
     pub background_tasks: usize,
-    /// A scheduling tool ran in this process (a wakeup or session cron may be pending; no
-    /// data on it before W2-10).
+    /// Of that set, the ambient tasks (watchers; they count, BT-14).
+    pub ambient_tasks: usize,
+    /// Backgrounded tasks of the CLI's registry still running (`task_started` without its
+    /// end), in case the set has not caught up.
+    pub running_tasks: usize,
+    /// Pending wakeups and session crons that have not expired (W2-10).
+    pub scheduled: usize,
+    /// A scheduling result Dardanus could not read: a job may be pending.
     pub schedule_unknown: bool,
+    /// The CLI's own session state says `running` or `requires_action` (P15 cross-check).
+    pub cli_busy: bool,
 }
 
 impl CloseFacts {
     /// No turn, no open card, no pending control request, no background task (ambient
-    /// included), no wakeup or session cron that may be pending (brief §11).
+    /// included), no wakeup or session cron that may be pending, and the CLI does not say
+    /// it runs (brief §11).
     pub fn may_close(&self) -> bool {
-        self.running
-            && !self.turn
-            && self.open_cards == 0
-            && self.control_requests == 0
-            && self.background_tasks == 0
-            && !self.schedule_unknown
+        self.quiet() && self.held_by().is_empty()
     }
+
+    /// Nothing the user waits for: a running process with no turn, card or pending control
+    /// request (background work may still run).
+    pub fn quiet(&self) -> bool {
+        self.running && !self.turn && self.open_cards == 0 && self.control_requests == 0
+    }
+
+    /// What keeps a quiet chat's process: `background` (tasks), `watcher` (ambient tasks),
+    /// `schedule` (wakeups and crons, known or not) and `cliBusy` (only the CLI's state).
+    pub fn held_by(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.background_tasks > self.ambient_tasks || self.running_tasks > 0 {
+            out.push("background");
+        }
+        if self.ambient_tasks > 0 {
+            out.push("watcher");
+        }
+        if self.scheduled > 0 || self.schedule_unknown {
+            out.push("schedule");
+        }
+        if out.is_empty() && self.cli_busy {
+            out.push("cliBusy");
+        }
+        out
+    }
+}
+
+/// The chat's background facts at a process start or end: nothing of the last process holds.
+fn reset_background(st: &mut ChatState) {
+    st.background = 0;
+    st.ambient = 0;
+    st.running_tasks = 0;
+    st.schedule.clear();
+    st.schedule_unknown = false;
+    st.cli_busy = false;
+    st.held_noted = false;
+}
+
+/// The idle-ceiling note's text (`idleCeilingHeld.message`; the UI shows its own words).
+fn held_message(reasons: &[&str]) -> String {
+    let why = match reasons.first().copied() {
+        Some("schedule") => "a loop is scheduled",
+        Some("watcher") => "a watcher is running",
+        Some("background") => "background work is running",
+        _ => "Claude Code reports it is still working",
+    };
+    format!("This chat stays open past its idle time: {why}.")
 }
 
 /// Polls every future until all are done (app exit and "Stop idle chats" wait for many
@@ -201,7 +252,7 @@ impl ClaudeAdapter {
         if !start.profile.id.is_valid() || start.session.profile_id != start.profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
-        check_launch_options(&start)?;
+        check_chat_options(&start)?;
         let first = start.session.vendor_sessions.first().map(|v| v.vendor_session_id.clone());
         let vendor = match start.session.current_vendor_session() {
             Some(v) => Some(
@@ -230,6 +281,7 @@ impl ClaudeAdapter {
                 generation: 0,
                 launching: false,
                 ultracode: req.ultracode,
+                bypass_opt_in: req.bypass_opt_in,
                 add_dirs: merge_folders(&[], &req.add_dirs),
                 status: "exited",
                 reason: None,
@@ -237,7 +289,13 @@ impl ClaudeAdapter {
                 turn_running: false,
                 interrupt_sent: false,
                 background: 0,
+                ambient: 0,
+                running_tasks: 0,
+                schedule: Vec::new(),
                 schedule_unknown: false,
+                cli_busy: false,
+                held_noted: false,
+                queued: Vec::new(),
                 last_total_cost: None,
                 last_activity: now(),
                 closed: false,
@@ -253,6 +311,9 @@ impl ClaudeAdapter {
             cli_version: Mutex::new(String::new()),
             timer_wakeups: AtomicU64::new(0),
             policy: Mutex::new(None),
+            progress: Mutex::new(stream::ProgressFrames::default()),
+            outputs: Mutex::new(HashMap::new()),
+            read_rates: Mutex::new(HashMap::new()),
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -269,9 +330,14 @@ impl ChatShared {
             if !ending {
                 return Ok(p);
             }
-            // Its cleanup releases the conversation lock the next launch needs.
+            // Its cleanup releases the conversation lock the next launch needs. A process
+            // that ended already is cleaning up (bounded); one that still runs with its input
+            // closed is finishing background work: a short wait, then the user is told and
+            // may stop it (BT-14), instead of a long wait and `conversationOpen`.
+            let ended = *p.exited.borrow() || p.child.wait(Some(Duration::ZERO)).is_some();
+            let wait = if ended { Duration::from_secs(20) } else { BACKGROUND_WORK_WAIT };
             let mut rx = p.exited.clone();
-            let _ = tokio::time::timeout(Duration::from_secs(20), async {
+            let _ = tokio::time::timeout(wait, async {
                 while !*rx.borrow() {
                     if rx.changed().await.is_err() {
                         break;
@@ -279,6 +345,12 @@ impl ChatShared {
                 }
             })
             .await;
+            if !*p.exited.borrow() && p.child.wait(Some(Duration::ZERO)).is_none() {
+                return Err(policy(
+                    "backgroundWork",
+                    "Claude Code is finishing background work in this chat; stop it to continue",
+                ));
+            }
         }
         self.launch_now().await
     }
@@ -331,8 +403,7 @@ impl ChatShared {
                 st.proc = Some(Arc::clone(p));
                 st.turn_running = false;
                 st.interrupt_sent = false;
-                st.background = 0;
-                st.schedule_unknown = false;
+                reset_background(&mut st);
                 st.last_activity = now();
                 self.refresh(&mut st, &mut out);
             }
@@ -388,17 +459,23 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
-        // The mode and model as the user wants them now: a change made while `prepare` ran
-        // (seconds: detection, `auth status`) is not lost (BT-04). Then the policy may turn
-        // Auto into Manual.
-        let (mode, model) = {
+        // The mode, model and bypass opt-in as the user wants them now: a change made while
+        // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
+        // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
+        let (mode, model, opted_in) = {
             let st = lock(&self.state);
-            (st.mode.clone(), st.start.model.clone())
+            (st.mode.clone(), st.start.model.clone(), st.bypass_opt_in)
         };
         let mut probe = req.start.clone();
         (probe.permission_mode, probe.model) = (Some(mode.clone()), model.clone());
-        check_launch_options(&probe)?;
-        let (mode, policy_events) = self.launch_policy(&prepared.policy, &mode);
+        check_chat_options(&probe)?;
+        let bypass = crate::bypass::BypassLaunch::resolve(
+            opted_in,
+            crate::bypass::block(&req.start, &self.adapter.config.paths.worktrees(), Some(&prepared.policy)),
+        );
+        let (mode, mut policy_events) = self.launch_policy(&prepared.policy, &mode);
+        let (mode, bypass_events) = self.launch_bypass(&bypass, &mode);
+        policy_events.extend(bypass_events);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
         // The chat's Folders, on every launch (resumes too); `--add-dir` is variadic, so a
@@ -410,6 +487,8 @@ impl ChatShared {
         let passed: Vec<&String> = folders.iter().skip(1).step_by(2).collect();
         let passed = json!(passed);
         args.extend(folders);
+        // The opt-in's flag on every launch of an opted-in worktree chat (resumes too).
+        args.extend(bypass.args());
         args.extend(["--permission-mode".to_string(), mode.clone()]);
         args.extend(crate::adapter::model_args(model.as_deref(), prepared.resumed));
         args.extend(effort_args(req.start.effort.as_deref(), ultracode));
@@ -417,6 +496,7 @@ impl ChatShared {
         if let Some(bad) = args.iter().find(|a| FORBIDDEN_FLAGS.contains(&a.as_str())) {
             return Err(AdapterError::Invalid(format!("{bad} is never passed")));
         }
+        crate::bypass::check_args(&args, bypass.flag).map_err(AdapterError::Invalid)?;
         let crate::adapter::Prepared {
             hub,
             session_id,
@@ -479,6 +559,7 @@ impl ChatShared {
             view_reads: Mutex::new(Default::default()),
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
+            bypass,
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -522,6 +603,9 @@ impl ChatShared {
                 "effort": req.start.effort,
                 "ultracode": ultracode,
                 "addDirs": passed,
+                "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
+                "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,
+                "bypass": bypass.payload(),
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -580,6 +664,9 @@ impl ChatShared {
             m.map(&v, ts)
         };
         let mut events = mapped.events;
+        // Task progress goes out in frames at least 16 ms apart, the latest per task.
+        let frame = lock(&self.progress).take(&mut events, ts);
+        events.extend(frame);
         self.keep_attachments(mapped.attachments, &mut events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
@@ -610,13 +697,17 @@ impl ChatShared {
                             st.turn_running = true;
                         }
                     }
-                    Signal::TurnEnded { failed, total_cost_usd, queued } => {
-                        // An open view may read once more (D1, `ReadGrant::view`).
+                    Signal::TurnEnded { failed, total_cost_usd, queued, answered } => {
+                        // An open Usage view may read once more (D1, `ViewLedger`).
                         lock(&proc.view_reads).turn_ended();
                         let interrupted = st.interrupt_sent;
                         // Messages waiting for turns of their own keep the chat working (BT-09).
                         st.turn_running = *queued > 0;
                         st.interrupt_sent = false;
+                        st.queued.retain(|q| !answered.contains(q));
+                        if *queued == 0 {
+                            st.queued.clear();
+                        }
                         let delta = match (total_cost_usd, st.last_total_cost) {
                             (Some(t), Some(last)) if *t >= last => Some(t - last),
                             (Some(t), None) if st.cost_known => Some(*t),
@@ -640,12 +731,22 @@ impl ChatShared {
                         }
                     }
                     Signal::PermissionMode(m) => {
-                        // Not while the user's own change is on its way (BT-04).
-                        if LAUNCH_PERMISSION_MODES.contains(&m.as_str()) && st.mode_pending == 0 {
+                        // Not while the user's own change is on its way (BT-04). Bypass only
+                        // while the chat is opted in (ADR 0011).
+                        let offered = LAUNCH_PERMISSION_MODES.contains(&m.as_str())
+                            || (m == crate::bypass::BYPASS_MODE && st.bypass_opt_in);
+                        if offered && st.mode_pending == 0 {
                             st.mode = m.clone();
                         }
                     }
-                    Signal::BackgroundTasks(n) => st.background = *n,
+                    Signal::BackgroundTasks { all, ambient } => {
+                        st.background = *all;
+                        st.ambient = *ambient;
+                    }
+                    Signal::RunningTasks(n) => st.running_tasks = *n,
+                    Signal::Schedule(expiries) => st.schedule.clone_from(expiries),
+                    Signal::ScheduleUnknown => st.schedule_unknown = true,
+                    Signal::SessionState(state) => st.cli_busy = *state != "idle",
                     Signal::SettingsNotInEffect(text) => {
                         if self.names_own_settings(proc, text) {
                             settings_lost = Some(text.clone());
@@ -653,13 +754,9 @@ impl ChatShared {
                     }
                 }
             }
-            if !st.schedule_unknown
-                && events.iter().any(|e| {
-                    e.kind == EventKind::ToolCallStarted
-                        && e.payload["name"].as_str().is_some_and(|n| SCHEDULING_TOOLS.contains(&n))
-                })
-            {
-                st.schedule_unknown = true;
+            // A new hold gets its own note once the last one ended.
+            if self.close_facts(&st, proc).may_close() {
+                st.held_noted = false;
             }
             self.refresh(&mut st, &mut out_after);
         }
@@ -692,11 +789,21 @@ impl ChatShared {
         }
         // The idle ceiling only while the close predicate holds (what `on_timer` closes on);
         // otherwise a past deadline would wake the loop at once, over and over (BT-02).
+        // While background work holds a quiet chat, the ceiling's time brings its note once
+        // per hold (`held_noted`), and every pending job's expiry (which may let it close).
+        let facts = self.close_facts(&st, proc);
         if let Some(idle) = self.options.chat_idle_exit
-            && self.close_facts(&st, proc).may_close()
+            && (facts.may_close() || (facts.quiet() && !st.held_noted))
         {
             let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
             consider(Timestamp(st.last_activity.0.saturating_add(ms)));
+        }
+        for t in &st.schedule {
+            consider(*t);
+        }
+        drop(st);
+        if let Some(t) = lock(&self.progress).due(now()) {
+            consider(t);
         }
         next
     }
@@ -715,7 +822,11 @@ impl ChatShared {
             open_cards: st.pending.len(),
             control_requests: lock(&proc.outgoing).len(),
             background_tasks: st.background,
+            ambient_tasks: st.ambient,
+            running_tasks: st.running_tasks,
+            scheduled: st.schedule.len(),
             schedule_unknown: st.schedule_unknown,
+            cli_busy: st.cli_busy,
         }
     }
 
@@ -741,16 +852,42 @@ impl ChatShared {
                 json!({ "requestId": id, "reason": "expired" }),
             ));
         }
+        // Progress whose frame is due.
+        out.extend(lock(&self.progress).flush_due(ts));
+        // Jobs whose time ran out no longer hold the chat; the idle clock starts again.
+        let expired_jobs = lock(&self.mapper).expire_schedule(ts);
+        if let Some((event, left)) = expired_jobs {
+            let mut st = lock(&self.state);
+            st.schedule = left;
+            st.last_activity = ts;
+            drop(st);
+            out.push(event);
+        }
         if let Some(idle) = self.options.chat_idle_exit {
-            let close = {
-                let st = lock(&self.state);
+            let (close, held) = {
+                let mut st = lock(&self.state);
                 let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
-                self.close_facts(&st, proc).may_close() && ts.0 >= st.last_activity.0.saturating_add(ms)
+                let facts = self.close_facts(&st, proc);
+                let past = ts.0 >= st.last_activity.0.saturating_add(ms);
+                let held = (past && facts.quiet() && !facts.may_close() && !st.held_noted).then(|| {
+                    st.held_noted = true;
+                    (facts.held_by(), st.schedule.iter().max().copied())
+                });
+                (facts.may_close() && past, held)
             };
             if close && !proc.idle_exit.swap(true, Ordering::AcqRel) {
                 tracing::info!(session = %self.id, "idle ceiling: closing stdin");
                 drop(lock(&proc.stdin).take());
                 out.push(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})));
+            }
+            if let Some((reasons, until)) = held {
+                // Extending the ceiling writes nothing; the chat says why it stays open.
+                tracing::info!(session = %self.id, ?reasons, "idle ceiling held by background work");
+                out.push(app_event(
+                    &self.id,
+                    EventKind::Other("idleCeilingHeld".into()),
+                    json!({ "reasons": reasons, "until": until.map(|t| t.0), "message": held_message(&reasons) }),
+                ));
             }
         }
         let mut st = lock(&self.state);
@@ -944,10 +1081,11 @@ async fn finish(
         }
         st.turn_running = false;
         st.interrupt_sent = false;
-        st.background = 0;
-        st.schedule_unknown = false;
+        reset_background(&mut st);
+        st.queued.clear();
     }
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
+    lock(&shared.progress).clear();
     for (_, tx) in lock(&proc.outgoing).drain() {
         let _ = tx.send(Err(ControlError::Ended));
     }
@@ -1038,6 +1176,9 @@ impl ChatSession {
         if lock(&self.shared.state).faulted {
             return Ok(SentMessage { outcome: SendOutcome::Held("internalError".into()), item_id: None });
         }
+        // A process launched before the bypass opt-in changed restarts now, if it may close
+        // (ADR 0011: "restarts at the next message").
+        self.shared.restart_for_bypass().await;
         let proc = self.shared.ensure_running().await?;
         if !*proc.ready.borrow() {
             let mut rx = proc.ready.subscribe();
@@ -1070,8 +1211,15 @@ impl ChatSession {
         }
         let uuid = uuid::Uuid::new_v4().to_string();
         let queued = {
-            let st = lock(&self.shared.state);
-            st.turn_running || !st.pending.is_empty()
+            let mut st = lock(&self.shared.state);
+            let queued = st.turn_running || !st.pending.is_empty();
+            if queued {
+                st.queued.push(uuid.clone());
+                if st.queued.len() > 64 {
+                    st.queued.remove(0);
+                }
+            }
+            queued
         };
         // The prompt is published before the line is written, so it precedes everything
         // the CLI answers with on the timeline.
@@ -1097,6 +1245,7 @@ impl ChatSession {
             )];
             let mut st = lock(&self.shared.state);
             st.turn_running = false;
+            st.queued.retain(|q| *q != uuid);
             self.shared.refresh(&mut st, &mut out);
             drop(st);
             self.shared.publish(out);

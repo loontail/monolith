@@ -32,8 +32,14 @@ fn count(list: &[String], subtype: &str) -> usize {
     list.iter().filter(|s| *s == subtype).count()
 }
 
+/// Past the read-only floor of `get_context_usage` and `get_settings` (1 s,
+/// `ControlSubtype::min_interval`); the fake's turns end within milliseconds.
+async fn past_the_floor() {
+    tokio::time::sleep(std::time::Duration::from_millis(1_100)).await;
+}
+
 fn view() -> ViewOpen {
-    ViewOpen::opened("session_usage_view")
+    ViewOpen::visible("session_usage_view")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -50,10 +56,12 @@ async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() 
     for n in 1..=5 {
         let from = rec.mark();
         chat.send(text(&format!("hello {n}"))).await.unwrap();
-        let usage = rec.next_kind(from, EventKind::UsageUpdated).await;
         let done = rec.next_kind(from, EventKind::TurnCompleted).await;
         let tokens = done.payload["contextTokens"].as_u64().unwrap();
         assert!(tokens > 0, "turn {n}: {}", done.payload);
+        // The last response's usage (a response with the same usage as the one before
+        // publishes none of its own).
+        let usage = rec.seen.iter().rev().find(|e| e.kind == EventKind::UsageUpdated).expect("usage");
         assert_eq!(usage.payload["contextTokens"].as_u64(), Some(tokens), "the last response's usage");
         assert_eq!(done.payload["contextWindow"], 200_000, "measured against the main model's window");
         last = tokens;
@@ -111,11 +119,23 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     }
     assert_eq!(control_subtypes(&h), after_open);
 
+    // A turn ends at once: the floor refuses the read without a write and keeps it due.
+    let from = rec.mark();
+    chat.send(text("quick")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let written = control_subtypes(&h);
+    assert!(chat.view_reads(&view()).await.is_empty(), "within the floor");
+    assert_eq!(control_subtypes(&h), written, "nothing written");
+    past_the_floor().await;
+    assert_eq!(chat.view_reads(&view()).await.len(), 2, "still this turn's one read");
+    assert!(chat.view_reads(&view()).await.is_empty());
+
     // A turn ends while it is open: at most one more of each.
     for n in 0..2 {
         let from = rec.mark();
         chat.send(text(&format!("next {n}"))).await.unwrap();
         rec.next_kind(from, EventKind::TurnCompleted).await;
+        past_the_floor().await;
         let first = chat.view_reads(&view()).await;
         let second = chat.view_reads(&view()).await;
         assert_eq!(first.len(), 2, "one of each after the turn");
@@ -127,15 +147,16 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
         chat.send(text(&format!("closed {n}"))).await.unwrap();
         rec.next_kind(from, EventKind::TurnCompleted).await;
     }
+    past_the_floor().await;
     assert_eq!(chat.view_reads(&view()).await.len(), 2);
     assert!(chat.view_reads(&view()).await.is_empty());
     let all = control_subtypes(&h);
-    let turns = 1 + 2 + 2;
-    assert_eq!(count(&all, "get_context_usage"), 4, "open, two turns, reopen: {all:?}");
+    let turns = 1 + 1 + 2 + 2;
+    assert_eq!(count(&all, "get_context_usage"), 5, "open, three turns, reopen: {all:?}");
     assert!(count(&all, "get_context_usage") <= turns, "never more than one per turn");
     // Every one in its `summary` detail: no token-count API calls.
     let details: Vec<Value> = h.log_events("get_context_usage").into_iter().map(|l| l["detail"].clone()).collect();
-    assert_eq!(details, vec![json!("summary"); 4]);
+    assert_eq!(details, vec![json!("summary"); 5]);
     assert_eq!(count(&all, "get_usage"), 0, "never from a view");
 
     // No process: nothing to read, nothing written.
@@ -149,6 +170,7 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     let from = rec.mark();
     chat.send(text("again")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
+    past_the_floor().await;
     assert_eq!(chat.view_reads(&view()).await.len(), 2);
     stop_and_check(&h, &chat, &mut rec).await;
 }
@@ -168,6 +190,7 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let from = rec.mark();
     chat.send(text("hello")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
+    past_the_floor().await;
     let from = rec.mark();
     chat.view_reads(&view()).await;
     let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;

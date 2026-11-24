@@ -63,7 +63,8 @@ export interface UsageReport {
 }
 
 /** The report a `/context` or `/usage` answer carries (shown as a table). */
-export type AnswerReport = { kind: 'context'; report: ContextReport } | { kind: 'usage'; report: UsageReport };
+export type AnswerReport =
+  { kind: 'context'; report: ContextReport } | { kind: 'usage'; report: UsageReport };
 
 export type UsageEvent =
   | { type: 'usage'; contextTokens: number | null; model: string | null }
@@ -106,7 +107,14 @@ export function contextReportOf(raw: Value | undefined): ContextReport | null {
     mcpTools: list(p.mcpTools).flatMap((raw) => {
       const t = obj(raw);
       return t
-        ? [{ name: text(t.name), serverName: text(t.serverName), tokens: count(t.tokens), loaded: bool(t.loaded) }]
+        ? [
+            {
+              name: text(t.name),
+              serverName: text(t.serverName),
+              tokens: count(t.tokens),
+              loaded: bool(t.loaded),
+            },
+          ]
         : [];
     }),
     mcpInstructions: list(p.mcpInstructions).flatMap((raw) => {
@@ -124,7 +132,14 @@ export function contextReportOf(raw: Value | undefined): ContextReport | null {
       items: list(skills.items).flatMap((raw) => {
         const k = obj(raw);
         return k
-          ? [{ name: text(k.name), source: text(k.source), pluginName: str(k.pluginName), tokens: count(k.tokens) }]
+          ? [
+              {
+                name: text(k.name),
+                source: text(k.source),
+                pluginName: str(k.pluginName),
+                tokens: count(k.tokens),
+              },
+            ]
           : [];
       }),
     },
