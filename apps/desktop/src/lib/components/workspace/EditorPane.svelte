@@ -1,8 +1,10 @@
 <script lang="ts">
   // A file tab's editor (W3-14), in the lazily loaded editor chunk: the toolbar (the path,
-  // the "edited by" mark, read-only and dirty state), the banners, the editor or Compare,
-  // and the footer. The buffer lives in the open-files store, so hiding the tab (the strip
-  // unmounts it) keeps the text, the undo history and the scroll position.
+  // the "edited by" mark, read-only and dirty state), the banners, and the editor or Compare.
+  // Its footer items (line and column, encoding, line breaks, ...) show in the window's
+  // status bar while the tab is active (W3-11, `activeEditor`). The buffer lives in the
+  // open-files store, so hiding the tab (the strip unmounts it) keeps the text, the undo
+  // history and the scroll position.
   //
   // Size bands (spike-ide recs 16-17): up to 5 MB everything; above that, or with a line
   // over 128 KiB, the plain editor; above 20 MB a placeholder that opens the file outside.
@@ -22,7 +24,7 @@
   import CodeEditor from './CodeEditor.svelte';
   import CompareView from './CompareView.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
-  import EditorFooter from './EditorFooter.svelte';
+  import { activeEditor } from '$lib/workspace/editor/active.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -53,6 +55,14 @@
         });
       } else if (d.buffer && shown) void d.buffer.diskChanged();
     });
+  });
+
+  // The status bar shows this file's footer items while the tab is on screen (W3-11).
+  $effect(() => {
+    const d = doc;
+    const b = buffer;
+    if (!visible || !d || !b) return;
+    return activeEditor.show({ doc: d, buffer: b, reopen: (encoding) => void reopen(encoding) });
   });
 
   /** The line a link asked for (or the Edit's text), once per request. */
@@ -216,6 +226,5 @@
         {/key}
       {/if}
     </div>
-    <EditorFooter {doc} {buffer} onreopen={(e) => void reopen(e)} />
   {/if}
 </div>

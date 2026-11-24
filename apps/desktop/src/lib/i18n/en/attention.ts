@@ -19,7 +19,7 @@ export const attention = area(['attention.'], {
   'attention.account.windowReached': 'Limit reached',
   'attention.account.windowNoFigure': 'Within the limit',
   'attention.account.resets': 'resets {time}',
-  'attention.account.asOf': 'as of {time}',
+  'attention.account.asOf': '· as of {time}',
   'attention.account.stale': 'reset since',
   'attention.account.note': 'Limits only inform',
   'attention.account.signedOut': '{count} signed out',

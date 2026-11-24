@@ -6,14 +6,15 @@
 // - STATUSBAR_START (left): the app's health: accounts with their limits and sign-in, then
 //   the running work.
 // - STATUSBAR_CONTEXT (right, first): the active tab's own items (W3-14's editor: Ln/Col,
-//   selection, language, encoding, EOL, indentation). Each renders only while its tab kind
-//   is the active one (`layout.active.kind`).
+//   selection, wrap, whitespace, indentation, encoding, EOL, language). Each renders only
+//   while its tab is the active one.
 // - STATUSBAR_END (right, last): the policy badge and the CLI version.
 
 import type { Slot } from '$lib/slots';
 import PolicyBadge from '../policy/PolicyBadge.svelte';
 import AccountsItem from './AccountsItem.svelte';
 import CliItem from './CliItem.svelte';
+import EditorItems from './EditorItems.svelte';
 import RunningItem from './RunningItem.svelte';
 
 export const STATUSBAR_START: Slot = [
@@ -21,7 +22,10 @@ export const STATUSBAR_START: Slot = [
   { id: 'running', component: RunningItem },
 ];
 
-export const STATUSBAR_CONTEXT: Slot = [];
+export const STATUSBAR_CONTEXT: Slot = [
+  // W3-14's editor footer, while a file tab is active (lib/workspace/editor/active.svelte.ts).
+  { id: 'editor', component: EditorItems },
+];
 
 export const STATUSBAR_END: Slot = [
   // W2-12's badge, moved here from the title bar (W3-11).

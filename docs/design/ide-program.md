@@ -436,7 +436,7 @@ Each package follows the roadmap's format.
     - The footer shows "Mixed: CRLF 120, LF 3". The only way to convert is W4-02's explicit "Change EOL" command.
     - This replaces ide §4.5's majority-EOL rule for mixed files.
   - **Decoding errors.** A file that decoded with errors opens read-only, with "Reopen with encoding…". Saving its replacement characters would change the file.
-  - **Editor footer** (it moves into W3-11's status bar when that lands: its items register in `STATUSBAR_CONTEXT`, `components/statusbar/slots.ts`, and render only while a file tab is active; [attention.md](attention.md)): line and column, selection count, language, encoding, EOL state, indentation.
+  - **Editor footer** (in W3-11's status bar since the W3-11 merge: `STATUSBAR_CONTEXT`, `components/statusbar/slots.ts`, while a file tab is active; [attention.md](attention.md)): line and column, selection count, language, encoding, EOL state, indentation.
   - **Tabs** (W3-13's strip, kind `file`): preview and pinned, a dirty mark, Close others, Close to the right, restored per project; Ctrl+S, Save All, Ctrl+W.
   - **Autosave** (L11):
     - on by default: after 1 s idle and on focus change;
