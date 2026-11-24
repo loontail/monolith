@@ -368,10 +368,14 @@ export const commands = {
 	 */
 	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
 	/**
-	 *  Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
-	 *  `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 *  An MCP server off or on for this chat, the user's click (W3-02b): kept in the chat's
+	 *  choices for every later launch (`deniedMcpServers`, and `disabledMcpjsonServers` for a
+	 *  project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
+	 *  writes `.claude.json`), the same click turns it off or on in the running CLI
+	 *  (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
+	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`.
 	 */
-	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
+	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
 	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
 	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
 	/**
@@ -391,6 +395,36 @@ export const commands = {
 	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  One change of the chat's extension choices, the user's click (W3-02b; module docs):
+	 *  a plugin off or on (on only when installed), a skill's state, every account connector
+	 *  off, an agent off, the output style. Kept for every later launch; plugins (with the held
+	 *  reload) and skills go to the running process now. Refused without a write: `invalid`,
+	 *  `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+	 */
+	sessionExtensionsChoose: (sessionId: SessionId, change: ExtensionChange_Deserialize, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_choose", { sessionId, change }, options)),
+	/**
+	 *  The plugins the chat's account has installed, as its CLI lists them in the chat's
+	 *  folder (an open Extensions view's read, once per open; `claude plugin list --json` with
+	 *  the profile's environment, under its CLI lock). Only ids, scopes, versions, the enabled
+	 *  flag and error counts come back; the plugins' server definitions are dropped unread.
+	 *  Refused: `trustRequired` (the folder is not trusted now), `authStillRunning`.
+	 */
+	sessionExtensionsPlugins: (sessionId: SessionId, options?: InvokeOptions) => typedError<InstalledPluginView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("session_extensions_plugins", { sessionId }, options)),
+	/**
+	 *  Reload plugins, skills or output styles, the user's click (the Extensions tab's Reload,
+	 *  or "Apply now" in the held-reload dialog: plugins with `hold: false`, which re-reads the
+	 *  conversation without its cache). Refused: `notRunning`, `controlRequestRefused`.
+	 */
+	sessionExtensionsReload: (sessionId: SessionId, what: ExtensionReload, hold: boolean, options?: InvokeOptions) => typedError<ReloadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_reload", { sessionId, what, hold }, options)),
+	/**
+	 *  "Apply now" for choices only a launch applies (agents, the output style, account
+	 *  connectors), the user's click in the restart dialog, which says approvals given in this
+	 *  chat will be asked again: the process ends and a new one resumes the conversation with
+	 *  the chat's choices. Refused without a write: `notRunning`, `chatBusy` (a turn, a card or
+	 *  background work), and the launch's own refusals.
+	 */
+	sessionExtensionsRestart: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_restart", { sessionId }, options)),
 	/**
 	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
 	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
@@ -818,6 +852,25 @@ export type BypassResult = {
 	permissionMode: string,
 };
 
+/**  What a held plugin reload would change. */
+export type CacheImpactView = CacheImpactView_Serialize | CacheImpactView_Deserialize;
+
+/**  What a held plugin reload would change. */
+export type CacheImpactView_Deserialize = {
+	serversAdded: string[],
+	serversRemoved: string[],
+	/**  `adds`, `may-add`, `removes` or `may-remove`. */
+	lspToolChange?: string | null,
+};
+
+/**  What a held plugin reload would change. */
+export type CacheImpactView_Serialize = {
+	serversAdded: string[],
+	serversRemoved: string[],
+	/**  `adds`, `may-add`, `removes` or `may-remove`. */
+	lspToolChange: string | null,
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -836,6 +889,12 @@ export type ChatOptions_Deserialize = {
 	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
 	 */
 	addDirs?: string[] | null,
+	/**
+	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
+	 *  written into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 */
+	extensions?: ExtensionChoices_Deserialize | null,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -853,6 +912,12 @@ export type ChatOptions_Serialize = {
 	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
 	 */
 	addDirs: string[] | null,
+	/**
+	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
+	 *  written into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 */
+	extensions: ExtensionChoices_Serialize | null,
 };
 
 /**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
@@ -890,6 +955,47 @@ export type Choice =
 { kind: "installed"; server: string; path: string } | 
 /**  A program and arguments the user entered. */
 { kind: "custom"; program: string; args: string[] };
+
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView = ChoiceView_Serialize | ChoiceView_Deserialize;
+
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView_Deserialize = {
+	/**
+	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
+	 *  held: the user picks "Apply now" or "At the next start").
+	 */
+	applied: string,
+	/**  The chat's choices after the change. */
+	choices: ExtensionChoices_Deserialize,
+	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	pending: boolean,
+	/**  A held plugin reload's impact. */
+	cacheImpact?: CacheImpactView_Deserialize | null,
+	/**  Plugins turned on that the account does not have installed (not sent). */
+	skipped: string[],
+	/**  An MCP switch's live toggle: when the open view may read again. */
+	mcp?: McpViewReadView_Deserialize | null,
+};
+
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView_Serialize = {
+	/**
+	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
+	 *  held: the user picks "Apply now" or "At the next start").
+	 */
+	applied: string,
+	/**  The chat's choices after the change. */
+	choices: ExtensionChoices_Serialize,
+	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	pending: boolean,
+	/**  A held plugin reload's impact. */
+	cacheImpact: CacheImpactView_Serialize | null,
+	/**  Plugins turned on that the account does not have installed (not sent). */
+	skipped: string[],
+	/**  An MCP switch's live toggle: when the open view may read again. */
+	mcp: McpViewReadView_Serialize | null,
+};
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
@@ -1132,6 +1238,95 @@ export type Event_Serialize = {
 	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
 	raw: Value | null,
 };
+
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange = ExtensionChange_Serialize | ExtensionChange_Deserialize;
+
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange_Deserialize = 
+/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
+{ kind: "plugin"; id: string; on?: boolean | null } | 
+/**  `state: None` drops the chat's entry. */
+{ kind: "skill"; name: string; state?: SkillState | null } | 
+/**  An MCP server off for this chat, or on again. */
+{ kind: "server"; name: string; off: boolean } | 
+/**  Every account connector off for this chat, or back to the account's. */
+{ kind: "connectors"; off: boolean } | 
+/**  An agent off for this chat, or on again. */
+{ kind: "agent"; name: string; off: boolean } | 
+/**  The output style; `None` drops the chat's choice. */
+{ kind: "outputStyle"; style?: string | null };
+
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange_Serialize = 
+/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
+{ kind: "plugin"; id: string; on: boolean | null } | 
+/**  `state: None` drops the chat's entry. */
+{ kind: "skill"; name: string; state: SkillState | null } | 
+/**  An MCP server off for this chat, or on again. */
+{ kind: "server"; name: string; off: boolean } | 
+/**  Every account connector off for this chat, or back to the account's. */
+{ kind: "connectors"; off: boolean } | 
+/**  An agent off for this chat, or on again. */
+{ kind: "agent"; name: string; off: boolean } | 
+/**  The output style; `None` drops the chat's choice. */
+{ kind: "outputStyle"; style: string | null };
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices = ExtensionChoices_Serialize | ExtensionChoices_Deserialize;
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices_Deserialize = {
+	/**
+	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
+	 *  plugin with no entry follows the account's and the project's settings.
+	 */
+	plugins?: { [key in string]: boolean },
+	/**
+	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
+	 *  plugin).
+	 */
+	skills?: { [key in string]: SkillState },
+	/**
+	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
+	 *  the project's `.mcp.json`.
+	 */
+	serversOff?: { [key in string]: boolean },
+	/**  Every account connector off for this chat. */
+	connectorsOff?: boolean,
+	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
+	agentsOff?: string[],
+	/**  The chat's output style; `None` leaves the account's or the project's. */
+	outputStyle?: string | null,
+};
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices_Serialize = {
+	/**
+	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
+	 *  plugin with no entry follows the account's and the project's settings.
+	 */
+	plugins: { [key in string]: boolean },
+	/**
+	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
+	 *  plugin).
+	 */
+	skills: { [key in string]: SkillState },
+	/**
+	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
+	 *  the project's `.mcp.json`.
+	 */
+	serversOff: { [key in string]: boolean },
+	/**  Every account connector off for this chat. */
+	connectorsOff: boolean,
+	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
+	agentsOff: string[],
+	/**  The chat's output style; `None` leaves the account's or the project's. */
+	outputStyle: string | null,
+};
+
+/**  What `session_extensions_reload` reloads. */
+export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
@@ -1555,6 +1750,35 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
+};
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView = InstalledPluginView_Serialize | InstalledPluginView_Deserialize;
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView_Deserialize = {
+	/**  `name@marketplace`. */
+	id: string,
+	/**  The name part (what the chat's init lists). */
+	name: string,
+	scope?: string | null,
+	version?: string | null,
+	/**  On in the account's and the project's settings. */
+	enabled: boolean,
+	errors: number,
+};
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView_Serialize = {
+	/**  `name@marketplace`. */
+	id: string,
+	/**  The name part (what the chat's init lists). */
+	name: string,
+	scope: string | null,
+	version: string | null,
+	/**  On in the account's and the project's settings. */
+	enabled: boolean,
+	errors: number,
 };
 
 /**  An installed version, as the UI shows it. */
@@ -2509,6 +2733,27 @@ export type QuitRequested = {
 	sessions: RunningSession[],
 };
 
+/**  What a reload did. */
+export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
+
+/**  What a reload did. */
+export type ReloadView_Deserialize = {
+	/**  A plugin reload the CLI held (the dialog asks again). */
+	held: boolean,
+	cacheImpact?: CacheImpactView_Deserialize | null,
+	/**  Plugin load errors the CLI counted. */
+	errorCount: number,
+};
+
+/**  What a reload did. */
+export type ReloadView_Serialize = {
+	/**  A plugin reload the CLI held (the dialog asks again). */
+	held: boolean,
+	cacheImpact: CacheImpactView_Serialize | null,
+	/**  Plugin load errors the CLI counted. */
+	errorCount: number,
+};
+
 export type RemovalCheck = RemovalCheck_Serialize | RemovalCheck_Deserialize;
 
 export type RemovalCheck_Deserialize = {
@@ -3194,6 +3439,17 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  How a skill is offered (the four states of the CLI's `skillOverrides`). */
+export type SkillState = 
+/**  Listed to the model and in the `/` menu (the default). */
+"on" | 
+/**  Listed by name only (its description left out of the listing). */
+"name-only" | 
+/**  Only the user can invoke it; the model does not see it. */
+"user-invocable-only" | 
+/**  Not offered at all. */
+"off";
 
 /**  What "Stop idle chats of <account>" did. */
 export type StopIdleResult = {

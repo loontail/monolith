@@ -427,6 +427,9 @@ mod tests {
             ".chat.mcp_toggle(",
             ".chat.mcp_reconnect(",
             ".chat.permission_rules(",
+            ".chat.choose(",
+            ".chat.reload_extensions(",
+            ".chat.restart_for_choices(",
         ];
         let sources = production_sources();
         let mut seen = 0;

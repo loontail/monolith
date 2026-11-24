@@ -92,6 +92,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_mcp_toggle",
     "session_mcp_reconnect",
     "session_mcp_sign_in",
+    // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
+    "session_extensions_choose",
+    "session_extensions_plugins",
+    "session_extensions_reload",
+    "session_extensions_restart",
     // ---- Permissions (sessions/permissions.rs; W3-07) ----
     "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----
