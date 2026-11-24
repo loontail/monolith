@@ -107,24 +107,31 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col bg-background">
-  <div class="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-3">
-    <span class="eyebrow mr-2 flex shrink-0 items-center gap-1.5 text-muted-foreground">
-      <SquareTerminal class="size-3.5" />{t('terminal.panel')}
+  <!-- A compact strip (28 px, 12 px labels): the active tab is marked by a hairline under
+       it, not a pill; a tab's close button shows on hover and on the active tab. -->
+  <div class="flex h-7 shrink-0 items-stretch gap-1 border-b border-border pr-1 pl-2.5">
+    <span
+      class="mr-1.5 flex shrink-0 items-center gap-1 text-[10.5px] font-semibold tracking-[0.08em] text-faint uppercase"
+    >
+      <SquareTerminal class="size-3" />{t('terminal.panel')}
     </span>
     <div
       role="tablist"
       aria-label={t('terminal.tabs')}
-      class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+      class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none]"
     >
       {#each panel.tabs as tab (tab.id)}
         {@const label = tabLabel(tab, nameOf)}
         {@const current = tab.id === panel.activeTab}
         <div
           class={cn(
-            'group flex h-7 max-w-56 shrink-0 items-center rounded-md text-[12.5px]',
-            current ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-hover',
+            'group relative flex max-w-48 shrink-0 items-center text-[12px] leading-none transition-colors duration-150',
+            current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
+          {#if current}
+            <span class="absolute inset-x-1.5 -bottom-px h-px bg-foreground/70" aria-hidden="true"></span>
+          {/if}
           {#if renaming === tab.id}
             <input
               use:focusInput
@@ -133,7 +140,7 @@
               onblur={commitRename}
               aria-label={t('terminal.renameLabel')}
               maxlength="80"
-              class="h-6 w-36 rounded-sm bg-background px-1.5 text-foreground ring-1 ring-ring outline-none"
+              class="h-5 w-32 rounded-[4px] bg-background px-1.5 text-[12px] text-foreground ring-1 ring-ring outline-none"
             />
           {:else}
             <button
@@ -141,31 +148,39 @@
               role="tab"
               aria-selected={current}
               title={activePane && current ? (activePane.startedIn ?? undefined) : undefined}
-              class="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2.5"
+              class="flex h-full min-w-0 items-center gap-1 pr-0.5 pl-2 outline-none focus-visible:underline"
               onclick={() => panel.select(tab.id)}
               ondblclick={() => startRename(tab)}
             >
               <span class="truncate">{label}</span>
-              {#if tab.panes.length > 1}<span class="text-faint">{tab.panes.length}</span>{/if}
+              {#if tab.panes.length > 1}<span class="text-[11px] text-faint">{tab.panes.length}</span>{/if}
               {#if tab.panes.some((p) => p.state === 'exited' || p.state === 'failed')}
-                <span class="size-1.5 shrink-0 rounded-full bg-faint" aria-hidden="true"></span>
+                <span class="size-1 shrink-0 rounded-full bg-faint" aria-hidden="true"></span>
               {/if}
             </button>
             <button
               type="button"
               aria-label={t('terminal.closeTab', { name: label })}
-              class="mr-1 grid size-5 place-items-center rounded-sm text-faint opacity-0 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100"
+              class={cn(
+                'mr-1 grid size-4 place-items-center rounded-[3px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
+                current ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+              )}
               onclick={() => panel.closeTab(tab.id)}
             >
-              <X class="size-3" />
+              <X class="size-2.5" />
             </button>
           {/if}
         </div>
       {/each}
     </div>
 
-    <div class="flex shrink-0 items-center">
-      <IconButton label={t('terminal.new')} onclick={() => newTerminal()} disabled={!panel.started}>
+    <div class="flex shrink-0 items-center gap-px">
+      <IconButton
+        label={t('terminal.new')}
+        size="icon-xs"
+        onclick={() => newTerminal()}
+        disabled={!panel.started}
+      >
         <Plus />
       </IconButton>
       <DropdownMenu.Root>
@@ -186,6 +201,7 @@
       </DropdownMenu.Root>
       <IconButton
         label={t('terminal.split')}
+        size="icon-xs"
         onclick={split}
         disabled={!active || active.panes.length >= MAX_PANES}
       >
@@ -193,6 +209,7 @@
       </IconButton>
       <IconButton
         label={t('terminal.find')}
+        size="icon-xs"
         aria-pressed={finding}
         onclick={() => (finding = !finding)}
         disabled={!activePane?.shellId}
@@ -201,6 +218,7 @@
       </IconButton>
       <IconButton
         label={t('terminal.clear')}
+        size="icon-xs"
         onclick={() => activePane && views.get(activePane.id)?.clear()}
         disabled={!activePane?.shellId}
       >
@@ -208,14 +226,16 @@
       </IconButton>
       <IconButton
         label={t('terminal.kill')}
+        size="icon-xs"
         onclick={() => activePane && panel.kill(activePane.id)}
         disabled={!activePane}
       >
         <Trash2 />
       </IconButton>
-      <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
+      <span class="mx-1 h-3.5 w-px bg-border" aria-hidden="true"></span>
       <IconButton
         label={t('terminal.hide')}
+        size="icon-xs"
         keys={SHORTCUT_KEYS.terminal}
         onclick={() => ui.toggleBottom('terminal')}
       >
