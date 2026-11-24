@@ -11,10 +11,12 @@
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import { tick, untrack } from 'svelte';
   import { formatClock } from '$lib/chat/format';
+  import { appendBlock, commentsDraft } from '$lib/chat/ranges';
   import { baseName, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { WsScope } from '$lib/ipc/bindings';
-  import { app, sessions, ui } from '$lib/stores';
+  import { CHAT_TAB } from '$lib/layout/tabs';
+  import { app, layout, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { joinPath, normPath } from '$lib/workspace/agents';
@@ -81,6 +83,17 @@
       );
   }
 
+  let comments = $derived(chatId ? (review.comments.get(chatId) ?? []) : []);
+
+  /** The comments become one draft in this chat's composer; nothing is sent (C4). */
+  function toDraft(): void {
+    if (!chatId || !live) return;
+    const list = review.takeComments(chatId);
+    if (list.length === 0) return;
+    sessions.editDraft(chatId, appendBlock(live.draft, commentsDraft(list, cwd)));
+    if (layout.pinnedChat === chatId || ui.chatId === chatId) layout.activate(CHAT_TAB);
+  }
+
   async function openFile(file: ReviewFile): Promise<void> {
     if (!chatId) return;
     const r = await workspace.fsResolve({ kind: 'chat', id: chatId } as WsScope, [file.path]);
@@ -136,6 +149,17 @@
           onclick={() => (showDone = !showDone)}
         >
           {t(showDone ? 'review.hideDone' : 'review.showDone')}
+        </button>
+      {/if}
+      {#if comments.length > 0}
+        <button
+          type="button"
+          class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-hover"
+          title={t('review.comments.title')}
+          data-review-to-draft={comments.length}
+          onclick={toDraft}
+        >
+          {t(comments.length === 1 ? 'review.comments.one' : 'review.comments', { count: comments.length })}
         </button>
       {/if}
       {#if waiting > 0 && chatId}
@@ -266,6 +290,9 @@
                       canRevert={!blocked}
                       onkeep={() => keep([change])}
                       onrevert={() => revert(file, [change])}
+                      path={file.path}
+                      comments={comments.filter((c) => c.changeId === change.id)}
+                      oncomment={(c) => chatId && review.comment(chatId, c)}
                     />
                   {/each}
                 {/if}

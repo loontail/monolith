@@ -9,10 +9,13 @@
 //   names, and a file that changed meanwhile. A file Claude created goes to the Recycle Bin.
 // - **Refused before any write**: a file with unsaved edits in a tab (save them first), one an
 //   agent writes right now (L11), and a change that is not in the file any more.
+// - **Comments** on lines wait here (this run only) until a click puts them all into the chat's
+//   composer draft; nothing is sent (C4).
 // - **Decisions** live in the webview's storage per chat: a convenience like the tab sets, so
 //   losing them only brings changes back into the queue.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type { LineComment } from '$lib/chat/ranges';
 import type { WsScope } from '$lib/ipc/bindings';
 import { parseOpenedText, workspace } from '$lib/workspace';
 import { normPath } from './agents';
@@ -55,6 +58,12 @@ export interface OpenDoc {
   readonly buffer: { diskChanged(): Promise<void> } | null;
 }
 
+/** A comment that waits, on a row of a change. */
+export interface PendingComment extends LineComment {
+  readonly changeId: string;
+  readonly row: number;
+}
+
 export interface ReviewDeps {
   chat(id: string): ReviewChat | null;
   /** The open tabs of a file (`normPath`). */
@@ -86,6 +95,8 @@ export class ReviewQueue {
   readonly busy = new SvelteSet<string>();
   /** The last refused revert per change, until the next try. */
   readonly errors = new SvelteMap<string, ReviewError>();
+  /** The comments that wait, per chat. */
+  readonly comments = new SvelteMap<string, readonly PendingComment[]>();
   readonly #deps: ReviewDeps;
   // Plain caches behind `#version`: a read inside a template may load a chat's decisions,
   // which must not count as a state change.
@@ -273,6 +284,23 @@ export class ReviewQueue {
       default:
         return 'failed';
     }
+  }
+
+  // ---- Comments ----
+
+  /** Sets the comment on a row; an empty one removes it. */
+  comment(chatId: string, c: PendingComment): void {
+    const others = (this.comments.get(chatId) ?? []).filter(
+      (x) => x.changeId !== c.changeId || x.row !== c.row,
+    );
+    this.comments.set(chatId, c.comment.trim() ? [...others, c] : others);
+  }
+
+  /** The comments that wait, in the order written; they are gone from the queue. */
+  takeComments(chatId: string): readonly PendingComment[] {
+    const list = this.comments.get(chatId) ?? [];
+    this.comments.delete(chatId);
+    return list;
   }
 
   // ---- Storage ----

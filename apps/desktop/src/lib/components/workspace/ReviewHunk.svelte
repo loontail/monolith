@@ -1,11 +1,13 @@
 <script lang="ts">
   // One change in the review (W4-03): its rows with the old and new line numbers, as the CLI's
-  // patch numbers them, and Keep and Revert. Text only; hidden characters show as tokens.
+  // patch numbers them, and Keep and Revert. A row takes a comment, which waits for the draft.
+  // Text only; hidden characters show as tokens.
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus';
   import { patchRows } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import type { Decision, ReviewChange } from '$lib/workspace/review';
-  import type { ReviewError } from '$lib/workspace/review.svelte';
+  import type { PendingComment, ReviewError } from '$lib/workspace/review.svelte';
   import VisibleText from '../cards/VisibleText.svelte';
 
   let {
@@ -14,22 +16,42 @@
     error,
     busy,
     canRevert,
+    comments,
+    path,
     onkeep,
     onrevert,
+    oncomment,
   }: {
     change: ReviewChange;
     decision: Decision | null;
     error: ReviewError | undefined;
     busy: boolean;
     canRevert: boolean;
+    /** This change's comments that wait. */
+    comments: readonly PendingComment[];
+    path: string;
     onkeep: () => void;
     onrevert: () => void;
+    oncomment: (c: PendingComment) => void;
   } = $props();
   const t = i18n.t;
 
   /** Rows shown before "Show all". */
   const CAP = 300;
   let all = $state(false);
+  /** The row being commented, and its text. */
+  let editing = $state<number | null>(null);
+  let words = $state('');
+
+  function write(row: number): void {
+    editing = row;
+    words = comments.find((c) => c.row === row)?.comment ?? '';
+  }
+
+  function save(row: number, line: number | null, text: string): void {
+    oncomment({ changeId: change.id, row, path, line: change.anywhere ? null : line, text, comment: words });
+    editing = null;
+  }
   let rows = $derived(change.hunk ? patchRows([change.hunk]).filter((r) => r.kind !== 'hunk') : []);
   let shown = $derived(all ? rows : rows.slice(0, CAP));
   let header = $derived.by(() => {
@@ -90,7 +112,7 @@
       {#each shown as row, r (r)}
         <div
           class={cn(
-            'flex w-max min-w-full',
+            'group flex w-max min-w-full',
             row.kind === 'add' && 'bg-state-done/[0.09]',
             row.kind === 'del' && 'bg-state-error/[0.09]',
           )}
@@ -118,7 +140,68 @@
             {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ' '}
           </span>
           <span class="pr-4 whitespace-pre text-body"><VisibleText text={row.text} /></span>
+          {#if row.kind !== 'del' && !decision}
+            <button
+              type="button"
+              class="sticky right-2 ml-auto shrink-0 px-1 text-faint opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
+              title={t('review.comment')}
+              aria-label={t('review.comment')}
+              data-review-comment={r}
+              onclick={() => write(r)}
+            >
+              <MessageSquarePlus class="size-3.5" />
+            </button>
+          {/if}
         </div>
+        {#if editing === r}
+          <div class="flex flex-col gap-1.5 bg-hover px-3 py-2 font-sans">
+            <textarea
+              class="h-14 w-full max-w-[640px] resize-y rounded-md border border-border-strong bg-input px-2 py-1 text-[12.5px] text-foreground"
+              placeholder={t('review.comment.placeholder')}
+              aria-label={t('review.comment')}
+              data-review-comment-text
+              bind:value={words}></textarea>
+            <span class="flex gap-1.5 text-[11.5px]">
+              <button
+                type="button"
+                class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-background"
+                data-review-comment-save
+                onclick={() => save(r, row.new, row.text)}
+              >
+                {t('review.comment.save')}
+              </button>
+              <button
+                type="button"
+                class="h-6 rounded px-2 text-muted-foreground hover:text-foreground"
+                onclick={() => (editing = null)}
+              >
+                {t('review.comment.cancel')}
+              </button>
+            </span>
+          </div>
+        {:else}
+          {#each comments.filter((c) => c.row === r) as c (c.row)}
+            <div
+              class="flex items-start gap-2 bg-hover px-3 py-1.5 font-sans text-[12.5px]"
+              data-review-commented={r}
+            >
+              <button
+                type="button"
+                class="min-w-0 flex-1 text-left whitespace-pre-wrap text-body"
+                onclick={() => write(r)}
+              >
+                {c.comment}
+              </button>
+              <button
+                type="button"
+                class="shrink-0 text-[11.5px] text-faint hover:text-foreground"
+                onclick={() => oncomment({ ...c, comment: '' })}
+              >
+                {t('review.comment.remove')}
+              </button>
+            </div>
+          {/each}
+        {/if}
       {/each}
       {#if rows.length > CAP}
         <button

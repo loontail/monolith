@@ -14,9 +14,12 @@
   import Bot from '@lucide/svelte/icons/bot';
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { mention, mentionPath } from '$lib/chat/mentions';
+  import { appendBlock, rangeMention, selectedLines } from '$lib/chat/ranges';
   import { i18n } from '$lib/i18n/index.svelte';
   import { shortcutFor } from '$lib/keys';
-  import { layout, notices } from '$lib/stores';
+  import { CHAT_TAB } from '$lib/layout/tabs';
+  import { app, layout, notices, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import type { Buffer } from '$lib/workspace/editor/buffer';
@@ -90,6 +93,36 @@
     el.addEventListener(REVIEW_EVENT, onreview);
     return () => el.removeEventListener(REVIEW_EVENT, onreview);
   });
+
+  // "Add to chat" and "Edit with Claude…": the file or the selected lines as text in the draft
+  // of the project's chat (C4: nothing is sent).
+  let chatId = $derived(layout.pinnedChat ?? ui.chatId);
+  let target = $derived(chatId ? sessions.get(chatId) : undefined);
+  let selected = $derived((doc?.cursor.selected ?? 0) > 0);
+
+  function reference(): string | null {
+    const id = chatId;
+    if (!id || !doc || !buffer) return null;
+    const chat = app.chat(id);
+    const cwd = target?.init?.cwd ?? (chat ? (app.project(chat.session.projectId)?.path ?? null) : null);
+    const path = mentionPath(doc.path, cwd);
+    return selected ? rangeMention(path, selectedLines(buffer.state)) : mention(path);
+  }
+
+  function addToChat(): void {
+    const text = reference();
+    if (!chatId || !target || !text) return;
+    const draft = target.draft;
+    sessions.editDraft(chatId, `${draft.trim() ? draft.replace(/\s*$/u, ' ') : ''}${text} `);
+    notices.push('info', t('review.added', { text }));
+  }
+
+  function editWithClaude(): void {
+    const text = reference();
+    if (!chatId || !target || !text) return;
+    sessions.editDraft(chatId, appendBlock(target.draft, `Edit ${text}: `));
+    layout.activate(CHAT_TAB);
+  }
 
   /** "Review N": the chat that made the first waiting change. */
   function openTheReview(): void {
@@ -222,6 +255,28 @@
           <Bot class="size-3 shrink-0" />
           <span class="truncate">{t('editor.editedByAgo', { chat: edited.title, ago: ago(edited.at) })}</span>
         </span>
+      {/if}
+      {#if target && buffer}
+        {#if selected}
+          <button
+            type="button"
+            class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+            title={t('review.editWith.title')}
+            data-edit-with-claude
+            onclick={editWithClaude}
+          >
+            {t('review.editWith')}
+          </button>
+        {/if}
+        <button
+          type="button"
+          class="h-5 rounded px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          title={t('review.addToChat.title')}
+          data-add-to-chat
+          onclick={addToChat}
+        >
+          {t('review.addToChat')}
+        </button>
       {/if}
       {#if pending.length > 0}
         <button

@@ -300,6 +300,20 @@ describe('the review queue (W4-03)', () => {
     expect(s.calls).toEqual([]);
   });
 
+  it('comments wait until one click takes them all; writing them reads and sends nothing', () => {
+    const s = two();
+    const at = { changeId: 'a1#0', path: A, line: 3, text: 'a line 3 (changed)' };
+    s.queue.comment('c1', { ...at, row: 3, comment: 'why?' });
+    s.queue.comment('c1', { ...at, row: 4, line: 4, comment: 'and this' });
+    s.queue.comment('c1', { ...at, row: 3, comment: 'use a constant' });
+    s.queue.comment('c1', { ...at, row: 4, line: 4, comment: '  ' });
+    expect(s.queue.comments.get('c1')?.map((c) => c.comment)).toEqual(['use a constant']);
+    expect(s.queue.takeComments('c1').map((c) => [c.line, c.comment])).toEqual([[3, 'use a constant']]);
+    expect(s.queue.takeComments('c1')).toEqual([]);
+    expect(s.calls).toEqual([]);
+    expect(s.queue.count('c1')).toBe(4);
+  });
+
   it('a new edit of a reviewed file waits again', () => {
     const s = two();
     s.queue.keepAll('c1');
