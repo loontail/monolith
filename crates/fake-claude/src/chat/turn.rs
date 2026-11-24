@@ -35,13 +35,14 @@ pub(super) struct ModelTotals {
     output: u64,
     thinking: u64,
     cache_read: u64,
+    cache_write: u64,
     cost: f64,
 }
 
 /// The `output_tokens` a call's `message_start` reports, and with it every `assistant`
 /// message of the call: a placeholder, not the count (CT:300-304; REAL 8, 17 and 3
 /// against 187 and 1131 in the results).
-fn placeholder(output_tokens: u64) -> u64 {
+pub(super) fn placeholder(output_tokens: u64) -> u64 {
     output_tokens.clamp(1, 8)
 }
 
@@ -162,6 +163,22 @@ impl Chat {
         t.cost += cost;
     }
 
+    /// Adds a subagent's response to the process totals of its model (`modelUsage` counts all
+    /// calls); `usage` is the API's, with the real output count.
+    pub(super) fn charge_agent(&mut self, model: &str, usage: &Value) {
+        let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+        let (input, output) = (n("input_tokens"), n("output_tokens"));
+        let cache_write = n("cache_creation_input_tokens");
+        let cost = (input + cache_write) as f64 * INPUT_PRICE + output as f64 * OUTPUT_PRICE;
+        self.cost_total += cost;
+        let t = self.model_usage.entry(model.to_string()).or_default();
+        t.input += input;
+        t.output += output;
+        t.cache_read += n("cache_read_input_tokens");
+        t.cache_write += cache_write;
+        t.cost += cost;
+    }
+
     /// The input tokens of the process so far, all models (`/compact`'s `pre_tokens`).
     pub(super) fn input_total(&self) -> u64 {
         self.model_usage.values().map(|t| t.input).sum()
@@ -178,7 +195,7 @@ impl Chat {
                     "outputTokens": t.output,
                     "thinkingTokens": t.thinking,
                     "cacheReadInputTokens": t.cache_read,
-                    "cacheCreationInputTokens": 0,
+                    "cacheCreationInputTokens": t.cache_write,
                     "webSearchRequests": 0,
                     "costUSD": (t.cost * 1_000_000.0).round() / 1_000_000.0,
                     "contextWindow": CONTEXT_WINDOW,
@@ -646,6 +663,9 @@ impl Chat {
         log("conversation_reset", json!({ "new_conversation_id": reset_id, "next_session_id": next }));
         self.s.reset_with(next);
         self.conversation = CACHE_START;
+        // V1 (b1-main:170): the totals start over with the conversation.
+        self.model_usage.clear();
+        self.cost_total = 0.0;
         self.in_turn = false;
         let mut r = self.result(acc, "success", false, "", vec![], started, "completed");
         // V1: the local command's result names it.
