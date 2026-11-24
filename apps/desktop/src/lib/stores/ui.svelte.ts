@@ -27,6 +27,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'commandLine', label: 'settings.commandLine' },
   // W4-12: the section shell; W4-10 adds its panel inside (components/settings/languages).
   { id: 'languageServers', label: 'lsp.section' },
+  // W3-07: the rules of a running chat, read-only (components/permissions).
+  { id: 'permissions', label: 'permissions.section' },
   { id: 'about', label: 'settings.about' },
 ] as const satisfies readonly ViewEntry[];
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
@@ -39,6 +41,8 @@ export const PANEL_TABS = [
   { id: 'todos', label: 'panel.todos' },
   { id: 'usage', label: 'panel.usage' },
   { id: 'extensions', label: 'panel.extensions' },
+  // W3-07: the rules this chat's Claude Code applies, read-only (components/permissions).
+  { id: 'permissions', label: 'panel.permissions' },
   { id: 'plan', label: 'panel.plan' },
   { id: 'folders', label: 'panel.folders' },
 ] as const satisfies readonly ViewEntry[];

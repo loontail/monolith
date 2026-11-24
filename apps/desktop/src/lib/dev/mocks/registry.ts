@@ -19,7 +19,8 @@ export type RuntimeNamespace =
   | 'policy'
   | 'worktrees'
   | 'usage'
-  | 'extensions';
+  | 'extensions'
+  | 'permissions';
 export type RuntimeParts = { [K in RuntimeNamespace]?: Partial<Runtime[K]> };
 
 export interface MockArea {

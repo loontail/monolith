@@ -18,6 +18,7 @@ import { home } from './home';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
+import { permissions } from './permissions';
 import { policy } from './policy';
 import { session } from './session';
 import { settings } from './settings';
@@ -49,6 +50,7 @@ export const EN_AREAS = {
   lifecycle,
   terminal,
   lsp,
+  permissions,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

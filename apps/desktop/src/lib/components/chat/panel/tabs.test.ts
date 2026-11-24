@@ -11,6 +11,8 @@ describe('chat panel tab registry (W2-00b)', () => {
       'todos',
       'usage',
       'extensions',
+      // W3-07: the chat's rules, read-only.
+      'permissions',
       'plan',
       'folders',
     ]);
@@ -25,6 +27,7 @@ describe('chat panel tab registry (W2-00b)', () => {
     expect(panelTabOf('usage')).toBe('usage');
     expect(panelTabOf('plan')).toBe('plan');
     expect(panelTabOf('activity')).toBe('activity');
+    expect(panelTabOf('permissions')).toBe('permissions');
     expect(panelTabOf('review')).toBeNull();
     expect(panelTabOf('toString')).toBeNull();
   });

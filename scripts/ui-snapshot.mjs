@@ -733,6 +733,27 @@ const SCENARIOS = {
   // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
   // a server's details, the sign-in in the browser and in the console, the composer chip
   // and the Session popover's section.
+  // W3-07: the Permissions tab (rules from every scope, session grants, the Folders list), under
+  // a managed allowManagedPermissionRulesOnly, with skipped settings files and a withheld
+  // answer, a refused read, and Settings › Permissions.
+  'permissions-tab': mock('demo,perm-rules,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-tab-filtered': mock('demo,perm-rules,open:m1,panel:permissions', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-permissions-filter]').fill('git');
+    await pause(page, 300);
+  }),
+  'permissions-managed': mock('demo,perm-managed,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-errors': mock('demo,perm-errors,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-refused': mock('demo,perm-refuse,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-settings': mock('demo,perm-rules,open:m1', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Permissions');
+    await pause(page, 700);
+  }),
+  'permissions-settings-none': mock('empty', async (page) => {
+    await openSettings(page, 'Permissions');
+    await pause(page, 300);
+  }),
   'ext-tab': mock('demo,ext,open:m1,panel:extensions', (page) => pause(page, 1200)),
   'ext-tab-pending': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 900)),
   'ext-tab-connected': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 5800)),
@@ -835,6 +856,20 @@ const SCENARIOS = {
   }),
   'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
   'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
+  // W3-07: an elicitation on the chat's own channel (URL mode, the server's display copy),
+  // with earlier ones answered, confirmed and completed while open; then "View rules…" on a
+  // permission card, which opens the Permissions tab filtered to the card's tool.
+  'card-elicitation-stdio': mock('card-elicitation-stdio,open:m2', (page) => pause(page, 700)),
+  'card-elicitation-stdio-answered': mock('card-elicitation-stdio,open:m2', async (page) => {
+    await pause(page, 700);
+    await page.getByRole('button', { name: 'Open in browser' }).click();
+    await pause(page, 500);
+  }),
+  'card-view-rules': mock('card-permission,perm-rules,open:m2', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-card-view-rules]').click();
+    await pause(page, 900);
+  }),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Deny with a note' }).click();
     await page

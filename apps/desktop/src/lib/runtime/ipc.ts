@@ -446,4 +446,8 @@ export const ipcRuntime: Runtime = {
         (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
       ),
   },
+  // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
+  permissions: {
+    rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
+  },
 };
