@@ -23,6 +23,8 @@ export class HomeStore {
   starting = $state(false);
   /** Why the last home-composer start was refused (shown above the composer). */
   startError = $state.raw<CommandError | null>(null);
+  /** The start that was refused (its account names the cap refusal; it can run once more). */
+  refused = $state.raw<StartRequest | null>(null);
 
   readonly #ctx: SessionsContext;
 
@@ -39,6 +41,7 @@ export class HomeStore {
     if (this.starting || request.text.trim() === '') return null;
     this.starting = true;
     this.startError = null;
+    this.refused = null;
     try {
       const result = await call(() =>
         this.#ctx
@@ -50,7 +53,10 @@ export class HomeStore {
       if (result.status === 'error') {
         if (needsTrust(result.error))
           this.#ctx.askTrust(request.projectId, 'start', () => this.start(request));
-        else this.startError = result.error;
+        else {
+          this.startError = result.error;
+          this.refused = request;
+        }
         return null;
       }
       const session = this.#ctx.ensure(result.data.sessionId);
@@ -69,5 +75,27 @@ export class HomeStore {
 
   dismissStartError(): void {
     this.startError = null;
+    this.refused = null;
+  }
+
+  /**
+   * "Stop idle chats of <account>" on a refused start (BT-10, the user's click): the checked
+   * chats of the refused start's account end, then that start runs once more, on the same
+   * click. Nothing closes or retries otherwise (C4).
+   */
+  async stopIdleAndStart(chats: SessionId[]): Promise<SessionId | null> {
+    const request = this.refused;
+    if (!request || this.starting || chats.length === 0) return null;
+    this.starting = true;
+    try {
+      const result = await call(() => this.#ctx.rt().sessions.stopIdle(request.profileId, chats));
+      if (result.status === 'error') {
+        this.startError = result.error;
+        return null;
+      }
+    } finally {
+      this.starting = false;
+    }
+    return this.start(request);
   }
 }

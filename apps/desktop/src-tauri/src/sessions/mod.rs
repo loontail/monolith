@@ -335,6 +335,7 @@ mod tests {
             ".handle.interrupt(",
             ".handle.stop(",
             ".handle.answer(",
+            ".chat.close_idle(",
         ];
         let sources = production_sources();
         let mut seen = 0;

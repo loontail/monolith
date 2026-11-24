@@ -2,6 +2,7 @@
 //! its first action after an app restart.
 
 use super::*;
+use dardanus_adapter_claude::structured::UserAction;
 
 /// What `session_start` returns.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -196,7 +197,7 @@ pub async fn session_start(
             let _ = db.delete_session(&id);
         }
         tracing::info!(error = %e, "chat start refused");
-        return Err(CommandError::from_core(e));
+        return Err(launch_refusal(&rt, &profile_id, CommandError::from_core(e)));
     }
     save_options(&rt, &id, &options);
     Ok(SessionStarted { session_id: id })
@@ -283,8 +284,121 @@ pub async fn session_send(
             .map(|a| ChatAttachment { name: a.name, media_type: a.media_type, data_base64: a.data_base64 })
             .collect(),
     };
-    let outcome = live.chat.send(msg).await.map_err(CommandError::from_core)?;
+    let profile = live.chat.profile_id().clone();
+    let outcome = live.chat.send(msg).await.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
     Ok(send_result(outcome))
+}
+
+/// The profile cap refused the user's launch (`profileBusy`, BT-10): when chats of that
+/// same account may be closed (`may_close`), the refusal says so (`profileCap`) and the
+/// UI lists them (`profile_idle_chats`) with "Stop idle chats of <account>"; otherwise it
+/// stays `profileBusy`. Nothing closes here: only the user's click does.
+pub(super) fn launch_refusal(rt: &Runtime, profile: &ProfileId, e: CommandError) -> CommandError {
+    if e.code.as_deref() != Some("profileBusy") {
+        return e;
+    }
+    cap_refusal(idle_chats(rt, profile).len(), e)
+}
+
+fn cap_refusal(closable: usize, e: CommandError) -> CommandError {
+    if closable == 0 {
+        return e;
+    }
+    CommandError::refused(
+        "profileCap",
+        format!(
+            "this account already runs as many chats as it may at once; {closable} of them can be stopped to make room"
+        ),
+    )
+}
+
+/// One chat the cap refusal offers to stop.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IdleChat {
+    pub session_id: SessionId,
+    pub title: String,
+}
+
+/// The running chats of `profile` that pass the close predicate, oldest first.
+fn idle_chats(rt: &Runtime, profile: &ProfileId) -> Vec<IdleChat> {
+    let mut out: Vec<(Timestamp, IdleChat)> = rt
+        .sessions
+        .all()
+        .into_iter()
+        .filter(|s| s.chat.profile_id() == profile && s.chat.may_close())
+        .map(|s| {
+            let stored = rt.db().ok().and_then(|db| db.get_session(&s.id).ok().flatten());
+            let created = stored.as_ref().map_or(Timestamp(0), |x| x.created_at);
+            let title = stored.map(|x| x.title).unwrap_or_default();
+            (created, IdleChat { session_id: s.id.clone(), title })
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.session_id.as_str().cmp(b.1.session_id.as_str())));
+    out.into_iter().map(|(_, c)| c).collect()
+}
+
+/// The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
+/// refusal shows them, all checked). Never chats of another account (C5).
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_idle_chats(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+) -> Result<Vec<IdleChat>, CommandError> {
+    let rt = Arc::clone(&rt);
+    tauri::async_runtime::spawn_blocking(move || Ok(idle_chats(&rt, &profile_id))).await.map_err(CommandError::join)?
+}
+
+/// What "Stop idle chats of <account>" did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct StopIdleResult {
+    /// The chats whose process ended.
+    pub stopped: Vec<SessionId>,
+    /// Checked chats left running: another account's, gone, or busy again (an open card,
+    /// a turn, background work) when the click came.
+    pub skipped: Vec<SessionId>,
+}
+
+/// "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+/// the stdin of each checked chat of `profile_id` that still passes the close predicate
+/// (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
+/// them to end. The UI then retries its launch once, on the same click. Approvals given
+/// in those chats are asked again when they resume (the dialog says so, L21).
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_stop_idle_chats(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+    session_ids: Vec<SessionId>,
+) -> Result<StopIdleResult, CommandError> {
+    let by = UserAction::clicked("profile_stop_idle_chats");
+    let mut closed = Vec::new();
+    let mut skipped = Vec::new();
+    for id in session_ids {
+        match rt.sessions.find(&id) {
+            Some(live) if live.chat.profile_id() == &profile_id && live.chat.close_idle(&by).await => {
+                closed.push(live);
+            }
+            _ => skipped.push(id),
+        }
+    }
+    // Their inputs are closed already: they end together, so one deadline bounds them all.
+    let deadline = tokio::time::Instant::now() + rt.adapter.config().session.stop_grace;
+    for live in &closed {
+        live.wait_exited(deadline.saturating_duration_since(tokio::time::Instant::now())).await;
+    }
+    let mut stopped = Vec::new();
+    for live in closed {
+        if live.has_exited() {
+            stopped.push(live.id.clone());
+        } else {
+            skipped.push(live.id.clone());
+        }
+    }
+    tracing::info!(profile = %profile_id, stopped = stopped.len(), skipped = skipped.len(), "stopped idle chats");
+    Ok(StopIdleResult { stopped, skipped })
 }
 
 /// The control-protocol interrupt, only while a turn runs (once per turn).
@@ -337,6 +451,24 @@ mod tests {
                 warnings: vec![]
             }
         );
+    }
+
+    #[test]
+    fn the_cap_refusal_offers_stopping_only_when_chats_of_that_account_may_close() {
+        let busy = || CommandError::refused("profileBusy", "the profile runs 4 sessions (the limit)");
+        assert_eq!(cap_refusal(0, busy()).code.as_deref(), Some("profileBusy"), "nothing closable");
+        let cap = cap_refusal(2, busy());
+        assert_eq!(cap.code.as_deref(), Some("profileCap"));
+        assert!(cap.message.contains('2'), "{}", cap.message);
+        // Only the cap: other refusals pass through, and without closable chats it stays busy.
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
+        let p = ProfileId::new("ab12cd34");
+        assert_eq!(launch_refusal(&rt, &p, busy()).code.as_deref(), Some("profileBusy"));
+        let other = CommandError::refused("notSignedIn", "x");
+        assert_eq!(launch_refusal(&rt, &p, other).code.as_deref(), Some("notSignedIn"));
+        assert!(idle_chats(&rt, &p).is_empty());
     }
 
     #[test]

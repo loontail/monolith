@@ -23,6 +23,7 @@ import {
   type EffectiveSettings,
   type Effort,
   type EffortSettings,
+  type IdleChat,
   type InteractionAnswer,
   type ModelInfo,
   type OutgoingMessage,
@@ -448,6 +449,49 @@ export class SessionsStore {
   dismissRefusal(id: SessionId): void {
     const session = this.live.get(id);
     if (session) session.refusal = null;
+  }
+
+  // -------------------------------------------------------------------------------------
+  // The profile cap (BT-10): its refusal lists the same account's idle chats
+
+  /** The account of a chat (its cap refusal names only that account, C5). */
+  profileOf(id: SessionId): ProfileId | null {
+    return this.#hooks.profileOf?.(id) ?? null;
+  }
+
+  /**
+   * The cap refusal's list: the account's running chats that may be closed now (no turn,
+   * card, pending request or background work). A read; nothing reaches a CLI.
+   */
+  idleChats(profileId: ProfileId): Promise<Result<IdleChat[]>> {
+    return call(() => this.#rt().sessions.idleChats(profileId));
+  }
+
+  /**
+   * "Stop idle chats of <account>" on a refused send (the user's click): the checked
+   * chats' input closes, then this chat's message goes out again, once, as part of the
+   * same click. Nothing closes or retries otherwise (C4).
+   */
+  async stopIdleAndSend(id: SessionId, profileId: ProfileId, chats: SessionId[]): Promise<boolean> {
+    const session = this.live.get(id);
+    if (!session || session.pending || session.sending || chats.length === 0) return false;
+    session.pending = 'stopIdle';
+    try {
+      const result = await call(() => this.#rt().sessions.stopIdle(profileId, chats));
+      if (result.status === 'error') {
+        session.refusal = result.error;
+        return false;
+      }
+      session.refusal = null;
+    } finally {
+      session.pending = null;
+    }
+    return this.send(id);
+  }
+
+  /** The same for a refused start in the home composer: the start runs once more. */
+  stopIdleAndStart(chats: SessionId[]): Promise<SessionId | null> {
+    return this.home.stopIdleAndStart(chats);
   }
 
   // -------------------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 import type { Value } from '$lib/ipc/client';
 import type { CommandError } from '$lib/runtime/types';
 import { MOCK_MODELS, resolved } from './composer';
-import { fail, type MockArea } from './registry';
+import { fail, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import { PROJECTS } from './sidebar';
 import type { MockSession } from './world';
@@ -27,6 +27,17 @@ const REFUSALS: Readonly<Record<string, [string, string, CommandError['kind']]>>
     'unavailable',
   ],
   'refusal-signin': ['notSignedIn', 'The profile Work has no sign-in yet.', 'refused'],
+  'refusal-cap': [
+    'profileCap',
+    'this account already runs as many chats as it may at once; 2 of them can be stopped to make room',
+    'refused',
+  ],
+  'refusal-busy': ['profileBusy', 'the profile ab12cd34 runs 4 sessions (the limit)', 'refused'],
+  'refusal-identity-changed': [
+    'chatIdentityChanged',
+    'this chat started under a different sign-in of this account; it stays readable but cannot continue under the current one',
+    'refused',
+  ],
 };
 
 const SLASH = [
@@ -115,6 +126,11 @@ export const session: MockArea = {
     'refusal-identity': 'starts and sends are refused: the sign-in does not match',
     'refusal-bridge': 'starts and sends are refused: the bridge did not start',
     'refusal-signin': 'starts and sends are refused: the account is not signed in',
+    'refusal-cap':
+      'starts and sends are refused at the profile cap; two idle chats of the same account can be stopped (then it goes on)',
+    'refusal-busy': 'starts and sends are refused at the profile cap; no chat of the account is idle',
+    'refusal-identity-changed':
+      'sends are refused: the chat started under a different sign-in of its account',
   },
   gate: (world) => {
     const refusal = Object.keys(REFUSALS).find((f) => world.flags.has(f));
@@ -122,4 +138,23 @@ export const session: MockArea = {
     const [code, message, kind] = REFUSALS[refusal] as [string, string, CommandError['kind']];
     return fail(code, message, kind);
   },
+  runtime: (world) => ({
+    sessions: {
+      // The cap refusal's list: the other idle chats of the first chat's account (Work).
+      idleChats: async (profileId) => {
+        await wait(150);
+        const idle = world.chats
+          .filter((c) => c.profileId === profileId && c.status.state !== 'working')
+          .slice(1, 3)
+          .map((c) => ({ sessionId: c.id, title: c.title }));
+        return ok(idle);
+      },
+      // "Stop idle chats": they end, and the cap no longer refuses (the retry goes through).
+      stopIdle: async (_profileId, sessionIds) => {
+        await wait(600);
+        world.flags.delete('refusal-cap');
+        return ok({ stopped: sessionIds, skipped: [] });
+      },
+    },
+  }),
 };

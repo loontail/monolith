@@ -1,7 +1,8 @@
 <script lang="ts">
   // Why a chat could not start (docs/design/ui-sessions.md 5): the exact reason from the
   // runtime and at most one action, which only runs on the user's click. Never an offer to
-  // use another account (hard constraint 5).
+  // use another account (hard constraint 5): the profile cap's refusal names and stops only
+  // chats of the same account (BT-10), and a chat whose sign-in changed offers nothing (T10).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
@@ -9,14 +10,18 @@
   import X from '@lucide/svelte/icons/x';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { CommandError } from '$lib/runtime/types';
+  import type { CommandError, IdleChat, SessionId } from '$lib/runtime/types';
   import { refusalOf } from '$lib/sessions/state';
-  import { cli } from '$lib/stores';
+  import { accounts, cli, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import CapRefusal from './CapRefusal.svelte';
 
   let {
     error,
     busy = false,
+    chat = null,
+    account: accountOverride,
+    idle: idleOverride,
     onSignIn,
     onRetry,
     onOpenCli,
@@ -25,6 +30,11 @@
   }: {
     error: CommandError;
     busy?: boolean;
+    /** The open chat whose send was refused; null for the home composer's start. */
+    chat?: SessionId | null;
+    /** The cap's account label and idle chats when the caller has them (else the stores). */
+    account?: string | null;
+    idle?: IdleChat[] | null;
     onSignIn?: () => void;
     onRetry?: () => void;
     onOpenCli?: () => void;
@@ -34,6 +44,38 @@
 
   const t = i18n.t;
   let refusal = $derived(refusalOf(error));
+
+  // The profile cap: the refused launch's account, its label, its idle chats (a read).
+  let profileId = $derived(
+    refusal.kind !== 'cap'
+      ? null
+      : chat
+        ? sessions.profileOf(chat)
+        : (sessions.home.refused?.profileId ?? null),
+  );
+  let account = $derived(
+    accountOverride !== undefined
+      ? accountOverride
+      : profileId
+        ? (accounts.view(profileId)?.profile.label ?? null)
+        : null,
+  );
+  let loaded = $state<IdleChat[] | null>(null);
+  $effect(() => {
+    if (idleOverride !== undefined || !profileId) return;
+    const id = profileId;
+    loaded = null;
+    void sessions.idleChats(id).then((r) => {
+      if (profileId === id) loaded = r.status === 'ok' ? r.data : [];
+    });
+  });
+  let idle = $derived(idleOverride !== undefined ? idleOverride : loaded);
+  let stopping = $derived(busy || (chat ? sessions.get(chat)?.pending === 'stopIdle' : sessions.starting));
+
+  function stopIdle(ids: SessionId[]): void {
+    if (chat && profileId) void sessions.stopIdleAndSend(chat, profileId, ids);
+    else if (!chat) void sessions.stopIdleAndStart(ids);
+  }
 </script>
 
 <div
@@ -51,7 +93,16 @@
   </span>
   <div class="min-w-0 flex-1">
     <p class="pr-6 text-[13.5px] leading-5 font-medium text-foreground">{t(refusal.title)}</p>
-    <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t(refusal.body)}</p>
+    <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+      {#if refusal.kind === 'cap'}
+        {account ? t('refusal.cap.body', { account }) : t('refusal.cap.bodyNoAccount')}
+      {:else}
+        {t(refusal.body)}
+      {/if}
+    </p>
+    {#if refusal.kind === 'cap'}
+      <CapRefusal {account} chats={idle} busy={stopping} onStop={stopIdle} />
+    {/if}
     {#if refusal.kind === 'belowGate' && cli.info}
       <dl class="mt-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-0.5 text-[12.5px]">
         <dt class="text-muted-foreground">{t('cli.installed')}</dt>
@@ -60,7 +111,7 @@
         <dd class="font-mono text-foreground select-text">{t('cli.atLeast', { version: cli.info.gate })}</dd>
       </dl>
     {/if}
-    {#if refusal.detail && refusal.kind !== 'runtimeMissing'}
+    {#if refusal.detail && refusal.kind !== 'runtimeMissing' && refusal.kind !== 'cap'}
       <p
         class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
       >

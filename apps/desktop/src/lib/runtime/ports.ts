@@ -15,6 +15,7 @@ import type {
   CliInfo,
   DefaultLoginView,
   EffortSettings,
+  IdleChat,
   InteractionAnswer,
   InteractionRequest,
   ModelInfo,
@@ -30,6 +31,7 @@ import type {
   SessionId,
   SettingsApplied,
   SignInEvent,
+  StopIdleResult,
   TerminalEvent,
   TrustStatus,
 } from './types';
@@ -156,6 +158,17 @@ export interface SessionPort {
   attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
+  /**
+   * -> `profile_idle_chats(profileId)`: the account's running chats that may be closed now
+   * (no turn, card, pending request or background work); the cap refusal lists them. A read.
+   */
+  idleChats(profileId: ProfileId): Promise<Result<IdleChat[]>>;
+  /**
+   * -> `profile_stop_idle_chats(profileId, sessionIds)`: only from "Stop idle chats of
+   * <account>" on the cap refusal. Their input closes (nothing is written to a CLI) and the
+   * call waits for them to end; the caller then retries its launch once, on the same click.
+   */
+  stopIdle(profileId: ProfileId, sessionIds: SessionId[]): Promise<Result<StopIdleResult>>;
 }
 
 export interface TrustPort {

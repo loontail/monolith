@@ -187,6 +187,19 @@ export const commands = {
 	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
+	/**
+	 *  The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
+	 *  refusal shows them, all checked). Never chats of another account (C5).
+	 */
+	profileIdleChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<IdleChat[], CommandError_Serialize>(__TAURI_INVOKE("profile_idle_chats", { profileId }, options)),
+	/**
+	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
+	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
+	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
+	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 */
+	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**  What the project folder will run in a chat, and whether the user trusted exactly that. */
 	projectTrustStatus: (projectId: ProjectId, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId }, options)),
 	/**
@@ -539,6 +552,12 @@ export type IdentityPin_Serialize = {
 	/**  Salted hash of the account e-mail, only if the CLI reports one. */
 	emailHash: string | null,
 	pinnedAt: Timestamp,
+};
+
+/**  One chat the cap refusal offers to stop. */
+export type IdleChat = {
+	sessionId: SessionId,
+	title: string,
 };
 
 /**  One vendor CLI install found on the machine (brief A.12). */
@@ -1084,7 +1103,7 @@ export type Session_Deserialize = {
 	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
 	 *  chats stored before it existed, until their profile's stored pin fills it in.
 	 */
-	startedIdentity: string | null,
+	startedIdentity?: string | null,
 };
 
 export type Session_Serialize = {
@@ -1106,7 +1125,7 @@ export type Session_Serialize = {
 	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
 	 *  chats stored before it existed, until their profile's stored pin fills it in.
 	 */
-	startedIdentity?: string | null,
+	startedIdentity: string | null,
 };
 
 export type SettingKey = 
@@ -1146,6 +1165,17 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  What "Stop idle chats of <account>" did. */
+export type StopIdleResult = {
+	/**  The chats whose process ended. */
+	stopped: SessionId[],
+	/**
+	 *  Checked chats left running: another account's, gone, or busy again (an open card,
+	 *  a turn, background work) when the click came.
+	 */
+	skipped: SessionId[],
+};
 
 export type StopResult = {
 	/**  No process runs for the chat any more. */
