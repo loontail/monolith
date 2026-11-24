@@ -614,6 +614,52 @@ const SCENARIOS = {
     await page.locator('[data-context-ring]').click();
     await pause(page, 700);
   }),
+  // W3-02a: the Extensions tab (servers in several states, plugins with a load error,
+  // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
+  // a server's details, the sign-in in the browser and in the console, the composer chip
+  // and the Session popover's section.
+  'ext-tab': mock('demo,ext,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-pending': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 900)),
+  'ext-tab-connected': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 5800)),
+  'ext-tab-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-details': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="issue-tracker"] [data-server-details-toggle]').click();
+    await pause(page, 300);
+  }),
+  'ext-tab-lists': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-extensions-group="skills"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-signin': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 700);
+  }),
+  'ext-signin-done': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2800);
+  }),
+  'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2200);
+  }),
+  'ext-signin-console': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 500);
+    await page.locator('[data-mcp-sign-in-console]').click();
+    await pause(page, 3000);
+  }),
+  'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-session-trigger]').click();
+    await pause(page, 800);
+  }),
   'usage-tab': mock('demo,open:m1,panel:usage', (page) => pause(page, 900)),
   'usage-tab-capped': mock('demo,usage-capped,open:m1,panel:usage', async (page) => {
     await pause(page, 900);

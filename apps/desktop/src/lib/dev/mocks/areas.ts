@@ -10,6 +10,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { extensions } from './extensions';
 import { notices } from './notices';
 import { policy } from './policy';
 import type { MockArea } from './registry';
@@ -43,6 +44,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   bypass,
   // After chat: it adds to m1's seeded history.
   usage,
+  // After chat: it adds m1's extension lists and MCP servers (W3-02a).
+  extensions,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };
