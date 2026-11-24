@@ -65,6 +65,8 @@ Everything that closes a chat's process without the user's Stop uses it:
 - **"Stop idle chats of <account>"** (W2-03, the click).
 - **Automatic eviction (BT-10, L19).** Inside the user's own `session_start` or `session_send` whose launch meets the profile cap (`profileBusy`), the oldest chat of that account that passes `may_close` (never the chat that needs the room, never another account's, C5) is closed (`ChatSession::evict`: stdin closes, nothing is written, its `chatEvicted` note goes out), the call waits up to `stop_grace` for it to end, and the launch or send runs once more. Without such a chat, or when it did not end, the refusal is W2-03's (`profileCap` or `profileBusy`).
 
+The quit reads the same facts (`quit.rs` `busy_of`, ADR 0027): a process that passes ends without a question, every other chat is listed with its reasons, and nothing of it ends before the user's click.
+
 **`backgroundWork` (BT-14).** A send or launch that finds the chat's process with its input closed but still running (the CLI finishing background work) waits 2 s (`BACKGROUND_WORK_WAIT`) and then refuses with `backgroundWork` ("Claude Code is finishing background work in this chat; stop it to continue") instead of a 20 s wait and `conversationOpen`. The job ends such a process after `stop_grace` (8 s, F19). A process that already ended is still waited for (its cleanup is bounded).
 
 ## IPC

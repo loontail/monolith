@@ -1,29 +1,39 @@
-# Attention: notifications, the status bar and login expiry
+# Attention: notifications, the taskbar, the tray, limit resets, login expiry and the status bar
 
-Date: 2026-11-24. Status: built by W3-11 (roadmap §4, "W3-11 Attention"; report: [../reports/w3-11.md](../reports/w3-11.md)).
+Date: 2026-11-25. Status: built by W3-11 (roadmap §4, "W3-11 Attention"; report: [../reports/w3-11.md](../reports/w3-11.md)); limit resets, the tray, start with Windows and the settings rows by AI-4 (docs/design/redesign/agents-inbox.md 2.5-2.7, 6.2-6.6; [ADR 0027](../adr/0027-lifetime-in-the-tray-and-start-with-windows.md); report: [../reports/ai-4.md](../reports/ai-4.md)).
 
-Owned by W3-11. The contract of this area goes here: the IPC commands and the event, the settings, the status bar's slots, and what each surface may say. Sources: brief §8.2 (status bar), §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work); ux-audit P1-5; ux-patterns §11.
+The contract of this area goes here: the IPC commands and the events, the settings, the status bar's slots, and what each surface may say. Sources: brief §8.2 (status bar), §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work); ux-audit P1-5; ux-patterns §11.
 
 ## Rules
 
-- **Notifications only open.** A click brings the window forward and opens the chat or shows the card. Nothing reachable from a notification answers a card, writes to a CLI or changes a setting (brief §8.4; C4; C11).
+- **Notifications and the tray only open.** A click brings the window forward and opens the chat, shows the card or opens the Inbox; the tray's menu can also ask to quit, which goes through the quit dialog. Nothing reachable from a notification or the tray answers a card, writes to a CLI or changes a setting (brief §8.4; C4; C11).
 - **Text from ids.** The UI asks with a kind and ids; the core builds the text from the store. It names the chat and, for a card, its kind and tool (the card's title), never a tool input, command, path or prompt (brief §8.8).
-- **Only while away.** A notification is shown only while the main window is not focused (or is minimized), and only with its switch on. The UI and the core both check.
-- **Limits inform (C5).** The status bar names each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › Accounts.
-- **No update checks (C12).** The CLI item compares the version Monolith finds with the one it was verified with; it never asks the network.
+- **Only while away.** A notification is shown only while the main window is not focused (or is minimized, or in the tray), and only with its switch on. The UI and the core both check. The note about the tray is the one that has no switch; it is shown once ever.
+- **Limits inform (C5).** The status bar, a limit's reset and its notice name each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › Accounts. Nothing goes on by itself when a limit resets.
+- **No update checks (C12).** The CLI item shows the version Monolith finds; it never asks the network.
 
 ## IPC
 
 | Command | In ACL | What it does |
 |---|---|---|
 | `attention_notify(kind: "needsYou" \| "finished", sessionId, requestId \| null) -> NotifyOutcome` | yes | `shown`, `focused` (the window has the focus), `off` (the kind's switch), `notOpen` (the card is not open any more), `unsupported` (not Windows), `failed` (Windows refused; logged). A needs-you notification must name its card (`invalidValue` otherwise). A read of the store; nothing reaches a CLI |
-| `attention_badge(count) -> null` | yes | The taskbar button's overlay: the count on an amber disc ("9+" above 9), cleared at 0 or while `notifications.badge` is off. Unchanged counts do nothing |
+| `attention_state(needsYou, working, unsaved) -> null` | yes | What the UI sees: how many chats wait, whether a turn or an agent runs, how many files are not saved. The core draws the taskbar button's overlay (the number on a disc in `attentionFill`, ink `onAttention`, "9+" above 9; none at 0 or while `notifications.needsYou` is off) and the tray icon from it, and a quit asks about the files. Unchanged facts draw nothing |
+| `attention_status() -> { notifications: "on" \| "offInWindows" \| "unsupported" }` | yes | Whether Windows shows Monolith's notifications (`ToastNotifier.Setting`); `unsupported`: nobody registered the app's id (a build that was not installed). Error `platform`; `unavailable` (`unsupported`) off Windows |
+| `open_windows_settings(page: "notifications" \| "startupApps") -> null` | yes | Opens that page of Windows' Settings (two fixed `ms-settings:` addresses), on the user's click |
+| `autostart_get() -> AutostartView { on, blocked: null \| "windows" }` | yes | "Open when Windows starts" as the system has it (below) |
+| `autostart_set(on) -> AutostartView` | yes | The user's switch; the answer is what the system has then. Errors: `platform` with Windows' reason; `unavailable` (`unsupported`) off Windows |
 
-Event `attention-activated` (`AttentionActivated { sessionId, requestId \| null }`, tauri-specta): the user clicked a notification of this run. The UI's handler (`stores/attention.svelte.ts` `activate`) opens the chat and, with `requestId`, scrolls to the card (`sessions.requestFocus`). Clicks on a notification from an earlier run, or older than the last 64, open nothing.
+Events (tauri-specta):
 
-`cli_status` adds `verifiedVersion` (the Claude Code version Monolith was verified with, `reports::VERIFIED_CLI_VERSION`).
+- `attention-activated` (`AttentionActivated { sessionId \| null, requestId \| null }`): the user clicked a notification of this run. The UI's handler (`stores/attention.svelte.ts` `activate`) opens the chat and, with `requestId`, scrolls to the card (`sessions.requestFocus`); without a chat it opens the Inbox (a limit whose chat is not known or gone has none). Clicks on a notification from an earlier run, or older than the last 64, open nothing.
+- `limit-reset` (`LimitReset { profileId, label, window \| null, sessionId \| null }`): a limit of that account has reset; `window` is the model for a model's limit.
+- `open-inbox`: Inbox in the tray's menu. The UI opens it.
 
-### Notification text (`notifications.rs` `toast_text`)
+The quit's command and event are in [session-runtime.md](session-runtime.md) "Exit".
+
+`cli_status` has `verifiedVersion` (the Claude Code version Monolith was verified with, `reports::VERIFIED_CLI_VERSION`); the UI does not show it.
+
+### Notification text (`notifications.rs` `toast_text`, `limit_text`)
 
 | Kind | Title | Body |
 |---|---|---|
@@ -32,14 +42,16 @@ Event `attention-activated` (`AttentionActivated { sessionId, requestId \| null 
 | needs you: plan | the chat's name | "A plan waits for your review" |
 | needs you: elicitation | the chat's name | "`<server>` asks for your input" |
 | finished | the chat's name | "Finished" |
+| limit reset | the account's label | "The limit has reset"; a model's: "The Opus limit has reset" |
+| the window went to the tray (once ever) | "Monolith keeps working" | "Open or quit it from the tray." |
 
 - The chat's name is its stored title only once the chat was renamed (a `chatRenamed` event: the user's rename or the CLI's); otherwise "Chat in `<project>`", because a title taken from the first prompt is prompt text.
 - Names lose control, format and bidirectional characters, fold whitespace and are cut at 60 characters. A tool or server name keeps its leading run of `A-Z a-z 0-9 _ . : -` (at most 48), so an argument never follows it; `mcp__server__tool` reads "tool (server)".
-- One notification per chat and kind in the Action Center (the tag is a hash of the chat id; the group is `monolith.needsYou` or `monolith.finished`). Monolith's groups leave the Action Center when the app exits: a click on one after that would start the app behind the id (PowerShell, in a debug build) instead of opening anything.
+- One notification per chat and kind in the Action Center, and per account and limit (the tag is a hash of the id; the groups are `monolith.needsYou`, `monolith.finished`, `monolith.limit` and `monolith.tray`). Monolith's groups leave the Action Center when the app exits: a click on one after that would start the app behind the id (PowerShell, in a debug build) instead of opening anything.
 
 ### AppUserModelID
 
-Release builds use the bundle identifier (`dev.monolith.desktop`), which the installer's Start menu shortcut carries. Debug builds use Windows PowerShell's id, as Tauri's own notification plugin does in development: an unpackaged build has no registered id, and registering one would write the registry. So in debug builds the notifications sit under "Windows PowerShell".
+Release builds use the bundle identifier (`dev.monolith.desktop`), which the installer's Start menu shortcut carries. Debug builds use Windows PowerShell's id, as Tauri's own notification plugin does in development: an unpackaged build has no registered id, and registering one would write the registry. So in debug builds the notifications sit under "Windows PowerShell". A release build that was not installed has no registered id: it shows none, and Settings says so (`attention_status`).
 
 ## When the UI asks (`stores/attention.svelte.ts`)
 
@@ -48,9 +60,30 @@ The attention store reads every chat's live events after the session store's sub
 - **Needs you:** a `cardOpened`, once per card.
 - **Finished:** a `turnCompleted` marks the chat; it is sent once the chat is not working (a queued message keeps it working), no card waits, none of its background tasks runs (the CLI's live set, W3-01b's `backgroundOf(id).running`) and the CLI does not say its session is `running` (`sessionStateChanged`, D7 (1)). While a task runs it waits for the last one to end; after a background agent ends, the CLI runs a turn of its own to deliver the result, and only its `idle` after that turn says the chat is done, so one piece of work gives one notification. Scheduled wakeups and crons do not hold it back. A `turnFailed` clears the mark; a card that opens replaces it.
 - **Focus:** `win.focused && win.visible`. `win.focused` follows the OS window's focus events (`onFocusChanged`): WebView2 keeps the page's own focus (`document.hasFocus()`) while the window is minimized or behind another app.
-- **Badge:** `needsYouCount(sessions.inbox, app.sessions)`: the open cards this run holds, plus the stored count of chats whose cards it has not read; the Inbox shows the same number.
+- **What the core hears** (`attention.sync`, `attention_state`; sent when one of the three changes): `needsYouCount(sessions.inbox, app.sessions)`, the chats that wait (with the cards this run holds, or with the stored count where it has not read them; a chat with three cards is one); whether a turn or an agent runs (`anyWorking`; a background command alone is not work); the files with unsaved edits (`files.unsaved`). The Inbox shows the same number.
 
 After a webview reload, `sessions.attachRunning(app.sessions, ui.chatId)` attaches the chats whose stored status is live (`starting`, `idle`, `working`, `blocked`, `background`), the open one first, one at a time: their cards, background counts and finished turns are known without opening them. Reads only (`session_attach_events`, `session_options`, `interactions_open`).
+
+## Limit resets (`limits.rs`)
+
+The watch is in the core: a hidden window's timers are throttled, and it must outlive the page.
+
+- **What blocks** (`blocked_until`, from the account's record `profile.limits.<id>`): the account's own windows (`five_hour`, `seven_day`, any this build does not know) together, until the **last** refusing one resets; a model's window (`seven_day_opus`, `seven_day_sonnet`, `model_scoped` by its label) on its own, unless the account is blocked at least as long. `overage*` never counts. A window refuses when the CLI said `rejected`, or, without a status ("Check plan usage"), when all of it is used. A refusing window without a reset time leaves its kind out.
+- **Armed** by `sessions/usage.rs` `remember_limits` per account and kind, with the chat that met that limit last. A newer report that does not refuse disarms silently (a report about other windows does not). At start it arms from the stored records (then no chat is known); a reset that passed while the app was closed is not told.
+- **Due:** one task looks at the first reset, and at least every 30 s by the wall clock while something is armed, so a computer that slept is not missed. Each reset is told once: the event always; Windows' notification with "A limit resets" on and the window not focused; with the window focused the UI shows its own notice with the same words (`stores/attention.svelte.ts` `onLimitReset`, also behind the switch). A click opens the chat that met it last, or the Inbox. Nothing is written to any CLI.
+
+## Tray (`tray.rs`, ADR 0027)
+
+- **The icon** is there while "Keep working in the tray" is on: the app icon at the notification area's size, with an amber dot top right while a chat needs the user, and a tooltip ("Monolith", "Monolith, 2 chats need you", "Monolith, working"). A left click shows the window. Menu: Open Monolith, Inbox, separator, Quit Monolith.
+- Windows may not take it (its shell is busy at sign-in) or lose it (Explorer starts again): the icon is added again with every change, for a minute after such a start, and before closing is decided; after `TaskbarCreated` it is drawn as it is now.
+- **Close** with the icon really there: `hide_main` hides the window, sets the main webview invisible (so the page's `visibilityState` is `hidden`: no frames, its polling stops) and turns the browser pane's pages off, as while minimized. The first time ever the note above says where the app is (kept in `window.trayNoticed` once Windows showed it). Without the icon, or with the switch off, closing quits (session-runtime.md "Exit").
+- **Back:** the tray, a notification, a second start and a quit that asks show the window (restored when it was minimized or maximized). Windows drops the overlay with the taskbar button, so it is drawn again on `TaskbarButtonCreated` (`window.rs`).
+- **A shell's output while no frame draws it** is kept to its last 8 MiB (`lib/terminal/batch.ts` `MAX_HIDDEN_BYTES`), more than the scrollback holds.
+- The page reaches no tray or menu command: `capabilities/default.json` names the core sets it needs.
+
+## Start with Windows (`autostart.rs`, ADR 0027)
+
+The value `Monolith` (`Monolith (dev)` in debug builds) under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`: the quoted path of this executable. `on` means that Windows starts **this** executable; `blocked: "windows"` that the entry is there and Windows' own switch (Task Manager, Settings › Startup apps; `...\Explorer\StartupApproved\Run`, an odd first byte) is off. Switching on writes the value and removes that mark; switching off removes the value when it is this executable's. The uninstaller removes both (`windows/installer-hooks.nsh`), an update keeps them. No test writes the user's registry.
 
 ## Login expiry (B2 CLN-13)
 
@@ -73,7 +106,7 @@ After a webview reload, `sessions.attachRunning(app.sessions, ui.chatId)` attach
 |---|---|
 | `STATUSBAR_START` (left) | `accounts`: each signed-in account (up to 3, then "+N") as a colour dot, its label, its fullest plan window ("5h 42%", amber from 90 %, red "5h limit reached"), and the sign-in warning; a popover with its limits ("as of"), its sign-in range and "Open Settings › Accounts". Accounts that are not signed in read as "N signed out". `running`: "N running" (W3-01b's `appWide.total`) |
 | `STATUSBAR_CONTEXT` (right, first) | the active tab's own items. `editor`: W3-14's footer (Ln/Col, selections, Wrap, Whitespace, indentation, encoding with Reopen with encoding…, line breaks, language), moved here from inside the file tab at the W3-14 merge, so a file tab shows one bar. The file tab's pane publishes its document while it is the active tab (`lib/workspace/editor/active.svelte.ts`); nothing shows for other tabs |
-| `STATUSBAR_END` (right, last) | `policy`: W2-12's badge, moved here from the title bar. `cli`: "CLI 2.1.330" (opens Settings › Command line), "No usable CLI", or "CLI updated · re-verify" with a popover ("Claude Code updated: re-verify", Got it, Command line settings). Got it stores `attention.cliVersionSeen`, so the note shows once per version. A chat's live `cliVersionChanged` (W2-04) reads `cli_status` again |
+| `STATUSBAR_END` (right, last) | `policy`: W2-12's badge, moved here from the title bar. `cli`: "CLI 2.1.330" or "No usable CLI" (opens Settings › Command line). A chat's live `cliVersionChanged` (W2-04) reads `cli_status` again |
 
 The limits come from W3-05's per-profile record (`profile.limits.<id>`, `profile_plan_limits`), then the chats' live `rateLimitUpdated` and `planUsageReported` (`sessions.usage`). This is the source W3-05 asked W3-11 to confirm; the `rate_limits` table is not read.
 
@@ -81,16 +114,22 @@ The limits come from W3-05's per-profile record (`profile.limits.<id>`, `profile
 
 | Key | Values | Default |
 |---|---|---|
-| `notifications.needsYou` | bool | on |
-| `notifications.finished` | bool | on |
-| `notifications.badge` | bool | on |
-| `attention.cliVersionSeen` | a version (`A-Z a-z 0-9 . _ -`, 1-100) | unset |
+| `notifications.needsYou` | bool; also the count on the taskbar button | on |
+| `notifications.finished` | bool | off |
+| `notifications.limitResets` | bool | on |
+| `window.keepInTray` | bool; applied at once | on; off in a development instance (a debug build with `MONOLITH_DEV_PORT`) |
+| `window.trayNoticed` | the core's own (not in the whitelist): the note about the tray was shown | unset |
 
-Settings › Notifications has a switch per kind and says what a notification names and what a click does.
+`settings_get` answers an unset switch with its default, so the defaults live in one place (`settings.rs` `default_flag`).
+
+Settings › General has two groups (`components/settings/general/`):
+
+- **Window:** "Open when Windows starts" (a second line only when something is wrong: "Turned off in Windows settings", with "Open Windows settings", or "Windows refused: `<reason>`") and "Keep working in the tray".
+- **Notify when:** "A chat needs you", "A chat finished", "A limit resets". While Windows keeps the notifications back, one line says so ("Windows notifications are off for Monolith", with "Open Windows settings"; "Notifications work only in the installed app"); the switches keep their values. What the system says is read when the rows show and again when the window gets the focus (`stores/windowOptions.svelte.ts`).
 
 ## Dev mocks and fake-claude
 
-- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus) and `badge` and keeps them on `window.__monolithDevAttention`, whose `click(sessionId, requestId)` goes through the real `onActivated` handler. Flags `cli-updated` (the CLI is 2.1.400) and `login-urgent` (Personal's sign-in ends in 2 days). ui-snapshot scenarios `status-bar`, `status-bar-account`, `status-bar-cli`, `settings-notifications`; live `live-attention-status`, `live-attention-account`.
+- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus), `state`, `status` and `openSettings` and keeps them on `window.__monolithDevAttention`, whose `click(sessionId, requestId)`, `limitReset(label, model)` and `openInbox()` go through the real handlers; flags `notify-off`, `notify-unsupported`. `mocks/lifetime.ts` has the start entry (flags `autostart-on`, `autostart-blocked`, `autostart-refused`) and the quit (`window.__monolithDevLifetime.quit(sessions)`, the answers). Flags `login-urgent` (Personal's sign-in ends in 2 days) and `write-fails` (no file can be saved). ui-snapshot scenarios `status-bar`, `status-bar-account`, `settings-window`, `settings-window-blocked`, `settings-window-refused`, `settings-window-light`, `limit-notice`, `tray-inbox`, `palette-quit`, `quit`, `quit-light`, `quit-files`, `quit-both`; live `live-attention-status`, `live-attention-account`.
 - fake-claude: the prompt word `loginsoon` puts `credential_expires_at` (two days ahead, ISO 8601) on the turn's result; `limits` reports the plan windows.
 
 ## For V1/V2
