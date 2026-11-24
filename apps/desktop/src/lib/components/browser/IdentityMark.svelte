@@ -10,13 +10,15 @@
   let { identity, size = 14 }: { identity: Identity; size?: number } = $props();
 
   let profile = $derived(browser.profileOf(identity));
+  /** A Git profile that is gone, or none. */
+  let Icon = $derived(identity.kind === 'git' ? GitBranch : EyeOff);
 </script>
 
 {#if profile}
   <ProfileAvatar label={profile.label} color={profile.color} {size} />
-{:else if identity.kind === 'git'}
-  <!-- Its profile is gone. -->
-  <GitBranch class="shrink-0 text-faint" width={size} height={size} aria-hidden="true" />
 {:else}
-  <EyeOff class="shrink-0 text-faint" width={size} height={size} aria-hidden="true" />
+  <!-- Its own box: a menu sizes the icons of its rows. -->
+  <span class="shrink-0" style:width="{size}px" style:height="{size}px">
+    <Icon class="size-full text-faint" aria-hidden="true" />
+  </span>
 {/if}
