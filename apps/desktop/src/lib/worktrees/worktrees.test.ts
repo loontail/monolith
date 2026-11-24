@@ -1,0 +1,387 @@
+import { describe, expect, it, vi } from 'vitest';
+import { checkText, problemText } from '$lib/components/worktrees/text';
+import { MOCK_AREAS } from '$lib/dev/mocks/areas';
+import { MockWorld } from '$lib/dev/mocks/world';
+import { i18n } from '$lib/i18n/index.svelte';
+import { notConnected } from '$lib/runtime';
+import type { Runtime } from '$lib/runtime/ports';
+import type {
+  RemovalCheck,
+  RemovalItem,
+  Result,
+  TrustStatus,
+  Worktree,
+  WorktreePlan,
+} from '$lib/runtime/types';
+import { DEFAULT_OPTIONS } from '$lib/runtime/types';
+import { SessionsStore } from '$lib/stores/sessions.svelte';
+import { WorktreesStore } from '$lib/stores/worktrees.svelte';
+import { baseOf, canCreate, canRemove, orderedChecks, portsText, shortBranch, toggled } from './model';
+
+const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
+const refused = (code: string, message = code): Result<never> => ({
+  status: 'error',
+  error: { kind: 'refused', code, message },
+});
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
+  return {
+    problem: null,
+    problemDetail: null,
+    git: 'C:\\Program Files\\Git\\cmd\\git.exe',
+    gitVersion: '2.51.0',
+    checkout: 'C:\\src\\repo',
+    bases: [
+      { name: 'main', current: true, upstream: null },
+      { name: 'feature', current: false, upstream: null },
+    ],
+    defaultBase: 'main',
+    name: 'cedar-3f2',
+    branch: 'dardanus/cedar-3f2',
+    path: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
+    location: 'dardanusHome',
+    hooksDir: 'C:\\src\\repo\\.githooks',
+    hooksPathSetting: '.githooks',
+    hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout' }],
+    trusted: true,
+    includes: ['.env'],
+    includesTotal: 1,
+    ports: { start: 41000, count: 10 },
+    cliWorktrees: [],
+    ...extra,
+  };
+}
+
+function worktreeOf(extra: Partial<Worktree> = {}): Worktree {
+  return {
+    id: 'w1',
+    projectId: 'p1',
+    path: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
+    branch: 'dardanus/cedar-3f2',
+    base: 'main',
+    baseCommit: '1111',
+    mainCheckout: 'C:\\src\\repo',
+    subdir: '',
+    ports: { start: 41000, count: 10 },
+    createdAt: 1,
+    removedAt: null,
+    ...extra,
+  };
+}
+
+const check = (id: string, state: RemovalItem['state'], count = 0, items: string[] = []): RemovalItem => ({
+  id,
+  state,
+  count,
+  items,
+  detail: null,
+});
+
+function removal(items: RemovalItem[]): RemovalCheck {
+  return {
+    worktree: worktreeOf(),
+    checks: items,
+    canRemove: !items.some((c) => c.state === 'blocks'),
+    needsConfirm: items.filter((c) => c.state === 'unknown').map((c) => c.id),
+  };
+}
+
+describe('worktree model (W2-11)', () => {
+  it('Remove needs no blocking check and every unknown one ticked (BG-56)', () => {
+    const clean = removal([check('changes', 'ok'), check('outsideSessions', 'unknown')]);
+    expect(canRemove(clean, [])).toBe(false);
+    expect(canRemove(clean, ['outsideSessions'])).toBe(true);
+    expect(canRemove(clean, ['outsideSessions'], true)).toBe(false);
+    const dirty = removal([
+      check('changes', 'blocks', 2, ['a.rs', 'b.rs']),
+      check('outsideSessions', 'unknown'),
+    ]);
+    expect(canRemove(dirty, ['outsideSessions'])).toBe(false);
+    // The core's verdict wins even when no row says blocks.
+    expect(canRemove({ ...clean, canRemove: false }, ['outsideSessions'])).toBe(false);
+    expect(canRemove(null, [])).toBe(false);
+    expect(toggled([], 'outsideSessions', ['outsideSessions'])).toEqual(['outsideSessions']);
+    expect(toggled(['outsideSessions'], 'outsideSessions', ['outsideSessions'])).toEqual([]);
+    expect(toggled([], 'locked', ['outsideSessions'])).toEqual([]);
+  });
+
+  it('lists blocking checks first, then those to confirm, warnings, then passes', () => {
+    const ids = orderedChecks([
+      check('changes', 'ok'),
+      check('commitsPastBase', 'warns', 2),
+      check('outsideSessions', 'unknown'),
+      check('untracked', 'blocks', 1),
+      check('locked', 'ok'),
+    ]).map((c) => c.id);
+    expect(ids).toEqual(['untracked', 'outsideSessions', 'commitsPastBase', 'changes', 'locked']);
+  });
+
+  it('starts from the picked base while the plan offers it, and creates only when trusted', () => {
+    const plan = planOf();
+    expect(baseOf(plan, null)).toBe('main');
+    expect(baseOf(plan, 'feature')).toBe('feature');
+    expect(baseOf(plan, 'gone')).toBe('main');
+    expect(canCreate(plan, 'main', false)).toBe(true);
+    expect(canCreate(planOf({ trusted: false }), 'main', false)).toBe(false);
+    expect(canCreate(planOf({ problem: 'notARepository' }), 'main', false)).toBe(false);
+    expect(canCreate(plan, null, false)).toBe(false);
+    expect(canCreate(plan, 'main', true)).toBe(false);
+    expect(portsText({ start: 41000, count: 10 })).toBe('41000–41009');
+    expect(portsText(null)).toBeNull();
+    expect(shortBranch('dardanus/cedar-3f2')).toBe('cedar-3f2');
+  });
+
+  it('has words for every check the core reports, and for its problems', () => {
+    const t = i18n.t;
+    const generic = t('worktree.check.other', { id: 'x' });
+    for (const [id, states] of Object.entries({
+      changes: ['ok', 'blocks'],
+      untracked: ['ok', 'blocks'],
+      submodules: ['ok', 'blocks'],
+      commitsPastBase: ['ok', 'warns'],
+      unpushed: ['ok', 'warns'],
+      liveChats: ['ok', 'blocks'],
+      outsideSessions: ['unknown'],
+      locked: ['ok', 'blocks'],
+      savedApprovals: ['warns'],
+      chats: ['warns'],
+    }))
+      for (const state of states) {
+        const text = checkText(check(id, state as RemovalItem['state'], 2), 'main', t);
+        expect(text, `${id}.${state}`).not.toBe(generic);
+        expect(text).not.toContain('{');
+      }
+    expect(checkText({ ...check('changes', 'unknown'), detail: 'git failed' }, 'main', t)).toContain(
+      'git failed',
+    );
+    expect(problemText('notARepository', t)).toContain('git repository');
+    expect(problemText('weird', t)).toBe(t('worktree.problem.other'));
+  });
+});
+
+function worktreeRuntime(over: Partial<Runtime['worktrees']> = {}) {
+  const rt: Runtime = {
+    ...notConnected,
+    available: true,
+    worktrees: {
+      plan: vi.fn(async () => ok(planOf())),
+      create: vi.fn(async () => ok({ worktree: worktreeOf(), copied: 1, skipped: 0, warning: null })),
+      list: vi.fn(async () => ok([worktreeOf()])),
+      removalCheck: vi.fn(async () =>
+        ok(removal([check('changes', 'ok'), check('outsideSessions', 'unknown')])),
+      ),
+      remove: vi.fn(async () => ok({ linksRemoved: 0 })),
+      openFolder: vi.fn(async () => ok(null)),
+      ...over,
+    },
+  };
+  return rt;
+}
+
+function deps() {
+  return {
+    start: vi.fn(async () => 's1' as string | null),
+    askTrust: vi.fn(),
+    notify: vi.fn(),
+    t: i18n.t,
+  };
+}
+
+const request = (extra = {}) => ({
+  projectId: 'p1',
+  profileId: 'a1',
+  options: DEFAULT_OPTIONS,
+  text: 'try it in a worktree',
+  attachments: [],
+  ...extra,
+});
+
+describe('WorktreesStore (W2-11)', () => {
+  it('the toggle reads the plan; a project with no repository turns it off again', async () => {
+    const rt = worktreeRuntime({
+      plan: vi.fn(async (projectId: string) =>
+        ok(projectId === 'p2' ? planOf({ problem: 'notARepository' }) : planOf()),
+      ),
+    });
+    const store = new WorktreesStore(() => rt, deps());
+    expect(store.wants('p1')).toBe(false);
+    await store.setOn('p1', true);
+    expect(store.wants('p1')).toBe(true);
+    expect(store.baseFor('p1')).toBe('main');
+    store.setBase('p1', 'feature');
+    expect(store.baseFor('p1')).toBe('feature');
+    await store.setOn('p2', true);
+    expect(store.wants('p2')).toBe(false);
+    expect(store.plans.get('p2')?.problem).toBe('notARepository');
+  });
+
+  it('Create makes the worktree, then starts the chat in it, all from the one click', async () => {
+    const rt = worktreeRuntime();
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    const onStarted = vi.fn();
+    await store.begin(request({ onStarted }));
+    expect(store.create?.plan?.branch).toBe('dardanus/cedar-3f2');
+    expect(store.create?.base).toBe('main');
+    // Nothing is created or started before the click.
+    expect(rt.worktrees.create).not.toHaveBeenCalled();
+    expect(d.start).not.toHaveBeenCalled();
+    expect(await store.confirmCreate()).toBe(true);
+    expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'cedar-3f2');
+    expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
+    expect(store.create).toBeNull();
+    expect(store.get('w1')?.branch).toBe('dardanus/cedar-3f2');
+  });
+
+  it('refuses Create before the project trust and offers the trust gate, which reads the plan again', async () => {
+    const plan = vi
+      .fn<Runtime['worktrees']['plan']>()
+      .mockResolvedValueOnce(ok(planOf({ trusted: false })))
+      .mockResolvedValueOnce(ok(planOf({ trusted: true, name: 'oak-001', branch: 'dardanus/oak-001' })));
+    const rt = worktreeRuntime({ plan });
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    await store.begin(request());
+    expect(store.canCreate()).toBe(false);
+    expect(await store.confirmCreate()).toBe(false);
+    expect(rt.worktrees.create).not.toHaveBeenCalled();
+    store.reviewTrust();
+    expect(d.askTrust).toHaveBeenCalledWith('p1', 'worktree', expect.any(Function));
+    const resume = d.askTrust.mock.calls[0]?.[2] as () => Promise<void>;
+    await resume();
+    expect(store.canCreate()).toBe(true);
+    expect(store.create?.plan?.name).toBe('oak-001');
+  });
+
+  it('a worktree made for a refused start is used by the next Send, without the dialog', async () => {
+    const rt = worktreeRuntime();
+    const d = deps();
+    d.start.mockResolvedValueOnce(null);
+    const store = new WorktreesStore(() => rt, d);
+    await store.begin(request());
+    await store.confirmCreate();
+    expect(store.homeOf('p1').ready).toBe('w1');
+    await store.begin(request());
+    expect(store.create).toBeNull();
+    expect(rt.worktrees.create).toHaveBeenCalledTimes(1);
+    expect(d.start).toHaveBeenCalledTimes(2);
+    expect(store.homeOf('p1').ready).toBeNull();
+  });
+
+  it('a create refused for trust keeps the dialog with the reason', async () => {
+    const rt = worktreeRuntime({ create: vi.fn(async () => refused('trustRequired', 'not trusted')) });
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    await store.begin(request());
+    expect(await store.confirmCreate()).toBe(false);
+    expect(store.create?.error?.code).toBe('trustRequired');
+    expect(d.start).not.toHaveBeenCalled();
+  });
+
+  it('Remove waits for the ticks, passes them, and shows fresh checks when refused', async () => {
+    const remove = vi
+      .fn<Runtime['worktrees']['remove']>()
+      .mockResolvedValueOnce(refused('worktreeNotClean', 'changes'))
+      .mockResolvedValueOnce(ok({ linksRemoved: 1 }));
+    const rt = worktreeRuntime({ remove });
+    const d = deps();
+    const store = new WorktreesStore(() => rt, d);
+    await store.openRemoval('w1');
+    expect(store.removal?.check?.needsConfirm).toEqual(['outsideSessions']);
+    expect(store.canRemove()).toBe(false);
+    expect(await store.confirmRemove()).toBe(false);
+    expect(remove).not.toHaveBeenCalled();
+    store.toggleConfirm('outsideSessions');
+    expect(store.canRemove()).toBe(true);
+    expect(await store.confirmRemove()).toBe(false);
+    expect(remove).toHaveBeenCalledWith('w1', ['outsideSessions']);
+    expect(store.removal?.error?.code).toBe('worktreeNotClean');
+    expect(rt.worktrees.removalCheck).toHaveBeenCalledTimes(2);
+    expect(await store.confirmRemove()).toBe(true);
+    expect(store.removal).toBeNull();
+    expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('dardanus/cedar-3f2'));
+  });
+});
+
+describe('a new chat in a worktree and the trust gate (W2-11)', () => {
+  it('asks for the worktree folder’s own trust and continues the start in it', async () => {
+    const trust = (trusted: boolean): TrustStatus => ({
+      trusted,
+      fingerprint: 'fp-w1',
+      items: [],
+      blocking: false,
+      changed: false,
+      gateUpdated: false,
+      folder: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
+    });
+    const start = vi
+      .fn<Runtime['sessions']['start']>()
+      .mockResolvedValueOnce(refused('trustRequired'))
+      .mockResolvedValueOnce(ok({ sessionId: 's1' }));
+    const send = vi.fn(async () => ok({ queued: false, held: false, reason: null }));
+    const rt: Runtime = {
+      ...notConnected,
+      available: true,
+      sessions: { ...notConnected.sessions, start, send },
+      trust: { status: vi.fn(async () => ok(trust(false))), accept: vi.fn(async () => ok(trust(true))) },
+    };
+    const hooks = {
+      reloadSessions: vi.fn(async () => {}),
+      patchSession: vi.fn(),
+      projectOf: vi.fn(() => 'p1'),
+    };
+    const store = new SessionsStore(
+      () => rt,
+      hooks,
+      (run) => void run,
+    );
+    expect(await store.start(request({ worktreeId: 'w1' }))).toBeNull();
+    expect(start).toHaveBeenCalledWith('p1', 'a1', DEFAULT_OPTIONS, expect.any(Function), 'w1');
+    await settle();
+    expect(store.trust).toMatchObject({ projectId: 'p1', worktreeId: 'w1', then: 'start' });
+    expect(rt.trust.status).toHaveBeenCalledWith('p1', null, 'w1');
+    expect(await store.acceptTrust()).toBe(true);
+    expect(rt.trust.accept).toHaveBeenCalledWith('p1', 'fp-w1', null, 'w1');
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start.mock.calls[1]?.[4]).toBe('w1');
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the worktree dev mocks (W2-11)', () => {
+  const world = (...flags: string[]) => new MockWorld(new Set(flags), Object.values(MOCK_AREAS));
+
+  it('seed a worktree chat whose folder is trusted apart from its project', async () => {
+    const w = world('worktree');
+    const list = await w.api().listSessions(false);
+    const row = list.status === 'ok' ? list.data.find((r) => r.session.id === 'mw1') : undefined;
+    expect(row?.session.worktreeId).toBe('wt-mock1');
+    expect(w.gate('wt-mock1')).toBeNull();
+    expect(w.gate('wt-new')).toMatchObject({ error: { code: 'trustRequired' } });
+    const plan = await w.runtime().worktrees.plan('mockp1');
+    expect(plan).toMatchObject({ status: 'ok', data: { hooks: [{ name: 'post-checkout' }], trusted: true } });
+    const other = await w.runtime().worktrees.plan('mockp2');
+    expect(other).toMatchObject({ status: 'ok', data: { problem: 'notARepository' } });
+    // No worktree flag: no worktree chat.
+    expect(world('demo').chats.some((c) => c.worktreeId)).toBe(false);
+  });
+
+  it('refuse a create before the project trust and a dirty removal', async () => {
+    const untrusted = world('worktree', 'worktree-untrusted').runtime();
+    expect(await untrusted.worktrees.create('mockp1', 'main', 'aspen-41c')).toMatchObject({
+      error: { code: 'trustRequired' },
+    });
+    const dirty = world('worktree', 'worktree-dirty').runtime();
+    const c = await dirty.worktrees.removalCheck('wt-mock1');
+    expect(c).toMatchObject({ status: 'ok', data: { canRemove: false } });
+    expect(await dirty.worktrees.remove('wt-mock1', ['outsideSessions'])).toMatchObject({
+      error: { code: 'worktreeNotClean' },
+    });
+    const clean = world('worktree').runtime();
+    expect(await clean.worktrees.remove('wt-mock1', [])).toMatchObject({
+      error: { code: 'confirmationNeeded' },
+    });
+    expect(await clean.worktrees.remove('wt-mock1', ['outsideSessions'])).toMatchObject({ status: 'ok' });
+  });
+});

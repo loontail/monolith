@@ -692,6 +692,46 @@ const SCENARIOS = {
   }),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 
+  // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
+  // its base branch, the create dialog naming the hook it will run (and refusing before the
+  // project's trust), a worktree chat in the sidebar and the header, and the removal dialog
+  // refusing with the changed files listed.
+  'worktree-home': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await page.locator('[data-worktree-base]').click();
+    await pause(page);
+  }),
+  'worktree-create': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+  }),
+  'worktree-create-untrusted': mock('worktree,worktree-untrusted,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+  }),
+  // After Create: the new worktree's folder asks for its own trust, then the chat starts.
+  'worktree-trust': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+    await page.getByRole('button', { name: 'Create and start' }).click();
+    await pause(page, 1200);
+  }),
+  'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
+  'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
+    await pause(page, 500);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
+    await pause(page, 800);
+  }),
+
   // Command line (ui-sessions.md 5)
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),

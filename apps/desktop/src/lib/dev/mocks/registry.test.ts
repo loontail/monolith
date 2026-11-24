@@ -8,7 +8,7 @@ import { MockWorld } from './world';
 
 const world = (...flags: string[]) => new MockWorld(new Set(flags), Object.values(MOCK_AREAS));
 const methods = (rt: Runtime) =>
-  (['profiles', 'sessions', 'trust', 'interactions', 'cli'] as const).flatMap((ns) =>
+  (['profiles', 'sessions', 'trust', 'interactions', 'cli', 'worktrees'] as const).flatMap((ns) =>
     Object.keys(rt[ns]).map((name) => `${ns}.${name}`),
   );
 
@@ -55,6 +55,9 @@ describe('dev mock registry (W2-00b)', () => {
       'perf',
       'bg-agent',
       'sidebar-states',
+      'worktree',
+      'worktree-untrusted',
+      'worktree-dirty',
     ])
       expect(FLAGS, flag).toContain(flag);
   });
