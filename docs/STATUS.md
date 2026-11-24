@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 6da033d (W3-02a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e20e00c (W3-12 merge and an lsp fix; run from PowerShell).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-12 (7ca84da), branch a chat in the same account (report: [reports/w3-12.md](reports/w3-12.md); contract: chat-structured.md §20). Gate green (12/12) at e20e00c.
+- **Entry points:** "Branch chat" in the chat menu (`HEADER_MENU_ITEMS` `branch`), "Branch from here" on the latest user message, and "Branch chat" in a terminal-era chat's footer. Each opens `BranchDialog.svelte`, which names the chat's own account as text with nothing to pick (C5) and carries the approvals sentence. Nothing runs before its button.
+- **`session_branch`:** checks that the source is quiet, the account and sign-in are the same (T10), the transcript is in the profile's own folder, the worktree is usable and the folder is trusted. It stores a new row of the same profile with `parent_session_id` and `Session.fork`, launches it on the same click, and removes the row on any refused launch. Bypass becomes Manual. No migration: the fork origin is JSON in `sessions.data`.
+- **Launch:** the first launch passes `--resume <parent> --fork-session --session-id <own>`. Nothing is copied or staged (C2), and only the branch's id is locked, so the parent may keep running. An init guard keeps the assigned id, adopts another new id, and stops a CLI that kept the parent's conversation (`forkFailed`, marked on the origin).
+- **Lineage:** `session_lineage` (parents oldest first, at most 8, a stub for a deleted parent) and `session_lineage_events` (a parent's events up to its fork point, by reference). The branch's view shows them under "From “<title>”" and "Branched · <time>". The sidebar gets a fork glyph.
+- **Tests:** the parent transcript's SHA-256 is unchanged in every runtime test (`runtime-tests/tests/structured_branch.rs`); C5 is checked by a source scan. `capabilities.fork = true`; `fork_into` (another account) stays for W4-09. V2 confirms the six `// shape:` points.
+- **Gate fix (e20e00c, `fix(lsp)`):** W4-12's `server_env` copied Windows' hidden per-drive `=C:` entries, which the pipe spawn refuses. So `dardanus-lsp-manager`'s host tests failed 6 of 6 from PowerShell, and the desktop's process-environment fallback could fail a server launch the same way. The builder now drops names that are empty or contain `=` or NUL, as the adapter does, with a unit test that injects `=C:`.
 
 Merged: W3-02a (6da033d), what a chat loaded and MCP sign-in (report: [reports/w3-02a.md](reports/w3-02a.md); contract: [design/extensions.md](design/extensions.md); ADR 0009 updated, D1 built for the Extensions views). Gate green (12/12).
 - **What a chat loaded:** init and `initialize` keep MCP servers with their source, loaded plugins (the bridge marked `own`, its path dropped), plugin errors, skills, agents, command origins and the session catalog (`sessionCatalogChanged`). Tools map to their server, including plugin servers.
@@ -335,7 +343,6 @@ Gate green (12/12) at c778747.
 
 Running (wave 3):
 - **W3-01c (workflows, schedules and the checklist; the per-profile TODO switch, D7 (3)):** `w3-01c`.
-- **W3-12 (branch a chat in the same account):** `w3-12`.
 - **W3-13 phase B (building the approved layout):** `task/w3-13c`. Phases A (9cc5183) and A2 (28bf0e4) are merged.
 
 Rules each resumed agent must get:
