@@ -1,9 +1,10 @@
 //! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
 //! (docs/brief.md 12.2). It accepts the flags Dardanus passes, answers `--version`,
-//! `auth status` and `agents --json`, runs a tiny interactive TUI or `-p` print mode that
-//! fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal status
-//! protocol, and floods output for performance tests. It never calls a model, never reads
-//! credentials and never writes outside an explicit `CLAUDE_CONFIG_DIR`.
+//! `auth status`, `agents --json` and `mcp login`, runs a tiny interactive TUI or `-p`
+//! print mode that fire the documented hooks, writes a transcript, speaks the OSC 7501
+//! terminal status protocol, and floods output for performance tests. It never calls a
+//! model, never reads credentials and never writes outside an explicit
+//! `CLAUDE_CONFIG_DIR`.
 //! See README.md for behaviours and environment variables.
 
 mod chat;
@@ -117,6 +118,15 @@ fn run(argv: &[String]) -> i32 {
         }
         cli::Invocation::Agents { parsed } => commands::agents(&parsed),
         cli::Invocation::AuthLogin { parsed } => commands::auth_login(&parsed),
+        cli::Invocation::McpLogin { name, parsed } => {
+            if parsed.flag("help") {
+                println!(
+                    "Usage: claude mcp login [options] <name>\n\nAuthenticate with an MCP server that uses OAuth\n\nOptions:\n  --no-browser  Do not open a browser; show the authorization page to open\n  -h, --help    Display help for command"
+                );
+                return 0;
+            }
+            commands::mcp_login(&name, &parsed)
+        }
         cli::Invocation::NotSimulated(what) => {
             eprintln!("fake-claude: '{what}' is not simulated");
             log::log("not_simulated", json!({ "command": what }));

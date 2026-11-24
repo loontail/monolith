@@ -110,6 +110,16 @@ const openAccountMenu = async (page) => {
   await page.getByRole('button', { name: /^Account menu/ }).click();
   await pause(page);
 };
+/** Shows the side panel (when hidden) and picks one of its tabs by name. */
+const openPanelTab = async (page, name) => {
+  const tab = page.getByRole('tab', { name, exact: true }).first();
+  if (!(await tab.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 300);
+  }
+  await tab.click();
+};
+
 const typeInComposer = async (page, text) => {
   const box = chatBox(page);
   await box.click();
@@ -740,6 +750,52 @@ const SCENARIOS = {
     await page.locator('[data-context-ring]').click();
     await pause(page, 700);
   }),
+  // W3-02a: the Extensions tab (servers in several states, plugins with a load error,
+  // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
+  // a server's details, the sign-in in the browser and in the console, the composer chip
+  // and the Session popover's section.
+  'ext-tab': mock('demo,ext,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-pending': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 900)),
+  'ext-tab-connected': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 5800)),
+  'ext-tab-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-details': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="issue-tracker"] [data-server-details-toggle]').click();
+    await pause(page, 300);
+  }),
+  'ext-tab-lists': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-extensions-group="skills"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-signin': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 700);
+  }),
+  'ext-signin-done': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2800);
+  }),
+  'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2200);
+  }),
+  'ext-signin-console': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 500);
+    await page.locator('[data-mcp-sign-in-console]').click();
+    await pause(page, 3000);
+  }),
+  'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-session-trigger]').click();
+    await pause(page, 800);
+  }),
   'usage-tab': mock('demo,open:m1,panel:usage', (page) => pause(page, 900)),
   'usage-tab-capped': mock('demo,usage-capped,open:m1,panel:usage', async (page) => {
     await pause(page, 900);
@@ -1357,6 +1413,37 @@ const SCENARIOS = {
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
+  // W3-02a: the Extensions tab of a live chat (fake-claude; the scratch project's .mcp.json
+  // has a stdio and an HTTP server, pending for a few seconds), the tab closed again, and
+  // Turn off on the first server that offers it.
+  'live-ext-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 6500);
+  },
+  'live-ext-close': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 3000);
+    // Everything the chat's stdin gets after this moment came after the tab closed.
+    console.log(`ui-snapshot: Extensions tab closed at ${Date.now()}`);
+    await openPanelTab(page, 'Changes');
+    await pause(page, 16000);
+  },
+  'live-ext-toggle': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 2500);
+    await page.locator('[data-server-action="turnOff"]').first().click();
+    await pause(page, 1500);
+  },
+  'live-ext-signin': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 2500);
+    await page.locator('[data-server-action="signIn"]').first().click();
+    await pause(page, 4000);
+  },
   'live-usage-ring': async (page) => {
     await SCENARIOS['live-chat'](page);
     for (let i = 1; i <= 4; i++) {

@@ -1,0 +1,304 @@
+//! What a chat loaded, and MCP sign-in (W3-02a; docs/design/extensions.md).
+//!
+//! - `session_extensions_view` is the call of an Extensions view the user opened and that
+//!   is on screen (the panel's Extensions tab, the Session popover): `opened` when it opens,
+//!   then the follow-ups the answer's `nextInMs` asks for, while a server is pending (D1,
+//!   ADR 0009). The proof of it ([`ViewOpen`]) is made here and nowhere else; the runtime
+//!   enforces the schedule, so another call writes nothing.
+//! - `session_mcp_toggle` and `session_mcp_reconnect` are the user's clicks.
+//! - `session_mcp_sign_in` runs the CLI's own `claude mcp login <server>` on the user's
+//!   click, in browser mode or in the embedded console, and reconnects the server when it
+//!   ends with 0, as part of the same click. Dardanus never sees a token.
+
+use std::sync::Arc;
+
+use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
+use dardanus_adapter_claude::structured::{McpViewRead, UserAction, ViewOpen};
+use dardanus_core::{ProfileId, SessionHandle, SessionId};
+use serde::Serialize;
+use serde_json::Value;
+use tauri::State;
+use tauri::ipc::Channel;
+
+use crate::profiles::get_profile;
+use crate::runtime::{CommandError, Runtime};
+use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
+
+/// What an Extensions view's call (or an MCP click) did.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct McpViewReadView {
+    /// `mcp_status` was written now.
+    pub asked: bool,
+    /// When the open view may call again (a server is pending), in ms; `None`: not again.
+    pub next_in_ms: Option<u32>,
+}
+
+impl From<McpViewRead> for McpViewReadView {
+    fn from(r: McpViewRead) -> Self {
+        McpViewReadView { asked: r.asked, next_in_ms: r.next_in_ms.map(|ms| u32::try_from(ms).unwrap_or(u32::MAX)) }
+    }
+}
+
+/// The read of an Extensions view (the Extensions tab, the Session popover) that the user
+/// opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
+/// answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the
+/// answer arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks
+/// for nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_extensions_view(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    opened: bool,
+) -> Result<McpViewReadView, CommandError> {
+    let Some(live) = rt.sessions.find(&session_id) else {
+        return Ok(McpViewReadView { asked: false, next_in_ms: None });
+    };
+    let by = ViewOpen::visible("session_extensions_view");
+    Ok(live.chat.mcp_view(&by, opened).await.into())
+}
+
+/// Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
+/// `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_mcp_toggle(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    server: String,
+    enabled: bool,
+) -> Result<McpViewReadView, CommandError> {
+    let by = UserAction::clicked("session_mcp_toggle");
+    let live = rt.sessions.get(&session_id)?;
+    let done = live.chat.mcp_toggle(&by, &server, enabled).await.map_err(CommandError::from_core)?;
+    Ok(done.into())
+}
+
+/// Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_mcp_reconnect(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    server: String,
+) -> Result<McpViewReadView, CommandError> {
+    let by = UserAction::clicked("session_mcp_reconnect");
+    let live = rt.sessions.get(&session_id)?;
+    let done = live.chat.mcp_reconnect(&by, &server).await.map_err(CommandError::from_core)?;
+    Ok(done.into())
+}
+
+/// The latest `mcp_status` row of a chat's server (a sign-in needs one: the tab read it).
+fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Value> {
+    servers?.into_iter().find(|s| s.get("name").and_then(Value::as_str) == Some(server))
+}
+
+/// Where a server's sign-in may run (blocking: reads the store and the chat's folder): a
+/// `project` or `local` server in the chat's folder, once Dardanus's trust for it matches
+/// (`trustRequired` otherwise); every other server in the profile's own folder.
+fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<McpLoginFolder, CommandError> {
+    let scope = row.get("scope").and_then(Value::as_str);
+    let source = row.get("source").and_then(Value::as_str);
+    if !needs_project_folder(scope, source) {
+        return Ok(McpLoginFolder::Profile);
+    }
+    let db = rt.db()?;
+    let session =
+        db.get_session(session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
+    let project = db
+        .get_project(&session.project_id)?
+        .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
+    let worktree = session.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
+    let fingerprint = crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
+    let folder = worktree.as_ref().map_or_else(|| project.path.clone(), dardanus_core::Worktree::chat_dir);
+    Ok(McpLoginFolder::Project { folder, trusted_fingerprint: Some(fingerprint) })
+}
+
+/// Checks a sign-in may start for `server` of the chat; returns the profile and the folder.
+fn sign_in_plan(
+    rt: &Runtime,
+    session_id: &SessionId,
+    profile_id: &ProfileId,
+    servers: Option<Vec<Value>>,
+    server: &str,
+) -> Result<(dardanus_core::Profile, McpLoginFolder), CommandError> {
+    let row = server_row(servers, server)
+        .ok_or_else(|| CommandError::refused("unknownServer", "this chat reported no MCP server of that name"))?;
+    if row.get("transport").and_then(Value::as_str) == Some("claudeai-proxy")
+        || row.get("source").and_then(Value::as_str) == Some("claudeai")
+    {
+        return Err(CommandError::refused(
+            "accountConnector",
+            "an account connector is signed in from the account's connector settings",
+        ));
+    }
+    if row.get("status").and_then(Value::as_str) != Some("needs-auth") {
+        return Err(CommandError::refused("signInNotNeeded", "this MCP server does not ask for a sign-in"));
+    }
+    if rt.terminals.login_of(profile_id).is_some() {
+        return Err(CommandError::refused("signInRunning", "the account's own sign-in is running"));
+    }
+    if rt.terminals.mcp_sign_in_of(profile_id).is_some() {
+        return Err(CommandError::refused("mcpSignInRunning", "an MCP sign-in of this account is running"));
+    }
+    let profile = get_profile(rt, profile_id)?;
+    let folder = sign_in_folder(rt, session_id, &row)?;
+    Ok((profile, folder))
+}
+
+/// "Sign in" for an MCP server the chat's latest status reports `needs-auth` (the user's
+/// click): `claude mcp login <server>` with the profile's environment.
+///
+/// - `mode: browser`: on pipes, no console; the CLI opens the system browser. `onEvents`
+///   gets `started`, then `exited`; `onOutput` stays silent (the output is dropped, never
+///   parsed or stored).
+/// - `mode: console` (the fallback): the same command in the embedded console of `cols` x
+///   `rows`, which the user drives.
+///
+/// When it ends with 0, the chat reconnects the server and reads its status, as part of
+/// this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+/// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
+/// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
+/// `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub async fn session_mcp_sign_in(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    server: String,
+    mode: LoginMode,
+    cols: u16,
+    rows: u16,
+    on_output: Channel<TerminalBytes>,
+    on_events: Channel<TerminalEvent>,
+) -> Result<String, CommandError> {
+    let by = UserAction::clicked("session_mcp_sign_in");
+    let rt = Arc::clone(&rt);
+    rt.check_cdp()?;
+    dardanus_adapter_claude::mcp_login::check_server_name(&server)?;
+    let live = rt.sessions.get(&session_id)?;
+    let profile_id = live.chat.profile_id().clone();
+    let servers = live.chat.mcp_servers();
+    let (profile, folder) = {
+        let (rt, id, p, s) = (Arc::clone(&rt), session_id.clone(), profile_id.clone(), server.clone());
+        tauri::async_runtime::spawn_blocking(move || sign_in_plan(&rt, &id, &p, servers, &s))
+            .await
+            .map_err(CommandError::join)??
+    };
+    let terminal = rt.terminals.add_mcp_sign_in(&session_id, &profile_id, &server, mode);
+    terminal.attach(on_output, Some(on_events));
+    // When the CLI's sign-in ends: its exit code.
+    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<Option<u32>>();
+    let started = match mode {
+        LoginMode::Browser => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spawned = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_process(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            spawned.map(|login| {
+                let login = Arc::new(login);
+                rt.terminals.set_login_process(&terminal, Arc::clone(&login));
+                tauri::async_runtime::spawn(async move {
+                    let code = tauri::async_runtime::spawn_blocking(move || login.wait(None)).await.unwrap_or(None);
+                    let _ = ended_tx.send(code);
+                });
+            })
+        }
+        LoginMode::Console => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spec = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_command(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            match spec {
+                Err(e) => Err(e),
+                Ok(spec) => {
+                    let sink_terminal = Arc::clone(&terminal);
+                    let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
+                    let make_sink = move || -> dardanus_pty::EventSink {
+                        let t = Arc::clone(&sink_terminal);
+                        let ended = Arc::clone(&ended);
+                        // The console's output is not parsed: the bytes go to the view only.
+                        Box::new(move |event| match event {
+                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
+                            dardanus_pty::PtyEvent::Exited(code) => {
+                                let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                                if let Some(tx) = tx {
+                                    let _ = tx.send(code);
+                                }
+                            }
+                            dardanus_pty::PtyEvent::Title(_)
+                            | dardanus_pty::PtyEvent::Bell
+                            | dardanus_pty::PtyEvent::Status(_)
+                            | dardanus_pty::PtyEvent::StatusProbe => {}
+                        })
+                    };
+                    let adapter = Arc::clone(&rt.adapter);
+                    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
+                    let spawned = tauri::async_runtime::spawn_blocking(move || {
+                        adapter.spawn_terminal(&spec, cols, rows, &make_sink)
+                    })
+                    .await
+                    .map_err(CommandError::join)?;
+                    spawned.map(|process| rt.terminals.set_login_pty(&terminal, Arc::new(process.pty)))
+                }
+            }
+        }
+    };
+    if let Err(e) = started {
+        rt.terminals.remove(&terminal.id);
+        return Err(e.into());
+    }
+    terminal.send_event(TerminalEvent::Started { mode });
+    tracing::info!(session = %session_id, profile = %profile_id, ?mode, "mcp sign-in started");
+    let (t, rt2) = (Arc::clone(&terminal), Arc::clone(&rt));
+    tauri::async_runtime::spawn(async move {
+        let code = ended_rx.await.unwrap_or(None);
+        tracing::info!(session = %session_id, exit_code = ?code, "mcp sign-in ended");
+        t.mark_ended(code);
+        t.send_event(TerminalEvent::Exited { exit_code: code });
+        if code == Some(0) {
+            // The same click: the server connects with the CLI's new token.
+            let status = match rt2.sessions.find(&session_id) {
+                Some(live) => match live.chat.mcp_reconnect(&by, &server).await {
+                    Ok(_) => server_row(live.chat.mcp_servers(), &server)
+                        .and_then(|r| r.get("status").and_then(Value::as_str).map(str::to_string)),
+                    Err(e) => {
+                        tracing::info!(session = %session_id, error = %e, "reconnect after the mcp sign-in failed");
+                        None
+                    }
+                },
+                None => None,
+            };
+            t.send_event(TerminalEvent::McpReconnected { status });
+        }
+        rt2.terminals.remove(&t.id);
+    });
+    Ok(terminal.id.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_server_row_is_found_by_name() {
+        let servers = Some(vec![json!({ "name": "docs", "status": "needs-auth" }), json!({ "name": "x" })]);
+        assert_eq!(server_row(servers.clone(), "docs").unwrap()["status"], "needs-auth");
+        assert!(server_row(servers, "nope").is_none());
+        assert!(server_row(None, "docs").is_none());
+    }
+
+    #[test]
+    fn the_view_read_reports_milliseconds() {
+        let v: McpViewReadView = McpViewRead { asked: true, next_in_ms: Some(2_000) }.into();
+        assert!(v.asked);
+        assert_eq!(v.next_in_ms, Some(2_000));
+        let v: McpViewReadView = McpViewRead { asked: false, next_in_ms: Some(u64::MAX) }.into();
+        assert_eq!(v.next_in_ms, Some(u32::MAX));
+    }
+}

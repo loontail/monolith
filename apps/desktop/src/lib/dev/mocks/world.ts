@@ -52,6 +52,9 @@ const VARIANTS = new Set([
   'scheduleChanged',
   'permissionDenied',
   'toolInputProgress',
+  // Reserved by W2-00a, emitted since W3-02a (docs/design/extensions.md).
+  'mcpStatusChanged',
+  'sessionCatalogChanged',
 ]);
 
 const kindOf = (name: string): EventKind =>

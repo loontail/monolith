@@ -453,8 +453,8 @@ describe('the Session popover and the account chip', () => {
       commands: [],
       tools: ['Read', 'Edit', 'Bash'],
       mcpServers: [
-        { name: 'issue-tracker', status: 'connected' },
-        { name: 'docs-search', status: 'failed' },
+        { name: 'issue-tracker', status: 'connected', source: 'project' },
+        { name: 'docs-search', status: 'failed', source: null },
       ],
       effort: null,
     };
@@ -462,8 +462,9 @@ describe('the Session popover and the account chip', () => {
     const shown = text(markup);
     expect(markup).toContain('data-server="issue-tracker"');
     expect(markup).toContain('data-server="docs-search"');
-    expect(shown).toContain('issue-tracker connected');
-    expect(shown).toContain('docs-search failed');
+    // W3-02a: the statuses read as words, from init until a view read the details.
+    expect(shown).toContain('issue-tracker Connected');
+    expect(shown).toContain('docs-search Failed');
     expect(shown).toContain('3 tools');
     expect(shown).toContain('Work');
     expect(shown).not.toMatch(ACCOUNT_ACTIONS);

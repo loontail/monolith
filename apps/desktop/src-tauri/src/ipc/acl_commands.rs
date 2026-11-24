@@ -83,6 +83,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_usage_view",
     "session_check_plan_usage",
     "profile_plan_limits",
+    // ---- Extensions (extensions.rs; W3-02a) ----
+    "session_extensions_view",
+    "session_mcp_toggle",
+    "session_mcp_reconnect",
+    "session_mcp_sign_in",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",

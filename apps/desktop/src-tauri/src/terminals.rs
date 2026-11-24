@@ -1,7 +1,7 @@
 //! Sign-in terminals (brief §5.2, §6.2; ADR 0008). Chats have no terminal: the only
-//! consoles left are the CLI's own sign-in, either as an embedded console (the fallback)
-//! or as a no-console `claude auth login` whose state the dialog shows
-//! (docs/design/chat-structured.md §6).
+//! consoles left are the CLI's own sign-ins, either as an embedded console (the fallback)
+//! or as a no-console `claude auth login` (or `claude mcp login`, W3-02a) whose state the
+//! dialog shows (docs/design/chat-structured.md §6, docs/design/extensions.md).
 //!
 //! Console output reaches the UI over one `tauri::ipc::Channel` per terminal as raw bytes
 //! (`InvokeResponseBody::Raw`, an ArrayBuffer in JS; never JSON number arrays, never
@@ -59,6 +59,10 @@ pub enum TerminalEvent {
     /// The sign-in check that runs after the process ended.
     #[serde(rename_all = "camelCase")]
     SignIn { profile: Box<ProfileView> },
+    /// An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+    /// after the reconnect (`None` when the reconnect failed or the chat stopped).
+    #[serde(rename_all = "camelCase")]
+    McpReconnected { status: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -71,6 +75,9 @@ pub enum TerminalKind {
     Session { session_id: SessionId },
     #[serde(rename_all = "camelCase")]
     Login { profile_id: ProfileId, mode: LoginMode },
+    /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.
+    #[serde(rename_all = "camelCase")]
+    McpSignIn { session_id: SessionId, profile_id: ProfileId, server: String, mode: LoginMode },
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -238,14 +245,45 @@ impl TerminalRegistry {
 
     /// A sign-in of `profile` in `mode` (its process is set once it runs).
     pub fn add_login(&self, profile: &ProfileId, mode: LoginMode) -> Arc<Terminal> {
-        let id = self.next_id("lt");
+        self.add("lt", TerminalKind::Login { profile_id: profile.clone(), mode }, mode)
+    }
+
+    /// An MCP sign-in of a chat's server (W3-02a; its process is set once it runs).
+    pub fn add_mcp_sign_in(
+        &self,
+        session: &SessionId,
+        profile: &ProfileId,
+        server: &str,
+        mode: LoginMode,
+    ) -> Arc<Terminal> {
+        let kind = TerminalKind::McpSignIn {
+            session_id: session.clone(),
+            profile_id: profile.clone(),
+            server: server.to_string(),
+            mode,
+        };
+        self.add("mt", kind, mode)
+    }
+
+    fn add(&self, prefix: &str, kind: TerminalKind, mode: LoginMode) -> Arc<Terminal> {
+        let id = self.next_id(prefix);
         let io = match mode {
             LoginMode::Console => Io::Console(OnceLock::new()),
             LoginMode::Browser => Io::Browser(OnceLock::new()),
         };
-        let t = Arc::new(Terminal::new(id.clone(), TerminalKind::Login { profile_id: profile.clone(), mode }, io));
+        let t = Arc::new(Terminal::new(id.clone(), kind, io));
         lock(&self.terminals).insert(id, Arc::clone(&t));
         t
+    }
+
+    /// The open MCP sign-in of a profile, if any (one at a time per profile).
+    pub fn mcp_sign_in_of(&self, profile: &ProfileId) -> Option<Arc<Terminal>> {
+        lock(&self.terminals)
+            .values()
+            .find(|t| {
+                matches!(&t.kind, TerminalKind::McpSignIn { profile_id, .. } if profile_id == profile) && !t.ended()
+            })
+            .cloned()
     }
 
     pub fn set_login_pty(&self, terminal: &Terminal, pty: Arc<PtySession>) {

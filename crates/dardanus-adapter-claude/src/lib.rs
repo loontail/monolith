@@ -49,6 +49,7 @@ pub mod hub;
 pub mod identity;
 pub mod locks;
 pub mod mapper;
+pub mod mcp_login;
 pub mod platform;
 pub mod plugin;
 pub mod policy;

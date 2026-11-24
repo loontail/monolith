@@ -1,9 +1,9 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
-//! `get_settings`, `get_context_usage`, `get_usage`, `rename_session`, and the task
-//! controls `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message`; any
-//! other subtype gets an error response) and the `can_use_tool` requests it sends to the
-//! permission host.
+//! `get_settings`, `get_context_usage`, `get_usage`, `rename_session`, the task controls
+//! `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message`, and the MCP
+//! requests `mcp_status`, `mcp_toggle`, `mcp_reconnect` (`mcp.rs`); any other subtype gets
+//! an error response) and the `can_use_tool` requests it sends to the permission host.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -189,6 +189,12 @@ impl Chat {
                 &json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": response } }),
             );
         };
+        let answer = |r: Result<Value, String>| match r {
+            Ok(response) => ok(response),
+            Err(error) => emit(
+                &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": error } }),
+            ),
+        };
         // `FAKE_CLAUDE_CONTROL_DELAY_MS`: the host's change requests stay pending a while.
         if matches!(
             req.get("subtype").and_then(Value::as_str),
@@ -333,6 +339,11 @@ impl Chat {
                 let reply = self.usage_reply(&req);
                 ok(reply);
             }
+            // shape: protocol.md §1.6 (TS:5275-5309; PY `mcp_status`, `mcp_toggle
+            // {serverName, enabled}`, `mcp_reconnect {serverName}`; the last two answer `{}`).
+            Some("mcp_status") => answer(self.mcp.status_request()),
+            Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
+            Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
                 self.s.permission_mode = mode.clone();

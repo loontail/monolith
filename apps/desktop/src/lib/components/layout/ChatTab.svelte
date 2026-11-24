@@ -187,7 +187,7 @@
     </DropdownMenu.Root>
     <Popover.Root bind:open={detailsOpen}>
       <Popover.Content customAnchor={element} align="start" class="w-80" data-session-popover>
-        <SessionDetails {chat} {session} />
+        <SessionDetails {chat} {session} open={detailsOpen} />
       </Popover.Content>
     </Popover.Root>
   {/if}
