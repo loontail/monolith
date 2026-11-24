@@ -26,7 +26,7 @@ const KNOBS: &[Knob] = &[
     // Process-wide (log.rs, rng.rs, session.rs).
     knob("FAKE_CLAUDE_LOG", "<file>", "no log", "debug log (JSON Lines) appended to this file; names only, never secret values"),
     knob("FAKE_CLAUDE_SEED", "<number|string>", "random", "seed for session, message and tool ids and for reply and flood text"),
-    knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.330", "version for --version, init, initialize and the statusline"),
+    knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.331", "version for --version, init, initialize and the statusline"),
     knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>", "claude.ai", "signed-in state (never read from credential files)"),
     knob("FAKE_CLAUDE_MODEL", "<model>", "fake-model", "model when --model is absent"),
     knob("FAKE_CLAUDE_BYPASS_DISABLED", "1", "off", "bypass is turned off as by a policy the host cannot read (server-managed, --restricted): starting in bypassPermissions exits 1, set_permission_mode bypassPermissions is refused"),

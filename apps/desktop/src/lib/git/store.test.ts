@@ -46,6 +46,8 @@ function fake(repos: Repo[]): Fake {
   const list: RepoList = {
     folder: 'C:\\p',
     repos,
+    refused: null,
+    refusedRepos: [],
     more: 0,
     partial: false,
     problem: null,

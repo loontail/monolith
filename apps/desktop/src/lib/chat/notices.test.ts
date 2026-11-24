@@ -2,11 +2,13 @@
 // refusals, the CLI-version notice), an interrupted partial and its mark, a queued message
 // that keeps the turn open, and the messages Stop cancelled.
 
+import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
+import NoteRow from '$lib/components/chat/rows/NoteRow.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
-import { ChatTimeline, NoticeItem, TextItem, UserItem, chatRows } from './timeline.svelte';
+import { ChatTimeline, FailedItem, NoticeItem, TextItem, UserItem, chatRows } from './timeline.svelte';
 
 let seq = 0;
 const VARIANTS = new Set([
@@ -53,8 +55,7 @@ const delta = (text: string) =>
   ev('agentTextDelta', { messageId: 'm1', blockIndex: 0, delta: text }, { seq: 0 });
 const interruptedText = (text: string) =>
   ev('agentText', { messageId: 'm1', blockIndex: 0, text, interrupted: true }, { itemId: 'm1:0' });
-const failed = () =>
-  ev('turnFailed', { subtype: 'error_during_execution', message: 'Request was aborted.', interrupted: true });
+const failed = () => ev('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
 const completed = (queuedTurns = 0) =>
   ev('turnCompleted', { durationMs: 10, numTurns: 1, usage: {}, lastAssistantMessage: '', queuedTurns });
 
@@ -69,6 +70,32 @@ function shown(t: ChatTimeline): string[] {
     return item.kind;
   });
 }
+
+describe('a refused start (F14)', () => {
+  const row = (payload: Parameters<typeof ev>[1]) => {
+    const { t } = timeline();
+    t.apply(events(ev('turnFailed', payload)));
+    const item = t.items.at(-1);
+    if (!(item instanceof FailedItem)) throw new Error('no failed row');
+    return render(NoteRow, { props: { item } }).body.replace(/<[^>]*>/gu, ' ');
+  };
+
+  it('says that Claude Code did not start, and why when the errors say it', () => {
+    const missing = row({
+      subtype: 'error_during_execution',
+      message: 'No conversation found with session ID: x',
+      startFailed: true,
+      startupFailureReason: 'conversationNotFound',
+    });
+    expect(missing).toContain('Claude Code did not start.');
+    expect(missing).toContain('It does not find this conversation');
+    const other = row({ subtype: 'error_during_execution', message: 'Disk full', startFailed: true });
+    expect(other).toContain('It refused to start this chat.');
+    expect(other).toContain('Disk full');
+    // A turn that failed stays one.
+    expect(row({ subtype: 'error_during_execution', message: 'boom' })).toContain('The turn stopped.');
+  });
+});
 
 describe('notices (P12, P13, the CLI-version notice)', () => {
   it('shows a notification with its text, once per key and text', () => {

@@ -228,9 +228,10 @@ export const commands = {
 	/**
 	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
 	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
-	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
-	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
-	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 *  (an end of input; nothing is written), all at once, and waits for them to end (the job
+	 *  ends what outlives the grace, F19). The UI then retries its launch once, on the same
+	 *  click. Approvals given in those chats are asked again when they resume (the dialog says
+	 *  so, L21).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**
@@ -306,8 +307,6 @@ export const commands = {
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
-	/**  The CLI's `@` matches for `query`, while the picker shows. */
-	sessionFileSuggestions: (sessionId: SessionId, query: string, options?: InvokeOptions) => typedError<FileSuggestionView[], CommandError_Serialize>(__TAURI_INVOKE("session_file_suggestions", { sessionId, query }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -585,6 +584,11 @@ export const commands = {
 	 *  this run).
 	 */
 	wsRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RootInfo[], CommandError_Serialize>(__TAURI_INVOKE("ws_roots", { scope }, options)),
+	/**
+	 *  The folders of a chat or a project that are not among its roots, and why, so that the
+	 *  views can say it instead of showing nothing.
+	 */
+	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
 	/**
 	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
 	 *  cancels.
@@ -897,7 +901,7 @@ export type AccountMeta = AccountMeta_Serialize | AccountMeta_Deserialize;
  */
 export type AccountMeta_Deserialize = {
 	/**
-	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
 	 *  `team`); `None` before any chat of the account ran.
 	 */
 	plan?: string | null,
@@ -923,7 +927,7 @@ export type AccountMeta_Deserialize = {
  */
 export type AccountMeta_Serialize = {
 	/**
-	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
 	 *  `team`); `None` before any chat of the account ran.
 	 */
 	plan: string | null,
@@ -1630,13 +1634,19 @@ export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Deserialize = {
 	effort?: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode?: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable?: boolean | null,
 };
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Serialize = {
 	effort: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable: boolean | null,
 };
 
 /**  How the encoding was found. */
@@ -1985,13 +1995,6 @@ export type FileDiff = {
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
-
-/**  One match of the `@` picker. */
-export type FileSuggestionView = {
-	/**  As the CLI wrote it (relative to the chat's folder). */
-	path: string,
-	isDir: boolean,
-};
 
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
@@ -4395,6 +4398,20 @@ export type RefView_Serialize = {
 /**  What a page asked for and did not get. */
 export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
 
+/**  A repository that is not listed because the guard refuses it. */
+export type RefusedRepo = {
+	path: string,
+	/**  As [`RepoView::rel`]. */
+	rel: string,
+	reason: RootRefusal,
+};
+
+/**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
+export type RefusedRoot = {
+	kind: RootKind,
+	reason: RootRefusal,
+};
+
 /**  One server a registry lists. */
 export type RegistryEntry = RegistryEntry_Serialize | RegistryEntry_Deserialize;
 
@@ -4577,6 +4594,11 @@ export type RemovalCheck_Deserialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Deserialize[],
 };
 
 export type RemovalCheck_Serialize = {
@@ -4586,6 +4608,11 @@ export type RemovalCheck_Serialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Serialize[],
 };
 
 export type RemovalDone = {
@@ -4600,7 +4627,7 @@ export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
 export type RemovalItem_Deserialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -4615,7 +4642,7 @@ export type RemovalItem_Deserialize = {
 export type RemovalItem_Serialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -4692,6 +4719,10 @@ export type RepoList = RepoList_Serialize | RepoList_Deserialize;
 export type RepoList_Deserialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused?: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Deserialize[],
 	/**  Repositories found past the first 32. */
 	more: number,
@@ -4705,6 +4736,10 @@ export type RepoList_Deserialize = {
 export type RepoList_Serialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Serialize[],
 	/**  Repositories found past the first 32. */
 	more: number,
@@ -4840,6 +4875,18 @@ export type RootPath = {
 	path: string,
 	isDir: boolean,
 };
+
+/**  Why a folder is not a root (what the UI says in place of its files). */
+export type RootRefusal = 
+/**  The folder is in Dardanus's data folder (worktrees and attachments aside). */
+"dataRoot" | 
+/**
+ *  Refused otherwise: a protected place, a device path, or a folder Windows does not let
+ *  this user open.
+ */
+"denied" | 
+/**  The folder is gone, is not a folder, or could not be read. */
+"unavailable";
 
 /**  What a rule does with a matching tool call. */
 export type RuleBehavior = "allow" | "ask" | "deny";

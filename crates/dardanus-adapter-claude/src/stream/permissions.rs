@@ -49,6 +49,12 @@ fn prose(v: Option<&str>, max: usize) -> Option<String> {
     v.map(|t| clean_text(truncate(t, max).0).trim().to_string()).filter(|t| !t.is_empty())
 }
 
+/// The fixed words around a rule's `emphasis`: cleaned and capped, with the CLI's own spaces
+/// kept ("Any Bash command starting with ", V1, spike-v1.md F13). Only spaces is nothing.
+fn affix(v: Option<&str>) -> Option<String> {
+    v.map(|t| clean_text(truncate(t, MAX_RULE).0)).filter(|t| !t.trim().is_empty())
+}
+
 fn behavior(v: Option<&str>) -> Option<RuleBehavior> {
     match v? {
         "allow" => Some(RuleBehavior::Allow),
@@ -68,9 +74,9 @@ fn editability(v: Option<&str>) -> RuleEditability {
 
 fn description(v: Option<&Value>) -> Option<RuleDescription> {
     let d = v.filter(|d| d.is_object())?;
-    let prefix = prose(str_of(d, "prefix"), MAX_RULE).unwrap_or_default();
+    let prefix = affix(str_of(d, "prefix")).unwrap_or_default();
     let emphasis = raw(str_of(d, "emphasis"), MAX_RULE);
-    let suffix = prose(str_of(d, "suffix"), MAX_RULE);
+    let suffix = affix(str_of(d, "suffix"));
     (!prefix.is_empty() || emphasis.is_some() || suffix.is_some()).then_some(RuleDescription {
         prefix,
         emphasis,
@@ -190,6 +196,34 @@ mod tests {
         assert_eq!(r.errors.len(), 1, "an error without a message is dropped");
         assert_eq!(r.errors[0].message, "Expected array[0m", "the escape character is removed");
         assert_eq!(r.read_at, Timestamp(7));
+    }
+
+    /// F13 (spike-v1.md, b1-main:148): a description's prefix ends with the space before the
+    /// rule's own words.
+    #[test]
+    fn the_real_descriptions_keep_their_spaces() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson");
+        let reply: Value = serde_json::from_str(text.lines().nth(147).unwrap()).unwrap();
+        let r = rules(&reply["line"]["response"]["response"], Timestamp(1));
+        let readings: Vec<String> = r
+            .rules
+            .iter()
+            .filter_map(|x| x.description.as_ref())
+            .map(|d| {
+                format!("{}{}{}", d.prefix, d.emphasis.as_deref().unwrap_or(""), d.suffix.as_deref().unwrap_or(""))
+            })
+            .collect();
+        assert_eq!(
+            readings,
+            [
+                "Any Bash command starting with mkdir userdir",
+                "The Bash command touch local.txt",
+                "The Bash command cp notes.txt sess.txt"
+            ]
+        );
+        let odd = json!({ "state": { "rules": [{ "behavior": "allow", "rule": "X", "description": { "prefix": "  ", "emphasis": "x", "suffix": " (all)\u{7}" } }] } });
+        let d = rules(&odd, Timestamp(1)).rules[0].description.clone().unwrap();
+        assert_eq!((d.prefix.as_str(), d.suffix.as_deref()), ("", Some(" (all)")));
     }
 
     #[test]

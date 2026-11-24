@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use dardanus_core::{Event, EventKind, Timestamp};
 use serde_json::{Map, Value, json};
 
 use super::{clean_text, truncate};
@@ -130,6 +131,60 @@ pub fn command_origin(name: &str, builtin: bool) -> &'static str {
         "plugin"
     } else {
         "custom"
+    }
+}
+
+/// How long a `system/commands_changed` waits for the next one: 2.1.331 sends up to three in
+/// the first two seconds, as the account's skills load (V1, spike-v1.md F12; each holds the
+/// whole list, and the event is stored).
+pub const COMMANDS_FOLD_MS: i64 = 2000;
+
+/// Folds `commandsChanged` events: what changes within [`COMMANDS_FOLD_MS`] goes out once, as
+/// the latest list, and a list like the one published last not at all.
+#[derive(Debug, Default)]
+pub struct CommandFold {
+    waiting: Option<(Event, Timestamp)>,
+    published: Option<Value>,
+}
+
+/// Whether an event is a `commandsChanged`.
+fn is_commands(e: &Event) -> bool {
+    matches!(&e.kind, EventKind::Other(k) if k == "commandsChanged")
+}
+
+impl CommandFold {
+    /// Takes the stream's `commandsChanged` events out of `events`; they wait here.
+    pub fn take(&mut self, events: &mut Vec<Event>, ts: Timestamp) {
+        for e in events.extract_if(.., |e| is_commands(e)) {
+            let due = self.waiting.as_ref().map_or(Timestamp(ts.0.saturating_add(COMMANDS_FOLD_MS)), |(_, due)| *due);
+            self.waiting = Some((e, due));
+        }
+    }
+
+    /// Events go out: a `commandsChanged` among them (`initialize`, a reload, the fold's own)
+    /// is the list published last, and what waited is older than it.
+    pub fn publishing(&mut self, events: &[Event]) {
+        if let Some(e) = events.iter().rfind(|e| is_commands(e)) {
+            self.published = Some(e.payload.clone());
+            self.waiting = None;
+        }
+    }
+
+    /// When the waiting list goes out (None: none waits).
+    pub fn due(&self) -> Option<Timestamp> {
+        self.waiting.as_ref().map(|(_, due)| *due)
+    }
+
+    /// The waiting list once its time has come, unless it is the one published last.
+    pub fn flush_due(&mut self, ts: Timestamp) -> Option<Event> {
+        if self.due().is_some_and(|d| d <= ts) { self.flush(ts) } else { None }
+    }
+
+    /// The waiting list now (the process ended).
+    pub fn flush(&mut self, ts: Timestamp) -> Option<Event> {
+        let (mut e, _) = self.waiting.take()?;
+        e.ts = ts;
+        (self.published.as_ref() != Some(&e.payload)).then_some(e)
     }
 }
 
@@ -471,6 +526,65 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    /// F12 (spike-v1.md, a1-control:60-62): three lists in two seconds are one event; a list
+    /// like the published one is none.
+    #[test]
+    fn commands_that_change_while_skills_load_are_one_event() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let mut m = crate::stream::StreamMapper::new(dardanus_core::SessionId::new("s1"));
+        let mut fold = CommandFold::default();
+        let mut now = 0;
+        for l in text.lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] != "out" || r["line"]["subtype"] != "commands_changed" {
+                continue;
+            }
+            now = r["t"].as_i64().unwrap();
+            let mut events = m.map(&r["line"], Timestamp(now)).events;
+            assert_eq!(events.len(), 1);
+            fold.take(&mut events, Timestamp(now));
+            assert!(events.is_empty(), "held");
+            assert!(fold.flush_due(Timestamp(now)).is_none());
+        }
+        let due = fold.due().unwrap();
+        assert!(due.0 <= now + COMMANDS_FOLD_MS && due.0 > now, "counted from the first one");
+        let e = fold.flush_due(due).expect("the latest list");
+        assert_eq!((e.ts, e.payload["commands"].as_array().unwrap().len()), (due, 3));
+        fold.publishing(std::slice::from_ref(&e));
+        assert!(fold.due().is_none());
+        // The same list again: nothing. A new one: one event, at the process's end too.
+        let list = |names: &[&str]| {
+            let commands: Vec<Value> = names.iter().map(|n| json!({ "name": n })).collect();
+            let mut mapper = crate::stream::StreamMapper::new(dardanus_core::SessionId::new("s1"));
+            mapper
+                .map(&json!({ "type": "system", "subtype": "commands_changed", "commands": commands }), Timestamp(1))
+                .events
+        };
+        let mut same = list(&["a", "b"]);
+        fold.take(&mut same, Timestamp(10));
+        assert!(fold.flush(Timestamp(11)).is_some());
+        fold.publishing(&list(&["a", "b"]));
+        fold.take(&mut list(&["a", "b"]), Timestamp(20));
+        assert!(fold.flush(Timestamp(21)).is_none());
+        // What another path published meanwhile (a reload) replaces the waiting one.
+        fold.take(&mut list(&["a"]), Timestamp(30));
+        fold.publishing(&list(&["c"]));
+        assert!(fold.due().is_none());
+    }
+
+    /// V1's whole `/` list (a1-control:2): 57 commands, each with its origin.
+    #[test]
+    fn the_real_command_list_maps_to_its_origins() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let reply: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+        let list = crate::stream::commands(reply["line"]["response"]["response"].get("commands"));
+        assert_eq!(list.len(), 57);
+        let count = |o: &str| list.iter().filter(|c| c["origin"] == o).count();
+        assert_eq!(count("builtin") + count("account") + count("custom") + count("plugin") + count("mcpPrompt"), 57);
+        assert!(count("builtin") > 40, "{}", count("builtin"));
+        assert!(list.iter().all(|c| c["name"].as_str().is_some_and(|n| !n.is_empty())));
+    }
 
     /// fake-claude's `mixed` set, as `mcp_status` reports it (values are fake secrets).
     fn mixed() -> Value {

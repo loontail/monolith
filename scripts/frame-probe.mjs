@@ -463,9 +463,8 @@ try {
     ls,
     `(() => { const f = document.querySelector('iframe'); try { return f.contentDocument && f.contentDocument.getElementById('stage') ? 'loaded' : 'blocked'; } catch (e) { return 'blocked (' + e.name + ')'; } })()`,
   );
-  // The dev page has no CSP (`tauri dev` loads the Vite server directly), so there the
-  // core's frame-navigation guard (viewproto.rs) stops these; a release page's frame-src
-  // reports them too.
+  // The page's frame-src reports these (in `tauri dev` the Vite server sends the policy,
+  // SEC-01); the core's frame-navigation guard (viewproto.rs) stops them even without it.
   const appTarget = (await cdp.send('Target.getTargets')).targetInfos.find(
     (t) => t.type === 'page' && t.url === page.url(),
   );
@@ -909,7 +908,7 @@ const record = {
   note: 'Written by scripts/frame-probe.mjs (W4-01); viewproto/tests.rs checks it against Cargo.lock.',
   app: page.url().startsWith('http://tauri.localhost/')
     ? 'embedded assets, the shipped CSP'
-    : 'dev server, no page CSP',
+    : 'dev server',
   ranAt: new Date().toISOString().slice(0, 10),
   stack: Object.fromEntries(['tauri', 'tauri-runtime-wry', 'wry', 'webview2-com'].map((n) => [n, locked(n)])),
   // The runtime's own version (the user agent's is reduced to 158.0.0.0).

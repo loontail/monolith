@@ -402,7 +402,7 @@ describe('a workflow and a cron appear (Activity tab and rows)', () => {
       'Stop this workflow? The results it saved stay.',
     );
     expect(calls).toEqual([]);
-    expect(await store.activity.stopFromRow(session, 'w1', true)).toBe('stopped');
+    expect(await store.activity.stopFromRow(session, 'w1', true)).toBe('sent');
     expect(calls).toEqual(['stopTask:w1']);
   });
 });

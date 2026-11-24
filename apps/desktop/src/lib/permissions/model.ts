@@ -5,7 +5,7 @@
 // which Claude Code saves itself.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { PermissionRule, PermissionRules, RuleBehavior } from '$lib/runtime/types';
+import type { PermissionRule, PermissionRules, RuleBehavior, RuleDescription } from '$lib/runtime/types';
 
 export const BEHAVIORS: readonly RuleBehavior[] = ['allow', 'ask', 'deny'];
 
@@ -98,6 +98,26 @@ export function ruleTool(rule: string): string {
 }
 
 /**
+ * A rule's reading around its own words, as shown: the CLI's text with its own spaces (the
+ * prefix ends with one, V1). A word that would touch the rule's words gets a space.
+ */
+export function readingParts(d: RuleDescription): { before: string; own: string; after: string } {
+  const own = d.emphasis ?? '';
+  const after = d.suffix ?? '';
+  return {
+    before: own !== '' && /\w$/u.test(d.prefix) ? `${d.prefix} ` : d.prefix,
+    own,
+    after: /^\w/u.test(after) ? ` ${after}` : after,
+  };
+}
+
+/** A rule's reading as one line. */
+export function ruleReading(d: RuleDescription): string {
+  const { before, own, after } = readingParts(d);
+  return `${before}${own}${after}`;
+}
+
+/**
  * Whether a rule matches the view's filter: a word anywhere in the rule or its reading
  * (case-insensitive), the rule's own tool, or an MCP tool of a server-wide rule
  * (`mcp__tracker` covers `mcp__tracker__search`). An empty filter matches every rule.
@@ -110,8 +130,7 @@ export function matchesFilter(rule: Pick<PermissionRule, 'rule' | 'description'>
   const tool = ruleTool(rule.rule).toLowerCase();
   if (tool !== '' && f.startsWith(`${tool}__`)) return true;
   const d = rule.description;
-  const reading = d ? `${d.prefix} ${d.emphasis ?? ''} ${d.suffix ?? ''}`.toLowerCase() : '';
-  return reading.includes(f);
+  return d !== null && ruleReading(d).toLowerCase().includes(f);
 }
 
 export interface RuleGroup {

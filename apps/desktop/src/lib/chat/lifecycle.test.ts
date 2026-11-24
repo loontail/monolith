@@ -134,6 +134,31 @@ describe('the timeline (W3-08)', () => {
     const users = s.items.filter((i) => i.kind === 'user').map((i) => (i.kind === 'user' ? i.itemId : null));
     expect(users).toEqual(['u1', 'u9']);
   });
+
+  it('a message sent mid-turn joins the conversation when Claude reads it (E5)', () => {
+    const t = new ChatTimeline((run) => run());
+    t.apply(
+      events(
+        ev('userPrompt', { text: 'list them', attachments: [], queued: false }, 'u1'),
+        ev('agentText', { messageId: 'm1', blockIndex: 0, text: 'Listing.' }),
+        ev('userPrompt', { text: 'skip the last', attachments: [], queued: true }, 'u2'),
+      ),
+    );
+    expect(t.queued.map((i) => i.itemId)).toEqual(['u2']);
+    t.apply(
+      events(
+        ev('messagesStarted', { itemIds: ['u2', 'unknown'] }),
+        ev('agentText', { messageId: 'm2', blockIndex: 0, text: 'Skipped it.' }),
+      ),
+    );
+    expect(t.queued).toEqual([]);
+    const order = t.items.map((i) => (i.kind === 'user' ? i.itemId : i.kind === 'text' ? i.text : i.kind));
+    expect(order).toEqual(['u1', 'Listing.', 'u2', 'Skipped it.']);
+    expect(t.turnOpen).toBe(true);
+    // Again, or after its turn ended: nothing moves.
+    t.apply(events(ev('messagesStarted', { itemIds: ['u2'] }), ev('turnCompleted', {})));
+    expect(t.items.filter((i) => i.kind === 'user')).toHaveLength(2);
+  });
 });
 
 describe('the lifecycle menus', () => {

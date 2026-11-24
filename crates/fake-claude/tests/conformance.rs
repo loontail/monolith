@@ -7,8 +7,14 @@
 //!
 //! A frame key is `type`, `system/<subtype>`, `stream_event/<event type>` or
 //! `control_request/<subtype>`; control responses go to the session, not to the mapper's
-//! events, so they are left out. `CONFORMANCE_PRINT=1` prints both tables, `=events` every
-//! mapped event too.
+//! events, so they are left out there. `CONFORMANCE_PRINT=1` prints both tables, `=events`
+//! every mapped event too.
+//!
+//! Kinds and field names miss differences in values. [`shapes`] (W2-02f) compares those the
+//! product depends on: the fields and suggestions of each tool's card, what `initialize`,
+//! `get_settings` and refused modes answer, the capabilities, the origins and errors of
+//! results, the sources of scheduled turns, the plan's form and its windows. Both must give
+//! the same sets, except where [`SHAPE_DIFFERENCES`] says why.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -30,6 +36,7 @@ type Sets = BTreeMap<String, BTreeSet<String>>;
 struct Seen {
     kinds: Sets,
     fields: Sets,
+    shapes: Sets,
 }
 
 fn fixtures() -> PathBuf {
@@ -105,6 +112,110 @@ fn map_frames(frames: &[Value], into: &mut Seen) {
     }
 }
 
+/// The name of a value: its text for the short words the product reads, else its JSON type.
+fn word(v: &Value) -> String {
+    match v {
+        Value::Null => "none".into(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(_) => "number".into(),
+        Value::Array(_) => "list".into(),
+        Value::Object(_) => "object".into(),
+    }
+}
+
+fn keys(v: &Value) -> impl Iterator<Item = String> + '_ {
+    v.as_object().into_iter().flatten().map(|(k, _)| k.clone())
+}
+
+fn words(v: &Value) -> impl Iterator<Item = String> + '_ {
+    v.as_array().into_iter().flatten().map(word)
+}
+
+/// The values the product depends on, as named sets (module docs). `asked` names the subtype
+/// of each control request by its id.
+fn shapes(frames: &[Value], asked: &BTreeMap<String, String>, into: &mut Sets) {
+    let mut add = |name: String, values: Vec<String>| into.entry(name).or_default().extend(values);
+    for f in frames {
+        match frame_key(f).as_str() {
+            "control_response" => {
+                let r = &f["response"];
+                let Some(subtype) = r["request_id"].as_str().and_then(|id| asked.get(id)) else { continue };
+                if r["subtype"] == "error" {
+                    if r.get("error_code").is_some() {
+                        add(format!("{subtype} error_code"), vec![word(&r["error_code"])]);
+                    }
+                    continue;
+                }
+                let body = &r["response"];
+                match subtype.as_str() {
+                    "initialize" => {
+                        add("initialize fields".into(), keys(body).collect());
+                        add("initialize capabilities".into(), words(&body["capabilities"]).collect());
+                        // The e-mail and the organization are dropped from the fixtures.
+                        let account =
+                            keys(&body["account"]).filter(|k| !matches!(k.as_str(), "email" | "organization"));
+                        add("initialize account fields".into(), account.collect());
+                        let plan = body["account"]["subscriptionType"].as_str().unwrap_or("");
+                        let form = if plan.starts_with("Claude ") { "display name" } else { "word" };
+                        add("initialize plan form".into(), vec![form.into()]);
+                        let flags = body["models"].as_array().into_iter().flatten().map(|m| {
+                            let levels = m["supportedEffortLevels"].as_array().map_or(0, Vec::len);
+                            format!("auto {} with {levels} levels", m["supportsAutoMode"] == true)
+                        });
+                        add("initialize model flags".into(), flags.collect());
+                    }
+                    "get_settings" => {
+                        add("get_settings fields".into(), keys(body).collect());
+                        add("get_settings applied fields".into(), keys(&body["applied"]).collect());
+                    }
+                    // An accepted `apply_flag_settings` has no `response`.
+                    "apply_flag_settings" | "set_permission_mode" | "set_model" | "interrupt" => {
+                        add(format!("{subtype} answer"), vec![word(body)]);
+                        add(format!("{subtype} answer fields"), keys(body).collect());
+                    }
+                    _ => {}
+                }
+            }
+            "control_request/can_use_tool" => {
+                let r = &f["request"];
+                let tool = word(&r["tool_name"]);
+                add(format!("card {tool} fields"), keys(r).collect());
+                let name = if r["display_name"] == r["tool_name"] { "the tool's name" } else { "another" };
+                add("card display name".into(), vec![name.into()]);
+                let suggestions = r["permission_suggestions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|s| format!("{} to {}", word(&s["type"]), word(&s["destination"])));
+                add(format!("card {tool} suggestions"), suggestions.collect());
+                add(format!("card {tool} reason type"), vec![word(&r["decision_reason_type"])]);
+            }
+            "system/init" => add("init capabilities".into(), words(&f["capabilities"]).collect()),
+            "result" => {
+                let origin = word(&f["origin"]["kind"]);
+                let reason = word(&f["terminal_reason"]);
+                let what = if f["is_error"] == true { "failed" } else { "ended" };
+                add("result origins".into(), vec![origin]);
+                add("result reasons".into(), vec![format!("{what}: {reason}")]);
+                let errors = words(&f["errors"]).map(|e| match e.split_once(']') {
+                    Some((tag, _)) if tag.starts_with('[') => format!("{reason}: {tag}]"),
+                    _ => format!("{reason}: text"),
+                });
+                add("result errors".into(), errors.collect());
+            }
+            "command_lifecycle" => {
+                add("lifecycle".into(), vec![format!("{} {}", word(&f["state"]), word(&f["wakeup_source"]))]);
+            }
+            "rate_limit_event" => {
+                let windows = f["rate_limit_info"]["unifiedWindows"].as_object().into_iter().flatten();
+                add("plan window fields".into(), windows.flat_map(|(_, w)| keys(w).collect::<Vec<_>>()).collect());
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The real frames of every fixture file, one mapper per file.
 fn real() -> Seen {
     let mut out = Seen::default();
@@ -118,14 +229,17 @@ fn real() -> Seen {
     assert!(files.len() >= 10, "only {} fixture files", files.len());
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
-        let frames: Vec<Value> = text
-            .lines()
-            .map(|l| serde_json::from_str::<Value>(l).unwrap())
-            .filter(|r| r["dir"] == "out")
-            .map(|r| r["line"].clone())
-            .filter(Value::is_object)
+        let rows: Vec<Value> = text.lines().map(|l| serde_json::from_str::<Value>(l).unwrap()).collect();
+        let lines = |dir: &'static str| {
+            rows.iter().filter(move |r| r["dir"] == dir).map(|r| r["line"].clone()).filter(Value::is_object)
+        };
+        let frames: Vec<Value> = lines("out").collect();
+        let asked = lines("in")
+            .filter(|v| v["type"] == "control_request")
+            .map(|v| (word(&v["request_id"]), word(&v["request"]["subtype"])))
             .collect();
         map_frames(&frames, &mut out);
+        shapes(&frames, &asked, &mut out.shapes);
     }
     out
 }
@@ -156,16 +270,40 @@ struct Fake {
     stdin: Option<ChildStdin>,
     rx: Receiver<Value>,
     seen: Vec<Value>,
-    _tmp: tempfile::TempDir,
+    /// The subtype of every control request sent, by its id.
+    asked: BTreeMap<String, String>,
+    session: String,
+    tmp: tempfile::TempDir,
 }
 
 impl Fake {
     fn start(extra: &[&str], env: &[(&str, &str)]) -> Fake {
-        let tmp = tempfile::tempdir().unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        Fake::spawn(tempfile::tempdir().unwrap(), session, "--session-id", extra, env)
+    }
+
+    /// Ends the process and resumes its conversation; returns the frames so far too.
+    fn resume(mut self, env: &[(&str, &str)]) -> (Vec<Value>, Fake) {
+        self.stdin = None;
+        let seen = self.drain();
+        let (tmp, session) = (std::mem::replace(&mut self.tmp, tempfile::tempdir().unwrap()), self.session.clone());
+        let mut next = Fake::spawn(tmp, session, "--resume", &[], env);
+        next.asked = std::mem::take(&mut self.asked);
+        (seen, next)
+    }
+
+    /// Ends the process and takes everything it printed into `out`.
+    fn into(mut self, out: &mut Seen) {
+        let asked = std::mem::take(&mut self.asked);
+        let frames = self.finish();
+        map_frames(&frames, out);
+        shapes(&frames, &asked, &mut out.shapes);
+    }
+
+    fn spawn(tmp: tempfile::TempDir, session: String, how: &str, extra: &[&str], env: &[(&str, &str)]) -> Fake {
         let cwd = tmp.path().join("project");
         std::fs::create_dir_all(&cwd).unwrap();
         std::fs::write(cwd.join("README.md"), "one\ntwo\n").unwrap();
-        let session = uuid::Uuid::new_v4().to_string();
         let mut c = Command::new(BIN);
         c.env_clear();
         for k in PASS_ENV {
@@ -182,7 +320,7 @@ impl Fake {
             .envs(env.iter().copied())
             .current_dir(&cwd)
             .args(ARGS)
-            .args(["--session-id", &session, "--model", "haiku"])
+            .args([how, &session, "--model", "haiku"])
             .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -200,7 +338,7 @@ impl Fake {
                 }
             }
         });
-        Fake { child, stdin, rx, seen: Vec::new(), _tmp: tmp }
+        Fake { child, stdin, rx, seen: Vec::new(), asked: BTreeMap::new(), session, tmp }
     }
 
     fn send(&mut self, v: Value) {
@@ -219,8 +357,15 @@ impl Fake {
 
     fn control(&mut self, request: Value) -> String {
         let id = uuid::Uuid::new_v4().to_string();
+        self.asked.insert(id.clone(), word(&request["subtype"]));
         self.send(json!({ "type": "control_request", "request_id": id, "request": request }));
         id
+    }
+
+    /// A control request and its reply.
+    fn ask(&mut self, request: Value) -> Value {
+        let id = self.control(request);
+        self.wait("control reply", false, |v| v["type"] == "control_response" && v["response"]["request_id"] == id)
     }
 
     fn initialize(&mut self) {
@@ -272,6 +417,10 @@ impl Fake {
     /// Closes stdin, drains stdout and returns every frame.
     fn finish(mut self) -> Vec<Value> {
         self.stdin = None;
+        self.drain()
+    }
+
+    fn drain(&mut self) -> Vec<Value> {
         let deadline = Instant::now() + WAIT;
         while self.child.try_wait().unwrap().is_none() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
@@ -297,24 +446,36 @@ fn fake() -> Seen {
     let mut c = Fake::start(&[], &[]);
 
     c.initialize();
-    c.control(json!({ "subtype": "set_permission_mode", "mode": "auto" }));
-    c.control(json!({ "subtype": "set_permission_mode", "mode": "default" }));
-    c.control(json!({ "subtype": "interrupt" }));
-    map_frames(&c.finish(), &mut out);
+    c.ask(json!({ "subtype": "get_settings" }));
+    c.ask(json!({ "subtype": "apply_flag_settings", "settings": { "ultracode": true } }));
+    for mode in ["auto", "bypassPermissions", "default"] {
+        c.ask(json!({ "subtype": "set_permission_mode", "mode": mode }));
+    }
+    c.ask(json!({ "subtype": "set_model", "model": "claude-haiku-4-5-20251001" }));
+    c.ask(json!({ "subtype": "set_permission_mode", "mode": "auto" }));
+    c.ask(json!({ "subtype": "interrupt" }));
+    c.into(&mut out);
+
+    // A refused start (a3).
+    let unknown = uuid::Uuid::new_v4().to_string();
+    let c = Fake::spawn(tempfile::tempdir().unwrap(), unknown, "--resume", &[], &[]);
+    c.into(&mut out);
 
     // Thinking, a read, AskUserQuestion, a Bash card, /clear and a plan (b1); the flag shows
     // the thinking text (b4).
     let mut c = Fake::start(&["--thinking-display", "summarized"], &[]);
     c.initialize();
-    for text in ["think then read README", "ask me a question", "perm please"] {
+    for text in ["think then read README", "ask me a question", "perm please", "touchfile please", "outside notes"] {
         c.user(text);
         c.result();
     }
     c.user("/clear");
     c.wait("conversation_reset", false, |v| v["type"] == "conversation_reset");
+    // `/clear` has a result of its own; the plan's is the next one.
+    c.result();
     c.user("plan it");
     c.result();
-    map_frames(&c.finish(), &mut out);
+    c.into(&mut out);
 
     // An interrupt with an open card and a queued message (b1).
     let mut c = Fake::start(&[], &[]);
@@ -324,7 +485,7 @@ fn fake() -> Seen {
     c.user("queued message");
     c.control(json!({ "subtype": "interrupt", "cancel_queued": true }));
     c.result();
-    map_frames(&c.finish(), &mut out);
+    c.into(&mut out);
 
     // A background shell and a background agent (b3).
     let mut c = Fake::start(&[], &[("FAKE_CLAUDE_BACKGROUND_MS", "200")]);
@@ -335,7 +496,21 @@ fn fake() -> Seen {
     c.result();
     c.wait("the agent's end", false, |v| v["subtype"] == "task_notification");
     std::thread::sleep(Duration::from_millis(600));
-    map_frames(&c.finish(), &mut out);
+    c.into(&mut out);
+
+    // A conversation resumed after background work (b4): the empty result before its turn.
+    let mut c = Fake::start(&[], &[]);
+    c.initialize();
+    c.user("hello");
+    c.result();
+    let (seen, mut c) = c.resume(&[("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1")]);
+    map_frames(&seen, &mut out);
+    shapes(&seen, &c.asked, &mut out.shapes);
+    c.initialize();
+    c.user("again");
+    c.result();
+    c.result();
+    c.into(&mut out);
 
     // The workflow card (o2), a wakeup and a cron (d1).
     let mut c = Fake::start(&[], &[("FAKE_CLAUDE_WAKEUP_S", "1")]);
@@ -344,17 +519,24 @@ fn fake() -> Seen {
     c.result();
     c.user("wakeup soon");
     c.result();
-    c.user("cron please");
+    c.user("cron oneshot please");
     c.result();
-    c.wait("the wakeup turn", false, |v| v["type"] == "result");
-    map_frames(&c.finish(), &mut out);
+    let woken = |source: &'static str| move |v: &Value| v["wakeup_source"] == source && v["state"] == "started";
+    if !c.seen.iter().any(woken("loop_wakeup")) {
+        c.wait("the wakeup turn", false, woken("loop_wakeup"));
+    }
+    if !c.seen.iter().any(woken("schedule_wakeup")) {
+        c.wait("the cron turn", false, woken("schedule_wakeup"));
+    }
+    c.result();
+    c.into(&mut out);
 
     // The task tools of the checklist (b2).
     let mut c = Fake::start(&["--settings", r#"{"env":{"CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}"#], &[]);
     c.initialize();
     c.user("todo please");
     c.result();
-    map_frames(&c.finish(), &mut out);
+    c.into(&mut out);
     out
 }
 
@@ -363,87 +545,44 @@ fn fake() -> Seen {
 const EXPECTED_DIFFERENCES: &[(&str, &str)] = &[];
 
 /// Frame keys only the real CLI sends in these fixtures, and what becomes of them.
-const REAL_ONLY: &[(&str, &str)] = &[(
-    "system/commands_changed",
-    "sent up to three times after initialize while the account's skills load; the fake never sends it (fix-forward F12)",
-)];
+const REAL_ONLY: &[(&str, &str)] = &[];
+
+/// Named shapes ([`shapes`]) whose sets differ on purpose: the name, what only one side has,
+/// and why. An entry that is no longer true fails the test.
+const SHAPE_DIFFERENCES: &[(&str, &[&str], &[&str], &str)] = &[
+    (
+        "initialize model flags",
+        &["auto true with 4 levels"],
+        &[],
+        "Opus 4.6 and Sonnet 4.6 have no xhigh; the fake lists no older models",
+    ),
+    (
+        "card Glob fields",
+        &[
+            "subtype",
+            "tool_name",
+            "display_name",
+            "input",
+            "description",
+            "permission_suggestions",
+            "decision_reason",
+            "decision_reason_type",
+            "tool_use_id",
+        ],
+        &[],
+        "a Glob outside the folders: the fake's `outside` is a Read with the same fields",
+    ),
+    ("card Glob suggestions", &["addRules to session"], &[], "as above"),
+    ("card Glob reason type", &["workingDir"], &[], "as above"),
+];
 
 /// Top-level fields (and fields of `request` and `rate_limit_info`) the real CLI sends and
 /// the fake does not. Dardanus reads none of them today unless spike-v1.md's fix-forward
 /// list says so; a new real field, or one the fake gained, fails the test.
 const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
-    (
-        "assistant",
-        &[
-            "request_id",
-            "subagent_type",
-            "task_description",
-            "thinking_display",
-            "thinking_duration_ms",
-            "timestamp",
-            "wire_tool_inputs",
-        ],
-    ),
-    ("command_lifecycle", &["scheduled_for", "wakeup_source"]),
-    ("control_request/can_use_tool", &["request.blocked_path"]),
-    ("conversation_reset", &["user_message_from_human"]),
-    (
-        "rate_limit_event",
-        &[
-            "rate_limit_info.isUsingOverage",
-            "rate_limit_info.overageDisabledReason",
-            "rate_limit_info.overageStatus",
-            "rate_limit_info.unifiedWindows",
-        ],
-    ),
-    (
-        "result",
-        &[
-            "api_error_status",
-            "begun_message_ids",
-            "credential_expires_at",
-            "fast_mode_disabled_reason",
-            "fast_mode_state",
-            "first_content_frame_ms",
-            "first_request_cache_read_input_tokens",
-            "first_request_input_tokens",
-            "model_usage_since_last_result",
-            "request_sent_wall_ms",
-            "result_index",
-            "safety_stops",
-            "subagent_stats",
-            "time_to_request_ms",
-            "ttft_ms",
-            "ttft_stream_ms",
-        ],
-    ),
-    ("stream_event/content_block_delta", &["api_message_id", "thinking_display"]),
-    ("stream_event/content_block_start", &["api_message_id", "thinking_display"]),
-    ("stream_event/content_block_stop", &["api_message_id"]),
-    ("stream_event/message_delta", &["api_message_id"]),
-    ("stream_event/message_start", &["api_message_id", "owed_rows", "thinking_display", "ttft_ms"]),
-    ("stream_event/message_stop", &["api_message_id"]),
-    (
-        "system/init",
-        &[
-            "additional_directories",
-            "analytics_disabled",
-            "memory_paths",
-            "original_cwd",
-            "per_turn_effort_active",
-            "powershell_path",
-            "product_feedback_disabled",
-            "sandbox_enabled",
-            "served_by_anthropic",
-            "ultrathink_available",
-            "ultrathink_typed_raises",
-            "user_message_uuids",
-            "view_mode",
-        ],
-    ),
-    ("system/status", &["user_message_uuids"]),
-    ("system/task_notification", &["summary_is_report"]),
-    ("user", &["timestamp", "tool_result_meta"]),
+    // Every result of a turn has it; the fake sends it only with the `loginsoon` scenario (the
+    // sign-in expiry tests decide when).
+    ("result", &["credential_expires_at"]),
 ];
 
 /// Real frames the mapper does not know (one warning per type): allowed only here.
@@ -471,16 +610,44 @@ fn field_problems(real: &Sets, fake: &Sets) -> Vec<String> {
     problems
 }
 
+/// The shapes ([`shapes`]) that differ, except as [`SHAPE_DIFFERENCES`] lists them.
+fn shape_problems(real: &Sets, fake: &Sets) -> Vec<String> {
+    let empty = BTreeSet::new();
+    let names: BTreeSet<&String> = real.keys().chain(fake.keys()).collect();
+    let mut problems = Vec::new();
+    for name in &names {
+        let (r, f) = (real.get(*name).unwrap_or(&empty), fake.get(*name).unwrap_or(&empty));
+        let only_real: BTreeSet<&str> = r.difference(f).map(String::as_str).collect();
+        let only_fake: BTreeSet<&str> = f.difference(r).map(String::as_str).collect();
+        let listed = SHAPE_DIFFERENCES.iter().find(|(n, ..)| n == name);
+        let (want_real, want_fake) = listed.map_or_else(Default::default, |(_, r, f, _)| {
+            (r.iter().copied().collect(), f.iter().copied().collect::<BTreeSet<&str>>())
+        });
+        if only_real != want_real || only_fake != want_fake {
+            problems.push(format!(
+                "{name}: only the real CLI has {only_real:?} (listed {want_real:?}), only the fake {only_fake:?} (listed {want_fake:?})"
+            ));
+        }
+    }
+    let known = |n: &str| names.iter().any(|x| x.as_str() == n);
+    problems.extend(
+        SHAPE_DIFFERENCES.iter().filter(|(n, ..)| !known(n)).map(|(n, ..)| format!("{n}: listed, but nobody has it")),
+    );
+    problems
+}
+
 #[test]
 fn real_and_fake_frames_give_the_same_event_kinds() {
     let (real, fake) = (real(), fake());
     if std::env::var_os("CONFORMANCE_PRINT").is_some() {
         print_table("real", &real.kinds);
         print_table("fake", &fake.kinds);
+        print_table("real shape", &real.shapes);
+        print_table("fake shape", &fake.shapes);
     }
-    let fields = field_problems(&real.fields, &fake.fields);
+    let mut problems = field_problems(&real.fields, &fake.fields);
+    problems.extend(shape_problems(&real.shapes, &fake.shapes));
     let (real, fake) = (real.kinds, fake.kinds);
-    let mut problems = fields;
     for (key, kinds) in &real {
         if kinds.contains("warning:unknownMessage") && !UNKNOWN_TO_MAPPER.contains(&key.as_str()) {
             problems.push(format!("{key}: the mapper does not know this frame"));

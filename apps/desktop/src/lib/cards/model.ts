@@ -471,15 +471,17 @@ export function planApproval(
 }
 
 /**
- * Free text after a question's "Other…" (ux-audit P1-6) goes as the answer only once V1 shows
- * that the CLI accepts an answer outside the offered labels (roadmap W2-06, V1). Until then
- * the card keeps wave 1's way: the user's own words go with Decline.
+ * Free text after a question's "Other…" (ux-audit P1-6) goes as the answer: V1 saw the CLI
+ * take an answer outside the offered labels (spike-v1.md, b1-main:67: "Green" to a Red/Blue
+ * question). The card offers it where the form does (`FormField.freeText`); without it, the
+ * user's own words go with Decline.
  */
-export const QUESTION_FREE_TEXT_VERIFIED = false;
+export const QUESTION_FREE_TEXT_VERIFIED = true;
 
 /**
- * The form values with each question's "Other…" text in place of a choice (only with
- * QUESTION_FREE_TEXT_VERIFIED); a question without its own text keeps its choice.
+ * The form values with each question's "Other…" text: in place of a single choice, beside
+ * the picked ones where several may be picked. A question without its own text keeps its
+ * choice. Only with QUESTION_FREE_TEXT_VERIFIED.
  */
 export function withOtherAnswers(
   values: Readonly<Record<string, Value>>,
@@ -488,7 +490,12 @@ export function withOtherAnswers(
 ): Record<string, Value> {
   if (!verified) return { ...values };
   const out: Record<string, Value> = { ...values };
-  for (const [key, text] of Object.entries(other)) if (text.trim() !== '') out[key] = text.trim();
+  for (const [key, raw] of Object.entries(other)) {
+    const text = raw.trim();
+    if (text === '') continue;
+    const picked = out[key];
+    out[key] = Array.isArray(picked) ? [...picked.filter((v) => v !== text), text] : text;
+  }
   return out;
 }
 
@@ -689,6 +696,54 @@ export function cardHeadline(
     default:
       return request.title;
   }
+}
+
+/** What a tool's call asks for, in Dardanus's words (2.1.331 sends no `title`, V1 F16). */
+const TOOL_ASK: Readonly<Record<string, MessageKey>> = {
+  Bash: 'card.ask.command',
+  PowerShell: 'card.ask.command',
+  Read: 'card.ask.read',
+  Edit: 'card.ask.edit',
+  MultiEdit: 'card.ask.edit',
+  Write: 'card.ask.write',
+  NotebookEdit: 'card.ask.notebook',
+  Glob: 'card.ask.search',
+  Grep: 'card.ask.search',
+  WebFetch: 'card.ask.fetch',
+  WebSearch: 'card.ask.webSearch',
+  Skill: 'card.ask.skill',
+  Agent: 'card.ask.agent',
+  Task: 'card.ask.agent',
+};
+
+/**
+ * A permission card's title without the CLI's own sentence: its display name when that is not
+ * just the tool's, else what the tool does; null when the tool's name says it best (a
+ * Workflow's name, an MCP tool).
+ */
+export function askTitle(
+  p: Pick<PermissionPayload, 'tool' | 'displayTitle' | 'displayName'>,
+): { text: string } | { key: MessageKey } | null {
+  if (p.displayTitle) return null;
+  if (p.displayName && p.displayName !== p.tool) return { text: p.displayName };
+  const key = TOOL_ASK[p.tool];
+  return key ? { key } : null;
+}
+
+/**
+ * The line under the command or path: the CLI's description, else the one the call carries
+ * (Bash's `description`); null when it only repeats what is shown above it (V1: the command
+ * itself, or the path with `~` for the home folder).
+ */
+export function askDescription(p: Pick<PermissionPayload, 'tool' | 'input' | 'description'>): string | null {
+  const own = asStr(asObj(p.input)?.description)?.trim() ?? '';
+  const text = p.description ?? (own === '' ? null : own);
+  if (text === null) return null;
+  const fold = (t: string) => t.replaceAll('\\', '/').toLowerCase();
+  const shown = fold(commandText(p.tool, p.input));
+  const said = fold(text);
+  const repeats = said.startsWith('~') ? shown.endsWith(said.slice(1)) : shown === said;
+  return repeats ? null : text;
 }
 
 /**

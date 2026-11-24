@@ -3,10 +3,11 @@
 //! the webview never names a path. Each root has a `RootId` for IPC and a random 128-bit
 //! token for protocol URLs, both new every app run.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use dardanus_core::RootId;
-use dardanus_core::workspace::{FsErrorCode, RootInfo, RootKind};
+use dardanus_core::workspace::{FsErrorCode, RootInfo, RootKind, RootRefusal};
 
 use crate::deny::DenyRules;
 use crate::paths;
@@ -112,6 +113,74 @@ pub fn check_root(rules: &DenyRules, spec: &RootSpec) -> Result<(String, bool), 
 #[cfg(not(windows))]
 pub fn check_root(_rules: &DenyRules, _spec: &RootSpec) -> Result<(String, bool), FsErrorCode> {
     Err(FsErrorCode::Unavailable)
+}
+
+/// Why [`check_root`] refuses `spec`, or `None` when it does not. The data folder is told
+/// apart by the folder's final path, so a link into it counts as it does in the check.
+pub fn refusal(rules: &DenyRules, spec: &RootSpec) -> Option<RootRefusal> {
+    match check_root(rules, spec) {
+        Ok(_) => None,
+        Err(FsErrorCode::Denied) if ends_in_data_root(rules, spec) => Some(RootRefusal::DataRoot),
+        Err(FsErrorCode::Denied) => Some(RootRefusal::Denied),
+        Err(_) => Some(RootRefusal::Unavailable),
+    }
+}
+
+fn ends_in_data_root(rules: &DenyRules, spec: &RootSpec) -> bool {
+    paths::verbatim(&spec.path).and_then(|v| final_form(&v)).is_some_and(|f| rules.in_data_root(&paths::comps(&f)))
+}
+
+/// The final path of an existing `verbatim` path, links followed.
+#[cfg(windows)]
+fn final_form(verbatim: &str) -> Option<String> {
+    let h = crate::win::open_meta(verbatim, false).ok()?;
+    crate::win::final_path(&h).ok()
+}
+
+#[cfg(not(windows))]
+fn final_form(_verbatim: &str) -> Option<String> {
+    None
+}
+
+/// The deny rules below a folder that is not a root itself: the work tree of a repository
+/// (the Git view, SEC-01).
+pub struct Below {
+    rules: Arc<DenyRules>,
+    /// The folder's final path, or its given one.
+    top: String,
+    comps: Vec<String>,
+}
+
+impl Below {
+    pub fn new(rules: Arc<DenyRules>, top: &Path) -> Below {
+        let given = paths::verbatim(top).unwrap_or_default();
+        let top = final_form(&given).unwrap_or(given);
+        Below { rules, comps: paths::comps(&top), top }
+    }
+
+    fn path_of(&self, rel: &str) -> Vec<String> {
+        let mut path = self.comps.clone();
+        path.extend(rel.split(['/', '\\']).filter(|c| !c.is_empty()).map(paths::fold));
+        path
+    }
+
+    /// The path `rel` is denied, by its name or its place. No IO.
+    pub fn denies(&self, rel: &str) -> bool {
+        self.rules.is_denied(&self.path_of(rel), &[])
+    }
+
+    /// The path `rel` is denied, leads to a denied place through a link, or is a folder that
+    /// holds one.
+    pub fn touches_denied(&self, rel: &str) -> bool {
+        let path = self.path_of(rel);
+        let parts: Vec<&str> = rel.split(['/', '\\']).filter(|c| !c.is_empty()).collect();
+        self.rules.is_denied(&path, &[])
+            || self.rules.holds_protected_place(&path)
+            || final_form(&paths::join(&self.top, &parts)).is_some_and(|f| {
+                let real = paths::comps(&f);
+                real != path && (self.rules.is_denied(&real, &[]) || self.rules.holds_protected_place(&real))
+            })
+    }
 }
 
 /// The display name of a root: its last component (the drive for a drive root).

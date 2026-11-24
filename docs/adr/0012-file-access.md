@@ -92,7 +92,11 @@ Text decodes by BOM, then UTF-8, then a chardetng guess with the user's locale a
 
 Option C (our own `WebResourceRequested` handler, as W4-01 does for viewer pages) would make the origin remote for IPC. It is not needed here because no document from `dardanus-fs` can run a script (the sandbox CSP on every response, `nosniff`, text types for code) and the origin is never in `frame-src` or the navigation allow-list; the Tauri scheme keeps the label check, the off-UI-thread responder and the mock-runtime tests. If a later viewer needs scripts from this origin, it moves to option C first.
 
-The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src` (csp and devCsp); `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
+The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src`; `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
+
+### Repositories (W4-04, SEC-01)
+
+The Git view runs `git.exe`, not the guard, so the guard decides before git does. A repository is listed, and answers by its id, only while the guard would let Dardanus show the folder, the work tree git resolves for it (`core.worktree`, a repository above the folder), its git folder (a `.git` file) and its common git folder (a worktree's main repository). A refused project folder lists nothing; a refused repository is named with its reason (`dataRoot`, `denied`, `unavailable`) and has no id. Every command checks again, because the folder may have become a link. The walk for nested repositories does not enter a denied place. Inside an allowed repository, files in a denied place, through a link to one, or a folder that holds one, are never diffed, staged or committed from here; their names may show in a list, as for credential files. Not covered: objects borrowed through `objects/info/alternates`, and the worktree dialog (`worktrees.rs`), which reads a project's branch names.
 
 ### External apps
 

@@ -500,11 +500,8 @@ impl ChatSession {
                 "code": "extensionsRestart",
             }),
         )]);
-        drop(lock(&proc.stdin).take());
-        if !self.wait_stopped(self.shared.options.stop_grace).await {
-            proc.child.terminate();
-            let _ = self.wait_stopped(Duration::from_secs(5)).await;
-        }
+        self.shared.close_input(&proc, self.shared.options.stop_grace);
+        let _ = self.wait_stopped(self.shared.options.close_wait()).await;
         self.shared.ensure_running().await.map(|_| ())
     }
 }

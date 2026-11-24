@@ -74,7 +74,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
-    "session_file_suggestions",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -138,6 +137,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_terminal_command",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
+    "ws_refused_roots",
     "ws_pick_file",
     "ws_watch",
     "ws_unwatch",

@@ -307,6 +307,10 @@ describe('account colours and plans (T8, T12)', () => {
     expect(planLabel(null)).toBeNull();
     expect(suggestedKind('pro')).toBe('personal');
     expect(suggestedKind('max')).toBe('personal');
+    // F3: the words of a display name ("Claude Max 20x" arrives as max_20x).
+    expect(planLabel('max_20x')).toBe('Max 20x');
+    expect(suggestedKind('max_20x')).toBe('personal');
+    expect(suggestedKind('team_premium')).toBe('organization');
     expect(suggestedKind('team')).toBe('organization');
     expect(suggestedKind('enterprise')).toBe('organization');
     expect(suggestedKind('something_new')).toBeNull();

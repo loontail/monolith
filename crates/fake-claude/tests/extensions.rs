@@ -705,7 +705,8 @@ fn reload_plugins_holds_a_changed_set_after_a_turn_and_applies_it_otherwise() {
     let mut chat = Chat::start(&dirs, &env);
     let flags = |chat: &mut Chat, settings: Value| {
         let r = chat.control(json!({ "subtype": "apply_flag_settings", "settings": settings }));
-        assert_eq!((r["subtype"].as_str(), r["response"].clone()), (Some("success"), json!({})));
+        assert_eq!(r["subtype"], "success");
+        assert!(r.get("response").is_none(), "V1: a success without a response");
     };
     let reload = |chat: &mut Chat, request: Value| {
         let r = chat.control(request);

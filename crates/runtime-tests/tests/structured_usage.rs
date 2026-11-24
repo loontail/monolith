@@ -188,7 +188,11 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     let launch = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(launch.payload, json!({ "effort": "high", "ultracode": false }), "capped at high");
+    assert_eq!(
+        launch.payload,
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        "capped at high"
+    );
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--effort").as_deref(), Some("max"));
     let from = rec.mark();
     chat.send(text("hello")).await.unwrap();
@@ -197,7 +201,11 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let from = rec.mark();
     chat.view_reads(&view()).await;
     let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(read.payload, json!({ "effort": "high", "ultracode": false }), "only `applied.effort` (and Ultracode)");
+    assert_eq!(
+        read.payload,
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        "only `applied.effort` (and Ultracode)"
+    );
     // The reply carries env values (effective and per source): none reaches an event.
     rec.drain().await;
     for e in &rec.seen {
@@ -225,7 +233,11 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
     let weekly = limits.iter().find(|l| l["rateLimitType"] == "seven_day" && l["status"] == "allowed_warning").unwrap();
     assert_eq!(weekly["utilization"], 0.91);
     assert!(weekly["resetsAt"].as_i64().unwrap() > 1_700_000_000_000, "milliseconds");
-    assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"].is_null()));
+    // F4: the five-hour window's use comes in `unifiedWindows`, in every event.
+    assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"] == 0.34));
+    let windows: Vec<&str> =
+        weekly["windows"].as_array().unwrap().iter().map(|w| w["window"].as_str().unwrap()).collect();
+    assert_eq!(windows, ["five_hour", "seven_day"]);
     // Turns and an open view never ask for plan usage.
     chat.view_reads(&view()).await;
     assert_eq!(count(&control_subtypes(&h), "get_usage"), 0);

@@ -380,8 +380,10 @@ fn the_apps_own_hosts_are_blocked() {
         }
     }
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
-    let csp = format!("{} ; {}", conf["app"]["security"]["csp"], conf["app"]["security"]["devCsp"]);
     let dev: Url = conf["build"]["devUrl"].as_str().unwrap().parse().unwrap();
+    // The dev page's policy is this one plus the HMR socket (scripts/lib/dev-csp.mjs).
+    let port = dev.port().unwrap();
+    let csp = format!("{} ; {dev} ws://localhost:{port} ws://127.0.0.1:{port}", conf["app"]["security"]["csp"]);
     let policy = UrlPolicy { app_ports: app_ports(None, dev.port()), ..UrlPolicy::default() };
     let mut seen = 0;
     for source in csp.split(|c: char| c.is_whitespace() || c == ';' || c == '"') {

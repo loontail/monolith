@@ -28,11 +28,7 @@ pub(super) struct Ask {
     pub decision_reason: Option<String>,
     /// `rule`, `mode`, `workingDir`, `other`, ... (TS:2316).
     pub decision_reason_type: Option<&'static str>,
-    /// The full prompt sentence, such as "Claude wants to read foo.txt" (PY).
-    pub title: Option<String>,
-    /// A short noun phrase for the action, such as "Read file" (PY).
-    pub display_name: Option<String>,
-    /// A subtitle (PY).
+    /// A subtitle: what the call says it does, or the path it names (V1).
     pub description: Option<String>,
     /// The path that triggered the ask, when one did.
     pub blocked_path: Option<String>,
@@ -52,10 +48,10 @@ impl Ask {
     }
 }
 
-/// The `can_use_tool` control request. `legacy` (`FAKE_CLAUDE_LEGACY=permission`) sends
+/// The `can_use_tool` control request, as 2.1.331 sends it (V1, b1-main:63-236, b2-resume:21,
+/// b3-background:20): `display_name` is the tool's name, there is no `title`, and a reason or
+/// suggestions appear only when there are any. `legacy` (`FAKE_CLAUDE_LEGACY=permission`) sends
 /// only `decision_reason` beside the call, as the fake did before.
-// shape: field names and meanings from protocol.md §1.7 (DTS:5287-5348) and PY
-// `ToolPermissionContext`; the display texts are the fake's own wording.
 pub(super) fn can_use_tool(
     request_id: &str,
     tool: &str,
@@ -69,19 +65,18 @@ pub(super) fn can_use_tool(
         "subtype": "can_use_tool",
         "tool_name": tool,
         "input": input,
-        "permission_suggestions": suggestions,
         "tool_use_id": tool_use_id,
     });
-    let reason = match (&ask.decision_reason, legacy) {
-        (Some(reason), false) => reason.clone(),
-        _ => "This command requires approval".to_string(),
-    };
-    r["decision_reason"] = json!(reason);
-    if !legacy {
+    if legacy || suggestions.as_array().is_some_and(|s| !s.is_empty()) {
+        r["permission_suggestions"] = suggestions.clone();
+    }
+    if legacy {
+        r["decision_reason"] = json!("This command requires approval");
+    } else {
+        r["display_name"] = json!(tool);
         let fields = [
+            ("decision_reason", ask.decision_reason.clone()),
             ("decision_reason_type", ask.decision_reason_type.map(str::to_string)),
-            ("title", ask.title.clone()),
-            ("display_name", ask.display_name.clone()),
             ("description", ask.description.clone()),
             ("blocked_path", ask.blocked_path.clone()),
             ("agent_id", ask.agent_id.clone()),
@@ -147,9 +142,14 @@ fn knob_value(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Auto mode needs a model that supports it (here: every model but Haiku).
-fn supports_auto(model: &str) -> bool {
-    !model.to_ascii_lowercase().contains("haiku")
+/// Auto mode needs a model that supports it (V1: every one but Haiku 4.5).
+pub(super) fn supports_auto(model: &str) -> bool {
+    !model.to_ascii_lowercase().contains("haiku-4")
+}
+
+/// Effort levels and Ultracode need a model that has them (V1: every one but Haiku 4.5).
+pub(super) fn supports_ultracode(model: &str) -> bool {
+    !model.to_ascii_lowercase().contains("haiku-4")
 }
 
 impl Chat {
@@ -220,6 +220,9 @@ impl Chat {
                 );
                 self.initialize_delay();
                 emit(&self.initialize_reply(&id));
+                if !self.legacy.initialize {
+                    self.commands_changed();
+                }
             }
             Some("stop_task") => {
                 // V1 (b3-background.ndjson): `{}` also for an unknown or ended task.
@@ -263,7 +266,7 @@ impl Chat {
                     _ => crate::session::default_model(),
                 };
                 log("set_model", json!({ "model": self.s.model, "model_key": req.get("model").is_some() }));
-                ok(json!({}));
+                ok(json!({ "model": self.s.model }));
                 // An Auto session drops to Manual on a model without Auto.
                 if self.s.permission_mode == "auto" && !supports_auto(&self.s.model) {
                     self.s.permission_mode = "default".into();
@@ -276,23 +279,33 @@ impl Chat {
                 if req.get("mode").and_then(Value::as_str) == Some("bypassPermissions")
                     && (crate::session::bypass_disabled() || !self.s.bypass_allowed) =>
             {
-                let (reason, text) = if crate::session::bypass_disabled() {
-                    ("disabled", crate::session::BYPASS_DISABLED_SET)
-                } else {
-                    ("notEnabled", crate::session::BYPASS_NOT_ENABLED)
-                };
+                let disabled = crate::session::bypass_disabled();
+                let reason = if disabled { "disabled" } else { "notEnabled" };
                 log("set_permission_mode_refused", json!({ "mode": "bypassPermissions", "reason": reason }));
-                emit(
-                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": text } }),
-                );
+                let mut refusal = json!({ "subtype": "error", "request_id": id });
+                if disabled {
+                    // shape: the text of a policy's refusal, without a recorded code.
+                    refusal["error"] = json!(crate::session::BYPASS_DISABLED_SET);
+                } else {
+                    // V1 (a1-control:35).
+                    refusal["error"] = json!(crate::session::BYPASS_NOT_LAUNCHED);
+                    refusal["error_code"] = json!("bypass_not_launched");
+                }
+                emit(&json!({ "type": "control_response", "response": refusal }));
             }
             Some("set_permission_mode")
                 if req.get("mode").and_then(Value::as_str) == Some("auto") && !supports_auto(&self.s.model) =>
             {
                 log("set_permission_mode_refused", json!({ "mode": "auto" }));
+                // V1 (a2-haiku45-modes:4-6): the code, then the mode it falls back to.
                 emit(
-                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model" } }),
+                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model", "error_code": "auto_mode_model" } }),
                 );
+                if self.s.permission_mode == "auto" {
+                    self.s.permission_mode = "default".into();
+                }
+                let mode = self.s.permission_mode.clone();
+                self.system(json!({ "subtype": "status", "status": null, "permissionMode": mode }));
             }
             Some("apply_flag_settings") => {
                 let settings = req.get("settings").cloned().unwrap_or(Value::Null);
@@ -317,14 +330,26 @@ impl Chat {
                 // W3-02b: the flag layer's `enabledPlugins` (loaded at the next
                 // `reload_plugins`), `skillOverrides` and `outputStyle` (the next init).
                 self.ext.apply_flags(&settings);
-                ok(json!({}));
+                // V1 (a1-control:6): a success without a `response`.
+                emit(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id } }));
             }
             Some("get_settings") => {
                 log("get_settings", json!({}));
+                // V1 (a1-control:4, a2-haiku45-modes:9): a model without effort levels has none
+                // applied, and Ultracode asked for where it is not available stays off.
+                let available = supports_ultracode(&self.s.model);
+                let effort = available.then(|| super::scenarios::capped(self.effective_effort()));
                 ok(json!({
                     "effective": { "env": { "FAKE_CLAUDE_SECRET": "fake-secret-value" }, "model": self.s.model },
-                    "sources": [{ "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }, { "source": "userSettings" }],
-                    "applied": { "effort": super::scenarios::capped(self.effective_effort()), "ultracode": self.ultracode, "model": self.s.model }
+                    "sources": [{ "source": "userSettings", "settings": {} }, { "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }],
+                    "served_settings_state": "ineligible",
+                    "applied": {
+                        "model": self.s.model, "effort": effort, "advisor": null,
+                        "ultracode": self.ultracode && available, "ultracodeRequested": self.ultracode,
+                        "ultracodeAvailable": available, "ultrathinkAvailable": false,
+                        "outsideFileToolReadsBlocked": false, "outsideFileToolWritesBlocked": false,
+                        "outsideBlocksCountLaunchFoldersOnly": false, "launchEnvLeftOwnFilesInPlace": false
+                    }
                 }));
             }
             Some("get_context_usage") => match self.context_usage_reply(&req) {
@@ -340,12 +365,6 @@ impl Chat {
             // shape: protocol.md §1.6 (TS:5275-5309; PY `mcp_status`, `mcp_toggle
             // {serverName, enabled}`, `mcp_reconnect {serverName}`; the last two answer `{}`).
             Some("mcp_status") => answer(self.mcp.status_request()),
-            // W3-06b: the `@` picker's matches (the fake's guess at the reply, V2).
-            Some("file_suggestions") => {
-                let query = req.get("query").and_then(Value::as_str).unwrap_or("");
-                log("file_suggestions", json!({ "chars": query.chars().count() }));
-                ok(super::scenarios::file_suggestions(&self.s.cwd, query));
-            }
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
             Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
             Some("list_permission_rules") => answer(self.permission_rules_reply()),
@@ -356,7 +375,7 @@ impl Chat {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
                 self.s.permission_mode = mode.clone();
                 log("set_permission_mode", json!({ "mode": mode }));
-                ok(json!({}));
+                ok(json!({ "mode": mode }));
                 emit(
                     &json!({ "type": "system", "subtype": "status", "status": null, "permissionMode": mode, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
                 );
@@ -575,13 +594,18 @@ impl Chat {
                     _ => Decision::Deny(resp.get("message").and_then(Value::as_str).unwrap_or("denied").to_string()),
                 });
             }
-            if self.interrupted || self.eof {
+            if self.interrupted {
                 emit(&json!({ "type": "control_cancel_request", "request_id": id }));
                 log("permission_cancelled", json!({ "tool": tool }));
-                if self.interrupted && !self.legacy.interrupt {
+                if !self.legacy.interrupt {
                     self.reject_interrupted(&id_of_call);
                 }
-                return Err(if self.interrupted { Stop::Interrupted } else { Stop::Eof });
+                return Err(Stop::Interrupted);
+            }
+            if self.eof {
+                // V1 (b1-main:325): the host is gone, so the call fails and the turn runs on.
+                log("permission_cancelled", json!({ "tool": tool }));
+                return Ok(Decision::Deny("Tool permission request failed: AbortError: Stream closed".into()));
             }
             match self.rx.recv_timeout(Duration::from_millis(20)) {
                 Ok(input) => self.handle(input),
@@ -607,8 +631,6 @@ mod tests {
         let ask = Ask {
             decision_reason: Some("Permission rule 'Read' requires approval".into()),
             decision_reason_type: Some("rule"),
-            title: Some("Claude wants to read README.md".into()),
-            display_name: Some("Read file".into()),
             description: Some("README.md".into()),
             blocked_path: Some(r"C:\outside\README.md".into()),
             agent_id: Some("a0123".into()),
@@ -623,30 +645,27 @@ mod tests {
         assert_eq!(r["tool_name"], "Read");
         assert_eq!(r["input"], input);
         assert_eq!(r["tool_use_id"], "toolu_1");
-        assert_eq!(r["permission_suggestions"], json!([]));
+        assert!(r.get("permission_suggestions").is_none(), "absent without any (V1)");
         assert_eq!(r["decision_reason"], "Permission rule 'Read' requires approval");
         assert_eq!(r["decision_reason_type"], "rule");
-        assert_eq!(r["title"], "Claude wants to read README.md");
-        assert_eq!(r["display_name"], "Read file");
+        assert!(r.get("title").is_none(), "never (V1)");
+        assert_eq!(r["display_name"], "Read", "the tool's name (V1)");
         assert_eq!(r["description"], "README.md");
         assert_eq!(r["blocked_path"], r"C:\outside\README.md");
         assert_eq!(r["agent_id"], "a0123");
         assert_eq!(r["matched_ask_rule"], json!({ "source": "flagSettings", "tool_name": "Read" }));
         assert_eq!(r["requires_user_interaction"], true);
 
-        // Absent fields stay absent (REAL's Read ask had no blocked_path).
+        // Absent fields stay absent (V1's Bash card of a file change had no reason).
         let bare = can_use_tool("perm-2", "Bash", &json!({}), &json!([]), "toolu_2", &Ask::default(), false);
         let mut keys: Vec<&String> = bare["request"].as_object().unwrap().keys().collect();
         keys.sort();
-        assert_eq!(
-            keys,
-            ["decision_reason", "input", "permission_suggestions", "subtype", "tool_name", "tool_use_id"],
-            "{bare}"
-        );
+        assert_eq!(keys, ["display_name", "input", "subtype", "tool_name", "tool_use_id"], "{bare}");
 
         // FAKE_CLAUDE_LEGACY=permission: the earlier request, `decision_reason` only.
         let old = can_use_tool("perm-3", "Read", &input, &json!([]), "toolu_3", &ask, true);
         assert_eq!(old["request"]["decision_reason"], "This command requires approval");
+        assert_eq!(old["request"]["permission_suggestions"], json!([]));
         for key in ["title", "display_name", "decision_reason_type", "agent_id", "matched_ask_rule"] {
             assert!(old["request"].get(key).is_none(), "{key}");
         }

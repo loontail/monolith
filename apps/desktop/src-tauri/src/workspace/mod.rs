@@ -5,6 +5,7 @@
 //!   worktree chat, its worktree and, when the chat runs deeper, its cwd), its `--add-dir`
 //!   folders and its attachments (read-only); `{kind:"project", id}` the project and its
 //!   live worktrees. `ws_pick_file` adds one file the user chose in the open dialog.
+//!   `ws_refused_roots` says which folders of a scope were left out and why.
 //! - **The deny rules** come from here: the data root (worktrees aside), `%APPDATA%\Anthropic`,
 //!   `%USERPROFILE%\.claude` and every profile's config folder (with the adapter's skip
 //!   list), the home root's `.config.json`, and the adapter's credential names anywhere.
@@ -22,7 +23,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dardanus_core::workspace::{FsChangeBatch, FsErrorCode, RootInfo, RootKind};
+use dardanus_core::workspace::{FsChangeBatch, FsErrorCode, RefusedRoot, RootInfo, RootKind};
 use dardanus_core::{Paths, Profile, ProjectId, RootId, SessionId};
 use dardanus_workspace::{DenyRulesSpec, RootSpec, WatchId, Workspace};
 use serde::Deserialize;
@@ -102,17 +103,16 @@ impl WsScope {
     }
 }
 
-/// Registers the scope's roots (idempotent) and returns them. A folder that is gone or
-/// refused is left out.
-pub(crate) fn build_roots(
-    rt: &Runtime,
-    ws: &Workspace,
-    paths: &Paths,
-    scope: &WsScope,
-) -> Result<Vec<RootInfo>, CommandError> {
+/// Brings the deny rules up to date with the stored profiles.
+pub(crate) fn refresh_rules(rt: &Runtime, ws: &Workspace, paths: &Paths) -> Result<(), CommandError> {
+    ws.set_rules(&deny_spec(paths, &rt.db()?.list_profiles()?));
+    Ok(())
+}
+
+/// The folders of a scope that may become roots, with the deny rules brought up to date.
+fn root_specs(rt: &Runtime, ws: &Workspace, paths: &Paths, scope: &WsScope) -> Result<Vec<RootSpec>, CommandError> {
+    refresh_rules(rt, ws, paths)?;
     let db = rt.db()?;
-    ws.set_rules(&deny_spec(paths, &db.list_profiles()?));
-    let key = scope.key();
     let mut specs: Vec<(RootKind, PathBuf, bool)> = Vec::new();
     match scope {
         WsScope::Chat(id) => {
@@ -152,14 +152,41 @@ pub(crate) fn build_roots(
             }
         }
     }
+    let key = scope.key();
+    Ok(specs
+        .into_iter()
+        .map(|(kind, path, read_only)| RootSpec { kind, path, scope: key.clone(), read_only })
+        .collect())
+}
+
+/// Registers the scope's roots (idempotent) and returns them. A folder that is gone or
+/// refused is left out ([`refused_roots`] says why).
+pub(crate) fn build_roots(
+    rt: &Runtime,
+    ws: &Workspace,
+    paths: &Paths,
+    scope: &WsScope,
+) -> Result<Vec<RootInfo>, CommandError> {
     let mut out = Vec::new();
-    for (kind, path, read_only) in specs {
-        match ws.add_root(RootSpec { kind, path, scope: key.clone(), read_only }) {
+    for spec in root_specs(rt, ws, paths, scope)? {
+        let kind = spec.kind;
+        match ws.add_root(spec) {
             Ok(info) => out.push(info),
             Err(code) => tracing::info!(code = %code, kind = ?kind, "a workspace root was left out"),
         }
     }
     Ok(out)
+}
+
+/// The folders of the scope that `build_roots` leaves out, and why.
+fn refused_roots(
+    rt: &Runtime,
+    ws: &Workspace,
+    paths: &Paths,
+    scope: &WsScope,
+) -> Result<Vec<RefusedRoot>, CommandError> {
+    let specs = root_specs(rt, ws, paths, scope)?;
+    Ok(specs.iter().filter_map(|s| ws.refusal(s).map(|reason| RefusedRoot { kind: s.kind, reason })).collect())
 }
 
 pub(crate) async fn blocking<T: Send + 'static>(
@@ -180,6 +207,20 @@ pub async fn ws_roots(
 ) -> Result<Vec<RootInfo>, CommandError> {
     let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
     blocking(move || build_roots(&rt, &ws, &paths, &scope)).await
+}
+
+/// The folders of a chat or a project that are not among its roots, and why, so that the
+/// views can say it instead of showing nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn ws_refused_roots(
+    rt: State<'_, Arc<Runtime>>,
+    ws: State<'_, Arc<Workspace>>,
+    state: State<'_, AppState>,
+    scope: WsScope,
+) -> Result<Vec<RefusedRoot>, CommandError> {
+    let (rt, ws, paths) = (Arc::clone(&rt), Arc::clone(&ws), state.paths.clone());
+    blocking(move || refused_roots(&rt, &ws, &paths, &scope)).await
 }
 
 /// Shows the open dialog for one file and makes it a read-only root; null when the user
@@ -278,6 +319,40 @@ mod tests {
             read_only: false,
         };
         assert!(ws.add_root(wt).is_ok());
+    }
+
+    #[test]
+    fn a_project_folder_in_the_data_root_is_left_out_with_the_reason() {
+        use dardanus_core::Project;
+        use dardanus_core::workspace::RootRefusal;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().join("home") };
+        let store = Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap());
+        let rt = Runtime::for_tests(&paths, store);
+        let ws = create(&paths, &[]);
+        let scope_of = |id: &str, path: PathBuf| {
+            let id = ProjectId::new(id);
+            let project = Project { id: id.clone(), name: "p".into(), path, repo: None };
+            rt.db().unwrap().upsert_project(&project).unwrap();
+            WsScope::Project(id)
+        };
+        let inside = paths.root.join("scratch").join("proj");
+        let outside = tmp.path().join("proj");
+        for dir in [&inside, &outside] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+
+        let refused = |scope: &WsScope| {
+            let roots = build_roots(&rt, &ws, &paths, scope).unwrap();
+            let refused = refused_roots(&rt, &ws, &paths, scope).unwrap();
+            assert_eq!(roots.len() + refused.len(), 1, "each folder is a root or has a reason");
+            refused.first().map(|r| (r.kind, r.reason))
+        };
+        assert_eq!(refused(&scope_of("in", inside)), Some((RootKind::Project, RootRefusal::DataRoot)));
+        assert_eq!(refused(&scope_of("out", outside)), None);
+        let gone = scope_of("gone", tmp.path().join("gone"));
+        assert_eq!(refused(&gone), Some((RootKind::Project, RootRefusal::Unavailable)));
     }
 
     #[test]

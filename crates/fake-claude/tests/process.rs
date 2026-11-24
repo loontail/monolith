@@ -296,7 +296,7 @@ fn version_prints_the_cli_version() {
     for flag in ["--version", "-v"] {
         let o = f.run(&[flag], &[], "");
         assert!(o.status.success());
-        assert_eq!(String::from_utf8_lossy(&o.stdout), "2.1.330 (Claude Code)\n");
+        assert_eq!(String::from_utf8_lossy(&o.stdout), "2.1.331 (Claude Code)\n");
     }
     let o = f.run(&["--version"], &[("FAKE_CLAUDE_VERSION", "2.1.999")], "");
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "2.1.999 (Claude Code)");
@@ -390,7 +390,7 @@ fn print_stream_json_lines_parse() {
     let init = &lines[0];
     assert_eq!((init["type"].as_str(), init["subtype"].as_str()), (Some("system"), Some("init")));
     assert_eq!(init["session_id"], id);
-    assert_eq!(init["claude_code_version"], "2.1.330");
+    assert_eq!(init["claude_code_version"], "2.1.331");
     assert_eq!(init["apiKeySource"], "none");
     assert!(init["tools"].as_array().unwrap().iter().any(|t| t == "Bash"));
     assert!(lines.iter().filter(|l| l["type"] == "assistant").count() >= 2);
@@ -464,11 +464,11 @@ fn chat_capabilities_knob_and_an_unknown_control_subtype() {
         let init = lines.iter().find(|l| l["type"] == "system" && l["subtype"] == "init").unwrap();
         init["capabilities"].clone()
     };
-    // Init comes with a user message (2.1.330), and lists REAL's 22 capabilities.
+    // Init comes with a user message (2.1.330), and lists the 23 capabilities of 2.1.331 (V1).
     let hello =
         concat!(r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#, "\n");
     let default = init_capabilities(&f.run(&args, &[], hello));
-    assert_eq!(default.as_array().unwrap().len(), 22, "{default}");
+    assert_eq!(default.as_array().unwrap().len(), 23, "{default}");
     for cap in ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "msg_lifecycle_v1"] {
         assert!(default.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
     }

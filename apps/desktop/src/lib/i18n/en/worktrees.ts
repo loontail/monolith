@@ -47,7 +47,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.create.cli': 'Worktrees made by Claude Code',
   'worktree.create.cliHint':
     'These belong to Claude Code and are only listed here. Deleting one from its agent view removes its uncommitted changes.',
-  'worktree.create.cliLocked': 'locked',
+  'worktree.cli.locked': 'locked',
   'worktree.create.untrusted':
     'Trust the project folder first: creating the worktree runs the repository’s hooks, so nothing runs before you have reviewed the folder.',
   'worktree.create.review': 'Review folder…',
@@ -71,6 +71,8 @@ export const worktrees = area(['worktree.'], {
   'worktree.remove.body':
     'Dardanus deletes the worktree folder after these checks. Links inside it are removed as links; what they point to is never touched.',
   'worktree.remove.refused': 'It cannot be removed yet. Commit, move or delete the work listed below first.',
+  'worktree.remove.cliHint':
+    'Claude Code keeps a worktree it entered locked. Dardanus neither unlocks nor removes it: leave or remove it in Claude Code.',
   'worktree.remove.loading': 'Checking the worktree…',
   'worktree.remove.branchStays': 'The branch {branch} stays in the repository with its commits.',
   'worktree.remove.approvals': 'Approvals saved in this worktree’s settings go with it.',
@@ -92,6 +94,9 @@ export const worktrees = area(['worktree.'], {
   'worktree.check.unpushed.warns': 'Commits no remote has: {count}. They stay on the branch.',
   'worktree.check.liveChats.ok': 'No chat runs in it',
   'worktree.check.liveChats.blocks': 'Chats running in it: {count}. Stop them first.',
+  'worktree.check.cliWorktrees.ok': 'No Claude Code worktrees inside it',
+  'worktree.check.cliWorktrees.blocks':
+    'Claude Code worktrees inside it: {count}. Remove them in Claude Code first.',
   'worktree.check.outsideSessions.unknown':
     'Sessions started outside Dardanus (a terminal, the agent view) cannot be seen. Close any that run in this folder.',
   'worktree.check.locked.ok': 'Not locked',

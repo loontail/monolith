@@ -156,6 +156,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     }));
     let exit_shells = Arc::clone(&shells);
 
+    // The Git view (W4-04): the repositories listed this run, as the workspace guard allows.
+    let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
+
     // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
     let viewers = Arc::new(viewproto::ViewerHost::default());
     let viewer_host = Arc::clone(&viewers);
@@ -171,8 +174,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::new(registry::Registries::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
-        // The Git view (W4-04): the repositories listed this run.
-        .manage(Arc::new(git::GitView::default()))
+        .manage(git_view)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);

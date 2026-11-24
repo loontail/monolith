@@ -33,11 +33,13 @@ fn rule_text(r: &Value) -> Option<String> {
     })
 }
 
-/// The CLI's plain-language reading of a `Bash(<prefix>:*)` rule.
+/// The CLI's plain-language reading of a Bash rule: `Bash(<prefix>:*)` (2.1.331 writes
+/// `Bash(<prefix> *)`) and `Bash(<command>)`. The prefix ends with its space (V1, b1-main:148).
 fn description(rule: &str) -> Value {
-    match rule.strip_prefix("Bash(").and_then(|r| r.strip_suffix(":*)")) {
-        Some(prefix) => json!({ "prefix": "Any Bash command starting with", "emphasis": prefix }),
-        None => Value::Null,
+    let Some(content) = rule.strip_prefix("Bash(").and_then(|r| r.strip_suffix(')')) else { return Value::Null };
+    match content.strip_suffix(":*").or_else(|| content.strip_suffix(" *")) {
+        Some(prefix) => json!({ "prefix": "Any Bash command starting with ", "emphasis": prefix }),
+        None => json!({ "prefix": "The Bash command ", "emphasis": content }),
     }
 }
 
