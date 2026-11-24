@@ -4,16 +4,33 @@
 //! excludes (`core.excludesFile`) are not read: they live in the user's git config.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 /// A `.gitignore` larger than this is skipped.
 pub const FILE_CAP: u64 = 256 * 1024;
 
-/// The matchers for one folder, deepest last.
-#[derive(Default)]
+/// The matchers for one folder, deepest last. Cheap to clone: a walk (W4-05) gives each
+/// folder its parent's chain plus its own `.gitignore`.
+#[derive(Clone, Default)]
 pub struct Chain {
-    matchers: Vec<Gitignore>,
+    matchers: Vec<Arc<Gitignore>>,
+}
+
+/// One folder's matcher from its ignore files' texts, or `None` when they add nothing.
+fn matcher(base: &[&str], sources: &[String]) -> Option<Gitignore> {
+    if sources.is_empty() {
+        return None;
+    }
+    let mut b = GitignoreBuilder::new(virtual_path(base));
+    for text in sources {
+        for line in text.lines() {
+            // A bad pattern is skipped, as git does.
+            let _ = b.add_line(None, line);
+        }
+    }
+    b.build().ok().filter(|g| g.num_ignores() + g.num_whitelists() > 0)
 }
 
 /// A virtual absolute path for `parts` (matching is lexical; real paths never enter it).
@@ -39,21 +56,46 @@ impl Chain {
                 sources.extend(read(".git/info/exclude"));
             }
             sources.extend(read(&at(".gitignore")));
-            if sources.is_empty() {
-                continue;
-            }
-            let mut b = GitignoreBuilder::new(virtual_path(base));
-            for text in &sources {
-                for line in text.lines() {
-                    // A bad pattern is skipped, as git does.
-                    let _ = b.add_line(None, line);
-                }
-            }
-            if let Ok(g) = b.build() {
-                matchers.push(g);
+            if let Some(g) = matcher(base, &sources) {
+                matchers.push(Arc::new(g));
             }
         }
         Chain { matchers }
+    }
+
+    /// This chain plus the ignore files of its child folder `base` (components from the
+    /// root); the same chain when they add nothing.
+    pub fn with(&self, base: &[&str], sources: &[String]) -> Chain {
+        match matcher(base, sources) {
+            Some(g) => {
+                let mut matchers = self.matchers.clone();
+                matchers.push(Arc::new(g));
+                Chain { matchers }
+            }
+            None => self.clone(),
+        }
+    }
+
+    /// Whether the entry `rel` of a folder the chain belongs to is ignored by its own path
+    /// (its parents are not looked at: a walk never enters an ignored folder).
+    pub fn is_ignored_entry(&self, rel: &[&str], is_dir: bool) -> bool {
+        if self.matchers.is_empty() {
+            return false;
+        }
+        let path = virtual_path(rel);
+        for m in self.matchers.iter().rev() {
+            if !path.starts_with(m.path()) || path == m.path() {
+                continue;
+            }
+            let hit = m.matched(&path, is_dir);
+            if hit.is_ignore() {
+                return true;
+            }
+            if hit.is_whitelist() {
+                return false;
+            }
+        }
+        false
     }
 
     /// Whether `rel` (components from the root) is ignored.
@@ -102,5 +144,22 @@ mod tests {
         assert!(!web.is_ignored(&["web", "src"], true));
         let deep = Chain::load(&["target", "debug"], files);
         assert!(deep.is_ignored(&["target", "debug", "x"], false), "a parent folder is ignored");
+    }
+
+    #[test]
+    fn a_walk_adds_one_folder_at_a_time() {
+        let root = Chain::default().with(&[], &["target/\n*.log\n!keep.log\n".to_string()]);
+        assert!(root.is_ignored_entry(&["target"], true));
+        assert!(!root.is_ignored_entry(&["target"], false), "target/ names a folder");
+        assert!(root.is_ignored_entry(&["a.log"], false));
+        assert!(!root.is_ignored_entry(&["keep.log"], false));
+        let web = root.with(&["web"], &["dist\n/local.txt\n!x.log\n".to_string()]);
+        assert!(web.is_ignored_entry(&["web", "dist"], true));
+        assert!(web.is_ignored_entry(&["web", "local.txt"], false));
+        assert!(!web.is_ignored_entry(&["web", "x.log"], false), "the deeper file decides");
+        assert!(web.is_ignored_entry(&["web", "y.log"], false));
+        assert!(!root.is_ignored_entry(&["web", "dist"], true), "the parent chain is unchanged");
+        let same = root.with(&["empty"], &["# only a comment\n".to_string()]);
+        assert_eq!(same.matchers.len(), root.matchers.len());
     }
 }

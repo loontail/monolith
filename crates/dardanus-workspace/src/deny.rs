@@ -46,7 +46,7 @@ pub struct DenyRulesSpec {
 }
 
 /// One place, in its given and (when it exists) final forms.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Place {
     forms: Vec<Vec<String>>,
 }
@@ -131,6 +131,18 @@ impl DenyRules {
         }
     }
 
+    /// The same protected places and names (the skip list is the adapter's one function):
+    /// what was built under `other` still holds under these rules.
+    pub fn same_places(&self, other: &DenyRules) -> bool {
+        self.data_root == other.data_root
+            && self.data_root_allowed == other.data_root_allowed
+            && self.denied_trees == other.denied_trees
+            && self.config_dirs == other.config_dirs
+            && self.user_home == other.user_home
+            && self.names_anywhere == other.names_anywhere
+            && self.view_only_trees == other.view_only_trees
+    }
+
     /// A component is (or starts with) a credential name.
     pub fn is_protected_name(&self, component: &str) -> bool {
         let up = paths::fold(component);
@@ -188,6 +200,18 @@ impl DenyRules {
             .any(|place| place.forms.iter().any(|f| paths::within(f, path)))
     }
 
+    /// Whether an entry right inside the folder `dir` can be denied by its path rather than
+    /// only by its name (W4-05's walks): a protected place lies at or below `dir`, `dir` is
+    /// inside a config folder (its skip list), or `dir` is the user's home (`.config.json`).
+    /// Everywhere else [`DenyRules::is_protected_name`] decides alone, so a walk of a large
+    /// tree does not build every entry's path.
+    pub fn may_deny_below(&self, dir: &[String]) -> bool {
+        self.holds_protected_place(dir)
+            || self.config_dirs.iter().any(|d| d.prefix_in(dir).is_some())
+            || self.data_root.prefix_in(dir).is_some()
+            || self.user_home.as_ref().is_some_and(|h| h.forms.iter().any(|f| f.as_slice() == dir))
+    }
+
     /// The data root contains `path` (roots other than attachments may not live there).
     pub fn in_data_root(&self, path: &[String]) -> bool {
         self.data_root.prefix_in(path).is_some() && !self.data_root_allowed.iter().any(|a| a.prefix_in(path).is_some())
@@ -235,6 +259,23 @@ mod tests {
         }
         for folder in [r"Q:\proj", r"Q:\dh\worktrees\w1\src", r"Q:\u\Documents"] {
             assert!(!r.holds_protected_place(&paths::comps(folder)), "{folder}");
+        }
+    }
+
+    #[test]
+    fn only_folders_near_a_protected_place_need_path_checks() {
+        let r = rules();
+        for dir in [r"Q:\u", r"Q:\u\.claude", r"Q:\u\.claude\skills", r"Q:\", r"Q:\dh", r"Q:\dh\worktrees\w1"] {
+            assert!(r.may_deny_below(&paths::comps(dir)), "{dir}");
+        }
+        for dir in [r"Q:\proj", r"Q:\proj\src", r"Q:\u\Documents\x"] {
+            assert!(!r.may_deny_below(&paths::comps(dir)), "{dir}");
+        }
+        // The promise: wherever it says no, no entry of the folder is denied but by its name.
+        for (dir, name) in [(r"Q:\proj", "a.rs"), (r"Q:\proj\src", ".config.json"), (r"Q:\u\Documents\x", "backups")] {
+            let mut p = paths::comps(dir);
+            p.push(paths::fold(name));
+            assert!(!r.is_denied(&p, &[]), "{dir} {name}");
         }
     }
 
