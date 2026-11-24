@@ -10,7 +10,7 @@ decision-makers: the user (the port itself, 2026-11-24); the lead for the bounda
 
 The user decided that Dardanus will run on macOS and Linux later (brief §1, §10.8). Today it is Windows-only in practice: 153 `cfg(windows)` sites, 16 source files that call the `windows` crate, 162 `unsafe` blocks, PowerShell dev scripts, an MSVC-only toolchain and CI, and product rules written for Windows paths, the registry, Job Objects and WebView2 (audit: [portability.md](../design/portability.md)). Some non-Windows branches already compile, but several return neutral values (empty files, "no managed policy", missing deny rules). Without a boundary, every new package adds Windows calls wherever it needs them, and the port's cost grows with each one.
 
-Measured on 2026-11-24: with a one-line manifest change and about 60 lines of stubs, `cargo check` of the whole workspace passes for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`. So the problem is mostly the boundary and the behaviour behind it, not the compile.
+Measured on 2026-11-24 from Windows, with stub C tools and nothing linked or run: with a one-line manifest change and about 60 lines of throwaway stubs, `cargo check` of the whole workspace (libraries and binaries) passes for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`. So the compile is cheap; the behaviour behind the boundary is the work, and it is untested.
 
 ## Decision Drivers
 

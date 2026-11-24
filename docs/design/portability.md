@@ -14,7 +14,7 @@ Marks: **[measured]** = checked in this audit; **[doc]** = Claude Code documenta
 | `aarch64-apple-darwin`, the same crates | fails in `notify` only | passes after one manifest change: `notify`'s `macos_fsevent` feature |
 | Whole workspace (`dardanus-desktop` included), macOS; the same code paths on Linux | 25 errors in the desktop crate (macOS, after the `notify` fix; on Linux only measured after the stubs) | passes (lib and bins); `--all-targets` then fails in one test (`watch.rs` uses the Windows-only `write` module) |
 
-Of the 25 errors, 24 are the `Workspace` methods that exist only under `#[cfg(windows)]`; the last is `set_overlay_icon`, which Tauri builds on Windows only. Building for real also needs system libraries: on Linux WebKitGTK 4.1, libsoup 3 and OpenSSL headers (`native-tls` in `dardanus-lsp-manager`); on macOS nothing beyond Xcode command line tools.
+Of the 25 errors, 24 are the `Workspace` methods that exist only under `#[cfg(windows)]`; the last is `set_overlay_icon`, which Tauri builds on Windows only. **Limits:** nothing was linked, run or tested on macOS or Linux, and no Mac was used. The errors were counted on macOS only, and only `check` ran. Building for real also needs system libraries: on Linux WebKitGTK 4.1, libsoup 3 and OpenSSL headers (`native-tls` in `dardanus-lsp-manager`); on macOS nothing beyond Xcode command line tools.
 
 **Size of the problem.** 153 `cfg(windows)`/`cfg!(windows)` sites, 162 `unsafe` blocks, 16 source files that use the `windows` crate directly, 8 integration-test files under `#![cfg(windows)]` (all of `dardanus-pty`'s and most of `dardanus-workspace`'s). Roughly 4,500 lines of Windows-only Rust (est.).
 
@@ -89,7 +89,7 @@ crates/dardanus-platform/
 ```
 
 Rules:
-- The `windows` crate, `webview2-com`, `windows::core`, `std::os::windows` and direct Win32 imports are allowed only in `dardanus-platform/src/windows`, in the test helpers listed in the allowlist, and (until moved) in the files the guardrail lists. The guardrail (§9, P-01) fails on new uses.
+- The `windows` crate, `webview2-com`, `windows::core`, `std::os::windows` and direct Win32 imports are allowed only in `dardanus-platform/src/windows`, in the test helpers listed in the allowlist, and (until moved) in the files the guardrail lists. The guardrail (§11, P-01) fails on new uses.
 - Unix code uses `rustix` (MIT/Apache-2.0; safe wrappers) where possible, and one small `libc` block per call where not.
 - Each module has one function surface implemented per OS (`cfg(windows)` picks the file), and the same contract tests run on every OS. Platform tests that need real OS features stay in `#[cfg(windows)]` or `#[cfg(unix)]` files, with the same names and cases.
 - The Windows behaviour of every moved function is unchanged: the move is mechanical, the current tests move with it, and no test expectation changes in the same commit.
@@ -207,12 +207,14 @@ Notes: a malformed managed document makes the CLI refuse to start [doc]. On WSL 
 
 ## 9. Options for the built-in browser (L13 does not port)
 
+Sizes, licences and efforts below are estimates from general knowledge, not measurements; check them before choosing.
+
 L13's plan (own WebView2 controllers with in-process CDP) is Windows only. The agent tools in brief §9.6 need: navigation, text or accessibility snapshot, screenshot, click, type, console, per-site approval, no `Runtime.evaluate` on external origins.
 
 | Option | What it is | Reach | Size (est.) | Licence | Effort (est.) | Notes |
 |---|---|---|---|---|---|---|
 | A. Native webview per OS | WKWebView (macOS) and WebKitGTK (Linux) as a second webview in the window; WebView2 on Windows as planned | all OSes | 0 MB | OS components | L per OS | No CDP: text, click, type and console go through fixed scripts in an isolated content world (`WKContentWorld`, WebKitGTK script worlds). That is Dardanus code running on external pages, so §9.6's "no `Runtime.evaluate` on external origins" must be rewritten as "no agent-supplied script; a fixed script set in an isolated world" |
-| B. CEF via `cef-rs` | Chromium embedded (offscreen or windowed) | all OSes | +150-300 MB on disk, about 100 MB compressed | CEF is BSD-3; Chromium bundles many licences, and the FFmpeg part is LGPL-2.1 unless built without it | XL, plus security updates every few weeks (Dardanus would ship them) | One CDP-based toolset everywhere; U5 ("no LGPL exceptions") probably blocks it without a custom build; macOS needs four signed helper apps |
+| B. CEF via `cef-rs` | Chromium embedded (offscreen or windowed) | all OSes | +150-300 MB on disk, about 100 MB compressed | CEF is BSD-3; Chromium bundles many licences, and the FFmpeg part is LGPL-2.1 unless built without it **[verify]** | XL, plus security updates every few weeks (Dardanus would ship them) | One CDP-based toolset everywhere; U5 ("no LGPL exceptions") may block it without a custom build **[verify]**; macOS needs four signed helper apps |
 | C. System Chromium over a pipe | Start the user's Chrome, Edge or Brave with a throwaway profile and `--remote-debugging-pipe` | Windows (Edge always), macOS and Linux (if installed) | 0 MB | - | M | A real Chromium window, not embedded (cannot be placed inside the Dardanus window on macOS or Wayland); uses the user's browser binary; the profile is Dardanus's own |
 | D. Open in the system browser | `open`/`xdg-open` only | all OSes | 0 MB | - | S | No pane, no agent tools; R5's "browser on demand" becomes a link |
 | E. Mixed | Windows: L13 option; macOS/Linux: A for viewing only, C or D for agent tools | all OSes | 0 MB | - | M per OS | The realistic v1 of a cross-platform pane; CEF stays the "Later" idea of the brief |
