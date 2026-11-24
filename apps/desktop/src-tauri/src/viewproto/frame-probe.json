@@ -148,8 +148,15 @@
         "postMs": 0.1,
         "detached": true,
         "receivedBytes": 104857600,
-        "receivedMs": 80,
-        "parsedMs": 142
+        "receivedMs": 93,
+        "parsedMs": 149
+      }
+    },
+    {
+      "id": "request-listener-sees-frames",
+      "pass": true,
+      "observed": {
+        "frameRequests": 2
       }
     },
     {
@@ -195,7 +202,7 @@
       "pass": true,
       "observed": {
         "footer": "Read in parts · 70.0 MB · PDF",
-        "frameRequests": 3
+        "capabilityRequests": 2
       }
     }
   ]
