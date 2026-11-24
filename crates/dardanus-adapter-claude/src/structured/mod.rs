@@ -62,6 +62,7 @@ pub use control::{
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
+pub use lifecycle::{CloseFacts, EXIT_GRACE, end_all};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
 pub const STREAM_FLAGS: &[&str] = &[
@@ -135,7 +136,8 @@ pub struct ChatRequest {
     pub start: StartSession,
     /// The fingerprint the user trusted for the project folder, if any ([`trust`]).
     pub trusted_fingerprint: Option<String>,
-    /// The conversation exists already: the first launch resumes it.
+    /// The conversation was started in an earlier app run (its cost before this run is
+    /// unknown). Whether a launch resumes depends on its transcript (BT-07).
     pub resume: bool,
     /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
     pub ultracode: bool,
@@ -343,8 +345,8 @@ struct Proc {
 struct ChatState {
     start: StartSession,
     trusted: Option<String>,
-    resumable: bool,
-    /// The conversation the next launch resumes (a canonical UUID).
+    /// The conversation the next launch continues (a canonical UUID): `--resume` when its
+    /// transcript exists, else `--session-id` with the same id (BT-07).
     vendor: Option<String>,
     /// The permission mode the next launch passes (whitelisted).
     mode: String,
@@ -358,7 +360,12 @@ struct ChatState {
     pending: HashMap<RequestId, Card>,
     turn_running: bool,
     interrupt_sent: bool,
+    /// The last `background_tasks_changed` set of this process, ambient tasks included.
     background: usize,
+    /// This process called a scheduling tool (ScheduleWakeup, CronCreate): a wakeup or a
+    /// session cron may be pending, which Dardanus does not track before W2-10, so the
+    /// chat counts as busy for [`CloseFacts::may_close`] until the process ends.
+    schedule_unknown: bool,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,

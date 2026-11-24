@@ -52,7 +52,7 @@ async fn interrupt_ends_the_turn_and_keeps_the_process() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn model_and_mode_changes_use_control_requests_while_running() {
     // The chat stops before its first message and is sent to later (BT-07).
-    let h = Harness::new(until_bt07(Options::default())).await;
+    let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
     assert_eq!(chat.set_model(Some("other-model".into())).await.unwrap().as_str(), "now");

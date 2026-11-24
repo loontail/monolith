@@ -11,7 +11,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
 use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
@@ -313,22 +312,25 @@ impl Runtime {
         }
     }
 
-    /// On app exit. A quit the user confirmed has already stopped the sessions with the
-    /// CLI's exit keys (`app_quit`, quit.rs). Any other exit writes nothing to a session
-    /// (no user asked for it, hard constraint 4): the pseudo consoles and job objects end
-    /// what is left (brief §6.5, §6.6). Sign-in terminals are closed.
+    /// On app exit. A quit the user confirmed has already ended the chats (`app_quit`,
+    /// quit.rs). Any other exit writes nothing to a chat (no user asked for it, hard
+    /// constraint 4): every stdin closes at once (an end of input), then the job objects
+    /// end what is left after `EXIT_GRACE` in total (BT-15; a kill mid-save can empty
+    /// `.claude.json`, amendments CLN-102). Sign-in terminals are closed.
     pub fn shutdown_blocking(self: &Arc<Self>) {
-        let live = self.sessions.all();
+        let chats: Vec<_> = self.sessions.all().into_iter().map(|s| Arc::clone(&s.chat)).collect();
         for t in self.terminals.all() {
             t.close();
         }
-        if live.is_empty() {
+        if chats.is_empty() {
             return;
         }
-        tracing::info!(sessions = live.len(), "ending the remaining sessions on exit");
+        tracing::info!(sessions = chats.len(), "ending the remaining chats on exit");
         tauri::async_runtime::block_on(async move {
-            for s in &live {
-                let _ = tokio::time::timeout(Duration::from_secs(2), s.handle.terminate()).await;
+            let grace = dardanus_adapter_claude::structured::EXIT_GRACE;
+            let killed = dardanus_adapter_claude::structured::end_all(&chats, None, grace).await;
+            if killed > 0 {
+                tracing::warn!(killed, "chats the job objects had to end on exit");
             }
         });
     }

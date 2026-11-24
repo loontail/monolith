@@ -189,9 +189,10 @@ export const commands = {
 	 */
 	projectTrustAccept: (projectId: ProjectId, fingerprint: string, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
-	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
-	 *  `false` cancels (the window stays open, nothing is sent).
+	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
+	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
+	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
+	 *  open, nothing is sent).
 	 */
 	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
 };
