@@ -198,7 +198,7 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_EDIT_MS` | How long an `editfile` Edit stays in flight before it writes the file (default 1500, at most 60000). |
   | `FAKE_CLAUDE_SCREENSHOT_PX` | `<w>x<h>` of the `screenshot` and `FAKE_CLAUDE_READ=image` PNGs (default 1280x800). |
   | `FAKE_CLAUDE_CAPABILITIES` | A comma-separated list that replaces init's `capabilities` (unset: the 22 of 2.1.330; empty: `[]`; items trimmed, empty items dropped). The interrupt receipt, `cancel_queued` and `command_lifecycle` follow the list. |
-  | `FAKE_CLAUDE_PLAN` | `account.subscriptionType` (default `max`; empty: none). |
+  | `FAKE_CLAUDE_PLAN` | The plan of `account.subscriptionType`, sent as its display name (`max`, the default: `Claude Max`; `team_premium`: `Claude Team Premium`; empty: none). |
   | `FAKE_CLAUDE_HEARTBEAT_MS` | The heartbeat interval (default 30000; `0`: none). |
   | `FAKE_CLAUDE_CONTROL_DELAY_MS` | Wait before answering `set_model`, `set_permission_mode` and `apply_flag_settings` (a control request stays pending; default 0). |
   | `FAKE_CLAUDE_CLEAR_ID` | `other` (default) or `same`: the id the messages after `/clear` carry. |

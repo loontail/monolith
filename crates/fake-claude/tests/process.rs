@@ -296,7 +296,7 @@ fn version_prints_the_cli_version() {
     for flag in ["--version", "-v"] {
         let o = f.run(&[flag], &[], "");
         assert!(o.status.success());
-        assert_eq!(String::from_utf8_lossy(&o.stdout), "2.1.330 (Claude Code)\n");
+        assert_eq!(String::from_utf8_lossy(&o.stdout), "2.1.331 (Claude Code)\n");
     }
     let o = f.run(&["--version"], &[("FAKE_CLAUDE_VERSION", "2.1.999")], "");
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "2.1.999 (Claude Code)");

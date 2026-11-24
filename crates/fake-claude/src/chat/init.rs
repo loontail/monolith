@@ -15,7 +15,7 @@ use crate::knobs::{Knob, knob};
 #[rustfmt::skip]
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 22 of 2.1.330", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
-    knob("FAKE_CLAUDE_PLAN", "<subscriptionType> (empty: none)", "max", "structured mode: initialize `account.subscriptionType` (claude.ai sign-in only)"),
+    knob("FAKE_CLAUDE_PLAN", "<plan word> (empty: none)", "max", "structured mode: the plan of initialize's `account.subscriptionType`, sent as its display name (max: `Claude Max`; claude.ai sign-in only)"),
     knob("FAKE_CLAUDE_INITIALIZE_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering `initialize` (a slow start; at most 30 s)"),
 ];
 
@@ -177,13 +177,19 @@ pub(super) fn capabilities(var: Option<&str>) -> Vec<String> {
     }
 }
 
-/// `FAKE_CLAUDE_PLAN`: unset gives `max`, an empty value none.
+/// `FAKE_CLAUDE_PLAN`: unset gives `max`, an empty value none. The real `initialize` names
+/// the plan by its display name (V1, a1-control:2: "Claude" and the plan's words).
 fn plan(var: Option<&str>) -> Option<String> {
-    match var.map(str::trim) {
-        None => Some("max".into()),
-        Some("") => None,
-        Some(p) => Some(p.to_string()),
-    }
+    let word = match var.map(str::trim) {
+        None => "max",
+        Some("") => return None,
+        Some(p) => p,
+    };
+    let words = word.split('_').map(|w| {
+        let mut c = w.chars();
+        c.next().map(|f| f.to_ascii_uppercase().to_string() + c.as_str()).unwrap_or_default()
+    });
+    Some(format!("Claude {}", words.collect::<Vec<_>>().join(" ")))
 }
 
 /// The model catalog `initialize` reports (shapes of `ModelInfo`, sdk.d.ts 0.3.330).
@@ -559,8 +565,9 @@ mod tests {
 
     #[test]
     fn plan_knob_defaults_to_max() {
-        assert_eq!(plan(None).as_deref(), Some("max"));
-        assert_eq!(plan(Some(" pro ")).as_deref(), Some("pro"));
+        assert_eq!(plan(None).as_deref(), Some("Claude Max"));
+        assert_eq!(plan(Some(" pro ")).as_deref(), Some("Claude Pro"));
+        assert_eq!(plan(Some("team_premium")).as_deref(), Some("Claude Team Premium"));
         assert_eq!(plan(Some("")), None);
     }
 }
