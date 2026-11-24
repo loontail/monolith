@@ -1062,10 +1062,20 @@ fn kept_sign_ins_move_to_a_profile() {
     assert_eq!((report.kept, report.removed, report.failed), (1, 0, 0));
     assert_eq!(data::legacy_accounts(root).unwrap(), std::slice::from_ref(&account));
 
+    // The profile has a page open when the user moves it there: its browser ends and what it has
+    // goes, as the host does it; until then nothing is moved.
     let (to, other) = (profile("prof1234"), profile("othr1234"));
-    data::move_legacy(root, &account, &to, Duration::ZERO).unwrap();
-    assert!(!old.exists() && data::identity_dir(root, &to).unwrap().join("sites.json").exists());
+    let dir = data::identity_dir(root, &to).unwrap();
     let live = Live::start(root, UrlPolicy::default());
+    let tab = live.open(to.clone(), &url).id;
+    live.wait_loaded(tab, &url);
+    live.eval(tab, "(document.cookie = 'own=1; path=/; max-age=86400', 1)");
+    assert!(data::move_legacy(root, &account, &to, Duration::ZERO).is_err(), "it has a folder");
+    live.engine.stop_identity(&to, Duration::ZERO).unwrap();
+    assert!(data::delete_within(&dir, Duration::from_secs(8)), "its files are free");
+    data::move_legacy(root, &account, &to, Duration::from_secs(3)).unwrap();
+    assert!(!old.exists() && dir.join("sites.json").exists());
+    // In the same run, beside others.
     for (identity, signed_in) in [(&other, false), (&to, true), (&Identity::Private, false)] {
         let tab = live.open(identity.clone(), &url).id;
         live.wait_loaded(tab, &url);
