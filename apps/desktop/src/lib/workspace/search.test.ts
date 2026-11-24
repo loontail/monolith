@@ -21,6 +21,7 @@ function file(path: string, lines: number[], extra: Partial<SearchFile> = {}): S
       line,
       preview: 'old x old',
       previewStart: 0,
+      cutBefore: false,
       matches: [{ start: 0, end: 3 }],
     })),
     viewOnly: false,

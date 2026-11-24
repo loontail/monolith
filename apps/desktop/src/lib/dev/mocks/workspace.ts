@@ -314,7 +314,15 @@ function searchTree(root: string, o: SearchOptions): SearchFile_Serialize[] {
         hits.push({ start: at, end: at + needle.length });
       const trimmed = line.trimStart();
       return hits.length
-        ? [{ line: i + 1, preview: trimmed, previewStart: line.length - trimmed.length, matches: hits }]
+        ? [
+            {
+              line: i + 1,
+              preview: trimmed,
+              previewStart: line.length - trimmed.length,
+              cutBefore: false,
+              matches: hits,
+            },
+          ]
         : [];
     });
     return found.length

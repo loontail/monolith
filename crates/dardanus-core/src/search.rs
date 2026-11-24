@@ -75,6 +75,8 @@ pub struct SearchLine {
     pub preview: String,
     /// The column in the line where `preview` starts.
     pub preview_start: u32,
+    /// Text before the preview was left out (not only the line's indentation).
+    pub cut_before: bool,
     /// The matches in the line (the first [`LINE_MATCH_CAP`]), in columns of the line.
     pub matches: Vec<MatchRange>,
 }
@@ -155,6 +157,8 @@ pub struct ReplaceOutcome {
 
 /// The longest preview of a line, in UTF-16 units.
 pub const PREVIEW_UNITS: usize = 240;
+/// Characters of a line shown before its first match, so the match shows in a narrow panel.
+pub const PREVIEW_BEFORE: usize = 26;
 /// Matches one line reports at most (a replace still replaces all of them).
 pub const LINE_MATCH_CAP: usize = 200;
 /// Lines with matches one search reports at most (as VS Code's `search.maxResults`).

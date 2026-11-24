@@ -117,6 +117,12 @@
     });
   }
 
+  /** "1 result" / "12 results", "1 file" / "4 files". */
+  const results = (n: number) =>
+    n === 1 ? t('search.oneResult') : t('search.manyResults', { count: n.toLocaleString() });
+  const fileCount = (n: number) =>
+    n === 1 ? t('search.oneFile') : t('search.manyFiles', { count: n.toLocaleString() });
+
   // ---- Results ----
 
   type Row =
@@ -233,10 +239,13 @@
       if (done.length > 0)
         notices.push(
           'info',
-          t('search.replaced', { matches: done.reduce((n, o) => n + o.replaced, 0), files: done.length }),
+          t('search.replaced', {
+            results: results(done.reduce((n, o) => n + o.replaced, 0)),
+            files: fileCount(done.length),
+          }),
         );
-      if (conflicts > 0) notices.push('error', t('search.conflicts', { count: conflicts }));
-      if (failed > 0) notices.push('error', t('search.writeFailed', { count: failed }));
+      if (conflicts > 0) notices.push('error', t('search.conflicts', { files: fileCount(conflicts) }));
+      if (failed > 0) notices.push('error', t('search.writeFailed', { files: fileCount(failed) }));
     } catch {
       notices.push('error', t('search.failed'));
     } finally {
@@ -265,9 +274,7 @@
     if (s.running && s.files.length === 0) return t('search.searching');
     if (!s.summary && !s.running) return null;
     if (shownFiles === 0 && !s.running) return t('search.none');
-    return shownMatches === 1 && shownFiles === 1
-      ? t('search.result')
-      : t('search.results', { matches: shownMatches.toLocaleString(), files: shownFiles.toLocaleString() });
+    return t('search.results', { results: results(shownMatches), files: fileCount(shownFiles) });
   });
 
   const box =
@@ -278,6 +285,7 @@
 <svelte:window onkeydown={onwindowkey} />
 
 {#snippet partsOf(line: SearchLine)}
+  {#if line.cutBefore}<span class="text-faint">…</span>{/if}
   {#each lineParts(line.preview, line.previewStart, line.matches, preview) as part, i (i)}
     {#if part.kind === 'match'}
       <span
@@ -594,7 +602,7 @@
       <p class="shrink-0 px-[26px] pb-1 text-[11.5px] text-faint">
         {#if s.summary?.limitHit}{t('search.limit', { count: (20000).toLocaleString() })}{/if}
         {#if (s.summary?.skippedLarge ?? 0) > 0}{t('search.skipped', {
-            count: s.summary?.skippedLarge ?? 0,
+            files: fileCount(s.summary?.skippedLarge ?? 0),
           })}{/if}
       </p>
     {/if}
@@ -632,16 +640,19 @@
       <AlertDialog.Description>
         {#if confirming}
           {s.replacement === ''
-            ? t('search.confirmEmpty', { matches: confirming.matches, files: confirming.files.length })
+            ? t('search.confirmEmpty', {
+                results: results(confirming.matches),
+                files: fileCount(confirming.files.length),
+              })
             : t('search.confirmText', {
-                matches: confirming.matches,
-                files: confirming.files.length,
+                results: results(confirming.matches),
+                files: fileCount(confirming.files.length),
                 text: s.replacement,
               })}
           {#if confirming.unsaved + confirming.viewOnly + confirming.lossy > 0}
             <span class="mt-2 block">
               {t('search.confirmLeftOut', {
-                count: confirming.unsaved + confirming.viewOnly + confirming.lossy,
+                files: fileCount(confirming.unsaved + confirming.viewOnly + confirming.lossy),
               })}
             </span>
           {/if}

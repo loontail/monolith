@@ -28,8 +28,8 @@ use std::time::{Duration, Instant};
 
 use dardanus_core::RootId;
 use dardanus_core::search::{
-    LINE_MATCH_CAP, MatchRange, PREVIEW_UNITS, ReplaceFile, ReplaceOutcome, SEARCH_FILE_CAP, SEARCH_LINE_CAP,
-    SearchEvent, SearchFile, SearchLine, SearchOptions, SearchSummary,
+    LINE_MATCH_CAP, MatchRange, PREVIEW_BEFORE, PREVIEW_UNITS, ReplaceFile, ReplaceOutcome, SEARCH_FILE_CAP,
+    SEARCH_LINE_CAP, SearchEvent, SearchFile, SearchLine, SearchOptions, SearchSummary,
 };
 use dardanus_core::workspace::{FileVersion, FsErrorCode, SaveEncoding};
 use globset::GlobSet;
@@ -44,9 +44,6 @@ use crate::{FsResult, Workspace, filetime_ms, guard, paths, sha256_hex, text, ve
 
 /// Batches of results go out at least this far apart (ide §4.3).
 pub const BATCH_EVERY: Duration = Duration::from_millis(16);
-/// Preview context before the first match, in characters.
-const CONTEXT_BEFORE: usize = 60;
-
 /// A search's pattern and globs, checked before anything runs.
 pub struct Compiled {
     matcher: RegexMatcher,
@@ -123,13 +120,14 @@ fn columns(s: &str, offsets: &[usize]) -> Vec<u32> {
     out
 }
 
-/// The line's preview: from a little before the first match (blanks at the start left out)
-/// for at most [`PREVIEW_UNITS`]; returns it and the byte offset it starts at.
+/// The line's preview: from [`PREVIEW_BEFORE`] characters before the first match (blanks at
+/// the start left out) for at most [`PREVIEW_UNITS`]; returns it and the byte offset it
+/// starts at.
 fn preview(line: &str, first: usize) -> (&str, usize) {
     let blanks = line.len() - line.trim_start().len();
     let mut start = first;
     for (n, (at, _)) in line[..first].char_indices().rev().enumerate() {
-        if n >= CONTEXT_BEFORE {
+        if n >= PREVIEW_BEFORE {
             break;
         }
         start = at;
@@ -158,6 +156,7 @@ fn result_line(number: u64, line: &str, hits: &[(usize, usize)]) -> SearchLine {
         line: u32::try_from(number).unwrap_or(u32::MAX),
         preview: text.to_string(),
         preview_start: col_of(start),
+        cut_before: line[..start].trim_start() != "",
         matches: hits.iter().map(|h| MatchRange { start: col_of(h.0), end: col_of(h.1) }).collect(),
     }
 }
@@ -552,15 +551,15 @@ mod tests {
         let c = compile(&opts("мир")).unwrap();
         let got = lines_of(&c, "    привет 😀 мир\n");
         assert_eq!(got[0].preview, "привет 😀 мир");
-        assert_eq!(got[0].preview_start, 4);
+        assert_eq!((got[0].preview_start, got[0].cut_before), (4, false));
         // "привет " is 7 units, the emoji 2, the space 1, after 4 blanks.
         assert_eq!(got[0].matches, [MatchRange { start: 14, end: 17 }]);
         let long = format!("{}needle{}\n", "a".repeat(1000), "b".repeat(1000));
         let c = compile(&opts("needle")).unwrap();
         let got = lines_of(&c, &long);
-        assert_eq!(got[0].preview_start, 940);
+        assert_eq!((got[0].preview_start, got[0].cut_before), (974, true));
         assert_eq!(got[0].preview.encode_utf16().count(), PREVIEW_UNITS);
-        assert!(got[0].preview.starts_with(&"a".repeat(60)) && got[0].preview[60..].starts_with("needle"));
+        assert!(got[0].preview.starts_with(&"a".repeat(26)) && got[0].preview[26..].starts_with("needle"));
         assert_eq!(got[0].matches, [MatchRange { start: 1000, end: 1006 }]);
     }
 

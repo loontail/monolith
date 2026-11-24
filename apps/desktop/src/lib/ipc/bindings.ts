@@ -2970,6 +2970,8 @@ export type SearchLine = {
 	preview: string,
 	/**  The column in the line where `preview` starts. */
 	previewStart: number,
+	/**  Text before the preview was left out (not only the line's indentation). */
+	cutBefore: boolean,
 	/**  The matches in the line (the first [`LINE_MATCH_CAP`]), in columns of the line. */
 	matches: MatchRange[],
 };
