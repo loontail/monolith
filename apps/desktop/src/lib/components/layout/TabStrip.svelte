@@ -200,7 +200,7 @@
         onpointercancel={onpointerup}
       >
         <Icon class="size-3 shrink-0 text-faint" />
-        <span class={cn('min-w-0 truncate', tab.preview && 'italic')}>{tab.title}</span>
+        <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{tab.title}</span>
         {#if tab.kind === 'diff'}
           <span class="shrink-0 text-[11px] text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {/if}

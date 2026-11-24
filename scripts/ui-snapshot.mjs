@@ -1785,7 +1785,42 @@ const SCENARIOS = {
     await page.locator('[data-chat-row="m1"]').click();
     await pause(page, 900);
   }),
-  // The title bar's tabs at 2x (a context of its own with a device scale of 2).
+  // W3-13 phase B live (fake-claude; after live-signin-done, live-project with the scratch
+  // folder alpha and live-start): the Read row's file opens as a tab.
+  'live-layout-path': async (page) => {
+    await openLiveChat(page);
+    const link = page.locator('[data-tool-row] [data-path-link="tool"]').first();
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await pause(page, 1500);
+  },
+  // A second project (UI_SNAPSHOT_PROJECT=beta, live-project again): a chat there gets its
+  // own tab set; back in alpha its file tab is still there. Writes live-layout-project-1-beta.png.
+  'live-layout-project': async (page) => {
+    const beta = process.env.UI_SNAPSHOT_PROJECT_B;
+    if (!beta) throw new Error('set UI_SNAPSHOT_PROJECT_B to a second scratch folder');
+    const name = beta.split('\\').pop();
+    const row = page.getByRole('button', { name, exact: true });
+    await row.hover();
+    await page.getByRole('button', { name: `New chat in ${name}` }).click();
+    await pause(page, 500);
+    await page.getByRole('textbox', { name: 'Task description' }).click();
+    await page.keyboard.type('Please read the files');
+    await page.keyboard.press('Enter');
+    await pause(page, 2500);
+    const trust = page.getByRole('button', { name: 'Trust this folder' });
+    if (await trust.isVisible().catch(() => false)) await trust.click();
+    await pause(page, 5000);
+    await page.screenshot({ path: join(outDir, 'live-layout-project-1-beta.png') });
+    await page.locator('[data-chat-row]').first().click();
+    await pause(page, 1500);
+  },
+  // Ctrl+` opens a shell in the chat's folder (W3-15's panel in its W3-13 place).
+  'live-layout-terminal': async (page) => {
+    await openLiveChat(page);
+    await page.keyboard.press('Control+Backquote');
+    await pause(page, 3000);
+  },  // The title bar's tabs at 2x (a context of its own with a device scale of 2).
   "layout-tabs-2x": mock("demo,open:m1", async (page) => {
     const context = await page
       .context()

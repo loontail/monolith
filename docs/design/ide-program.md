@@ -337,7 +337,7 @@ Each package follows the roadmap's format.
     - the pinned chat tab, preview and pinned file tabs, dirty marks, an overflow menu and drag to reorder;
     - editor groups with split right and split down, built on `paneforge` 1.0.2 (MIT). This moves here from W4-02, because U4 wants splits from the start.
 
-    Each owning WP registers its kinds: file (W3-14), preview (W3-06b), diff and review (W4-03), git (W4-04), browser (W4-08b).
+    Each owning WP registers its kinds: file (W3-14), preview (W3-06b), diff and review (W4-03), gitRepo (W4-04), browser (W4-08b).
   - **Sidebar views.** A registry, `SIDEBAR_VIEWS` (Chats, Files, Search, Git, Run), in the form the note decides.
   - **Bottom panel.** A registry, `BOTTOM_PANELS` (Terminal, Problems, Output), hidden at start.
   - **Layout state per project** (tabs, groups, sidebar view, panel height), kept in a store and restored on start.
@@ -376,7 +376,7 @@ Each package follows the roadmap's format.
   - Phase B starts after the user's review. It shares no files with W3-06a.
 - **Accept (phase B).**
   - Registry tests: ids are unique, every id has a view, and the chat tab kind exists and is pinned.
-  - With only the chat tab open, the ui-snapshot of today's chat scenarios is unchanged.
+  - With only the chat tab open, the conversation column and the composer render as today (the same rows, widths and chips); the title bar shows the compact chat tab and no breadcrumb or search box; the chat header row is gone (ide-layout.md §14.3, replacing "today's chat snapshots are unchanged", which the user's title-bar request made impossible).
   - The chat tab cannot be closed by Ctrl+W, a middle click or Close others.
   - Two groups, a tab moved between them, and the same layout after a restart, in a dev-mock run.
   - The key-collision test passes, including with composer focus (Ctrl+J stays the newline) and with shell-terminal focus (Ctrl+\` still toggles).
@@ -385,7 +385,7 @@ Each package follows the roadmap's format.
   - C6: neutral chrome, so no vendor names or logos in tabs, views or icons. "Open in VS Code" stays a text menu item.
   - Brief §8.7: keys stay configurable.
   - C4: no layout action writes to a chat. Opening a chat tab never sends anything.
-- **Risks.** Layout churn in the user's daily app. Phase B merges only while the chat-alone snapshot is unchanged.
+- **Risks.** Layout churn in the user's daily app. Phase B merges only while the chat-alone check above holds (the conversation and composer as today).
 - **Dispatch.**
   - Worktree `E:\workspace\dardanus-wt\w3-13`, branch `task/w3-13`. Own dev ports and data root (CLAUDE.md dev loop); fake-claude only.
   - Rules: never `git stash`; merge `main` before reporting.
@@ -409,7 +409,7 @@ Each package follows the roadmap's format.
       - `fs_trash`, to the Recycle Bin. The WP picks `trash` 5.4.0 (MIT) or `IFileOperation`.
     - Protected names are refused anywhere. Moves across roots are refused.
     - If W3-06a's read does not return `FileVersion`, this package adds it.
-  - **Files sidebar view** (registered in W3-13's `SIDEBAR_VIEWS`):
+  - **Files view** (W3-13 phase B put it in the context panel's project section, `PROJECT_VIEWS`, over W3-06a's listing; W3-14 deepens it):
     - a lazy, virtualized tree over W3-06a's listing: ignored entries dimmed, junctions badged, protected entries never listed;
     - New File, New Folder, Rename (F2), Duplicate, Delete (to the Recycle Bin, with a confirm), drag-move with a confirm;
     - Copy path and relative path; Reveal in Explorer (W3-06a's `open_external`); multi-select;
@@ -771,7 +771,7 @@ Each package follows the roadmap's format.
 - **Out.**
   - Runs triggered by saves: a watch task runs only when the user starts it.
   - Debugging (W6-06).
-- **Areas.** `crates/dardanus-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, the Run sidebar view.
+- **Areas.** `crates/dardanus-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, a Run view in the context panel's project section (`PROJECT_VIEWS`).
 - **Depends on.** W3-15, W2-08. W4-10 is soft (it owns the Problems panel).
 - **Accept.**
   - No task process starts without a click (a spawn counter).
@@ -878,7 +878,7 @@ Each package follows the roadmap's format.
     - a debug console that evaluates only what the user enters;
     - step controls.
   - A `runInTerminal` request opens a W3-15 task terminal.
-- **Areas.** `crates/dardanus-lsp/` (a shared framing module) or `crates/dardanus-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run sidebar view.
+- **Areas.** `crates/dardanus-lsp/` (a shared framing module) or `crates/dardanus-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run view in the context panel's project section.
 - **Depends on.** W4-10 (framing), W3-15, W4-11.
 - **Accept.**
   - A fake adapter in CI.
@@ -894,8 +894,8 @@ Each package follows the roadmap's format.
 | **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes, and registers the `preview` tab kind. Depends on W3-13 phase B in addition; W3-14 is soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
 | **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
 | **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. W4-03 keeps attribution ("chat X", "chat X (command)", "outside Dardanus"), changed-line marks, "Revert agent change", the proposed-edit view, the review queue, line comments, chips and Follow the agent, and registers the `diff` and `review` tab kinds. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
-| **W4-04** | Depends on W3-14 instead of W4-02. **Pins `gix` 0.90.0 exactly** (MSRV 1.88). 0.91.0 needs Rust 1.95, and the workspace says 1.91; moving later needs an MSRV ADR. Adds branch create, rename and delete, and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git sidebar view and the `git` tab kind. Remote operations, stash and PRs go to W5-08. |
-| **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search sidebar view. Workspace symbols come from W4-10. |
+| **W4-04** | Depends on W3-14 instead of W4-02. **Pins `gix` 0.90.0 exactly** (MSRV 1.88). 0.91.0 needs Rust 1.95, and the workspace says 1.91; moving later needs an MSRV ADR. Adds branch create, rename and delete, and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
+| **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search view in the context panel's project section (`PROJECT_VIEWS`, one line each in `PROJECT_VIEW_VIEWS` and `PROJECT_VIEW_SHOWN`). Workspace symbols come from W4-10. |
 | **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
 | **W5-04** | Adds IFC (`web-ifc`, MPL-2.0) and DXF (`dxf-parser`, MIT) as optional loaders. |
 | **W5-05** | Split into W5-05a (Rust-side, wave 4) and W5-05b (frames, after W4-01); §3.1. No LGPL decoders (U5): HEIC, RAW and JXR use the Windows codecs. |
@@ -969,7 +969,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | 2'' | W4-12 | now; prompt after W3-14 | `crates/dardanus-lsp-manager/`, `src-tauri/src/lsp_manager.rs`, `components/settings/languages/*` (section shell, servers panel), `docs/design/lsp.md` | `Cargo.toml` members; `ipc/acl_commands.rs`; `SETTINGS_SECTIONS` (one line) |
 | 3 | W3-14 | W3-06a + W3-13 B (Rust half: W3-06a) | `dardanus-workspace/src/{write,ops}.rs`, the workspace command file, `lib/workspace/*`, `components/workspace/*`, `package.json` | `ipc/acl_commands.rs`; the crate's `lib.rs` `mod` lines |
 | 3' | W4-05 Rust half | W3-06a | `dardanus-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
-| 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search sidebar view, the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
+| 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search view (context panel), the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
 | 4' | W3-06b | W3-13 B (soft W3-14) | `components/workspace/viewers/*`, `components/chat/rows/*`, `ChatComposer.svelte`, `lib/markdown.ts` | `ChatComposer.svelte` with W4-05 |
 | 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (`gix` 0.90 needs no MSRV change) |
 | 5 | W4-03 | W3-14 (soft W4-04 for local history) | `lib/workspace/attribution.ts`, `components/workspace/{MergeEditor,ReviewTab}.svelte`, cards, fake-claude file writes | `EDITOR_EXTENSIONS` (one line) |
@@ -991,7 +991,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | Hotspot | New rule |
 |---|---|
 | `components/AppShell.svelte` | Only W3-13 edits it. W3-06b, W3-11 (status bar), W4-02, W4-08b and W6-02 register into W3-13's registries. |
-| `stores/ui.svelte.ts` (`CENTER_TAB_KINDS`, `SIDEBAR_VIEWS`, `BOTTOM_PANELS`) | One registration line per WP. The centre tab strip with its tab-kind registry replaces roadmap §2.2's "W3-06b introduces the centre tab strip". |
+| `stores/ui.svelte.ts` (`CENTER_TAB_KINDS`, `PANEL_TABS`, `PROJECT_VIEWS`, `BOTTOM_PANELS`; `SIDEBAR_VIEWS` was dropped in A2) | One registration line per WP. The centre tab strip with its tab-kind registry replaces roadmap §2.2's "W3-06b introduces the centre tab strip". |
 | The workspace command module in `src-tauri/src/` | Per-area files: `workspace/{fs,ops,search,preview,tasks}.rs`. If W3-06a lands a single `workspace.rs`, W3-14 splits it in its first commit. |
 | `crates/dardanus-workspace/src/lib.rs` | `mod` lines only; conflicts are line-level. |
 | `components/workspace/CodeEditor.svelte` | W3-14 owns it. Later WPs add to `EDITOR_EXTENSIONS`. |
