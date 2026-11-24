@@ -114,14 +114,18 @@ impl SessionRegistry {
         lock(&self.live).get(id).cloned()
     }
 
+    /// Opens a chat in this run; a view that attached while it was not open (its channel
+    /// waits) gets its live events from now on (BT-01). Under the waiting lock, so an
+    /// attach either finds the chat open or leaves its channel for it.
     fn insert(&self, s: Arc<LiveSession>) {
-        lock(&self.waiting).remove(&s.id);
+        let mut waiting = lock(&self.waiting);
+        if let Some(channel) = waiting.remove(&s.id) {
+            let mut timeline = lock(&s.timeline);
+            if timeline.is_none() {
+                *timeline = Some(channel);
+            }
+        }
         lock(&self.live).insert(s.id.clone(), s);
-    }
-
-    /// The channel a view attached to a chat that was not open then.
-    fn take_waiting(&self, id: &SessionId) -> Option<Channel<Vec<Event>>> {
-        lock(&self.waiting).remove(id)
     }
 
     fn remove(&self, id: &SessionId) -> Option<Arc<LiveSession>> {

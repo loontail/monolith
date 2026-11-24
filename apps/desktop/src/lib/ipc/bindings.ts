@@ -137,6 +137,13 @@ export const commands = {
 	 *  (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
 	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
 	 *  True while the chat's process runs.
+	 * 
+	 *  Two phases (BT-03): the bulk of the history is read and sent without holding up the
+	 *  chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
+	 *  meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
+	 *  during the catch-up waits for the lock and follows the replay instead of overtaking it;
+	 *  events the replay already holds come again and the view drops them by `seq`. No live
+	 *  event, transient ones included, reaches this channel before `replayDone`.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
 	/**  The control-protocol interrupt, only while a turn runs (once per turn). */

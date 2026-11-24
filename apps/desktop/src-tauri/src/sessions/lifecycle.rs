@@ -245,9 +245,9 @@ pub(super) async fn open_or_reopen(
     }
     let options = load_options(rt, session_id);
     let chat = rt.adapter.open_chat(chat_request(session, profile, project, &options, trusted, true))?;
-    // A view attached before the chat opened (after an app restart) gets its live events.
-    let waiting = rt.sessions.take_waiting(session_id);
-    Ok(register(rt, chat, waiting))
+    // A view attached before the chat opened (after an app restart) gets its live events:
+    // the registry hands it the waiting channel.
+    Ok(register(rt, chat, None))
 }
 
 /// One composer message (spec §4): text and attachments (images as image blocks, PDFs and

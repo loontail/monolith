@@ -77,7 +77,21 @@ export class LiveSession {
   attached = false;
   /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
   replaying = false;
+  /** The highest stored `seq` seen (a re-attach asks for what came after it). */
   lastSeq = 0;
+  /**
+   * Every stored `seq` applied so far: a replay and the live pipeline may both deliver an
+   * event, in either order, and it is applied once (BT-03; a high-water mark would drop a
+   * whole replay that came after one newer live event).
+   */
+  // A plain set, not state: nothing reads it reactively.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly seen = new Set<number>();
+  /**
+   * Transient frames (`seq` 0, such as streamed deltas) that came before `replayDone`:
+   * applied right after it, so a streaming block lands below the history (CU-03).
+   */
+  held: SessionEvent[] = [];
 
   constructor(id: SessionId, schedule?: Schedule) {
     this.id = id;
@@ -579,11 +593,18 @@ export class SessionsStore {
     // A local grouping per batch, not state: nothing reads it reactively.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const chat = new Map<LiveSession, ChatEvent[]>();
-    for (const raw of batch) {
+    const queue = [...batch];
+    for (let i = 0; i < queue.length; i++) {
+      const raw = queue[i] as SessionEvent;
       const session = this.#ensure(raw.sessionId);
       if (raw.seq > 0) {
-        if (raw.seq <= session.lastSeq) continue; // replayed twice: dedupe by seq
-        session.lastSeq = raw.seq;
+        if (session.seen.has(raw.seq)) continue; // delivered twice: applied once
+        session.seen.add(raw.seq);
+        if (raw.seq > session.lastSeq) session.lastSeq = raw.seq;
+      } else if (session.replaying && kindName(raw) !== 'replayDone') {
+        // Live frames before the replay's end wait for it (CU-03).
+        session.held.push(raw);
+        continue;
       }
       this.#title(session, raw);
       const event = chatEvent(raw);
@@ -593,6 +614,10 @@ export class SessionsStore {
       const list = chat.get(session) ?? [];
       list.push(event);
       chat.set(session, list);
+      // The replay ended: the frames that waited come next, below the history. A delta
+      // of a block the replay already holds in full is dropped by the timeline.
+      if (event.type === 'replayDone' && session.held.length > 0)
+        queue.splice(i + 1, 0, ...session.held.splice(0));
     }
     for (const [session, events] of chat) session.timeline.apply(events);
   }
