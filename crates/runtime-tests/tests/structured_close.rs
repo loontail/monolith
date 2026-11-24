@@ -222,6 +222,7 @@ async fn a_process_that_outlives_its_closed_input_ends_through_the_job() {
     assert_eq!((&exit.payload["idleExit"], &exit.payload["stopRequested"]), (&true.into(), &false.into()));
     assert!(exit.payload["error"].is_null(), "an idle exit is no failure: {}", exit.payload);
     rec.wait_from(from, "exited", |e| state(e, "exited")).await;
+    assert!(!chat.is_running());
     assert_eq!(h.log_events("stdin").len(), stdin, "closing the input writes nothing");
 
     // "Stop idle chats" and eviction (the same close).
