@@ -2,7 +2,7 @@
 
 Date: 2026-11-24. Status: built by W3-11 (roadmap §4, "W3-11 Attention"; report: [../reports/w3-11.md](../reports/w3-11.md)).
 
-Owned by W3-11. The contract of this area goes here: the IPC commands and the event, the settings, the status bar's slots, and what each surface may say. Sources: brief §8.2 (status bar), §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work); ux-audit P1-5; ux-patterns §11.
+Owned by W3-11. The contract of this area goes here: the IPC commands and the event, the settings, the status bar's slots, and what each surface may say. Sources: brief §8.2 (status bar), §8.4 (no decision from a toast), §8.8 (notifications); amendments CLN-13 (login expiry), CLM-52 ("finished" only without background work; AI-1: without agents' work); ux-audit P1-5; ux-patterns §11.
 
 ## Rules
 
@@ -46,7 +46,7 @@ Release builds use the bundle identifier (`dev.monolith.desktop`), which the ins
 The attention store reads every chat's live events after the session store's sub-stores (`sessions.observe`). A replay is history, never news.
 
 - **Needs you:** a `cardOpened`, once per card.
-- **Finished:** a `turnCompleted` marks the chat; it is sent once the chat is not working (a queued message keeps it working), no card waits, none of its background tasks runs (the CLI's live set, W3-01b's `backgroundOf(id).running`) and the CLI does not say its session is `running` (`sessionStateChanged`, D7 (1)). While a task runs it waits for the last one to end; after a background agent ends, the CLI runs a turn of its own to deliver the result, and only its `idle` after that turn says the chat is done, so one piece of work gives one notification. Scheduled wakeups and crons do not hold it back. A `turnFailed` clears the mark; a card that opens replaces it.
+- **Finished:** a `turnCompleted` marks the chat; it is sent once the chat is not working (a queued message keeps it working), no card waits, no agent, workflow, MCP task, cloud session or task of an unknown kind of it runs (the CLI's live set, `agentsRunning(id)`) and the CLI does not say its session is `running` (`sessionStateChanged`, D7 (1)). A background command or a watcher does not hold it back: a chat that started a dev server is finished while the server runs (AI-1, bug B2). While one of the others runs it waits for the last one to end; after a background agent ends, the CLI runs a turn of its own to deliver the result, and only its `idle` after that turn says the chat is done, so one piece of work gives one notification. Scheduled wakeups and crons do not hold it back. A `turnFailed` clears the mark; a card that opens replaces it.
 - **Focus:** `win.focused && win.visible`. `win.focused` follows the OS window's focus events (`onFocusChanged`): WebView2 keeps the page's own focus (`document.hasFocus()`) while the window is minimized or behind another app.
 - **Badge:** `needsYouCount(sessions.inbox, app.sessions)`: the open cards this run holds, plus the stored count of chats whose cards it has not read; the Inbox shows the same number.
 
