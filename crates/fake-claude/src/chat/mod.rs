@@ -50,8 +50,11 @@
 //! task-notification turn), `todo` (TodoWrite, only with
 //! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
 //! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
-//! `hidden` (a tool input with a bidi control), `apierror` (an API error result), `bye`
-//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn).
+//! `hidden` (a tool input with a bidi control), `notify` (a `system/notification`),
+//! `refusal` (a refused answer, retracted by `system/model_refusal_fallback`), `declined`
+//! (`system/model_refusal_no_fallback`), `diskfull` (`system/session_writes_lost`),
+//! `apierror` (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in
+//! the middle of the turn).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),
@@ -308,7 +311,10 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     let mut c = Chat {
         flag_effort: None,
         ultracode,
-        thinking_omitted: scenarios::thinking_omitted(var("FAKE_CLAUDE_THINKING_DISPLAY").as_deref()),
+        // `--thinking-display` wins over the knob, as the API's display follows the flag.
+        thinking_omitted: scenarios::thinking_omitted(
+            p.value("thinking-display").map(str::to_string).or_else(|| var("FAKE_CLAUDE_THINKING_DISPLAY")).as_deref(),
+        ),
         background: Vec::new(),
         rx,
         queue: VecDeque::new(),

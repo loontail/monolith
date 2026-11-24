@@ -10,8 +10,10 @@ mod background;
 mod bash;
 mod big;
 mod elicit;
+mod notices;
 mod plan;
 mod read;
+mod settings;
 mod thinking;
 mod todo;
 
@@ -25,7 +27,7 @@ pub(super) use background::Background;
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, settings::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -63,6 +65,18 @@ impl Chat {
         }
         if lower.contains("elicit") {
             self.elicit(notes);
+        }
+        if lower.contains("notify") {
+            self.notify();
+        }
+        if lower.contains("refusal") {
+            self.refuse(notes);
+        }
+        if lower.contains("declined") {
+            self.decline();
+        }
+        if lower.contains("diskfull") {
+            self.disk_full(acc);
         }
         Ok(())
     }

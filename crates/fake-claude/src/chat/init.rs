@@ -9,6 +9,7 @@ use crate::knobs::{Knob, knob};
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 22 of 2.1.330", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
     knob("FAKE_CLAUDE_PLAN", "<subscriptionType> (empty: none)", "max", "structured mode: initialize `account.subscriptionType` (claude.ai sign-in only)"),
+    knob("FAKE_CLAUDE_INITIALIZE_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering `initialize` (a slow start; at most 30 s)"),
 ];
 
 /// The `capabilities` 2.1.330 reported in REAL's init (protocol.md §1.9).
@@ -128,6 +129,15 @@ fn catalog(default_model: &str) -> Value {
 }
 
 impl Chat {
+    /// `FAKE_CLAUDE_INITIALIZE_DELAY_MS`: a CLI slow to answer `initialize` (the process
+    /// is not ready meanwhile).
+    pub(super) fn initialize_delay(&self) {
+        let ms = std::env::var("FAKE_CLAUDE_INITIALIZE_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok());
+        if let Some(ms) = ms.filter(|ms| *ms > 0) {
+            std::thread::sleep(std::time::Duration::from_millis(ms.min(30_000)));
+        }
+    }
+
     /// The tool names of init, minus bare `--disallowedTools` names.
     pub(super) fn chat_tools(&self) -> Vec<String> {
         if self.legacy.tools {

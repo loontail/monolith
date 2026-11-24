@@ -430,6 +430,7 @@ impl Chat {
         self.session_state("running");
         if self.init_mode == InitMode::PerMessage || !self.init_sent {
             self.emit_init();
+            self.settings_not_in_effect();
         }
         let echo = !self.legacy.result && self.answering.is_some();
         (self.echo_stream, self.echo_assistant) = (echo, echo);
