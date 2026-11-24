@@ -1277,6 +1277,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "fake-lsp"
+version = "0.1.0"
+dependencies = [
+ "dardanus-lsp-manager",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "windows",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

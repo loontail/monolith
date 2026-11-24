@@ -15,6 +15,7 @@ import PolicyBadge from '../policy/PolicyBadge.svelte';
 import AccountsItem from './AccountsItem.svelte';
 import CliItem from './CliItem.svelte';
 import EditorItems from './EditorItems.svelte';
+import LspItem from './LspItem.svelte';
 import RunningItem from './RunningItem.svelte';
 
 export const STATUSBAR_START: Slot = [
@@ -23,6 +24,8 @@ export const STATUSBAR_START: Slot = [
 ];
 
 export const STATUSBAR_CONTEXT: Slot = [
+  // W4-10: the active file's language server and the problem counts.
+  { id: 'lsp', component: LspItem },
   // W3-14's editor footer, while a file tab is active (lib/workspace/editor/active.svelte.ts).
   { id: 'editor', component: EditorItems },
 ];
