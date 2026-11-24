@@ -8,7 +8,13 @@ Last updated: 2026-11-24
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
 
-**Wave 3 is merged except W3-09 (V2 real-CLI spike), not started, and W3-10 (spike S8), which is running** (as of 119f20a).
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W3-10 (b86cd08), spike S8: the browser pane and the in-band MCP route ([spike-s8.md](research/discovery-2026-11-22/spike-s8.md); code in `spikes/browser-pane`, standalone). Fast gate green (8/8) at b86cd08.
+- **Option C works:** own WebView2 controllers in a child HWND gave a page no Tauri bridge, no app IPC and no message to the host.
+- **Raw CDP is too strong to expose:** a page it opened outlived the app. W4-08a needs a kill-on-close job, W5-01 a method allowlist.
+- **Local HTML needs our own handler:** WebView2's folder mapping served a hard-linked outside file and let the page reach loopback services.
+- **Open:** whether the CLI accepts a `type:"sdk"` MCP server from a raw client (R1). The report proposes threat rows from T33; they are not in ADR 0003 yet.
 
 Merged: W4-03 (e7201a3), the review queue and agent-aware editing (report: [reports/w4-03.md](reports/w4-03.md); ADR 0018 "Reverting an agent's change"). Gate green (12/12).
 - **Queue:** changes by turn and file from the CLI's patches, with Keep and Revert per hunk or file. Review tab (kinds `review`, and `diff` for one file), and "Review N" in the turn footer, the editor toolbar and Changes.
@@ -262,6 +268,13 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **Browser pane (S8):**
+  - Engine: option C (own WebView2 controllers, in-process CDP, no port), the L13 plan confirmed by S8. The ADR is written in W4-08a.
+  - Interface: a `BrowserEngine` trait with capability flags from the start, because of the macOS and Linux port.
+  - Local pages: "Open in browser" uses our own handler with the ADR 0012 guard, a CSP and a request filter, never folder mapping. Local pages are offline by default.
+  - WebView2 runtime component downloads stay on (default): they carry the certificate and tracking-protection lists, and turning them off would weaken security. S8's decision 3 says "Ask the user", suggests the opposite default and names C12, so the user's answer is still open.
+  - Hidden rendering: a hidden tab hides only its HWND, and agents see screenshots only while the tab is shown. L14 stays.
+  - Real CLI: S8's R1-R7 (2 haiku turns, within D6's S8 budget) go to the V2 run (W3-09). R8 (administrator rights) is dropped.
 - **Review queue (W4-03):** what its report lists as not built becomes W4-03b; it did not block the merge.
 - **Git (W4-04):** no `gix`. The user's own `git.exe`, through `dardanus-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
 - **Attention (W3-11):**
@@ -467,7 +480,6 @@ Running (wave 3, plus early wave 4):
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
-- **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
 - **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:

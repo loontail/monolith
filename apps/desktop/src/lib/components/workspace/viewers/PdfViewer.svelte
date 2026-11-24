@@ -1,6 +1,6 @@
 <script lang="ts">
   // PDF (W4-01; ide-program §2.6): pdf.js in a viewer frame from the viewer origin, which has
-  // no IPC (ADR 0020). This side reads the file through the guard and transfers the bytes;
+  // no IPC (ADR 0021). This side reads the file through the guard and transfers the bytes;
   // above 64 MiB the frame gets a capability URL for this one file and reads it in parts.
   // The toolbar is ours (page, zoom, rotate, thumbnails, find); it sends commands, and shows
   // only the numbers and states the frame reports, never its strings.

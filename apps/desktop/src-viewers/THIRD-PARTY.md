@@ -1,6 +1,6 @@
 # Bundled third-party files of the viewer pages
 
-Reviewed by hand (brief 12.4, W4-01, ADR 0020). `scripts/assets.mjs` is the list the build
+Reviewed by hand (brief 12.4, W4-01, ADR 0021). `scripts/assets.mjs` is the list the build
 follows, `scripts/build.mjs` refuses any other pdf.js version, and `verifyDist` fails the build
 on anything outside this table. Every licence is on the allow list of `deny.toml`.
 

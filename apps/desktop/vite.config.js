@@ -2,7 +2,6 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 // `vitest/config` is vite's defineConfig plus the `test` block.
 import { defineConfig } from 'vitest/config';
-// @ts-expect-error type error without @types/node package
 import process from 'node:process';
 import { devServerPorts } from '../../scripts/lib/dev-ports.mjs';
 
