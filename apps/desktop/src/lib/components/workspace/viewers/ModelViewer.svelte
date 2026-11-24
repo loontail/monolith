@@ -44,7 +44,7 @@
   import { hasSource } from '$lib/workspace/preview';
   import ViewerFrame from '../ViewerFrame.svelte';
   import HexViewer from './HexViewer.svelte';
-  import { allowLarge, isAllowed } from './modelState';
+  import { allowLarge, isAllowed, keepUnit, keptUnit } from './modelState';
   import type { ViewerProps } from './types';
 
   let props: ViewerProps = $props();
@@ -65,7 +65,8 @@
     up: 'y' as 'y' | 'z',
     notes: false,
   });
-  let unit = $state<Unit>('file');
+  // svelte-ignore state_referenced_locally
+  let unit = $state<Unit>(keptUnit(key));
   let textual = $state(false);
   let bytes = $state(false);
   let confirmed = $state(false);
@@ -177,9 +178,11 @@
   }
 
   function errorText(e: DocError | null): string {
-    if (e === 'tooComplex' && limit)
-      return t(`model.limit.${limit.what}`, { count: shortNumber(limit.value), cap: shortNumber(limit.cap) });
-    return e === 'invalid' ? t('model.error.invalid') : t(`frame.error.${e ?? 'render'}`);
+    if (e === 'tooComplex' && limit) {
+      const show = limit.what === 'bytes' ? formatBytes : shortNumber;
+      return t(`model3d.limit.${limit.what}`, { count: show(limit.value), cap: show(limit.cap) });
+    }
+    return e === 'invalid' ? t('model3d.error.invalid') : t(`frame.error.${e ?? 'render'}`);
   }
 
   function showAnyway(): void {
@@ -202,7 +205,7 @@
           onclick={showAnyway}
           data-model-show-anyway
         >
-          {t('model.showAnyway')}
+          {t('model3d.showAnyway')}
         </button>
       {/if}
       <button
@@ -266,23 +269,23 @@
       </div>
     {:else if refused}
       <div class="grid flex-1 place-items-center p-8">
-        {@render elsewhere(t('model.refused', { size: formatBytes(stat.size), cap: formatBytes(MODEL_MAX) }))}
+        {@render elsewhere(t('model3d.refused', { size: `${(stat.size / 2 ** 30).toFixed(2)} GB` }))}
       </div>
     {:else if !allowed}
       <div class="grid flex-1 place-items-center p-8">
-        {@render elsewhere(t('model.large', { size: formatBytes(stat.size) }))}
+        {@render elsewhere(t('model3d.large', { size: formatBytes(stat.size) }))}
       </div>
     {:else}
       <div
         class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2 text-[12px] text-muted-foreground tabular-nums"
         role="toolbar"
-        aria-label={t('model.title')}
+        aria-label={t('model3d.title')}
       >
         <button
           type="button"
           class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
-          aria-label={t('model.reset')}
-          title={t('model.reset')}
+          aria-label={t('model3d.reset')}
+          title={t('model3d.reset')}
           disabled={off}
           onclick={() => send({ name: 'fit' })}
           data-model-reset
@@ -292,8 +295,8 @@
         <button
           type="button"
           class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
-          aria-label={t('model.zoomOut')}
-          title={t('model.zoomOut')}
+          aria-label={t('model3d.zoomOut')}
+          title={t('model3d.zoomOut')}
           disabled={off}
           onclick={() => send({ name: 'zoom', to: 'out' })}
         >
@@ -302,8 +305,8 @@
         <button
           type="button"
           class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
-          aria-label={t('model.zoomIn')}
-          title={t('model.zoomIn')}
+          aria-label={t('model3d.zoomIn')}
+          title={t('model3d.zoomIn')}
           disabled={off}
           onclick={() => send({ name: 'zoom', to: 'in' })}
         >
@@ -311,31 +314,31 @@
         </button>
         <span class="mx-1 h-4 w-px bg-border"></span>
         {@render toggle(
-          t('model.wireframe'),
+          t('model3d.wireframe'),
           view.wireframe,
           Box,
           { name: 'wireframe', on: !view.wireframe },
           'wireframe',
         )}
-        {@render toggle(t('model.grid'), view.grid, Grid3x3, { name: 'grid', on: !view.grid }, 'grid')}
-        {@render toggle(t('model.axes'), view.axes, Axis3d, { name: 'axes', on: !view.axes }, 'axes')}
+        {@render toggle(t('model3d.grid'), view.grid, Grid3x3, { name: 'grid', on: !view.grid }, 'grid')}
+        {@render toggle(t('model3d.axes'), view.axes, Axis3d, { name: 'axes', on: !view.axes }, 'axes')}
         <span class="mx-1 h-4 w-px bg-border"></span>
         <select
           class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
-          aria-label={t('model.up')}
-          title={t('model.up')}
+          aria-label={t('model3d.up')}
+          title={t('model3d.up')}
           disabled={off}
           value={view.up}
           onchange={(e) => send({ name: 'up', axis: e.currentTarget.value === 'z' ? 'z' : 'y' })}
           data-model-up
         >
-          <option value="y">{t('model.upY')}</option>
-          <option value="z">{t('model.upZ')}</option>
+          <option value="y">{t('model3d.upY')}</option>
+          <option value="z">{t('model3d.upZ')}</option>
         </select>
         <select
           class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
-          aria-label={t('model.background')}
-          title={t('model.background')}
+          aria-label={t('model3d.background')}
+          title={t('model3d.background')}
           disabled={off}
           value={view.background}
           onchange={(e) => {
@@ -344,20 +347,21 @@
           }}
           data-model-background
         >
-          <option value="theme">{t('model.backgroundTheme')}</option>
-          <option value="light">{t('model.backgroundLight')}</option>
-          <option value="dark">{t('model.backgroundDark')}</option>
+          <option value="theme">{t('model3d.backgroundTheme')}</option>
+          <option value="light">{t('model3d.backgroundLight')}</option>
+          <option value="dark">{t('model3d.backgroundDark')}</option>
         </select>
         <select
           class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring disabled:opacity-40"
-          aria-label={t('model.units')}
-          title={facts && facts.metersPerUnit === null ? t('model.unitsUnknown') : t('model.units')}
+          aria-label={t('model3d.units')}
+          title={facts && facts.metersPerUnit === null ? t('model3d.unitsUnknown') : t('model3d.units')}
           disabled={!facts}
           bind:value={unit}
+          onchange={() => keepUnit(key, unit)}
           data-model-units
         >
           {#each UNITS as u (u)}
-            <option value={u}>{u === 'file' ? t('model.unitsFile') : u}</option>
+            <option value={u}>{u === 'file' ? t('model3d.unitsFile') : u}</option>
           {/each}
         </select>
         <span class="flex-1"></span>
@@ -373,7 +377,7 @@
             data-model-notes={facts.noted}
           >
             <TriangleAlert class="size-3.5" />
-            {facts.noted === 1 ? t('model.notedOne') : t('model.noted', { count: facts.noted })}
+            {facts.noted === 1 ? t('model3d.notedOne') : t('model3d.noted', { count: facts.noted })}
           </button>
         {/if}
       </div>
@@ -404,26 +408,28 @@
         {#if facts}
           {#if facts.triangles > 0}
             <span data-model-triangles={facts.triangles}>
-              {t('model.triangles', { count: facts.triangles.toLocaleString('en') })}
+              {t('model3d.triangles', { count: facts.triangles.toLocaleString('en') })}
             </span>
             <span>·</span>
           {/if}
           {#if facts.points > 0}
-            <span>{t('model.points', { count: facts.points.toLocaleString('en') })}</span><span>·</span>
+            <span>{t('model3d.points', { count: facts.points.toLocaleString('en') })}</span><span>·</span>
           {/if}
-          <span>{t('model.vertices', { count: facts.vertices.toLocaleString('en') })}</span>
+          <span>{t('model3d.vertices', { count: facts.vertices.toLocaleString('en') })}</span>
           <span>·</span>
-          <span data-model-size title={t('model.size')}>
+          <span data-model-size title={t('model3d.size')}>
             {formatSize(facts.size, facts.metersPerUnit, unit)}
           </span>
           {#if view.grid && facts.grid > 0}
             <span>·</span>
-            <span>{t('model.gridStep', { step: formatLength(facts.grid, facts.metersPerUnit, unit) })}</span>
+            <span>
+              {t('model3d.gridStep', { step: formatLength(facts.grid, facts.metersPerUnit, unit) })}
+            </span>
           {/if}
           {#if facts.dropped > 0}
             <span>·</span>
             <span class="text-state-attention" data-model-dropped={facts.dropped}>
-              {t('model.dropped', { count: facts.dropped.toLocaleString('en') })}
+              {t('model3d.dropped', { count: facts.dropped.toLocaleString('en') })}
             </span>
           {/if}
         {/if}

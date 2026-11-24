@@ -50,7 +50,7 @@
         {#if props.stat.mtimeMs > 0}· {new Date(props.stat.mtimeMs).toLocaleString()}{/if}
       </p>
       <p class="text-[13px] text-muted-foreground">
-        {cad?.installed ? t('model.cad.installed') : t('model.cad.missing')}
+        {cad?.installed ? t('model3d.cad.installed') : t('model3d.cad.missing')}
       </p>
       <div class="flex flex-wrap justify-center gap-2 pt-1">
         {#if cad?.installed}
@@ -60,7 +60,7 @@
             onclick={() => void openWith(props.root, props.target.path, 'freecad')}
             data-open-freecad
           >
-            {t('model.cad.open', { app })}
+            {t('model3d.cad.open', { app })}
           </button>
         {/if}
         <button
