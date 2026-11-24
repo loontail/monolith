@@ -67,7 +67,7 @@
 
 <div class="flex h-full min-h-0 flex-col" data-git-diff={title}>
   <div
-    class="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-[11.5px] text-muted-foreground"
+    class="flex h-7 shrink-0 items-center gap-2 border-b border-border pr-8 pl-3 text-[11.5px] text-muted-foreground"
   >
     <span class="min-w-0 flex-1 truncate font-mono text-body" {title}>{title}</span>
     {#if parsed?.renamedFrom}<span class="shrink-0 truncate text-faint">← {parsed.renamedFrom}</span>{/if}

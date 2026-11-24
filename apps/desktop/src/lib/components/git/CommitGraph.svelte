@@ -66,7 +66,9 @@
     const timer = setInterval(() => (now = Date.now()), 60_000);
     return () => clearInterval(timer);
   });
-  let wide = $derived(width >= 640);
+  // Narrow views drop the id, then the author (the subject and age always stay).
+  let showAuthor = $derived(width >= 540);
+  let showId = $derived(width >= 700);
 
   function scrollToIndex(index: number): void {
     if (!box) return;
@@ -207,7 +209,7 @@
                 {c.subject}
               </span>
             </span>
-            {#if wide}
+            {#if showAuthor}
               <span
                 class="flex w-32 shrink-0 items-center gap-1.5 truncate text-[11.5px] text-muted-foreground"
               >
@@ -227,7 +229,7 @@
             >
               {age(c.time)}
             </span>
-            {#if wide}
+            {#if showId}
               <span class="w-14 shrink-0 font-mono text-[11px] text-faint">{c.id.slice(0, 7)}</span>
             {/if}
           {:else}
