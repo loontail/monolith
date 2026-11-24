@@ -652,7 +652,7 @@ impl ChatSession {
             let st = lock(&self.shared.state);
             let mut probe = st.start.clone();
             probe.model = model.clone();
-            check_launch_options(&probe).map_err(AdapterError::into_core)?;
+            check_chat_options(&probe).map_err(AdapterError::into_core)?;
         }
         // At once, in the order of the clicks: a launch that runs now reads it when it builds
         // its arguments; the request waits for the changes before it.
@@ -674,14 +674,27 @@ impl ChatSession {
         Ok(applied)
     }
 
-    /// The permission mode (`default`, `acceptEdits`, `plan` or `auto`): a control request
-    /// while a process runs, otherwise from the next launch on. A mode the running CLI
-    /// refuses (`auto` on a model without it) is not kept: the error says why.
+    /// The permission mode (`default`, `acceptEdits`, `plan`, `auto`, or `bypassPermissions`
+    /// for an opted-in Dardanus worktree chat where policy allows, ADR 0011): a control
+    /// request while a process runs, otherwise from the next launch on. A mode the running
+    /// CLI refuses (`auto` on a model without it, bypass under a policy Dardanus cannot
+    /// read) is not kept: the error carries the CLI's text. Bypass before the opt-in is
+    /// refused (`bypassNotOptedIn`) without a write, and so is bypass where the place or the
+    /// latest launch's policy blocks it (`bypassUnavailable`). A process launched before the
+    /// opt-in cannot enter bypass: the pick then applies at the restart of the next message.
     pub async fn set_permission_mode(&self, mode: &str) -> Result<Applied, CoreError> {
-        if !LAUNCH_PERMISSION_MODES.contains(&mode) {
+        if mode == crate::bypass::BYPASS_MODE {
+            self.shared.bypass_pick_allowed()?;
+        } else if !LAUNCH_PERMISSION_MODES.contains(&mode) {
             return Err(invalid(format!("permission mode {mode:?} is not offered")));
         }
         let by = UserAction::clicked("session_set_permission_mode");
+        self.change_mode(&by, mode).await
+    }
+
+    /// The mode change of a user action ([`ChatSession::set_permission_mode`], or the
+    /// opt-in's switch off, which leaves Bypass for Manual on the same click).
+    pub(super) async fn change_mode(&self, by: &UserAction, mode: &str) -> Result<Applied, CoreError> {
         // The requested mode, kept apart from what the CLI reports until this call is done:
         // a launch that runs now passes it, and an init meanwhile does not undo it (BT-04).
         let before = {
@@ -691,10 +704,18 @@ impl ChatSession {
         };
         let _pending = ModePending(&self.shared);
         let _one = self.shared.options_lock.lock().await;
-        let applied = match self.shared.settled().await {
+        // Bypass goes only to a process launched with the opt-in's flag; one without it
+        // cannot enter the mode ("can't be entered from a session started without it"), so
+        // the pick waits for the restart at the next message.
+        let target = self
+            .shared
+            .settled()
+            .await
+            .filter(|p| mode != crate::bypass::BYPASS_MODE || p.bypass.flag);
+        let applied = match target {
             Some(p) => {
                 let request = UserRequest::SetPermissionMode { mode: mode.to_string() };
-                let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
+                let r = self.shared.client(&p).user(by, request, self.shared.options.chat_control_timeout).await;
                 match r {
                     Ok(_) => Applied::Now,
                     Err(ControlError::NoResponse | ControlError::Ended) => Applied::NextStart,
@@ -1109,7 +1130,14 @@ mod tests {
         let rules: &[(&str, &[&str])] = &[
             (
                 "UserAction::clicked(",
-                &["set_model", "set_permission_mode", "apply_settings", "interrupt_turn", "stop_process"],
+                &[
+                    "set_model",
+                    "set_permission_mode",
+                    "set_bypass_opt_in",
+                    "apply_settings",
+                    "interrupt_turn",
+                    "stop_process",
+                ],
             ),
             (".send_initialize(", &["spawn"]),
             ("ReadGrant::launch(", &["on_initialized"]),

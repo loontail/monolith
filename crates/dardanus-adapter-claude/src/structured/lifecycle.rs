@@ -201,7 +201,7 @@ impl ClaudeAdapter {
         if !start.profile.id.is_valid() || start.session.profile_id != start.profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
-        check_launch_options(&start)?;
+        check_chat_options(&start)?;
         let first = start.session.vendor_sessions.first().map(|v| v.vendor_session_id.clone());
         let vendor = match start.session.current_vendor_session() {
             Some(v) => Some(
@@ -230,6 +230,7 @@ impl ClaudeAdapter {
                 generation: 0,
                 launching: false,
                 ultracode: req.ultracode,
+                bypass_opt_in: req.bypass_opt_in,
                 add_dirs: merge_folders(&[], &req.add_dirs),
                 status: "exited",
                 reason: None,
@@ -388,17 +389,23 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
-        // The mode and model as the user wants them now: a change made while `prepare` ran
-        // (seconds: detection, `auth status`) is not lost (BT-04). Then the policy may turn
-        // Auto into Manual.
-        let (mode, model) = {
+        // The mode, model and bypass opt-in as the user wants them now: a change made while
+        // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
+        // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
+        let (mode, model, opted_in) = {
             let st = lock(&self.state);
-            (st.mode.clone(), st.start.model.clone())
+            (st.mode.clone(), st.start.model.clone(), st.bypass_opt_in)
         };
         let mut probe = req.start.clone();
         (probe.permission_mode, probe.model) = (Some(mode.clone()), model.clone());
-        check_launch_options(&probe)?;
-        let (mode, policy_events) = self.launch_policy(&prepared.policy, &mode);
+        check_chat_options(&probe)?;
+        let bypass = crate::bypass::BypassLaunch::resolve(
+            opted_in,
+            crate::bypass::block(&req.start, &self.adapter.config.paths.worktrees(), Some(&prepared.policy)),
+        );
+        let (mode, mut policy_events) = self.launch_policy(&prepared.policy, &mode);
+        let (mode, bypass_events) = self.launch_bypass(&bypass, &mode);
+        policy_events.extend(bypass_events);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
         // The chat's Folders, on every launch (resumes too); `--add-dir` is variadic, so a
@@ -410,6 +417,8 @@ impl ChatShared {
         let passed: Vec<&String> = folders.iter().skip(1).step_by(2).collect();
         let passed = json!(passed);
         args.extend(folders);
+        // The opt-in's flag on every launch of an opted-in worktree chat (resumes too).
+        args.extend(bypass.args());
         args.extend(["--permission-mode".to_string(), mode.clone()]);
         args.extend(crate::adapter::model_args(model.as_deref(), prepared.resumed));
         args.extend(effort_args(req.start.effort.as_deref(), ultracode));
@@ -417,6 +426,7 @@ impl ChatShared {
         if let Some(bad) = args.iter().find(|a| FORBIDDEN_FLAGS.contains(&a.as_str())) {
             return Err(AdapterError::Invalid(format!("{bad} is never passed")));
         }
+        crate::bypass::check_args(&args, bypass.flag).map_err(AdapterError::Invalid)?;
         let crate::adapter::Prepared {
             hub,
             session_id,
@@ -478,6 +488,7 @@ impl ChatShared {
             launch_readback: AtomicBool::new(false),
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
+            bypass,
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -521,6 +532,7 @@ impl ChatShared {
                 "effort": req.start.effort,
                 "ultracode": ultracode,
                 "addDirs": passed,
+                "bypass": bypass.payload(),
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -637,8 +649,11 @@ impl ChatShared {
                         }
                     }
                     Signal::PermissionMode(m) => {
-                        // Not while the user's own change is on its way (BT-04).
-                        if LAUNCH_PERMISSION_MODES.contains(&m.as_str()) && st.mode_pending == 0 {
+                        // Not while the user's own change is on its way (BT-04). Bypass only
+                        // while the chat is opted in (ADR 0011).
+                        let offered = LAUNCH_PERMISSION_MODES.contains(&m.as_str())
+                            || (m == crate::bypass::BYPASS_MODE && st.bypass_opt_in);
+                        if offered && st.mode_pending == 0 {
                             st.mode = m.clone();
                         }
                     }
@@ -1029,6 +1044,9 @@ impl ChatSession {
         if lock(&self.shared.state).faulted {
             return Ok(SendOutcome::Held("internalError".into()));
         }
+        // A process launched before the bypass opt-in changed restarts now, if it may close
+        // (ADR 0011: "restarts at the next message").
+        self.shared.restart_for_bypass().await;
         let proc = self.shared.ensure_running().await?;
         if !*proc.ready.borrow() {
             let mut rx = proc.ready.subscribe();
