@@ -214,13 +214,13 @@
 </script>
 
 <div
-  class="flex h-full min-h-0 flex-col bg-background"
+  class="flex h-full min-h-0 flex-col surface-ground"
   data-git-tab={repo?.name ?? ''}
   data-git-log-ms={loadMs}
   data-git-layout-ms={layoutMs}
 >
   {#if !repo}
-    <div class="grid h-full place-items-center text-[13px] text-faint">
+    <div class="grid h-full place-items-center text-base text-faint">
       {#if projectState?.loading || !projectState?.list}
         <span class="flex items-center gap-2">
           <LoaderCircle class="size-4 animate-spin" />{t('git.tab.loading')}
@@ -235,22 +235,22 @@
     </div>
   {:else}
     <!-- The toolbar. -->
-    <div class="flex h-8 shrink-0 items-center gap-2 border-b border-border pr-2 pl-3 text-[12px]">
-      <FolderGit2 class="size-3.5 shrink-0 text-muted-foreground" />
-      <span class="shrink-0 font-medium text-foreground">{repo.name}</span>
-      <span class="min-w-0 shrink truncate text-[11.5px] text-faint" title={repo.path}>{repo.path}</span>
+    <div class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-2 pl-3 text-caption">
+      <FolderGit2 class="size-3.5 shrink-0 text-muted" />
+      <span class="shrink-0 font-medium text-fg">{repo.name}</span>
+      <span class="min-w-0 shrink truncate text-caption text-faint" title={repo.path}>{repo.path}</span>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
             <button
               {...props}
               type="button"
-              class="flex h-6 max-w-[220px] shrink-0 items-center gap-1 rounded-md px-1.5 text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="flex h-6 max-w-[220px] shrink-0 items-center gap-1 rounded-sm px-1.5 text-muted hover:bg-hover hover:text-fg"
               aria-label={t('git.tab.branchMenu')}
               data-git-branch-menu
             >
               <GitBranch class="size-3 shrink-0" />
-              <span class="truncate font-mono text-[11.5px]">
+              <span class="truncate font-mono text-caption">
                 {status?.branch ?? t('git.detached', { id: (status?.head ?? '').slice(0, 7) })}
               </span>
               <ChevronDown class="size-3 shrink-0" />
@@ -260,7 +260,7 @@
         <DropdownMenu.Content align="start" class="max-h-[60vh] w-64 overflow-y-auto">
           {#each locals.filter((r) => !r.head) as r (r.name)}
             <DropdownMenu.Item disabled={busy || !!r.worktree} onSelect={() => requestSwitch(r.short)}>
-              <GitBranch class="size-3.5" /><span class="truncate font-mono text-[12px]">{r.short}</span>
+              <GitBranch class="size-3.5" /><span class="truncate font-mono text-caption">{r.short}</span>
             </DropdownMenu.Item>
           {/each}
           {#if locals.length > 1}<DropdownMenu.Separator />{/if}
@@ -274,10 +274,10 @@
       </DropdownMenu.Root>
       {#if status && (status.ahead > 0 || status.behind > 0)}
         <span
-          class="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted-foreground"
+          class="flex shrink-0 items-center gap-1.5 text-caption text-muted"
           title={status.upstream ?? ''}
         >
-          {#if status.ahead > 0}<span class="flex items-center text-[var(--syn-title)]">
+          {#if status.ahead > 0}<span class="flex items-center text-attention">
               <ArrowUp class="size-3" />{t('git.tab.toPush', { count: status.ahead })}
             </span>{/if}
           {#if status.behind > 0}<span class="flex items-center">
@@ -287,11 +287,11 @@
       {/if}
       <span class="flex-1"></span>
       <label
-        class="flex h-6 w-56 min-w-[120px] shrink items-center gap-1.5 rounded-md border border-border bg-input px-1.5 focus-within:border-border-strong"
+        class="flex h-6 w-56 min-w-[120px] shrink items-center gap-1.5 rounded-sm border border-line surface-card px-1.5 focus-within:border-line-strong"
       >
         <Search class="size-3 shrink-0 text-faint" />
         <input
-          class="h-full min-w-0 flex-1 bg-transparent text-[12px] text-foreground placeholder:text-faint focus:outline-none"
+          class="h-full min-w-0 flex-1 bg-transparent text-caption text-fg placeholder:text-faint focus:outline-none"
           placeholder={t('git.tab.filter')}
           aria-label={t('git.tab.filter')}
           bind:value={filter}
@@ -305,10 +305,10 @@
           data-git-filter
         />
         {#if matches}
-          <span class="shrink-0 text-[11px] text-faint tabular-nums">{matches.length}</span>
+          <span class="shrink-0 text-caption text-faint tabular-nums">{matches.length}</span>
           <button
             type="button"
-            class="grid size-4 shrink-0 place-items-center text-faint hover:text-foreground"
+            class="grid size-4 shrink-0 place-items-center text-faint hover:text-fg"
             aria-label={t('git.tab.clearFilter')}
             onclick={() => (filter = '')}
           >
@@ -342,12 +342,12 @@
 
     <div class="flex min-h-0 flex-1">
       <!-- The left column: commit, changes, refs. -->
-      <div class="flex w-[264px] shrink-0 flex-col overflow-y-auto border-r border-border" data-git-side>
+      <div class="flex w-[264px] shrink-0 flex-col overflow-y-auto border-r border-line" data-git-side>
         <div class="px-2.5 pt-2.5 pb-1.5">
           <CommitBox {projectId} {repo} multiline />
         </div>
         {#if (status?.total ?? 0) === 0}
-          <p class="px-2.5 pb-2 text-[11.5px] text-faint">{t('git.clean')}</p>
+          <p class="px-2.5 pb-2 text-caption text-faint">{t('git.clean')}</p>
         {:else}
           <ChangeList
             {projectId}
@@ -356,7 +356,7 @@
             selected={selected === WORKING_ID && change ? `${change.group}:${change.path}` : null}
           />
         {/if}
-        <div class="mt-1 border-t border-border pt-1">
+        <div class="mt-1 border-t border-line pt-1">
           <RefList
             refs={log?.refs ?? []}
             {worktrees}
@@ -371,13 +371,13 @@
       <!-- The graph and the details. -->
       <div bind:this={body} class="flex min-w-0 flex-1 flex-col">
         {#if logError}
-          <p class="p-3 text-[12px] text-state-error select-text" role="alert">{logError}</p>
+          <p class="p-3 text-caption text-error select-text" role="alert">{logError}</p>
         {:else if !log}
-          <p class="flex items-center gap-2 p-3 text-[12px] text-faint">
+          <p class="flex items-center gap-2 p-3 text-caption text-faint">
             <LoaderCircle class="size-3.5 animate-spin" />{t('git.tab.loadingLog')}
           </p>
         {:else if items.length === 0}
-          <p class="p-3 text-[12px] text-faint">
+          <p class="p-3 text-caption text-faint">
             {matches ? t('git.tab.noMatches') : t('git.tab.noCommits')}
           </p>
         {:else}
@@ -394,12 +394,12 @@
           />
           {#if log.more && !matches}
             <div
-              class="flex h-7 shrink-0 items-center gap-2 border-t border-border px-3 text-[11.5px] text-faint"
+              class="flex h-7 shrink-0 items-center gap-2 border-t border-line px-3 text-caption text-faint"
             >
               {t('git.tab.showing', { count: log.commits.length })}
               <button
                 type="button"
-                class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                class="text-muted underline-offset-2 hover:text-fg hover:underline"
                 onclick={() => (max += PAGE)}
               >
                 {t('git.tab.more', { count: PAGE })}
@@ -411,7 +411,7 @@
           <button
             type="button"
             aria-label={t('git.tab.divider')}
-            class="relative z-10 -my-[3px] h-[6px] shrink-0 cursor-row-resize outline-none hover:bg-ring/40 focus-visible:bg-ring/60"
+            class="relative z-resize -my-[3px] h-[6px] shrink-0 cursor-row-resize outline-none hover:bg-line-strong focus-visible:bg-line-strong"
             onpointerdown={(e) => {
               e.preventDefault();
               (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -422,12 +422,12 @@
             onpointercancel={() => (dragging = false)}
           ></button>
           <div
-            class="relative flex min-h-0 shrink-0 flex-col border-t border-border"
+            class="relative flex min-h-0 shrink-0 flex-col border-t border-line"
             style:height="{share * 100}%"
           >
             <button
               type="button"
-              class="absolute top-1 right-1.5 z-10 grid size-5 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground"
+              class="absolute top-1 right-1.5 z-sticky grid size-5 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg"
               aria-label={t('git.tab.closeDetails')}
               onclick={() => (selected = null)}
             >
@@ -460,10 +460,10 @@
       }}
     >
       <AlertDialog.Content class="sm:max-w-[420px]" data-git-switch-confirm>
-        <AlertDialog.Title class="text-[14px]">
+        <AlertDialog.Title>
           {t('git.switch.title', { branch: confirmSwitch ?? '' })}
         </AlertDialog.Title>
-        <AlertDialog.Description class="text-[12.5px]">
+        <AlertDialog.Description class="text-label">
           {t('git.switch.dirty', { count: status?.total ?? 0 })}
         </AlertDialog.Description>
         <div class="flex justify-end gap-2">

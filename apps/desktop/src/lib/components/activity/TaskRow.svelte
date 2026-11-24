@@ -114,28 +114,25 @@
 >
   {#each guides as i (i)}
     <!-- Guide lines: one per level, at the parent's icon. -->
-    <span class="absolute top-0 bottom-0 w-px bg-border" style:left="{i * 12 + 19}px" aria-hidden="true"
-    ></span>
+    <span class="absolute top-0 bottom-0 w-px bg-line" style:left="{i * 12 + 19}px" aria-hidden="true"></span>
   {/each}
-  <div class="flex min-h-8 min-w-0 items-center gap-2 pr-2 pl-3 text-[12.5px]">
+  <div class="flex min-h-8 min-w-0 items-center gap-2 pr-2 pl-3 text-label">
     <span class="grid size-4 shrink-0 place-items-center" aria-hidden="true">
       {#if running}
-        <LoaderCircle class="size-[14px] animate-spin text-muted-foreground" />
+        <LoaderCircle class="size-[14px] animate-spin text-muted" />
       {:else if task.status === 'failed'}
-        <CircleX class="size-[14px] text-state-error" />
+        <CircleX class="size-[14px] text-error" />
       {:else if task.status === 'stopped' || task.status === 'ended'}
-        <CircleStop class="size-[14px] text-muted-foreground" />
+        <CircleStop class="size-[14px] text-muted" />
       {:else}
-        <CircleCheck class="size-[14px] text-state-done" />
+        <CircleCheck class="size-[14px] text-ok" />
       {/if}
     </span>
-    <Icon class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <Icon class="size-3.5 shrink-0 text-muted" aria-hidden="true" />
     <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap" title={name}>
-      <span class="shrink-0 font-medium text-foreground">{t(KIND_LABEL[task.kind])}</span>
-      {#if type}<span class="shrink-0 text-body">{type}</span>{/if}
-      <span
-        class={cn('min-w-0 truncate text-muted-foreground', task.kind === 'shell' && 'font-mono text-[12px]')}
-      >
+      <span class="shrink-0 font-medium text-fg">{t(KIND_LABEL[task.kind])}</span>
+      {#if type}<span class="shrink-0 text-nav">{type}</span>{/if}
+      <span class={cn('min-w-0 truncate text-muted', task.kind === 'shell' && 'font-mono text-caption')}>
         {title}
       </span>
     </span>
@@ -143,7 +140,7 @@
     {#if canStop}
       <button
         type="button"
-        class="flex h-6 shrink-0 items-center gap-1 rounded-md border border-border-strong px-1.5 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="flex h-6 shrink-0 items-center gap-1 rounded-sm border border-line-strong px-1.5 text-caption text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
         aria-label={t('activity.row.stop.hint', { name })}
         title={t('activity.row.stop.hint', { name })}
         disabled={stopping}
@@ -154,11 +151,11 @@
       </button>
     {/if}
   </div>
-  <div class="flex min-w-0 items-center gap-1.5 pr-2 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-faint">
+  <div class="flex min-w-0 items-center gap-1.5 pr-2 pb-1.5 pl-[52px] text-caption leading-4 text-faint">
     <span class="flex min-w-0 items-center gap-x-1.5 overflow-hidden whitespace-nowrap">
       {#each details as detail, i (i)}
         {#if i > 0}<span aria-hidden="true">·</span>{/if}
-        <span class={cn('tabular-nums', i === 0 && task.status === 'failed' && 'text-state-error')}>
+        <span class={cn('tabular-nums', i === 0 && task.status === 'failed' && 'text-error')}>
           {detail}
         </span>
       {/each}
@@ -177,19 +174,19 @@
     {#if hasOutput(task.kind)}
       <button
         type="button"
-        class="flex shrink-0 items-center gap-0.5 rounded px-1 text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex shrink-0 items-center gap-0.5 rounded-xs px-1 text-muted hover:bg-hover hover:text-fg"
         aria-expanded={outputOpen}
         data-task-output-toggle
         onclick={toggleOutput}
       >
-        <ChevronRight class={cn('size-3 transition-transform duration-150', outputOpen && 'rotate-90')} />
+        <ChevronRight class={cn('size-3 transition-transform', outputOpen && 'rotate-90')} />
         {t('activity.row.output')}
       </button>
     {/if}
     {#if call}
       <button
         type="button"
-        class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="grid size-5 shrink-0 place-items-center rounded-xs text-muted hover:bg-hover hover:text-fg"
         aria-label={t('activity.row.showInChat')}
         title={t('activity.row.showInChat')}
         data-task-show
@@ -201,13 +198,13 @@
   </div>
   {#if phases}
     <p
-      class="truncate pr-3 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-faint"
+      class="truncate pr-3 pb-1.5 pl-[52px] text-caption leading-4 text-faint"
       title={t('activity.workflow.progressNote')}
       data-workflow-phases={phases.phases?.length ?? 0}
     >
       {#if phases.phases}
         {t('activity.workflow.phases')}:
-        <span class="text-muted-foreground">{phases.phases.join(' → ')}</span>
+        <span class="text-muted">{phases.phases.join(' → ')}</span>
         {#if phases.morePhases > 0}{t('activity.workflow.phases.more', { count: phases.morePhases })}{/if}
       {:else}
         {t('activity.workflow.phases.none')}
@@ -215,20 +212,20 @@
     </p>
   {/if}
   {#if task.summary && !running}
-    <p class="pr-3 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-muted-foreground select-text">
+    <p class="pr-3 pb-1.5 pl-[52px] text-caption leading-4 text-muted select-text">
       {task.summary}
     </p>
   {/if}
   {#if confirming && canStop}
     <div
-      class="mx-3 mb-2 ml-[52px] rounded-md border border-state-error/35 bg-card px-2.5 py-2"
+      class="mx-3 mb-2 ml-[52px] rounded-sm border border-error/35 surface-card px-2.5 py-2"
       role="alertdialog"
       aria-label={t('activity.row.stop.hint', { name })}
       data-task-confirm
     >
-      <p class="text-[12px] leading-4 text-body">{t(CONFIRM[task.kind] ?? 'activity.row.confirm.agent')}</p>
+      <p class="text-caption leading-4 text-nav">{t(CONFIRM[task.kind] ?? 'activity.row.confirm.agent')}</p>
       {#if descendants > 0}
-        <p class="mt-0.5 text-[11.5px] leading-4 text-muted-foreground">
+        <p class="mt-0.5 text-caption leading-4 text-muted">
           {descendants === 1
             ? t('activity.row.confirm.children.one')
             : t('activity.row.confirm.children', { count: descendants })}
@@ -237,14 +234,14 @@
       <div class="mt-2 flex justify-end gap-1.5">
         <button
           type="button"
-          class="h-6 rounded-md px-2 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="h-6 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
           onclick={() => sessions.activity.cancelRowStop(session)}
         >
           {t('activity.row.confirm.cancel')}
         </button>
         <button
           type="button"
-          class="flex h-6 items-center gap-1 rounded-md bg-destructive px-2 text-[11.5px] text-white hover:opacity-90"
+          class="flex h-6 items-center gap-1 rounded-sm border border-line-strong px-2 text-caption text-error hover:bg-error/10"
           data-task-confirm-stop
           onclick={() => stop(true)}
         >

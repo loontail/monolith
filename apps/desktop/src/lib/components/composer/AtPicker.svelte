@@ -28,10 +28,10 @@
   const t = i18n.t;
 </script>
 
-<div class="mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover" data-at-picker>
-  <p class="eyebrow px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('mention.title')}</p>
+<div class="mb-2 overflow-hidden rounded-md border border-line surface-card shadow-pop" data-at-picker>
+  <p class="text-label px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('mention.title')}</p>
   {#if items.length === 0}
-    <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground" role="status">
+    <p class="px-3 pt-1 pb-3 text-base text-muted" role="status">
       {loading ? t('mention.searching') : t('mention.empty')}
     </p>
   {:else}
@@ -42,7 +42,7 @@
           role="option"
           tabindex="-1"
           aria-selected={i === active}
-          class="flex min-h-8 w-full cursor-default items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
+          class="flex min-h-8 w-full cursor-default items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-base text-nav aria-selected:bg-hover aria-selected:text-fg"
           data-mention={item.path}
           onmouseenter={() => onHover(i)}
           onmousedown={(e) => e.preventDefault()}
@@ -52,11 +52,11 @@
           {#if item.isDir}<Folder class="size-3.5 shrink-0 text-faint" />{:else}<FileIcon
               class="size-3.5 shrink-0 text-faint"
             />{/if}
-          <span class="min-w-0 truncate font-mono text-[12.5px]">{item.path}</span>
-          {#if item.isDir}<span class="shrink-0 text-[11.5px] text-faint">{t('mention.folder')}</span>{/if}
+          <span class="min-w-0 truncate font-mono text-code">{item.path}</span>
+          {#if item.isDir}<span class="shrink-0 text-caption text-faint">{t('mention.folder')}</span>{/if}
         </li>
       {/each}
     </ul>
   {/if}
-  <p class="border-t border-border px-3 py-1.5 text-[11.5px] text-faint">{t('mention.hint')}</p>
+  <p class="border-t border-line px-3 py-1.5 text-caption text-faint">{t('mention.hint')}</p>
 </div>

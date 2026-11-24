@@ -58,7 +58,7 @@
 {#snippet branch(r: Repo)}
   {#if r.status}
     <span
-      class="flex min-w-0 shrink items-center gap-1 text-[11.5px] text-muted-foreground"
+      class="flex min-w-0 shrink items-center gap-1 text-caption text-muted"
       title={r.status.upstream ?? undefined}
     >
       <GitBranch class="size-3 shrink-0" />
@@ -67,7 +67,7 @@
       </span>
       {#if r.status.ahead > 0}
         <span
-          class="flex shrink-0 items-center text-[var(--syn-title)]"
+          class="flex shrink-0 items-center text-attention"
           title={t('git.ahead', { count: r.status.ahead })}
         >
           <ArrowUp class="size-3" />{r.status.ahead}
@@ -80,7 +80,7 @@
       {/if}
     </span>
   {:else if r.error}
-    <span class="truncate text-[11.5px] text-state-error" title={r.errorDetail ?? undefined}>
+    <span class="truncate text-caption text-error" title={r.errorDetail ?? undefined}>
       {t('git.unreadable')}
     </span>
   {/if}
@@ -98,10 +98,10 @@
         {#if expanded}<ChevronDown class="size-3 shrink-0 text-faint" />{:else}<ChevronRight
             class="size-3 shrink-0 text-faint"
           />{/if}
-        <FolderGit2 class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class="shrink-0 truncate text-[12.5px] font-medium text-foreground">{repo.name}</span>
+        <FolderGit2 class="size-3.5 shrink-0 text-muted" />
+        <span class="shrink-0 truncate text-label font-medium text-fg">{repo.name}</span>
         {#if repo.rel || kind}
-          <span class="min-w-0 truncate text-[11px] text-faint" title={repo.path}>
+          <span class="min-w-0 truncate text-caption text-faint" title={repo.path}>
             {[repo.rel, kind].filter(Boolean).join(' · ')}
           </span>
         {/if}
@@ -109,7 +109,7 @@
       {@render branch(repo)}
       {#if count > 0}
         <span
-          class="min-w-5 shrink-0 rounded-full bg-hover px-1.5 text-center text-[11px] text-muted-foreground tabular-nums"
+          class="min-w-5 shrink-0 rounded-full bg-hover px-1.5 text-center text-caption text-muted tabular-nums"
           title={t('git.changes.count', { count })}
         >
           {count}
@@ -117,7 +117,7 @@
       {/if}
       <button
         type="button"
-        class="grid size-6 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg"
         aria-label={t('git.openTab', { name: repo.name })}
         title={t('git.openTab', { name: repo.name })}
         onclick={() => openRepo(projectId, repo)}
@@ -132,7 +132,7 @@
       <span class="flex-1"></span>
       <button
         type="button"
-        class="flex h-6 shrink-0 items-center gap-1 rounded-[4px] px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex h-6 shrink-0 items-center gap-1 rounded-xs px-1.5 text-caption text-muted hover:bg-hover hover:text-fg"
         onclick={() => openRepo(projectId, repo)}
         data-git-open-tab
       >
@@ -145,7 +145,7 @@
     {#each worktrees as wt (wt.id)}
       <button
         type="button"
-        class="flex h-6 w-full min-w-0 items-center gap-1.5 pr-2 text-left text-[12px] hover:bg-hover"
+        class="flex h-6 w-full min-w-0 items-center gap-1.5 pr-2 text-left text-caption hover:bg-hover"
         style:padding-left={bare ? '10px' : '22px'}
         title={wt.path}
         onclick={() => openRepo(projectId, wt)}
@@ -153,14 +153,14 @@
       >
         <CornerDownRight class="size-3 shrink-0 text-faint" />
         <GitBranch class="size-3 shrink-0 text-faint" />
-        <span class="shrink-0 truncate font-mono text-[11.5px] text-body">
+        <span class="shrink-0 truncate font-mono text-caption text-nav">
           {wt.status?.branch ?? wt.name}
         </span>
-        <span class="min-w-0 flex-1 truncate text-[11px] text-faint">
+        <span class="min-w-0 flex-1 truncate text-caption text-faint">
           {wt.worktree?.chats[0]?.title || kindLabel(wt, t)}
         </span>
         {#if changeCount(wt.status) > 0}
-          <span class="shrink-0 text-[11px] text-faint tabular-nums">{changeCount(wt.status)}</span>
+          <span class="shrink-0 text-caption text-faint tabular-nums">{changeCount(wt.status)}</span>
         {/if}
       </button>
     {/each}
@@ -168,7 +168,7 @@
       <CommitBox {projectId} {repo} />
     </div>
     {#if count === 0}
-      <p class={cn('pb-2 text-[11.5px] text-faint', bare ? 'pl-2.5' : 'pl-[22px]')}>{t('git.clean')}</p>
+      <p class={cn('pb-2 text-caption text-faint', bare ? 'pl-2.5' : 'pl-[22px]')}>{t('git.clean')}</p>
     {:else}
       <div class="pb-1">
         <ChangeList {projectId} {repo} onopen={open} marked={marked(repo)} indent={bare ? 0 : 10} />

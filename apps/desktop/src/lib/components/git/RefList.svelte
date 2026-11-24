@@ -60,7 +60,7 @@
 {#snippet heading(id: string, label: string, count: number)}
   <button
     type="button"
-    class="flex h-6 w-full items-center gap-1 pl-1.5 text-left text-[11.5px] text-faint hover:text-muted-foreground"
+    class="flex h-6 w-full items-center gap-1 pl-1.5 text-left text-caption text-faint hover:text-muted"
     aria-expanded={!folded.has(id)}
     onclick={() => toggle(id)}
   >
@@ -76,7 +76,7 @@
       {#if !folded.has(section.id)}
         {#each section.list.slice(0, 300) as r (r.name)}
           {@const Icon = section.icon}
-          <div class="group/ref flex h-[22px] items-center gap-1.5 pr-1.5 pl-5 text-[12px] hover:bg-hover">
+          <div class="group/ref flex h-[22px] items-center gap-1.5 pr-1.5 pl-5 text-caption hover:bg-hover">
             <button
               type="button"
               class="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left"
@@ -84,29 +84,26 @@
               onclick={() => onshow(r.commit)}
               data-git-branch={r.short}
             >
-              {#if r.head}<Check class="size-3 shrink-0 text-foreground" />{:else}<Icon
+              {#if r.head}<Check class="size-3 shrink-0 text-fg" />{:else}<Icon
                   class="size-3 shrink-0 text-faint"
                 />{/if}
               <span
-                class={cn(
-                  'truncate font-mono text-[11.5px]',
-                  r.head ? 'font-semibold text-foreground' : 'text-body',
-                )}
+                class={cn('truncate font-mono text-caption', r.head ? 'font-semibold text-fg' : 'text-nav')}
               >
                 {r.short}
               </span>
-              {#if r.ahead > 0}<span class="flex shrink-0 items-center text-[11px] text-[var(--syn-title)]">
+              {#if r.ahead > 0}<span class="flex shrink-0 items-center text-caption text-attention">
                   <ArrowUp class="size-2.5" />{r.ahead}
                 </span>{/if}
-              {#if r.behind > 0}<span class="flex shrink-0 items-center text-[11px] text-muted-foreground">
+              {#if r.behind > 0}<span class="flex shrink-0 items-center text-caption text-muted">
                   <ArrowDown class="size-2.5" />{r.behind}
                 </span>{/if}
-              {#if r.gone}<span class="shrink-0 text-[11px] text-faint">{t('git.refs.gone')}</span>{/if}
+              {#if r.gone}<span class="shrink-0 text-caption text-faint">{t('git.refs.gone')}</span>{/if}
             </button>
             {#if section.id === 'branch' && !r.head && !r.worktree}
               <button
                 type="button"
-                class="shrink-0 rounded-[4px] px-1 text-[11px] text-faint opacity-0 group-hover/ref:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 disabled:opacity-30"
+                class="shrink-0 rounded-xs px-1 text-caption text-faint opacity-0 group-hover/ref:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
                 disabled={busy}
                 onclick={() => onswitch(r.short)}
                 data-git-switch={r.short}
@@ -114,7 +111,7 @@
                 {t('git.refs.switch')}
               </button>
             {:else if section.id === 'branch' && !r.head && r.worktree}
-              <span class="shrink-0 text-[10.5px] text-faint" title={r.worktree}>
+              <span class="shrink-0 text-caption text-faint" title={r.worktree}>
                 {t('git.refs.inWorktree')}
               </span>
             {/if}
@@ -129,16 +126,16 @@
       {#each worktrees as w (w.id)}
         <button
           type="button"
-          class="flex h-[22px] w-full min-w-0 items-center gap-1.5 pr-1.5 pl-5 text-left text-[12px] hover:bg-hover"
+          class="flex h-[22px] w-full min-w-0 items-center gap-1.5 pr-1.5 pl-5 text-left text-caption hover:bg-hover"
           title={w.path}
           onclick={() => onopen(w)}
           data-git-worktree-tab={w.name}
         >
           <FolderGit2 class="size-3 shrink-0 text-faint" />
-          <span class="shrink-0 truncate font-mono text-[11.5px] text-body">
+          <span class="shrink-0 truncate font-mono text-caption text-nav">
             {w.status?.branch ?? w.name}
           </span>
-          <span class="min-w-0 truncate text-[11px] text-faint">
+          <span class="min-w-0 truncate text-caption text-faint">
             {w.worktree?.chats[0]?.title || kindLabel(w, t) || w.name}
           </span>
         </button>

@@ -190,7 +190,7 @@
 <div data-tool-row={tool.toolKind} data-phase={tool.phase} data-status={status}>
   <button
     type="button"
-    class="group/tool -mx-2 flex h-8 w-[calc(100%+16px)] min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-hover"
+    class="group/tool -mx-2 flex h-8 w-[calc(100%+16px)] min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-base transition-colors hover:bg-hover"
     aria-expanded={open}
     title={status === 'writing'
       ? t('tool.writingTitle')
@@ -204,10 +204,10 @@
     <ToolIcon kind={tool.toolKind} phase={status} />
     <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
       {#if status === 'writing' || status === 'stopped'}
-        <span class={cn('shrink-0 text-muted-foreground', status === 'writing' && 'shimmer')}>
+        <span class={cn('shrink-0 text-muted', status === 'writing' && 'shimmer')}>
           {t(status === 'writing' ? 'tool.writing' : 'tool.stopped')}
         </span>
-        <code class="min-w-0 truncate font-mono text-[12.5px] text-body">{tool.name}</code>
+        <code class="min-w-0 truncate font-mono text-code text-nav">{tool.name}</code>
         {#if status === 'writing'}
           <!-- "Writing Write… 12 KB": the ellipsis joins the name. -->
           <span class="-ml-1.5 shrink-0 text-faint tabular-nums" data-input-bytes>
@@ -216,14 +216,14 @@
         {/if}
       {:else}
         {#if status === 'waiting'}
-          <span class="shrink-0 text-muted-foreground" data-waiting>{t('tool.waiting')}</span>
+          <span class="shrink-0 text-muted" data-waiting>{t('tool.waiting')}</span>
         {:else if status === 'denied' && tool.denial}
-          <span class="shrink-0 text-muted-foreground" data-denied={tool.denial.by}>
+          <span class="shrink-0 text-muted" data-denied={tool.denial.by}>
             {t(denialLabel(tool.denial))}
           </span>
-          <span class="shrink-0 text-body">{tool.name}</span>
+          <span class="shrink-0 text-nav">{tool.name}</span>
         {:else}
-          <span class={cn('shrink-0 text-muted-foreground', status === 'running' && 'shimmer')}>
+          <span class={cn('shrink-0 text-muted', status === 'running' && 'shimmer')}>
             {t(view.verb)}
           </span>
         {/if}
@@ -232,7 +232,7 @@
                same file opens by keyboard from Changes and Files (W3-13 phase B). -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <code
-            class={cn('min-w-0 truncate font-mono text-[12.5px] text-body', linked && 'path-link')}
+            class={cn('min-w-0 truncate font-mono text-code text-nav', linked && 'path-link')}
             title={linked ? t('layout.tab.openHint', { path: linked.display }) : undefined}
             data-path-link={linked ? 'tool' : undefined}
             onclick={linked ? (e) => openFile(e) : undefined}
@@ -248,7 +248,7 @@
         {/if}
         {#if server && status !== 'denied'}
           <span
-            class="min-w-0 truncate self-center rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+            class="min-w-0 truncate self-center rounded-full border border-line px-1.5 text-caption leading-[18px] text-muted"
             title={serverSource
               ? t('extensions.chip.serverFrom', { name: server.full, source: serverSource })
               : t('extensions.chip.server', { name: server.full })}
@@ -282,7 +282,7 @@
           {/if}
           {#if runFacts.length > 0}
             <span
-              class={cn('shrink-0 text-faint tabular-nums', run?.status === 'failed' && 'text-state-error')}
+              class={cn('shrink-0 text-faint tabular-nums', run?.status === 'failed' && 'text-error')}
               data-workflow-run={run?.status}
             >
               · {runFacts.join(' · ')}
@@ -309,32 +309,29 @@
       {/if}
     </span>
     {#if status !== 'denied' && view.counts && (view.counts.added > 0 || view.counts.removed > 0)}
-      <span class="shrink-0 font-mono text-[11.5px] tabular-nums">
-        <span class="text-state-done">+{view.counts.added}</span>
-        {#if view.counts.removed > 0}<span class="ml-0.5 text-state-error">−{view.counts.removed}</span>{/if}
+      <span class="shrink-0 font-mono text-caption tabular-nums">
+        <span class="text-ok">+{view.counts.added}</span>
+        {#if view.counts.removed > 0}<span class="ml-0.5 text-error">−{view.counts.removed}</span>{/if}
       </span>
     {/if}
     {#if answered && status !== 'denied'}
-      <span
-        class={cn('shrink-0 text-[12px]', answered.deny ? 'text-state-error' : 'text-faint')}
-        data-tool-answer
-      >
+      <span class={cn('shrink-0 text-caption', answered.deny ? 'text-error' : 'text-faint')} data-tool-answer>
         · {t(answered.key)}
       </span>
     {/if}
     {#if status === 'failed' && !answered?.deny}
-      <span class="shrink-0 text-[12px] text-state-error">{t('tool.failed')}</span>
+      <span class="shrink-0 text-caption text-error">{t('tool.failed')}</span>
     {/if}
     {#if duration}
       <span
-        class="shrink-0 text-[11.5px] text-faint tabular-nums opacity-0 transition-opacity duration-150 group-hover/tool:opacity-100"
+        class="shrink-0 text-caption text-faint tabular-nums opacity-0 transition-opacity group-hover/tool:opacity-100"
       >
         {duration}
       </span>
     {/if}
     <ChevronRight
       class={cn(
-        'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] duration-150 group-hover/tool:opacity-100',
+        'size-3.5 shrink-0 text-faint opacity-0 transition-[transform,opacity] group-hover/tool:opacity-100',
         open && 'rotate-90 opacity-100',
       )}
     />
@@ -351,7 +348,7 @@
   {/if}
   {#if open}
     {#if rows.length > 0}
-      <div class="mt-0.5 ml-[7px] border-l border-border pl-[17px]" data-tool-children>
+      <div class="mt-0.5 ml-[7px] border-l border-line pl-[17px]" data-tool-children>
         {#each rows as row (row.key)}
           <ChatRowView {row} {cwd} nested />
         {/each}

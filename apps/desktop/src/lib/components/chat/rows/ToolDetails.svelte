@@ -69,27 +69,23 @@
   {#if tool.phase !== 'running' && !tool.denial}
     {#if tool.error}
       <p
-        class="flex items-center gap-1.5 border-b border-state-error/15 bg-state-error/[0.07] px-3.5 py-1.5 text-[11.5px] font-medium text-state-error"
+        class="flex items-center gap-1.5 border-b border-error/15 bg-error-fill/[0.07] px-3.5 py-1.5 text-caption font-medium text-error"
       >
         <CircleX class="size-3.5" />{t('tool.error')}
       </p>
     {/if}
     {#if body.trim() === ''}
-      <p class="px-3.5 py-2 text-[12px] text-faint">{t('tool.noOutput')}</p>
+      <p class="px-3.5 py-2 text-caption text-faint">{t('tool.noOutput')}</p>
     {:else}
       <pre
-        class="max-h-[420px] overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-body select-text [overflow-wrap:anywhere]"
+        class="max-h-[420px] overflow-auto px-3.5 py-2.5 font-mono text-code whitespace-pre-wrap text-fg select-text [overflow-wrap:anywhere]"
         data-tool-output>{#await import('./cards/OutputText.svelte')}{full
             ? body
             : shown.text}{:then m}<m.default text={full ? body : shown.text} />{/await}</pre>
       {#if shown.more || tool.result?.truncated}
-        <div class="flex items-center gap-3 border-t border-border px-3.5 py-1.5 text-[11.5px]">
+        <div class="flex items-center gap-3 border-t border-line px-3.5 py-1.5 text-caption">
           {#if shown.more}
-            <button
-              type="button"
-              class="text-muted-foreground hover:text-foreground"
-              onclick={() => (full = !full)}
-            >
+            <button type="button" class="text-muted hover:text-fg" onclick={() => (full = !full)}>
               {full ? t('tool.showLess') : t('tool.showMore')}
             </button>
             <span class="text-faint tabular-nums">{t('tool.lines', { count: shown.lines })}</span>
@@ -106,29 +102,29 @@
 <div class="mt-1 mb-2 ml-[26px] flex flex-col gap-2">
   {#if tool.denial}
     <div
-      class="rounded-lg border border-border bg-code px-3.5 py-2.5 text-[12.5px] leading-5 select-text [overflow-wrap:anywhere]"
+      class="rounded-md border border-line surface-card px-3.5 py-2.5 text-label leading-5 select-text [overflow-wrap:anywhere]"
       data-denial={tool.denial.by}
     >
-      <p class="text-muted-foreground">
-        {t(denialLabel(tool.denial))} <span class="text-body">{tool.name}</span>
+      <p class="text-muted">
+        {t(denialLabel(tool.denial))} <span class="text-nav">{tool.name}</span>
       </p>
       {#if tool.denial.reason}
-        <p class="text-body"><VisibleText text={tool.denial.reason} /></p>
+        <p class="text-nav"><VisibleText text={tool.denial.reason} /></p>
       {/if}
       {#if tool.denial.message && tool.denial.message !== tool.denial.reason}
         <p class="text-faint"><VisibleText text={tool.denial.message} /></p>
       {/if}
       {#if tool.denial.hiddenCharacters}
-        <p class="mt-1 text-[11.5px] text-state-attention">{t('tool.denied.hidden')}</p>
+        <p class="mt-1 text-caption text-attention">{t('tool.denied.hidden')}</p>
       {/if}
     </div>
   {/if}
   {#if address}
-    <p class="flex min-w-0 items-baseline gap-2 text-[12.5px]" data-tool-address>
+    <p class="flex min-w-0 items-baseline gap-2 text-label" data-tool-address>
       <span class="shrink-0 text-faint">{t('tool.address')}</span>
       <button
         type="button"
-        class="min-w-0 truncate text-left text-body underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+        class="min-w-0 truncate text-left text-nav underline decoration-fg/30 underline-offset-[3px] hover:decoration-fg"
         title={address}
         onclick={() => linkDialog.request(address ?? '')}
       >
@@ -137,20 +133,20 @@
     </p>
   {/if}
   {#if results.length > 0}
-    <div class="rounded-lg border border-border bg-code px-3.5 py-2" data-tool-links={results.length}>
-      <p class="pb-1 text-[11px] font-medium text-faint">{t('tool.links')}</p>
-      <ul class="flex flex-col gap-0.5 text-[12.5px]">
+    <div class="rounded-md border border-line surface-card px-3.5 py-2" data-tool-links={results.length}>
+      <p class="pb-1 text-caption font-medium text-faint">{t('tool.links')}</p>
+      <ul class="flex flex-col gap-0.5 text-label">
         {#each results as link, i (i)}
           <li class="flex min-w-0 items-baseline gap-2">
             <button
               type="button"
-              class="min-w-0 truncate text-left text-body underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+              class="min-w-0 truncate text-left text-nav underline decoration-fg/30 underline-offset-[3px] hover:decoration-fg"
               title={link.url}
               onclick={() => linkDialog.request(link.url)}
             >
               {link.title}
             </button>
-            <span class="shrink-0 text-[11.5px] text-faint">{hostOf(link.url)}</span>
+            <span class="shrink-0 text-caption text-faint">{hostOf(link.url)}</span>
           </li>
         {/each}
       </ul>
@@ -168,30 +164,30 @@
       />
     {/await}
     {#if tool.error}
-      <div class="overflow-hidden rounded-lg border border-border bg-code">
+      <div class="overflow-hidden rounded-md border border-line surface-card">
         {@render outputBlock()}
       </div>
     {/if}
   {:else if diffs && diffs.length > 0}
     <DiffView {diffs} />
     {#if tool.error}
-      <div class="overflow-hidden rounded-lg border border-border bg-code">
+      <div class="overflow-hidden rounded-md border border-line surface-card">
         {@render outputBlock()}
       </div>
     {/if}
   {:else if tool.toolKind === 'todo' && todos.length > 0}
-    <ul class="flex flex-col gap-1 rounded-lg border border-border bg-code px-3.5 py-2.5 text-[12.5px]">
+    <ul class="flex flex-col gap-1 rounded-md border border-line surface-card px-3.5 py-2.5 text-label">
       {#each todos as todo, i (i)}
         <li class="flex items-start gap-2">
           <span
             class={[
               'mt-[3px] size-3 shrink-0 rounded-full border',
-              todo.status === 'completed' && 'border-state-done bg-state-done/80',
-              todo.status === 'in_progress' && 'border-foreground',
-              todo.status === 'pending' && 'border-border-strong',
+              todo.status === 'completed' && 'border-ok bg-ok-fill/80',
+              todo.status === 'in_progress' && 'border-fg',
+              todo.status === 'pending' && 'border-line-strong',
             ]}
           ></span>
-          <span class={todo.status === 'completed' ? 'text-muted-foreground line-through' : 'text-body'}>
+          <span class={todo.status === 'completed' ? 'text-muted line-through' : 'text-nav'}>
             {todo.content}
           </span>
         </li>
@@ -203,18 +199,18 @@
       <m.default text={result.text} facts={read} path={filePath} />
     {/await}
   {:else if tool.toolKind === 'bash'}
-    <div class="overflow-hidden rounded-lg border border-border bg-code">
+    <div class="overflow-hidden rounded-md border border-line surface-card">
       <pre
-        class="border-b border-border px-3.5 py-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-foreground select-text [overflow-wrap:anywhere]"><span
+        class="border-b border-line px-3.5 py-2.5 font-mono text-caption leading-[1.6] whitespace-pre-wrap text-fg select-text [overflow-wrap:anywhere]"><span
           class="text-faint select-none"
           >$ </span>{input.text}</pre>
       {@render outputBlock()}
       {#if shell && (shell.interrupted || shell.returnCode || shell.backgroundTaskId || shell.persistedPath)}
         <p
-          class="flex flex-wrap gap-x-3 border-t border-border px-3.5 py-1.5 text-[11.5px] text-faint"
+          class="flex flex-wrap gap-x-3 border-t border-line px-3.5 py-1.5 text-caption text-faint"
           data-shell-facts
         >
-          {#if shell.interrupted}<span class="text-state-attention">
+          {#if shell.interrupted}<span class="text-attention">
               {t('toolCard.shell.interrupted')}
             </span>{/if}
           {#if shell.returnCode}<span><VisibleText text={shell.returnCode} /></span>{/if}
@@ -234,20 +230,20 @@
       {/if}
     </div>
   {:else}
-    <div class="overflow-hidden rounded-lg border border-border bg-code">
-      <div class="border-b border-border px-3.5 pt-2 pb-0.5 text-[11px] font-medium text-faint">
+    <div class="overflow-hidden rounded-md border border-line surface-card">
+      <div class="border-b border-line px-3.5 pt-2 pb-0.5 text-caption font-medium text-faint">
         {t('tool.input')}
       </div>
       <pre
-        class="max-h-56 overflow-auto border-b border-border px-3.5 pb-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-muted-foreground select-text [overflow-wrap:anywhere]">{input.text}</pre>
+        class="max-h-56 overflow-auto border-b border-line px-3.5 pb-2.5 font-mono text-caption leading-[1.6] whitespace-pre-wrap text-muted select-text [overflow-wrap:anywhere]">{input.text}</pre>
       {#if tool.phase !== 'running' && !tool.denial}
-        <div class="px-3.5 pt-2 pb-0.5 text-[11px] font-medium text-faint">{t('tool.output')}</div>
+        <div class="px-3.5 pt-2 pb-0.5 text-caption font-medium text-faint">{t('tool.output')}</div>
       {/if}
       {@render outputBlock()}
     </div>
   {/if}
   {#if read && read.type !== 'text' && read.type !== 'pdf' && read.type !== 'parts'}
-    <p class="text-[11.5px] text-faint tabular-nums" data-read-facts={read.type}>
+    <p class="text-caption text-faint tabular-nums" data-read-facts={read.type}>
       {#if read.type === 'image'}
         {[
           read.width !== null && read.height !== null ? `${read.width} × ${read.height}` : null,

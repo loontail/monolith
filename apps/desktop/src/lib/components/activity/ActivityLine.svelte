@@ -94,7 +94,7 @@
 
 {#if shown && checklistOpen}
   <div
-    class="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border bg-card/95 px-3.5 py-2.5"
+    class="mb-1.5 max-h-56 overflow-y-auto rounded-md border border-line bg-card/95 px-3.5 py-2.5"
     id={`checklist-${session.id}`}
     data-activity-checklist-open
   >
@@ -104,8 +104,8 @@
 {#if shown}
   <div
     class={cn(
-      'mb-2 flex h-8 min-w-0 items-center gap-2 rounded-lg border bg-card/80 px-3 text-[12.5px]',
-      line?.kind === 'waiting' ? 'border-state-attention/40' : 'border-border',
+      'mb-2 flex h-8 min-w-0 items-center gap-2 rounded-md border bg-card/80 px-3 text-label',
+      line?.kind === 'waiting' ? 'border-attention-fill/40' : 'border-line',
     )}
     role="group"
     aria-label={t('activity.line.label')}
@@ -113,41 +113,41 @@
   >
     {#if line?.kind === 'waiting' && text}
       {@const requestId = line.requestId}
-      <CircleAlert class="size-3.5 shrink-0 text-state-attention" />
-      <span class="shrink-0 font-medium text-state-attention">{text.label}</span>
+      <CircleAlert class="size-3.5 shrink-0 text-attention" />
+      <span class="shrink-0 font-medium text-attention">{text.label}</span>
       <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-      <span class="min-w-0 truncate text-body" title={text.title}>{text.target}</span>
+      <span class="min-w-0 truncate text-nav" title={text.title}>{text.target}</span>
       {#each text.facts as fact (fact)}
         <span class="shrink-0 text-faint tabular-nums">{fact}</span>
       {/each}
       <button
         type="button"
-        class="shrink-0 rounded-md px-1.5 text-[12px] leading-5 font-medium text-state-attention hover:bg-hover"
+        class="shrink-0 rounded-sm px-1.5 text-caption leading-5 font-medium text-attention hover:bg-hover"
         onclick={() => sessions.requestFocus(requestId)}
       >
         {t('activity.line.show')}
       </button>
     {:else if text}
       <span class="grid size-3.5 shrink-0 place-items-center" aria-hidden="true">
-        <span class="line-dot size-2 rounded-full bg-state-working"></span>
+        <span class="line-dot size-2 rounded-full bg-fg"></span>
       </span>
       <span class="shimmer shrink-0">{text.label}</span>
       {#if text.target}
-        <span class="min-w-0 truncate font-mono text-[12px] text-body" title={text.title}>{text.target}</span>
+        <span class="min-w-0 truncate font-mono text-caption text-nav" title={text.title}>{text.target}</span>
       {/if}
       {#each text.facts as fact (fact)}
         <span class="shrink-0 text-faint" aria-hidden="true">·</span>
         <span class="shrink-0 text-faint tabular-nums">{fact}</span>
       {/each}
     {:else}
-      <Layers class="size-3.5 shrink-0 text-muted-foreground" />
-      <span class="shrink-0 text-muted-foreground">{t('activity.line.background')}</span>
+      <Layers class="size-3.5 shrink-0 text-muted" />
+      <span class="shrink-0 text-muted">{t('activity.line.background')}</span>
     {/if}
     <span class="min-w-2 flex-1"></span>
     {#if movable}
       <button
         type="button"
-        class="shrink-0 rounded-md border border-border-strong px-2 text-[11.5px] leading-[20px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="shrink-0 rounded-sm border border-line-strong px-2 text-caption leading-[20px] text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
         title={t('activity.line.runInBackground.hint')}
         disabled={moving}
         data-run-in-background
@@ -160,8 +160,8 @@
       <button
         type="button"
         class={cn(
-          'flex shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] leading-5 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground',
-          checklistOpen && 'bg-selected text-foreground',
+          'flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption leading-5 text-muted transition-colors hover:bg-hover hover:text-fg',
+          checklistOpen && 'bg-selected text-fg',
         )}
         aria-expanded={checklistOpen}
         aria-controls={checklistOpen ? `checklist-${session.id}` : undefined}
@@ -178,7 +178,7 @@
     {#if counts.length > 0}
       <button
         type="button"
-        class="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] leading-5 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+        class="flex shrink-0 items-center gap-1.5 rounded-sm px-1.5 text-caption leading-5 text-muted transition-colors hover:bg-hover hover:text-fg"
         title={t('activity.line.open')}
         data-activity-counts
         onclick={openActivity}
@@ -198,11 +198,11 @@
     0%,
     100% {
       opacity: 1;
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-working) 35%, transparent);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg) 35%, transparent);
     }
     50% {
       opacity: 0.5;
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--state-working) 0%, transparent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--fg) 0%, transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {

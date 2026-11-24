@@ -62,19 +62,18 @@
       role="tab"
       aria-selected={on}
       class={cn(
-        'relative flex shrink-0 items-center gap-1 text-[12px] whitespace-nowrap text-muted-foreground transition-colors duration-150 outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline',
-        on && 'text-foreground',
+        'relative flex shrink-0 items-center gap-1 text-caption whitespace-nowrap text-muted transition-colors outline-none hover:text-fg focus-visible:text-fg focus-visible:underline',
+        on && 'text-fg',
       )}
       onclick={() => onselect(item.id)}
       data-panel-tab={item.id}
     >
       {item.label}
       {#if item.count}
-        <span class="text-[11px] text-faint tabular-nums">{item.count}</span>
+        <span class="text-caption text-faint tabular-nums">{item.count}</span>
       {/if}
       {#if on}
-        <span class="absolute inset-x-0 bottom-0 h-[1.5px] rounded-full bg-foreground/75" aria-hidden="true"
-        ></span>
+        <span class="absolute inset-x-0 bottom-0 h-[1.5px] rounded-full bg-fg/75" aria-hidden="true"></span>
       {/if}
     </button>
   {/each}

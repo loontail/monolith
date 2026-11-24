@@ -179,9 +179,9 @@
   }
 
   const chip =
-    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-40';
+    'flex h-8 max-w-[220px] min-w-0 items-center gap-1.5 rounded-full px-2.5 text-label text-muted transition-colors hover:bg-hover hover:text-fg aria-expanded:bg-hover aria-expanded:text-fg disabled:pointer-events-none disabled:opacity-40';
   const checkItem =
-    'group/dropdown-menu-item relative flex h-auto min-h-8 cursor-default items-start gap-2.5 rounded-md px-2 py-2 text-[13px] text-body outline-hidden select-none data-highlighted:bg-hover data-highlighted:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50';
+    'group/dropdown-menu-item relative flex h-auto min-h-8 cursor-default items-start gap-2.5 rounded-sm px-2 py-2 text-base text-nav outline-hidden select-none data-highlighted:bg-hover data-highlighted:text-fg data-disabled:pointer-events-none data-disabled:opacity-50';
 </script>
 
 <DropdownMenu.Root>
@@ -206,18 +206,18 @@
       <DropdownMenu.GroupHeading class="flex items-center justify-between">
         <span>{t('model.label')}</span>
         {#if catalog.length > 0}
-          <span class="text-[10.5px] tracking-normal normal-case text-faint">{t('model.fromCli')}</span>
+          <span class="text-caption tracking-normal normal-case text-faint">{t('model.fromCli')}</span>
         {/if}
       </DropdownMenu.GroupHeading>
       {#if catalog.length === 0}
         <DropdownMenu.Item onSelect={() => onModel(null)}>
           <span class="flex min-w-0 flex-1 flex-col">
             <span class="truncate">{t('model.default')}</span>
-            <span class="truncate text-[11.5px] text-muted-foreground">
+            <span class="truncate text-caption text-muted">
               {reportedModel ? modelName(reportedModel) : t('model.defaultHint')}
             </span>
           </span>
-          {#if model === null}<Check class="text-foreground" />{/if}
+          {#if model === null}<Check class="text-fg" />{/if}
         </DropdownMenu.Item>
       {:else}
         {#each catalog as m (m.value)}
@@ -230,35 +230,35 @@
           >
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
               <span class="flex items-center gap-2">
-                <span class="truncate text-foreground">{modelTitle(m)}</span>
+                <span class="truncate text-fg">{modelTitle(m)}</span>
                 {#if credits}
                   <span
-                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-state-attention/40 px-1.5 text-[10.5px] leading-4 text-state-attention"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-attention-fill/40 px-1.5 text-caption leading-4 text-attention"
                     title={t('model.creditsTitle')}
                   >
-                    <CircleDollarSign class="size-3 text-state-attention" />{t('model.credits')}
+                    <CircleDollarSign class="size-3 text-attention" />{t('model.credits')}
                   </span>
                 {/if}
               </span>
               {#if m.description}
-                <span class="text-[11.5px] leading-4 text-muted-foreground">{m.description}</span>
+                <span class="text-caption leading-4 text-muted">{m.description}</span>
               {/if}
               {#if caps}
-                <span class="text-[11px] leading-4 text-faint">{caps}</span>
+                <span class="text-caption leading-4 text-faint">{caps}</span>
               {/if}
             </span>
-            {#if chosen(m)}<Check class="mt-0.5 text-foreground" />{/if}
+            {#if chosen(m)}<Check class="mt-0.5 text-fg" />{/if}
           </DropdownMenu.Item>
         {/each}
       {/if}
       {#if extra}
         <DropdownMenu.Item onSelect={() => onModel(extra)}>
           <span class="flex-1 truncate">{modelName(extra)}</span>
-          <Check class="text-foreground" />
+          <Check class="text-fg" />
         </DropdownMenu.Item>
       {/if}
       {#if catalog.length === 0}
-        <p class="px-2 pt-1 pb-1.5 text-[11.5px] leading-4 text-faint">{t('model.catalogEmpty')}</p>
+        <p class="px-2 pt-1 pb-1.5 text-caption leading-4 text-faint">{t('model.catalogEmpty')}</p>
       {/if}
     </DropdownMenu.Group>
   </DropdownMenu.Content>
@@ -281,15 +281,15 @@
         {...props}
         class={cn(
           chip,
-          mode !== 'default' && 'text-foreground',
-          bypassed && 'border border-state-error/70 hover:border-state-error',
+          mode !== 'default' && 'text-fg',
+          bypassed && 'border border-error/70 hover:border-error',
         )}
         aria-label={`${t('mode.label')}: ${modeText}`}
         data-mode-chip={bypassed ? 'bypass' : undefined}
         aria-busy={pending === 'mode'}
         data-pending={pending === 'mode' ? '' : undefined}
       >
-        <ModeIcon class={cn('size-3.5 shrink-0', bypassed && 'text-state-error')} />
+        <ModeIcon class={cn('size-3.5 shrink-0', bypassed && 'text-error')} />
         <span class={cn('truncate @max-[620px]/composer:sr-only', compact && 'sr-only')}>{modeText}</span>
         {@render state('mode')}
       </button>
@@ -311,7 +311,7 @@
           <Icon class="mt-0.5" />
           <span class="flex min-w-0 flex-1 flex-col">
             <span>{t(MODE_LABEL[m])}</span>
-            <span class="text-[11.5px] leading-4 text-muted-foreground">
+            <span class="text-caption leading-4 text-muted">
               {#if why === 'policy'}
                 {t('policy.mode.autoOff')}
               {:else if why === 'model'}
@@ -322,7 +322,7 @@
               {/if}
             </span>
           </span>
-          {#if m === mode}<Check class="mt-0.5 text-foreground" />{/if}
+          {#if m === mode}<Check class="mt-0.5 text-fg" />{/if}
         </DropdownMenu.Item>
       {/each}
     </DropdownMenu.Group>
@@ -345,7 +345,7 @@
       <button
         type="button"
         {...props}
-        class={cn(chip, (effort || ultracode) && 'text-foreground')}
+        class={cn(chip, (effort || ultracode) && 'text-fg')}
         aria-label={`${t('effort.label')}: ${effort ? levelLabel(effort) : defaultText}${ultracode ? ` · ${ultracodeText}` : ''}`}
         aria-busy={pending === 'effort'}
         data-pending={pending === 'effort' ? '' : undefined}
@@ -355,7 +355,7 @@
           class={cn('truncate @max-[620px]/composer:sr-only', compact && !effort && !ultracode && 'sr-only')}
         >
           {effortText}{#if ultracode}<span
-              class={cn('ml-1', ultracodeOff ? 'text-state-attention' : 'text-muted-foreground')}
+              class={cn('ml-1', ultracodeOff ? 'text-attention' : 'text-muted')}
               data-ultracode-chip={ultracodeOff ? 'off' : 'on'}
             >
               · {ultracodeText}
@@ -370,17 +370,17 @@
       <DropdownMenu.GroupHeading>{t('effort.label')}</DropdownMenu.GroupHeading>
       <DropdownMenu.Item onSelect={() => onEffort({ effort: null, ultracode })}>
         <span class="flex-1">{defaultText}</span>
-        {#if effort === null}<Check class="text-foreground" />{/if}
+        {#if effort === null}<Check class="text-fg" />{/if}
       </DropdownMenu.Item>
       {#each levels as e (e)}
         <DropdownMenu.Item data-effort={e} onSelect={() => onEffort({ effort: e, ultracode })}>
           <span class="flex-1">{levelLabel(e)}</span>
-          {#if e === 'max'}<span class="text-[11px] text-faint">{t('effort.maxHint')}</span>{/if}
-          {#if e === effort}<Check class="text-foreground" />{/if}
+          {#if e === 'max'}<span class="text-caption text-faint">{t('effort.maxHint')}</span>{/if}
+          {#if e === effort}<Check class="text-fg" />{/if}
         </DropdownMenu.Item>
       {/each}
       {#if levels.length === 0}
-        <p class="px-2 pt-0.5 pb-1.5 text-[11.5px] leading-4 text-faint">{t('effort.unknown')}</p>
+        <p class="px-2 pt-0.5 pb-1.5 text-caption leading-4 text-faint">{t('effort.unknown')}</p>
       {/if}
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
@@ -393,14 +393,11 @@
       data-ultracode
       onCheckedChange={(on) => onEffort({ effort, ultracode: on })}
     >
-      <Workflow class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <Workflow class="mt-0.5 size-4 shrink-0 text-muted" />
       <span class="flex min-w-0 flex-1 flex-col">
         <span>{t('effort.ultracode')}</span>
         <span
-          class={cn(
-            'text-[11.5px] leading-4',
-            ultracodeOff ? 'text-state-attention' : 'text-muted-foreground',
-          )}
+          class={cn('text-caption leading-4', ultracodeOff ? 'text-attention' : 'text-muted')}
           data-ultracode-state={ultracodeOff ? 'unavailable' : (block ?? 'available')}
         >
           {ultracodeOff
@@ -412,15 +409,15 @@
       </span>
       <span
         class={cn(
-          'mt-0.5 flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors duration-150',
-          ultracodeOn ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+          'mt-0.5 flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors',
+          ultracodeOn ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
         )}
         aria-hidden="true"
       >
         <span
           class={cn(
-            'size-3 rounded-full transition-transform duration-150',
-            ultracodeOn ? 'translate-x-3 bg-background' : 'bg-muted-foreground',
+            'size-3 rounded-full transition-transform',
+            ultracodeOn ? 'translate-x-3 surface-ground' : 'bg-muted',
           )}
         ></span>
       </span>

@@ -94,14 +94,14 @@
   {#if available && !available.available}
     <div class="grid flex-1 place-items-center p-8" data-viewer-unavailable={available.reason}>
       <div class="flex max-w-md flex-col items-center gap-3 text-center">
-        <p class="text-[13px] text-muted-foreground">
+        <p class="text-base text-muted">
           {available.reason === 'notBuilt'
             ? t('frame.unavailable.notBuilt')
             : t('frame.unavailable.noHandler')}
         </p>
         <button
           type="button"
-          class="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
+          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary"
           onclick={() => void openWith(root, target.path, 'default')}
         >
           {t('paths.menu.defaultApp')}
@@ -109,7 +109,7 @@
       </div>
     </div>
   {:else}
-    <div class="relative min-h-0 flex-1 bg-white">
+    <div class="relative min-h-0 flex-1 surface-paper">
       {#if available}
         <ViewerFrame
           page="html"
@@ -119,8 +119,11 @@
         />
       {/if}
       {#if status === 'loading' || status === 'failed'}
-        <div class="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-code" role="status">
-          <p class="text-[13px] text-muted-foreground">
+        <div
+          class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
+          role="status"
+        >
+          <p class="text-base text-muted">
             {status === 'loading'
               ? t('frame.loading')
               : error === 'tooLarge'
@@ -131,13 +134,13 @@
       {/if}
     </div>
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
       data-html-info
     >
       <span>{t('frame.html.note')}</span>
       {#if info && info.blocked > 0}
         <span>·</span>
-        <span class="text-state-attention" data-html-blocked={info.blocked}>
+        <span class="text-attention" data-html-blocked={info.blocked}>
           {info.blocked === 1 ? t('frame.html.blockedOne') : t('frame.html.blocked', { count: info.blocked })}
         </span>
       {/if}

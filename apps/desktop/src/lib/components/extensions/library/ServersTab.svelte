@@ -64,10 +64,10 @@
   const remove = (s: McpServerView, scope: LibraryScope, projectId: ProjectId | null) =>
     void mcp.startRemove({ name: s.name, scope, remote: isRemote(s) }, projectId);
   const TONE = {
-    ok: 'bg-state-done',
-    pending: 'bg-state-attention',
-    attention: 'bg-state-attention',
-    error: 'bg-state-error',
+    ok: 'bg-ok-fill',
+    pending: 'bg-attention-fill',
+    attention: 'bg-attention-fill',
+    error: 'bg-error-fill',
     off: 'bg-faint',
   } as Readonly<Record<string, string>>;
 </script>
@@ -76,15 +76,15 @@
   {@const status = statusKey(server.status)}
   {@const actions = serverActions(server)}
   {@const source = sourceKey(server.source)}
-  <li class="flex items-center gap-2 py-1 pr-2 pl-3 text-[12.5px]" data-server-row={server.name}>
+  <li class="flex items-center gap-2 py-1 pr-2 pl-3 text-label" data-server-row={server.name}>
     <span class={cn('size-1.5 shrink-0 rounded-full', TONE[serverTone(server.status)] ?? 'bg-faint')}></span>
-    <span class="truncate font-medium text-foreground">{server.name}</span>
-    <span class="min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground">
+    <span class="truncate font-medium text-fg">{server.name}</span>
+    <span class="min-w-0 flex-1 truncate text-caption text-muted">
       {[source ? t(source) : server.source, server.program ?? server.origin].filter(Boolean).join(' · ')}
     </span>
-    <span class="shrink-0 text-[11.5px] text-muted-foreground">{status ? t(status) : server.status}</span>
+    <span class="shrink-0 text-caption text-muted">{status ? t(status) : server.status}</span>
     {#if server.tools.length > 0}
-      <span class="shrink-0 text-[11px] text-faint">
+      <span class="shrink-0 text-caption text-faint">
         {server.tools.length === 1
           ? t('extensions.tools.one')
           : t('extensions.tools', { count: server.tools.length })}
@@ -95,7 +95,7 @@
       <Button
         variant="outline"
         size="sm"
-        class="h-6 px-2 text-[12px]"
+        class="h-6 px-2 text-caption"
         onclick={() => mcp.startSignIn(target)}
         data-server-sign-in={server.name}
       >
@@ -107,7 +107,7 @@
       <Button
         variant="ghost"
         size="sm"
-        class="h-6 px-2 text-[12px]"
+        class="h-6 px-2 text-caption"
         onclick={() => remove(server, scope, projectId)}
         data-server-remove={server.name}
       >
@@ -119,9 +119,9 @@
 
 {#snippet rows(servers: McpServerView[], projectId: ProjectId | null)}
   {#if servers.length === 0}
-    <p class="py-1 text-[12.5px] text-muted-foreground">{t('library.servers.none')}</p>
+    <p class="py-1 text-label text-muted">{t('library.servers.none')}</p>
   {:else}
-    <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+    <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
       {#each servers as server (server.name)}{@render row(server, projectId)}{/each}
     </ul>
   {/if}
@@ -149,12 +149,12 @@
   {/if}
   {#if added.length > 0}
     <section class="mb-4" data-servers-added>
-      <h3 class="mb-1 text-[12px] font-medium text-muted-foreground">{t('mcp.addedHere')}</h3>
-      <ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <h3 class="mb-1 text-caption font-medium text-muted">{t('mcp.addedHere')}</h3>
+      <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
         {#each added as s (`${s.name} ${s.scope} ${s.projectId ?? ''}`)}
-          <li class="flex items-center gap-2 py-1 pr-2 pl-3 text-[12.5px]" data-added-row={s.name}>
-            <span class="truncate font-medium text-foreground">{s.name}</span>
-            <span class="min-w-0 flex-1 truncate text-[11.5px] text-muted-foreground">
+          <li class="flex items-center gap-2 py-1 pr-2 pl-3 text-label" data-added-row={s.name}>
+            <span class="truncate font-medium text-fg">{s.name}</span>
+            <span class="min-w-0 flex-1 truncate text-caption text-muted">
               {[t(`library.scope.${s.scope}`), (s.projectId && app.project(s.projectId)?.name) || '']
                 .filter(Boolean)
                 .join(' · ')}
@@ -163,7 +163,7 @@
               <Button
                 variant="outline"
                 size="sm"
-                class="h-6 px-2 text-[12px]"
+                class="h-6 px-2 text-caption"
                 onclick={() => mcp.startSignIn({ server: s.name, scope: s.scope, projectId: s.projectId })}
                 data-added-sign-in={s.name}
               >
@@ -173,7 +173,7 @@
             <Button
               variant="ghost"
               size="sm"
-              class="h-6 px-2 text-[12px]"
+              class="h-6 px-2 text-caption"
               onclick={() => void mcp.startRemove(s, s.projectId)}
               data-added-remove={s.name}
             >
@@ -182,11 +182,11 @@
           </li>
         {/each}
       </ul>
-      <p class="mt-1 text-[11.5px] text-faint">{t('mcp.addedHereNote')}</p>
+      <p class="mt-1 text-caption text-faint">{t('mcp.addedHereNote')}</p>
     </section>
   {/if}
   {#if library.mcpError}
-    <p class="mb-2 text-[12.5px] text-state-error" role="alert" data-mcp-error={library.mcpError.code}>
+    <p class="mb-2 text-label text-error" role="alert" data-mcp-error={library.mcpError.code}>
       {library.mcpError.code === 'trustRequired'
         ? t('library.trustRequired')
         : t('library.servers.failed', { message: library.mcpError.message })}
@@ -194,26 +194,26 @@
   {/if}
 
   <section class="mb-4" data-servers-chats>
-    <h3 class="mb-1 text-[12px] font-medium text-muted-foreground">{t('library.servers.fromChats')}</h3>
+    <h3 class="mb-1 text-caption font-medium text-muted">{t('library.servers.fromChats')}</h3>
     {#each chats as chat (chat.id)}
-      <p class="mb-1 truncate text-[11.5px] text-faint">
+      <p class="mb-1 truncate text-caption text-faint">
         {t('library.servers.chat', { title: chat.title, time: clock(chat.at) })}
       </p>
       <div class="mb-2">{@render rows(chat.servers, chat.projectId)}</div>
     {:else}
-      <p class="text-[12.5px] leading-5 text-muted-foreground">{t('library.servers.noChats')}</p>
+      <p class="text-label leading-5 text-muted">{t('library.servers.noChats')}</p>
     {/each}
   </section>
 
   <section class="mb-4" data-servers-probe>
     <div class="mb-1 flex items-center gap-3">
-      <p class="min-w-0 flex-1 text-[12px] leading-4.5 text-muted-foreground">
+      <p class="min-w-0 flex-1 text-caption leading-4.5 text-muted">
         {t('library.servers.probeBody')}
       </p>
       <Button
         variant="outline"
         size="sm"
-        class="h-6 px-2 text-[12px]"
+        class="h-6 px-2 text-caption"
         disabled={library.mcpBusy !== null}
         onclick={(e) => void library.mcpProbe(e)}
         data-mcp-probe
@@ -224,7 +224,7 @@
       </Button>
     </div>
     {#if library.probe}
-      <p class="mb-1 text-[11.5px] text-faint">
+      <p class="mb-1 text-caption text-faint">
         {t('library.servers.probed', { time: clock(library.probe.asOf) })}
         {#if library.probe.pending}{t('library.servers.pending')}{/if}
       </p>
@@ -234,13 +234,13 @@
 
   <section data-servers-list>
     <div class="mb-1 flex items-center gap-3">
-      <p class="min-w-0 flex-1 text-[12px] leading-4.5 text-muted-foreground">
+      <p class="min-w-0 flex-1 text-caption leading-4.5 text-muted">
         {t('library.servers.listBody')}
       </p>
       <Button
         variant="outline"
         size="sm"
-        class="h-6 px-2 text-[12px]"
+        class="h-6 px-2 text-caption"
         disabled={library.mcpBusy !== null}
         onclick={(e) => void library.mcpList(e)}
         data-mcp-list
@@ -251,7 +251,7 @@
       </Button>
     </div>
     {#if library.mcpText}
-      <p class="mb-1 flex items-center gap-2 text-[11.5px] text-faint">
+      <p class="mb-1 flex items-center gap-2 text-caption text-faint">
         <span class="min-w-0 flex-1 truncate">
           {t('library.servers.listed', { time: clock(library.mcpText.asOf) })} · {t(
             'library.servers.listNote',
@@ -259,18 +259,18 @@
         </span>
         <button
           type="button"
-          class="shrink-0 hover:text-foreground"
+          class="shrink-0 hover:text-fg"
           onclick={() => void mcp.startRemove(null, library.projectId)}
           data-mcp-remove-by-name
         >
           {t('mcp.removeByName')}
         </button>
-        <button type="button" class="shrink-0 hover:text-foreground" onclick={() => (library.mcpText = null)}>
+        <button type="button" class="shrink-0 hover:text-fg" onclick={() => (library.mcpText = null)}>
           {t('library.servers.hide')}
         </button>
       </p>
       <pre
-        class="max-h-56 overflow-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-[11.5px] leading-4.5 whitespace-pre-wrap text-body select-text"
+        class="max-h-56 overflow-auto rounded-md border border-line surface-card px-3 py-2 font-mono text-code whitespace-pre-wrap text-fg select-text"
         data-mcp-text>{library.mcpText.text}</pre>
     {/if}
   </section>

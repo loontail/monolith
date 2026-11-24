@@ -1,0 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { tv } from './components/ui/tv';
+import { cn, twMergeExtension } from './utils';
+
+const theme = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+/** The names the theme defines in one namespace: `--text-caption` is `caption` of `text`. */
+const names = (namespace: string): string[] => [
+  ...new Set(
+    [...theme.matchAll(new RegExp(`--${namespace}-([a-z0-9-]+?)(?:--[a-z-]+)?:`, 'g'))].map(
+      (m) => m[1] as string,
+    ),
+  ),
+];
+
+describe('cn', () => {
+  it('keeps a named text size beside a colour, and lets the later size win', () => {
+    expect(cn('text-caption text-muted')).toBe('text-caption text-muted');
+    expect(cn('text-caption', 'text-base')).toBe('text-base');
+    expect(cn('text-base text-fg', 'text-label')).toBe('text-fg text-label');
+    expect(cn('text-fg', 'text-attention')).toBe('text-attention');
+    expect(cn('text-code leading-5 text-fg')).toBe('text-code leading-5 text-fg');
+  });
+
+  it('treats a surface as a ground', () => {
+    expect(cn('surface-card', 'bg-hover')).toBe('bg-hover');
+    expect(cn('bg-selected', 'surface-side')).toBe('surface-side');
+    expect(cn('surface-ground hover:bg-hover')).toBe('surface-ground hover:bg-hover');
+  });
+
+  it('merges our layers, shadows and radii', () => {
+    expect(cn('z-pop', 'z-tip')).toBe('z-tip');
+    expect(cn('shadow-pop', 'shadow-none')).toBe('shadow-none');
+    expect(cn('rounded-md', 'rounded-xs')).toBe('rounded-xs');
+    expect(cn('p-2', false, undefined, 'p-4')).toBe('p-4');
+  });
+});
+
+describe('the merge configuration', () => {
+  it('knows every text size and shadow of the theme', () => {
+    const known = twMergeExtension.extend.theme;
+    expect([...known.text, 'base'].sort()).toEqual(names('text').sort());
+    expect([...known.shadow].sort()).toEqual(names('shadow').sort());
+  });
+
+  it('knows every surface and layer', () => {
+    const utilities = [...theme.matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
+    const groups = twMergeExtension.extend.classGroups;
+    expect([...groups['bg-color']].sort()).toEqual(utilities.filter((u) => u.startsWith('surface-')).sort());
+    expect([...groups.z].sort()).toEqual(utilities.filter((u) => u.startsWith('z-')).sort());
+  });
+
+  it('no colour is named like a text size: `text-<name>` would mean two things', () => {
+    const sizes = new Set(names('text'));
+    for (const color of names('color')) expect(sizes.has(color), color).toBe(false);
+  });
+
+  it('is the one tailwind-variants uses', () => {
+    const recipe = tv({
+      base: 'surface-card text-caption text-muted',
+      variants: { on: { true: 'bg-hover text-fg' }, big: { true: 'text-base' } },
+    });
+    expect(recipe({ on: true })).toBe('text-caption bg-hover text-fg');
+    expect(recipe({ big: true })).toBe('surface-card text-muted text-base');
+  });
+});

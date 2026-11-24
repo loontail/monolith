@@ -211,7 +211,8 @@ describe('findLinks', () => {
 
 describe('sizeFor', () => {
   it('estimates columns and rows with sane minimums', () => {
-    expect(sizeFor(24 + 7.8 * 100, 24 + 18 * 30)).toEqual({ cols: 100, rows: 30 });
+    // Normal text: cells of 7.5 × 18.75 inside 12 px of padding.
+    expect(sizeFor(24 + 7.5 * 100, 24 + 18.75 * 30)).toEqual({ cols: 100, rows: 30 });
     expect(sizeFor(0, 0)).toEqual({ cols: 20, rows: 6 });
   });
 });

@@ -27,13 +27,13 @@
 {#if item.kind === 'notice'}
   {#if item.notice === 'warning'}
     <p
-      class="flex items-start gap-2 text-[12.5px] leading-5 text-muted-foreground select-text [overflow-wrap:anywhere]"
+      class="flex items-start gap-2 text-label leading-5 text-muted select-text [overflow-wrap:anywhere]"
       role="note"
       data-notice="warning"
       data-code={item.code}
     >
       {#if item.level === 'warning'}
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-attention" />
       {:else}
         <Info class="mt-0.5 size-3.5 shrink-0" />
       {/if}
@@ -48,7 +48,7 @@
     </p>
   {:else if item.notice === 'classifier'}
     <div
-      class="flex items-start gap-2 text-[12.5px] leading-5 text-muted-foreground select-text [overflow-wrap:anywhere]"
+      class="flex items-start gap-2 text-label leading-5 text-muted select-text [overflow-wrap:anywhere]"
       role="note"
       data-notice="classifier"
     >
@@ -61,8 +61,8 @@
   {:else if item.notice === 'notification' || item.notice === 'refusal'}
     <p
       class={[
-        'flex items-start gap-2 text-[12.5px] leading-5 select-text [overflow-wrap:anywhere]',
-        item.level === 'warning' ? 'text-state-attention' : 'text-muted-foreground',
+        'flex items-start gap-2 text-label leading-5 select-text [overflow-wrap:anywhere]',
+        item.level === 'warning' ? 'text-attention' : 'text-muted',
       ]}
       role="note"
       data-notice={item.notice}
@@ -77,26 +77,24 @@
       <span class="min-w-0">{item.text || t('notice.refusal')}</span>
     </p>
   {:else if item.notice === 'interrupted'}
-    <p class="flex h-7 items-center gap-2 text-[12.5px] text-muted-foreground">
+    <p class="flex h-7 items-center gap-2 text-label text-muted">
       <Square class="size-3 fill-current" />{t('notice.interrupted')}
     </p>
   {:else}
-    <div class="flex h-8 items-center gap-3 text-[12px] text-faint" role="separator">
-      <span class="h-px flex-1 bg-border"></span>
+    <div class="flex h-8 items-center gap-3 text-caption text-faint" role="separator">
+      <span class="h-px flex-1 bg-line"></span>
       <span class={item.notice === 'compacting' ? 'shimmer' : undefined}>
         {item.notice === 'compacting' ? t('notice.compacting') : t('notice.compacted')}
       </span>
-      <span class="h-px flex-1 bg-border"></span>
+      <span class="h-px flex-1 bg-line"></span>
     </div>
   {/if}
 {:else}
-  <div
-    class="flex items-start gap-3 rounded-xl border border-state-error/25 bg-state-error/[0.06] px-3.5 py-2.5"
-  >
-    <CircleAlert class="mt-0.5 size-4 shrink-0 text-state-error" />
+  <div class="flex items-start gap-3 rounded-md border border-error/25 bg-error-fill/[0.06] px-3.5 py-2.5">
+    <CircleAlert class="mt-0.5 size-4 shrink-0 text-error" />
     <div class="min-w-0 flex-1">
-      <p class="text-[13px] font-medium text-foreground">{t(item.start ? 'turn.start' : 'turn.failed')}</p>
-      <p class="text-[12.5px] text-muted-foreground" data-turn-failed={item.start?.reason ?? item.subtype}>
+      <p class="text-base font-medium text-fg">{t(item.start ? 'turn.start' : 'turn.failed')}</p>
+      <p class="text-label text-muted" data-turn-failed={item.start?.reason ?? item.subtype}>
         {#if item.start}
           {t(item.start.reason === 'conversationNotFound' ? 'turn.start.notFound' : 'turn.start.other')}
         {:else}
@@ -104,7 +102,7 @@
         {/if}
       </p>
       {#if item.message}
-        <p class="mt-0.5 font-mono text-[12px] leading-5 break-words text-body select-text">{item.message}</p>
+        <p class="mt-0.5 font-mono text-caption leading-5 break-words text-nav select-text">{item.message}</p>
       {/if}
     </div>
   </div>

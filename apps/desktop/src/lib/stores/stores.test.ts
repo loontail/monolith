@@ -4,13 +4,8 @@ import { project } from '$lib/testing';
 import { AppStore, sortProjects, type AppApi } from './app.svelte';
 import { NoticeStore } from './notices.svelte';
 import { ProjectActions, type ProjectApi } from './projects.svelte';
-import {
-  DEFAULT_THEME,
-  effectiveTheme,
-  parseTheme,
-  SettingsStore,
-  type SettingsApi,
-} from './settings.svelte';
+import { parseCodeFont, parseTextSize, parseTheme, SettingsStore, type SettingsApi } from './settings.svelte';
+import { DEFAULT_THEME } from '$lib/theme.svelte';
 import { UiStore } from './ui.svelte';
 
 function settingsApi(stored: Partial<Record<SettingKey, Value>> = {}) {
@@ -30,21 +25,39 @@ describe('SettingsStore', () => {
   it('starts on the default: the dark (black) theme', () => {
     const store = new SettingsStore(settingsApi().api);
     expect(store.theme).toBe('dark');
+    expect(store.textSize).toBe('normal');
+    expect(store.codeFont).toBe('geistMono');
     expect(store.defaultProfile).toBeNull();
     expect(DEFAULT_THEME).toBe('dark');
   });
 
   it('loads stored values and ignores invalid ones', async () => {
     const light = new SettingsStore(
-      settingsApi({ 'ui.theme': 'light', 'ui.defaultProfile': 'home1234' }).api,
+      settingsApi({
+        'ui.theme': 'light',
+        'ui.textSize': 'large',
+        'ui.codeFont': 'consolas',
+        'ui.defaultProfile': 'home1234',
+      }).api,
     );
     await light.load();
     expect(light.theme).toBe('light');
+    expect(light.textSize).toBe('large');
+    expect(light.codeFont).toBe('consolas');
     expect(light.defaultProfile).toBe('home1234');
     expect(light.loaded).toBe(true);
-    const neon = new SettingsStore(settingsApi({ 'ui.theme': 'neon', 'ui.defaultProfile': 3 }).api);
+    const neon = new SettingsStore(
+      settingsApi({
+        'ui.theme': 'neon',
+        'ui.textSize': 'Large',
+        'ui.codeFont': 'Comic Sans',
+        'ui.defaultProfile': 3,
+      }).api,
+    );
     await neon.load();
     expect(neon.theme).toBe('dark');
+    expect(neon.textSize).toBe('normal');
+    expect(neon.codeFont).toBe('geistMono');
     expect(neon.defaultProfile).toBeNull();
   });
 
@@ -52,8 +65,13 @@ describe('SettingsStore', () => {
     const { api, values, settingsSet } = settingsApi();
     const store = new SettingsStore(api);
     expect(await store.setTheme('system')).toBe(true);
+    expect(await store.setTextSize('small')).toBe(true);
+    expect(await store.setCodeFont('firaCode')).toBe(true);
     expect(await store.setDefaultProfile('work1234')).toBe(true);
     expect(settingsSet).toHaveBeenCalledWith('ui.theme', 'system');
+    expect(settingsSet).toHaveBeenCalledWith('ui.textSize', 'small');
+    expect(settingsSet).toHaveBeenCalledWith('ui.codeFont', 'firaCode');
+    expect([store.textSize, store.codeFont]).toEqual(['small', 'firaCode']);
     expect(values.get('ui.defaultProfile')).toBe('work1234');
     expect(store.saveError).toBeNull();
   });
@@ -75,13 +93,10 @@ describe('SettingsStore', () => {
     expect(parseTheme('neon')).toBeNull();
     expect(parseTheme(1)).toBeNull();
     expect(parseTheme(null)).toBeNull();
-  });
-
-  it('resolves the effective theme', () => {
-    expect(effectiveTheme('dark', false)).toBe('dark');
-    expect(effectiveTheme('light', true)).toBe('light');
-    expect(effectiveTheme('system', true)).toBe('dark');
-    expect(effectiveTheme('system', false)).toBe('light');
+    expect(parseTextSize('large')).toBe('large');
+    expect(parseTextSize('11px')).toBeNull();
+    expect(parseCodeFont('jetBrainsMono')).toBe('jetBrainsMono');
+    expect(parseCodeFont("x', serif")).toBeNull();
   });
 });
 

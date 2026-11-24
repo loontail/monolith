@@ -1,0 +1,135 @@
+// How the app looks: the theme (Black or Fog), the text size and the code font
+// (docs/design/redesign/design-system.md 5.4). The settings store holds what the user chose;
+// `applyLook` puts it on <html>, where styles/tokens.css reads it, and into `look`, which is
+// what is applied now: xterm.js, CodeMirror and the viewer frames follow it.
+
+import { untrack } from 'svelte';
+
+export type ThemeSetting = 'dark' | 'light' | 'system'; // stored; shown as Black, Fog, System
+export type Theme = 'dark' | 'light';
+export type TextSize = 'small' | 'normal' | 'large';
+export type CodeFont =
+  'geistMono' | 'cascadiaMono' | 'cascadiaCode' | 'jetBrainsMono' | 'firaCode' | 'consolas';
+
+export const THEMES: readonly ThemeSetting[] = ['dark', 'light', 'system'];
+export const TEXT_SIZES: readonly TextSize[] = ['small', 'normal', 'large'];
+export const CODE_FONTS: readonly CodeFont[] = [
+  'geistMono',
+  'cascadiaMono',
+  'cascadiaCode',
+  'jetBrainsMono',
+  'firaCode',
+  'consolas',
+];
+
+export const DEFAULT_THEME: ThemeSetting = 'dark';
+export const DEFAULT_TEXT_SIZE: TextSize = 'normal';
+export const DEFAULT_CODE_FONT: CodeFont = 'geistMono';
+
+/** The look the user chose. */
+export interface LookSettings {
+  theme: ThemeSetting;
+  textSize: TextSize;
+  codeFont: CodeFont;
+}
+
+export function effectiveTheme(setting: ThemeSetting, prefersDark: boolean): Theme {
+  if (setting === 'system') return prefersDark ? 'dark' : 'light';
+  return setting;
+}
+
+/** The family each id means; a stored value is never a family name. Geist Mono ships with the app. */
+const FAMILIES: Readonly<Record<CodeFont, string>> = {
+  geistMono: "'Geist Mono Variable'",
+  cascadiaMono: "'Cascadia Mono'",
+  cascadiaCode: "'Cascadia Code'",
+  jetBrainsMono: "'JetBrains Mono'",
+  firaCode: "'Fira Code'",
+  consolas: 'Consolas',
+};
+/** Where a font is missing or lacks a glyph: the app's own, then what Windows has. */
+const FALLBACKS = [FAMILIES.geistMono, FAMILIES.cascadiaMono, FAMILIES.consolas, 'ui-monospace', 'monospace'];
+
+/** The font stack of a code font. */
+export function codeFamily(font: CodeFont): string {
+  return [FAMILIES[font], ...FALLBACKS.filter((f) => f !== FAMILIES[font])].join(', ');
+}
+
+/** Wide and narrow letters: two different fonts hardly give this one width. */
+const SAMPLE = 'mmmmWWWW0123456789iiiillll';
+
+/** The width of the sample in a font stack, or null where there is no canvas. */
+function canvasWidth(): ((family: string) => number) | null {
+  const context =
+    typeof document === 'undefined'
+      ? null
+      : document.createElement('canvas').getContext('2d', { alpha: false });
+  if (!context) return null;
+  return (family) => {
+    context.font = `32px ${family}`;
+    return context.measureText(SAMPLE).width;
+  };
+}
+
+/**
+ * The code fonts this computer has, in the picker's order: a missing family falls through to
+ * the generic one behind it, so it measures like a serif behind `serif` and like a monospaced
+ * font behind `monospace`; an installed one measures the same behind both. Geist Mono is ours.
+ */
+export function installedFonts(width: ((family: string) => number) | null = canvasWidth()): CodeFont[] {
+  return CODE_FONTS.filter((font) => {
+    if (font === 'geistMono') return true;
+    if (!width) return false;
+    const family = FAMILIES[font];
+    return width(`${family}, serif`) === width(`${family}, monospace`);
+  });
+}
+
+/** The look that is applied, for everything that cannot read a CSS variable. */
+export class Look {
+  theme = $state<Theme>('dark');
+  textSize = $state<TextSize>('normal');
+  codeFont = $state<CodeFont>('geistMono');
+
+  /** What the page starts with: whatever is on the root element before the settings are read. */
+  constructor(root: HTMLElement | null) {
+    if (!root) return;
+    if (root.dataset.theme === 'light') this.theme = 'light';
+    this.textSize = TEXT_SIZES.find((size) => size === root.dataset.textSize) ?? 'normal';
+    const family = root.style.getPropertyValue('--code-font').trim();
+    this.codeFont = CODE_FONTS.find((font) => codeFamily(font) === family) ?? 'geistMono';
+  }
+}
+
+export const look = new Look(typeof document === 'undefined' ? null : document.documentElement);
+
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, not state
+const listeners = new Set<() => void>();
+
+/**
+ * Runs `listener` after every change of the look, for views that live outside components (a
+ * terminal, an editor's state). Returns how to stop.
+ */
+export function onLook(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/**
+ * Puts the chosen look on the root element and into `look`. Reads of `look` are untracked: the
+ * effect that calls this depends on the settings and the system's theme only.
+ */
+export function applyLook(root: HTMLElement, chosen: LookSettings, prefersDark: boolean): void {
+  const { theme: setting, textSize, codeFont } = chosen;
+  const theme = effectiveTheme(setting, prefersDark);
+  root.dataset.theme = theme;
+  root.dataset.textSize = textSize;
+  root.style.setProperty('--code-font', codeFamily(codeFont));
+  untrack(() => {
+    if (look.theme === theme && look.textSize === textSize && look.codeFont === codeFont) return;
+    look.theme = theme;
+    look.textSize = textSize;
+    look.codeFont = codeFont;
+    for (const listener of [...listeners]) listener();
+  });
+}

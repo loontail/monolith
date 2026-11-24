@@ -44,13 +44,13 @@
     unstaged: 'git.changes.unstaged',
   };
   const tone: Record<string, string> = {
-    M: 'text-state-attention',
-    A: 'text-state-done',
-    U: 'text-state-done',
-    D: 'text-state-error',
-    R: 'text-[var(--syn-title)]',
-    C: 'text-[var(--syn-title)]',
-    '!': 'text-state-error',
+    M: 'text-attention',
+    A: 'text-ok',
+    U: 'text-ok',
+    D: 'text-error',
+    R: 'text-attention',
+    C: 'text-attention',
+    '!': 'text-error',
   };
 
   function all(group: ChangeGroup): void {
@@ -70,7 +70,7 @@
   {@const list = groups[kind]}
   {#if list.length > 0 || (kind !== 'conflict' && (kind === 'unstaged' || groups.staged.length > 0))}
     <div
-      class="group/head flex h-6 items-center gap-1 pr-1 text-[11.5px] text-faint"
+      class="group/head flex h-6 items-center gap-1 pr-1 text-caption text-faint"
       style:padding-left="{10 + indent}px"
     >
       <span class="min-w-0 flex-1 truncate">
@@ -79,7 +79,7 @@
       {#if kind !== 'conflict' && list.length > 0}
         <button
           type="button"
-          class="grid size-5 place-items-center rounded-[4px] opacity-0 group-hover/head:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 disabled:opacity-30"
+          class="grid size-5 place-items-center rounded-xs opacity-0 group-hover/head:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
           aria-label={kind === 'staged' ? t('git.changes.unstageAll') : t('git.changes.stageAll')}
           title={kind === 'staged' ? t('git.changes.unstageAll') : t('git.changes.stageAll')}
           disabled={busy}
@@ -94,7 +94,7 @@
       {@const key = `${kind}:${change.path}`}
       <div
         class={cn(
-          'group/row flex h-[22px] items-center gap-1.5 pr-1 text-[12px] hover:bg-hover',
+          'group/row flex h-[22px] items-center gap-1.5 pr-1 text-caption hover:bg-hover',
           selected === key && 'bg-selected',
         )}
         style:padding-left="{14 + indent}px"
@@ -109,8 +109,8 @@
           ondblclick={() => onopen(change, true)}
         >
           <FileText class="size-3.5 shrink-0 text-faint" />
-          <span class="shrink-0 truncate text-body">{fileName(change.path)}</span>
-          <span class="min-w-0 truncate text-[11px] text-faint">{dirName(change.path)}</span>
+          <span class="shrink-0 truncate text-nav">{fileName(change.path)}</span>
+          <span class="min-w-0 truncate text-caption text-faint">{dirName(change.path)}</span>
         </button>
         {#if marked.has(change.path.toLowerCase())}
           <span
@@ -124,7 +124,7 @@
         {#if kind !== 'conflict'}
           <button
             type="button"
-            class="grid size-5 shrink-0 place-items-center rounded-[4px] text-faint opacity-0 group-hover/row:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100 disabled:opacity-30"
+            class="grid size-5 shrink-0 place-items-center rounded-xs text-faint opacity-0 group-hover/row:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 disabled:opacity-30"
             aria-label={kind === 'staged'
               ? t('git.changes.unstage', { name: fileName(change.path) })
               : t('git.changes.stage', { name: fileName(change.path) })}
@@ -137,7 +137,7 @@
         {/if}
         <span
           class={cn(
-            'w-3 shrink-0 text-center font-mono text-[11px] font-semibold',
+            'w-3 shrink-0 text-center font-mono text-caption font-semibold',
             tone[change.letter] ?? 'text-faint',
           )}
           title={change.untracked ? t('git.changes.untracked') : undefined}
@@ -147,7 +147,7 @@
       </div>
     {/each}
     {#if list.length > CAP}
-      <p class="h-6 text-[11.5px] leading-6 text-faint" style:padding-left="{14 + indent}px">
+      <p class="h-6 text-caption leading-6 text-faint" style:padding-left="{14 + indent}px">
         {t('git.changes.more', { count: list.length - CAP })}
       </p>
     {/if}
@@ -159,7 +159,7 @@
   {@render group('staged')}
   {@render group('unstaged')}
   {#if hidden > 0}
-    <p class="h-6 text-[11.5px] leading-6 text-faint" style:padding-left="{14 + indent}px">
+    <p class="h-6 text-caption leading-6 text-faint" style:padding-left="{14 + indent}px">
       {t('git.changes.hidden', { count: hidden })}
     </p>
   {/if}

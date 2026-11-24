@@ -35,10 +35,10 @@
     unknown: CircleHelp,
   };
   const tone: Record<CheckState, string> = {
-    ok: 'text-muted-foreground',
-    blocks: 'text-state-error',
-    warns: 'text-state-attention',
-    unknown: 'text-state-attention',
+    ok: 'text-muted',
+    blocks: 'text-error',
+    warns: 'text-attention',
+    unknown: 'text-attention',
   };
 </script>
 
@@ -52,7 +52,7 @@
     {#if prompt}
       <div class="flex items-start gap-3.5 px-6 pt-6 pb-4">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-border-strong bg-hover text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-line-strong bg-hover text-fg"
         >
           <GitBranch class="size-[18px]" />
         </span>
@@ -61,26 +61,23 @@
             {t('worktree.remove.title', { branch: worktree?.branch ?? '' })}
           </AlertDialog.Title>
           {#if worktree}
-            <p
-              class="mt-1 truncate font-mono text-[12px] text-muted-foreground select-text"
-              title={worktree.path}
-            >
+            <p class="mt-1 truncate font-mono text-caption text-muted select-text" title={worktree.path}>
               {worktree.path}
             </p>
           {/if}
-          <AlertDialog.Description class={cn('mt-2', refused && 'text-state-error')}>
+          <AlertDialog.Description class={cn('mt-2', refused && 'text-error')}>
             {refused ? t('worktree.remove.refused') : t('worktree.remove.body')}
           </AlertDialog.Description>
         </div>
       </div>
 
-      <div class="max-h-[min(50vh,440px)] overflow-y-auto border-y border-border bg-background/60 px-6 py-4">
+      <div class="max-h-[min(50vh,440px)] overflow-y-auto border-y border-line bg-ground/60 px-6 py-4">
         {#if !check && prompt.busy}
-          <p class="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <p class="flex items-center gap-2 text-base text-muted">
             <LoaderCircle class="size-4 animate-spin" />{t('worktree.remove.loading')}
           </p>
         {:else if !check}
-          <p class="text-[12.5px] text-state-error select-text" role="alert">
+          <p class="text-label text-error select-text" role="alert">
             {t('worktree.remove.error', { message: prompt.error?.message ?? '' })}
           </p>
         {:else}
@@ -89,31 +86,24 @@
               {@const Icon = icon[row.state]}
               <li
                 class={cn(
-                  'rounded-lg border px-3 py-1.5',
+                  'rounded-md border px-3 py-1.5',
                   row.state === 'blocks'
-                    ? 'border-state-error/40 bg-state-error/[0.06]'
-                    : 'border-border bg-card',
+                    ? 'border-error/40 bg-error-fill/[0.06]'
+                    : 'border-line surface-card',
                 )}
                 data-worktree-check={row.id}
                 data-state={row.state}
               >
-                <div class="flex items-start gap-2 text-[12.5px]">
+                <div class="flex items-start gap-2 text-label">
                   <Icon class={cn('mt-0.5 size-3.5 shrink-0', tone[row.state])} />
-                  <span
-                    class={cn(
-                      'min-w-0 flex-1',
-                      row.state === 'ok' ? 'text-muted-foreground' : 'text-foreground',
-                    )}
-                  >
+                  <span class={cn('min-w-0 flex-1', row.state === 'ok' ? 'text-muted' : 'text-fg')}>
                     {checkText(row, worktree?.base ?? '', t)}
                   </span>
                   {#if row.state === 'unknown'}
-                    <label
-                      class="flex shrink-0 cursor-pointer items-center gap-1.5 text-[12px] text-foreground"
-                    >
+                    <label class="flex shrink-0 cursor-pointer items-center gap-1.5 text-caption text-fg">
                       <input
                         type="checkbox"
-                        class="size-3.5 accent-foreground"
+                        class="size-3.5 accent-primary"
                         checked={prompt.confirmed.includes(row.id)}
                         onchange={() => worktrees.toggleConfirm(row.id)}
                       />
@@ -124,19 +114,19 @@
                 {#if row.items.length > 0}
                   <ul class="mt-1 ml-[22px] flex flex-col gap-0.5">
                     {#each row.items as file (file)}
-                      <li class="font-mono text-[11.5px] break-all text-muted-foreground select-text">
+                      <li class="font-mono text-caption break-all text-muted select-text">
                         {file}
                       </li>
                     {/each}
                   </ul>
                   {#if row.count > row.items.length}
-                    <p class="mt-0.5 ml-[22px] text-[11.5px] text-faint">
+                    <p class="mt-0.5 ml-[22px] text-caption text-faint">
                       {t('worktree.remove.more', { count: row.count - row.items.length })}
                     </p>
                   {/if}
                 {/if}
                 {#if row.state === 'unknown' && row.detail && row.id !== 'outsideSessions'}
-                  <p class="mt-0.5 ml-[22px] font-mono text-[11.5px] break-all text-faint select-text">
+                  <p class="mt-0.5 ml-[22px] font-mono text-caption break-all text-faint select-text">
                     {row.detail}
                   </p>
                 {/if}
@@ -145,8 +135,8 @@
           </ul>
           {#if check.cliWorktrees.length > 0}
             <section class="mt-4" data-worktree-cli>
-              <h3 class="text-[12px] font-medium text-foreground">{t('worktree.create.cli')}</h3>
-              <p class="mt-0.5 text-[12px] text-muted-foreground">{t('worktree.remove.cliHint')}</p>
+              <h3 class="text-caption font-medium text-fg">{t('worktree.create.cli')}</h3>
+              <p class="mt-0.5 text-caption text-muted">{t('worktree.remove.cliHint')}</p>
               <CliWorktrees items={check.cliWorktrees} />
             </section>
           {/if}
@@ -154,14 +144,14 @@
       </div>
 
       {#if worktree}
-        <div class="mx-6 mt-4 flex flex-col gap-1 text-[12px] text-muted-foreground">
+        <div class="mx-6 mt-4 flex flex-col gap-1 text-caption text-muted">
           <p>{t('worktree.remove.branchStays', { branch: worktree.branch })}</p>
           <!-- Said once: the check row names saved approvals when the core found some. -->
           {#if !rows.some((r) => r.id === 'savedApprovals')}<p>{t('worktree.remove.approvals')}</p>{/if}
         </div>
       {/if}
       {#if prompt.error && check}
-        <p class="mx-6 mt-3 text-[12.5px] text-state-error select-text" role="alert">
+        <p class="mx-6 mt-3 text-label text-error select-text" role="alert">
           {t('worktree.remove.error', { message: prompt.error.message })}
         </p>
       {/if}

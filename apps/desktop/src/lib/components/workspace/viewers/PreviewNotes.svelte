@@ -14,7 +14,7 @@
   {@const words = t(noteKey(note), { count: note.count })}
   <span aria-hidden="true">·</span>
   <span
-    class={['truncate', !QUIET.has(note.code) && 'text-state-attention']}
+    class={['truncate', !QUIET.has(note.code) && 'text-attention']}
     title={words}
     data-preview-note={note.code}
   >

@@ -40,10 +40,10 @@
   });
   let dot = $derived(
     server?.status === 'running'
-      ? 'bg-[var(--state-done)]'
+      ? 'bg-ok-fill'
       : server?.status === 'crashed' || server?.status === 'failed' || folder?.kind === 'error'
-        ? 'bg-[var(--state-error)]'
-        : 'bg-[var(--faint)]',
+        ? 'bg-error-fill'
+        : 'bg-faint',
   );
 
   function showProblems(): void {
@@ -55,7 +55,7 @@
 {#if label && key}
   <button
     type="button"
-    class="flex items-center gap-1.5 rounded px-1 tabular-nums hover:bg-hover hover:text-body"
+    class="flex items-center gap-1.5 rounded-xs px-1 tabular-nums hover:bg-hover hover:text-nav"
     title={t('intel.status.problems')}
     onclick={showProblems}
     data-footer-problems
@@ -65,7 +65,7 @@
   </button>
   <DropdownMenu.Root>
     <DropdownMenu.Trigger
-      class="flex max-w-[220px] min-w-0 items-center gap-1.5 rounded px-1 hover:bg-hover hover:text-body"
+      class="flex max-w-[220px] min-w-0 items-center gap-1.5 rounded-xs px-1 hover:bg-hover hover:text-nav"
       aria-label={t('intel.menu.label')}
       data-footer-lsp={server?.status ?? folder?.kind}
     >

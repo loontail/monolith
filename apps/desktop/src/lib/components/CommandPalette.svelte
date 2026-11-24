@@ -26,9 +26,9 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { SHORTCUT_KEYS } from '$lib/keys';
-  import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/palette';
+  import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/commandPalette';
   import { addAccount, app, browser, projects, settings, ui } from '$lib/stores';
-  import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
+  import { THEMES, type ThemeSetting } from '$lib/theme.svelte';
   import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Shortcut from './Shortcut.svelte';
@@ -210,32 +210,32 @@
   }
 
   const item =
-    "flex h-9 cursor-default items-center gap-3 rounded-md px-2.5 text-[13px] text-body outline-none select-none data-[selected]:bg-hover data-[selected]:text-foreground [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0";
-  const heading = 'eyebrow px-2.5 pt-3 pb-1.5 text-faint';
+    "flex h-9 cursor-default items-center gap-3 rounded-sm px-2.5 text-base text-nav outline-none select-none data-[selected]:bg-hover data-[selected]:text-fg [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0";
+  const heading = 'text-label px-2.5 pt-3 pb-1.5 text-faint';
 </script>
 
 <Dialog.Root bind:open={ui.paletteOpen}>
   <Dialog.Portal>
     <Dialog.Overlay />
     <DialogPrimitive.Content
-      class="fixed top-[14vh] left-1/2 z-50 flex max-h-[min(560px,72vh)] w-[min(620px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-popover text-popover-foreground shadow-popover outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] duration-150"
+      class="fixed top-[14vh] left-1/2 z-dialog flex max-h-[min(560px,72vh)] w-[min(620px,calc(100vw-48px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong surface-card text-fg shadow-window outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]"
     >
       <DialogPrimitive.Title class="sr-only">{t('palette.title')}</DialogPrimitive.Title>
       <Command.Root shouldFilter={false} loop bind:value={selected} class="flex min-h-0 flex-col">
-        <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
-          <Search class="size-4 shrink-0 text-muted-foreground" />
+        <div class="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
+          <Search class="size-4 shrink-0 text-muted" />
           <Command.Input
             bind:value={query}
             placeholder={t('palette.placeholder')}
             spellcheck="false"
             autocomplete="off"
-            class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-foreground outline-none placeholder:text-faint focus-visible:outline-none"
+            class="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-faint focus-visible:outline-none"
           />
         </div>
         <Command.List class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
           <Command.Viewport>
             {#if empty}
-              <p class="px-4 py-10 text-center text-[13px] text-muted-foreground" role="status">
+              <p class="px-4 py-10 text-center text-base text-muted" role="status">
                 {t('palette.empty')}
               </p>
             {/if}
@@ -246,7 +246,7 @@
                   {#each shownActions as action (action.id)}
                     {@const Icon = action.icon}
                     <Command.Item value={action.id} class={item} onSelect={() => run(action.run)}>
-                      <Icon class="text-muted-foreground" />
+                      <Icon class="text-muted" />
                       <span class="min-w-0 flex-1 truncate">{action.label}</span>
                       {#if action.keys}<Shortcut keys={action.keys} />{/if}
                     </Command.Item>
@@ -261,9 +261,9 @@
                   {#each shownFilters as filter (filter.id)}
                     {@const Icon = filter.icon}
                     <Command.Item value={filter.id} class={item} onSelect={() => applyFilter(filter.token)}>
-                      <Icon class="text-muted-foreground" />
+                      <Icon class="text-muted" />
                       <span class="min-w-0 flex-1 truncate">{filter.label}</span>
-                      <code class="font-mono text-[11.5px] text-faint">{filter.token}</code>
+                      <code class="font-mono text-caption text-faint">{filter.token}</code>
                     </Command.Item>
                   {/each}
                 </Command.GroupItems>
@@ -283,9 +283,9 @@
                           ui.newChat(project.id);
                         })}
                     >
-                      <Folder class="text-muted-foreground" />
+                      <Folder class="text-muted" />
                       <span class="min-w-0 flex-1 truncate">{project.name}</span>
-                      <span class="max-w-[45%] truncate text-left text-[12px] text-faint [direction:rtl]">
+                      <span class="max-w-[45%] truncate text-left text-caption text-faint [direction:rtl]">
                         <bdi>{project.path}</bdi>
                       </span>
                     </Command.Item>
@@ -305,7 +305,7 @@
                     >
                       <StateIcon state={rowState(chat, ui.unseen.has(chat.session.id))} />
                       <span class="min-w-0 flex-1 truncate">{chat.session.title}</span>
-                      <span class="max-w-[35%] truncate text-[12px] text-faint">
+                      <span class="max-w-[35%] truncate text-caption text-faint">
                         {app.project(chat.session.projectId)?.name ?? ''}
                       </span>
                       <ProfileAvatar label={chat.profileLabel} color={chat.profileColor} size={16} />
@@ -317,9 +317,7 @@
           </Command.Viewport>
         </Command.List>
       </Command.Root>
-      <footer
-        class="flex h-9 shrink-0 items-center gap-4 border-t border-border px-4 text-[11.5px] text-faint"
-      >
+      <footer class="flex h-9 shrink-0 items-center gap-4 border-t border-line px-4 text-caption text-faint">
         <span class="flex items-center gap-1.5">
           <Shortcut keys={['↑', '↓']} />{t('palette.hintNavigate')}
         </span>

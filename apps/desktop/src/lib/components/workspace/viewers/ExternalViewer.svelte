@@ -19,30 +19,30 @@
 {:else}
   <div class="grid h-full place-items-center p-8" data-external-viewer={props.stat.kind}>
     <div class="flex max-w-md flex-col items-center gap-3 text-center">
-      <p class="text-[14px] text-foreground">{name}</p>
-      <p class="text-[12.5px] text-faint tabular-nums">
+      <p class="text-base text-fg">{name}</p>
+      <p class="text-label text-faint tabular-nums">
         {props.stat.mime || props.stat.kind} · {formatBytes(props.stat.size)}
         {#if props.stat.mtimeMs > 0}· {new Date(props.stat.mtimeMs).toLocaleString()}{/if}
       </p>
-      <p class="text-[13px] text-muted-foreground">{t('preview.external.note')}</p>
+      <p class="text-base text-muted">{t('preview.external.note')}</p>
       <div class="flex flex-wrap justify-center gap-2 pt-1">
         <button
           type="button"
-          class="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
+          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary"
           onclick={() => void openWith(props.root, props.target.path, 'default')}
         >
           {t('paths.menu.defaultApp')}
         </button>
         <button
           type="button"
-          class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
           onclick={() => void openWith(props.root, props.target.path, 'explorer')}
         >
           {t('paths.menu.explorer')}
         </button>
         <button
           type="button"
-          class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
           onclick={() => (bytes = true)}
         >
           {t('preview.external.bytes')}

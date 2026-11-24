@@ -6,7 +6,8 @@
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import type { NotebookOutput } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ansiLine, ansiStart } from '$lib/workspace/ansi';
+  import { look } from '$lib/theme.svelte';
+  import { ansiInk, ansiLine, ansiStart } from '$lib/workspace/ansi';
 
   let { outputs, onhtml }: { outputs: readonly NotebookOutput[]; onhtml: (html: string) => void } = $props();
   const t = i18n.t;
@@ -39,17 +40,16 @@
 {#snippet text(value: string, error: boolean)}
   <pre
     class={[
-      'overflow-x-auto rounded-md px-3 py-2 font-mono text-[12.5px] leading-[1.55] whitespace-pre select-text',
-      error ? 'bg-state-error/10 text-body' : 'text-body',
-    ]}>{#each ansi(value) as line, l (l)}{#each line as run, r (r)}<span
-          style:color={run.fg ?? undefined}
-          style:background-color={run.bg ?? undefined}
-          class={[
-            run.bold && 'font-semibold',
-            run.dim && 'opacity-70',
-            run.italic && 'italic',
-            run.underline && 'underline',
-          ]}>{run.text}</span
+      'overflow-x-auto rounded-sm px-3 py-2 font-mono text-code whitespace-pre select-text',
+      error ? 'bg-error-fill/10 text-fg' : 'text-fg',
+    ]}>{#each ansi(value) as line, l (l)}{#each line as run, r (r)}{@const ink = ansiInk(
+          run,
+          look.theme,
+        )}<span
+          style:color={ink.color}
+          style:background-color={ink.background}
+          class={[run.bold && 'font-semibold', run.italic && 'italic', run.underline && 'underline']}
+          >{run.text}</span
         >{/each}{NL}{/each}</pre>
 {/snippet}
 
@@ -64,10 +64,10 @@
         <img
           src={`data:${output.image.mime};base64,${output.image.data}`}
           alt=""
-          class="max-w-full rounded bg-white"
+          class="max-w-full rounded-xs bg-paper"
         />
       {:else if output.svg}
-        <img src={svgUrl(output.svg)} alt="" class="max-w-full rounded bg-white" data-notebook-svg />
+        <img src={svgUrl(output.svg)} alt="" class="max-w-full rounded-xs bg-paper" data-notebook-svg />
       {:else if output.latex}
         <Markdown text={latex(output.latex)} />
       {:else if output.markdown}
@@ -81,7 +81,7 @@
         {@const html = output.html}
         <button
           type="button"
-          class="mt-1 rounded-md border border-border px-2 py-0.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+          class="mt-1 rounded-sm border border-line px-2 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
           data-notebook-html
           onclick={() => onhtml(html)}
         >
@@ -89,7 +89,7 @@
         </button>
       {/if}
       {#if output.blocked.length > 0}
-        <p class="mt-1 text-[12px] text-state-attention" data-notebook-blocked>
+        <p class="mt-1 text-caption text-attention" data-notebook-blocked>
           {t('preview.notebook.blocked', { types: output.blocked.join(', ') })}
         </p>
       {/if}

@@ -62,26 +62,26 @@
   let body = $derived(details?.message.split('\n').slice(1).join('\n').trim() ?? '');
 
   const tone: Record<string, string> = {
-    M: 'text-state-attention',
-    A: 'text-state-done',
-    D: 'text-state-error',
-    R: 'text-[var(--syn-title)]',
-    C: 'text-[var(--syn-title)]',
+    M: 'text-attention',
+    A: 'text-ok',
+    D: 'text-error',
+    R: 'text-attention',
+    C: 'text-attention',
   };
 </script>
 
 <div class="flex h-full min-h-0" data-git-details={commitId.slice(0, 10)}>
-  <div class="flex w-[min(340px,42%)] shrink-0 flex-col border-r border-border">
+  <div class="flex w-[min(340px,42%)] shrink-0 flex-col border-r border-line">
     {#if error}
-      <p class="p-3 text-[12px] text-state-error select-text" role="alert">{error}</p>
+      <p class="p-3 text-caption text-error select-text" role="alert">{error}</p>
     {:else if !details}
-      <p class="flex items-center gap-2 p-3 text-[12px] text-faint">
+      <p class="flex items-center gap-2 p-3 text-caption text-faint">
         <LoaderCircle class="size-3.5 animate-spin" />{t('git.details.loading')}
       </p>
     {:else}
-      <div class="shrink-0 border-b border-border px-3 py-2">
+      <div class="shrink-0 border-b border-line px-3 py-2">
         <div class="flex items-start gap-1">
-          <p class="min-w-0 flex-1 text-[12.5px] font-medium break-words text-foreground select-text">
+          <p class="min-w-0 flex-1 text-label font-medium break-words text-fg select-text">
             {subject}
           </p>
           <IconButton
@@ -94,25 +94,25 @@
         </div>
         {#if body}
           <pre
-            class="mt-1 max-h-28 overflow-y-auto font-sans text-[12px] leading-[1.45] whitespace-pre-wrap text-muted-foreground select-text">{body}</pre>
+            class="mt-1 max-h-28 overflow-y-auto font-sans text-caption leading-[1.45] whitespace-pre-wrap text-muted select-text">{body}</pre>
         {/if}
-        <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[11.5px]">
+        <dl class="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-caption">
           <dt class="text-faint">{t('git.details.author')}</dt>
-          <dd class="truncate text-body select-text" title={details.authorEmail}>
+          <dd class="truncate text-nav select-text" title={details.authorEmail}>
             {details.author} · {fullDate(details.authorTime)}
           </dd>
           {#if details.committer !== details.author || details.committerTime !== details.authorTime}
             <dt class="text-faint">{t('git.details.committer')}</dt>
-            <dd class="truncate text-body select-text" title={details.committerEmail}>
+            <dd class="truncate text-nav select-text" title={details.committerEmail}>
               {details.committer} · {fullDate(details.committerTime)}
             </dd>
           {/if}
           <dt class="text-faint">{t('git.details.id')}</dt>
           <dd class="flex min-w-0 items-center gap-1">
-            <span class="truncate font-mono text-body select-text">{details.id}</span>
+            <span class="truncate font-mono text-nav select-text">{details.id}</span>
             <button
               type="button"
-              class="grid size-4 shrink-0 place-items-center text-faint hover:text-foreground"
+              class="grid size-4 shrink-0 place-items-center text-faint hover:text-fg"
               aria-label={t('git.details.copy')}
               title={t('git.details.copy')}
               onclick={() => void navigator.clipboard?.writeText(details?.id ?? '')}
@@ -126,7 +126,7 @@
               {#each details.parents as p (p)}
                 <button
                   type="button"
-                  class="font-mono text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  class="font-mono text-caption text-muted underline-offset-2 hover:text-fg hover:underline"
                   onclick={() => onselect(p)}
                 >
                   {p.slice(0, 7)}
@@ -136,7 +136,7 @@
           {/if}
         </dl>
       </div>
-      <div class="flex h-6 shrink-0 items-center px-3 text-[11.5px] text-faint">
+      <div class="flex h-6 shrink-0 items-center px-3 text-caption text-faint">
         {t('git.details.files', { count: details.files.length })}
       </div>
       <div
@@ -150,7 +150,7 @@
             role="option"
             aria-selected={f.path === picked}
             class={cn(
-              'flex h-[22px] w-full min-w-0 items-center gap-1.5 px-3 text-left text-[12px]',
+              'flex h-[22px] w-full min-w-0 items-center gap-1.5 px-3 text-left text-caption',
               f.path === picked ? 'bg-selected' : 'hover:bg-hover',
             )}
             title={f.from ? `${f.from} → ${f.path}` : f.path}
@@ -158,17 +158,17 @@
             data-git-file={f.path}
           >
             <FileText class="size-3.5 shrink-0 text-faint" />
-            <span class="shrink-0 truncate text-body">{fileName(f.path)}</span>
-            <span class="min-w-0 flex-1 truncate text-[11px] text-faint">{dirName(f.path)}</span>
+            <span class="shrink-0 truncate text-nav">{fileName(f.path)}</span>
+            <span class="min-w-0 flex-1 truncate text-caption text-faint">{dirName(f.path)}</span>
             {#if f.added !== null && f.removed !== null}
-              <span class="shrink-0 font-mono text-[10.5px] tabular-nums">
-                <span class="text-state-done">+{f.added}</span>
-                <span class="text-state-error">−{f.removed}</span>
+              <span class="shrink-0 font-mono text-caption tabular-nums">
+                <span class="text-ok">+{f.added}</span>
+                <span class="text-error">−{f.removed}</span>
               </span>
             {/if}
             <span
               class={cn(
-                'w-3 shrink-0 text-center font-mono text-[11px] font-semibold',
+                'w-3 shrink-0 text-center font-mono text-caption font-semibold',
                 tone[f.status] ?? 'text-faint',
               )}
             >
@@ -177,7 +177,7 @@
           </button>
         {/each}
         {#if details.filesTruncated}
-          <p class="px-3 py-1 text-[11.5px] text-faint">{t('git.details.filesTruncated')}</p>
+          <p class="px-3 py-1 text-caption text-faint">{t('git.details.filesTruncated')}</p>
         {/if}
       </div>
     {/if}

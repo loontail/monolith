@@ -120,14 +120,14 @@
   <div class="flex h-full min-h-0 flex-col" data-font-viewer={font ? loaded : 'loading'}>
     <div class="min-h-0 flex-1 overflow-auto">
       {#if !font || !face}
-        <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+        <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
       {:else}
         <div class="mx-auto max-w-[920px] px-8 py-6">
           <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 class="text-[20px] font-semibold text-foreground">
+            <h2 class="text-page text-fg">
               {face.fullName ?? face.family ?? target.path.split('/').pop()}
             </h2>
-            <p class="text-[12.5px] text-faint">
+            <p class="text-label text-faint">
               {t('preview.font.weight', { n: face.weight })}
               {#if face.italic}· {t('preview.font.italic')}{/if}
               {#if face.monospaced}· {t('preview.font.monospaced')}{/if}
@@ -135,19 +135,19 @@
             </p>
           </div>
           {#if loaded === 'refused'}
-            <p class="mt-3 text-[13px] text-state-attention" role="status">{t('preview.font.refused')}</p>
+            <p class="mt-3 text-base text-attention" role="status">{t('preview.font.refused')}</p>
           {:else if loaded === 'loading'}
-            <p class="mt-3 text-[13px] text-faint">{t('preview.font.loading')}</p>
+            <p class="mt-3 text-base text-faint">{t('preview.font.loading')}</p>
           {:else}
             <input
               type="text"
-              class="mt-4 h-8 w-full rounded-md border border-border bg-transparent px-2.5 text-[13px] text-foreground outline-none focus:border-ring"
+              class="mt-4 h-8 w-full rounded-sm border border-line bg-transparent px-2.5 text-base text-fg outline-none focus:border-fg"
               aria-label={t('preview.font.sampleLabel')}
               maxlength="200"
               bind:value={sample}
             />
             {#each axes.filter((a) => a.tag in values) as axis (axis.tag)}
-              <label class="mt-2 flex items-center gap-3 text-[12px] text-faint">
+              <label class="mt-2 flex items-center gap-3 text-caption text-faint">
                 <span class="w-12 font-mono">{axis.tag}</span>
                 <input
                   type="range"
@@ -163,9 +163,9 @@
             <div class="mt-4 space-y-3 overflow-hidden" data-font-sample>
               {#each SIZES as size (size)}
                 <div class="flex items-baseline gap-4">
-                  <span class="w-8 shrink-0 text-right text-[11px] text-faint tabular-nums">{size}</span>
+                  <span class="w-8 shrink-0 text-right text-caption text-faint tabular-nums">{size}</span>
                   <span
-                    class="truncate text-foreground"
+                    class="truncate text-fg"
                     style:font-family={`"${family}"`}
                     style:font-size="{size}px"
                     style:font-weight="400"
@@ -178,13 +178,13 @@
               {/each}
             </div>
             {#if chars.length > 0}
-              <h3 class="mt-7 mb-2 text-[13px] font-medium text-muted-foreground">
+              <h3 class="mt-7 mb-2 text-base font-medium text-muted">
                 {t('preview.font.characterMap')}
               </h3>
               <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-px" data-font-characters>
                 {#each chars as ch (ch)}
                   <span
-                    class="grid h-11 place-items-center rounded text-[22px] text-body hover:bg-hover"
+                    class="grid h-11 place-items-center rounded-xs text-page text-nav hover:bg-hover"
                     style:font-family={`"${family}"`}
                     style:font-variation-settings={variation}
                     title={`U+${(ch.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`}
@@ -196,7 +196,7 @@
               {#if chars.length >= limit}
                 <button
                   type="button"
-                  class="mt-3 text-[12.5px] text-muted-foreground hover:text-foreground"
+                  class="mt-3 text-label text-muted hover:text-fg"
                   onclick={() => (limit += STEP)}
                 >
                   {t('preview.font.more')}
@@ -204,18 +204,18 @@
               {/if}
             {/if}
           {/if}
-          <h3 class="mt-7 mb-2 text-[13px] font-medium text-muted-foreground">{t('preview.font.details')}</h3>
-          <dl class="grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+          <h3 class="mt-7 mb-2 text-base font-medium text-muted">{t('preview.font.details')}</h3>
+          <dl class="grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-base">
             {#each facts as [name, value] (name)}
               <dt class="text-faint">{name}</dt>
-              <dd class="break-words whitespace-pre-wrap text-body select-text">{value}</dd>
+              <dd class="break-words whitespace-pre-wrap text-nav select-text">{value}</dd>
             {/each}
           </dl>
         </div>
       {/if}
     </div>
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 overflow-hidden border-t border-line px-3 text-caption whitespace-nowrap text-faint tabular-nums"
     >
       {#if font && face}
         <span>{t('preview.font.glyphs', { count: face.glyphs.toLocaleString() })}</span>

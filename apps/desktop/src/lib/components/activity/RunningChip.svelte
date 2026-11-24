@@ -39,7 +39,7 @@
 {#if work && work.total > 0}
   <span
     class={cn(
-      'inline-flex h-4 shrink-0 items-center gap-0.5 text-[11px] leading-none text-muted-foreground tabular-nums',
+      'inline-flex h-4 shrink-0 items-center gap-0.5 text-caption leading-none text-muted tabular-nums',
       className,
     )}
     role="img"

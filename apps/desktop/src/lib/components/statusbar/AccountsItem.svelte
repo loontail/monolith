@@ -15,7 +15,7 @@
     type LoginExpiry,
   } from '$lib/attention/model';
   import type { RateLimit } from '$lib/chat/events';
-  import { safeColor } from '$lib/chats';
+  import { identityColor } from '$lib/identity';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -81,7 +81,7 @@
         <StatusButton {...props} data-status-account={view.profile.id} aria-label={label(view, w, expiry)}>
           <span
             class="size-1.5 shrink-0 rounded-full"
-            style:background={safeColor(view.profile.color)}
+            style:background={identityColor(view.profile.color)}
             aria-hidden="true"
           ></span>
           <span class="max-w-28 truncate">{view.profile.label}</span>
@@ -89,8 +89,8 @@
             <span
               class={cn(
                 'tabular-nums',
-                tone === 'limit' && 'text-state-error',
-                tone === 'near' && 'text-state-attention',
+                tone === 'limit' && 'text-error',
+                tone === 'near' && 'text-attention',
                 tone === 'ok' && 'text-faint',
               )}
               data-limit={tone}
@@ -102,7 +102,7 @@
             <span
               class={cn(
                 'flex items-center gap-0.5',
-                expiry.level === 'warning' ? 'text-state-attention' : 'text-state-error',
+                expiry.level === 'warning' ? 'text-attention' : 'text-error',
               )}
               data-expiry={expiry.level}
             >

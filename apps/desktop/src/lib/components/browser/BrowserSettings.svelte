@@ -118,31 +118,28 @@
     aria-checked={on}
     aria-labelledby="browser-{id}-label"
     class={cn(
-      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-      on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+      'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+      on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
     )}
     onclick={run}
   >
     <span
-      class={cn(
-        'size-4 rounded-full transition-transform duration-150',
-        on ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
-      )}
+      class={cn('size-4 rounded-full transition-transform', on ? 'translate-x-4 surface-ground' : 'bg-muted')}
     ></span>
   </button>
 {/snippet}
 
 {#if browser.status && !browser.available}
-  <p class="text-[13px] text-muted-foreground">{t('browser.error.unsupported')}</p>
+  <p class="text-base text-muted">{t('browser.error.unsupported')}</p>
 {:else if settings}
   <div class="flex max-w-[620px] flex-col gap-3" data-browser-settings>
-    <div class="flex items-start justify-between gap-6 rounded-xl border border-border px-4 py-3">
+    <div class="flex items-start justify-between gap-6 rounded-md border border-line px-4 py-3">
       <div class="min-w-0">
-        <p class="text-[13px] font-medium text-foreground">{t('browser.setting.links')}</p>
-        <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t('browser.setting.links.note')}</p>
+        <p class="text-base font-medium text-fg">{t('browser.setting.links')}</p>
+        <p class="mt-0.5 text-label leading-5 text-muted">{t('browser.setting.links.note')}</p>
       </div>
       <div
-        class="flex shrink-0 rounded-lg border border-border p-0.5"
+        class="flex shrink-0 rounded-md border border-line p-0.5"
         role="radiogroup"
         aria-label={t('browser.setting.links')}
       >
@@ -152,10 +149,8 @@
             role="radio"
             aria-checked={settings.linksInPane === pane}
             class={cn(
-              'rounded-md px-2.5 py-1 text-[12px]',
-              settings.linksInPane === pane
-                ? 'bg-selected text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
+              'rounded-sm px-2.5 py-1 text-caption',
+              settings.linksInPane === pane ? 'bg-selected text-fg' : 'text-muted hover:text-fg',
             )}
             onclick={() => void browser.setSettings({ linksInPane: pane })}
           >
@@ -165,18 +160,18 @@
       </div>
     </div>
 
-    <div class="rounded-xl border border-border px-4 py-3" data-setting="browser-search">
+    <div class="rounded-md border border-line px-4 py-3" data-setting="browser-search">
       <div class="flex items-start justify-between gap-6">
         <div class="min-w-0">
-          <p id="browser-search-label" class="text-[13px] font-medium text-foreground">
+          <p id="browser-search-label" class="text-base font-medium text-fg">
             {t('browser.setting.search')}
           </p>
-          <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+          <p class="mt-0.5 text-label leading-5 text-muted">
             {t('browser.setting.search.note')}
           </p>
         </div>
         <select
-          class="h-7 shrink-0 rounded-md border border-border-strong bg-input px-2 text-[12.5px] text-foreground outline-none focus:border-ring"
+          class="h-7 shrink-0 rounded-sm border border-line-strong surface-card px-2 text-label text-fg outline-none focus:border-fg"
           aria-labelledby="browser-search-label"
           value={shownChoice}
           onchange={(e) => void pickSearch(e.currentTarget.value)}
@@ -188,7 +183,7 @@
       </div>
       {#if shownChoice === 'custom'}
         <input
-          class="mt-2.5 h-7 w-full rounded-md border border-border-strong bg-input px-2 font-mono text-[12px] text-foreground outline-none focus:border-ring"
+          class="mt-2.5 h-7 w-full rounded-sm border border-line-strong surface-card px-2 font-mono text-caption text-fg outline-none focus:border-fg"
           placeholder="https://search.example/?q=%s"
           aria-label={t('browser.setting.search.address')}
           spellcheck="false"
@@ -200,41 +195,41 @@
 
     {#each switches.filter((s) => s.shown) as s (s.id)}
       <div
-        class="flex items-start justify-between gap-6 rounded-xl border border-border px-4 py-3"
+        class="flex items-start justify-between gap-6 rounded-md border border-line px-4 py-3"
         data-setting="browser-{s.id}"
       >
         <div class="min-w-0">
-          <p id="browser-{s.id}-label" class="text-[13px] font-medium text-foreground">{t(s.label)}</p>
-          <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">{t(s.note)}</p>
+          <p id="browser-{s.id}-label" class="text-base font-medium text-fg">{t(s.label)}</p>
+          <p class="mt-0.5 text-label leading-5 text-muted">{t(s.note)}</p>
         </div>
         {@render toggle(s.id, settings[s.id], () => flip(s.id))}
       </div>
     {/each}
-    <p class="px-1 text-[12px] text-faint">{t('browser.setting.next')}</p>
+    <p class="px-1 text-caption text-faint">{t('browser.setting.next')}</p>
 
-    <h3 class="mt-3 text-[13px] font-medium text-foreground">{t('browser.identities')}</h3>
-    <p class="-mt-2 text-[12.5px] leading-5 text-muted-foreground">{t('browser.identities.note')}</p>
-    <div class="overflow-hidden rounded-xl border border-border">
+    <h3 class="mt-3 text-base font-medium text-fg">{t('browser.identities')}</h3>
+    <p class="-mt-2 text-label leading-5 text-muted">{t('browser.identities.note')}</p>
+    <div class="overflow-hidden rounded-md border border-line">
       {#each identities as view, i (identityKey(view.identity))}
         {@const key = identityKey(view.identity)}
         {@const profile = profileOf(view.identity)}
-        <div class={cn('px-4 py-2.5', i > 0 && 'border-t border-border')} data-browser-identity-row={key}>
+        <div class={cn('px-4 py-2.5', i > 0 && 'border-t border-line')} data-browser-identity-row={key}>
           <div class="flex items-center gap-2.5">
             {#if profile}
               <ProfileAvatar label={profile.label} color={profile.color} size={18} />
             {:else}
               <EyeOff class="size-4 text-faint" />
             {/if}
-            <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
+            <span class="min-w-0 flex-1 truncate text-base text-fg">
               {nameOf(view.identity)}
-              {#if view.running}<span class="text-[11.5px] text-faint">
+              {#if view.running}<span class="text-caption text-faint">
                   · {t('browser.identities.running')}
                 </span>{/if}
             </span>
             {#if view.inPrivate}
-              <span class="text-[12px] text-faint">{t('browser.identity.cleanNote')}</span>
+              <span class="text-caption text-faint">{t('browser.identity.cleanNote')}</span>
             {:else}
-              <span id="browser-keep-{key}-label" class="text-[12px] text-muted-foreground">
+              <span id="browser-keep-{key}-label" class="text-caption text-muted">
                 {t('browser.identities.keep')}
               </span>
               {@render toggle(
@@ -247,7 +242,7 @@
           <div class="mt-1.5 flex items-center gap-1">
             <button
               type="button"
-              class="flex items-center gap-1 rounded-md px-1 py-0.5 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="flex items-center gap-1 rounded-sm px-1 py-0.5 text-caption text-muted hover:bg-hover hover:text-fg"
               aria-expanded={open === key}
               onclick={() => void unfold(view)}
               data-browser-sites={key}
@@ -276,11 +271,11 @@
             {/if}
           </div>
           {#if open === key}
-            <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-[12px]" data-browser-site-list>
+            <ul class="mt-1 flex flex-col gap-0.5 pl-5 text-caption" data-browser-site-list>
               {#each sites as rule (`${rule.origin}|${rule.feature}`)}
                 <li class="flex items-center gap-2">
-                  <span class="min-w-0 flex-1 truncate font-mono text-[11.5px] text-body">{rule.origin}</span>
-                  <span class="text-muted-foreground">
+                  <span class="min-w-0 flex-1 truncate font-mono text-caption text-nav">{rule.origin}</span>
+                  <span class="text-muted">
                     {t(FEATURE_LABEL[rule.feature])} · {rule.allow
                       ? t('browser.identities.allowed')
                       : t('browser.identities.refused')}

@@ -5,6 +5,7 @@
 import type { Profile } from '$lib/ipc/client';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { ACCOUNT_COLORS, identityColor } from '$lib/identity';
 import {
   NO_ACCOUNT_META,
   NO_PROFILE_FEATURES,
@@ -13,21 +14,8 @@ import {
   type SignInState,
 } from '$lib/runtime/types';
 
-/**
- * Eight swatches for new accounts (colour is identity here, never state). They keep away
- * from the state hues (profiles.md T8: needs-you amber, done green, error red), so an
- * avatar never reads as a state; the account is never shown by colour alone either.
- */
-export const ACCOUNT_COLORS: readonly string[] = [
-  '#5b8def',
-  '#c26fd6',
-  '#3fb6b6',
-  '#d0679d',
-  '#9a7cf0',
-  '#7c86e8',
-  '#62b0d8',
-  '#a3a3a3',
-];
+// The swatches live in $lib/identity; here until the last importer moved.
+export { ACCOUNT_COLORS };
 
 /** The plan names `subscriptionType` uses, as people say them. */
 const PLAN_LABEL: Readonly<Record<string, string>> = {
@@ -69,9 +57,9 @@ export function defaultLabel(used: readonly string[]): string {
   }
 }
 
-/** The first swatch no account uses yet (or the first one). */
+/** The first swatch no account uses yet (or the first one); an old stored colour takes its new one. */
 export function defaultColor(used: readonly string[]): string {
-  const taken = new Set(used.map((c) => c.toLocaleLowerCase()));
+  const taken = new Set(used.map((c) => identityColor(c).toLocaleLowerCase()));
   return ACCOUNT_COLORS.find((c) => !taken.has(c)) ?? (ACCOUNT_COLORS[0] as string);
 }
 

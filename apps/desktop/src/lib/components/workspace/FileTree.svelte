@@ -569,7 +569,7 @@
 
 {#snippet rowView(row: Row)}
   {#if row.kind === 'note'}
-    <div class="flex h-6 items-center text-[12px] text-faint" style:padding-left="{10 + row.depth * 14}px">
+    <div class="flex h-6 items-center text-caption text-faint" style:padding-left="{10 + row.depth * 14}px">
       {row.note === 'loading'
         ? t('layout.files.loading')
         : row.note === 'failed'
@@ -593,8 +593,8 @@
       {/if}
       <input
         class={cn(
-          'h-5 min-w-0 flex-1 rounded-[4px] border bg-input px-1.5 text-[12.5px] text-foreground outline-none',
-          nameError ? 'border-[var(--state-error)]' : 'border-border-strong focus:border-ring',
+          'h-5 min-w-0 flex-1 rounded-xs border surface-card px-1.5 text-label text-fg outline-none',
+          nameError ? 'border-error' : 'border-line-strong focus:border-fg',
         )}
         aria-label={t('files.nameLabel')}
         aria-invalid={nameError !== null}
@@ -613,7 +613,7 @@
     </div>
     {#if nameError}
       <p
-        class="absolute z-10 mx-2 rounded-md border border-border-strong bg-popover px-2 py-1 text-[11.5px] text-popover-foreground shadow"
+        class="absolute z-sticky mx-2 rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg shadow"
         style:margin-left="{22 + row.depth * 14}px"
         role="alert"
       >
@@ -632,11 +632,11 @@
       aria-expanded={entry.isDir ? open.has(row.path) : undefined}
       tabindex={focused === row.path || (!focused && row === rows[0]) ? 0 : -1}
       class={cn(
-        'relative flex h-6 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[12.5px] text-body hover:bg-hover',
-        selected.has(row.path) && 'bg-selected text-foreground',
-        current === row.path && !selected.has(row.path) && 'bg-hover text-foreground',
-        (entry.ignored || entry.hidden) && 'opacity-50',
-        drag?.active && drag.over === row.path && 'bg-selected ring-1 ring-ring',
+        'relative flex h-6 w-full items-center gap-1.5 rounded-sm pr-2 text-left text-label text-nav hover:bg-hover',
+        (entry.ignored || entry.hidden) && 'text-faint',
+        selected.has(row.path) && 'bg-selected text-fg',
+        current === row.path && !selected.has(row.path) && 'bg-hover text-fg',
+        drag?.active && drag.over === row.path && 'bg-selected ring-1 ring-primary',
       )}
       style:padding-left="{8 + row.depth * 14}px"
       title={row.path}
@@ -652,8 +652,7 @@
       data-file-row={row.path}
     >
       {#each Array.from({ length: row.depth }, (_, d) => d) as d (d)}
-        <span class="absolute inset-y-0 w-px bg-border" style:left="{15 + d * 14}px" aria-hidden="true"
-        ></span>
+        <span class="absolute inset-y-0 w-px bg-line" style:left="{15 + d * 14}px" aria-hidden="true"></span>
       {/each}
       {#if entry.isDir}
         {#if open.has(row.path)}
@@ -664,7 +663,7 @@
       {:else}
         <FileText class="ml-[18px] size-3.5 shrink-0 text-faint" />
       {/if}
-      <span class={cn('min-w-0 flex-1 truncate', by && 'text-foreground')}>{entry.name}</span>
+      <span class={cn('min-w-0 flex-1 truncate', by && 'text-fg')}>{entry.name}</span>
       {#if entry.link}
         <span title={entry.link === 'junction' ? t('files.junction') : t('files.symlink')} data-link-badge>
           <Link2 class="size-3 text-faint" />
@@ -672,18 +671,18 @@
       {/if}
       {#if by}
         <span title={t('editor.editedBy', { chat: by.title })} data-file-edited>
-          <Bot class="size-3 text-muted-foreground" />
+          <Bot class="size-3 text-muted" />
         </span>
       {/if}
       {#if dirty}
-        <span class="size-1.5 shrink-0 rounded-full bg-foreground/80" title={t('layout.tab.unsaved')}></span>
+        <span class="size-1.5 shrink-0 rounded-full bg-fg/80" title={t('layout.tab.unsaved')}></span>
       {/if}
     </button>
   {/if}
 {/snippet}
 
 <div class="flex min-h-0 flex-1 flex-col" data-files-view data-file-tree>
-  <div class="flex h-8 shrink-0 items-center gap-1 pr-1.5 pl-3 text-[12px]">
+  <div class="flex h-8 shrink-0 items-center gap-1 pr-1.5 pl-3 text-caption">
     {#if root && roots && roots.length > 1}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -691,7 +690,7 @@
             <button
               type="button"
               {...props}
-              class="flex min-w-0 items-center gap-1 text-muted-foreground hover:text-foreground"
+              class="flex min-w-0 items-center gap-1 text-muted hover:text-fg"
               aria-label={t('layout.files.root')}
             >
               <span class="truncate">{root.path}</span>
@@ -708,7 +707,7 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     {:else if root}
-      <span class="min-w-0 truncate text-muted-foreground" title={root.path}>{root.path}</span>
+      <span class="min-w-0 truncate text-muted" title={root.path}>{root.path}</span>
     {/if}
     <span class="ml-auto flex shrink-0 items-center">
       <IconButton
@@ -738,10 +737,10 @@
 
   <RefusedFolder reason={refusals.of(projectId)} />
   {#if failed}
-    <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.failed')}</p>
+    <p class="px-3 py-2 text-label text-muted">{t('layout.files.failed')}</p>
   {:else if roots && !root}
     {#if !refusals.of(projectId)}
-      <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.empty')}</p>
+      <p class="px-3 py-2 text-label text-muted">{t('layout.files.empty')}</p>
     {/if}
   {:else if root}
     <div
@@ -768,7 +767,7 @@
       </div>
     </div>
   {:else}
-    <p class="px-3 py-2 text-[12px] text-faint">{t('layout.files.loading')}</p>
+    <p class="px-3 py-2 text-caption text-faint">{t('layout.files.loading')}</p>
   {/if}
 </div>
 

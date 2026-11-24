@@ -143,7 +143,7 @@
     {#if prompt}
       <div class="flex items-start gap-3.5 px-6 pt-6 pb-4">
         <span
-          class="grid size-10 shrink-0 place-items-center rounded-xl border border-border-strong bg-hover text-foreground"
+          class="grid size-10 shrink-0 place-items-center rounded-md border border-line-strong bg-hover text-fg"
         >
           <FolderLock class="size-[18px]" />
         </span>
@@ -157,7 +157,7 @@
                   ? t('trust.changedTitle')
                   : t('trust.title')}
           </AlertDialog.Title>
-          <p class="mt-1 truncate font-mono text-[12px] text-muted-foreground select-text" title={folder}>
+          <p class="mt-1 truncate font-mono text-caption text-muted select-text" title={folder}>
             {folder}
           </p>
           <AlertDialog.Description class="mt-2">
@@ -173,43 +173,40 @@
       </div>
 
       {#if prompt.worktreeId}
-        <p
-          class="-mt-1 flex items-start gap-2 px-6 pb-4 text-[12.5px] text-muted-foreground"
-          data-trust-worktree
-        >
+        <p class="-mt-1 flex items-start gap-2 px-6 pb-4 text-label text-muted" data-trust-worktree>
           <Info class="mt-0.5 size-3.5 shrink-0" />{t('trust.worktreeNote')}
         </p>
       {/if}
-      <div class="max-h-[min(46vh,420px)] overflow-y-auto border-y border-border bg-background/60 px-6 py-4">
+      <div class="max-h-[min(46vh,420px)] overflow-y-auto border-y border-line bg-ground/60 px-6 py-4">
         {#if prompt.busy && !prompt.status}
-          <p class="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <p class="flex items-center gap-2 text-base text-muted">
             <LoaderCircle class="size-4 animate-spin" />{t('trust.loading')}
           </p>
         {:else if prompt.error && !prompt.status}
-          <p class="text-[12.5px] text-state-error select-text" role="alert">
+          <p class="text-label text-error select-text" role="alert">
             {t('trust.statusError', { message: prompt.error.message })}
           </p>
         {:else if sections.length === 0}
-          <p class="text-[13px] text-muted-foreground">{t('trust.nothing')}</p>
+          <p class="text-base text-muted">{t('trust.nothing')}</p>
         {:else}
           <div class="flex flex-col gap-5">
             {#each sections as section (section.applies)}
               <section data-trust-section={section.applies}>
-                <h3 class="text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                <h3 class="text-label font-semibold text-muted">
                   {t(sectionTitle[section.applies])}
                 </h3>
-                <p class="mt-0.5 text-[12px] text-muted-foreground">{t(sectionHint[section.applies])}</p>
+                <p class="mt-0.5 text-caption text-muted">{t(sectionHint[section.applies])}</p>
                 <div class="mt-2.5 flex flex-col gap-4">
                   {#each section.groups as group (group.kind)}
                     {@const Icon = icon[group.kind]}
                     <section data-trust-group={group.kind}>
-                      <h4 class="flex items-center gap-2 text-[12.5px] font-medium text-foreground">
-                        <Icon class="size-3.5 text-muted-foreground" />
+                      <h4 class="flex items-center gap-2 text-label font-medium text-fg">
+                        <Icon class="size-3.5 text-muted" />
                         {t(heading[group.kind])}
                         <span class="font-normal text-faint tabular-nums">{group.items.length}</span>
                       </h4>
                       {#if hint[group.kind]}
-                        <p class="mt-0.5 ml-[22px] text-[12px] text-muted-foreground">
+                        <p class="mt-0.5 ml-[22px] text-caption text-muted">
                           {t(hint[group.kind] as MessageKey)}
                         </p>
                       {/if}
@@ -218,23 +215,23 @@
                           {@const chips = trustChips(item)}
                           <li
                             class={[
-                              'rounded-lg border px-3 py-1.5',
+                              'rounded-md border px-3 py-1.5',
                               item.blocking
-                                ? 'border-state-error/40 bg-state-error/[0.06]'
-                                : 'border-border bg-card',
+                                ? 'border-error/40 bg-error-fill/[0.06]'
+                                : 'border-line surface-card',
                             ]}
                           >
-                            <div class="flex items-baseline gap-2 text-[12.5px]">
-                              <span class="min-w-0 font-mono break-all text-foreground select-text">
+                            <div class="flex items-baseline gap-2 text-label">
+                              <span class="min-w-0 font-mono break-all text-fg select-text">
                                 {item.name}
                               </span>
                               {#if item.blocking}
-                                <span class="shrink-0 text-[11px] font-medium text-state-error">
+                                <span class="shrink-0 text-caption font-medium text-error">
                                   {t('trust.blocks')}
                                 </span>
                               {:else if item.warning}
                                 <span
-                                  class="shrink-0 rounded-full border border-state-attention/40 px-1.5 text-[11px] text-state-attention"
+                                  class="shrink-0 rounded-full border border-attention-fill/40 px-1.5 text-caption text-attention"
                                 >
                                   {warningText[item.warning]
                                     ? t(warningText[item.warning] as MessageKey)
@@ -243,7 +240,7 @@
                               {/if}
                               {#if item.source}
                                 <span
-                                  class="ml-auto min-w-0 shrink truncate font-mono text-[11px] text-faint"
+                                  class="ml-auto min-w-0 shrink truncate font-mono text-caption text-faint"
                                   title={item.source}
                                 >
                                   {item.source}
@@ -255,10 +252,10 @@
                                 {#each chips as chip (chip)}
                                   <span
                                     class={[
-                                      'rounded-full border px-1.5 text-[11px] leading-[18px]',
+                                      'rounded-full border px-1.5 text-caption leading-[18px]',
                                       ATTENTION_CHIPS.has(chip)
-                                        ? 'border-state-attention/40 text-state-attention'
-                                        : 'border-border text-muted-foreground',
+                                        ? 'border-attention-fill/40 text-attention'
+                                        : 'border-line text-muted',
                                     ]}
                                   >
                                     {chipText[chip] ? t(chipText[chip] as MessageKey) : chip}
@@ -268,7 +265,7 @@
                             {/if}
                             {#if item.detail}
                               <p
-                                class="mt-0.5 font-mono text-[11.5px] leading-[1.5] break-all whitespace-pre-wrap text-muted-foreground select-text"
+                                class="mt-0.5 font-mono text-caption leading-[1.5] break-all whitespace-pre-wrap text-muted select-text"
                               >
                                 {item.detail}
                               </p>
@@ -286,16 +283,16 @@
       </div>
 
       {#if gateUpdated && !blocking}
-        <p class="mx-6 mt-4 flex items-start gap-2 text-[12.5px] text-foreground" data-trust-gate-updated>
-          <Info class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />{t('trust.gateUpdatedNote')}
+        <p class="mx-6 mt-4 flex items-start gap-2 text-label text-fg" data-trust-gate-updated>
+          <Info class="mt-0.5 size-3.5 shrink-0 text-muted" />{t('trust.gateUpdatedNote')}
         </p>
       {:else if prompt.status?.changed && !blocking}
-        <p class="mx-6 mt-4 flex items-start gap-2 text-[12.5px] text-state-attention">
+        <p class="mx-6 mt-4 flex items-start gap-2 text-label text-attention">
           <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{t('trust.changedNote')}
         </p>
       {/if}
       {#if prompt.error && prompt.status}
-        <p class="mx-6 mt-4 text-[12.5px] text-state-error select-text" role="alert">
+        <p class="mx-6 mt-4 text-label text-error select-text" role="alert">
           {t('trust.error', { message: prompt.error.message })}
         </p>
       {/if}
@@ -305,7 +302,7 @@
           <span class="flex-1"></span>
           <AlertDialog.Cancel>{t('common.close')}</AlertDialog.Cancel>
         {:else}
-          <p class="min-w-0 flex-1 text-[12px] leading-4 text-muted-foreground">{t(then[prompt.then])}</p>
+          <p class="min-w-0 flex-1 text-caption leading-4 text-muted">{t(then[prompt.then])}</p>
           <AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
           <Button disabled={!prompt.status || prompt.busy} onclick={() => void sessions.acceptTrust()}>
             {#if prompt.busy && prompt.status}<LoaderCircle class="animate-spin" />{/if}

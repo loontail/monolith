@@ -1,11 +1,31 @@
-// Helpers shared by the shadcn-svelte components in $lib/components/ui.
+// Class names: joined, with later Tailwind utilities winning over earlier ones.
 
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { extendTailwindMerge, type ClassNameValue, type ConfigExtension } from 'tailwind-merge';
+
+/**
+ * What tailwind-merge must know of our scales (styles/theme.css). Without it a named text size
+ * such as `text-caption` reads as a colour and is dropped beside `text-muted`, and a surface
+ * does not replace a ground. `ui/tv.ts` gives tailwind-variants the same.
+ */
+export const twMergeExtension = {
+  extend: {
+    theme: {
+      text: ['caption', 'label', 'row', 'title', 'dialog', 'page', 'hero', 'code'],
+      shadow: ['pop', 'window'],
+    },
+    classGroups: {
+      'bg-color': ['surface-ground', 'surface-side', 'surface-card', 'surface-detail', 'surface-paper'],
+      z: ['z-sticky', 'z-bar', 'z-resize', 'z-float', 'z-window', 'z-dialog', 'z-pop', 'z-notice', 'z-tip'],
+    },
+  },
+} satisfies ConfigExtension<string, string>;
+
+const merge: (...classes: ClassNameValue[]) => string = extendTailwindMerge(twMergeExtension);
 
 /** Joins class names; later Tailwind utilities win over conflicting earlier ones. */
 export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
+  return merge(clsx(inputs));
 }
 
 export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, 'child'> : T;

@@ -28,7 +28,7 @@
     </AlertDialog.Header>
     {#if project}
       <p
-        class="truncate rounded-md border border-border bg-hover px-2.5 py-1.5 text-left font-mono text-[12px] text-muted-foreground select-text [direction:rtl]"
+        class="truncate rounded-sm border border-line bg-hover px-2.5 py-1.5 text-left font-mono text-caption text-muted select-text [direction:rtl]"
         title={project.path}
       >
         <bdi>{project.path}</bdi>

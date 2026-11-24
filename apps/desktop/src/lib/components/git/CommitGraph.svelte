@@ -1,8 +1,8 @@
 <script lang="ts">
   // The repository's history as a graph (W4-04; ide-program.md W4-04, the user's request
   // of 2026-11-24): one row per commit with its lane, refs, subject, author, age and id.
-  // Our own drawing: the first line in the text colour, other lines in muted hues, the
-  // checked-out commit ringed, the uncommitted changes as a hollow dashed node on top.
+  // Our own drawing: the lanes' colours (tokens `--lane-n`), the checked-out commit ringed, the
+  // uncommitted changes as a hollow dashed node on top.
   // Only the rows on screen exist in the DOM (virtualised), so 10k commits scroll like 100.
   // While a filter is on, only matches are listed and the lines are left out (they would
   // connect commits that are not shown). Reads only; a click selects.
@@ -21,7 +21,8 @@
     WORKING_ID,
     type GraphItem,
   } from '$lib/git/graph';
-  import { fullDate, initials, nameHue, shortAge } from '$lib/git/model';
+  import { fullDate, initials, shortAge } from '$lib/git/model';
+  import { ringColor } from '$lib/identity';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
@@ -134,7 +135,7 @@
           aria-selected={on}
           tabindex="-1"
           class={cn(
-            'flex cursor-default items-center gap-2 pr-3 text-[12px]',
+            'flex cursor-default items-center gap-2 pr-3 text-caption',
             on ? 'bg-selected' : 'hover:bg-hover',
           )}
           style:height="{H}px"
@@ -177,10 +178,12 @@
               {#each list.slice(0, 3) as r (r.name)}
                 <span
                   class={cn(
-                    'flex h-4 max-w-[160px] shrink-0 items-center gap-0.5 rounded-[4px] border px-1 text-[10.5px] leading-none',
+                    'flex h-4 max-w-[160px] shrink-0 items-center gap-0.5 rounded-xs border px-1 text-caption leading-none',
                     r.head
-                      ? 'border-foreground/40 bg-selected font-semibold text-foreground'
-                      : 'border-border-strong text-muted-foreground',
+                      ? 'border-transparent bg-ref-head text-on-ref'
+                      : r.kind === 'branch'
+                        ? 'border-transparent bg-ref-local text-on-ref'
+                        : 'border-line-strong text-muted',
                   )}
                   title={r.name}
                   data-git-ref={r.short}
@@ -193,7 +196,7 @@
               {/each}
               {#if list.length > 3}
                 <span
-                  class="shrink-0 text-[10.5px] text-faint"
+                  class="shrink-0 text-caption text-faint"
                   title={list
                     .slice(3)
                     .map((r) => r.short)
@@ -203,37 +206,35 @@
                 </span>
               {/if}
               <span
-                class={cn('min-w-0 truncate', c.parents.length > 1 ? 'text-muted-foreground' : 'text-body')}
+                class={cn('min-w-0 truncate', c.parents.length > 1 ? 'text-muted' : 'text-nav')}
                 title={c.subject}
               >
                 {c.subject}
               </span>
             </span>
             {#if showAuthor}
-              <span
-                class="flex w-32 shrink-0 items-center gap-1.5 truncate text-[11.5px] text-muted-foreground"
-              >
+              <span class="flex w-32 shrink-0 items-center gap-1.5 truncate text-caption text-muted">
                 <span
-                  class="grid size-4 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold text-white"
-                  style:background="hsl({nameHue(c.author)} 32% 42%)"
+                  class="grid size-4.5 shrink-0 place-items-center rounded-full text-caption leading-none font-semibold text-fg"
+                  style:box-shadow="inset 0 0 0 2px {ringColor(c.author)}"
                   aria-hidden="true"
                 >
-                  {initials(c.author)}
+                  {initials(c.author)[0]}
                 </span>
                 <span class="truncate">{c.author}</span>
               </span>
             {/if}
             <span
-              class="w-[72px] shrink-0 truncate text-right text-[11.5px] text-faint"
+              class="w-[72px] shrink-0 truncate text-right text-caption text-faint"
               title={fullDate(c.time)}
             >
               {age(c.time)}
             </span>
             {#if showId}
-              <span class="w-14 shrink-0 font-mono text-[11px] text-faint">{c.id.slice(0, 7)}</span>
+              <span class="w-14 shrink-0 font-mono text-caption text-faint">{c.id.slice(0, 7)}</span>
             {/if}
           {:else}
-            <span class="min-w-0 flex-1 truncate font-medium text-foreground">{working}</span>
+            <span class="min-w-0 flex-1 truncate font-medium text-fg">{working}</span>
           {/if}
         </div>
       {/each}
@@ -242,26 +243,6 @@
 </div>
 
 <style>
-  .git-graph {
-    --lane-0: var(--foreground);
-    --lane-1: #3b78c4;
-    --lane-2: #c2560c;
-    --lane-3: #2f8a4c;
-    --lane-4: #8b4fd6;
-    --lane-5: #0f7f8f;
-    --lane-6: #b8457a;
-    --lane-7: #9a7412;
-  }
-  :global(.dark) .git-graph {
-    --lane-0: #e8e8e8;
-    --lane-1: #6ea2e6;
-    --lane-2: #ea8b5c;
-    --lane-3: #66c487;
-    --lane-4: #b38cf0;
-    --lane-5: #52bfcd;
-    --lane-6: #e47fae;
-    --lane-7: #d6b052;
-  }
   .edge {
     fill: none;
     stroke-width: 1.6;
@@ -272,7 +253,7 @@
     stroke-width: 1.5;
   }
   .working {
-    fill: var(--background);
+    fill: var(--ground);
     stroke-width: 1.5;
     stroke-dasharray: 2 2;
   }

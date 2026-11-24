@@ -14,7 +14,7 @@
   bind:this={ref}
   data-slot="kbd"
   class={cn(
-    'pointer-events-none inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-border bg-hover px-1 font-sans text-[11px] leading-none font-medium text-muted-foreground select-none',
+    'pointer-events-none inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-xs border border-line bg-hover px-1 font-sans text-caption leading-none font-medium text-muted select-none',
     className,
   )}
   {...restProps}

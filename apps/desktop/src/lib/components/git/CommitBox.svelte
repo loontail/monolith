@@ -55,7 +55,7 @@
   {#if multiline}
     <textarea
       rows="3"
-      class="min-h-[52px] w-full resize-y rounded-md border border-border bg-input px-2 py-1.5 text-[12px] leading-[1.45] text-foreground placeholder:text-faint focus:border-border-strong focus:outline-none"
+      class="min-h-[52px] w-full resize-y rounded-sm border border-line surface-card px-2 py-1.5 text-caption leading-[1.45] text-fg placeholder:text-faint focus:border-line-strong focus:outline-none"
       placeholder={amend ? t('git.commit.amendPlaceholder') : t('git.commit.placeholder')}
       aria-label={t('git.commit.message')}
       value={message}
@@ -63,7 +63,7 @@
       {onkeydown}></textarea>
   {:else}
     <input
-      class="h-7 min-w-0 flex-1 rounded-md border border-border bg-input px-2 text-[12px] text-foreground placeholder:text-faint focus:border-border-strong focus:outline-none"
+      class="h-7 min-w-0 flex-1 rounded-sm border border-line surface-card px-2 text-caption text-fg placeholder:text-faint focus:border-line-strong focus:outline-none"
       placeholder={amend ? t('git.commit.amendPlaceholder') : t('git.commit.placeholder')}
       aria-label={t('git.commit.message')}
       value={message}
@@ -74,7 +74,7 @@
   <div class={cn('flex shrink-0 items-center', multiline && 'justify-end')}>
     <button
       type="button"
-      class="flex h-7 items-center gap-1 rounded-l-md bg-primary px-2.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/88 disabled:opacity-40"
+      class="flex h-7 items-center gap-1 rounded-l-sm bg-primary px-2.5 text-caption font-medium text-on-primary hover:bg-primary-hover disabled:opacity-40"
       disabled={!ready}
       title={staged === 0 && !amend ? t('git.commit.nothingStaged') : undefined}
       onclick={() => void commit()}
@@ -89,7 +89,7 @@
           <button
             {...props}
             type="button"
-            class="grid h-7 w-5 place-items-center rounded-r-md border-l border-primary-foreground/20 bg-primary text-primary-foreground hover:bg-primary/88"
+            class="grid h-7 w-5 place-items-center rounded-r-sm border-l border-on-primary/20 bg-primary text-on-primary hover:bg-primary-hover"
             aria-label={t('git.commit.options')}
           >
             <ChevronDown class="size-3" />
@@ -110,11 +110,7 @@
 </div>
 {#if git.failures[repo.id]}
   {@const failure = git.failures[repo.id]}
-  <p
-    class="mt-1 flex items-start gap-2 text-[11.5px] text-state-error select-text"
-    role="alert"
-    data-git-failure
-  >
+  <p class="mt-1 flex items-start gap-2 text-caption text-error select-text" role="alert" data-git-failure>
     <span class="min-w-0 flex-1 break-words">{failure?.error.message}</span>
     {#if failure?.retry}
       <button

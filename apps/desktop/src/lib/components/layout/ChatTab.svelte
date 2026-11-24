@@ -130,9 +130,9 @@
   aria-selected={active}
   title={chat ? t('layout.chatTab.tip', { title, project: project?.name ?? chat.projectPath }) : title}
   class={cn(
-    'group/tab flex h-7 shrink items-center gap-1.5 rounded-[5px] pr-1 pl-2 text-[12px] whitespace-nowrap text-muted-foreground outline-none hover:bg-hover hover:text-body focus-visible:ring-1 focus-visible:ring-ring',
+    'group/tab flex h-7 shrink items-center gap-1.5 rounded-xs pr-1 pl-2 text-caption whitespace-nowrap text-muted outline-none hover:bg-hover hover:text-nav focus-visible:ring-1 focus-visible:ring-primary',
     alone ? 'max-w-[280px] min-w-[112px]' : 'max-w-[240px] min-w-[112px]',
-    active && 'bg-white/[0.065] text-foreground hover:bg-white/[0.065] hover:text-foreground',
+    active && 'bg-selected text-fg hover:bg-selected hover:text-fg',
   )}
   data-center-tab="chat"
   data-tab-id={tab.id}
@@ -150,7 +150,7 @@
     <input
       bind:this={input}
       bind:value={titleEdit.draft}
-      class="h-5 w-44 min-w-0 rounded-[4px] bg-background px-1 text-[12px] text-foreground ring-1 ring-ring outline-none"
+      class="h-5 w-44 min-w-0 rounded-xs surface-ground px-1 text-caption text-fg ring-1 ring-primary outline-none"
       aria-label={t('layout.chatTab.rename')}
       maxlength={200}
       onkeydown={oninputkey}
@@ -172,7 +172,7 @@
             {...props}
             aria-label={t('layout.chatTab.menu')}
             class={cn(
-              'grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
+              'grid size-4 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg focus-visible:opacity-100',
               !active && !menuOpen && 'opacity-0 group-hover/tab:opacity-100',
             )}
             onclick={(e) => e.stopPropagation()}
@@ -202,7 +202,7 @@
       type="button"
       aria-label={t('layout.tab.closeNamed', { name: title })}
       class={cn(
-        'grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
+        'grid size-4 shrink-0 place-items-center rounded-xs text-faint hover:bg-hover hover:text-fg focus-visible:opacity-100',
         !active && 'opacity-0 group-hover/tab:opacity-100',
       )}
       onclick={(e) => {

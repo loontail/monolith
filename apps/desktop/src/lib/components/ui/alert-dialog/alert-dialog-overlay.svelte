@@ -9,7 +9,7 @@
   bind:ref
   data-slot="alert-dialog-overlay"
   class={cn(
-    'fixed inset-0 z-50 bg-[var(--backdrop)] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 duration-150',
+    'fixed inset-0 z-dialog bg-scrim data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
     className,
   )}
   {...restProps}

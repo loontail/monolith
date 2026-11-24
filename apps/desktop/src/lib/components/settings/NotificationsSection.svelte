@@ -45,12 +45,12 @@
   {#each rows as row (row.id)}
     {@const on = row.on()}
     <div
-      class="flex items-start justify-between gap-6 rounded-xl border border-border px-4 py-3.5"
+      class="flex items-start justify-between gap-6 rounded-md border border-line px-4 py-3.5"
       data-setting="notify-{row.id}"
     >
       <div class="min-w-0">
-        <p id="notify-{row.id}-label" class="text-[13px] font-medium text-foreground">{t(row.label)}</p>
-        <p id="notify-{row.id}-hint" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+        <p id="notify-{row.id}-label" class="text-base font-medium text-fg">{t(row.label)}</p>
+        <p id="notify-{row.id}-hint" class="mt-0.5 text-label leading-5 text-muted">
           {t(row.note)}
         </p>
       </div>
@@ -61,19 +61,19 @@
         aria-labelledby="notify-{row.id}-label"
         aria-describedby="notify-{row.id}-hint"
         class={cn(
-          'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-          on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+          'mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+          on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
         )}
         onclick={() => void row.set(!on)}
       >
         <span
           class={cn(
-            'size-4 rounded-full transition-transform duration-150',
-            on ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
+            'size-4 rounded-full transition-transform',
+            on ? 'translate-x-4 surface-ground' : 'bg-muted',
           )}
         ></span>
       </button>
     </div>
   {/each}
-  <p class="px-1 text-[12px] leading-5 text-muted-foreground">{t('attention.setting.privacy')}</p>
+  <p class="px-1 text-caption leading-5 text-muted">{t('attention.setting.privacy')}</p>
 </div>

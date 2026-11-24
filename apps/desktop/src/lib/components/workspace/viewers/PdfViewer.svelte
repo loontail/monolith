@@ -184,14 +184,14 @@
   {#if available && !available.available}
     <div class="grid flex-1 place-items-center p-8" data-viewer-unavailable={available.reason}>
       <div class="flex max-w-md flex-col items-center gap-3 text-center">
-        <p class="text-[13px] text-muted-foreground">
+        <p class="text-base text-muted">
           {available.reason === 'notBuilt'
             ? t('frame.unavailable.notBuilt')
             : t('frame.unavailable.noHandler')}
         </p>
         <button
           type="button"
-          class="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
+          class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary"
           onclick={() => void openWith(root, target.path, 'default')}
         >
           {t('paths.menu.defaultApp')}
@@ -200,15 +200,15 @@
     </div>
   {:else}
     <div
-      class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2 text-[12px] text-muted-foreground tabular-nums"
+      class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-2 text-caption text-muted tabular-nums"
       role="toolbar"
       aria-label="PDF"
     >
       <button
         type="button"
         class={cn(
-          'grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground',
-          view.thumbs && 'text-foreground',
+          'grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg',
+          view.thumbs && 'text-fg',
         )}
         aria-label={t('frame.pdf.thumbs')}
         title={t('frame.pdf.thumbs')}
@@ -219,10 +219,10 @@
       >
         <PanelLeft class="size-3.5" />
       </button>
-      <span class="mx-1 h-4 w-px bg-border"></span>
+      <span class="mx-1 h-4 w-px bg-line"></span>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
         aria-label={t('frame.pdf.previous')}
         disabled={status !== 'shown' || view.page <= 1}
         onclick={() => send({ name: 'page', page: view.page - 1 })}
@@ -230,7 +230,7 @@
         <ChevronLeft class="size-3.5" />
       </button>
       <input
-        class="h-6 w-10 rounded border border-border bg-transparent px-1 text-center text-[12px] text-foreground outline-none focus:border-ring"
+        class="h-6 w-10 rounded-xs border border-line bg-transparent px-1 text-center text-caption text-fg outline-none focus:border-fg"
         aria-label={t('frame.pdf.pageNumber')}
         bind:value={pageInput}
         disabled={status !== 'shown'}
@@ -241,17 +241,17 @@
       <span class="text-faint">{t('frame.pdf.of', { pages: view.pages })}</span>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground disabled:opacity-40"
+        class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg disabled:opacity-40"
         aria-label={t('frame.pdf.next')}
         disabled={status !== 'shown' || view.page >= view.pages}
         onclick={() => send({ name: 'page', page: view.page + 1 })}
       >
         <ChevronRight class="size-3.5" />
       </button>
-      <span class="mx-1 h-4 w-px bg-border"></span>
+      <span class="mx-1 h-4 w-px bg-line"></span>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground"
+        class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg"
         aria-label={t('frame.pdf.zoomOut')}
         disabled={status !== 'shown'}
         onclick={() => send({ name: 'zoom', to: 'out' })}
@@ -259,7 +259,7 @@
         <Minus class="size-3.5" />
       </button>
       <select
-        class="h-6 rounded border border-border bg-background px-1 text-[12px] text-foreground outline-none focus:border-ring"
+        class="h-6 rounded-xs border border-line surface-ground px-1 text-caption text-fg outline-none focus:border-fg"
         aria-label={t('frame.pdf.zoom')}
         disabled={status !== 'shown'}
         value={ZOOMS.includes(Number(view.scale))
@@ -283,7 +283,7 @@
       </select>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground"
+        class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg"
         aria-label={t('frame.pdf.zoomIn')}
         disabled={status !== 'shown'}
         onclick={() => send({ name: 'zoom', to: 'in' })}
@@ -293,7 +293,7 @@
       <span class="w-10 text-right text-faint">{view.percent}%</span>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded hover:bg-hover hover:text-foreground"
+        class="grid size-6 place-items-center rounded-xs hover:bg-hover hover:text-fg"
         aria-label={t('frame.pdf.rotate')}
         title={t('frame.pdf.rotate')}
         disabled={status !== 'shown'}
@@ -302,11 +302,11 @@
         <RotateCw class="size-3.5" />
       </button>
       <span class="flex-1"></span>
-      <div class="flex items-center gap-1 rounded border border-border px-1.5 focus-within:border-ring">
+      <div class="flex items-center gap-1 rounded-xs border border-line px-1.5 focus-within:border-fg">
         <Search class="size-3.5 text-faint" />
         <input
           bind:this={findInput}
-          class="h-6 w-44 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint"
+          class="h-6 w-44 bg-transparent text-caption text-fg outline-none placeholder:text-faint"
           placeholder={t('frame.pdf.find')}
           aria-label={t('frame.pdf.find')}
           bind:value={query}
@@ -319,7 +319,7 @@
           data-pdf-find
         />
         {#if find && query}
-          <span class="shrink-0 text-[11px] text-faint" data-pdf-find-count>
+          <span class="shrink-0 text-caption text-faint" data-pdf-find-count>
             {find.total > 0
               ? t('frame.pdf.matches', { current: find.current, total: find.total })
               : find.result === 'pending'
@@ -329,7 +329,7 @@
         {/if}
         <button
           type="button"
-          class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground"
+          class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
           aria-label={t('frame.pdf.findPrevious')}
           disabled={!query}
           onclick={() => runFind(true, true)}
@@ -338,7 +338,7 @@
         </button>
         <button
           type="button"
-          class="grid size-5 place-items-center rounded hover:bg-hover hover:text-foreground"
+          class="grid size-5 place-items-center rounded-xs hover:bg-hover hover:text-fg"
           aria-label={t('frame.pdf.findNext')}
           disabled={!query}
           onclick={() => runFind(false, true)}
@@ -347,44 +347,44 @@
         </button>
       </div>
     </div>
-    <div class="relative min-h-0 flex-1 bg-code">
+    <div class="relative min-h-0 flex-1 surface-card">
       {#if available}
         <ViewerFrame page="pdf" {owner} onmessage={(m) => frame.message(m)} {onlease} />
       {/if}
       {#if status === 'needPassword' || status === 'wrongPassword'}
         <form
-          class="absolute inset-x-0 top-6 z-[2] mx-auto flex w-80 flex-col gap-2 rounded-lg border border-border bg-background p-4 shadow-lg"
+          class="absolute inset-x-0 top-6 z-sticky mx-auto flex w-80 flex-col gap-2 rounded-md border border-line surface-ground p-4"
           onsubmit={unlock}
           data-pdf-password
         >
-          <p class="text-[13px] text-foreground">
+          <p class="text-base text-fg">
             {status === 'wrongPassword' ? t('frame.pdf.wrongPassword') : t('frame.pdf.password')}
           </p>
           <input
             type="password"
-            class="h-7 rounded border border-border bg-transparent px-2 text-[13px] text-foreground outline-none focus:border-ring"
+            class="h-7 rounded-xs border border-line bg-transparent px-2 text-base text-fg outline-none focus:border-fg"
             aria-label={t('frame.pdf.passwordLabel')}
             autocomplete="off"
             bind:value={password}
           />
-          <button
-            type="submit"
-            class="self-end rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
-          >
+          <button type="submit" class="self-end rounded-sm bg-primary px-3 py-1 text-label text-on-primary">
             {t('frame.pdf.unlock')}
           </button>
         </form>
       {/if}
       {#if status === 'loading' || status === 'failed'}
-        <div class="pointer-events-none absolute inset-0 z-[2] grid place-items-center bg-code" role="status">
-          <p class="text-[13px] text-muted-foreground">
+        <div
+          class="pointer-events-none absolute inset-0 z-sticky grid place-items-center surface-card"
+          role="status"
+        >
+          <p class="text-base text-muted">
             {status === 'loading' ? t('frame.loading') : t(`frame.error.${error ?? 'render'}`)}
           </p>
         </div>
       {/if}
     </div>
     <footer
-      class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
+      class="flex h-7 shrink-0 items-center gap-1.5 border-t border-line px-3 text-caption text-faint tabular-nums"
     >
       {#if streamed}<span>{t('frame.pdf.streamed')}</span><span>·</span>{/if}
       <span class="flex-1"></span>

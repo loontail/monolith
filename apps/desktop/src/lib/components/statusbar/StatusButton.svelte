@@ -21,10 +21,9 @@
   type="button"
   {...rest}
   class={cn(
-    'flex h-[18px] min-w-0 items-center gap-1 rounded-[4px] px-1.5 whitespace-nowrap transition-colors duration-150 hover:bg-hover hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-hover aria-expanded:text-foreground',
-    tone === 'attention' &&
-      'text-state-attention hover:text-state-attention aria-expanded:text-state-attention',
-    tone === 'error' && 'text-state-error hover:text-state-error aria-expanded:text-state-error',
+    'flex h-[18px] min-w-0 items-center gap-1 rounded-xs px-1.5 whitespace-nowrap transition-colors hover:bg-hover hover:text-fg focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-none aria-expanded:bg-hover aria-expanded:text-fg',
+    tone === 'attention' && 'text-attention hover:text-attention aria-expanded:text-attention',
+    tone === 'error' && 'text-error hover:text-error aria-expanded:text-error',
     className,
   )}
 >

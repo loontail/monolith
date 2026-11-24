@@ -25,37 +25,33 @@
 </script>
 
 <section
-  class={cn(collapsible && 'overflow-hidden rounded-2xl border border-border bg-card/95 backdrop-blur')}
+  class={cn(collapsible && 'overflow-hidden rounded-md border border-line bg-card/95 backdrop-blur')}
   aria-label={t('todos.title')}
   data-todo-card
 >
   {#if collapsible}
     <button
       type="button"
-      class="flex h-10 w-full items-center gap-2.5 px-3.5 text-left text-[13px] transition-colors duration-150 hover:bg-hover"
+      class="flex h-10 w-full items-center gap-2.5 px-3.5 text-left text-base transition-colors hover:bg-hover"
       aria-expanded={open}
       onclick={() => (open = !open)}
     >
-      <ListTodo class="size-4 shrink-0 text-muted-foreground" />
-      <span class="shrink-0 font-medium text-foreground">{t('todos.title')}</span>
+      <ListTodo class="size-4 shrink-0 text-muted" />
+      <span class="shrink-0 font-medium text-fg">{t('todos.title')}</span>
       <span class="shrink-0 text-faint tabular-nums">
         {t('todos.progress', { done, total: todos.length })}
       </span>
       {#if current && !open}
-        <span class="min-w-0 truncate text-muted-foreground">
+        <span class="min-w-0 truncate text-muted">
           · <span class="shimmer">{current.activeForm}</span>
         </span>
       {/if}
       <span class="flex-1"></span>
-      <ChevronDown
-        class={cn('size-3.5 text-faint transition-transform duration-150', !open && '-rotate-90')}
-      />
+      <ChevronDown class={cn('size-3.5 text-faint transition-transform', !open && '-rotate-90')} />
     </button>
   {/if}
   {#if open || !collapsible}
-    <ol
-      class={cn('flex flex-col gap-0.5 text-[13px]', collapsible && 'max-h-56 overflow-y-auto px-3.5 pb-3')}
-    >
+    <ol class={cn('flex flex-col gap-0.5 text-base', collapsible && 'max-h-56 overflow-y-auto px-3.5 pb-3')}>
       {#each todos as todo, i (i)}
         <li
           class="flex items-start gap-2.5 py-[3px]"
@@ -65,9 +61,9 @@
           <span
             class={cn(
               'mt-[3px] grid size-[14px] shrink-0 place-items-center rounded-full border',
-              todo.status === 'completed' && 'border-transparent bg-state-done/85 text-black',
-              todo.status === 'in_progress' && 'border-foreground',
-              todo.status === 'pending' && 'border-border-strong',
+              todo.status === 'completed' && 'border-transparent bg-ok-fill text-ground',
+              todo.status === 'in_progress' && 'border-fg',
+              todo.status === 'pending' && 'border-line-strong',
             )}
             aria-hidden="true"
           >
@@ -83,19 +79,19 @@
                 />
               </svg>
             {:else if todo.status === 'in_progress'}
-              <span class="size-1.5 rounded-full bg-foreground"></span>
+              <span class="size-1.5 rounded-full bg-fg"></span>
             {/if}
           </span>
           <span
             class={cn(
               'min-w-0 flex-1 leading-5 select-text',
               todo.status === 'completed' && 'text-faint line-through decoration-faint/60',
-              todo.status === 'in_progress' && 'font-medium text-foreground',
-              todo.status === 'pending' && 'text-body',
+              todo.status === 'in_progress' && 'font-medium text-fg',
+              todo.status === 'pending' && 'text-nav',
             )}
           >
             {#if todo.id}<span
-                class="mr-1.5 font-mono text-[11.5px] font-normal text-faint tabular-nums no-underline"
+                class="mr-1.5 font-mono text-caption font-normal text-faint tabular-nums no-underline"
                 data-todo-ref
               >
                 #{todo.id}

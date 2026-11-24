@@ -67,25 +67,25 @@
 </script>
 
 <div
-  class={cn('border-t border-border first:border-t-0', decision && 'opacity-60')}
+  class={cn('border-t border-line first:border-t-0', decision && 'opacity-60')}
   data-review-hunk={change.id}
   data-review-state={decision ?? 'waiting'}
 >
-  <div class="flex h-7 items-center gap-2 bg-hover/60 px-3 text-[11.5px] text-faint">
+  <div class="flex h-7 items-center gap-2 bg-hover/60 px-3 text-caption text-faint">
     <span class="min-w-0 flex-1 truncate font-mono">{header}</span>
     {#if error}
-      <span class="min-w-0 truncate text-state-attention" role="status" data-review-error={error}>
+      <span class="min-w-0 truncate text-attention" role="status" data-review-error={error}>
         {t(`review.error.${error}`)}
       </span>
     {/if}
     {#if decision}
-      <span class={cn('shrink-0', decision === 'reverted' ? 'text-state-error' : 'text-state-done')}>
+      <span class={cn('shrink-0', decision === 'reverted' ? 'text-error' : 'text-ok')}>
         {t(decision === 'kept' ? 'review.kept' : 'review.reverted')}
       </span>
     {:else}
       <button
         type="button"
-        class="h-5 shrink-0 rounded border border-border-strong px-2 text-foreground hover:bg-background"
+        class="h-5 shrink-0 rounded-xs border border-line-strong px-2 text-fg hover:bg-ground"
         data-review-keep
         onclick={onkeep}
       >
@@ -94,7 +94,7 @@
       {#if change.kind !== 'opaque'}
         <button
           type="button"
-          class="h-5 shrink-0 rounded border border-border-strong px-2 text-foreground hover:bg-background disabled:opacity-50"
+          class="h-5 shrink-0 rounded-xs border border-line-strong px-2 text-fg hover:bg-ground disabled:opacity-50"
           disabled={busy || !canRevert}
           title={canRevert ? undefined : t('review.error.dirty')}
           data-review-revert
@@ -106,26 +106,32 @@
     {/if}
   </div>
   {#if rows.length === 0}
-    <p class="px-3 py-2 text-[12px] text-faint">{t('review.onlyMark')}</p>
+    <p class="px-3 py-2 text-caption text-faint">{t('review.onlyMark')}</p>
   {:else}
-    <div class="overflow-x-auto py-1 font-mono text-[12px] leading-[1.55] select-text">
+    <div class="overflow-x-auto py-1 font-mono text-code select-text">
       {#each shown as row, r (r)}
         <div
           class={cn(
             'group flex w-max min-w-full',
-            row.kind === 'add' && 'bg-state-done/[0.09]',
-            row.kind === 'del' && 'bg-state-error/[0.09]',
+            row.kind === 'add' && 'bg-diff-add',
+            row.kind === 'del' && 'bg-diff-del',
           )}
         >
           {#if !change.anywhere}
             <span
-              class="shrink-0 pl-2 text-right text-faint tabular-nums select-none"
+              class={cn(
+                'shrink-0 pl-2 text-right tabular-nums select-none',
+                row.kind === 'context' ? 'text-faint' : 'text-muted',
+              )}
               style:width="{width + 1}ch"
             >
               {row.old ?? ''}
             </span>
             <span
-              class="shrink-0 pr-2 text-right text-faint tabular-nums select-none"
+              class={cn(
+                'shrink-0 pr-2 text-right tabular-nums select-none',
+                row.kind === 'context' ? 'text-faint' : 'text-muted',
+              )}
               style:width="{width + 2}ch"
             >
               {row.new ?? ''}
@@ -134,16 +140,16 @@
           <span
             class={cn(
               'w-4 shrink-0 pl-1 select-none',
-              row.kind === 'add' ? 'text-state-done' : row.kind === 'del' ? 'text-state-error' : 'text-faint',
+              row.kind === 'add' ? 'text-ok' : row.kind === 'del' ? 'text-error' : 'text-faint',
             )}
           >
             {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ' '}
           </span>
-          <span class="pr-4 whitespace-pre text-body"><VisibleText text={row.text} /></span>
+          <span class="pr-4 whitespace-pre text-fg"><VisibleText text={row.text} /></span>
           {#if row.kind !== 'del' && !decision}
             <button
               type="button"
-              class="sticky right-2 ml-auto shrink-0 px-1 text-faint opacity-0 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100"
+              class="sticky right-2 ml-auto shrink-0 px-1 text-faint opacity-0 group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
               title={t('review.comment')}
               aria-label={t('review.comment')}
               data-review-comment={r}
@@ -156,15 +162,15 @@
         {#if editing === r}
           <div class="flex flex-col gap-1.5 bg-hover px-3 py-2 font-sans">
             <textarea
-              class="h-14 w-full max-w-[640px] resize-y rounded-md border border-border-strong bg-input px-2 py-1 text-[12.5px] text-foreground"
+              class="h-14 w-full max-w-[640px] resize-y rounded-sm border border-line-strong surface-card px-2 py-1 text-label text-fg"
               placeholder={t('review.comment.placeholder')}
               aria-label={t('review.comment')}
               data-review-comment-text
               bind:value={words}></textarea>
-            <span class="flex gap-1.5 text-[11.5px]">
+            <span class="flex gap-1.5 text-caption">
               <button
                 type="button"
-                class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-background"
+                class="h-6 rounded-xs border border-line-strong px-2 text-fg hover:bg-ground"
                 data-review-comment-save
                 onclick={() => save(r, row.new, row.text)}
               >
@@ -172,7 +178,7 @@
               </button>
               <button
                 type="button"
-                class="h-6 rounded px-2 text-muted-foreground hover:text-foreground"
+                class="h-6 rounded-xs px-2 text-muted hover:text-fg"
                 onclick={() => (editing = null)}
               >
                 {t('review.comment.cancel')}
@@ -182,19 +188,19 @@
         {:else}
           {#each comments.filter((c) => c.row === r) as c (c.row)}
             <div
-              class="flex items-start gap-2 bg-hover px-3 py-1.5 font-sans text-[12.5px]"
+              class="flex items-start gap-2 bg-hover px-3 py-1.5 font-sans text-label"
               data-review-commented={r}
             >
               <button
                 type="button"
-                class="min-w-0 flex-1 text-left whitespace-pre-wrap text-body"
+                class="min-w-0 flex-1 text-left whitespace-pre-wrap text-nav"
                 onclick={() => write(r)}
               >
                 {c.comment}
               </button>
               <button
                 type="button"
-                class="shrink-0 text-[11.5px] text-faint hover:text-foreground"
+                class="shrink-0 text-caption text-faint hover:text-fg"
                 onclick={() => oncomment({ ...c, comment: '' })}
               >
                 {t('review.comment.remove')}
@@ -206,7 +212,7 @@
       {#if rows.length > CAP}
         <button
           type="button"
-          class="px-3 pt-1 text-[11.5px] text-muted-foreground hover:text-foreground"
+          class="px-3 pt-1 text-caption text-muted hover:text-fg"
           onclick={() => (all = !all)}
         >
           {all ? t('tool.showLess') : t('toolCard.patch.all', { count: rows.length })}

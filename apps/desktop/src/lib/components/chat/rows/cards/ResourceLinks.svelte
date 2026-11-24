@@ -15,9 +15,9 @@
   const t = i18n.t;
 </script>
 
-<div class="rounded-lg border border-border bg-code px-3.5 py-2" data-resource-links={links.length}>
-  <p class="pb-1 text-[11px] font-medium text-faint">{t('toolCard.resources')}</p>
-  <ul class="flex flex-col gap-1 text-[12.5px]">
+<div class="rounded-md border border-line surface-card px-3.5 py-2" data-resource-links={links.length}>
+  <p class="pb-1 text-caption font-medium text-faint">{t('toolCard.resources')}</p>
+  <ul class="flex flex-col gap-1 text-label">
     {#each links as link, i (i)}
       <li class="flex min-w-0 items-baseline gap-2">
         {#if link.href}<Globe class="size-3.5 shrink-0 self-center text-faint" />{:else}<FileIcon
@@ -29,17 +29,17 @@
           {:else if link.href}
             <button
               type="button"
-              class="text-left text-body underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+              class="text-left text-nav underline decoration-fg/30 underline-offset-[3px] hover:decoration-fg"
               title={link.href}
               onclick={() => link.href && linkDialog.request(link.href)}
             >
               <VisibleText text={link.title ?? link.name} />
             </button>
           {:else}
-            <span class="text-body" title={link.uri}><VisibleText text={link.title ?? link.name} /></span>
+            <span class="text-nav" title={link.uri}><VisibleText text={link.title ?? link.name} /></span>
           {/if}
         </span>
-        <span class="shrink-0 text-[11.5px] text-faint tabular-nums">
+        <span class="shrink-0 text-caption text-faint tabular-nums">
           {[link.mimeType, link.size !== null ? formatBytes(link.size) : null].filter(Boolean).join(' · ')}
         </span>
       </li>

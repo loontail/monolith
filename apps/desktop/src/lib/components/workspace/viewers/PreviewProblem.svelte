@@ -25,13 +25,13 @@
 {:else}
   <div class="grid h-full place-items-center p-8" data-preview-problem={code ?? 'other'}>
     <div class="flex max-w-md flex-col items-center gap-3 text-center">
-      <p class="text-[14px] break-all text-foreground">{name}</p>
-      <p class="text-[13px] text-muted-foreground" role="status">{words}</p>
+      <p class="text-base break-all text-fg">{name}</p>
+      <p class="text-base text-muted" role="status">{words}</p>
       <div class="flex flex-wrap justify-center gap-2 pt-1">
         {#if !isExecutable(name)}
           <button
             type="button"
-            class="rounded-md bg-primary px-3 py-1 text-[12.5px] text-primary-foreground"
+            class="rounded-sm bg-primary px-3 py-1 text-label text-on-primary"
             onclick={() => void openWith(props.root, props.target.path, 'default')}
           >
             {t('paths.menu.defaultApp')}
@@ -39,14 +39,14 @@
         {/if}
         <button
           type="button"
-          class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
           onclick={() => void openWith(props.root, props.target.path, 'explorer')}
         >
           {t('paths.menu.explorer')}
         </button>
         <button
           type="button"
-          class="rounded-md border border-border px-3 py-1 text-[12.5px] text-body hover:bg-hover"
+          class="rounded-sm border border-line px-3 py-1 text-label text-nav hover:bg-hover"
           onclick={() => (bytes = true)}
         >
           {t('preview.external.bytes')}

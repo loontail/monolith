@@ -28,18 +28,18 @@
 
 {#if list.length > 0}
   <section class="mt-6" aria-labelledby="checklist-setting-title" data-setting="checklist">
-    <h3 id="checklist-setting-title" class="text-[13px] font-medium text-foreground">
+    <h3 id="checklist-setting-title" class="text-base font-medium text-fg">
       {t('account.checklist.title')}
     </h3>
-    <p id="checklist-setting-body" class="mt-0.5 mb-2.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p id="checklist-setting-body" class="mt-0.5 mb-2.5 text-label leading-5 text-muted">
       {t('account.checklist.body')}
     </p>
-    <ul class="divide-y divide-border overflow-hidden rounded-xl border border-border">
+    <ul class="divide-y divide-line overflow-hidden rounded-md border border-line">
       {#each list as view (view.profile.id)}
         {@const on = view.features.checklist}
         <li class="flex items-center gap-3 py-2 pr-3 pl-3.5" data-checklist-account={view.profile.id}>
           <ProfileAvatar label={view.profile.label} color={view.profile.color} size={22} />
-          <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">{view.profile.label}</span>
+          <span class="min-w-0 flex-1 truncate text-base text-fg">{view.profile.label}</span>
           <button
             type="button"
             role="switch"
@@ -48,15 +48,15 @@
             aria-describedby="checklist-setting-body"
             disabled={saving !== null}
             class={cn(
-              'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50',
-              on ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+              'flex h-5 w-9 shrink-0 items-center rounded-full border p-px transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50',
+              on ? 'border-fg bg-fg' : 'border-line-strong bg-transparent',
             )}
             onclick={() => void toggle(view)}
           >
             <span
               class={cn(
-                'size-4 rounded-full transition-transform duration-150',
-                on ? 'translate-x-4 bg-background' : 'bg-muted-foreground',
+                'size-4 rounded-full transition-transform',
+                on ? 'translate-x-4 surface-ground' : 'bg-muted',
               )}
             ></span>
           </button>

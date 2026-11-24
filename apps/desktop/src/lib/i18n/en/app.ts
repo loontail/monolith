@@ -20,7 +20,7 @@ export const app = area(
   ],
   {
     'app.name': 'Monolith',
-    'app.brand': 'MONOLITH',
+    'app.brand': 'Monolith',
     'app.dev': 'DEV',
     'app.devTooltip': 'Debug build {version}',
     'app.devTooltipCli': 'CLI {version}',

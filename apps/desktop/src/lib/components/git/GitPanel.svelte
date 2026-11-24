@@ -75,10 +75,10 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-git-panel>
-  <div class="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5 text-[11.5px] text-faint">
+  <div class="flex h-7 shrink-0 items-center gap-1 pr-1 pl-2.5 text-caption text-faint">
     <span class="min-w-0 flex-1 truncate" title={single?.repo.path ?? list?.folder}>
       {#if single}
-        <span class="font-medium text-foreground">{single.repo.name}</span>
+        <span class="font-medium text-fg">{single.repo.name}</span>
         <span class="ml-1">{single.repo.path}</span>
       {:else if list}
         {t('git.panel.count', {
@@ -102,16 +102,16 @@
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto pb-2">
     {#if pstate?.error}
-      <p class="px-2.5 py-1 text-[12px] text-state-error select-text" role="alert">{pstate.error.message}</p>
+      <p class="px-2.5 py-1 text-caption text-error select-text" role="alert">{pstate.error.message}</p>
     {:else if list?.problem}
-      <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">
+      <p class="px-2.5 py-1 text-caption text-muted select-text">
         {list.problemDetail ?? list.problem}
       </p>
     {:else if list?.refused}
       <RefusedFolder reason={list.refused} />
     {:else if list && list.repos.length === 0}
       {#if refusedRepos.length === 0}
-        <p class="px-2.5 py-1 text-[12px] text-faint">{t('git.panel.none')}</p>
+        <p class="px-2.5 py-1 text-caption text-faint">{t('git.panel.none')}</p>
       {/if}
     {:else if single}
       <RepoRow
@@ -137,7 +137,7 @@
       {#if order.clean.length > 0}
         <button
           type="button"
-          class="flex h-7 w-full items-center gap-1.5 pl-1.5 text-left text-[11.5px] text-faint hover:bg-hover hover:text-muted-foreground"
+          class="flex h-7 w-full items-center gap-1.5 pl-1.5 text-left text-caption text-faint hover:bg-hover hover:text-muted"
           aria-expanded={showClean}
           onclick={() => (showClean = !showClean)}
           data-git-clean
@@ -159,7 +159,7 @@
         {/if}
       {/if}
       {#if list.more > 0}
-        <p class="px-2.5 py-1 text-[11.5px] text-faint">{t('git.panel.more', { count: list.more })}</p>
+        <p class="px-2.5 py-1 text-caption text-faint">{t('git.panel.more', { count: list.more })}</p>
       {/if}
     {/if}
     {#each refusedRepos as entry (entry.path)}

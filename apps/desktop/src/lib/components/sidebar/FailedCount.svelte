@@ -10,7 +10,7 @@
   let label = $derived(t('project.failed', { count }));
 </script>
 
-<span class="flex items-center gap-1 text-state-error" title={label}>
+<span class="flex items-center gap-1 text-error" title={label}>
   <span class="flex items-center gap-1" aria-hidden="true">
     <CircleX class="size-3" strokeWidth={2.5} />{count}
   </span>

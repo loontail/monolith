@@ -110,17 +110,17 @@
   });
 </script>
 
-<div class="flex h-full min-h-0 flex-col bg-background" data-preview-view={ok?.viewer ?? view.status}>
-  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-border px-4 text-[12px] text-faint">
+<div class="flex h-full min-h-0 flex-col surface-ground" data-preview-view={ok?.viewer ?? view.status}>
+  <div class="flex h-8 shrink-0 items-center gap-1 border-b border-line px-4 text-caption text-faint">
     {#each crumbs as crumb, i (i)}
       {#if i > 0}<span aria-hidden="true">›</span>{/if}
-      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted-foreground')}>{crumb}</span>
+      <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted')}>{crumb}</span>
     {/each}
     <span class="flex-1"></span>
     {#if ok?.viewer === 'html' && tab.target && browser.available}
       <button
         type="button"
-        class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
         title={t('browser.openFileHint')}
         data-open-in-browser
         onclick={() => tab.target && browser.openFile(tab.target, name)}
@@ -131,7 +131,7 @@
     {#if ok && tab.target && hasSource(ok.viewer, name)}
       <button
         type="button"
-        class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        class="flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
         data-open-as-text
         onclick={() => tab.target && openTarget(tab.target, ok?.stat, { asText: true, keep: true })}
       >
@@ -145,7 +145,7 @@
             <button
               type="button"
               {...props}
-              class="flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+              class="flex h-6 shrink-0 items-center gap-1 rounded-sm px-2 text-caption text-muted hover:bg-hover hover:text-fg"
               data-open-with
             >
               {t('preview.openWith')}<ChevronDown class="size-3" />
@@ -182,17 +182,17 @@
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     {/if}
-    <span class="ml-1 shrink-0 rounded-[4px] px-1.5 text-[11px] ring-1 ring-border">
+    <span class="ml-1 shrink-0 rounded-xs px-1.5 text-caption ring-1 ring-line">
       {t('layout.viewer.readOnly')}
     </span>
   </div>
 
   {#if view.status === 'loading'}
-    <p class="p-6 text-[13px] text-faint">{t('layout.viewer.loading')}</p>
+    <p class="p-6 text-base text-faint">{t('layout.viewer.loading')}</p>
   {:else if view.status === 'failed'}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{view.message}</p>
+    <p class="p-6 text-base text-muted" role="status">{view.message}</p>
   {:else if failedChunk}
-    <p class="p-6 text-[13px] text-muted-foreground" role="status">{t('preview.viewerFailed')}</p>
+    <p class="p-6 text-base text-muted" role="status">{t('preview.viewerFailed')}</p>
   {:else if module && tab.target}
     {@const Viewer = module.default}
     {#key `${view.stat.version.tag}|${view.viewer}`}

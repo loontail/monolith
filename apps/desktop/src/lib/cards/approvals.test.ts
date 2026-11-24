@@ -83,7 +83,7 @@ describe('cards say why they ask (P23, B13, G12)', () => {
     const out = html(entry(ruleCard('s1', NOW)));
     expect(out).toContain('Asked because of a rule in this project, for everyone: ');
     expect(out).toContain('Bash(cargo publish:*)');
-    // The CLI's sentence is the title; the tool name stays in the eyebrow.
+    // The CLI's sentence is the title; the tool name stays in the label.
     expect(cardHeadline(ruleCard('s1', NOW))).toBe(
       'Claude wants to run cargo publish -p monolith-bridge --dry-run',
     );
@@ -462,10 +462,10 @@ describe('a card without the CLI’s own sentence reads well (F16)', () => {
     },
   });
 
-  it('names what it asks for; the eyebrow names the tool', () => {
+  it('names what it asks for; the label names the tool', () => {
     const bash = html(entry(real('Bash', { command: 'touch local.txt' })));
     expect(bash).toMatch(/<h3[^>]*>\s*Run a command\s*<\/h3>/u);
-    expect(bash).toMatch(/normal-case">\s*Bash/u);
+    expect(bash).toMatch(/data-card-tool[^>]*>\s*Bash/u);
     expect(html(entry(real('Read', { file_path: 'C:\\x\\a.txt' })))).toMatch(/Read a file\s*<\/h3>/u);
     // A tool of its own keeps its name; a display name that says more wins.
     expect(html(entry(real('mcp__db__query', {})))).toMatch(/mcp__db__query\s*<\/h3>/u);

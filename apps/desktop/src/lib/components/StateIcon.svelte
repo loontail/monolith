@@ -42,19 +42,19 @@
   data-state={shown ? 'background' : state}
 >
   {#if shown}
-    <span class="background size-2 rounded-full border-[1.5px] border-state-working"></span>
+    <span class="background size-2 rounded-full border-[1.5px] border-fg"></span>
   {:else if state === 'working'}
-    <span class="working size-2 rounded-full bg-state-working"></span>
+    <span class="working size-2 rounded-full bg-fg"></span>
   {:else if state === 'attention'}
-    <CircleAlert class="size-3.5 text-state-attention" strokeWidth={2.25} />
+    <CircleAlert class="size-3.5 text-attention" strokeWidth={2.25} />
   {:else if state === 'error'}
-    <CircleX class="size-3.5 text-state-error" strokeWidth={2.25} />
+    <CircleX class="size-3.5 text-error" strokeWidth={2.25} />
   {:else if state === 'interrupted'}
-    <CirclePause class="size-3.5 text-muted-foreground" strokeWidth={2.25} />
+    <CirclePause class="size-3.5 text-muted" strokeWidth={2.25} />
   {:else if state === 'result'}
-    <span class="size-[7px] rounded-full bg-state-done"></span>
+    <span class="size-[7px] rounded-full bg-ok-fill"></span>
   {:else}
-    <span class="size-2 rounded-full border-[1.5px] border-state-idle"></span>
+    <span class="size-2 rounded-full border-[1.5px] border-faint"></span>
   {/if}
 </span>
 
@@ -83,11 +83,11 @@
     0%,
     100% {
       opacity: 1;
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-working) 35%, transparent);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--fg) 35%, transparent);
     }
     50% {
       opacity: 0.55;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-working) 0%, transparent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg) 0%, transparent);
     }
   }
 </style>
