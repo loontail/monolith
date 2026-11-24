@@ -1495,6 +1495,19 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W3-14 live (after live-start): the Files tree opens README.md in the editor, a line is
+  // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
+  'live-editor': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
+    await pause(page, 800);
+    await page.locator('[data-file-row="README.md"]').dblclick();
+    await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+    await page.locator('[data-editor-pane] .cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('Edited in Dardanus.');
+    await pause(page, 200);
+  },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
@@ -2219,6 +2232,20 @@ try {
     const aria = await page.locator('body').ariaSnapshot();
     writeFileSync(join(outDir, `${prefix}aria.txt`), `${aria}\n`);
     const csp = await page.evaluate(() => window.__dardanusCsp ?? []);
+    // W3-14 (spike-ide rec 19): CodeMirror's styles must apply under the CSP. When an editor
+    // is on screen its scroller computes `overflow-x: auto`; anything else means style-mod's
+    // <style> was blocked (Tauri adds a nonce once the page has an inline style).
+    const editorStyles = await page.evaluate(() =>
+      [...document.querySelectorAll('.cm-scroller')].map((el) => getComputedStyle(el).overflowX),
+    );
+    const broken = editorStyles.filter((v) => v !== 'auto');
+    if (broken.length) {
+      csp.push(`editor styles did not apply: .cm-scroller overflow-x is ${broken.join(', ')}`);
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${prefix.slice(0, -1)}: CodeMirror's styles did not apply (CSP)`);
+    } else if (editorStyles.length) {
+      console.log(`ui-snapshot: ${prefix.slice(0, -1)}: editor styles apply (.cm-scroller overflow-x: auto)`);
+    }
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),
