@@ -4,9 +4,21 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 515ae50 (W3-14 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ef422fa (W3-11 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+Merged: W3-11 (ef422fa), attention: notifications, the status bar, login expiry, and attaching running chats at load (report: [reports/w3-11.md](reports/w3-11.md)). Gate green (12/12).
+- **Windows notifications** (`notifications.rs`, WinRT; three new `windows` features): "needs you" once per card, and "finished" once the chat is idle with no card, background task or running CLI state. Both are sent only while the window is unfocused or minimized. The text comes from the store, never from the UI: the chat's name after a rename, else "Chat in <project>", plus the card's kind and tool name. A click only brings the window forward and opens the chat and card. Dardanus's notifications are cleared at exit.
+- **Taskbar count:** an amber overlay with the Inbox's own number.
+- **Settings › Notifications:** three switches, all on by default.
+- **Status bar** (22 px, with slots):
+  - left: each signed-in account with its fullest plan window and its sign-in warning (from `auth status` and the new `result.credential_expires_at`, B2 CLN-13);
+  - right: the active tab's items, W2-12's policy badge (moved from the title bar) and the CLI item ("CLI 2.1.330" or "CLI updated · re-verify").
+- **Limits source:** W3-05's `profile.limits.<id>` and the chats' live reports, as W3-05 asked (the `rate_limits` table is not read).
+- **Follow-ups closed:**
+  - at app load `sessions.attachRunning` attaches live chats with reads only, which closes W3-01b's W3-11 item;
+  - the editor's footer items now sit in the status bar (`STATUSBAR_CONTEXT`), so the file tab has no footer of its own, which closes W3-14's item.
 
 Merged: W3-14 (515ae50), the editor MVP (report: [reports/w3-14.md](reports/w3-14.md); ADR 0017 editor engine and ADR 0018 autosave and agent edits, both accepted; ADR 0012 updated; perf: `docs/perf/editor-w3-14-2026-11-24.md`). Gate green (12/12).
 - **Editor:** file tabs edit in CodeMirror 6 (11 pinned `@codemirror/*` and related packages, in a lazy chunk; the startup bundle shrank by 66.8 KB). It has highlighting, multi-cursor, find and replace, folding and comments. A 24 px footer inside the file tab shows position, indentation, encoding, mixed line breaks and language.
@@ -219,6 +231,11 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Attention (W3-11):**
+  - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
+  - Debug builds make no registry write for the notification name, so dev toasts show "Windows PowerShell". The release installer registers the app's AppUserModelID (follow-up for W6-05).
+  - The policy badge moves from the title bar to the status bar.
+  - The status-bar wording "CLI updated · re-verify" is accepted.
 - **Editor (W3-14):** the editor opens text files up to 20 MiB (`LARGE_TEXT` raised from 4 MiB). This matches the W2-14 measurement that the plain editor holds at least 21 MB.
 - **Previews (W3-06b):**
   - Markdown, JSON and CSV open rendered; with a line number they open as source.
@@ -414,11 +431,12 @@ Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
 - **W3-02b (per-chat extension choices):** also the sign-in overlap fix, the `mcp_toggle` route and `FAKE_CLAUDE_*` passing through clean-env.
-- **W3-11 (attention, notifications, a slim status bar and login expiry):** also attaches running chats at load.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 - **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
+- **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
+- **W4-03 (agent-aware editing and the review queue).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -489,16 +507,15 @@ Open follow-ups:
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
 - **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
-- **Activity counts (W3-01b):**
-  - For W3-11 (lead decision): after a webview reload, attach running chats at app load so their counts show without opening them. Frontend only: a read, with no stdin write.
-  - For W6-02: point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts.
+- **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
-- **Editor (W3-14), for W3-11:** the editor's status line is a self-contained 24 px footer inside the file tab. W3-11 may move it into the app bar.
+- **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
+- **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.
