@@ -1,6 +1,6 @@
 # Worktrees: isolated worktree chats
 
-Date: 2026-11-24. Status: in place (W2-11); W3-03 (bypass in worktree chats) and W4-04 (the git view) build on it.
+Date: 2026-11-24. Status: in place (W2-11; decisions in ADR 0010); W3-03 (bypass in worktree chats) and W4-04 (the git view) build on it.
 
 Owned by W2-11 (`docs/research/discovery-2026-11-22/roadmap.md` §3). Spec: brief §6.7 and §8.3, corrected by amendments §6.7 (BG-52, BG-54..BG-57, BG-62), §A.11 (BG-02) and CLO-26; roadmap L6. Hard constraints: C2 (no §3.2 file copied), C4 (git writes only on clicks; Dardanus never commits or pushes), C7 (this is only the prerequisite for bypass: nothing here enables it), C8 (policy-aware deny rules), C10 (Dardanus's own trust before any git command that runs hooks), C12 (no fetch).
 
@@ -39,7 +39,7 @@ On the click in the create dialog, in this order:
 3. `InRepo` only: the exclude line.
 4. A port block (below), then `git worktree add`. If git fails after making the worktree (a failing `post-checkout`), the worktree is registered anyway with `warning` set, so it can be removed.
 5. `.worktreeinclude` (BG-54): a file at the checkout root in .gitignore syntax. A file is copied when it matches a pattern **and** the repository ignores it (`ls-files --others --ignored --exclude-from`, then `--exclude-standard` over literal pathspecs). Never a §3.2 name (any path component `.credentials.json`, `.claude.json`, `.config.json`, `backups`, `remote-settings*`, `policy-limits*`, `.oauth_refresh.lock`, from `profiles::SKIP_PREFIXES`), never a link or a file reached through a linked folder, never over an existing file, at most 2000 files and 256 MiB.
-6. The registry row (`worktrees`, migration `0002_w2-11_worktrees.sql`; the lead renumbers it).
+6. The registry row (`worktrees`, migration `0004_w2-11_worktrees.sql`).
 
 Ports (BG-55, a Dardanus design): blocks of 10 in 41000-48999, skipping blocks another live worktree holds and blocks with a port that cannot be bound on 127.0.0.1 now (Windows refuses excluded ports, such as Hyper-V and WinNAT reservations, with an access error). Chats get `PORT=<first>` and `DARDANUS_PORT_RANGE=<first>-<last>` (`env::worktree_port_env`; `PORT` joined `env::DARDANUS_ADDITIONS`).
 
@@ -98,7 +98,7 @@ None. Worktree changes are the user's own clicks, and the UI reloads `worktree_l
 
 ## Store
 
-Migration `0002_w2-11_worktrees.sql` (renumbered at the merge): table `worktrees (id, project_id → projects ON DELETE CASCADE, path, path_key, branch, created_at, removed_at, data)`, a unique index on `path_key` for live rows only, and `sessions_worktree` on `sessions.worktree_id`. API: `upsert_worktree`, `get_worktree`, `list_worktrees(project, include_removed)`, `set_worktree_removed`, `sessions_in_worktree`.
+Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → projects ON DELETE CASCADE, path, path_key, branch, created_at, removed_at, data)`, a unique index on `path_key` for live rows only, and `sessions_worktree` on `sessions.worktree_id`. API: `upsert_worktree`, `get_worktree`, `list_worktrees(project, include_removed)`, `set_worktree_removed`, `sessions_in_worktree`.
 
 ## UI
 
