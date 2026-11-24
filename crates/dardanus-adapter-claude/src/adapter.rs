@@ -1122,6 +1122,40 @@ pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
     Ok(out)
 }
 
+/// Most `--add-dir` folders one launch passes.
+pub const MAX_ADD_DIRS: usize = 32;
+
+/// `--add-dir <folder>` for each folder of a chat's Folders list (cli-features B10: passed
+/// again on every launch, resumes included). A folder goes only when it is an absolute local
+/// drive path (`X:\…`, the [`normalize_cwd`] form; no `\\?\` or UNC prefix, no control
+/// characters, never starting with `-`) of an existing folder; the same folder (ignoring
+/// case) goes once, and at most [`MAX_ADD_DIRS`]. Returns the arguments and the folders left
+/// out, which the caller logs; a skipped folder stays in the list.
+pub fn add_dir_args(dirs: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut args = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut skipped = Vec::new();
+    for dir in dirs {
+        let ok = !dir.starts_with('-') && !dir.chars().any(char::is_control) && dir.len() <= 4096;
+        let folder = if ok { normalize_cwd(Path::new(dir)).ok() } else { None };
+        let Some(folder) = folder.map(|f| f.display().to_string()) else {
+            skipped.push(dir.clone());
+            continue;
+        };
+        let key = folder.to_lowercase();
+        if seen.contains(&key) {
+            continue;
+        }
+        if seen.len() >= MAX_ADD_DIRS {
+            skipped.push(dir.clone());
+            continue;
+        }
+        seen.push(key);
+        args.extend(["--add-dir".to_string(), folder]);
+    }
+    (args, skipped)
+}
+
 /// The Claude Code provider (hard constraint 6: a plain-text name next to a neutral glyph).
 pub fn provider_info() -> ProviderInfo {
     ProviderInfo {
@@ -1238,6 +1272,45 @@ mod tests {
         assert_eq!(normalize_cwd(Path::new(&verbatim)).unwrap(), n);
         assert!(normalize_cwd(Path::new(r"\\server\share\x")).is_err());
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
+    }
+
+    /// W2-06 (cli-features B10): each folder of a chat's list is one `--add-dir`.
+    #[test]
+    fn add_dir_args_pass_existing_local_folders_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("A");
+        let b = tmp.path().join("b");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let a_text = normalize_cwd(&a).unwrap().display().to_string();
+        let b_text = normalize_cwd(&b).unwrap().display().to_string();
+        let file = tmp.path().join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        let dirs = vec![
+            format!("{}\\", a_text.replace('\\', "/")),
+            a_text.to_lowercase(),
+            b_text.clone(),
+            "--dangerously-skip-permissions".to_string(),
+            r"\\server\share".to_string(),
+            "relative\\dir".to_string(),
+            format!("{a_text}\u{7}"),
+            file.display().to_string(),
+            tmp.path().join("missing").display().to_string(),
+        ];
+        let (args, skipped) = add_dir_args(&dirs);
+        assert_eq!(args, vec!["--add-dir".to_string(), a_text, "--add-dir".to_string(), b_text]);
+        assert_eq!(skipped, dirs[3..].to_vec(), "only the bad ones are left out; a repeat is just dropped");
+        assert_eq!(add_dir_args(&[]), (vec![], vec![]));
+        let many: Vec<String> = (0..MAX_ADD_DIRS + 2)
+            .map(|i| {
+                let d = tmp.path().join(format!("d{i}"));
+                std::fs::create_dir_all(&d).unwrap();
+                d.display().to_string()
+            })
+            .collect();
+        let (args, skipped) = add_dir_args(&many);
+        assert_eq!(args.len(), 2 * MAX_ADD_DIRS);
+        assert_eq!(skipped.len(), 2);
     }
 
     /// Review finding 16: permission mode, model and effort are whitelisted before argv.

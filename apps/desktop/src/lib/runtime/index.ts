@@ -45,6 +45,7 @@ export const notConnected: Runtime = {
     applySettings: refuse,
     attachEvents: refuse,
     rename: refuse,
+    removeFolder: refuse,
     idleChats: refuse,
     stopIdle: refuse,
     thumbnail: refuse,

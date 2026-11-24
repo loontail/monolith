@@ -600,6 +600,17 @@ export const chat: MockArea = {
         if (s) s.chat.title = title;
         return ok(null);
       },
+      removeFolder: async (sessionId, folder) => {
+        const s = world.sessions.get(sessionId);
+        if (!s) return fail('notFound', 'No such chat.', 'notFound');
+        await wait(120);
+        if (!(s.options.addDirs ?? []).includes(folder))
+          return fail('invalidValue', 'Not one of this chat’s folders.');
+        const folders = (s.options.addDirs ?? []).filter((d) => d !== folder);
+        s.options = { ...s.options, addDirs: folders };
+        s.emit('foldersChanged', { folders });
+        return ok(folders);
+      },
     },
   }),
 };

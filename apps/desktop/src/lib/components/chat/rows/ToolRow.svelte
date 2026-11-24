@@ -1,11 +1,15 @@
 <script lang="ts">
   // One tool call as a compact row: an icon by kind, a verb plus its target, a spinner
-  // while it runs and a red mark when it failed. It expands to the input and result.
+  // while it runs and a red mark when it failed. It expands to the input and result. When
+  // its permission card was answered, the row says how (the card folds into it, P0-4).
+  // Hidden characters in the target show as tokens (BT-06).
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
   import { toolView } from '$lib/chat/tools';
-  import { i18n } from '$lib/i18n/index.svelte';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import VisibleText from '../../cards/VisibleText.svelte';
   import ToolDetails from './ToolDetails.svelte';
   import ToolIcon from './ToolIcon.svelte';
 
@@ -27,6 +31,18 @@
       tool.toolKind === 'edit' || tool.toolKind === 'write' ? tool.diffs : null,
     ),
   );
+  const FOLD: Record<string, MessageKey> = {
+    allowOnce: 'card.fold.allowOnce',
+    allowSession: 'card.fold.allowSession',
+    allowAlways: 'card.fold.allowAlways',
+    deny: 'card.fold.deny',
+  };
+  let answered = $derived.by(() => {
+    const card = sessions.cardForTool(tool.key);
+    if (!card || card.status !== 'answered' || card.request.kind.type !== 'permission') return null;
+    const option = card.request.options.find((o) => o.id === card.answeredWith);
+    return { key: FOLD[option?.kind ?? ''] ?? 'card.fold.other', deny: option?.kind === 'deny' };
+  });
   let duration = $derived.by(() => {
     const ms = tool.durationMs;
     if (ms === null || ms < 100) return '';
@@ -48,7 +64,9 @@
         {t(view.verb)}
       </span>
       {#if view.target}
-        <code class="min-w-0 truncate font-mono text-[12.5px] text-body">{view.target}</code>
+        <code class="min-w-0 truncate font-mono text-[12.5px] text-body">
+          <VisibleText text={view.target} />
+        </code>
       {/if}
       {#if view.note}
         <span class="shrink-0 text-faint">
@@ -66,7 +84,15 @@
         {#if view.counts.removed > 0}<span class="ml-0.5 text-state-error">−{view.counts.removed}</span>{/if}
       </span>
     {/if}
-    {#if tool.phase === 'failed'}
+    {#if answered}
+      <span
+        class={cn('shrink-0 text-[12px]', answered.deny ? 'text-state-error' : 'text-faint')}
+        data-tool-answer
+      >
+        · {t(answered.key)}
+      </span>
+    {/if}
+    {#if tool.phase === 'failed' && !answered?.deny}
       <span class="shrink-0 text-[12px] text-state-error">{t('tool.failed')}</span>
     {/if}
     {#if duration}

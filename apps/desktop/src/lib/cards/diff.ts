@@ -1,6 +1,12 @@
 // Line diffs for edit-like permission cards (brief 8.4: "a proposed edit shown as a diff
 // built from the full tool_input"). Only the strings in the request are compared; the file
 // on disk is never read. Everything is rendered as text.
+//
+// The main thread never runs a big comparison (CU-21): above MAX_SYNC_CELLS line pairs an
+// interactive view gets a plain line diff (old lines out, new lines in) at once, and the
+// longest common subsequence, up to MAX_DIFF_CELLS, is computed in a worker
+// (lib/diff/worker.ts) that refines the view when it is done. Views show DIFF_ROW_CAP rows
+// until the user asks for all of them.
 
 import type { Value } from '$lib/ipc/client';
 
@@ -19,8 +25,12 @@ export interface DiffGap {
 
 export type DiffRow = DiffLine | DiffGap;
 
-/** Above this many line pairs the diff is not computed: old lines out, new lines in. */
+/** Above this many line pairs no comparison runs at all, not even in the worker. */
 export const MAX_DIFF_CELLS = 4_000_000;
+/** Above this many line pairs the main thread shows a plain line diff (the worker refines it). */
+export const MAX_SYNC_CELLS = 200_000;
+/** Rows a diff view shows before "Show all". */
+export const DIFF_ROW_CAP = 400;
 
 export function splitLines(text: string): string[] {
   if (text === '') return [];
@@ -30,7 +40,20 @@ export function splitLines(text: string): string[] {
 }
 
 /** A minimal line diff (longest common subsequence), unchanged lines as context. */
-export function diffLines(oldText: string, newText: string): DiffLine[] {
+export function diffLines(oldText: string, newText: string, maxCells = MAX_SYNC_CELLS): DiffLine[] {
+  return lineDiff(oldText, newText, maxCells).lines;
+}
+
+export interface LineDiff {
+  lines: DiffLine[];
+  /** The changed middle was too big for `maxCells`: old lines out, new lines in. */
+  plain: boolean;
+  /** Line pairs of the changed middle (what a comparison costs). */
+  cells: number;
+}
+
+/** `diffLines` with what it cost and whether it fell back to a plain line diff. */
+export function lineDiff(oldText: string, newText: string, maxCells = MAX_SYNC_CELLS): LineDiff {
   const a = splitLines(oldText);
   const b = splitLines(newText);
   // Common prefix and suffix first: most edits touch a few lines in the middle.
@@ -46,15 +69,18 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
   const tail: DiffLine[] = a.slice(endA).map((text) => ({ kind: 'context', text }));
   const midA = a.slice(start, endA);
   const midB = b.slice(start, endB);
-  return [...head, ...lcsDiff(midA, midB), ...tail];
+  const cells = midA.length * midB.length;
+  const plain = cells > maxCells;
+  const mid = lcsDiff(midA, midB, maxCells);
+  return { lines: head.concat(mid, tail), plain, cells };
 }
 
-function lcsDiff(a: string[], b: string[]): DiffLine[] {
+function lcsDiff(a: string[], b: string[], maxCells: number): DiffLine[] {
   const n = a.length;
   const m = b.length;
   if (n === 0) return b.map((text) => ({ kind: 'add', text }));
   if (m === 0) return a.map((text) => ({ kind: 'del', text }));
-  if (n * m > MAX_DIFF_CELLS) {
+  if (n * m > maxCells) {
     return [
       ...a.map((text): DiffLine => ({ kind: 'del', text })),
       ...b.map((text): DiffLine => ({ kind: 'add', text })),
@@ -142,6 +168,24 @@ export interface EditDiff {
   whole: boolean;
   replaceAll: boolean;
   lines: DiffLine[];
+  /** Shown as a plain line diff: too big to compare on the main thread. */
+  plain?: boolean;
+  /** The texts the worker compares to refine a plain diff (null: nothing to refine). */
+  refine?: { old: string; new: string } | null;
+}
+
+/** One edit's diff: compared at once when small, else plain with the texts to refine. */
+function editOf(
+  file: string,
+  index: number | null,
+  whole: boolean,
+  replaceAll: boolean,
+  oldText: string,
+  newText: string,
+): EditDiff {
+  const d = lineDiff(oldText, newText);
+  const refine = d.plain && d.cells <= MAX_DIFF_CELLS ? { old: oldText, new: newText } : null;
+  return { file, index, whole, replaceAll, lines: d.lines, plain: d.plain, refine };
 }
 
 const str = (v: Value | undefined): string | null => (typeof v === 'string' ? v : null);
@@ -157,15 +201,7 @@ export function editDiffs(tool: string, input: Value): EditDiff[] | null {
     const oldText = str(fields.old_string);
     const newText = str(fields.new_string);
     if (oldText === null || newText === null) return null;
-    return [
-      {
-        file,
-        index: null,
-        whole: false,
-        replaceAll: fields.replace_all === true,
-        lines: diffLines(oldText, newText),
-      },
-    ];
+    return [editOf(file, null, false, fields.replace_all === true, oldText, newText)];
   }
   if (tool === 'MultiEdit') {
     const edits = Array.isArray(fields.edits) ? fields.edits : null;
@@ -176,20 +212,16 @@ export function editDiffs(tool: string, input: Value): EditDiff[] | null {
       const oldText = str(edit?.old_string);
       const newText = str(edit?.new_string);
       if (!edit || oldText === null || newText === null) return null;
-      out.push({
-        file,
-        index: edits.length > 1 ? i + 1 : null,
-        whole: false,
-        replaceAll: edit.replace_all === true,
-        lines: diffLines(oldText, newText),
-      });
+      out.push(
+        editOf(file, edits.length > 1 ? i + 1 : null, false, edit.replace_all === true, oldText, newText),
+      );
     }
     return out;
   }
   if (tool === 'Write') {
     const content = str(fields.content);
     if (content === null) return null;
-    return [{ file, index: null, whole: true, replaceAll: false, lines: diffLines('', content) }];
+    return [editOf(file, null, true, false, '', content)];
   }
   return null;
 }

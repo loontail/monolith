@@ -529,7 +529,7 @@ const SCENARIOS = {
   'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
   'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Add a reason' }).click();
+    await page.getByRole('button', { name: 'Deny with a note' }).click();
     await page
       .getByRole('textbox')
       .filter({ hasNot: page.locator('[aria-label="Message to Claude Code"]') })
@@ -572,6 +572,47 @@ const SCENARIOS = {
     await page.getByRole('button').filter({ hasText: 'issue-tracker' }).first().click();
     await pause(page, 1200);
   }),
+  // W2-06: cards that say why they ask, show hidden characters, never stall on a big diff.
+  'card-rule': mock('card-rule,open:m2', (page) => pause(page, 600)),
+  'card-interaction': mock('card-interaction,open:m2', (page) => pause(page, 600)),
+  'card-hidden': mock('card-hidden,open:m2', async (page) => {
+    // Opened from the Inbox: the focus lands on Deny.
+    await pause(page, 300);
+    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await pause(page);
+    await page.locator('[data-slot="popover-content"] button').first().click();
+    await pause(page, 1000);
+  }),
+  'card-write-big': mock('card-write-big,open:m2', async (page) => {
+    await page.locator('[data-diff-open]').first().click();
+    await pause(page, 500);
+    await scrollToTop(page, '[data-card-kind="permission"]');
+  }),
+  'card-edit-huge': mock('card-edit-huge,open:m2', async (page) => {
+    // The long-task check (CU-21): nothing on the main thread runs 50 ms or more while the
+    // 5000 × 5000 card renders, opens its diff and shows all 10,000 rows.
+    await page.evaluate(() => {
+      window.__longTasks = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__longTasks.push(Math.round(e.duration));
+      }).observe({ type: 'longtask' });
+    });
+    await page.locator('[data-diff-open]').first().click();
+    await pause(page, 400);
+    await page.locator('[data-diff-show-all]').first().click();
+    await pause(page, 2500);
+    const tasks = await page.evaluate(() => window.__longTasks);
+    const shown = await page.locator('section[data-diff-rows]').first().getAttribute('data-diff-shown');
+    console.log(`card-edit-huge: rows shown ${shown}; long tasks (ms) ${JSON.stringify(tasks)}`);
+  }),
+  'card-plan-mode': mock('card-plan,open:m2', async (page) => {
+    await page.locator('[data-plan-mode="acceptEdits"]').click();
+    await pause(page, 300);
+  }),
+  'plan-tab': mock('plan-approved,open:m2,panel:plan', (page) => pause(page, 900)),
+  'card-folder': mock('card-folder,open:m2', (page) => pause(page, 600)),
+  'folders-tab': mock('folders,open:m2,panel:folders', (page) => pause(page, 700)),
+  'card-subagent': mock('card-subagent,open:m2', (page) => pause(page, 600)),
 
   // Trust gate (spec 1)
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),

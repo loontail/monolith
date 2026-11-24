@@ -103,6 +103,7 @@ pub(super) fn chat_request(
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
+        add_dirs: o.add_dirs.clone().unwrap_or_default(),
     }
 }
 

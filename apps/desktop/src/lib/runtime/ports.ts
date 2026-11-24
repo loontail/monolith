@@ -168,6 +168,11 @@ export interface SessionPort {
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
   /**
+   * -> `session_remove_folder(sessionId, folder)`: the user removes one of the chat's Folders;
+   * the next start no longer passes it. Returns the folders left.
+   */
+  removeFolder(sessionId: SessionId, folder: string): Promise<Result<string[]>>;
+  /**
    * -> `profile_idle_chats(profileId)`: the account's running chats that may be closed now
    * (no turn, card, pending request or background work); the cap refusal lists them. A read.
    */

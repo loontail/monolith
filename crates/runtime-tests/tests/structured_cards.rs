@@ -62,6 +62,7 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
         form_values: None,
         message: Some("not now".into()),
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), deny).await.unwrap();
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
@@ -107,6 +108,7 @@ async fn ask_user_question_answers_reach_the_cli() {
         form_values: Some(json!({ "q0": "Red" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -142,6 +144,7 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
         form_values: None,
         message: Some("add tests first".into()),
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), keep).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -176,6 +179,7 @@ async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
         form_values: Some(json!({ "color": "teal" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -249,4 +253,175 @@ async fn an_answer_the_process_can_no_longer_take_closes_the_card_with_session_e
     // A second click: still `notOpen`, nothing new.
     let again = chat.answer(id, pick("allow-once")).await.unwrap_err();
     assert_eq!(dardanus_adapter_claude::adapter::error_code(&again), Some("notOpen"));
+}
+
+/// The ids of a card's options.
+fn option_ids(opened: &dardanus_core::Event) -> Vec<String> {
+    opened.payload["request"]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// W2-06 (protocol.md P23): a card carries the CLI's own wording and reason; a request that
+/// needs the user's interaction offers no session or always option; hidden characters open
+/// the card on Deny (BT-06).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let p = &opened.payload["request"]["payload"];
+    assert_eq!(p["displayTitle"], "Claude wants to run echo fake-claude");
+    assert_eq!(p["displayName"], "Bash command");
+    assert_eq!(p["description"], "Print a test line");
+    assert_eq!(p["decisionReason"], "This command requires approval");
+    assert_eq!(p["decisionReasonType"], "other");
+    assert_eq!(p["requiresUserInteraction"], false);
+    assert_eq!(p["defaultToNo"], false);
+    assert!(p["toolUseId"].as_str().unwrap().starts_with("toolu_"));
+    assert!(p.get("hiddenCharacters").is_none() && p.get("matchedAskRule").is_none());
+    assert_eq!(p["toolName"], "Bash", "the tool and its full input stay primary");
+    assert_eq!(p["toolInput"]["command"], "echo fake-claude");
+    chat.answer(request_id(&opened), pick("deny")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+
+    let from = rec.mark();
+    chat.send(text("interact with me")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    assert_eq!(opened.payload["request"]["payload"]["requiresUserInteraction"], true);
+    assert_eq!(option_ids(&opened), vec!["allow-once", "deny"], "no session or always option");
+    assert!(chat.answer(request_id(&opened), pick("always-0")).await.is_err(), "a removed option cannot be answered");
+    chat.answer(request_id(&opened), pick("allow-once")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+
+    let from = rec.mark();
+    chat.send(text("hidden please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let p = &opened.payload["request"]["payload"];
+    assert_eq!(p["hiddenCharacters"], true);
+    assert_eq!(p["defaultToNo"], true, "hidden characters open the card on Deny");
+    assert_eq!(p["toolInput"]["command"], "echo fake\u{202e}-claude", "the input stays as the CLI sent it");
+    chat.answer(request_id(&opened), pick("deny")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// W2-06 (cli-features B9): "Deny and stop" denies with `interrupt: true` and the turn ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn deny_and_stop_denies_with_interrupt_and_ends_the_turn() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("perm please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let allow_and_stop = InteractionAnswer { interrupt: true, ..pick("allow-once") };
+    assert!(chat.answer(request_id(&opened), allow_and_stop).await.is_err(), "only a deny stops");
+    let stop = InteractionAnswer { message: Some("wrong folder".into()), interrupt: true, ..pick("deny") };
+    chat.answer(request_id(&opened), stop).await.unwrap();
+    let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
+    assert_eq!(failed.payload["error"], "wrong folder");
+    let ended = rec.next_kind(from, EventKind::TurnFailed).await;
+    assert_eq!(ended.payload["interrupted"], true, "{}", ended.payload);
+    assert!(!rec.kinds().iter().skip(from).any(|k| k.starts_with("TurnCompleted ")), "no reply after the stop");
+    let a = &h.log_events("permission_answer")[0];
+    assert_eq!((a["behavior"].as_str(), a["interrupt"].as_bool()), (Some("deny"), Some(true)));
+    chat_idle(&mut rec).await;
+
+    // The chat goes on with the next message.
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// W2-06 (cli-features B10): the user's answer on an `addDirectories` option adds the folder
+/// to the chat's Folders list, and every later launch passes it as `--add-dir`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
+    let h = Harness::new(Options::default()).await;
+    let outside = h.project.path.parent().unwrap().join("outside-notes");
+    std::fs::create_dir_all(&outside).unwrap();
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    assert!(argv_after(&h.chat_starts()[0], "--add-dir").is_none(), "no folders yet");
+
+    let from = rec.mark();
+    chat.send(text("outside notes")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let req = &opened.payload["request"];
+    assert_eq!(req["payload"]["decisionReasonType"], "workingDir");
+    assert!(req["payload"]["blockedPath"].as_str().unwrap().ends_with("outside-notes\\notes.md"));
+    assert_eq!(option_ids(&opened), vec!["allow-once", "always-0", "always-1", "deny"]);
+    let folder = &req["options"][2];
+    assert_eq!(folder["label"], "Allow, and add this folder to the chat");
+    assert_eq!(folder["kind"], "allowSession");
+    chat.answer(request_id(&opened), pick("always-1")).await.unwrap();
+    let changed = rec.wait_from(from, "foldersChanged", |e| is_other(e, "foldersChanged")).await;
+    let dirs: Vec<String> = serde_json::from_value(changed.payload["folders"].clone()).unwrap();
+    assert_eq!(dirs.len(), 1);
+    assert!(dirs[0].eq_ignore_ascii_case(&outside.display().to_string()), "{dirs:?}");
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let a = &h.log_events("permission_answer")[0];
+    assert_eq!(a["update_types"], json!(["addDirectories"]));
+    assert_eq!(a["directories"], json!([dirs[0]]));
+    assert_eq!(chat.folders(), dirs);
+
+    // The next process (a resume) and every one after it pass the folder.
+    for round in 0..2 {
+        let from = rec.mark();
+        chat.stop().await.unwrap();
+        rec.next_kind(from, EventKind::ProcessExited).await;
+        let from = rec.mark();
+        chat.send(text("hello again")).await.unwrap();
+        let started = rec.next_kind(from, EventKind::ProcessStarted).await;
+        assert_eq!(started.payload["resumed"], true);
+        assert_eq!(started.payload["addDirs"].as_array().unwrap().len(), 1, "round {round}");
+        rec.next_kind(from, EventKind::TurnCompleted).await;
+        let start = h.chat_starts().last().unwrap().clone();
+        let passed = argv_after(&start, "--add-dir").unwrap();
+        assert!(passed.eq_ignore_ascii_case(&dirs[0]), "{passed}");
+        let argv = start["argv"].as_array().unwrap();
+        let at = argv.iter().position(|a| a == "--add-dir").unwrap();
+        assert_eq!(argv[at + 2], "--permission-mode", "a flag ends the variadic --add-dir");
+    }
+
+    // The user removes it: the next launch passes none.
+    let from = rec.mark();
+    chat.set_folders(vec![]);
+    let changed = rec.wait_from(from, "foldersChanged", |e| is_other(e, "foldersChanged")).await;
+    assert_eq!(changed.payload["folders"], json!([]));
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    let from = rec.mark();
+    chat.send(text("and now")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(argv_after(h.chat_starts().last().unwrap(), "--add-dir").is_none());
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    // A chat opened with a stored list passes it on its first launch.
+    let other = h
+        .adapter
+        .open_chat(dardanus_adapter_claude::structured::ChatRequest {
+            start: h.start_request(&profile, h.chat_session(&profile)),
+            trusted_fingerprint: Some(h.trusted()),
+            resume: false,
+            ultracode: false,
+            add_dirs: vec![outside.display().to_string(), h.project.path.join("missing").display().to_string()],
+        })
+        .unwrap();
+    let mut rec = Recorder::of(&other);
+    other.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let start = h.chat_starts().last().unwrap().clone();
+    let argv = start["argv"].as_array().unwrap();
+    assert_eq!(argv.iter().filter(|a| *a == "--add-dir").count(), 1, "a missing folder is left out");
+    stop_and_check(&h, &other, &mut rec).await;
 }

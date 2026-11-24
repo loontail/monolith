@@ -88,6 +88,10 @@ export function optionsOf(v: Value | undefined): ChatOptions | null {
     permissionMode: PERMISSION_MODES.includes(mode as PermissionMode) ? (mode as PermissionMode) : null,
     effort: isEffort(o.effort) ? o.effort : null,
     ultracode: typeof o.ultracode === 'boolean' ? o.ultracode : null,
+    // The chat's Folders, when it has a list (W2-06).
+    ...(Array.isArray(o.addDirs)
+      ? { addDirs: o.addDirs.filter((d): d is string => typeof d === 'string') }
+      : {}),
   };
 }
 

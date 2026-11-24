@@ -325,8 +325,16 @@ export class SessionsStore {
     return this.options.applySettings(id, settings);
   }
 
+  removeFolder(id: SessionId, folder: string): Promise<boolean> {
+    return this.options.removeFolder(id, folder);
+  }
+
   card(requestId: string): CardEntry | undefined {
     return this.cards.card(requestId);
+  }
+
+  cardForTool(toolUseId: string): CardEntry | undefined {
+    return this.cards.forTool(toolUseId);
   }
 
   answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {

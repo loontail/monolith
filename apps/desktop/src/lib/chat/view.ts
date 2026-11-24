@@ -1,8 +1,29 @@
 // What the chat view shows below the conversation (docs/design/chat-structured.md 5
 // "States"), and the height a row is assumed to have before it was measured.
 
+import type { CardEntry } from '$lib/stores/cards.svelte';
 import type { ChatState } from './events';
 import type { ChatItem, ChatRow, RowSpace, UserItem } from './timeline.svelte';
+
+/**
+ * An answered card folds into its tool row (ux-audit P0-4): the row then says how it was
+ * answered, and the stream no longer reads "Ran …", then "Permission · Answered". Only a
+ * permission card whose call is a top-level row folds; open and closed cards stay.
+ */
+export function foldsIntoRow(
+  item: ChatItem,
+  card: (requestId: string) => CardEntry | undefined,
+  row: (toolUseId: string) => ChatItem | undefined,
+): boolean {
+  if (item.kind !== 'card') return false;
+  const entry = card(item.requestId);
+  if (!entry || entry.status !== 'answered' || entry.request.kind.type !== 'permission') return false;
+  const p = entry.request.payload;
+  const toolUseId = p !== null && typeof p === 'object' && !Array.isArray(p) ? p.toolUseId : null;
+  if (typeof toolUseId !== 'string') return false;
+  const tool = row(toolUseId);
+  return tool?.kind === 'tool' && tool.parent === null;
+}
 
 export type TailKind = 'starting' | 'working' | 'error' | 'exited' | 'refusal' | 'empty';
 
