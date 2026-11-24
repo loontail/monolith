@@ -184,6 +184,25 @@ export interface EffectiveSettings {
   ultracode: boolean | null;
 }
 
+/**
+ * One plan window as a chat of the account reported it (W3-05): a `rate_limit_event`, or
+ * the answer to "Check plan usage". It only informs: nothing picks an account from it (C5).
+ */
+export interface PlanWindow {
+  /** The CLI's window: "five_hour", "seven_day", "seven_day_opus", …, "model_scoped". */
+  window: string;
+  /** The display name of a model-scoped window. */
+  label: string | null;
+  /** 0-100; null where the CLI did not say (an allowed window carries none). */
+  usedPercent: number | null;
+  /** When the window resets (ms). */
+  resetsAt: number | null;
+  /** "allowed", "allowed_warning", "rejected"; null from "Check plan usage". */
+  status: string | null;
+  /** When it was reported (ms). */
+  at: number;
+}
+
 /** The effort settings the user picked for a chat: always both (the CLI wants both). */
 export interface EffortSettings {
   effort: Effort | null;

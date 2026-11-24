@@ -554,6 +554,7 @@ impl ChatShared {
             tampered: AtomicBool::new(false),
             initialize_id: self.next_id("init"),
             launch_readback: AtomicBool::new(false),
+            view_reads: Mutex::new(Default::default()),
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
@@ -697,6 +698,8 @@ impl ChatShared {
                         }
                     }
                     Signal::TurnEnded { failed, total_cost_usd, queued, answered } => {
+                        // An open Usage view may read once more (D1, `ViewLedger`).
+                        lock(&proc.view_reads).turn_ended();
                         let interrupted = st.interrupt_sent;
                         // Messages waiting for turns of their own keep the chat working (BT-09).
                         st.turn_running = *queued > 0;

@@ -75,6 +75,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "app_quit",
     // ---- Policy (policy.rs) ----
     "policy_view",
+    // ---- Usage (sessions/usage.rs; W3-05) ----
+    "session_usage_view",
+    "session_check_plan_usage",
+    "profile_plan_limits",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",

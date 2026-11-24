@@ -28,6 +28,7 @@ import type {
   ChatMode,
   ModelInfo,
   OutgoingMessage,
+  PlanWindow,
   PolicyView,
   ProfileId,
   ProfileView,
@@ -344,6 +345,25 @@ export interface PolicyPort {
   onChanged(handler: (view: PolicyView) => void): () => void;
 }
 
+/**
+ * Context and plan usage (W3-05; ADR 0009 D1). `view` is the call of a Usage view the user
+ * opened and that is on screen (the panel's Usage tab, the context ring's popover): when it
+ * opens and at most once after each finished turn while it stays open; never from an
+ * always-visible chip, a hidden chat or a timer. The runtime bounds it anyway.
+ * `checkPlan` runs only on the "Check plan usage" click. Limits only inform (C5).
+ */
+export interface UsagePort {
+  /**
+   * -> `session_usage_view(sessionId)`: the CLI's context breakdown and applied effort; the
+   * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
+   */
+  view(sessionId: SessionId): Promise<Result<string[]>>;
+  /** -> `session_check_plan_usage(sessionId)`: the account's plan windows after the answer. */
+  checkPlan(sessionId: SessionId): Promise<Result<PlanWindow[]>>;
+  /** -> `profile_plan_limits(profileId)`: the account's plan windows as last reported (a read). */
+  limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -359,4 +379,5 @@ export interface Runtime {
   readonly cli: CliPort;
   readonly policy: PolicyPort;
   readonly worktrees: WorktreePort;
+  readonly usage: UsagePort;
 }

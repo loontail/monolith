@@ -599,6 +599,52 @@ const SCENARIOS = {
   }),
   'chat-panel-todos': mock('working,open:m1,panel:todos', (page) => pause(page, 1500)),
   'chat-panel-usage': mock('demo,open:m1,panel:usage', (page) => pause(page, 600)),
+  // W3-05: the context ring (normal, at 90%, its popover), the Usage tab's breakdown,
+  // "capped at", plan limits as of a time and greyed after a reset, none reported, the turn
+  // footer's tokens, and typed /context and /usage answers as tables.
+  'usage-ring': mock('demo,open:m1', (page) => pause(page, 700)),
+  'usage-ring-high': mock('demo,usage-high,open:m1', (page) => pause(page, 700)),
+  'usage-ring-popover': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-context-ring]').click();
+    await pause(page, 700);
+  }),
+  'usage-ring-popover-high': mock('demo,usage-high,usage-capped,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-context-ring]').click();
+    await pause(page, 700);
+  }),
+  'usage-tab': mock('demo,open:m1,panel:usage', (page) => pause(page, 900)),
+  'usage-tab-capped': mock('demo,usage-capped,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-tab] [data-effort-line]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits-past': mock('demo,usage-past,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits-none': mock('demo,usage-none,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-usage-limits]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'usage-tab-limits': mock('demo,open:m1,panel:usage', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-check-plan-usage]').scrollIntoViewIfNeeded();
+    await page.locator('[data-check-plan-usage]').click();
+    await pause(page, 1000);
+  }),
+  'usage-footer': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-turn-footer]').first().scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
+  'usage-report': mock('demo,usage-report,open:m1', async (page) => {
+    await pause(page, 700);
+    await scrollChat(page, 1);
+  }),
   'chat-light': mock('demo,open:m1', async (page) => {
     await setTheme(page, 'light');
     await pause(page, 500);
@@ -1162,6 +1208,24 @@ const SCENARIOS = {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
+  },
+  // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
+  // more turns with only the composer on screen fill the ring and write no read; opening
+  // the Usage tab writes one get_context_usage and one get_settings.
+  'live-usage-ring': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    for (let i = 1; i <= 4; i++) {
+      await typeInComposer(page, `Turn ${i}: a short answer please`);
+      await pause(page, 2500);
+    }
+    await pause(page, 500);
+  },
+  'live-usage-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 300);
+    await page.getByRole('tab', { name: 'Usage' }).click();
+    await pause(page, 2500);
   },
   // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:

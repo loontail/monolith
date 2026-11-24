@@ -104,7 +104,8 @@ describe('C5: refusals and limit notices offer no account', () => {
     const usage = show(UsageTab, { session });
     expect(usage).toContain('Plan limits');
     expect(usage).not.toMatch(ACCOUNT_ACTIONS);
-    expect(buttons(usage)).toEqual([]);
+    // W3-05: its one button checks this account's plan usage (a read on the click).
+    expect(buttons(usage)).toEqual(['Check plan usage']);
     const notice = show(NoteRow, {
       item: new NoticeItem('n1', 'notification', 'The plan’s included usage is used up.', 'warning'),
     });

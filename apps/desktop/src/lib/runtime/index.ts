@@ -73,6 +73,7 @@ export const notConnected: Runtime = {
     remove: refuse,
     openFolder: refuse,
   },
+  usage: { view: refuse, checkPlan: refuse, limits: refuse },
 };
 
 let current: Runtime = ipcRuntime;
