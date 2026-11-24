@@ -8,6 +8,7 @@ import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PolicyStore } from './policy.svelte';
@@ -35,6 +36,8 @@ export const sessions = new SessionsStore(runtime, {
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** The lineage view of open branches (W3-12). */
+export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
@@ -76,6 +79,8 @@ export const chatActions = new ChatActionsStore({
   },
   notify: (kind, text) => notices.push(kind, text),
   t: i18n.t,
+  branch: (request) => sessions.branch(request),
+  openChat: (id, projectId) => ui.openChat(id, projectId),
 });
 
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */

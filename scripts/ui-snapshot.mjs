@@ -685,6 +685,67 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Take back' }).click();
     await pause(page, 900);
   }),
+  // W3-12: Branch chat (docs/design/chat-structured.md 20).
+  'branch-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').hover();
+    await pause(page, 300);
+  }),
+  'branch-dialog': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 400);
+    await page.locator('[data-branch-dialog] textarea').fill('Try the other approach: keep the host, move the resize.');
+    await pause(page, 300);
+  }),
+  'branch-here': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-branch-here]').scrollIntoViewIfNeeded();
+    await page.locator('[data-user-message]').filter({ has: page.locator('[data-branch-here]') }).hover();
+    await pause(page, 400);
+  }),
+  'branch-here-dialog': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-user-message]').filter({ has: page.locator('[data-branch-here]') }).hover();
+    await page.locator('[data-branch-here]').click();
+    await pause(page, 500);
+  }),
+  'branch-refused': mock('demo,branch-busy,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 300);
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 700);
+  }),
+  'branch-done': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 300);
+    await page.locator('[data-branch-dialog] textarea').fill('Now keep the host and move the resize into the view.');
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 2600);
+  }),
+  'branch-chat': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+  }),
+  'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+    // The list is windowed: scroll it to the top, where the parent's divider is.
+    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 600);
+  }),
+  'branch-sidebar': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-chat-row-wrap="m7"]').hover();
+    await pause(page, 900);
+  }),
+  'branch-terminal': mock('demo,open:m6', async (page) => {
+    await pause(page, 900);
+  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -1495,6 +1556,25 @@ const SCENARIOS = {
     await pause(page, 800);
     await page.getByRole('button', { name: 'Take back' }).click();
     await pause(page, 1500);
+  },
+  // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
+  // chat opens with the parent's history above the divider; live-branch-top shows its start.
+  'live-branch': async (page) => {
+    await openLiveChat(page, false);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 500);
+    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 6000);
+  },
+  'live-branch-top': async (page) => {
+    await pause(page, 800);
+    const branch = page.locator('[data-chat-row-wrap]').filter({ has: page.locator('[data-branch-glyph]') });
+    await branch.first().locator('button[data-chat-row]').click();
+    await pause(page, 1500);
+    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 800);
   },
   'live-export': async (page) => {
     await openLiveChat(page, false);

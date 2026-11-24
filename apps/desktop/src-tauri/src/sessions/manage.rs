@@ -215,6 +215,7 @@ mod tests {
             created_at: ts,
             archived: false,
             started_identity: None,
+            fork: None,
         };
         db.upsert_session(&session).unwrap();
         session

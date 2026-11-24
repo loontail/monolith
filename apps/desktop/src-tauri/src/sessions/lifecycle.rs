@@ -199,6 +199,7 @@ pub async fn session_start(
                 // T10: the identity this chat starts under (the launch checks the sign-in
                 // against the same pin).
                 started_identity: super::identity::current(&profile),
+                fork: None,
             };
             db.upsert_session(&session)?;
             Ok((profile, project, worktree, session, trusted))
@@ -324,6 +325,13 @@ pub async fn session_send(
         rt.check_cdp()?;
         let profile = live.chat.profile_id().clone();
         check_launchable_profile(&rt, &profile)?;
+        // W3-12: a branch that still forks its parent needs the parent quiet.
+        {
+            let (rt, id) = (Arc::clone(&rt), session_id.clone());
+            tauri::async_runtime::spawn_blocking(move || super::branch::check_pending_fork(&rt, &id))
+                .await
+                .map_err(CommandError::join)??;
+        }
         Some(rt.profile_ops.begin(&profile, ProfileOp::Launch)?)
     };
     let msg = ChatMessage {
@@ -354,7 +362,7 @@ pub async fn session_send(
 }
 
 /// A launch the profile cap refused (`profileBusy`).
-fn is_cap<T>(r: &Result<T, dardanus_core::CoreError>) -> bool {
+pub(super) fn is_cap<T>(r: &Result<T, dardanus_core::CoreError>) -> bool {
     r.as_ref().err().and_then(dardanus_adapter_claude::adapter::error_code) == Some("profileBusy")
 }
 
@@ -362,7 +370,7 @@ fn is_cap<T>(r: &Result<T, dardanus_core::CoreError>) -> bool {
 /// L19): the oldest chat of that same account that passes the shared close predicate
 /// (`may_close`: no turn, card, pending request, background task, watcher, wakeup or cron),
 /// never the chat that needs the room. Never a chat of another account (C5).
-fn eviction_candidate(rt: &Runtime, profile: &ProfileId, except: &SessionId) -> Option<Arc<LiveSession>> {
+pub(super) fn eviction_candidate(rt: &Runtime, profile: &ProfileId, except: &SessionId) -> Option<Arc<LiveSession>> {
     idle_chats(rt, profile).into_iter().find(|c| &c.session_id != except).and_then(|c| rt.sessions.find(&c.session_id))
 }
 

@@ -165,6 +165,7 @@ mod tests {
                 created_at: Timestamp(1),
                 archived: false,
                 started_identity: None,
+                fork: None,
             },
             profile: Profile {
                 id: ProfileId::new("ab12cd34"),

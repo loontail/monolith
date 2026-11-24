@@ -285,6 +285,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         }
     }
 

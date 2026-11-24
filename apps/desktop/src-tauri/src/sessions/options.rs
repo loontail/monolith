@@ -376,6 +376,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         })
         .unwrap();
         assert_eq!(stored_options(&rt, &id).unwrap(), ChatOptions::default(), "nothing stored yet");
