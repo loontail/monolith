@@ -24,6 +24,7 @@ mod todo;
 mod usage;
 mod vanish;
 mod work;
+mod workflow;
 
 pub(super) use thinking::thinking_omitted;
 pub(super) use usage::capped;
@@ -70,6 +71,9 @@ impl Chat {
         }
         if lower.contains("background") {
             self.background_agent(acc, notes, lower.contains("nested"))?;
+        }
+        if lower.contains("workflow") {
+            self.workflow(acc, notes)?;
         }
         if lower.contains("todo") {
             self.todos(acc, notes)?;

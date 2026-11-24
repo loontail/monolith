@@ -19,7 +19,10 @@
 //!   `queued_turn_count`, `user_message_uuid(s)` and `permission_denials`. Thinking text is
 //!   omitted (`system/thinking_tokens` show progress). With
 //!   `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`, `system/session_state_changed`. The
-//!   transcript file appears with the first user message.
+//!   transcript file appears with the first user message. With
+//!   `CLAUDE_CODE_ENABLE_TODO_TOOLS` `1` or `true` (the `--settings` `env` block wins over
+//!   the process env; logged as `task_tools`), init's `tools` add TaskCreate, TaskGet,
+//!   TaskList and TaskUpdate.
 //! - **Control protocol.** `initialize` (commands, agents, output styles, the model catalog
 //!   `models` with effort levels and Auto support, an `account` with `apiKeySource` and
 //!   `subscriptionType`, `fast_mode_state`; the wrapper's `pending_*` arrays), `interrupt`
@@ -56,8 +59,10 @@
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
 //! `agent` (an Explore subagent that reads a file), `background` (an Explore subagent
 //! launched in the background: `async_launched`, later `task_notification` and a
-//! task-notification turn), `todo` (TodoWrite, only with
-//! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
+//! task-notification turn), `workflow` (a Workflow call that always asks; allowed, it
+//! runs in the background like `background` and ends with its task), `todo` (TaskCreate and
+//! TaskUpdate with the task tools on, TodoWrite with `FAKE_CLAUDE_LEGACY=tools`, else a
+//! note), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
 //! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
 //! `hidden` (a tool input with a bidi control), `interact` (the `perm` call with
 //! `requires_user_interaction`), `outside` (a Read beside the project folder that suggests
@@ -275,6 +280,12 @@ struct Chat {
     /// Thinking text is omitted (the default; `FAKE_CLAUDE_THINKING_DISPLAY=summarized`
     /// sends it).
     thinking_omitted: bool,
+    /// Claude's task tools (TaskCreate, TaskGet, TaskList, TaskUpdate) are offered:
+    /// `CLAUDE_CODE_ENABLE_TODO_TOOLS` is `1` or `true` in the `--settings` env, else in the
+    /// process env (`init::task_tools`).
+    task_tools: bool,
+    /// Task ids TaskCreate handed out so far (the next is this plus one).
+    tasks_created: u64,
     /// The `uuid` of the user message the running turn answers.
     answering: Option<String>,
     /// The turn's first non-ping stream event and first assistant message still have to
@@ -356,9 +367,16 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     if !unknown.is_empty() {
         log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_LEGACY", "items": unknown }));
     }
+    let (task_tools, task_tools_from) =
+        init::task_tools(s.settings.get("env"), var("CLAUDE_CODE_ENABLE_TODO_TOOLS").as_deref());
+    // The legacy tool list keeps TodoWrite and never offers the task tools.
+    let task_tools = task_tools && !legacy.tools;
+    log("task_tools", json!({ "on": task_tools, "source": task_tools_from, "legacy_tools": legacy.tools }));
     let mut c = Chat {
         flag_effort: None,
         ultracode,
+        task_tools,
+        tasks_created: 0,
         // `--thinking-display` wins over the knob, as the API's display follows the flag.
         thinking_omitted: scenarios::thinking_omitted(
             p.value("thinking-display").map(str::to_string).or_else(|| var("FAKE_CLAUDE_THINKING_DISPLAY")).as_deref(),

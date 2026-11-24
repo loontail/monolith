@@ -724,3 +724,163 @@ fn w2_05_denials_without_a_card_the_classifier_notice_and_a_skill() {
         frames.iter().find(|v| v["type"] == "assistant" && v["message"]["content"][0]["name"] == "Skill").unwrap();
     assert_eq!(skill["message"]["content"][0]["input"], json!({ "skill": "review", "args": "the bridge responses" }));
 }
+
+/// The `tool_use` blocks of the assistant messages, in order.
+fn tool_uses(frames: &[Value]) -> Vec<&Value> {
+    frames
+        .iter()
+        .filter(|v| v["type"] == "assistant")
+        .flat_map(|v| v["message"]["content"].as_array().unwrap())
+        .filter(|b| b["type"] == "tool_use")
+        .collect()
+}
+
+/// The `user` message with the result of call `id`.
+fn result_of<'a>(frames: &'a [Value], id: &str) -> &'a Value {
+    frames
+        .iter()
+        .find(|v| v["type"] == "user" && v["message"]["content"][0]["tool_use_id"] == id)
+        .unwrap_or_else(|| panic!("no result for {id}"))
+}
+
+/// W3-01c: the task tools come with `CLAUDE_CODE_ENABLE_TODO_TOOLS` (the `--settings` env
+/// wins over the process env), and `todo` fills Claude's checklist through them.
+#[test]
+fn w3_01c_task_tools_follow_the_settings_env_and_todo_uses_them() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &["--settings", r#"{"env":{"CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}"#], &[]);
+    chat.user("todo", None);
+    chat.result();
+    let frames = chat.finish();
+    let init = frames.iter().find(|v| is(v, "system", Some("init"))).unwrap();
+    let tools: Vec<&str> = init["tools"].as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect();
+    for t in ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"] {
+        assert!(tools.contains(&t), "{t}: {tools:?}");
+    }
+    assert!(!tools.contains(&"TodoWrite"));
+    let uses = tool_uses(&frames);
+    let creates: Vec<&&Value> = uses.iter().filter(|b| b["name"] == "TaskCreate").collect();
+    assert_eq!(creates.len(), 3);
+    assert_eq!(
+        creates[0]["input"],
+        json!({ "subject": "Read the code", "description": "Read the module around the failing test", "activeForm": "Reading the code" })
+    );
+    let ids: Vec<&str> = creates
+        .iter()
+        .map(|b| result_of(&frames, b["id"].as_str().unwrap())["tool_use_result"]["task"]["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["1", "2", "3"]);
+    let second = result_of(&frames, creates[1]["id"].as_str().unwrap());
+    assert_eq!(second["message"]["content"][0]["content"], "Task #2 created successfully: Fix the bug");
+    let updates: Vec<&&Value> = uses.iter().filter(|b| b["name"] == "TaskUpdate").collect();
+    assert_eq!(updates.len(), 2);
+    assert_eq!(updates[0]["input"], json!({ "taskId": "1", "status": "completed" }));
+    assert_eq!(updates[1]["input"], json!({ "taskId": "2", "status": "in_progress" }));
+    let update = result_of(&frames, updates[1]["id"].as_str().unwrap());
+    assert_eq!(update["message"]["content"][0]["content"], "Updated task #2 status");
+    assert_eq!(
+        update["tool_use_result"],
+        json!({ "success": true, "taskId": "2", "updatedFields": ["status"], "statusChange": { "from": "pending", "to": "in_progress" } })
+    );
+
+    // The settings env wins over the process env, also to turn them off.
+    let mut chat = Chat::start(
+        &dirs,
+        &["--settings", r#"{"env":{"CLAUDE_CODE_ENABLE_TODO_TOOLS":"0"}}"#],
+        &[("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1")],
+    );
+    chat.user("todo", None);
+    chat.result();
+    let frames = chat.finish();
+    let init = frames.iter().find(|v| is(v, "system", Some("init"))).unwrap();
+    assert!(!init["tools"].as_array().unwrap().iter().any(|t| t == "TaskCreate"));
+    assert!(tool_uses(&frames).is_empty(), "no todo tool: only a note");
+
+    // The process env alone turns them on.
+    let mut chat = Chat::start(&dirs, &[], &[("CLAUDE_CODE_ENABLE_TODO_TOOLS", "true")]);
+    chat.user("todo", None);
+    chat.result();
+    let frames = chat.finish();
+    assert_eq!(tool_uses(&frames).iter().filter(|b| b["name"] == "TaskCreate").count(), 3);
+}
+
+/// W3-01c: a Workflow call always asks; allowed, its `WorkflowOutput` comes at once, its
+/// task (`local_workflow`) runs in the background and ends with its notification and a
+/// task-notification turn; denied, the call fails and no task starts.
+#[test]
+fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_BACKGROUND_MS", "300")]);
+    chat.user("workflow", None);
+    let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
+    let req = ask["request"].clone();
+    assert_eq!((req["subtype"].as_str(), req["tool_name"].as_str()), (Some("can_use_tool"), Some("Workflow")));
+    assert!(req["input"]["script"].as_str().unwrap().starts_with("export const meta = {\n  name: 'audit-routes',"));
+    assert_eq!(req["title"], "Claude wants to run the workflow audit-routes");
+    let suggestions = req["permission_suggestions"].as_array().unwrap();
+    assert_eq!(suggestions.len(), 2);
+    assert_eq!(suggestions[0]["rules"], json!([{ "toolName": "Workflow", "ruleContent": "audit-routes" }]));
+    assert_eq!(
+        (suggestions[0]["destination"].as_str(), suggestions[1]["destination"].as_str()),
+        (Some("localSettings"), Some("session"))
+    );
+    let call = req["tool_use_id"].as_str().unwrap().to_string();
+    let id = ask["request_id"].as_str().unwrap().to_string();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "allow", "updatedInput": req["input"] } } }));
+    chat.result();
+    let ended = chat.wait("the notification", |v| is(v, "system", Some("task_notification")));
+    chat.wait("the notification turn", |v| v["type"] == "result" && v["origin"]["kind"] == "task-notification");
+    let frames = chat.finish();
+    let out = &result_of(&frames, &call)["tool_use_result"];
+    assert_eq!(
+        (out["status"].as_str(), out["taskType"].as_str(), out["workflowName"].as_str()),
+        (Some("async_launched"), Some("local_workflow"), Some("audit-routes"))
+    );
+    let task = out["taskId"].as_str().unwrap();
+    let run = out["runId"].as_str().unwrap();
+    assert!(run.starts_with("wf_"), "{run}");
+    for key in ["summary", "transcriptDir", "scriptPath"] {
+        assert!(out[key].as_str().is_some_and(|s| !s.is_empty()), "{key}: {out}");
+    }
+    let started = frames.iter().find(|v| is(v, "system", Some("task_started"))).unwrap();
+    assert_eq!((started["task_id"].as_str(), started["run_id"].as_str()), (Some(task), Some(run)));
+    assert_eq!(
+        (started["task_type"].as_str(), started["workflow_name"].as_str()),
+        (Some("local_workflow"), Some("audit-routes"))
+    );
+    assert_eq!(
+        (started["is_backgrounded"].as_bool(), started["tool_use_id"].as_str()),
+        (Some(true), Some(call.as_str()))
+    );
+    assert_eq!(started["description"], "Audit every route handler for missing auth checks");
+    let launched =
+        position(&frames, "the result", |v| v["type"] == "user" && v["message"]["content"][0]["tool_use_id"] == call);
+    let task_at = position(&frames, "task_started", |v| is(v, "system", Some("task_started")));
+    assert!(launched < task_at, "the result, then the task");
+    let set = frames.iter().find(|v| is(v, "system", Some("background_tasks_changed"))).unwrap();
+    assert_eq!(
+        (set["tasks"][0]["task_id"].as_str(), set["tasks"][0]["task_type"].as_str()),
+        (Some(task), Some("local_workflow"))
+    );
+    assert_eq!((ended["task_id"].as_str(), ended["status"].as_str()), (Some(task), Some("completed")));
+    assert!(ended["summary"].as_str().unwrap().contains("audit-routes"));
+    assert!(
+        !frames.iter().any(|v| v["parent_tool_use_id"] == call.as_str()),
+        "a workflow has no subagent messages of its own"
+    );
+
+    // Denied: the call fails, no task starts.
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("workflow", None);
+    let ask = chat.wait("can_use_tool", |v| v["type"] == "control_request");
+    let call = ask["request"]["tool_use_id"].as_str().unwrap().to_string();
+    let id = ask["request_id"].as_str().unwrap().to_string();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "deny", "message": "not now" } } }));
+    let result = chat.result();
+    let frames = chat.finish();
+    assert!(!frames.iter().any(|v| is(v, "system", Some("task_started"))));
+    let failed = result_of(&frames, &call);
+    assert_eq!(failed["message"]["content"][0]["is_error"], true);
+    assert_eq!(failed["message"]["content"][0]["content"], "not now");
+    assert_eq!(result["permission_denials"][0]["tool_name"], "Workflow");
+}
