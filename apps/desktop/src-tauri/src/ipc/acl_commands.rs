@@ -157,4 +157,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "lsp_send",
     "lsp_stop",
     "lsp_output",
+    // ---- Attention (notifications.rs) ----
+    "attention_notify",
+    "attention_badge",
 ];

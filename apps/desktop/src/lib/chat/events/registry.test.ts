@@ -58,6 +58,8 @@ describe('event parser registry (W2-00b)', () => {
         'subagentBackgrounded',
         'toolProgress',
         'scheduleChanged',
+        // W3-11 (docs/design/attention.md).
+        'cliVersionChanged',
         'sessionStateChanged',
         'idleCeilingHeld',
         'chatEvicted',

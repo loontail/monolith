@@ -1,16 +1,16 @@
 <script lang="ts">
-  // The title bar's Policy badge (W2-12, docs/design/policy.md): shown when settings turn
-  // features off for the open chat's account and folder (or, on the home screen, for the
-  // account and folder a new chat would use), or when managed settings may apply. Its
-  // popover lists each key and where it was found. Read-only, and it never offers another
-  // account (C5).
+  // The Policy badge (W2-12, docs/design/policy.md), in the status bar since W3-11 (brief 8.2;
+  // it was in the title bar before): shown when settings turn features off for the open chat's
+  // account and folder (or, on the home screen, for the account and folder a new chat would
+  // use), or when managed settings may apply. Its popover lists each key and where it was
+  // found. Read-only, and it never offers another account (C5).
   import Landmark from '@lucide/svelte/icons/landmark';
   import * as Popover from '$lib/components/ui/popover/index.js';
   import { composerProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keyNames, shown, tone } from '$lib/policy/model';
   import { accounts, app, policy, settings, ui } from '$lib/stores';
-  import { cn } from '$lib/utils';
+  import StatusButton from '../statusbar/StatusButton.svelte';
   import PolicyDetails from './PolicyDetails.svelte';
 
   const t = i18n.t;
@@ -38,25 +38,19 @@
   <Popover.Root>
     <Popover.Trigger>
       {#snippet child({ props })}
-        <button
-          type="button"
+        <StatusButton
           {...props}
           aria-label={label}
           title={label}
           data-policy-badge={kind}
-          class={cn(
-            'mr-1 flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors duration-150 hover:bg-hover aria-expanded:bg-hover',
-            kind === 'blocked' && 'border-state-error/40 text-state-error',
-            kind === 'limited' && 'border-state-attention/40 text-state-attention',
-            kind === 'unknown' && 'border-border-strong text-muted-foreground',
-          )}
+          tone={kind === 'blocked' ? 'error' : kind === 'limited' ? 'attention' : 'default'}
         >
-          <Landmark class="size-3.5 shrink-0" />
+          <Landmark class="size-3 shrink-0" aria-hidden="true" />
           <span>{t('policy.badge')}</span>
-        </button>
+        </StatusButton>
       {/snippet}
     </Popover.Trigger>
-    <Popover.Content align="end" class="w-[380px]">
+    <Popover.Content side="top" align="end" class="w-[380px]">
       <PolicyDetails {view} intro={t('policy.intro.chat')} />
     </Popover.Content>
   </Popover.Root>

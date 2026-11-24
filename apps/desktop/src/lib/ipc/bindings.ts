@@ -625,10 +625,23 @@ export const commands = {
 	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
 	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
+	/**
+	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
+	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  text names only the chat and the tool (module docs). A read of the store; nothing
+	 *  reaches a CLI.
+	 */
+	attentionNotify: (kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null, options?: InvokeOptions) => typedError<NotifyOutcome, CommandError_Serialize>(__TAURI_INVOKE("attention_notify", { kind, sessionId, requestId }, options)),
+	/**
+	 *  The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
+	 *  "Count on the taskbar button" is off. Nothing else changes.
+	 */
+	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
 };
 
 /** Events */
 export const events = {
+	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -790,6 +803,30 @@ export type ApplyResult_Serialize = {
 	options: ChatOptions_Serialize,
 };
 
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated = AttentionActivated_Serialize | AttentionActivated_Deserialize;
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Deserialize = {
+	sessionId: SessionId,
+	requestId?: RequestId | null,
+};
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Serialize = {
+	sessionId: SessionId,
+	requestId: RequestId | null,
+};
+
 /**  What `session_background` moved. */
 export type BackgroundResult = {
 	/**  The tool use ids of the calls that run in the background now. */
@@ -946,6 +983,11 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 export type CliInfo_Serialize = {
@@ -967,6 +1009,11 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 /**
@@ -1952,6 +1999,26 @@ export type ModelInfo_Serialize = {
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
 };
+
+/**  What a notification is about. */
+export type NotifyKind = 
+/**  A card opened (a permission, a question, a plan, an elicitation). */
+"needsYou" | 
+/**  A turn ended and no background task is left. */
+"finished";
+
+/**  What [`attention_notify`] did. */
+export type NotifyOutcome = "shown" | 
+/**  The main window is focused: the user is looking. */
+"focused" | 
+/**  The kind's switch is off. */
+"off" | 
+/**  The card is not open any more. */
+"notOpen" | 
+/**  No notifications on this platform. */
+"unsupported" | 
+/**  Windows refused it (logged). */
+"failed";
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -3130,7 +3197,29 @@ export type SettingKey =
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
-"terminal.defaultShell";
+"terminal.defaultShell" | 
+/**
+ *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
+ *  `false`. A Windows notification when a card opens while the window is not focused.
+ */
+"notifications.needsYou" | 
+/**
+ *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
+ *  notification when a turn ends with no background task left, while the window is
+ *  not focused.
+ */
+"notifications.finished" | 
+/**
+ *  "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
+ *  cards that wait for the user, as an overlay on the taskbar button.
+ */
+"notifications.badge" | 
+/**
+ *  The Claude Code version whose "updated: re-verify" note the user dismissed in the
+ *  status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
+ *  shows once per version.
+ */
+"attention.cliVersionSeen";
 
 /**  A settings file the CLI skipped (its rules are not in effect and not listed). */
 export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;

@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The editor's footer (W3-14; it moves into W3-11's status bar when that lands): line and
-  // column, the selection, indentation, encoding, line breaks and the language, plus the
+  // The editor's footer items (W3-14), shown in the window's status bar while a file tab is
+  // active (W3-11: components/statusbar/EditorItems.svelte, the STATUSBAR_CONTEXT slot): line
+  // and column, the selection, indentation, encoding, line breaks and the language, plus the
   // wrap and whitespace toggles. Mixed line breaks show their counts ("Mixed: CRLF 120,
   // LF 3"); nothing here converts them (W4-02's explicit Change EOL does).
   import Check from '@lucide/svelte/icons/check';
@@ -47,10 +48,7 @@
   ];
 </script>
 
-<footer
-  class="flex h-6 shrink-0 items-center gap-3 border-t border-border px-3 text-[11.5px] whitespace-nowrap text-faint"
-  data-editor-footer
->
+<div class="flex items-center gap-2 pr-1.5 whitespace-nowrap" data-editor-footer>
   <span class="tabular-nums" data-footer-position>{position}</span>
   {#if doc.cursor.ranges > 1}
     <span>{t('editor.footer.selections', { count: doc.cursor.ranges })}</span>
@@ -61,7 +59,6 @@
   {#if doc.band === 'plain'}
     <span class="truncate text-muted-foreground" title={t('editor.largeFile')}>{t('editor.largeFile')}</span>
   {/if}
-  <span class="ml-auto"></span>
   {#if buffer}
     <button
       type="button"
@@ -92,7 +89,7 @@
           </button>
         {/snippet}
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end" class="w-44">
+      <DropdownMenu.Content side="top" align="end" class="w-44">
         <p class="px-2 py-1 text-[11.5px] text-faint">{t('editor.footer.indent')}</p>
         {#each indents as indent (`${indent.tabs}${indent.size}`)}
           {@const current =
@@ -124,7 +121,7 @@
           </button>
         {/snippet}
       </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end" class="max-h-80 w-64 overflow-auto">
+      <DropdownMenu.Content side="top" align="end" class="max-h-80 w-64 overflow-auto">
         <p class="px-2 py-1 text-[11.5px] text-faint">{t('editor.reopenWith')}</p>
         {#each ENCODINGS as [label, name] (label)}
           <DropdownMenu.Item onSelect={() => onreopen(label)}>
@@ -139,4 +136,4 @@
     <span title={t('editor.footer.eol')} data-footer-eol>{doc.eol}</span>
   {/if}
   <span data-footer-language>{doc.language ?? t('editor.footer.plain')}</span>
-</footer>
+</div>

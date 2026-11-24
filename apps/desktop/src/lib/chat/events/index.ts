@@ -9,6 +9,7 @@
 // is one import and one line in AREAS below; ChatEvent follows from the parsers' types.
 
 import type { SessionEvent } from '$lib/runtime/types';
+import { attentionParsers } from './attention';
 import { bypassParsers } from './bypass';
 import { cardParsers } from './cards';
 import { conversationParsers } from './conversation';
@@ -22,6 +23,7 @@ import { toolParsers } from './tools';
 import { usageParsers } from './usage';
 
 export type { ImageRef, StructuredResult } from './attachments';
+export type { AttentionEvent } from './attention';
 export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachments';
 export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
@@ -86,6 +88,7 @@ const AREAS = {
   options: optionParsers,
   extensions: extensionParsers,
   bypass: bypassParsers,
+  attention: attentionParsers,
 };
 
 /** The event variants an area's parsers produce. */
