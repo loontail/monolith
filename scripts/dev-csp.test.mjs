@@ -1,13 +1,14 @@
 // Tests for the dev page's CSP (SEC-01, scripts/lib/dev-csp.mjs): the policy, the middleware,
-// and the real dev server of apps/desktop on a free port. The last one fails when the header
-// is missing or weaker than the shipped policy. Run: node --test scripts/
+// and the real dev server of apps/desktop on a free port, which fails when the header is
+// missing or weaker than the shipped policy. And for what the shipped policy asks of a build:
+// no font as `data:`. Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer as createHttpServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -51,6 +52,9 @@ function get(port, path, headers = {}, method = 'GET') {
 
 const listen = (server) =>
   new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+
+/** Vite as the desktop app has it. */
+const loadVite = () => import(pathToFileURL(createRequire(join(desktop, 'package.json')).resolve('vite')).href);
 
 describe('the dev policy', () => {
   test('HMR sources follow the dev port and the dev host', () => {
@@ -177,8 +181,7 @@ describe('the dev server of apps/desktop', () => {
 
     // SvelteKit reads svelte.config.js from the working directory.
     process.chdir(desktop);
-    const vite = createRequire(join(desktop, 'package.json')).resolve('vite');
-    const { createServer } = await import(pathToFileURL(vite).href);
+    const { createServer } = await loadVite();
     server = await createServer({
       configFile: join(desktop, 'vite.config.js'),
       logLevel: 'error',
@@ -229,5 +232,73 @@ describe('the dev server of apps/desktop', () => {
       assert.equal(r.status, status, path);
       assert.deepEqual(directives(String(r.csp)), expected, path);
     }
+  });
+});
+
+describe('the built style sheets of apps/desktop', () => {
+  const cwd = process.cwd();
+  after(() => process.chdir(cwd));
+
+  /** Every style sheet the app imports, bare or by path. */
+  const imports = () => {
+    const src = join(desktop, 'src');
+    const found = new Set();
+    for (const file of readdirSync(src, { recursive: true })) {
+      if (!/\.(ts|svelte)$/.test(file) || /\.test\.ts$/.test(file)) continue;
+      const path = join(src, file);
+      for (const [, spec] of readFileSync(path, 'utf8').matchAll(
+        /^\s*import ['"]([^'"]+\.css|@fontsource[^'"]*)['"]/gm,
+      ))
+        found.add(spec.startsWith('.') ? resolve(dirname(path), spec).replaceAll('\\', '/') : spec);
+    }
+    return [...found];
+  };
+
+  /** Builds them in memory with `limit` (not through SvelteKit, whose build writes files). */
+  const build = async (limit) => {
+    const vite = await loadVite();
+    const tailwind = createRequire(join(desktop, 'package.json')).resolve('@tailwindcss/vite');
+    const entry = join(desktop, 'style-sheets.virtual.js');
+    const { output } = await vite.build({
+      configFile: false,
+      root: desktop,
+      logLevel: 'error',
+      plugins: [
+        (await import(pathToFileURL(tailwind).href)).default(),
+        {
+          name: 'style-sheets',
+          resolveId: (id) => (id === entry ? entry : null),
+          load: (id) =>
+            id === entry ? imports().map((spec) => `import ${JSON.stringify(spec)};`).join('\n') : null,
+        },
+      ],
+      build: { write: false, assetsInlineLimit: limit, rolldownOptions: { input: entry } },
+    });
+    return {
+      css: output
+        .filter((file) => file.fileName.endsWith('.css'))
+        .map((file) => String(file.source))
+        .join('\n'),
+      files: output.map((file) => file.fileName),
+    };
+  };
+  /** The font families with a `data:` source: the CSP's font-src refuses them. */
+  const inlined = (css) =>
+    [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)]
+      .filter(([, rule]) => /url\(\s*["']?data:/i.test(rule))
+      .map(([, rule]) => /font-family:\s*["']?([^;"']+)/.exec(rule)?.[1]);
+
+  test('no font is inlined: font-src has no data:', async () => {
+    assert.ok(!directives(shipped)['font-src'].includes('data:'));
+    process.chdir(desktop);
+    const { loadConfigFromFile } = await loadVite();
+    const env = { command: 'build', mode: 'production' };
+    const { config } = await loadConfigFromFile(env, join(desktop, 'vite.config.js'));
+    const { css, files } = await build(config.build?.assetsInlineLimit);
+    assert.deepEqual(inlined(css), []);
+    assert.ok(/@font-face/.test(css) && css.includes('KaTeX_Size3') && /Geist/.test(css));
+    assert.ok(files.some((file) => /KaTeX_Size3-Regular.*\.woff2$/.test(file)), 'the font is a file');
+    // Control: the check sees what Vite does by itself.
+    assert.ok(inlined((await build(undefined)).css).includes('KaTeX_Size3'));
   });
 });

@@ -46,6 +46,12 @@ export default defineConfig(() => ({
     },
   },
 
+  build: {
+    // A font is always a file: the CSP's `font-src` has no `data:`, and Vite would inline
+    // KaTeX's smallest font (SEC-01, checked by scripts/dev-csp.test.mjs).
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined),
+  },
+
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
