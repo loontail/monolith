@@ -125,10 +125,58 @@ const AUTH_LOGIN: &[Spec] = &[
 // (extensions.md §8 item 8, V2).
 const MCP_LOGIN: &[Spec] = &[flag(&["--no-browser"], "no-browser"), flag(&["-h", "--help"], "help")];
 
-/// Options of `claude plugin list`.
-// shape: `--json` as the W3-02b contract uses it; 2.1.330's `plugin list --help` is not
-// recorded (V2).
-const PLUGIN_LIST: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "--help"], "help")];
+/// Options of `claude plugin list` (help of 2.1.330, extensions-cli-help.md; `--data-size`
+/// is not simulated).
+const PLUGIN_LIST: &[Spec] =
+    &[flag(&["--json"], "json"), flag(&["--available"], "available"), flag(&["-h", "--help"], "help")];
+
+// Options of the library subcommands (help of 2.1.330, extensions-cli-help.md; W4-06).
+const PLUGIN_INSTALL: &[Spec] = &[
+    val(&["--accept-command"], "accept-command", "<sha256>"),
+    val(&["--config"], "config", "<key=value>"),
+    flag(&["--json"], "json"),
+    val(&["--marketplace"], "marketplace", "<source>"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-y", "--yes"], "yes"),
+    flag(&["-h", "--help"], "help"),
+];
+const PLUGIN_UNINSTALL: &[Spec] = &[
+    flag(&["--json"], "json"),
+    flag(&["--keep-data"], "keep-data"),
+    flag(&["--prune"], "prune"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-y", "--yes"], "yes"),
+    flag(&["-h", "--help"], "help"),
+];
+const PLUGIN_ENABLE: &[Spec] = &[
+    flag(&["--json"], "json"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-h", "--help"], "help"),
+];
+const PLUGIN_DISABLE: &[Spec] = &[
+    flag(&["-a", "--all"], "all"),
+    flag(&["--json"], "json"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-h", "--help"], "help"),
+];
+const PLUGIN_CONFIGURE: &[Spec] =
+    &[flag(&["--json"], "json"), flag(&["--values-stdin"], "values-stdin"), flag(&["-h", "--help"], "help")];
+const MARKETPLACE_ADD: &[Spec] = &[
+    flag(&["--claudeai"], "claudeai"),
+    flag(&["--json"], "json"),
+    choice(&["--scope"], "scope", "<scope>", crate::library::SCOPES),
+    var(&["--sparse"], "sparse", "<paths...>"),
+    flag(&["-h", "--help"], "help"),
+];
+const MARKETPLACE_LIST: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "--help"], "help")];
+const MARKETPLACE_REMOVE: &[Spec] = &[
+    flag(&["--json"], "json"),
+    choice(&["--scope"], "scope", "<scope>", crate::library::SCOPES),
+    flag(&["-h", "--help"], "help"),
+];
+const MARKETPLACE_UPDATE: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "--help"], "help")];
+/// Options of `claude mcp list`.
+const MCP_LIST: &[Spec] = &[flag(&["-h", "--help"], "help")];
 
 /// Options of `claude auth status`.
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
@@ -180,8 +228,8 @@ const REAL_UNSIMULATED: &[&str] = &[
     "--worktree",
 ];
 
-/// Real subcommands. `auth`, `agents`, `mcp login` and `plugin list` are simulated; the
-/// rest exit 1 with a notice.
+/// Real subcommands. `auth`, `agents`, `mcp login`, `mcp list`, `plugin list` and the library
+/// subcommands (`crate::library::Command`) are simulated; the rest exit 1 with a notice.
 const SUBCOMMANDS: &[&str] = &[
     "agents",
     "attach",
@@ -249,8 +297,17 @@ pub enum Invocation {
         name: String,
         parsed: Parsed,
     },
-    /// `plugin list [--json]` (also `plugins list`).
+    /// `mcp list`.
+    McpList {
+        parsed: Parsed,
+    },
+    /// `plugin list [--json] [--available]` (also `plugins list`).
     PluginList {
+        parsed: Parsed,
+    },
+    /// A library subcommand: `plugin install`, `plugin marketplace add`, ... (W4-06).
+    Library {
+        command: crate::library::Command,
         parsed: Parsed,
     },
     /// A real subcommand (or `auth` action) that fake-claude does not simulate.
@@ -326,6 +383,16 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
                     ))),
                 }
             }
+            Some("list") => {
+                if let Some(first) = root.typed.first() {
+                    return Err(unknown(first));
+                }
+                let (parsed, _) = parse_opts(&rest[1..], MCP_LIST, false)?;
+                if !parsed.flag("help") {
+                    arity(&parsed, "list", 0, 0, "")?;
+                }
+                Ok(Invocation::McpList { parsed })
+            }
             Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("mcp {action}"))),
             _ => Ok(Invocation::NotSimulated("mcp".into())),
         },
@@ -344,11 +411,92 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
                 }
                 Ok(Invocation::PluginList { parsed })
             }
-            Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("{name} {action}"))),
+            Some("marketplace") => match rest.get(1).map(String::as_str) {
+                Some(action) if !action.starts_with('-') => match marketplace_spec(action) {
+                    Some(g) => library(g, &root, &rest[2..], action),
+                    None => Ok(Invocation::NotSimulated(format!("{name} marketplace {action}"))),
+                },
+                _ => Ok(Invocation::NotSimulated(format!("{name} marketplace"))),
+            },
+            Some(action) if !action.starts_with('-') => match plugin_spec(action) {
+                Some(g) => library(g, &root, &rest[1..], action),
+                None => Ok(Invocation::NotSimulated(format!("{name} {action}"))),
+            },
             _ => Ok(Invocation::NotSimulated(name.to_string())),
         },
         other => Ok(Invocation::NotSimulated(other.to_string())),
     }
+}
+
+/// One library subcommand's grammar.
+struct Grammar {
+    command: crate::library::Command,
+    specs: &'static [Spec],
+    /// Positional bounds and the positional's name (commander's "missing required argument").
+    min: usize,
+    max: usize,
+    arg: &'static str,
+}
+
+const fn grammar(
+    command: crate::library::Command,
+    specs: &'static [Spec],
+    min: usize,
+    max: usize,
+    arg: &'static str,
+) -> Grammar {
+    Grammar { command, specs, min, max, arg }
+}
+
+fn plugin_spec(action: &str) -> Option<Grammar> {
+    use crate::library::Command;
+    Some(match action {
+        "install" | "i" => grammar(Command::Install, PLUGIN_INSTALL, 1, 1, "plugin"),
+        "uninstall" | "remove" | "rm" => grammar(Command::Uninstall, PLUGIN_UNINSTALL, 1, 1, "plugin"),
+        "enable" => grammar(Command::Enable, PLUGIN_ENABLE, 1, 1, "plugin"),
+        "disable" => grammar(Command::Disable, PLUGIN_DISABLE, 0, 1, "plugin"),
+        "configure" => grammar(Command::Configure, PLUGIN_CONFIGURE, 1, 1, "plugin"),
+        _ => return None,
+    })
+}
+
+fn marketplace_spec(action: &str) -> Option<Grammar> {
+    use crate::library::Command;
+    Some(match action {
+        "add" => grammar(Command::MarketAdd, MARKETPLACE_ADD, 1, 1, "source"),
+        "list" => grammar(Command::MarketList, MARKETPLACE_LIST, 0, 0, ""),
+        "remove" | "rm" => grammar(Command::MarketRemove, MARKETPLACE_REMOVE, 1, 1, "name"),
+        "update" => grammar(Command::MarketUpdate, MARKETPLACE_UPDATE, 0, 1, "name"),
+        _ => return None,
+    })
+}
+
+/// Parses a library subcommand's own options and positionals (`--help` needs none).
+fn library(g: Grammar, root: &Parsed, rest: &[String], action: &str) -> Result<Invocation, CliError> {
+    // shape: like `agents` (CLI-H6), an option placed before `plugin` is refused.
+    if let Some(first) = root.typed.first() {
+        return Err(unknown(first));
+    }
+    let (parsed, _) = parse_opts(rest, g.specs, false)?;
+    if !parsed.flag("help") {
+        arity(&parsed, action, g.min, g.max, g.arg)?;
+    }
+    Ok(Invocation::Library { command: g.command, parsed })
+}
+
+/// Commander's positional checks: a missing argument, or too many.
+fn arity(parsed: &Parsed, action: &str, min: usize, max: usize, arg: &str) -> Result<(), CliError> {
+    let n = parsed.positionals.len();
+    if n < min {
+        return Err(CliError(format!("error: missing required argument '{arg}'")));
+    }
+    if n > max {
+        return Err(CliError(format!(
+            "error: too many arguments for '{action}'. Expected {max} argument{} but got {n}.",
+            if max == 1 { "" } else { "s" }
+        )));
+    }
+    Ok(())
 }
 
 fn unknown(opt: &str) -> CliError {
@@ -605,13 +753,95 @@ mod tests {
             parse(&args(&["--settings", "{}", "mcp", "login", "docs"])).unwrap_err().0,
             "error: unknown option '--settings'"
         );
-        for other in [&["mcp", "list"][..], &["mcp", "logout", "docs"], &["mcp"], &["mcp", "--help"]] {
+        for other in [&["mcp", "logout", "docs"][..], &["mcp"], &["mcp", "--help"]] {
             assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
         }
+        assert!(matches!(parse(&args(&["mcp", "list"])).unwrap(), Invocation::McpList { .. }));
+        assert!(matches!(parse(&args(&["mcp", "list", "--help"])).unwrap(), Invocation::McpList { .. }));
+        assert!(parse(&args(&["mcp", "list", "x"])).unwrap_err().0.contains("too many arguments for 'list'"));
     }
 
     #[test]
-    fn plugin_list_is_the_only_simulated_plugin_command() {
+    fn library_subcommands_take_their_own_options() {
+        use crate::library::Command;
+        let parse_lib = |argv: &[&str]| match parse(&args(argv)).unwrap() {
+            Invocation::Library { command, parsed } => (command, parsed),
+            other => panic!("{argv:?}: {other:?}"),
+        };
+        let (c, p) = parse_lib(&[
+            "plugin",
+            "install",
+            "formatter@acme-tools",
+            "--scope",
+            "local",
+            "--json",
+            "--accept-command",
+            "ab",
+        ]);
+        assert_eq!(c, Command::Install);
+        assert_eq!(p.positionals, ["formatter@acme-tools"]);
+        assert_eq!((p.value("scope"), p.value("accept-command")), (Some("local"), Some("ab")));
+        assert!(p.flag("json") && !p.flag("yes"));
+        let (c, p) = parse_lib(&["plugins", "i", "x", "-y", "--config", "a=1", "--config", "b=2"]);
+        assert_eq!(c, Command::Install);
+        assert!(p.flag("yes"));
+        assert_eq!(p.values("config"), ["a=1", "b=2"]);
+        for rm in ["uninstall", "remove", "rm"] {
+            let (c, p) = parse_lib(&["plugin", rm, "x@m", "-s", "user", "--keep-data"]);
+            assert_eq!(c, Command::Uninstall);
+            assert!(p.flag("keep-data"));
+        }
+        assert_eq!(parse_lib(&["plugin", "enable", "x@m"]).0, Command::Enable);
+        assert_eq!(parse_lib(&["plugin", "disable", "--all"]).0, Command::Disable);
+        let (c, p) = parse_lib(&["plugin", "configure", "x@m", "--values-stdin", "--json"]);
+        assert_eq!(c, Command::Configure);
+        assert!(p.flag("values-stdin"));
+        let (c, p) = parse_lib(&[
+            "plugin",
+            "marketplace",
+            "add",
+            "acme/tools",
+            "--scope",
+            "user",
+            "--sparse",
+            "a",
+            "b",
+            "--json",
+        ]);
+        assert_eq!(c, Command::MarketAdd);
+        assert_eq!(p.values("sparse"), ["a", "b"]);
+        assert!(p.flag("json"));
+        assert_eq!(parse_lib(&["plugin", "marketplace", "list", "--json"]).0, Command::MarketList);
+        assert_eq!(parse_lib(&["plugin", "marketplace", "rm", "acme-tools"]).0, Command::MarketRemove);
+        assert_eq!(parse_lib(&["plugin", "marketplace", "update"]).0, Command::MarketUpdate);
+        assert_eq!(parse_lib(&["plugin", "marketplace", "add", "--help"]).0, Command::MarketAdd);
+
+        assert_eq!(parse(&args(&["plugin", "install"])).unwrap_err().0, "error: missing required argument 'plugin'");
+        assert_eq!(
+            parse(&args(&["plugin", "marketplace", "add"])).unwrap_err().0,
+            "error: missing required argument 'source'"
+        );
+        assert!(
+            parse(&args(&["plugin", "enable", "a", "b"])).unwrap_err().0.contains("too many arguments for 'enable'")
+        );
+        assert!(
+            parse(&args(&["plugin", "install", "x", "--scope", "managed"]))
+                .unwrap_err()
+                .0
+                .contains("Allowed choices are user, project, local")
+        );
+        assert_eq!(
+            parse(&args(&["plugin", "marketplace", "add", "x", "-s", "user"])).unwrap_err().0,
+            "error: unknown option '-s'"
+        );
+        assert_eq!(
+            parse(&args(&["--settings", "{}", "plugin", "install", "x"])).unwrap_err().0,
+            "error: unknown option '--settings'"
+        );
+    }
+
+    #[test]
+    fn plugin_list_and_what_stays_not_simulated() {
         for argv in [&["plugin", "list", "--json"][..], &["plugins", "list", "--json"]] {
             let Invocation::PluginList { parsed } = parse(&args(argv)).unwrap() else { panic!("not plugin list") };
             assert!(parsed.flag("json"), "{argv:?}");
@@ -627,7 +857,13 @@ mod tests {
             parse(&args(&["--settings", "{}", "plugin", "list", "--json"])).unwrap_err().0,
             "error: unknown option '--settings'"
         );
-        for other in [&["plugin", "install", "x@m"][..], &["plugins"], &["plugin", "--help"]] {
+        assert!(matches!(
+            parse(&args(&["plugin", "list", "--json", "--available"])).unwrap(),
+            Invocation::PluginList { .. }
+        ));
+        for other in
+            [&["plugin", "details", "x@m"][..], &["plugin", "marketplace"], &["plugins"], &["plugin", "--help"]]
+        {
             assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
         }
     }

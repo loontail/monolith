@@ -54,7 +54,7 @@ const KNOBS: &[Knob] = &[
 
 /// Every registered knob, in `--help` order.
 pub fn all() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(crate::chat::knobs())
+    KNOBS.iter().chain(crate::library::KNOBS).chain(crate::chat::knobs())
 }
 
 /// The `--help` section: a header, then one line per knob.

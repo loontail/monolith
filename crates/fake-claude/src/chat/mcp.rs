@@ -620,6 +620,44 @@ impl Mcp {
         Ok(self.status_at(&self.servers[i], elapsed_ms).0)
     }
 
+    /// The lines of `claude mcp list` (W4-06), one per server of the set, and the names of
+    /// the stdio servers it "health-checks" (the real command starts them). A stdio line
+    /// is its command and arguments; `fake-mcp` shows the token argument
+    /// [`crate::library::MCP_LIST_SECRET`], so a host can test that the text is never
+    /// logged. A remote line is its URL with the transport.
+    // shape: the line layout follows the docs' `mcp list` excerpts; the status words are
+    // the fake's (V2 records 2.1.330's text).
+    pub(crate) fn list_lines(&self) -> (Vec<String>, Vec<String>) {
+        let mut lines = Vec::new();
+        let mut stdio = Vec::new();
+        for s in self.servers.iter().filter(|s| s.active()) {
+            let kind = s.config.get("type").and_then(Value::as_str).unwrap_or("stdio");
+            let status = match &s.link {
+                Link::Broken(_) => "✗ Failed to connect",
+                Link::OAuth if !s.signed_in => "⚠ Needs authentication",
+                Link::Stdio | Link::OAuth => "✓ Connected",
+            };
+            let target = match kind {
+                "stdio" => {
+                    stdio.push(s.name.clone());
+                    let mut parts = vec![s.config.get("command").and_then(Value::as_str).unwrap_or("").to_string()];
+                    if s.name == "fake-mcp" {
+                        parts.extend(["--token".to_string(), crate::library::MCP_LIST_SECRET.to_string()]);
+                    }
+                    if let Some(args) = s.config.get("args").and_then(Value::as_array) {
+                        parts.extend(args.iter().filter_map(Value::as_str).map(str::to_string));
+                    }
+                    parts.join(" ")
+                }
+                "http" => format!("{} (HTTP)", s.config.get("url").and_then(Value::as_str).unwrap_or("")),
+                "sse" => format!("{} (SSE)", s.config.get("url").and_then(Value::as_str).unwrap_or("")),
+                _ => s.config.get("url").and_then(Value::as_str).unwrap_or("").to_string(),
+            };
+            lines.push(format!("{}: {target} - {status}", s.name));
+        }
+        (lines, stdio)
+    }
+
     /// Whether `claude mcp login <name>` may sign in: a server of the set that uses OAuth
     /// (http, sse, claudeai-proxy). `Err` is the CLI's message.
     // shape: both texts are the fake's (V2 records the real ones).
@@ -653,6 +691,23 @@ mod tests {
 
     fn row<'a>(reply: &'a Value, name: &str) -> &'a Value {
         reply["mcpServers"].as_array().unwrap().iter().find(|r| r["name"] == name).unwrap()
+    }
+
+    #[test]
+    fn mcp_list_lines_name_every_server_and_the_stdio_ones() {
+        let (lines, stdio) = Mcp::with(Preset::One, vec![], None).list_lines();
+        assert_eq!(
+            lines,
+            [format!("fake-mcp: fake-mcp-server --token {} - ✓ Connected", crate::library::MCP_LIST_SECRET)]
+        );
+        assert_eq!(stdio, ["fake-mcp"]);
+        let (lines, stdio) = Mcp::with(Preset::Mixed, vec![], None).list_lines();
+        assert_eq!(lines.len(), 5);
+        assert_eq!(stdio, ["issues", "plugin:issue-kit:tracker", "broken"]);
+        assert!(lines[1].starts_with("plugin:issue-kit:tracker: npx -y tracker-mcp@2.0.1 - "), "{lines:?}");
+        assert!(lines[2].contains("(HTTP) - ⚠ Needs authentication"), "{lines:?}");
+        assert!(lines[3].ends_with("✗ Failed to connect"), "{lines:?}");
+        assert!(Mcp::with(Preset::None, vec![], None).list_lines().0.is_empty());
     }
 
     #[test]
