@@ -2,7 +2,8 @@
   // Why a chat could not start (docs/design/ui-sessions.md 5): the exact reason from the
   // runtime and at most one action, which only runs on the user's click. Never an offer to
   // use another account (hard constraint 5): the profile cap's refusal names and stops only
-  // chats of the same account (BT-10), and a chat whose sign-in changed offers nothing (T10).
+  // chats of the same account (BT-10), and a chat whose sign-in changed names its own
+  // account and offers nothing (T10; W3-04 wording).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
@@ -45,13 +46,11 @@
   const t = i18n.t;
   let refusal = $derived(refusalOf(error));
 
-  // The profile cap: the refused launch's account, its label, its idle chats (a read).
+  // The profile cap: the refused launch's account, its label, its idle chats (a read). A
+  // changed sign-in names the chat's own account (its label only).
+  let named = $derived(refusal.kind === 'cap' || refusal.kind === 'chatIdentity');
   let profileId = $derived(
-    refusal.kind !== 'cap'
-      ? null
-      : chat
-        ? sessions.profileOf(chat)
-        : (sessions.home.refused?.profileId ?? null),
+    !named ? null : chat ? sessions.profileOf(chat) : (sessions.home.refused?.profileId ?? null),
   );
   let account = $derived(
     accountOverride !== undefined
@@ -62,7 +61,7 @@
   );
   let loaded = $state<IdleChat[] | null>(null);
   $effect(() => {
-    if (idleOverride !== undefined || !profileId) return;
+    if (idleOverride !== undefined || !profileId || refusal.kind !== 'cap') return;
     const id = profileId;
     loaded = null;
     void sessions.idleChats(id).then((r) => {
@@ -92,10 +91,16 @@
     <CircleAlert class="size-4" />
   </span>
   <div class="min-w-0 flex-1">
-    <p class="pr-6 text-[13.5px] leading-5 font-medium text-foreground">{t(refusal.title)}</p>
+    <p class="pr-6 text-[13.5px] leading-5 font-medium text-foreground">
+      {refusal.kind === 'chatIdentity' && account
+        ? t('refusal.chatIdentity.titleNamed', { account })
+        : t(refusal.title)}
+    </p>
     <p class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
       {#if refusal.kind === 'cap'}
         {account ? t('refusal.cap.body', { account }) : t('refusal.cap.bodyNoAccount')}
+      {:else if refusal.kind === 'chatIdentity' && account}
+        {t('refusal.chatIdentity.bodyNamed', { account })}
       {:else}
         {t(refusal.body)}
       {/if}
