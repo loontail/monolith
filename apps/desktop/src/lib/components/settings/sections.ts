@@ -5,6 +5,7 @@
 import FolderOpen from '@lucide/svelte/icons/folder-open';
 import Bell from '@lucide/svelte/icons/bell';
 import Braces from '@lucide/svelte/icons/braces';
+import Globe from '@lucide/svelte/icons/globe';
 import Info from '@lucide/svelte/icons/info';
 import MessageSquare from '@lucide/svelte/icons/message-square';
 import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -16,6 +17,7 @@ import type { Component } from 'svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { SettingsSection } from '$lib/stores/ui.svelte';
 import AccountsSection from '../accounts/AccountsSection.svelte';
+import BrowserSection from '../browser/BrowserSection.svelte';
 import PermissionsSection from '../permissions/PermissionsSection.svelte';
 import AboutSection from './AboutSection.svelte';
 import ChatsSection from './ChatsSection.svelte';
@@ -59,6 +61,11 @@ export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSe
     icon: TerminalIcon,
     heading: { title: 'settings.terminal', body: 'settings.terminal.body' },
     component: TerminalSection,
+  },
+  browser: {
+    icon: Globe,
+    heading: { title: 'browser.section', body: 'browser.section.body' },
+    component: BrowserSection,
   },
   commandLine: {
     icon: SquareTerminal,

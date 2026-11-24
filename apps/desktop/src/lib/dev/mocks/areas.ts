@@ -8,6 +8,7 @@ import { app } from './app';
 import { attachments } from './attachments';
 import { attention } from './attention';
 import { branch } from './branch';
+import { browserMocks } from './browser';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { lifecycle } from './lifecycle';
@@ -74,6 +75,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   library,
   // W4-07: its MCP servers and registries (their own port, $lib/library/mcpPort).
   mcpLibrary,
+  // W4-08b: the browser pane (its own port, $lib/browser/port).
+  browser: browserMocks,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).
   running,
   // W3-11: notifications and the taskbar count (no Windows here).

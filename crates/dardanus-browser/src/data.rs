@@ -8,7 +8,10 @@
 //!   starts ([`sweep`]). Everything is deleted except the runtime's own downloaded components
 //!   ([`COMPONENTS`]: certificate lists, DRM and language files; no site data), so the next
 //!   start does not fetch about 20 MB again. A folder the list does not know is deleted.
-//! - **Kept:** nothing is deleted but crash reports older than a week.
+//! - **Kept:** nothing is deleted but crash reports: those older than a week, and the oldest
+//!   beyond [`MAX_CRASH_REPORTS`].
+//! - **Crash reports** stay in the identity's folder and are never uploaded (C12; the
+//!   environment's options say so). Clearing the identity's data deletes them.
 //!
 //! Only folders whose name is an identity's are touched, links are never followed, and a
 //! folder that is a link is refused ([`prepare`]).
@@ -42,6 +45,8 @@ pub const COMPONENTS: &[&str] = &[
 
 /// Crash reports of a kept identity are deleted after this (brief §9.5).
 pub const CRASH_REPORT_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// The most an identity's crash reports may take together; the oldest go first.
+pub const MAX_CRASH_REPORTS: u64 = 32 << 20;
 
 /// What happens to an identity's folder when the app starts or exits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,16 +175,30 @@ pub fn delete(root: &Path, identity: &Identity) -> io::Result<()> {
     }
 }
 
-/// Deletes crash reports older than [`CRASH_REPORT_AGE`].
-fn prune_crash_reports(dir: &Path, now: SystemTime) {
-    let reports = dir.join(ENGINE_DIR).join("Crashpad").join("reports");
-    for entry in read_dir(&reports).unwrap_or_default() {
-        let old = entry
-            .metadata()
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > CRASH_REPORT_AGE));
-        if old {
-            let _ = remove_entry(&entry.path());
+/// Deletes crash reports older than [`CRASH_REPORT_AGE`], the oldest beyond
+/// [`MAX_CRASH_REPORTS`], and what was attached to any.
+pub fn prune_crash_reports(dir: &Path, now: SystemTime) {
+    let crashes = dir.join(ENGINE_DIR).join("Crashpad");
+    for entry in read_dir(&crashes.join("attachments")).unwrap_or_default() {
+        let _ = remove_entry(&entry.path());
+    }
+    let mut reports: Vec<(SystemTime, u64, PathBuf)> = read_dir(&crashes.join("reports"))
+        .unwrap_or_default()
+        .iter()
+        .map(|e| {
+            let meta = e.metadata().ok();
+            let time = meta.as_ref().and_then(|m| m.modified().ok()).unwrap_or(SystemTime::UNIX_EPOCH);
+            (time, meta.map_or(0, |m| m.len()), e.path())
+        })
+        .collect();
+    // Newest first: what fits stays.
+    reports.sort_by_key(|r| std::cmp::Reverse(r.0));
+    let mut kept = 0u64;
+    for (time, size, path) in reports {
+        kept = kept.saturating_add(size);
+        let old = now.duration_since(time).is_ok_and(|age| age > CRASH_REPORT_AGE);
+        if old || kept > MAX_CRASH_REPORTS {
+            let _ = remove_entry(&path);
         }
     }
 }
@@ -325,6 +344,43 @@ mod tests {
         sweep(tmp.path(), |_| Retention::Keep, later).unwrap();
         assert_eq!(files(&dir).len(), before - 1);
         assert!(!dir.join("EBWebView/Crashpad/reports/a.dmp").exists());
+    }
+
+    /// C12: crash reports stay in the identity's folder, in a bounded amount, and go with its
+    /// data. (The environment's option that keeps them here is checked in `windows`.)
+    #[test]
+    fn crash_reports_are_bounded_and_go_with_the_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = prepare(tmp.path(), &account("kept1234")).unwrap();
+        let crashes = dir.join("EBWebView/Crashpad");
+        fs::create_dir_all(crashes.join("reports")).unwrap();
+        fs::create_dir_all(crashes.join("attachments/x")).unwrap();
+        fs::write(crashes.join("attachments/x/log"), b"x").unwrap();
+        fs::write(crashes.join("metadata"), b"x").unwrap();
+        let now = SystemTime::now();
+        let report = |name: &str, size: u64, age_minutes: u64| {
+            let path = crashes.join("reports").join(name);
+            let file = fs::File::create(&path).unwrap();
+            // Sparse: the length counts, nothing is written.
+            file.set_len(size).unwrap();
+            file.set_modified(now - Duration::from_secs(age_minutes * 60)).unwrap();
+            path
+        };
+        let newest = report("new.dmp", 10 << 20, 1);
+        let middle = report("mid.dmp", 20 << 20, 5);
+        let oldest = report("old.dmp", 10 << 20, 9);
+        let huge_and_old = report("huge.dmp", MAX_CRASH_REPORTS * 2, 10);
+        sweep(tmp.path(), |_| Retention::Keep, now).unwrap();
+        assert!(newest.exists() && middle.exists(), "what fits stays");
+        assert!(!oldest.exists() && !huge_and_old.exists() && !crashes.join("attachments/x").exists());
+        // One that alone is too large does not stay either.
+        let huge = report("huge.dmp", MAX_CRASH_REPORTS + 1, 0);
+        prune_crash_reports(&dir, now);
+        assert!(!huge.exists());
+        // Cleared with the identity's data.
+        let again = report("again.dmp", 1, 0);
+        assert!(wipe_within(&dir, Duration::from_secs(5)));
+        assert!(!again.exists() && !crashes.exists());
     }
 
     #[test]

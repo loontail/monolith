@@ -7,11 +7,11 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { appendMention, mentionPath } from '$lib/chat/mentions';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions } from '$lib/stores';
+  import { browser, sessions } from '$lib/stores';
   import { copyText, openWith } from '$lib/workspace/external';
   import { isUnc } from '$lib/workspace/links';
   import { openTarget } from '$lib/workspace/open';
-  import { hasTree } from '$lib/workspace/preview';
+  import { hasTree, isPage } from '$lib/workspace/preview';
   import { pickFile } from '$lib/workspace/roots';
   import type { PathMenuState } from './pathMenuState.svelte';
 
@@ -25,6 +25,10 @@
   let resolved = $derived(item?.resolved ?? null);
   let absolute = $derived(resolved?.display ?? item?.path ?? '');
   let name = $derived(absolute.split(/[\\/]/u).pop() ?? absolute);
+  // W4-08b: whether an HTML file can open in the browser pane (nothing starts).
+  $effect(() => {
+    if (menu.open && resolved && isPage(name)) void browser.ensure();
+  });
   let canPick = $derived(!resolved && !!item && /^[A-Za-z]:[\\/]/u.test(item.path) && !isUnc(item.path));
 
   function attach(): void {
@@ -51,6 +55,11 @@
         <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { line: item.line, keep: true })}>
           {t('paths.menu.openKeep')}
         </DropdownMenu.Item>
+        {#if isPage(name) && browser.available}
+          <DropdownMenu.Item onSelect={() => browser.openFile(r.target, name)} data-path-browser>
+            {t('browser.openFile')}
+          </DropdownMenu.Item>
+        {/if}
         {#if hasTree(name, r.stat?.size)}
           <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { asTree: true, keep: true })}>
             {t('preview.tree.open')}

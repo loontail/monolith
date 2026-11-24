@@ -2,23 +2,21 @@
 //! page or an agent (ADR 0003 T20). No debugging switch exists here, and the started process's
 //! command line is checked for one (`super::process`).
 
+use crate::engine::EngineChoices;
 use crate::guard;
 use crate::identity::Identity;
 use crate::policy::UrlPolicy;
 
-/// The arguments for `identity`'s environment.
-pub fn browser_arguments(
-    policy: &UrlPolicy,
-    identity: &Identity,
-    smart_screen: bool,
-    runtime_services: bool,
-) -> String {
-    let mut args = vec![format!("--host-resolver-rules=\"{}\"", guard::resolver_rules(policy, identity))];
-    if !smart_screen {
-        // D4: off unless the user turned it on (wry's main webview has it off too).
+/// The arguments for `identity`'s environment. `web` are the hosts of a local page with web
+/// access.
+pub fn browser_arguments(policy: &UrlPolicy, identity: &Identity, choices: EngineChoices, web: &[String]) -> String {
+    let mut args = vec![format!("--host-resolver-rules=\"{}\"", guard::resolver_rules(policy, identity, web))];
+    if !choices.smart_screen || identity.is_local() {
+        // D4: off unless the user turned it on (wry's main webview has it off too). A local
+        // page's addresses are never sent anywhere.
         args.push("--disable-features=msSmartScreenProtection".to_string());
     }
-    if !runtime_services {
+    if !choices.runtime_services || identity.is_local() {
         args.push("--disable-component-update".to_string());
         args.push("--disable-background-networking".to_string());
     }
@@ -55,26 +53,25 @@ mod tests {
     fn the_arguments_are_fixed_and_carry_no_debugging_switch() {
         let policy = UrlPolicy { app_ports: BTreeSet::from([50123]), ..UrlPolicy::default() };
         let account = Identity::Account(ProfileId::new("ab12cd34"));
-        for identity in [&account, &Identity::Clean, &Identity::LocalPages] {
-            for (smart_screen, services) in [(false, true), (true, true), (false, false)] {
-                let args = browser_arguments(&policy, identity, smart_screen, services);
+        let web = ["cdn.example".to_string()];
+        for identity in [&account, &Identity::Clean, &Identity::LocalPages, &Identity::LocalWeb(2)] {
+            for (smart_screen, runtime_services) in [(false, true), (true, true), (false, false)] {
+                let choices = EngineChoices { smart_screen, runtime_services, do_not_track: true };
+                let args = browser_arguments(&policy, identity, choices, &web);
+                let local = identity.is_local();
                 assert_eq!(foreign_switch(&args), None);
-                assert_eq!(args.contains("msSmartScreenProtection"), !smart_screen);
-                assert_eq!(
-                    args.contains("--disable-component-update"),
-                    !services,
-                    "on by default (the lead's default after spike-s8)"
-                );
+                assert_eq!(args.contains("msSmartScreenProtection"), !smart_screen || local);
+                assert_eq!(args.contains("--disable-component-update"), !runtime_services || local);
+                assert_eq!(args.contains("MAP cdn.example:443"), *identity == Identity::LocalWeb(2));
                 assert_eq!(args.matches("--host-resolver-rules=").count(), 1);
                 assert_eq!(args.matches('"').count(), 2, "one quoted value");
                 assert!(!args.contains("ab12cd34"), "no account id on a command line");
             }
         }
-        assert!(browser_arguments(&policy, &account, false, true).contains("MAP *:50123 ~NOTFOUND"));
-        assert!(
-            browser_arguments(&policy, &Identity::LocalPages, false, true)
-                .starts_with("--host-resolver-rules=\"MAP * ~NOTFOUND\"")
-        );
+        let of = |identity: &Identity| browser_arguments(&policy, identity, EngineChoices::default(), &web);
+        assert!(of(&account).contains("MAP *:50123 ~NOTFOUND"));
+        assert!(!of(&account).contains("--disable-component-update"), "on by default (the lead's default)");
+        assert!(of(&Identity::LocalPages).starts_with("--host-resolver-rules=\"MAP * ~NOTFOUND\""));
     }
 
     #[test]

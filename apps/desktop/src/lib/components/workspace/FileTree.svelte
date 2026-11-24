@@ -27,13 +27,13 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsChangeBatch, RootInfo, WsScope } from '$lib/ipc/bindings';
   import { targetId, type TabRef, type TabTarget } from '$lib/layout/tabs';
-  import { layout, notices, worktrees } from '$lib/stores';
+  import { browser, layout, notices, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
   import { openTarget } from '$lib/workspace/open';
-  import { hasTree } from '$lib/workspace/preview';
+  import { hasTree, isPage } from '$lib/workspace/preview';
   import { refusals } from '$lib/workspace/refused.svelte';
   import {
     canMoveInto,
@@ -224,6 +224,12 @@
     openTarget(target, entry ? { kind: entry.kind, size: entry.size } : null, { keep });
     // A kept file tab (a double click, Enter) takes the focus; a preview leaves it in the tree.
     if (keep) focusEditor(targetId('file', target));
+  }
+
+  /** W4-08b: an HTML file in the browser pane, with its scripts, offline. */
+  function openInBrowser(path: string): void {
+    const target = targetOf(path);
+    if (target) browser.openFile(target, nameOf(path));
   }
 
   /** The tree of a YAML, TOML or XML file (W5-05). */
@@ -552,6 +558,8 @@
     menuPaths = path ? targets() : [];
     menuAnchor = event.currentTarget as HTMLElement;
     menuOpen = true;
+    // W4-08b: whether an HTML file can open in the browser pane (nothing starts).
+    if (path && isPage(path)) void browser.ensure();
   }
 
   let menuOne = $derived(menuPaths.length === 1 ? menuPaths[0] : undefined);
@@ -776,6 +784,11 @@
       <DropdownMenu.Item onSelect={() => openFile(menuOne ?? '', true)}>
         {t('files.openKeep')}
       </DropdownMenu.Item>
+      {#if isPage(menuOne) && browser.available}
+        <DropdownMenu.Item onSelect={() => openInBrowser(menuOne ?? '')} data-file-browser>
+          {t('browser.openFile')}
+        </DropdownMenu.Item>
+      {/if}
       <DropdownMenu.Separator />
     {/if}
     <DropdownMenu.Item

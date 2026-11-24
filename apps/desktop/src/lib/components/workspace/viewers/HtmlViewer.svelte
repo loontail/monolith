@@ -4,8 +4,8 @@
   // handlers, frames, plugins, refreshes and remote addresses are removed first, and the
   // policy blocks every connection, so the page runs nothing and loads nothing from the
   // network. Its relative images, style sheets and fonts come from the same root: the frame
-  // names them, and this side reads them through the guard. "Run" (with scripts) is the
-  // browser pane's, W4-08b.
+  // names them, and this side reads them through the guard. "Open in browser" (with scripts)
+  // is the browser pane's, W4-08b.
   import { onDestroy } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import type { ViewerStatus } from '$lib/ipc/bindings';

@@ -15,8 +15,10 @@ specta = ["dep:specta", "dardanus-core/specta"]
 [dependencies]
 dardanus-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+base64.workspace = true
 getrandom.workspace = true
 url.workspace = true
 specta = { workspace = true, optional = true }
@@ -38,7 +40,6 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 tempfile.workspace = true
-serde_json.workspace = true
 # Test-only: a TLS server with a certificate nobody trusts (the live engine tests).
 rustls.workspace = true
 rcgen.workspace = true

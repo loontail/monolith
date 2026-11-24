@@ -56,6 +56,9 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
     expect(shortcutFor(ctrl('PageDown'))).toBe('nextTab');
     expect(shortcutFor(ctrl('PageUp'))).toBe('prevTab');
     expect(shortcutFor(ctrl('KeyW'))).toBe('closeTab');
+    // W4-08b: the browser tab and back, also from a focused shell.
+    expect(shortcutFor(ctrl('KeyB', { shiftKey: true }))).toBe('browser');
+    expect(shortcutFor(ctrl('KeyB', { shiftKey: true }), true)).toBe('browser');
     // W3-14: Ctrl+S saves the file tab on screen; a focused shell keeps it.
     expect(shortcutFor(ctrl('KeyS'))).toBe('save');
     expect(shortcutFor(ctrl('KeyS'), true)).toBeNull();
@@ -111,6 +114,7 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
     expect(terminalKeyAction(typed({ code: 'Tab', ctrlKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'PageUp', ctrlKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'KeyE', ctrlKey: true, shiftKey: true }), false)).toBe('app');
+    expect(terminalKeyAction(typed({ code: 'KeyB', ctrlKey: true, shiftKey: true }), false)).toBe('app');
     expect(terminalKeyAction(typed({ code: 'KeyW', ctrlKey: true }), false)).toBe('pty');
     expect(terminalKeyAction(typed({ code: 'KeyG', ctrlKey: true, shiftKey: true }), false)).toBe('pty');
   });

@@ -16,7 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const buildDir = process.argv[2] ?? join(root, 'apps', 'desktop', 'build');
 
 /** Strings that exist only in the dev mocks and their fixtures. */
-export const MARKERS = ['installDevMocks', 'devMocks', 'fake-cli', 'mockwork', 'issue-tracker', 'dev mock', 'dev browser pane'];
+export const MARKERS = ['installDevMocks', 'devMocks', 'fake-cli', 'mockwork', 'issue-tracker', 'dev mock'];
 
 function files(dir) {
   return readdirSync(dir).flatMap((name) => {

@@ -1,4 +1,4 @@
-//! The browser pane's host (roadmap W4-08a; docs/design/browser.md): the engine of
+//! The browser pane's host (roadmap W4-08a, W4-08b; docs/design/browser.md): the engine of
 //! `dardanus-browser` placed in the main window, its IPC, and what only the app knows: the start
 //! guard, the app's own ports, the managed policy, the identities' choices.
 //!
@@ -10,12 +10,16 @@
 //!   webview, so no page and no agent can call one. Agent tools (W5-01) get their own route,
 //!   with `dardanus_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
-//!   user chose to keep it ([`BrowserState::set_prefs`]; the UI is W4-08b). When the database is
-//!   not available the choice is not known and account folders are left alone.
+//!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
+//!   choice is not known and account folders are left alone.
+//! - **The user's clicks.** Answering a page, changing a choice, clearing and "Load from the
+//!   web" take a `BrowserClick`, made in the command that bears its name (`choices`, `pane`).
 //! - **Logs** carry tab ids, identity keys and reason codes, never an address or a title.
 
+pub mod choices;
 mod events;
 mod files;
+pub mod pane;
 #[cfg(test)]
 mod tests;
 
@@ -27,9 +31,9 @@ use std::time::{Duration, SystemTime};
 use dardanus_adapter_claude::policy::{self, PolicyInputs};
 use dardanus_browser::data::{self, Retention};
 use dardanus_browser::{
-    BrowserClick, BrowserEngine, Chord, EngineCapabilities, EngineConfig, EngineError, EnvironmentCleared, GuardProof,
-    HistoryAction, Identity, IdentityPrefs, ManagedBrowser, OpenTab, PixelRect, SharedPolicy, TabContent, TabId,
-    TabInfo, UrlPolicy, WindowHandle,
+    BrowserClick, BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError,
+    EnvironmentCleared, GuardProof, HistoryAction, Identity, IdentityPrefs, ManagedBrowser, OpenTab, PixelRect, Prompt,
+    SharedPolicy, SiteBook, TabContent, TabId, TabInfo, UrlPolicy, WindowHandle,
 };
 use dardanus_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
 use dardanus_workspace::Workspace;
@@ -37,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_specta::Event as _;
 
+pub use choices::BrowserSettings;
 pub use events::BrowserChanged;
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
@@ -50,8 +55,6 @@ const EXIT_GRACE: Duration = Duration::from_secs(3);
 const WIPE_WITHIN: Duration = Duration::from_secs(2);
 /// The language the engine asks sites for: the UI's (docs/design/ui-v2.md R12).
 const LANGUAGE: &str = "en-US";
-/// "SmartScreen in the browser" (D4: asked on first use, off by default; the UI is W4-08b).
-const SMART_SCREEN_KEY: &str = "browser.smartScreen";
 
 /// The one thing that proves the start guard passed (ADR 0003 T20, T21).
 impl GuardProof for SecondaryEnvironmentCleared {}
@@ -83,11 +86,20 @@ fn app_chords() -> Vec<Chord> {
     const VK_OEM_COMMA: u16 = 0xBC;
     const VK_OEM_3: u16 = 0xC0;
     const VK_F4: u16 = 0x73;
-    let mut out: Vec<Chord> = ['K', 'B', 'W', 'L', 'T'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
+    const VK_F5: u16 = 0x74;
+    const VK_F12: u16 = 0x7B;
+    const VK_LEFT: u16 = 0x25;
+    const VK_RIGHT: u16 = 0x27;
+    let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
+    let alt = |key: u16| Chord { ctrl: false, shift: false, alt: true, key };
+    let mut out: Vec<Chord> =
+        ['K', 'B', 'W', 'L', 'T', 'R', 'P'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
     out.extend([VK_TAB, VK_PRIOR, VK_NEXT, VK_F4, VK_OEM_COMMA, VK_OEM_3].map(ctrl));
     out.extend(['P', 'N', 'E', 'G', 'F', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
     out.push(ctrl_shift(VK_TAB));
     out.push(Chord { ctrl: true, shift: false, alt: true, key: letter('B') });
+    // The pane's own: reload, the developer tools, back and forward.
+    out.extend([plain(VK_F5), plain(VK_F12), alt(VK_LEFT), alt(VK_RIGHT)]);
     out
 }
 
@@ -100,7 +112,12 @@ pub struct BrowserState {
     guard: StartGuard,
     engine: OnceLock<Arc<dyn BrowserEngine>>,
     events: Arc<events::EventQueue>,
-    sites: files::LocalSites,
+    local_sites: files::LocalSites,
+    /// What the sites of each identity may use.
+    sites: SiteBook,
+    sites_loaded: Mutex<BTreeSet<Identity>>,
+    /// The last slot given to a local page with web access.
+    last_slot: Mutex<u8>,
     /// The start sweep ran (a tab waits for it).
     swept: Mutex<bool>,
 }
@@ -119,7 +136,10 @@ impl BrowserState {
             guard,
             engine: OnceLock::new(),
             events: Arc::default(),
-            sites: files::LocalSites::default(),
+            local_sites: files::LocalSites::default(),
+            sites: SiteBook::default(),
+            sites_loaded: Mutex::default(),
+            last_slot: Mutex::default(),
             swept: Mutex::new(false),
         }
     }
@@ -197,9 +217,8 @@ impl BrowserState {
             .unwrap_or_default()
     }
 
-    /// Stores the user's choices for an identity (W4-08b's "Keep cookies after Dardanus
-    /// closes"); only from their click.
-    #[cfg_attr(not(test), expect(dead_code, reason = "W4-08b's identity settings are the caller"))]
+    /// Stores the user's choices for an identity ("Keep cookies after Dardanus closes"); only
+    /// from their click.
     pub fn set_prefs(
         &self,
         _click: &BrowserClick,
@@ -208,10 +227,6 @@ impl BrowserState {
     ) -> Result<(), CommandError> {
         let value = serde_json::to_value(prefs).map_err(|e| CommandError::invalid(e.to_string()))?;
         Ok(self.store.setting_set(&Self::prefs_key(identity), &value)?)
-    }
-
-    fn smart_screen(&self) -> bool {
-        self.store.setting_get(SMART_SCREEN_KEY).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false)
     }
 
     /// The engine, when it was started.
@@ -253,9 +268,8 @@ impl BrowserState {
                 policy: self.policy.clone(),
                 language: LANGUAGE.to_string(),
                 chords: app_chords(),
-                // The runtime's component downloads stay on (the lead's default after S8; the user may
-                // override it).
-                runtime_services: true,
+                sites: self.sites.clone(),
+                downloads: app.path().download_dir().ok(),
             })
         });
         Ok(Arc::clone(engine))
@@ -272,8 +286,15 @@ impl BrowserState {
         // The last thing before the engine: what it proves is how things are now.
         let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
         let engine = engine()?;
-        let smart_screen = self.smart_screen();
-        engine.open_tab(cleared, OpenTab { identity, content, smart_screen }).map_err(engine_error)
+        self.load_sites(&identity);
+        let choices = self.settings().engine();
+        engine.open_tab(cleared, OpenTab { identity, content, choices }).map_err(engine_error)
+    }
+
+    /// What the user typed, as an address (or their search engine's).
+    fn typed(&self, text: &str) -> Result<tauri::Url, CommandError> {
+        dardanus_browser::parse_input(text, self.settings().search())
+            .map_err(|reason| engine_error(EngineError::Blocked(reason)))
     }
 
     /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. A
@@ -287,12 +308,13 @@ impl BrowserState {
             Retention::Keep | Retention::Unknown => EXIT_GRACE,
         });
         for identity in engine.started() {
+            let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
             if retention(&identity) != Retention::Wipe {
+                // What is kept keeps no more than its share of crash reports.
+                data::prune_crash_reports(&dir, SystemTime::now());
                 continue;
             }
-            if let Some(dir) = data::identity_dir(&self.root, &identity)
-                && !data::wipe_within(&dir, WIPE_WITHIN)
-            {
+            if !data::wipe_within(&dir, WIPE_WITHIN) {
                 tracing::warn!(identity = %identity.key(), "browser: the data is emptied at the next start");
             }
         }
@@ -367,13 +389,15 @@ fn engine_error(e: EngineError) -> CommandError {
         EngineError::Unsupported | EngineError::RuntimeMissing | EngineError::Deadline | EngineError::Stopped => {
             CommandErrorKind::Unavailable
         }
-        EngineError::NoTab => CommandErrorKind::NotFound,
+        EngineError::NoTab | EngineError::NoPrompt | EngineError::NoDownload => CommandErrorKind::NotFound,
         EngineError::Blocked(_)
         | EngineError::TabLimit
         | EngineError::FolderInUse
         | EngineError::NotTied
         | EngineError::Tampered(_) => CommandErrorKind::Refused,
-        EngineError::Folder(_) | EngineError::WrongThread | EngineError::Os(_) => CommandErrorKind::Platform,
+        EngineError::Folder(_) | EngineError::Download(_) | EngineError::WrongThread | EngineError::Os(_) => {
+            CommandErrorKind::Platform
+        }
     };
     CommandError::new(kind, Some(e.code()), e.to_string())
 }
@@ -388,7 +412,9 @@ fn guard_error(refusals: &[String]) -> CommandError {
 fn check_identity(rt: &Runtime, identity: &Identity) -> Result<(), CommandError> {
     match identity {
         Identity::Clean => Ok(()),
-        Identity::LocalPages => Err(CommandError::invalid("local pages have their own identity")),
+        Identity::LocalPages | Identity::LocalWeb(_) => {
+            Err(CommandError::invalid("local pages have their own identity"))
+        }
         Identity::Account(id) => {
             crate::profiles::get_profile(rt, id)?;
             if crate::profiles::is_removed(rt, id) {
@@ -416,10 +442,14 @@ pub struct IdentityView {
     pub in_private: bool,
     /// "Keep cookies after Dardanus closes".
     pub keep_data: bool,
+    /// The one-time question about it was answered.
+    pub keep_asked: bool,
+    /// Its browser runs.
+    pub running: bool,
 }
 
 /// The pane as the UI shows it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowserStatus {
     pub capabilities: EngineCapabilities,
@@ -428,6 +458,13 @@ pub struct BrowserStatus {
     /// One per account, then the clean one.
     pub identities: Vec<IdentityView>,
     pub tabs: Vec<TabInfo>,
+    /// What pages ask and nobody answered yet.
+    pub prompts: Vec<Prompt>,
+    /// The downloads of this run.
+    pub downloads: Vec<DownloadInfo>,
+    /// Where downloads go.
+    pub downloads_folder: Option<String>,
+    pub settings: BrowserSettings,
     /// The managed keys in force.
     pub managed: ManagedBrowser,
     /// Managed settings may apply that Dardanus cannot read.
@@ -449,12 +486,18 @@ pub struct PaneRect {
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_status(
+    app: AppHandle,
     rt: State<'_, Arc<Runtime>>,
     browser: State<'_, Arc<BrowserState>>,
 ) -> Result<BrowserStatus, CommandError> {
     let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
     blocking(move || {
         let view = read_managed(&rt);
+        let engine = browser.running();
+        let tabs = engine.map(|e| e.tabs()).transpose().map_err(engine_error)?.unwrap_or_default();
+        // A list the engine cannot give now is empty: this is a view.
+        let prompts = engine.and_then(|e| e.prompts().ok()).unwrap_or_default();
+        let downloads = engine.and_then(|e| e.downloads().ok()).unwrap_or_default();
         let mut identities: Vec<Identity> = rt
             .store
             .list_profiles()?
@@ -468,13 +511,22 @@ pub async fn browser_status(
             refusals: (browser.guard)().err().unwrap_or_default(),
             identities: identities
                 .into_iter()
-                .map(|identity| IdentityView {
-                    in_private: identity.in_private(),
-                    keep_data: browser.prefs(&identity).keeps(&identity),
-                    identity,
+                .map(|identity| {
+                    let prefs = browser.prefs(&identity);
+                    IdentityView {
+                        in_private: identity.in_private(),
+                        keep_data: prefs.keeps(&identity),
+                        keep_asked: prefs.keep_asked,
+                        running: tabs.iter().any(|t| t.identity == identity),
+                        identity,
+                    }
                 })
                 .collect(),
-            tabs: browser.running().map(|e| e.tabs()).transpose().map_err(engine_error)?.unwrap_or_default(),
+            tabs,
+            prompts,
+            downloads,
+            downloads_folder: app.path().download_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+            settings: browser.settings(),
             managed: managed_browser(&view),
             managed_unknown: view.may_apply_unknown,
         })
@@ -497,8 +549,7 @@ pub async fn browser_open(
     let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
     blocking(move || {
         check_identity(&rt, &identity)?;
-        let address = address.as_deref().unwrap_or("about:blank");
-        let url = dardanus_browser::parse_address(address).map_err(|r| engine_error(EngineError::Blocked(r)))?;
+        let url = browser.typed(address.as_deref().unwrap_or("about:blank"))?;
         refresh_policy(&app, &rt, &browser);
         browser.open(|| browser.engine(&app), identity, TabContent::Page(url))
     })
@@ -519,7 +570,7 @@ pub async fn browser_open_file(
 ) -> Result<TabInfo, CommandError> {
     let (rt, browser, ws) = (Arc::clone(&rt), Arc::clone(&browser), Arc::clone(&ws));
     blocking(move || {
-        let (site, url) = browser.sites.open(&ws, &root, &path).map_err(crate::workspace::fs_error)?;
+        let (site, url) = browser.local_sites.open(&ws, &root, &path).map_err(crate::workspace::fs_error)?;
         refresh_policy(&app, &rt, &browser);
         browser.open(|| browser.engine(&app), Identity::LocalPages, TabContent::Local(site, url))
     })
@@ -535,7 +586,7 @@ pub async fn browser_close(browser: State<'_, Arc<BrowserState>>, tab: TabId) ->
 }
 
 /// Navigates a tab to an address as the user typed it. Refused addresses come back as
-/// `blocked…` codes; nothing is sent to a search engine.
+/// `blocked…` codes; nothing is sent to a search engine unless the user set one.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_navigate(
@@ -548,7 +599,7 @@ pub async fn browser_navigate(
     let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
     blocking(move || {
         let engine = browser.require()?;
-        let url = dardanus_browser::parse_address(&address).map_err(|r| engine_error(EngineError::Blocked(r)))?;
+        let url = browser.typed(&address)?;
         refresh_policy(&app, &rt, &browser);
         engine.navigate(tab, &url).map_err(engine_error)
     })
@@ -594,10 +645,21 @@ pub async fn browser_place(
     .await
 }
 
-/// Moves the keyboard focus into a tab's page (the user's action in the pane's UI).
+/// Moves the keyboard focus into a tab's page, or (null) back to the app's own UI: the user's
+/// action in the pane's UI, or a chord of the app's pressed in a page.
 #[tauri::command]
 #[specta::specta]
-pub async fn browser_focus(browser: State<'_, Arc<BrowserState>>, tab: TabId) -> Result<(), CommandError> {
+pub async fn browser_focus(
+    window: WebviewWindow,
+    browser: State<'_, Arc<BrowserState>>,
+    tab: Option<TabId>,
+) -> Result<(), CommandError> {
     let browser = Arc::clone(&browser);
-    blocking(move || browser.require()?.focus(tab).map_err(engine_error)).await
+    blocking(move || match tab {
+        Some(tab) => browser.require()?.focus(tab).map_err(engine_error),
+        None => {
+            window.as_ref().set_focus().map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e.to_string()))
+        }
+    })
+    .await
 }

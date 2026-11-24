@@ -42,6 +42,21 @@ fn open(pid: u32) -> windows::core::Result<Handle> {
     unsafe { OpenProcess(access, false, pid) }.map(Handle)
 }
 
+/// A process to look at.
+pub struct Watch(Handle);
+
+impl Watch {
+    /// `None` when there is no such process any more.
+    pub fn of(pid: u32) -> Option<Watch> {
+        open(pid).ok().map(Watch)
+    }
+
+    pub fn is_running(&self) -> bool {
+        // SAFETY: a zero-time wait on an open handle.
+        unsafe { WaitForSingleObject(self.0.0, 0) != WAIT_OBJECT_0 }
+    }
+}
+
 /// The kill-on-close job: closing its last handle ends every process in it. Ours is never
 /// inherited, so it closes with the app, a crash included.
 struct Job(Handle);
@@ -196,8 +211,19 @@ fn command_line(process: &Handle) -> Option<String> {
 
 #[cfg(test)]
 pub(super) fn is_alive(pid: u32) -> bool {
-    // SAFETY: a zero-time wait on a handle we open and close here.
-    open(pid).is_ok_and(|h| unsafe { WaitForSingleObject(h.0, 0) != WAIT_OBJECT_0 })
+    Watch::of(pid).is_some_and(|w| w.is_running())
+}
+
+/// A browser process of that number runs (Windows gives numbers out again: under load another
+/// program soon has one).
+#[cfg(test)]
+pub(super) fn is_browser(pid: u32) -> bool {
+    is_alive(pid) && command_line_of(pid).is_some_and(|line| line.contains("msedgewebview2"))
+}
+
+#[cfg(test)]
+pub(super) fn command_line_of(pid: u32) -> Option<String> {
+    command_line(&open(pid).ok()?)
 }
 
 #[cfg(test)]

@@ -149,6 +149,26 @@ pub fn empty_stream() -> Option<IStream> {
     unsafe { SHCreateMemStream(None) }
 }
 
+/// At most `max` bytes of a stream, from where it is.
+pub fn read_up_to(s: &IStream, max: usize) -> windows::core::Result<Vec<u8>> {
+    let mut buf = vec![0u8; max];
+    let mut at = 0;
+    while at < buf.len() {
+        let mut read = 0u32;
+        // SAFETY: the buffer is as long as the size passed.
+        unsafe {
+            let rest = u32::try_from(buf.len() - at).unwrap_or(0);
+            s.Read(buf[at..].as_mut_ptr().cast(), rest, Some(&mut read)).ok()?;
+        }
+        if read == 0 {
+            break;
+        }
+        at += read as usize;
+    }
+    buf.truncate(at);
+    Ok(buf)
+}
+
 /// Everything in a memory stream.
 pub fn read_stream(s: &IStream) -> windows::core::Result<Vec<u8>> {
     // SAFETY: the buffer is as long as the size passed.
@@ -186,5 +206,8 @@ mod tests {
         let s = stream(b"abc").unwrap();
         assert_eq!(read_stream(&s).unwrap(), b"abc");
         assert_eq!(read_stream(&empty_stream().unwrap()).unwrap(), b"");
+        let s = stream(b"abcdef").unwrap();
+        assert_eq!(read_up_to(&s, 4).unwrap(), b"abcd");
+        assert_eq!(read_up_to(&s, 4).unwrap(), b"ef");
     }
 }

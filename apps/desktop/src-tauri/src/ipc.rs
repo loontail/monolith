@@ -390,7 +390,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_branch_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
-            // ---- Browser pane (browser/; W4-08a) ----
+            // ---- Browser pane (browser/; W4-08a, W4-08b) ----
             crate::browser::browser_status,
             crate::browser::browser_open,
             crate::browser::browser_open_file,
@@ -399,6 +399,19 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::browser_history,
             crate::browser::browser_place,
             crate::browser::browser_focus,
+            crate::browser::pane::browser_answer,
+            crate::browser::pane::browser_capture,
+            crate::browser::pane::browser_suspend,
+            crate::browser::pane::browser_dev_tools,
+            crate::browser::pane::browser_download_cancel,
+            crate::browser::pane::browser_download_show,
+            crate::browser::pane::browser_local_web,
+            crate::browser::choices::browser_set_settings,
+            crate::browser::choices::browser_set_prefs,
+            crate::browser::choices::browser_sites,
+            crate::browser::choices::browser_site_forget,
+            crate::browser::choices::browser_clear_data,
+            crate::browser::choices::browser_delete_identity,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,

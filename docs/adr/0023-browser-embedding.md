@@ -40,6 +40,7 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 * One child window and one controller per tab. A hidden tab hides only its window (S8 5.3); on minimize the host turns the controllers off (S8 5.7).
 * The engine's calls are neutral: no DevTools method, script or switch crosses the trait. The engine itself navigates in one place, which asks the policy, because a `javascript:` address runs without any navigation event.
 * **Start.** Every tab passes `webview_env::check_secondary_environment` right before it opens; the proof is a value the engine consumes. Afterwards the environment must use the folder it was asked to use, and the browser process's command line must carry no debugging switch, or the process is ended and the pane says so.
+* **Crash dumps** stay in the identity's folder and are never uploaded (C12): every environment is made with custom crash reporting, and the folder keeps at most a week and 32 MiB of them (W4-08b).
 * **End.** The browser process and its helpers are in a kill-on-close job. If that fails, the tab does not open.
 
 ### Identities and data
@@ -55,7 +56,13 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 
 ### Local pages
 
-A random `https://<32 hex>.dardanus.test` host per opened folder and run; GET and HEAD through the workspace guard; a CSP and a permissions policy on every answer; a request filter on everything; nothing resolves in the identity's environment; WebRTC removed at document start; no new windows. Scripts run. "Load from the web" is W4-08b.
+A random `https://<32 hex>.dardanus.test` host per opened folder and run; GET and HEAD through the workspace guard; a CSP and a permissions policy on every answer; a request filter on everything; nothing resolves in the identity's environment; WebRTC removed at document start; no new windows. Scripts run.
+
+**"Load from the web" (W4-08b).** S8's eighth recommendation, with the hosts named: the page opens again with exactly the hosts the user was shown and clicked, for what it loads (never pages, frames, forms or windows), over https and wss on the default port. The CSP and the request filter allow these, and the resolver rules of an environment of its own (`local-web-<n>`) resolve only `<host>:443`; everything else, this machine included, stays unresolvable. Loopback, private and vendor hosts, the app's hosts and IP addresses cannot be named. Alternatives: any https host (no list to read, and every host becomes a way out for the page's data); one shared environment with hosts added later (the rules are fixed at start, so every page with web access would reload). The price is one process tree per page with web access.
+
+### What the user may allow (W4-08b)
+
+Pages' questions are held open by the engine and answered through one command with a `BrowserClick`: camera, microphone, location and clipboard (once, always, never; per identity and origin), dialogs, and downloads. "Always" and "never" are a file in the identity's own folder, so they end with its cookies. Downloads are saved only after the answer, under a name of Dardanus's own, with the mark of the web; Chromium's own dangerous-type gate is taken over by that question (SmartScreen is not). Everything else a page can ask for stays refused.
 
 ### Site approvals
 
@@ -75,16 +82,18 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 * Good, because no Tauri script, protocol or label exists in the pane; the ACL is a second line, not the first.
 * Good, because the same policy code runs in tests without an engine, and the live tests run S8's rows against the installed runtime in the gate.
-* Bad, because the pane's window covers the UI (airspace): W4-08b freezes it under overlays (`capture`).
+* Bad, because the pane's window covers the UI (airspace): it is frozen under overlays (`capture`, W4-08b), and what stays longer takes its part of the pane.
 * Bad, because each identity in use costs its own processes: 177-188 MB private with one tab (measured in the app, 2026-11-24), against 22-27 MB for a further profile in one environment (S8 2.7), and about 21 MB of components on disk.
 * Bad, because refusing every vendor subresource also stops a page the user builds that calls those APIs from the browser.
-* Neutral: the runtime's own services (component downloads) stay on, except for local pages, where the resolver rules stop them too.
+* Neutral: the runtime's own services (component downloads) stay on unless the user turns them off (Settings › Browser), and are off for local pages.
+* Bad, because a local page with web access is one more process tree, and loads nothing behind a system proxy (the resolver rules stop the proxy's address).
 
 ### Confirmation
 
 * `crates/dardanus-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
-* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, and source scans (one guard proof, one environment, no click made).
-* Real-app checks with pictures in docs/reports/w4-08a.md. R1-R8 of S8 before W5-01.
+* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, and source scans (one guard proof, one environment, the commands that make a click).
+* `apps/desktop/src/lib/browser/*.test.ts` (W4-08b): no page before a click, answers, identities, storage, C5.
+* Real-app checks with pictures in docs/reports/w4-08a.md and w4-08b.md. R1-R8 of S8 before W5-01.
 
 ## Pros and Cons of the Options
 

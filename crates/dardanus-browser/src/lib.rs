@@ -13,6 +13,8 @@
 //! | [`approvals`] | site approvals for agents, in every permission mode |
 //! | [`local`] | local pages: own host, CSP, offline |
 //! | [`data`] | the data folders: wiped at exit and after a crash unless kept |
+//! | [`prompts`] | what pages ask the user, the answers, downloads |
+//! | [`sites`] | what the user allowed a site to use, per identity |
 //! | [`grant`] | proofs: the user's click, the start guard |
 //! | [`engine`] | the [`engine::BrowserEngine`] trait, its capabilities and events |
 //! | `windows` | own WebView2 controllers (every WebView2 and Win32 call of the crate) |
@@ -26,20 +28,26 @@ pub mod guard;
 pub mod identity;
 pub mod local;
 pub mod policy;
+pub mod prompts;
+pub mod sites;
 pub mod unsupported;
 #[cfg(windows)]
 mod windows;
 
 use std::sync::Arc;
 
+pub use crate::approvals::SiteOrigin;
 pub use crate::engine::{
-    BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineConfig, EngineError, EngineEvent, EngineResult,
-    HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedPolicy, TabContent, TabId, TabInfo, WindowHandle,
+    BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineChoices, EngineConfig, EngineError, EngineEvent,
+    EngineResult, HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedPolicy, TabContent, TabId, TabInfo,
+    WindowHandle,
 };
 pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
 pub use crate::identity::{Identity, IdentityPrefs};
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
-pub use crate::policy::{BlockReason, ManagedBrowser, SiteClass, UrlPolicy, parse_address};
+pub use crate::policy::{BlockReason, ManagedBrowser, SiteClass, UrlPolicy, check_search, parse_address, parse_input};
+pub use crate::prompts::{Answer, Ask, DialogKind, DownloadInfo, DownloadState, Prompt, PromptId};
+pub use crate::sites::{SiteBook, SiteFeature, SiteRule};
 
 /// This platform's engine. Cheap: nothing starts before the first tab.
 #[cfg(windows)]

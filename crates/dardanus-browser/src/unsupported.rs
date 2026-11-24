@@ -3,6 +3,7 @@
 //! [`EngineError::Unsupported`].
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use url::Url;
@@ -10,8 +11,9 @@ use url::Url;
 use crate::engine::{
     BrowserEngine, EngineCapabilities, EngineError, EngineResult, HistoryAction, OpenTab, PixelRect, TabId, TabInfo,
 };
-use crate::grant::EnvironmentCleared;
+use crate::grant::{BrowserClick, EnvironmentCleared};
 use crate::identity::Identity;
+use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 
 #[derive(Debug, Default)]
 pub struct UnsupportedEngine;
@@ -58,6 +60,30 @@ impl BrowserEngine for UnsupportedEngine {
         Err(EngineError::Unsupported)
     }
 
+    fn answer(&self, _click: &BrowserClick, _tab: TabId, _prompt: PromptId, _answer: Answer) -> EngineResult<()> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn prompts(&self) -> EngineResult<Vec<Prompt>> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn downloads(&self) -> EngineResult<Vec<DownloadInfo>> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn cancel_download(&self, _download: PromptId) -> EngineResult<()> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn download_path(&self, _download: PromptId) -> EngineResult<PathBuf> {
+        Err(EngineError::Unsupported)
+    }
+
+    fn open_dev_tools(&self, _tab: TabId) -> EngineResult<()> {
+        Err(EngineError::Unsupported)
+    }
+
     fn capture(&self, _tab: TabId) -> EngineResult<Vec<u8>> {
         Err(EngineError::Unsupported)
     }
@@ -78,7 +104,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
-    use crate::engine::TabContent;
+    use crate::engine::{EngineChoices, TabContent};
     use crate::grant::GuardProof;
 
     struct Proof;
@@ -91,12 +117,18 @@ mod tests {
         let open = OpenTab {
             identity: Identity::Clean,
             content: TabContent::Page(Url::parse("about:blank").unwrap()),
-            smart_screen: false,
+            choices: EngineChoices::default(),
         };
         assert_eq!(e.open_tab(EnvironmentCleared::new(Proof), open).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.tabs().unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.place(None, None).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.capture(TabId(1)).unwrap_err(), EngineError::Unsupported);
+        assert_eq!(
+            e.answer(&BrowserClick::clicked("test"), TabId(1), PromptId(1), Answer::Refuse).unwrap_err(),
+            EngineError::Unsupported
+        );
+        assert_eq!(e.prompts().unwrap_err(), EngineError::Unsupported);
+        assert_eq!(e.open_dev_tools(TabId(1)).unwrap_err(), EngineError::Unsupported);
         assert_eq!(e.history(TabId(1), HistoryAction::Stop).unwrap_err(), EngineError::Unsupported);
         assert!(e.started().is_empty());
     }

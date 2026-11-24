@@ -228,7 +228,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_branch_create",
     // ---- Viewer frames (viewproto.rs; W4-01) ----
     "viewer_status",
-    // ---- Browser pane (browser/; W4-08a) ----
+    // ---- Browser pane (browser/; W4-08a, W4-08b) ----
     "browser_status",
     "browser_open",
     "browser_open_file",
@@ -237,4 +237,17 @@ pub const APP_COMMANDS: &[&str] = &[
     "browser_history",
     "browser_place",
     "browser_focus",
+    "browser_answer",
+    "browser_capture",
+    "browser_suspend",
+    "browser_dev_tools",
+    "browser_download_cancel",
+    "browser_download_show",
+    "browser_local_web",
+    "browser_set_settings",
+    "browser_set_prefs",
+    "browser_sites",
+    "browser_site_forget",
+    "browser_clear_data",
+    "browser_delete_identity",
 ];

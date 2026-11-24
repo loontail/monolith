@@ -822,6 +822,7 @@ dependencies = [
 name = "dardanus-browser"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "dardanus-core",
  "getrandom 0.4.3",
  "rcgen",
@@ -854,6 +855,7 @@ name = "dardanus-desktop"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "dardanus-adapter-claude",
  "dardanus-browser",
  "dardanus-core",

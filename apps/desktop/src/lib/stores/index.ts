@@ -1,5 +1,9 @@
 // The app's store instances, wired to the real bindings and the session runtime.
 
+import { errorKey } from '$lib/browser/model';
+import { PaneController } from '$lib/browser/pane.svelte';
+import { browserPort } from '$lib/browser/port';
+import { BrowserStore } from '$lib/browser/store.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
 import { libraryPort } from '$lib/library/port';
@@ -83,6 +87,40 @@ export const permissions = new PermissionsStore({
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/** The browser pane (W4-08b): its pages, questions, downloads and settings. */
+export const browser = new BrowserStore({
+  layout,
+  rootOf: async (target) => (await import('$lib/workspace/roots')).rootOf(target),
+  askLink: (url) => void links.request(url),
+  notify: (kind, code) => notices.push(kind, i18n.t(errorKey(code))),
+  account: () => {
+    const chat = ui.chatId ? app.chat(ui.chatId) : undefined;
+    return chat?.session.profileId ?? null;
+  },
+  key: (init) => {
+    // The app's own chords, pressed in a page: the UI gets the focus, then the key. The
+    // page's own ones (reload, back, forward, tools) leave the focus in it.
+    const page = init.altKey === true || ['F5', 'F12', 'KeyR'].includes(init.code ?? '');
+    const press = () =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+    if (page && !init.ctrlKey) press();
+    else void browserPort().focus(null).finally(press);
+  },
+  focusLeft: (_id, forward) => {
+    void browserPort()
+      .focus(null)
+      .finally(() => {
+        const bar = document.querySelector<HTMLElement>('[data-browser-bar]');
+        const stops = bar?.querySelectorAll<HTMLElement>('button:not(:disabled), input');
+        const to = forward ? stops?.[0] : stops?.[stops.length - 1];
+        to?.focus();
+      });
+  },
+});
+layout.onRemoved = (tabs) => browser.removed(tabs);
+links.pane = { open: (url) => void browser.newTab(url) };
+/** Where the pane's window is (the engine's, over the app's own). */
+export const browserPane = new PaneController((tab) => browser.shown(tab));
 /** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
 export const library = new LibraryStore({
   port: libraryPort,

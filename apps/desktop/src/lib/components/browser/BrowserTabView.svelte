@@ -1,0 +1,81 @@
+<script lang="ts">
+  // A `browser` tab (W4-08b; docs/design/browser.md "UI"): the bar, what the page asks, and the
+  // slot the engine's window is put over. The page is never part of this document: it has its
+  // own window and its own processes (ADR 0023). While the app shows something over the slot,
+  // a picture of the page stands in (lib/browser/pane.svelte.ts).
+  import { untrack } from 'svelte';
+  import { paneKey } from '$lib/browser/model';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { browser, browserPane } from '$lib/stores';
+  import type { TabViewProps } from '../layout/tab-kinds';
+  import BrowserBar from './BrowserBar.svelte';
+  import BrowserStrips from './BrowserStrips.svelte';
+  import PageState from './PageState.svelte';
+
+  let { tab, visible }: TabViewProps = $props();
+  const t = i18n.t;
+
+  $effect(() => {
+    if (visible) browser.show(tab);
+  });
+
+  let page = $derived(browser.page(tab.id));
+  let info = $derived(page?.info ?? null);
+  /** The page itself shows; otherwise the pane's own words do (the engine's error page is off). */
+  let live = $derived(!!page && page.tab !== null && !info?.error && !info?.crashed);
+  let slot = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    if (!slot || !visible) return;
+    const [at, shown, hold] = [slot, page?.tab ?? null, !live];
+    untrack(() => browserPane.attach(at, shown, hold));
+  });
+  // The pane goes with its slot, at once.
+  $effect(() => {
+    const at = slot;
+    if (at) return () => browserPane.detach(at);
+  });
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (!visible || event.defaultPrevented) return;
+    const key = paneKey(event);
+    if (!key) return;
+    event.preventDefault();
+    if (key === 'address') focusAddress();
+    else if (key === 'newTab') browser.newTab();
+    else if (key === 'devTools') void browser.devTools(tab.id);
+    else void browser.history(tab.id, key);
+  }
+
+  function focusAddress(): void {
+    const input = document.querySelector<HTMLInputElement>('[data-browser-address]');
+    input?.focus();
+    input?.select();
+  }
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="flex h-full min-h-0 flex-col bg-background" data-browser-view={tab.id}>
+  {#if page}
+    <BrowserBar {page} />
+    <BrowserStrips {page} />
+  {/if}
+  <div bind:this={slot} class="relative min-h-0 flex-1 overflow-hidden" data-browser-slot>
+    {#if page && !live}
+      <PageState {page} />
+    {:else if browserPane.frozen}
+      <img
+        src={browserPane.frozen}
+        alt=""
+        class="absolute inset-0 size-full object-fill object-left-top"
+        draggable="false"
+        data-browser-frozen
+      />
+    {:else if browserPane.covered}
+      <p class="grid h-full place-items-center p-8 text-center text-[12.5px] text-faint" role="status">
+        {t('browser.state.covered')}
+      </p>
+    {/if}
+  </div>
+</div>

@@ -6,12 +6,12 @@
   // floats over the centre. The slim status bar runs along the bottom (W3-11; ui-v2 R6 removed
   // the old one). After a reload the chats that still run are attached (reads only), and the
   // taskbar count follows the cards that wait (W3-11).
-  import { onMount, untrack, type Component } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
   import { needsYouCount } from '$lib/attention/model';
-  import { accounts, app, attention, cli, layout, sessions, settings, ui, win } from '$lib/stores';
+  import { accounts, app, attention, browser, cli, layout, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
   import type { ProjectView } from '$lib/stores/ui.svelte';
   import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
@@ -48,8 +48,6 @@
   /** Under 1100 px the context panel floats; under 1280 px it narrows (ide-layout.md §10). */
   let overlay = $state(false);
   let narrow = $state(false);
-  /** Debug builds only (W4-08a): the bare browser pane, until W4-08b's. */
-  let DevBrowser = $state.raw<Component | null>(null);
 
   onMount(() => {
     void start();
@@ -89,8 +87,6 @@
         const { installDevMocks } = await import('$lib/dev/mocks');
         await installDevMocks(scenario);
       }
-      if (import.meta.env.VITE_DEV_BROWSER)
-        DevBrowser = (await import('$lib/dev/BrowserDevPane.svelte')).default;
     }
     await app.load();
     // Notification clicks open their chat (or card) from now on (W3-11).
@@ -99,6 +95,8 @@
     // After a webview reload the chats that still run are attached, so their cards, counts
     // and finished turns are known without opening them (reads only; W3-01b follow-up).
     await sessions.attachRunning(app.sessions, ui.chatId);
+    // A reloaded window ends the browser pages it cannot show any more (W4-08b).
+    await browser.reclaim();
   }
 
   // The taskbar count: the cards that wait, as the Inbox counts them (W3-11).
@@ -140,6 +138,18 @@
     else ui.chatId = null;
   }
 
+  /** W4-08b: the browser tab used last, or a new one; from a browser tab, back. */
+  function toggleBrowser(): void {
+    const set = layout.set;
+    const kindOf = (id: string) => set.tabs.find((tab) => tab.id === id)?.kind;
+    const inBrowser = layout.active.kind === 'browser';
+    const to = set.recent.find((id) => (kindOf(id) === 'browser') !== inBrowser && kindOf(id) !== undefined);
+    if (to) {
+      layout.activate(to);
+      syncChat();
+    } else if (!inBrowser) browser.newTab();
+  }
+
   function showProjectView(view: ProjectView): boolean {
     if (!projectId || !shownProjectViews(PROJECT_VIEWS).some((v) => v.id === view)) return false;
     ui.panelOpen = true;
@@ -166,6 +176,7 @@
       if (projectId) quickOpen.show();
     } else if (shortcut === 'settings') ui.openSettings();
     else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
+    else if (shortcut === 'browser') toggleBrowser();
     else if (shortcut === 'terminal') ui.toggleBottom('terminal');
     else if (shortcut === 'panel') {
       if (projectId) ui.panelOpen = !ui.panelOpen;
@@ -243,5 +254,4 @@
   <BranchDialog />
   <TerminalDialog />
   <Notices />
-  {#if DevBrowser}<DevBrowser />{/if}
 </Tooltip.Provider>

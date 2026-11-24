@@ -27,6 +27,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'terminal', label: 'settings.terminal' },
+  // W4-08b: links, search, third parties and the identities of the browser pane.
+  { id: 'browser', label: 'browser.section' },
   { id: 'commandLine', label: 'settings.commandLine' },
   // W4-12: the section shell; W4-10 adds its panel inside (components/settings/languages).
   { id: 'languageServers', label: 'lsp.section' },

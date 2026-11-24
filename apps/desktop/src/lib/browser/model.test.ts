@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { shortcutFor } from '$lib/keys';
+import { en } from '$lib/i18n/en';
+import {
+  addBlocked,
+  addressParts,
+  canBeNamed,
+  chordEvent,
+  downloadShare,
+  editable,
+  errorKey,
+  FEATURE_LABEL,
+  identityKey,
+  isCovered,
+  LOAD_ERROR,
+  MAX_BLOCKED,
+  paneKey,
+  paneRect,
+  REASON_LABEL,
+  REFUSED_LABEL,
+  SEARCH_ENGINES,
+  searchChoice,
+  siteOf,
+  wantedHosts,
+  type Blocked,
+} from './model';
+
+describe('addresses (W4-08b)', () => {
+  it('names the connection and the site as the engine spells it', () => {
+    expect(siteOf('https://example.org/a')).toEqual({ host: 'example.org', connection: 'secure' });
+    expect(siteOf('http://example.org/a')).toEqual({ host: 'example.org', connection: 'plain' });
+    expect(siteOf('http://localhost:3000/')).toEqual({ host: 'localhost:3000', connection: 'loopback' });
+    expect(siteOf('http://app.localhost/')).toMatchObject({ connection: 'loopback' });
+    expect(siteOf('http://127.0.0.1:8080/')).toMatchObject({ connection: 'loopback' });
+    expect(siteOf('http://[::1]:8080/')).toMatchObject({ connection: 'loopback' });
+    expect(siteOf('http://127.0.0.1.example.org/')).toMatchObject({ connection: 'plain' });
+    // Lookalikes stay punycode.
+    expect(siteOf('https://аррӏе.com/').host).toBe('xn--80ak6aa92e.com');
+    expect(siteOf('about:blank')).toEqual({ host: '', connection: 'none' });
+    expect(siteOf('nonsense')).toEqual({ host: '', connection: 'none' });
+    // A local page's own random host is never shown as a site.
+    expect(siteOf('https://0123.dardanus.test/x', true)).toEqual({ host: '', connection: 'file' });
+  });
+
+  it('splits the shown address so the site stands out', () => {
+    expect(addressParts('https://example.org/a?b#c')).toEqual({
+      before: '',
+      host: 'example.org',
+      after: '/a?b#c',
+    });
+    expect(addressParts('http://localhost:3000/')).toEqual({
+      before: 'http://',
+      host: 'localhost:3000',
+      after: '',
+    });
+    // The host is the real one, not the first that looks like it.
+    expect(addressParts('https://evil.example/https://bank.example').host).toBe('evil.example');
+    expect(addressParts('nonsense')).toEqual({ before: '', host: '', after: 'nonsense' });
+    expect(editable('about:blank')).toBe('');
+    expect(editable('https://x.example/')).toBe('https://x.example/');
+  });
+});
+
+describe('what was blocked', () => {
+  it('counts each kind once per host and stays bounded', () => {
+    let list: readonly Blocked[] = [];
+    list = addBlocked(list, 'request', 'vendor', 'claude.ai');
+    list = addBlocked(list, 'request', 'vendor', 'claude.ai');
+    list = addBlocked(list, 'frame', 'vendor', 'claude.ai');
+    expect(list.map((b) => [b.what, b.count])).toEqual([
+      ['request', 2],
+      ['frame', 1],
+    ]);
+    for (let i = 0; i < 200; i++) list = addBlocked(list, 'request', 'offline', `h${i}.example`);
+    expect(list).toHaveLength(MAX_BLOCKED);
+  });
+
+  it('names the hosts a local page asked the web for, and only those it may get', () => {
+    const asked = [
+      'cdn.example.org',
+      'a.example',
+      '127.0.0.1',
+      'localhost',
+      'x.localhost',
+      'nas.local',
+      'router',
+      'db.internal',
+      'other.dardanus.test',
+      'A.Example',
+      '[::1]',
+    ];
+    let list: readonly Blocked[] = [];
+    for (const host of asked) list = addBlocked(list, 'request', 'offline', host);
+    list = addBlocked(list, 'navigation', 'offline', 'links.example');
+    list = addBlocked(list, 'request', 'vendor', 'claude.ai');
+    expect(wantedHosts(list, [])).toEqual(['a.example', 'cdn.example.org']);
+    expect(wantedHosts(list, ['cdn.example.org'])).toEqual(['a.example']);
+    expect(canBeNamed('xn--80ak6aa92e.com')).toBe(true);
+    expect(canBeNamed('x.example; script-src *')).toBe(false);
+  });
+
+  it('has words for everything the engine can report', () => {
+    for (const labels of [REFUSED_LABEL, REASON_LABEL, LOAD_ERROR, FEATURE_LABEL])
+      for (const key of Object.values(labels)) expect(en[key], key).toBeTruthy();
+    expect(errorKey('browserGuard')).toBe('browser.error.guard');
+    expect(errorKey('blockedVendor')).toBe('browser.reason.vendor');
+    expect(errorKey('somethingNew')).toBe('browser.error.failed');
+    expect(errorKey(null)).toBe('browser.error.failed');
+  });
+});
+
+describe('keys in a page', () => {
+  it('turns every chord the engine reports into the key the app knows', () => {
+    const at = (ctrl: boolean, shift: boolean, alt: boolean, key: number) =>
+      chordEvent({ ctrl, shift, alt, key });
+    const asShortcut = (init: KeyboardEventInit | null) =>
+      shortcutFor({
+        key: init?.key ?? '',
+        code: init?.code ?? '',
+        ctrlKey: init?.ctrlKey ?? false,
+        shiftKey: init?.shiftKey ?? false,
+        altKey: init?.altKey ?? false,
+        metaKey: false,
+      });
+    expect(asShortcut(at(true, false, false, 0x4b))).toBe('palette');
+    expect(asShortcut(at(true, true, false, 0x42))).toBe('browser');
+    expect(asShortcut(at(true, false, false, 0x57))).toBe('closeTab');
+    expect(asShortcut(at(true, false, false, 0x09))).toBe('nextRecent');
+    expect(asShortcut(at(true, false, false, 0x21))).toBe('prevTab');
+    expect(asShortcut(at(true, false, false, 0x32))).toBe('tab2');
+    expect(asShortcut(at(true, false, false, 0xbc))).toBe('settings');
+    expect(asShortcut(at(true, false, false, 0xc0))).toBe('terminal');
+    expect(asShortcut(at(true, false, true, 0x42))).toBe('panel');
+    expect(at(false, false, false, 0x7f)).toBeNull();
+  });
+
+  it('keeps the browser keys to the pane and out of the app table', () => {
+    const key = (code: string, more: Partial<KeyboardEvent> = {}) => ({
+      code,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ...more,
+    });
+    const cases: [ReturnType<typeof key>, string][] = [
+      [key('KeyL', { ctrlKey: true }), 'address'],
+      [key('KeyT', { ctrlKey: true }), 'newTab'],
+      [key('KeyR', { ctrlKey: true }), 'reload'],
+      [key('F5'), 'reload'],
+      [key('F12'), 'devTools'],
+      [key('ArrowLeft', { altKey: true }), 'back'],
+      [key('ArrowRight', { altKey: true }), 'forward'],
+    ];
+    for (const [event, what] of cases) {
+      expect(paneKey(event)).toBe(what);
+      expect(shortcutFor({ ...event, key: '' }), what).toBeNull();
+    }
+    expect(paneKey(key('KeyT', { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(paneKey(key('ArrowLeft'))).toBeNull();
+    expect(paneKey(key('KeyA', { ctrlKey: true }))).toBeNull();
+  });
+});
+
+describe('placing (airspace)', () => {
+  const slot = { x: 264, y: 76, width: 900, height: 600 };
+
+  it('makes room for what stays over the pane', () => {
+    expect(paneRect(slot, [])).toEqual(slot);
+    // The floating context panel takes a column, a notice takes rows.
+    const panel = { x: 900, y: 52, width: 300, height: 640 };
+    expect(paneRect(slot, [panel])).toEqual({ ...slot, width: 636 });
+    const notice = { x: 780, y: 600, width: 360, height: 60 };
+    expect(paneRect(slot, [notice])).toEqual({ ...slot, height: 524 });
+    expect(paneRect(slot, [panel, notice])).toEqual({ ...slot, width: 636, height: 524 });
+    // Elsewhere, or empty: nothing changes.
+    expect(
+      paneRect(slot, [
+        { x: 0, y: 0, width: 100, height: 50 },
+        { x: 300, y: 300, width: 0, height: 0 },
+      ]),
+    ).toEqual(slot);
+    // Nothing sensible left: hidden.
+    expect(paneRect(slot, [{ x: 200, y: 52, width: 1000, height: 640 }])).toBeNull();
+    expect(paneRect({ ...slot, height: 20 }, [])).toBeNull();
+  });
+
+  it('freezes only under what touches it', () => {
+    expect(isCovered(slot, [{ x: 0, y: 0, width: 1400, height: 900 }])).toBe(true);
+    expect(isCovered(slot, [{ x: 1000, y: 70, width: 200, height: 20 }])).toBe(true);
+    expect(isCovered(slot, [{ x: 1000, y: 40, width: 200, height: 36 }])).toBe(false);
+    expect(isCovered(slot, [{ x: 10, y: 100, width: 200, height: 300 }])).toBe(false);
+    expect(isCovered(slot, [{ x: 400, y: 200, width: 0, height: 0 }])).toBe(false);
+  });
+});
+
+describe('downloads, identities, search', () => {
+  it('shows a share only when the size is known', () => {
+    expect(downloadShare({ received: 5, total: 10 })).toBe(0.5);
+    expect(downloadShare({ received: 20, total: 10 })).toBe(1);
+    expect(downloadShare({ received: 5, total: null })).toBeNull();
+    expect(downloadShare({ received: null, total: 10 })).toBe(0);
+  });
+
+  it('tells identities apart', () => {
+    expect(identityKey({ kind: 'account', id: 'a' })).not.toBe(identityKey({ kind: 'account', id: 'b' }));
+    expect(identityKey({ kind: 'clean' })).toBe('clean');
+    expect(identityKey({ kind: 'localWeb', id: 2 })).toBe('localWeb:2');
+  });
+
+  it('has no search engine by default, and offers addresses the core accepts', () => {
+    expect(searchChoice('')).toBe('none');
+    expect(searchChoice('https://search.example/?q=%s')).toBe('custom');
+    for (const engine of SEARCH_ENGINES) {
+      expect(searchChoice(engine.url)).toBe(engine.id);
+      expect(engine.url).toMatch(/^https:\/\/[^%]+%s$/u);
+    }
+  });
+});

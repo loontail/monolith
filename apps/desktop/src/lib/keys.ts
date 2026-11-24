@@ -22,6 +22,7 @@ export type Shortcut =
   | 'git'
   | 'search'
   | 'quickOpen'
+  | 'browser'
   | 'closeTab'
   | 'save'
   | 'reopenTab'
@@ -49,6 +50,7 @@ export const SHORTCUT_KEYS: Readonly<
   git: ['Ctrl', 'Shift', 'G'],
   search: ['Ctrl', 'Shift', 'F'],
   quickOpen: ['Ctrl', 'P'],
+  browser: ['Ctrl', 'Shift', 'B'],
   closeTab: ['Ctrl', 'W'],
   save: ['Ctrl', 'S'],
   reopenTab: ['Ctrl', 'Shift', 'T'],
@@ -67,6 +69,8 @@ const CTRL_SHIFT: Readonly<Record<string, Shortcut>> = {
   KeyG: 'git',
   KeyF: 'search',
   KeyT: 'reopenTab',
+  // W4-08b: the browser tab and back.
+  KeyB: 'browser',
   Tab: 'prevRecent',
 };
 
