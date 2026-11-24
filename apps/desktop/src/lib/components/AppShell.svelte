@@ -1,7 +1,7 @@
 <script lang="ts">
   // The window: title bar on top, then the sidebar and the home screen or an open chat
   // (docs/design/ui-v2.md 2). No status bar and no dock (R5, R6).
-  import { onMount } from 'svelte';
+  import { onMount, type Component } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor } from '$lib/keys';
   import { accounts, app, cli, sessions, settings, ui, win } from '$lib/stores';
@@ -23,6 +23,8 @@
 
   let prefersDark = $state(true);
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
+  /** Debug builds only: a dev-mock layout shown instead of the window's own (title bar included). */
+  let devLayout = $state<Component | null>(null);
 
   onMount(() => {
     void start();
@@ -49,6 +51,8 @@
       if (scenario) {
         const { installDevMocks } = await import('$lib/dev/mocks');
         await installDevMocks(scenario);
+        // W3-13 phase A: `ide:<scene>` shows the static IDE layout mock (docs/design/ide-layout.md).
+        if (scenario.includes('ide:')) devLayout = (await import('$lib/dev/ide')).ideLayout(scenario);
       }
     }
     await app.load();
@@ -87,23 +91,28 @@
 
 <Tooltip.Provider delayDuration={300}>
   <div class="flex h-screen flex-col overflow-hidden bg-background">
-    <TitleBar />
-    <div class="flex min-h-0 flex-1">
-      {#if ui.sidebarOpen}
-        <Sidebar />
-      {/if}
-      <main class="min-w-0 flex-1">
-        {#if chat}
-          <!-- One view per chat: its scroll position, measured rows and composer state
-               start fresh on a switch (CU-11). -->
-          {#key chat.session.id}
-            <ChatView {chat} />
-          {/key}
-        {:else}
-          <Home />
+    {#if import.meta.env.DEV && devLayout}
+      {@const Layout = devLayout}
+      <Layout />
+    {:else}
+      <TitleBar />
+      <div class="flex min-h-0 flex-1">
+        {#if ui.sidebarOpen}
+          <Sidebar />
         {/if}
-      </main>
-    </div>
+        <main class="min-w-0 flex-1">
+          {#if chat}
+            <!-- One view per chat: its scroll position, measured rows and composer state
+                 start fresh on a switch (CU-11). -->
+            {#key chat.session.id}
+              <ChatView {chat} />
+            {/key}
+          {:else}
+            <Home />
+          {/if}
+        </main>
+      </div>
+    {/if}
   </div>
 
   <CommandPalette />
