@@ -273,6 +273,15 @@ impl ChatShared {
         let (mode, policy_events) = self.launch_policy(&prepared.policy, mode);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
+        // The chat's Folders, on every launch (resumes too); `--add-dir` is variadic, so a
+        // flag follows it.
+        let (folders, skipped) = crate::adapter::add_dir_args(&lock(&self.state).add_dirs);
+        if !skipped.is_empty() {
+            tracing::warn!(session = %self.id, skipped = skipped.len(), "chat folders left out of the launch");
+        }
+        let passed: Vec<&String> = folders.iter().skip(1).step_by(2).collect();
+        let passed = json!(passed);
+        args.extend(folders);
         args.extend(["--permission-mode".to_string(), mode.clone()]);
         if let Some(model) = &req.start.model {
             args.extend(["--model".to_string(), model.clone()]);
@@ -379,6 +388,7 @@ impl ChatShared {
                 "model": req.start.model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
+                "addDirs": passed,
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
