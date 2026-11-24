@@ -169,6 +169,9 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         "search_docs",
         "search_fts",
         "attachments",
+        "git_folders",
+        "git_journal",
+        "git_project_repos",
     ] {
         let found =
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));

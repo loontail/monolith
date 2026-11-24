@@ -1,0 +1,229 @@
+//! What Monolith keeps about git folders (docs/design/redesign/git.md 6.16; migration
+//! `0005_git.sql`): the user's choices per repository, and the repositories a project's last
+//! folder walk found. No token, no address with a secret, no commit message.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use monolith_core::{ProjectId, Timestamp};
+use rusqlite::{OptionalExtension, Row, params};
+use serde::{Deserialize, Serialize};
+
+use crate::codec::{path_key, path_text};
+use crate::{Result, Store, StoreError};
+
+/// How the graph of a repository is read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CommitOrder {
+    /// Every parent after all its children.
+    Date,
+    /// As git finds them: ordering this history takes too long.
+    Plain,
+}
+
+/// A repository's options.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitFolderOptions {
+    /// Paths over the Windows limit are allowed here.
+    pub long_paths: bool,
+    pub order: Option<CommitOrder>,
+    /// Where a branch is pushed when its upstream has another name: branch -> `remote/branch`.
+    pub push_to: BTreeMap<String, String>,
+    /// Hosts the user confirmed for pushing.
+    pub push_hosts: Vec<String>,
+}
+
+/// The user's choices for one repository (or for a folder git refuses).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GitFolder {
+    pub key: String,
+    pub path: PathBuf,
+    /// Git's own suggestion for `safe.directory`: the user trusted the folder.
+    pub safe: Option<String>,
+    /// Programs of the repository the user accepted: name -> SHA-256.
+    pub programs: Option<BTreeMap<String, String>>,
+    pub options: GitFolderOptions,
+    pub fetched_at: Option<Timestamp>,
+    pub seen_at: Timestamp,
+}
+
+impl GitFolder {
+    /// A folder nothing was chosen for yet.
+    pub fn new(key: String, path: PathBuf, seen_at: Timestamp) -> GitFolder {
+        GitFolder {
+            key,
+            path,
+            safe: None,
+            programs: None,
+            options: GitFolderOptions::default(),
+            fetched_at: None,
+            seen_at,
+        }
+    }
+}
+
+/// A repository of a project, as the last folder walk found it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectRepo {
+    pub path: PathBuf,
+    /// `root`, `nested`, `submodule` or `worktree`.
+    pub kind: String,
+}
+
+const COLUMNS: &str = "key, path, safe, programs, options, fetched_at, seen_at";
+
+type Raw = (String, String, Option<String>, Option<String>, String, Option<i64>, i64);
+
+fn raw(row: &Row<'_>) -> rusqlite::Result<Raw> {
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?))
+}
+
+fn folder((key, path, safe, programs, options, fetched_at, seen_at): Raw) -> Result<GitFolder> {
+    Ok(GitFolder {
+        key,
+        path: PathBuf::from(path),
+        safe,
+        programs: programs.map(|p| serde_json::from_str(&p)).transpose()?,
+        options: serde_json::from_str(&options)?,
+        fetched_at: fetched_at.map(Timestamp),
+        seen_at: Timestamp(seen_at),
+    })
+}
+
+impl Store {
+    /// Every folder something is kept for, by key.
+    pub fn git_folders(&self) -> Result<Vec<GitFolder>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(&format!("SELECT {COLUMNS} FROM git_folders ORDER BY key"))?;
+        let rows = stmt.query_map([], raw)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter().map(folder).collect()
+    }
+
+    pub fn git_folder(&self, key: &str) -> Result<Option<GitFolder>> {
+        let conn = self.lock();
+        let row =
+            conn.query_row(&format!("SELECT {COLUMNS} FROM git_folders WHERE key = ?1"), [key], raw).optional()?;
+        row.map(folder).transpose()
+    }
+
+    /// Inserts or replaces what is kept for a folder.
+    pub fn put_git_folder(&self, f: &GitFolder) -> Result<()> {
+        if f.key.is_empty() {
+            return Err(StoreError::Invalid("empty git folder key".into()));
+        }
+        let programs = f.programs.as_ref().map(serde_json::to_string).transpose()?;
+        let options = serde_json::to_string(&f.options)?;
+        self.lock().execute(
+            "INSERT INTO git_folders (key, path, safe, programs, options, fetched_at, seen_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (key) DO UPDATE SET path = excluded.path, safe = excluded.safe,
+                 programs = excluded.programs, options = excluded.options,
+                 fetched_at = excluded.fetched_at, seen_at = excluded.seen_at",
+            params![f.key, path_text(&f.path)?, f.safe, programs, options, f.fetched_at.map(|t| t.0), f.seen_at.0],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets a folder (idempotent).
+    pub fn delete_git_folder(&self, key: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM git_folders WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
+    /// The repositories the last walk of a project found, in its order.
+    pub fn project_repos(&self, project: &ProjectId) -> Result<Vec<ProjectRepo>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare_cached("SELECT path, kind FROM git_project_repos WHERE project_id = ?1 ORDER BY rowid")?;
+        let rows = stmt
+            .query_map([project.as_str()], |row| {
+                Ok(ProjectRepo { path: PathBuf::from(row.get::<_, String>(0)?), kind: row.get(1)? })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Replaces the repositories of a project, in the order given. The project must exist.
+    pub fn set_project_repos(&self, project: &ProjectId, repos: &[ProjectRepo]) -> Result<()> {
+        self.write(|conn| {
+            let known: Option<i64> = conn
+                .query_row("SELECT 1 FROM projects WHERE id = ?1", [project.as_str()], |row| row.get(0))
+                .optional()?;
+            if known.is_none() {
+                return Err(StoreError::NotFound(format!("project {project}")));
+            }
+            conn.execute("DELETE FROM git_project_repos WHERE project_id = ?1", [project.as_str()])?;
+            let mut insert = conn.prepare_cached(
+                "INSERT OR IGNORE INTO git_project_repos (project_id, path_key, path, kind) VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for r in repos {
+                insert.execute(params![project.as_str(), path_key(&r.path), path_text(&r.path)?, r.kind])?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use monolith_core::Project;
+
+    type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
+
+    fn project(id: &str, path: &str) -> Project {
+        Project { id: ProjectId::new(id), name: id.into(), path: PathBuf::from(path), repo: None }
+    }
+
+    #[test]
+    fn folders_keep_the_users_choices() -> TestResult {
+        let store = Store::open_in_memory()?;
+        assert!(store.git_folders()?.is_empty() && store.git_folder("x")?.is_none());
+        let mut f = GitFolder::new(r"c:\src\atlas".into(), PathBuf::from(r"C:\src\atlas"), Timestamp(5));
+        store.put_git_folder(&f)?;
+        assert_eq!(store.git_folder(&f.key)?, Some(f.clone()));
+        f.safe = Some("C:/src/atlas".into());
+        f.programs = Some(BTreeMap::from([("pre-commit".to_string(), "ab".repeat(32))]));
+        f.options = GitFolderOptions {
+            long_paths: true,
+            order: Some(CommitOrder::Plain),
+            push_to: BTreeMap::from([("main".to_string(), "origin/trunk".to_string())]),
+            push_hosts: vec!["git.example".into()],
+        };
+        f.fetched_at = Some(Timestamp(7));
+        store.put_git_folder(&f)?;
+        assert_eq!(store.git_folders()?, vec![f.clone()]);
+        assert!(matches!(
+            store.put_git_folder(&GitFolder::new(String::new(), PathBuf::new(), Timestamp(0))),
+            Err(StoreError::Invalid(_))
+        ));
+        // Options written by another version: what is missing or unknown does not matter.
+        store.lock().execute("UPDATE git_folders SET options = '{\"longPaths\":true,\"later\":1}'", [])?;
+        assert!(store.git_folder(&f.key)?.is_some_and(|g| g.options.long_paths && g.options.order.is_none()));
+        store.delete_git_folder(&f.key)?;
+        store.delete_git_folder(&f.key)?;
+        assert!(store.git_folders()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_projects_repositories_are_replaced_as_a_whole_and_go_with_it() -> TestResult {
+        let store = Store::open_in_memory()?;
+        let p = project("p1", r"C:\src\atlas");
+        store.upsert_project(&p)?;
+        let repo = |path: &str, kind: &str| ProjectRepo { path: PathBuf::from(path), kind: kind.into() };
+        let found =
+            [repo(r"C:\src\atlas", "root"), repo(r"C:\src\atlas\libs\a", "nested"), repo(r"D:\wt\x", "worktree")];
+        store.set_project_repos(&p.id, &found)?;
+        assert_eq!(store.project_repos(&p.id)?, found);
+        // The same folder in another spelling is one row.
+        store.set_project_repos(&p.id, &[found[1].clone(), repo(r"c:\SRC\atlas\libs\a\", "nested")])?;
+        assert_eq!(store.project_repos(&p.id)?.len(), if cfg!(windows) { 1 } else { 2 });
+        assert!(matches!(store.set_project_repos(&ProjectId::new("nope"), &found), Err(StoreError::NotFound(_))));
+        store.delete_project(&p.id)?;
+        assert!(store.project_repos(&p.id)?.is_empty());
+        Ok(())
+    }
+}
