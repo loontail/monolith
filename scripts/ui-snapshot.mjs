@@ -1677,6 +1677,33 @@ const SCENARIOS = {
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
+  // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
+  // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
+  // card waits for the click; Allow once starts the run; the Activity tab lists the run with
+  // its phases, the cron and the checklist with ids; "Ask to cancel" fills the box and sends
+  // nothing. Writes live-workflows-1-card.png, -2-tab.png on the way.
+  'live-checklist-on': async (page) => {
+    await openSettings(page, 'Accounts');
+    const toggle = page.locator('[data-setting="checklist"] [role="switch"]').first();
+    await toggle.scrollIntoViewIfNeeded();
+    if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+    await pause(page, 600);
+  },
+  'live-workflows': async (page) => {
+    await startFromHome(page, 'workflow todo cron: audit the routes, keep a checklist, check the deploy', 3500);
+    await page.locator('[data-workflow-card]').waitFor({ timeout: 15_000 });
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'live-workflows-1-card.png') });
+    await page.getByRole('button', { name: /^Once|^Allow once/ }).first().click();
+    await pause(page, 2500);
+    if (!(await page.locator('[data-activity-tab]').isVisible().catch(() => false))) {
+      await page.locator('[data-activity-counts]').click();
+      await pause(page, 600);
+    }
+    await page.screenshot({ path: join(outDir, 'live-workflows-2-tab.png') });
+    await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
+    await pause(page, 800);
+  },
   // W3-13 phase A: the static IDE layout mock (docs/design/ide-layout.md), rendered by the
   // real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide). The
   // reviewed copies live in docs/design/ide-layout/.
