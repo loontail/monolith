@@ -4,11 +4,19 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at d1cfdd2 (W2-02 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 3b92d45 (W4-05 merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W4-05 (3b92d45), quick open, project search and replace (report: [reports/w4-05.md](reports/w4-05.md); ADR 0012 "Quick open and find in files"). Gate green (12/12).
+- **Quick open (Ctrl+P):** fuzzy files, `name:line`, `:line`, and `@name` for a definition or heading of the file on screen.
+- **Search (Ctrl+Shift+F):** literal or regex, globs, streamed results. Replace is previewed and runs only on a click, through W3-14's version-checked write path; files with unsaved edits and view-only files are left out.
+- **Guard:** one walk that follows no links feeds the index and the search; contents are read only through the ADR 0012 guard, so protected files are never indexed or searched.
+- **IPC:** `ws_quick_open`, `ws_search`, `ws_search_cancel`, `ws_replace` (in the ACL list). New crates: `frizbee`, `grep-searcher`, `grep-regex`, `grep-matcher`, `globset`; the licence step passes.
+- **Performance, as the report measured it (200k files, release):** quick open 24 ms, first search results 29 ms.
+- **Limits:** network drives and cloud placeholders are untested; the composer's `@` still asks the chat's CLI first.
 
 Merged: W2-02 (d1cfdd2), V1: the real-CLI verification on 2.1.331 ([spike-v1.md](research/discovery-2026-11-22/spike-v1.md); fixtures in `fixtures/claude/2.1.331/stream/`; harness in `spikes/stream-probe`). Gate green (12/12) at d1cfdd2. No product code changed; fake-claude's defaults follow the recorded shapes.
 - **Turns:** 18 Haiku and 2 Opus 5.5, no Fable. One Haiku turn mostly ran on Sonnet 5.5, because the CLI plans on Sonnet when Haiku is selected.
@@ -283,6 +291,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **Browser pane (S8):**
   - Engine: option C (own WebView2 controllers, in-process CDP, no port), the L13 plan confirmed by S8. The ADR is written in W4-08a.
@@ -493,7 +502,6 @@ Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
-- **W4-05 (quick open, Ctrl+P, and project search and replace).**
 - **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:
@@ -557,6 +565,7 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
