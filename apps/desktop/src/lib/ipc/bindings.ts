@@ -528,6 +528,24 @@ export const commands = {
 	 *  back); refused on a volume without one. The UI confirms first.
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
+	/**
+	 *  The best `limit` (at most 200) paths of the root's index for `query`; `dirs` adds folders
+	 *  (the composer's `@` picker). An empty query lists the root's own entries.
+	 */
+	wsQuickOpen: (root: RootId, query: string, limit: number, dirs: boolean, options?: InvokeOptions) => typedError<QuickOpenResult, CommandError_Serialize>(__TAURI_INVOKE("ws_quick_open", { root, query, limit, dirs }, options)),
+	/**
+	 *  Starts a search and returns its id; results arrive on `on_event`, ending with `done`.
+	 *  A bad pattern or glob is `invalidPattern` before anything runs.
+	 */
+	wsSearch: (root: RootId, options: SearchOptions, onEvent: Channel<SearchEvent_Deserialize>, _options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_search", { root, options, onEvent }, _options)),
+	/**  Stops a running search; its `done` still arrives, marked cancelled. */
+	wsSearchCancel: (search: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("ws_search_cancel", { search }, options)),
+	/**
+	 *  Replaces the matches of `options` on the lines the user kept, file by file, each only
+	 *  while it is the version the search showed (`conflict` otherwise). Runs on the user's
+	 *  click after the confirm.
+	 */
+	wsReplace: (root: RootId, options: SearchOptions, replacement: string, files: ReplaceFile_Deserialize[], _options?: InvokeOptions) => typedError<ReplaceOutcome_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("ws_replace", { root, options, replacement, files }, _options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -1886,6 +1904,12 @@ export type LoginMode =
 /**  The CLI's own sign-in in an embedded console (the fallback). */
 "console";
 
+/**  A match inside a line: `[start, end)` in UTF-16 columns of the line. */
+export type MatchRange = {
+	start: number,
+	end: number,
+};
+
 /**  What an Extensions view's call (or an MCP click) did. */
 export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
 
@@ -2567,6 +2591,29 @@ export type PromptView_Serialize = {
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
+/**  One match of a quick-open query. */
+export type QuickOpenItem = {
+	path: string,
+	isDir: boolean,
+	/**  The matched characters of `path` (UTF-16 offsets, ascending), for highlighting. */
+	positions: number[],
+};
+
+/**  A quick-open answer. */
+export type QuickOpenResult = {
+	/**  Best first. */
+	items: QuickOpenItem[],
+	/**  Entries the root's index holds now (files and folders). */
+	indexed: number,
+	/**
+	 *  The first walk of the root is done; until then the answer covers what was found so
+	 *  far, and the UI asks again.
+	 */
+	complete: boolean,
+	/**  The index stopped at its cap: some files are left out. */
+	truncated: boolean,
+};
+
 /**
  *  Emitted (event name `quit-requested`) when the user closes the window or quits while
  *  sessions run; the close was prevented. Answer with `app_quit`.
@@ -2631,6 +2678,56 @@ export type RemovalItem_Serialize = {
 	items: string[],
 	/**  The lock reason, the upstream, or why the check could not run. */
 	detail: string | null,
+};
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile = ReplaceFile_Serialize | ReplaceFile_Deserialize;
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile_Deserialize = {
+	path: string,
+	version: FileVersion_Deserialize,
+	/**  Every match on these lines is replaced; other lines stay as they are. */
+	lines: number[],
+};
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile_Serialize = {
+	path: string,
+	version: FileVersion_Serialize,
+	/**  Every match on these lines is replaced; other lines stay as they are. */
+	lines: number[],
+};
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome_Deserialize = {
+	path: string,
+	/**  Matches replaced (0 with an error). */
+	replaced: number,
+	/**
+	 *  Why nothing was written: `conflict` when the file is no longer the version the search
+	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 */
+	error?: FsErrorCode | null,
+	/**  The version now on disk, after a write. */
+	version?: FileVersion_Deserialize | null,
+};
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome_Serialize = {
+	path: string,
+	/**  Matches replaced (0 with an error). */
+	replaced: number,
+	/**
+	 *  Why nothing was written: `conflict` when the file is no longer the version the search
+	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 */
+	error: FsErrorCode | null,
+	/**  The version now on disk, after a write. */
+	version: FileVersion_Serialize | null,
 };
 
 /**  An open interaction request (approval, question, plan, elicitation). */
@@ -2813,6 +2910,130 @@ export type SaveEncoding = {
 	/**  A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
 	encoding: string,
 	bom: boolean,
+};
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent = SearchEvent_Serialize | SearchEvent_Deserialize;
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent_Deserialize = { kind: "files"; files: SearchFile_Deserialize[] } | { kind: "done"; summary: SearchSummary_Deserialize };
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent_Serialize = { kind: "files"; files: SearchFile_Serialize[] } | { kind: "done"; summary: SearchSummary_Serialize };
+
+/**  A file with matches. */
+export type SearchFile = SearchFile_Serialize | SearchFile_Deserialize;
+
+/**  A file with matches. */
+export type SearchFile_Deserialize = {
+	path: string,
+	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
+	version: FileVersion_Deserialize,
+	lines: SearchLine[],
+	/**
+	 *  Dardanus never writes this file (`.mcp.json`, `.claude/settings.json`, managed
+	 *  settings): no replace.
+	 */
+	viewOnly: boolean,
+	/**  The text decoded with errors: a replace would change bytes it did not show. */
+	lossy: boolean,
+};
+
+/**  A file with matches. */
+export type SearchFile_Serialize = {
+	path: string,
+	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
+	version: FileVersion_Serialize,
+	lines: SearchLine[],
+	/**
+	 *  Dardanus never writes this file (`.mcp.json`, `.claude/settings.json`, managed
+	 *  settings): no replace.
+	 */
+	viewOnly: boolean,
+	/**  The text decoded with errors: a replace would change bytes it did not show. */
+	lossy: boolean,
+};
+
+/**  A line with matches. */
+export type SearchLine = {
+	line: number,
+	/**  The line around its first match, at most [`PREVIEW_UNITS`] long, leading blanks off. */
+	preview: string,
+	/**  The column in the line where `preview` starts. */
+	previewStart: number,
+	/**  The matches in the line (the first [`LINE_MATCH_CAP`]), in columns of the line. */
+	matches: MatchRange[],
+};
+
+/**  What to find, and where. */
+export type SearchOptions = {
+	pattern: string,
+	/**  A regular expression (Rust syntax); otherwise the text itself. */
+	regex: boolean,
+	caseSensitive: boolean,
+	wholeWord: boolean,
+	/**
+	 *  Globs a file must match (any of them); empty: every file. A glob without `/` matches
+	 *  a name at any depth (`*.rs`, `tests`); one with `/` is relative to the root.
+	 */
+	include: string[],
+	/**  Globs that leave files and folders out. */
+	exclude: string[],
+	/**
+	 *  Also files that `.gitignore` leaves out, and generated folders (`node_modules`, the
+	 *  top-level `target`). Protected files are never searched.
+	 */
+	includeIgnored: boolean,
+};
+
+/**  How a search ended. */
+export type SearchSummary = SearchSummary_Serialize | SearchSummary_Deserialize;
+
+/**  How a search ended. */
+export type SearchSummary_Deserialize = {
+	files: number,
+	lines: number,
+	matches: number,
+	/**  Files whose text was searched. */
+	searched: number,
+	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
+	skippedLarge: number,
+	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	limitHit: boolean,
+	cancelled: boolean,
+	elapsedMs: number,
+	/**  When the first file with matches went out, if one did. */
+	firstMs?: number | null,
+	/**  The search could not run to its end (the root went away). */
+	error?: FsErrorCode | null,
+};
+
+/**  How a search ended. */
+export type SearchSummary_Serialize = {
+	files: number,
+	lines: number,
+	matches: number,
+	/**  Files whose text was searched. */
+	searched: number,
+	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
+	skippedLarge: number,
+	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	limitHit: boolean,
+	cancelled: boolean,
+	elapsedMs: number,
+	/**  When the first file with matches went out, if one did. */
+	firstMs: number | null,
+	/**  The search could not run to its end (the root went away). */
+	error: FsErrorCode | null,
 };
 
 /**  One attachment as the UI sends it. */

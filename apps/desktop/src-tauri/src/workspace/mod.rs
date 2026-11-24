@@ -13,6 +13,8 @@
 //!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`).
 //! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
 //!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
+//! - **Quick open and find in files** (`search.rs`, W4-05): the file index, the streamed
+//!   search with cancel, and replace on the user's click.
 //!
 //! Errors carry a code (`denied`, `notFound`, `tooLarge`, `binary`, `inUse`, …) and a plain
 //! message, never a path.
@@ -33,6 +35,7 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 pub mod fs;
 pub mod ops;
+pub mod search;
 
 /// The deny rules for this user and data root.
 pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {

@@ -108,7 +108,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_rules_set",
     "profile_set_kind",
     "session_terminal_command",
-    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
+    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_pick_file",
     "ws_watch",
@@ -131,6 +131,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    // W4-05 (workspace/search.rs): quick open, find in files, replace.
+    "ws_quick_open",
+    "ws_search",
+    "ws_search_cancel",
+    "ws_replace",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
