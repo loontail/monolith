@@ -94,7 +94,25 @@ function extensionItems(): TrustItem[] {
   ];
 }
 
-function trustStatus(world: MockWorld, projectId: string, sessionId?: string): TrustStatus {
+/** The folder a start or send runs in: a worktree chat's own (the chat's, or a new one's
+ * `worktreeId`), else the project's. */
+function folderKey(
+  world: MockWorld,
+  projectId: string,
+  sessionId?: string | null,
+  worktreeId?: string | null,
+): string {
+  const chat = sessionId ? world.chats.find((c) => c.id === sessionId) : undefined;
+  return chat?.worktreeId ?? worktreeId ?? projectId;
+}
+
+function trustStatus(
+  world: MockWorld,
+  projectId: string,
+  sessionId?: string | null,
+  worktreeId?: string | null,
+): TrustStatus {
+  const key = folderKey(world, projectId, sessionId, worktreeId);
   const blocking = world.flags.has('trust-blocking');
   const items: TrustItem[] = world.flags.has('trust-empty')
     ? []
@@ -123,14 +141,14 @@ function trustStatus(world: MockWorld, projectId: string, sessionId?: string): T
       }),
       blocking: true,
     });
-  const trusted = world.trusted.has(projectId);
+  const trusted = world.trusted.has(key);
   return {
     trusted,
-    fingerprint: `fp-${projectId}`,
+    fingerprint: `fp-${key}`,
     changed: (world.flags.has('trust-changed') || world.flags.has('trust-updated')) && !trusted,
     gateUpdated: world.flags.has('trust-updated') && !trusted,
     blocking,
-    folder: PROJECTS.find((p) => p.id === projectId)?.path ?? null,
+    folder: world.folders.get(key) ?? PROJECTS.find((p) => p.id === projectId)?.path ?? null,
     items,
   };
 }
@@ -152,16 +170,16 @@ export const trust: MockArea = {
     world.trusted.has(projectId) ? null : fail('trustRequired', 'The folder is not trusted yet.'),
   runtime: (world) => ({
     trust: {
-      status: async (projectId, sessionId) => {
+      status: async (projectId, sessionId, worktreeId) => {
         await wait(250);
-        return ok(trustStatus(world, projectId, sessionId));
+        return ok(trustStatus(world, projectId, sessionId, worktreeId));
       },
-      accept: async (projectId, _fingerprint, sessionId) => {
+      accept: async (projectId, _fingerprint, sessionId, worktreeId) => {
         await wait(200);
         if (world.flags.has('trust-blocking'))
           return fail('projectApiKeyHelper', 'The folder sets an apiKeyHelper.');
-        world.trusted.add(projectId);
-        return ok(trustStatus(world, projectId, sessionId));
+        world.trusted.add(folderKey(world, projectId, sessionId, worktreeId));
+        return ok(trustStatus(world, projectId, sessionId, worktreeId));
       },
     },
   }),
