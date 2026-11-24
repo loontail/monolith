@@ -225,7 +225,11 @@ async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream()
     let weekly = limits.iter().find(|l| l["rateLimitType"] == "seven_day" && l["status"] == "allowed_warning").unwrap();
     assert_eq!(weekly["utilization"], 0.91);
     assert!(weekly["resetsAt"].as_i64().unwrap() > 1_700_000_000_000, "milliseconds");
-    assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"].is_null()));
+    // F4: the five-hour window's use comes in `unifiedWindows`, in every event.
+    assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"] == 0.34));
+    let windows: Vec<&str> =
+        weekly["windows"].as_array().unwrap().iter().map(|w| w["window"].as_str().unwrap()).collect();
+    assert_eq!(windows, ["five_hour", "seven_day"]);
     // Turns and an open view never ask for plan usage.
     chat.view_reads(&view()).await;
     assert_eq!(count(&control_subtypes(&h), "get_usage"), 0);

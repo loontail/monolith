@@ -255,6 +255,30 @@ describe('plan limits', () => {
       ev('rateLimitUpdated', { status: 'allowed', resetsAt: 1_800_000_000, rateLimitType: 'five_hour' }),
     );
     expect(allowed).toMatchObject({ limits: [{ usedPercent: null, resetsAt: 1_800_000_000_000 }] });
+    // F4: 2.1.331 reports every window, each with its use.
+    const all = parse(
+      ev('rateLimitUpdated', {
+        status: 'allowed',
+        resetsAt: 1_800_000_000_000,
+        utilization: 0.1,
+        rateLimitType: 'seven_day',
+        windows: [
+          { window: 'seven_day', utilization: 0.1, resetsAt: 1_800_000_000_000, status: 'allowed' },
+          { window: 'five_hour', utilization: 0.34, resetsAt: 1_700_000_000_000, status: 'allowed' },
+        ],
+      }),
+    );
+    expect(all).toMatchObject({
+      limits: [
+        { window: 'seven_day', usedPercent: 10, status: 'allowed' },
+        { window: 'five_hour', usedPercent: 34, resetsAt: 1_700_000_000_000 },
+      ],
+    });
+    expect(
+      parse(ev('rateLimitUpdated', { windows: [{ window: 'five_hour', utilization: 1.04 }] })),
+    ).toMatchObject({
+      limits: [{ window: 'five_hour', usedPercent: 104 }],
+    });
     const plan = parse(
       ev('planUsageReported', {
         available: true,

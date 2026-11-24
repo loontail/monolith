@@ -394,15 +394,6 @@ const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
     ("control_request/can_use_tool", &["request.blocked_path"]),
     ("conversation_reset", &["user_message_from_human"]),
     (
-        "rate_limit_event",
-        &[
-            "rate_limit_info.isUsingOverage",
-            "rate_limit_info.overageDisabledReason",
-            "rate_limit_info.overageStatus",
-            "rate_limit_info.unifiedWindows",
-        ],
-    ),
-    (
         "result",
         &[
             "api_error_status",

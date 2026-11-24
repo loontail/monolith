@@ -65,12 +65,17 @@ pub(super) fn heartbeat_frame(
     })
 }
 
-/// The `rate_limit_event` of a claude.ai sign-in: allowed, the weekly window, no
-/// `utilization` while allowed, `resetsAt` in Unix seconds (protocol.md §1.4 and §5, REAL).
+/// The `rate_limit_event` of a claude.ai sign-in: allowed, the weekly window, `resetsAt` in
+/// Unix seconds; the use is only in `unifiedWindows` (V1, b1-main:21).
 pub(super) fn rate_limit_frame(now_secs: i64, uuid: &str, session: &str) -> Value {
+    let resets = now_secs + 5 * 86_400;
     json!({
         "type": "rate_limit_event",
-        "rate_limit_info": { "status": "allowed", "resetsAt": now_secs + 5 * 86_400, "rateLimitType": "seven_day" },
+        "rate_limit_info": {
+            "status": "allowed", "resetsAt": resets, "rateLimitType": "seven_day",
+            "overageStatus": "rejected", "overageDisabledReason": "org_level_disabled", "isUsingOverage": false,
+            "unifiedWindows": { "seven_day": { "utilization": 0.12, "resetsAt": resets, "status": "allowed" } }
+        },
         "uuid": uuid,
         "session_id": session
     })
@@ -699,6 +704,8 @@ mod tests {
         assert_eq!(info["rateLimitType"], "seven_day");
         assert_eq!(info["resetsAt"], 1_795_000_000 + 5 * 86_400);
         assert!(info.get("utilization").is_none(), "absent while allowed (REAL)");
+        assert_eq!(info["unifiedWindows"]["seven_day"]["utilization"], 0.12, "V1");
+        assert_eq!(info["isUsingOverage"], false);
     }
 
     #[test]

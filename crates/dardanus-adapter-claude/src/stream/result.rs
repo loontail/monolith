@@ -1,5 +1,10 @@
 //! The end of a turn (`result`) and rate limits (`rate_limit_event`).
 //!
+//! `rateLimitUpdated` names the window that decided (`rateLimitType`, its `status`,
+//! `utilization` and `resetsAt`) and, since 2.1.331, every window the CLI reported
+//! (`windows`, from `unifiedWindows`; V1, spike-v1.md F4: `utilization` is only there).
+//! The overage fields are dropped.
+//!
 //! Both turn events carry what the result says about the turn beyond its outcome:
 //! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …),
 //! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
@@ -23,6 +28,33 @@ use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, trunc
 
 /// Models listed in `modelUsage` at most.
 const MAX_MODEL_ROWS: usize = 20;
+/// Plan windows listed in one `rateLimitUpdated` at most.
+const MAX_WINDOWS: usize = 24;
+
+/// Seconds or milliseconds since the epoch, tolerantly (B2 SDK-49), as milliseconds.
+fn resets_ms(v: &Value) -> Option<i64> {
+    let at = v.get("resetsAt").or_else(|| v.get("resets_at")).and_then(Value::as_f64)?;
+    Some(if at < 1e11 { (at * 1000.0) as i64 } else { at as i64 })
+}
+
+/// `rate_limit_info.unifiedWindows.<type>{utilization, resetsAt, status}` as rows `{window,
+/// utilization, resetsAt, status}`.
+fn unified_windows(v: Option<&Value>) -> Vec<Value> {
+    v.and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(name, w)| !name.is_empty() && w.is_object())
+        .take(MAX_WINDOWS)
+        .map(|(name, w)| {
+            json!({
+                "window": clean_text(truncate(name, 64).0),
+                "utilization": w.get("utilization").and_then(Value::as_f64),
+                "resetsAt": resets_ms(w),
+                "status": s(w, "status").map(|t| clean_text(truncate(t, 32).0)),
+            })
+        })
+        .collect()
+}
 
 /// `result.modelUsage` (TS:5355-5382) as rows: `{model, inputTokens, outputTokens,
 /// thinkingTokens, cacheReadTokens, cacheWriteTokens, costUsd, contextWindow}`.
@@ -179,19 +211,22 @@ impl StreamMapper {
 
     pub(super) fn rate_limit(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let info = v.get("rate_limit_info").cloned().unwrap_or(Value::Null);
-        let resets = info.get("resetsAt").or_else(|| info.get("resets_at")).and_then(Value::as_f64);
-        // Seconds or milliseconds since the epoch, tolerantly (B2 SDK-49).
-        let resets_ms = resets.map(|r| if r < 1e11 { (r * 1000.0) as i64 } else { r as i64 });
+        let window = s(&info, "rateLimitType").or_else(|| s(&info, "rate_limit_type"));
+        let windows = unified_windows(info.get("unifiedWindows"));
+        let own = windows.iter().find(|w| w["window"].as_str() == window);
+        let from_own = |key: &str| own.map_or(Value::Null, |w| w[key].clone());
+        let utilization = info.get("utilization").filter(|u| !u.is_null()).cloned();
         out.events.push(self.event(
             ts,
             EventKind::RateLimitUpdated,
             json!({
                 "status": s(&info, "status"),
-                "resetsAt": resets_ms,
-                "utilization": info.get("utilization"),
-                "rateLimitType": s(&info, "rateLimitType").or_else(|| s(&info, "rate_limit_type")),
+                "resetsAt": resets_ms(&info).map_or_else(|| from_own("resetsAt"), |r| json!(r)),
+                "utilization": utilization.unwrap_or_else(|| from_own("utilization")),
+                "rateLimitType": window,
                 "errorCode": s(&info, "errorCode"),
                 "rateLimits": [],
+                "windows": windows,
             }),
         ));
         if s(&info, "errorCode") == Some("credits_required") {
@@ -315,6 +350,50 @@ mod tests {
         }
         let none = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(4));
         assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
+    }
+
+    /// F4 (spike-v1.md, b1-main:21): the plan's windows with their use come only in
+    /// `unifiedWindows`; there is no top-level `utilization`.
+    #[test]
+    fn rate_limits_read_the_unified_windows() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson");
+        let frame: Value = text
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .find(|r| r["line"]["type"] == "rate_limit_event")
+            .unwrap();
+        let mut m = mapper();
+        let real = m.map(&frame["line"], Timestamp(1));
+        assert_eq!(kinds(&real), vec![EventKind::RateLimitUpdated]);
+        let p = &real.events[0].payload;
+        assert_eq!(p["rateLimitType"], "seven_day");
+        assert_eq!(p["utilization"], 0.1, "the window's own figure");
+        assert_eq!(p["resetsAt"], 1_800_000_000_000_i64);
+        assert_eq!(
+            p["windows"],
+            json!([{ "window": "seven_day", "utilization": 0.1, "resetsAt": 1_800_000_000_000_i64, "status": "allowed" }])
+        );
+        assert!(!p.to_string().contains("overage"), "the overage state is not kept");
+        // Several windows; a top-level figure still wins for its own window.
+        let many = m.map(
+            &json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "allowed_warning", "rateLimitType": "five_hour", "utilization": 0.91,
+                "unifiedWindows": { "five_hour": { "utilization": 0.9, "resetsAt": 1_800_000_100 }, "seven_day\u{202e}": { "utilization": 0.4 }, "odd": 3 } } }),
+            Timestamp(2),
+        );
+        let p = &many.events[0].payload;
+        assert_eq!((&p["utilization"], &p["resetsAt"]), (&json!(0.91), &json!(1_800_000_100_000_i64)));
+        assert_eq!(p["windows"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            p["windows"][1],
+            json!({ "window": "seven_day", "utilization": 0.4, "resetsAt": null, "status": null })
+        );
+        // Before 2.1.331: the fields it had.
+        let old = m.map(
+            &json!({ "type": "rate_limit_event", "rate_limit_info": { "status": "allowed", "resetsAt": 1_800_000_000, "rateLimitType": "seven_day" } }),
+            Timestamp(3),
+        );
+        assert!(old.events[0].payload["utilization"].is_null());
+        assert_eq!(old.events[0].payload["windows"], json!([]));
     }
 
     /// W3-05: the window of the main conversation's model, for the context ring.
