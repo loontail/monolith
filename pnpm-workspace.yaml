@@ -1,6 +1,13 @@
 packages:
   - 'apps/*'
+  # The viewer frames' pages (W4-01): their own Vite build, served by the app's own handler.
+  - 'apps/desktop/src-viewers'
 
 # Only these packages may run install scripts (brief 12.5).
 onlyBuiltDependencies:
   - esbuild
+
+# pdfjs-dist's optional Node canvas (a native module) is never used: the viewers run in the
+# webview only.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'

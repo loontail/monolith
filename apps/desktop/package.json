@@ -7,13 +7,13 @@
   "license": "MIT OR Apache-2.0",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "pnpm -C src-viewers build && vite build",
     "preview": "vite preview",
     "prepare": "svelte-kit sync || echo ''",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && pnpm -C src-viewers check",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run && pnpm -C src-viewers test",
     "icons": "node scripts/render-icon.mjs && tauri icon assets/icon/dardanus-1024.png && node scripts/render-icon.mjs --prune",
     "tauri": "tauri"
   },
