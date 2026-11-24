@@ -1,0 +1,602 @@
+//! The browser pane's host (roadmap W4-08a; docs/design/browser.md): the engine of
+//! `dardanus-browser` placed in the main window, its IPC, and what only the app knows: the start
+//! guard, the app's own ports, the managed policy, the identities' choices.
+//!
+//! - **Started by the user only.** `browser_open` and `browser_open_file` start the engine;
+//!   nothing runs before the first one. Every open passes the start guard
+//!   ([`crate::webview_env::check_secondary_environment`]) right before it, and on a refusal
+//!   nothing is created.
+//! - **Commands come from the main webview** (the app ACL, ADR 0003 T16). The pane has no Tauri
+//!   webview, so no page and no agent can call one. Agent tools (W5-01) get their own route,
+//!   with `dardanus_browser::approvals` in front of it.
+//! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
+//!   user chose to keep it ([`BrowserState::set_prefs`]; the UI is W4-08b). When the database is
+//!   not available the choice is not known and account folders are left alone.
+//! - **Logs** carry tab ids, identity keys and reason codes, never an address or a title.
+
+mod events;
+mod files;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use dardanus_adapter_claude::policy::{self, PolicyInputs};
+use dardanus_browser::data::{self, Retention};
+use dardanus_browser::{
+    BrowserClick, BrowserEngine, Chord, EngineCapabilities, EngineConfig, EngineError, EnvironmentCleared, GuardProof,
+    HistoryAction, Identity, IdentityPrefs, ManagedBrowser, OpenTab, PixelRect, SharedPolicy, TabContent, TabId,
+    TabInfo, UrlPolicy, WindowHandle,
+};
+use dardanus_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
+use dardanus_workspace::Workspace;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri_specta::Event as _;
+
+pub use events::BrowserChanged;
+
+use crate::runtime::{CommandError, CommandErrorKind, Runtime};
+use crate::store::{StoreHandle, StoreMode};
+use crate::webview_env::SecondaryEnvironmentCleared;
+use crate::window::MAIN_LABEL;
+
+/// How long a kept identity's browser may take to write its data when the app exits.
+const EXIT_GRACE: Duration = Duration::from_secs(3);
+/// How long the exit waits for the files of an ended browser to become free.
+const WIPE_WITHIN: Duration = Duration::from_secs(2);
+/// The language the engine asks sites for: the UI's (docs/design/ui-v2.md R12).
+const LANGUAGE: &str = "en-US";
+/// "SmartScreen in the browser" (D4: asked on first use, off by default; the UI is W4-08b).
+const SMART_SCREEN_KEY: &str = "browser.smartScreen";
+
+/// The one thing that proves the start guard passed (ADR 0003 T20, T21).
+impl GuardProof for SecondaryEnvironmentCleared {}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The start guard: the proof, or every reason against (tests pass their own).
+type StartGuard = Box<dyn Fn() -> Result<EnvironmentCleared, Vec<String>> + Send + Sync>;
+
+/// The app's guard: the W3-00 check, its token spent on the proof.
+fn start_guard() -> StartGuard {
+    Box::new(|| match crate::webview_env::check_secondary_environment() {
+        Ok(cleared) => Ok(EnvironmentCleared::new(cleared)),
+        Err(refusals) => Err(refusals.iter().map(ToString::to_string).collect()),
+    })
+}
+
+/// The chords the app keeps while the page has the focus (src/lib/keys.ts; the key table of
+/// docs/design/ide-layout.md §11), as virtual-key codes. The engine's own accelerators are off.
+fn app_chords() -> Vec<Chord> {
+    let ctrl = |key: u16| Chord { ctrl: true, shift: false, alt: false, key };
+    let ctrl_shift = |key: u16| Chord { ctrl: true, shift: true, alt: false, key };
+    let letter = |c: char| u16::try_from(u32::from(c)).unwrap_or_default();
+    const VK_TAB: u16 = 0x09;
+    const VK_PRIOR: u16 = 0x21;
+    const VK_NEXT: u16 = 0x22;
+    const VK_OEM_COMMA: u16 = 0xBC;
+    const VK_OEM_3: u16 = 0xC0;
+    const VK_F4: u16 = 0x73;
+    let mut out: Vec<Chord> = ['K', 'B', 'W', 'L', 'T'].into_iter().chain('1'..='9').map(|c| ctrl(letter(c))).collect();
+    out.extend([VK_TAB, VK_PRIOR, VK_NEXT, VK_F4, VK_OEM_COMMA, VK_OEM_3].map(ctrl));
+    out.extend(['P', 'N', 'E', 'G', 'F', 'T', 'B'].map(|c| ctrl_shift(letter(c))));
+    out.push(ctrl_shift(VK_TAB));
+    out.push(Chord { ctrl: true, shift: false, alt: true, key: letter('B') });
+    out
+}
+
+/// The browser pane's state (app state).
+pub struct BrowserState {
+    /// `<DARDANUS_HOME>\browser`.
+    root: PathBuf,
+    store: Arc<StoreHandle>,
+    policy: SharedPolicy,
+    guard: StartGuard,
+    engine: OnceLock<Arc<dyn BrowserEngine>>,
+    events: Arc<events::EventQueue>,
+    sites: files::LocalSites,
+    /// The start sweep ran (a tab waits for it).
+    swept: Mutex<bool>,
+}
+
+impl BrowserState {
+    /// Nothing is started or read here.
+    pub fn new(paths: &Paths, store: Arc<StoreHandle>) -> BrowserState {
+        BrowserState::with_guard(paths, store, start_guard())
+    }
+
+    fn with_guard(paths: &Paths, store: Arc<StoreHandle>, guard: StartGuard) -> BrowserState {
+        BrowserState {
+            root: paths.browser(),
+            store,
+            policy: SharedPolicy::new(UrlPolicy::default()),
+            guard,
+            engine: OnceLock::new(),
+            events: Arc::default(),
+            sites: files::LocalSites::default(),
+            swept: Mutex::new(false),
+        }
+    }
+
+    /// At startup: empties what a crash left, on a thread of its own.
+    pub fn startup(self: &Arc<Self>) {
+        let state = Arc::clone(self);
+        let spawned = std::thread::Builder::new().name("browser-sweep".into()).spawn(move || state.sweep_once());
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "browser: cannot start the sweep; it runs with the first tab");
+        }
+    }
+
+    fn sweep_once(&self) {
+        let mut swept = lock(&self.swept);
+        if *swept {
+            return;
+        }
+        *swept = true;
+        let retention = self.retention();
+        match data::sweep(&self.root, retention, SystemTime::now()) {
+            Ok(report) if report != data::SweepReport::default() => {
+                tracing::info!(
+                    wiped = report.wiped,
+                    kept = report.kept,
+                    skipped = report.skipped,
+                    failed = report.failed,
+                    "browser: swept the identities' folders"
+                );
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "browser: cannot sweep the identities' folders"),
+        }
+    }
+
+    /// What happens to each identity's folder. Unknown (left alone) when the database cannot
+    /// say; an account that is gone is not kept.
+    fn retention(&self) -> impl Fn(&Identity) -> Retention + use<> {
+        let known: Option<Vec<(Identity, IdentityPrefs)>> = (self.store.mode() == StoreMode::Sqlite)
+            .then(|| self.store.list_profiles().ok())
+            .flatten()
+            .map(|profiles| {
+                profiles
+                    .into_iter()
+                    .filter(|p| !self.is_removed(&p.id))
+                    .map(|p| Identity::Account(p.id))
+                    .map(|i| (i.clone(), self.prefs(&i)))
+                    .collect()
+            });
+        move |identity| match &known {
+            _ if identity.in_private() => Retention::Wipe,
+            None => Retention::Unknown,
+            Some(known) => match known.iter().find(|(i, _)| i == identity) {
+                Some((i, prefs)) if prefs.keeps(i) => Retention::Keep,
+                Some(_) | None => Retention::Wipe,
+            },
+        }
+    }
+
+    fn is_removed(&self, id: &ProfileId) -> bool {
+        crate::profiles::removed_in(&self.store, id)
+    }
+
+    fn prefs_key(identity: &Identity) -> String {
+        format!("browser.identity.{}", identity.key())
+    }
+
+    /// The user's choices for an identity (nothing kept unless they said so).
+    pub fn prefs(&self, identity: &Identity) -> IdentityPrefs {
+        self.store
+            .setting_get(&Self::prefs_key(identity))
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default()
+    }
+
+    /// Stores the user's choices for an identity (W4-08b's "Keep cookies after Dardanus
+    /// closes"); only from their click.
+    #[cfg_attr(not(test), expect(dead_code, reason = "W4-08b's identity settings are the caller"))]
+    pub fn set_prefs(
+        &self,
+        _click: &BrowserClick,
+        identity: &Identity,
+        prefs: IdentityPrefs,
+    ) -> Result<(), CommandError> {
+        let value = serde_json::to_value(prefs).map_err(|e| CommandError::invalid(e.to_string()))?;
+        Ok(self.store.setting_set(&Self::prefs_key(identity), &value)?)
+    }
+
+    fn smart_screen(&self) -> bool {
+        self.store.setting_get(SMART_SCREEN_KEY).ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false)
+    }
+
+    /// The engine, when it was started.
+    fn running(&self) -> Option<&Arc<dyn BrowserEngine>> {
+        self.engine.get()
+    }
+
+    fn require(&self) -> Result<Arc<dyn BrowserEngine>, CommandError> {
+        self.running().cloned().ok_or_else(|| engine_error(EngineError::NoTab))
+    }
+
+    /// The engine, made on first use (nothing starts before the first tab).
+    fn engine(&self, app: &AppHandle) -> Result<Arc<dyn BrowserEngine>, CommandError> {
+        if let Some(engine) = self.engine.get() {
+            return Ok(Arc::clone(engine));
+        }
+        let window = app
+            .get_webview_window(MAIN_LABEL)
+            .ok_or_else(|| CommandError::new(CommandErrorKind::Platform, None, "the main window is gone"))?;
+        let parent = WindowHandle(crate::ipc::folders::window_handle(&window));
+        if cfg!(windows) && parent.0 == 0 {
+            return Err(CommandError::new(CommandErrorKind::Platform, None, "the main window has no handle"));
+        }
+        let engine = self.engine.get_or_init(|| {
+            let (ui, emitter, queue) = (app.clone(), app.clone(), Arc::clone(&self.events));
+            let started = self.events.start(move |changed| {
+                if let Err(e) = changed.emit_to(&emitter, MAIN_LABEL) {
+                    tracing::warn!(error = %e, "browser: cannot send events to the window");
+                }
+            });
+            if let Err(e) = started {
+                tracing::warn!(error = %e, "browser: no event thread; the pane's state will not update");
+            }
+            dardanus_browser::create_engine(EngineConfig {
+                data_root: self.root.clone(),
+                parent,
+                ui: Arc::new(move |task| ui.run_on_main_thread(task).is_ok()),
+                events: Arc::new(move |event| queue.push(event)),
+                policy: self.policy.clone(),
+                language: LANGUAGE.to_string(),
+                chords: app_chords(),
+                // The runtime's component downloads stay on (the user's decision after S8).
+                runtime_services: true,
+            })
+        });
+        Ok(Arc::clone(engine))
+    }
+
+    /// Opens a tab behind the guard. `engine` is made only when the guard passed.
+    fn open(
+        &self,
+        engine: impl FnOnce() -> Result<Arc<dyn BrowserEngine>, CommandError>,
+        identity: Identity,
+        content: TabContent,
+    ) -> Result<TabInfo, CommandError> {
+        self.sweep_once();
+        // The last thing before the engine: what it proves is how things are now.
+        let cleared = (self.guard)().map_err(|refusals| guard_error(&refusals))?;
+        let engine = engine()?;
+        let smart_screen = self.smart_screen();
+        engine.open_tab(cleared, OpenTab { identity, content, smart_screen }).map_err(engine_error)
+    }
+
+    /// On app exit (UI thread): every browser process ends, and what is not kept is deleted. A
+    /// folder that is still held is emptied by the next start.
+    pub fn shutdown(&self) {
+        self.events.close();
+        let Some(engine) = self.running() else { return };
+        let retention = self.retention();
+        engine.shutdown(&|identity| match retention(identity) {
+            Retention::Wipe => Duration::ZERO,
+            Retention::Keep | Retention::Unknown => EXIT_GRACE,
+        });
+        for identity in engine.started() {
+            if retention(&identity) != Retention::Wipe {
+                continue;
+            }
+            if let Some(dir) = data::identity_dir(&self.root, &identity)
+                && !data::wipe_within(&dir, WIPE_WITHIN)
+            {
+                tracing::warn!(identity = %identity.key(), "browser: the data is emptied at the next start");
+            }
+        }
+    }
+
+    pub fn window_moved(&self) {
+        if let Some(engine) = self.running() {
+            engine.window_moved();
+        }
+    }
+
+    /// The main window was resized, minimized or restored.
+    pub fn window_resized(&self, app: &AppHandle) {
+        if let Some(engine) = self.running() {
+            let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok());
+            engine.window_minimized(minimized.unwrap_or(false));
+        }
+    }
+
+    #[cfg(test)]
+    fn with_engine(self, engine: Arc<dyn BrowserEngine>) -> BrowserState {
+        let _ = self.engine.set(engine);
+        self
+    }
+}
+
+/// The ports the app itself listens on: the bridge, and in development builds the dev server
+/// and its HMR socket (the same port, or the next one; scripts/lib/dev-ports.mjs).
+fn app_ports(bridge: Option<u16>, dev_server: Option<u16>) -> BTreeSet<u16> {
+    let mut ports: BTreeSet<u16> = bridge.into_iter().collect();
+    if let Some(port) = dev_server {
+        ports.insert(port);
+        ports.extend(port.checked_add(1));
+    }
+    ports
+}
+
+/// The managed keys the pane mirrors, from a policy view (C8). Both are read from managed
+/// sources only, so the same for every account.
+fn managed_browser(view: &PolicyView) -> ManagedBrowser {
+    let has = |name: &str| view.keys_with(PolicyEffect::BrowserRestricted).any(|k| k.key == name);
+    ManagedBrowser {
+        block_external: has("disableBrowserExternalNavigation"),
+        external_tools_off: has("browserExternalPageTools"),
+    }
+}
+
+/// Reads the managed policy (blocking: a few small files and two registry values).
+fn read_managed(rt: &Runtime) -> PolicyView {
+    policy::read_view(
+        &rt.adapter.config().policy,
+        &PolicyInputs {
+            profile_id: &ProfileId::new(ProfileId::DEFAULT),
+            project_id: None,
+            config_dir: None,
+            project_dir: None,
+            cli_version: None,
+        },
+    )
+}
+
+/// Brings the policy up to date before a tab opens or navigates (blocking).
+fn refresh_policy(app: &AppHandle, rt: &Runtime, browser: &BrowserState) {
+    let dev =
+        if cfg!(dev) { app.config().build.dev_url.as_ref().and_then(tauri::Url::port_or_known_default) } else { None };
+    browser.policy.set_app_ports(app_ports(rt.adapter.hub().map(|h| h.port()), dev));
+    browser.policy.set_managed(managed_browser(&read_managed(rt)));
+}
+
+fn engine_error(e: EngineError) -> CommandError {
+    let kind = match &e {
+        EngineError::Unsupported | EngineError::RuntimeMissing | EngineError::Deadline | EngineError::Stopped => {
+            CommandErrorKind::Unavailable
+        }
+        EngineError::NoTab => CommandErrorKind::NotFound,
+        EngineError::Blocked(_)
+        | EngineError::TabLimit
+        | EngineError::FolderInUse
+        | EngineError::NotTied
+        | EngineError::Tampered(_) => CommandErrorKind::Refused,
+        EngineError::Folder(_) | EngineError::WrongThread | EngineError::Os(_) => CommandErrorKind::Platform,
+    };
+    CommandError::new(kind, Some(e.code()), e.to_string())
+}
+
+/// The start guard's refusal, with every reason (the UI shows them; nothing is worked around).
+fn guard_error(refusals: &[String]) -> CommandError {
+    tracing::warn!(reasons = refusals.len(), "browser: the start guard refused: {}", refusals.join("; "));
+    CommandError::refused("browserGuard", refusals.join("; "))
+}
+
+/// An identity the UI may name: the clean one, or an account that exists.
+fn check_identity(rt: &Runtime, identity: &Identity) -> Result<(), CommandError> {
+    match identity {
+        Identity::Clean => Ok(()),
+        Identity::LocalPages => Err(CommandError::invalid("local pages have their own identity")),
+        Identity::Account(id) => {
+            crate::profiles::get_profile(rt, id)?;
+            if crate::profiles::is_removed(rt, id) {
+                return Err(CommandError::refused("profileRemoved", "the profile was removed"));
+            }
+            Ok(())
+        }
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(CommandError::join)?
+}
+
+// ---- IPC ---------------------------------------------------------------------------------
+
+/// One identity the user can pick.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IdentityView {
+    pub identity: Identity,
+    /// InPrivate: nothing is written to disk.
+    pub in_private: bool,
+    /// "Keep cookies after Dardanus closes".
+    pub keep_data: bool,
+}
+
+/// The pane as the UI shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BrowserStatus {
+    pub capabilities: EngineCapabilities,
+    /// Why the pane will not start now (the start guard's reasons); empty when it will.
+    pub refusals: Vec<String>,
+    /// One per account, then the clean one.
+    pub identities: Vec<IdentityView>,
+    pub tabs: Vec<TabInfo>,
+    /// The managed keys in force.
+    pub managed: ManagedBrowser,
+    /// Managed settings may apply that Dardanus cannot read.
+    pub managed_unknown: bool,
+}
+
+/// The pane's rectangle in the window, in CSS pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PaneRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// What the pane can do here, why it would not start, its identities and its open tabs.
+/// Starts nothing.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_status(
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+) -> Result<BrowserStatus, CommandError> {
+    let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
+    blocking(move || {
+        let view = read_managed(&rt);
+        let mut identities: Vec<Identity> = rt
+            .store
+            .list_profiles()?
+            .into_iter()
+            .filter(|p| !crate::profiles::is_removed(&rt, &p.id))
+            .map(|p| Identity::Account(p.id))
+            .collect();
+        identities.push(Identity::Clean);
+        Ok(BrowserStatus {
+            capabilities: dardanus_browser::platform_capabilities(),
+            refusals: (browser.guard)().err().unwrap_or_default(),
+            identities: identities
+                .into_iter()
+                .map(|identity| IdentityView {
+                    in_private: identity.in_private(),
+                    keep_data: browser.prefs(&identity).keeps(&identity),
+                    identity,
+                })
+                .collect(),
+            tabs: browser.running().map(|e| e.tabs()).transpose().map_err(engine_error)?.unwrap_or_default(),
+            managed: managed_browser(&view),
+            managed_unknown: view.may_apply_unknown,
+        })
+    })
+    .await
+}
+
+/// Opens a tab as `identity`, at `address` as the user typed it (without one, a blank page).
+/// The first tab of an identity starts its browser. The tab shows once `browser_place` puts
+/// it on screen.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_open(
+    app: AppHandle,
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+    identity: Identity,
+    address: Option<String>,
+) -> Result<TabInfo, CommandError> {
+    let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
+    blocking(move || {
+        check_identity(&rt, &identity)?;
+        let address = address.as_deref().unwrap_or("about:blank");
+        let url = dardanus_browser::parse_address(address).map_err(|r| engine_error(EngineError::Blocked(r)))?;
+        refresh_policy(&app, &rt, &browser);
+        browser.open(|| browser.engine(&app), identity, TabContent::Page(url))
+    })
+    .await
+}
+
+/// Opens an HTML file of a workspace root as a local page: its folder through the file guard,
+/// on an origin of its own, offline.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_open_file(
+    app: AppHandle,
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+    ws: State<'_, Arc<Workspace>>,
+    root: RootId,
+    path: String,
+) -> Result<TabInfo, CommandError> {
+    let (rt, browser, ws) = (Arc::clone(&rt), Arc::clone(&browser), Arc::clone(&ws));
+    blocking(move || {
+        let (site, url) = browser.sites.open(&ws, &root, &path).map_err(crate::workspace::fs_error)?;
+        refresh_policy(&app, &rt, &browser);
+        browser.open(|| browser.engine(&app), Identity::LocalPages, TabContent::Local(site, url))
+    })
+    .await
+}
+
+/// Closes a tab.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_close(browser: State<'_, Arc<BrowserState>>, tab: TabId) -> Result<(), CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || browser.require()?.close_tab(tab).map_err(engine_error)).await
+}
+
+/// Navigates a tab to an address as the user typed it. Refused addresses come back as
+/// `blocked…` codes; nothing is sent to a search engine.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_navigate(
+    app: AppHandle,
+    rt: State<'_, Arc<Runtime>>,
+    browser: State<'_, Arc<BrowserState>>,
+    tab: TabId,
+    address: String,
+) -> Result<(), CommandError> {
+    let (rt, browser) = (Arc::clone(&rt), Arc::clone(&browser));
+    blocking(move || {
+        let engine = browser.require()?;
+        let url = dardanus_browser::parse_address(&address).map_err(|r| engine_error(EngineError::Blocked(r)))?;
+        refresh_policy(&app, &rt, &browser);
+        engine.navigate(tab, &url).map_err(engine_error)
+    })
+    .await
+}
+
+/// Back, forward, reload or stop.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_history(
+    browser: State<'_, Arc<BrowserState>>,
+    tab: TabId,
+    action: HistoryAction,
+) -> Result<(), CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || browser.require()?.history(tab, action).map_err(engine_error)).await
+}
+
+/// Puts the pane at `rect` (CSS pixels in the window) and shows `active` there; null for
+/// either hides it. The rectangle is cut to the window.
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_place(
+    window: WebviewWindow,
+    browser: State<'_, Arc<BrowserState>>,
+    rect: Option<PaneRect>,
+    active: Option<TabId>,
+) -> Result<(), CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || {
+        let Some(engine) = browser.running() else { return Ok(()) };
+        let window_error = |e: tauri::Error| CommandError::new(CommandErrorKind::Platform, None, e.to_string());
+        let rect = match rect {
+            None => None,
+            Some(r) => {
+                let size = window.inner_size().map_err(window_error)?;
+                let scale = window.scale_factor().map_err(window_error)?;
+                PixelRect::from_css([r.x, r.y, r.width, r.height], scale, (size.width, size.height))
+            }
+        };
+        engine.place(rect, active).map_err(engine_error)
+    })
+    .await
+}
+
+/// Moves the keyboard focus into a tab's page (the user's action in the pane's UI).
+#[tauri::command]
+#[specta::specta]
+pub async fn browser_focus(browser: State<'_, Arc<BrowserState>>, tab: TabId) -> Result<(), CommandError> {
+    let browser = Arc::clone(&browser);
+    blocking(move || browser.require()?.focus(tab).map_err(engine_error)).await
+}

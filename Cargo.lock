@@ -771,6 +771,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "dardanus-browser"
+version = "0.1.0"
+dependencies = [
+ "dardanus-core",
+ "getrandom 0.4.3",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "url",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
 name = "dardanus-core"
 version = "0.1.0"
 dependencies = [
@@ -788,6 +807,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dardanus-adapter-claude",
+ "dardanus-browser",
  "dardanus-core",
  "dardanus-git",
  "dardanus-lsp-manager",

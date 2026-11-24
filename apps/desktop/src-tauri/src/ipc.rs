@@ -364,11 +364,21 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_branch_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
+            // ---- Browser pane (browser/; W4-08a) ----
+            crate::browser::browser_status,
+            crate::browser::browser_open,
+            crate::browser::browser_open_file,
+            crate::browser::browser_close,
+            crate::browser::browser_navigate,
+            crate::browser::browser_history,
+            crate::browser::browser_place,
+            crate::browser::browser_focus,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
             crate::policy::PolicyChanged,
-            crate::notifications::AttentionActivated
+            crate::notifications::AttentionActivated,
+            crate::browser::BrowserChanged
         ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
