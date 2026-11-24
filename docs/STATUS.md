@@ -526,6 +526,7 @@ Gate green (12/12) at c778747.
 
 Running:
 - **W2-02F (V1 fix-forward, F1-F19):** `task/w2-02f`.
+- **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
 - **SEC-01 (dev CSP, refused-root messages).**
 - **W4-07 (MCP library).**
 - **W5-05 (office, notebooks, archives, fonts, data).**
@@ -567,6 +568,10 @@ Next:
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
+
+Waiting for the user:
+- **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
+- **`E:\workspaceun.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
 
 Open follow-ups:
 - **Bridge:**
