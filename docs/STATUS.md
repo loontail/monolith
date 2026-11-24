@@ -57,6 +57,13 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-07b (b2b48ad).
+- Project rows show working, needs-you and failed counts while collapsed. A project expands itself once for a waiting chat.
+- An exited chat shows idle, an app exit that cut a turn shows "interrupted", and an unseen result gets a dot (`SessionListItem.interrupted`).
+- Account rows list only live accounts with their live sign-in state. The footer reads "Default for new chats".
+
+Gate green (12/12) at b2b48ad.
+
 Also merged: W2-13 (5c5c1d4).
 - CU-05: background subagents stay "Running in background" until `taskEnded`, which is now mapped from `task_notification`.
 - CU-08: card drafts live in the cards sub-store.
@@ -94,8 +101,9 @@ Gate green (12/12) at c778747.
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-03: session lifecycle hardening;
 - W2-12: managed-policy detection;
-- W2-07b: sidebar state and account rows;
-- W2-08: trust gate.
+- W2-08: trust gate;
+- W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
+- W2-09: structured tool results and the attachment store. It uses the documented shapes until V1's fixtures arrive.
 
 The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
 
