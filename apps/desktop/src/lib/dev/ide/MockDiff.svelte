@@ -1,5 +1,5 @@
 <script lang="ts">
-  // DEV ONLY (W3-13 phase A). A static diff tab (W4-03 and W4-04 register the real kinds):
+  // DEV ONLY (W3-13 phase A2). A static diff tab (W4-03 and W4-04 register the real kinds):
   // the working tree against HEAD, unified, with old and new line numbers. Added and removed
   // lines are tinted at about 10%, and the +/− signs carry the meaning (ux-patterns 6.5).
   import Bot from '@lucide/svelte/icons/bot';
@@ -26,7 +26,7 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col bg-background">
-  <div class="flex h-10 shrink-0 items-center gap-3 border-b border-border px-4 text-[12px]">
+  <div class="flex h-8 shrink-0 items-center gap-3 border-b border-border px-4 text-[12px]">
     <span class="min-w-0 truncate text-muted-foreground">{LIB_DIFF.path}</span>
     <span class="shrink-0 text-faint">Working tree ↔ HEAD</span>
     <span class="shrink-0 font-mono text-[11.5px]">

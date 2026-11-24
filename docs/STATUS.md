@@ -4,9 +4,23 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 22e0f1c (W3-01a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 28bf0e4 (W3-13 phase A2 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-13 phase A2 (28bf0e4), the IDE layout revised after the user's review (report: [reports/w3-13a2.md](reports/w3-13a2.md); note: [design/ide-layout.md](design/ide-layout.md), "Changes from A"). Gate green (12/12). No product code; phase B deletes the dev-only mock.
+- **Layout:** the left sidebar is projects and chats only. A context panel on the right has two stacked sections: Chat (Activity, Changes, Todos, Usage) above the project (Files, Git, Search). No splits. Paths in tool rows and code spans open a preview tab at the changed line.
+- **Git:** finds the root repo, nested repos up to 4 levels, submodules and worktrees (local only). The panel lists each repo, and each repo's full view opens as a `repo` tab.
+- **Tabs:** compact sizes, with title-bar tabs at 28 px and 12 px text; `9-tabs-2x.png` shows before and after. The nine PNGs replace phase A's six.
+- **Decisions:** the user approved the A2 mocks (user-decision rows of 2026-11-24). The per-repo Git tab with a commit graph went into W4-04's scope in `ide-program.md` (3cb141b).
+
+Merged: W3-15 (0e041e0), the terminal panel, per the user's decision U3 (report: [reports/w3-15.md](reports/w3-15.md); ADR 0013, accepted; ADR 0008 stands). Gate green (12/12).
+- **Shells:** PowerShell 7, Windows PowerShell, cmd, Git Bash (beside the located `git.exe`, never `bash.exe` from `PATH`) and WSL (only when installed), all found by absolute path. They run in a kill-on-close job, and the app's exit ends them all. At most 32 shells. Setting `terminal.defaultShell`.
+- **IPC:** 7 commands (`shells_detect`, `shell_open`, `shell_write` with a cause, `shell_resize`, `shell_close`, `shell_attach`, `shells_list`), all in the ACL list. They are separate from the sign-in `terminal_*` commands; the shared parts moved to `termio.rs`.
+- **Input (C4):** every write names its cause (key, paste, pointer, reply). A fake reply is refused with `notAReply`, and a per-shell counter records each cause.
+- **Environment and output:** the user's default block plus `TERM_PROGRAM=Dardanus` only. Scrollback stays in memory (a 1 MiB core ring replayed without queries on re-attach) and is never written to disk or logs. OSC 52 is write-only.
+- **UI:** Ctrl+` toggles a bottom panel (`BOTTOM_PANELS`, hidden at every start, lazy) with tabs, up to 4 split panes, Find, Clear, Kill and a compact 28 px strip; Settings › Terminal. W3-13 phase B owns and may move the region.
+- **Threat rows:** ADR 0003 T25-T28, "Shell PTYs" (proposed), added in d6d9d1a. The browser-pane rows take T29 onward. Measured: a 100 MB flood keeps the rAF p95 at 6.2 ms.
 
 Merged: W3-01a (22e0f1c), Activity: the line, the tab and per-task Stop (report: [reports/w3-01a.md](reports/w3-01a.md); contract: activity.md "The Activity view"). Gate green (12/12).
 - **Runtime:** `PER_TASK_STOP_AFFORDANCE = true`, so every structured `initialize` declares `perTaskStopAffordance` and Esc's interrupt ends only the turn; background agents and workflows keep running. There are no new event kinds and no new commands.
@@ -188,7 +202,7 @@ Also merged: W3-00 (early), webview hardening.
 - An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
 - `webview_env::check_secondary_environment()` guards any non-main WebView2 environment.
 - `asset.localhost` is gone from the CSP.
-- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T25+, so W4-08b's references need renumbering.
+- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T29+ (T25-T28 went to the shell PTYs at the W3-15 merge), so W4-08b's references need renumbering.
 
 Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/12).
 - **Models:** picking Default sends `set_model` with no value while the chat runs; on resume it passes `--model default`.
@@ -301,8 +315,7 @@ Gate green (12/12) at c778747.
 
 Running (wave 3, plus W4-12 early):
 - **W3-02a (extensions loaded and MCP sign-in):** `w3-02a`.
-- **W3-13 (IDE shell, the tabbed layout):** phase A merged (9cc5183). Phase A2, a redesign around projects after the user's review, runs on `task/w3-13b`.
-- **W3-15 (terminal panel).**
+- **W3-13 (IDE shell, the tabbed layout):** phases A (9cc5183) and A2 (28bf0e4) merged; phase B (build) next.
 - **W4-12 (language-server manager: download, verify and host).**
 
 Rules each resumed agent must get:
@@ -350,7 +363,7 @@ Open follow-ups:
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
-- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; images only as attachments; Stop has no "End process".
+- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; images only as attachments.
 - **Structured:** managed-policy detection (`denyInsteadOfPrompting`, SDK-56); session mods on a `-p` resume in the trust list (SDK-30); billing label for usage-credit models (CLN-23); idle ceiling 15 min and card expiry 60 min to confirm; chats stay registered for the app run; stored PTY sessions cannot continue as chats.
 - **Runtime:**
   - archive pass (§5.6);
@@ -370,6 +383,7 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
@@ -436,6 +450,11 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Layout: paths Claude writes open as tabs. |
 | 2026-11-24 | Layout: Files and Git belong to the project, in a redesigned right panel, not in a global sidebar switch. |
 | 2026-11-24 | Layout: Git must handle several repos per project. |
+| 2026-11-24 | Layout (approved from the W3-13 A2 mocks): one chat tab per project, following the sidebar; files open beside it, and the tab set changes with the project. |
+| 2026-11-24 | Layout (A2): the right panel has two stacked sections, chat (Activity, Changes, Todos, Usage) above project (Files, Git, Search). |
+| 2026-11-24 | Layout (A2): Git lists every repo in the project with its branch and changes, and each repo opens its full git view as its own tab. |
+| 2026-11-24 | Layout (A2): compact title-bar tabs (28 px, 12 px text). |
+| 2026-11-24 | Git tab: each repo's full Git view shows the history as a commit graph, GitKraken-style in function but in our own design, with no copied look or branding. It has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. Read-mostly, with no fetch, pull or push (C12). In W4-04's scope (ide-program.md). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 

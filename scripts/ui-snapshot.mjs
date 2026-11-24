@@ -1666,17 +1666,38 @@ const SCENARIOS = {
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
-  // W3-13 phase A: the static IDE layout mock (docs/design/ide-layout.md), rendered by the
-  // real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide). The
-  // reviewed copies live in docs/design/ide-layout/.
+  // W3-13 phases A and A2: the static IDE layout mock (docs/design/ide-layout.md), rendered
+  // by the real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide).
+  // The reviewed copies live in docs/design/ide-layout/.
   'ide-chat': mock('demo,open:m1,ide:chat', (page) => pause(page, 900)),
   'ide-files': mock('demo,open:m1,ide:files', (page) => pause(page, 900)),
-  'ide-split': mock('demo,open:m1,ide:split', (page) => pause(page, 900)),
-  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
   'ide-git': mock('demo,open:m1,ide:git', (page) => pause(page, 900)),
+  'ide-repo': mock('demo,open:m1,ide:repo', (page) => pause(page, 900)),
+  // Writes ide-path-1-hover.png (a path link in the chat, hovered) on the way; the
+  // screenshot is after the click (the preview tab at the changed line).
+  'ide-path': mock('demo,open:m1,ide:path', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0.42);
+    const link = page.locator('[data-ide-path]').filter({ hasText: 'session.rs' }).first();
+    await link.scrollIntoViewIfNeeded();
+    await pause(page, 300);
+    await link.hover();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'ide-path-1-hover.png') });
+    await link.click();
+    await pause(page, 500);
+  }),
+  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
   'ide-narrow': mock('demo,open:m1,ide:narrow', async (page) => {
     await emulateSize(page, 900, 560);
     await pause(page, 900);
+  }),
+  // The tab strips before and after, drawn at 2x; writes ide-tabs-2x.png (the board alone).
+  'ide-tabs': mock('demo,open:m1,ide:tabs', async (page) => {
+    // The board is 760 px drawn at 2x: give it room.
+    await emulateSize(page, 1700, 860);
+    await pause(page, 900);
+    await page.locator('[data-ide-compare]').screenshot({ path: join(outDir, 'ide-tabs-2x.png') });
   }),
 };
 
