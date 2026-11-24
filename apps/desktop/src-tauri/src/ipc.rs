@@ -314,8 +314,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_send,
             crate::lsp_manager::lsp_stop,
             crate::lsp_manager::lsp_output,
+            // ---- Attention (notifications.rs) ----
+            crate::notifications::attention_notify,
+            crate::notifications::attention_badge,
         ])
-        .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
+        .events(collect_events![
+            crate::quit::QuitRequested,
+            crate::policy::PolicyChanged,
+            crate::notifications::AttentionActivated
+        ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -473,6 +480,9 @@ mod tests {
             "lspPrompt",
             "lspStart",
             "lspSend",
+            "attentionNotify",
+            "attentionBadge",
+            "attentionActivated",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

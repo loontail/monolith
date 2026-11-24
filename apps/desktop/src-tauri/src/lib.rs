@@ -18,6 +18,7 @@ mod links;
 mod logging;
 mod lsp_manager;
 mod navigation;
+mod notifications;
 mod ops;
 mod paths;
 mod platform;
@@ -151,6 +152,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(workspace)
         .manage(shells)
         .manage(Arc::clone(&lsp))
+        .manage(Arc::new(notifications::Attention::default()))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);
