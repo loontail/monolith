@@ -243,6 +243,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::quit::app_quit,
             // ---- Policy (policy.rs) ----
             crate::policy::policy_view,
+            // ---- Usage (sessions/usage.rs; W3-05) ----
+            crate::sessions::usage::session_usage_view,
+            crate::sessions::usage::session_check_plan_usage,
+            crate::sessions::usage::profile_plan_limits,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,

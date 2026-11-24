@@ -35,6 +35,7 @@ mod schedule;
 mod system;
 mod tasks;
 mod tools;
+pub mod usage;
 mod user;
 
 pub use checklist::ChecklistItem;
@@ -359,6 +360,9 @@ pub struct StreamMapper {
     compacting: bool,
     last_usage: Option<Value>,
     context_tokens: Option<u64>,
+    /// The model of the main conversation's latest API response (its `usageUpdated`): the
+    /// `modelUsage` row whose window the turn's `contextWindow` names (W3-05).
+    context_model: Option<String>,
     /// Agent calls launched in the background (`async_launched`, `remote_launched`) whose
     /// task has not ended: task id (the agent id) to the call's tool use id. Kept across
     /// processes, so a notification without `tool_use_id` still finds its call.
@@ -410,6 +414,7 @@ impl StreamMapper {
             compacting: false,
             last_usage: None,
             context_tokens: None,
+            context_model: None,
             background: HashMap::new(),
             last_init: None,
             reported_mode: None,

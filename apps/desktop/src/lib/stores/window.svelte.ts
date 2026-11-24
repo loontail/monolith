@@ -6,6 +6,8 @@ import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
 export class WindowStore {
   maximized = $state(false);
   focused = $state(true);
+  /** The page is on screen (not minimized or hidden): open views may read (D1). */
+  visible = $state(true);
   #window: Window | null = null;
 
   /** Follows maximize and focus changes; returns the cleanup. */
@@ -13,12 +15,16 @@ export class WindowStore {
     const cleanups: (() => void)[] = [];
     const onFocus = () => (this.focused = true);
     const onBlur = () => (this.focused = false);
+    const onVisibility = () => (this.visible = document.visibilityState !== 'hidden');
     window.addEventListener('focus', onFocus);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
     this.focused = document.hasFocus();
+    onVisibility();
     cleanups.push(() => {
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
     });
     try {
       this.#window = getCurrentWindow();

@@ -31,10 +31,12 @@
 //!   started with `--allow-dangerously-skip-permissions` or in bypass, and never under
 //!   `FAKE_CLAUDE_BYPASS_DISABLED`), `apply_flag_settings` (`effortLevel`,
 //!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /
-//!   `applied.ultracode`, plus an `effective.env` value a host must not keep), the task
-//!   controls `stop_task`, `background_tasks`, `get_task_output` and
-//!   `cancel_async_message` (`control.rs`, `scenarios/{background,work}.rs`); any other
-//!   subtype gets an error response.
+//!   `applied.ultracode`, plus `env` values a host must not keep; `FAKE_CLAUDE_EFFORT_CAP`
+//!   caps the applied effort), `get_context_usage` (the breakdown, `detail` logged;
+//!   `FAKE_CLAUDE_CONTEXT_USAGE=refuse` answers with an error), `get_usage` (the plan's
+//!   windows, logged), the task controls `stop_task`, `background_tasks`,
+//!   `get_task_output` and `cancel_async_message` (`control.rs`,
+//!   `scenarios/{background,work}.rs`); any other subtype gets an error response.
 //! - **Auto mode** approves the calls that would ask (the classifier), logged as
 //!   `auto_approved`.
 //! - **Permission host.** With `--permission-prompt-tool stdio`, a call that needs
@@ -68,10 +70,13 @@
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
 //! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
 //! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
-//! of the turn), `vanish` (asks for a Bash approval, then exits at once). A message that is
-//! exactly `/clear` resets the conversation (`conversation_reset`, a new id;
-//! `FAKE_CLAUDE_CLEAR_ID`). `/compact [focus]`, `/recap` and `/goal [condition | clear]`
-//! are answered as the built-in commands (`scenarios/commands.rs`).
+//! of the turn), `vanish` (asks for a Bash approval, then exits at once), `limits`
+//! (`rate_limit_event`s for the five-hour and weekly windows, the weekly one at 91%). A
+//! message that is exactly `/clear` resets the conversation (`conversation_reset`, a new
+//! id; `FAKE_CLAUDE_CLEAR_ID`); exactly `/context` or `/usage` answers with the report as
+//! text and its structured copy (`context_usage`, `usage_report`) and makes no model call.
+//! `/compact [focus]`, `/recap` and `/goal [condition | clear]` are answered as the
+//! built-in commands (`scenarios/commands.rs`).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),
@@ -277,6 +282,12 @@ struct Chat {
     echo_stream: bool,
     echo_assistant: bool,
     rate_limit_sent: bool,
+    /// The last main-thread model call's input, cache read and output tokens (what
+    /// `get_context_usage {detail:"summary"}` answers from).
+    last_context: u64,
+    /// What a model call reads from the cache: the fixed prompt and the conversation so far
+    /// (`turn::CACHE_START`, then each turn's tokens; `/clear` starts over).
+    conversation: u64,
     /// The `can_use_tool` request waiting for its answer (`pending_permission_requests`).
     open_request: Option<Value>,
     running: Option<Running>,
@@ -380,6 +391,8 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         echo_stream: false,
         echo_assistant: false,
         rate_limit_sent: false,
+        last_context: 0,
+        conversation: turn::CACHE_START,
         open_request: None,
         running: None,
         live_tasks: Vec::new(),

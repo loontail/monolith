@@ -51,7 +51,9 @@ impl Chat {
                 "compact_error": "Not enough messages to compact.", "uuid": self.s.uuid(), "session_id": session
             }));
         } else {
-            let pre_tokens: u64 = self.input_total().max(1);
+            let pre_tokens: u64 = self.input_total().max(self.conversation).max(1);
+            // The summary replaces the conversation (W3-05's context report reads it).
+            self.conversation /= 10;
             emit(&json!({
                 "type": "system", "subtype": "compact_boundary",
                 "compact_metadata": { "trigger": "manual", "pre_tokens": pre_tokens },

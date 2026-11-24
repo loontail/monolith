@@ -18,6 +18,7 @@ import type {
   TrustStatus_Serialize,
 } from '$lib/ipc/bindings';
 import { optionsOf } from '$lib/chat/events/lifecycle';
+import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
@@ -371,5 +372,22 @@ export const ipcRuntime: Runtime = {
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
     openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
+  },
+  usage: {
+    view: (sessionId) =>
+      map(
+        () => commands.sessionUsageView(sessionId),
+        (r) => r.asked,
+      ),
+    checkPlan: (sessionId) =>
+      map(
+        () => commands.sessionCheckPlanUsage(sessionId),
+        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
+      ),
+    limits: (profileId) =>
+      map(
+        () => commands.profilePlanLimits(profileId),
+        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
+      ),
   },
 };

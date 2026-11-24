@@ -28,6 +28,8 @@ export class SettingsStore {
   defaultProfile = $state<string | null>(null);
   /** "Show thinking summaries" (E1; default on): chats ask for them from their next start. */
   thinkingSummaries = $state(true);
+  /** "Show cost estimates" (W3-05, ux-audit P2-3; default off): the turn footer's estimate. */
+  showCostEstimate = $state(false);
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
@@ -41,15 +43,17 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile, thinking] = await Promise.all([
+      const [theme, profile, thinking, cost] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
         this.#api.settingsGet('chat.thinkingSummaries'),
+        this.#api.settingsGet('chat.showCostEstimate'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
       if (thinking.status === 'ok' && typeof thinking.data === 'boolean')
         this.thinkingSummaries = thinking.data;
+      if (cost.status === 'ok' && typeof cost.data === 'boolean') this.showCostEstimate = cost.data;
     } finally {
       this.loaded = true;
     }
@@ -68,6 +72,11 @@ export class SettingsStore {
   setThinkingSummaries(on: boolean): Promise<boolean> {
     this.thinkingSummaries = on;
     return this.#save('chat.thinkingSummaries', on);
+  }
+
+  setShowCostEstimate(on: boolean): Promise<boolean> {
+    this.showCostEstimate = on;
+    return this.#save('chat.showCostEstimate', on);
   }
 
   /** The new value stays applied for this run even when saving fails. */
