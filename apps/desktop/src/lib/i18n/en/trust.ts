@@ -83,6 +83,7 @@ export const trust = area(['trust.'], {
   'trust.then.send': 'Your message is sent right after.',
   'trust.then.retry': 'Your last message is sent again right after.',
   'trust.then.worktree': 'Nothing runs yet: you go back to the worktree dialog.',
+  'trust.then.branch': 'The new chat starts right after.',
   'trust.worktreeNote':
     'This is a Dardanus worktree’s own folder: it is trusted on its own, apart from the project.',
 });

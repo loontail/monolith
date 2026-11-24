@@ -2,6 +2,7 @@
 // "States"), and the height a row is assumed to have before it was measured.
 
 import type { CardEntry } from '$lib/stores/cards.svelte';
+import type { LineageRow } from './lineage';
 import type { ChatState } from './events';
 import type { ChatItem, ChatRow, RowSpace, UserItem } from './timeline.svelte';
 
@@ -35,7 +36,9 @@ export type ListRow =
   | ChatRow
   | { kind: 'tail'; key: string; tail: TailKind; space: RowSpace }
   /** A message that waits for the running turn (after the conversation, CU-06). */
-  | { kind: 'queued'; key: string; item: UserItem; space: RowSpace; first: boolean };
+  | { kind: 'queued'; key: string; item: UserItem; space: RowSpace; first: boolean }
+  /** A divider of a branch's lineage view (W3-12): above a parent's history, or "Branched". */
+  | LineageRow;
 
 /** The queued messages as rows after everything else. */
 export function queuedRows(items: readonly UserItem[], after: boolean): ListRow[] {
@@ -96,6 +99,7 @@ export function spacePx(space: RowSpace): number {
 export function estimateRow(row: ListRow): number {
   const space = SPACE_PX[row.space];
   if (row.kind === 'group') return space + 32;
+  if (row.kind === 'lineage') return space + 30;
   if (row.kind === 'tail')
     return space + (row.tail === 'error' || row.tail === 'refusal' || row.tail === 'attachFailed' ? 120 : 32);
   if (row.kind === 'queued')

@@ -6,6 +6,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { lifecycle } from './lifecycle';
@@ -46,6 +47,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   usage,
   // W3-08: archived chats, a goal, a queued message; Take back and Send now.
   lifecycle,
+  // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
+  branch,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

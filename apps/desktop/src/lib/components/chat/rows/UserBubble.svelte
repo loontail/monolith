@@ -1,17 +1,19 @@
 <script lang="ts">
   // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
-  // A queued message passes its controls (W3-08: Take back, Send now) as `actions`.
+  // A queued message passes its controls (W3-08: Take back, Send now) as `actions`. The chat's
+  // latest message offers Branch from here (W3-12, `onBranch`: it opens the dialog).
   import Check from '@lucide/svelte/icons/check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import Copy from '@lucide/svelte/icons/copy';
+  import GitFork from '@lucide/svelte/icons/git-fork';
   import ImageIcon from '@lucide/svelte/icons/image';
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Snippet } from 'svelte';
 
-  let { item, actions }: { item: UserItem; actions?: Snippet } = $props();
+  let { item, actions, onBranch }: { item: UserItem; actions?: Snippet; onBranch?: () => void } = $props();
   const t = i18n.t;
   let copied = $state(false);
 
@@ -69,6 +71,18 @@
       >
         {#if copied}<Check class="size-3.5" />{:else}<Copy class="size-3.5" />{/if}
       </button>
+      {#if onBranch}
+        <button
+          type="button"
+          class="absolute right-full bottom-1.5 mr-9 grid size-7 place-items-center rounded-md text-faint opacity-0 transition-opacity duration-150 group-hover/user:opacity-100 hover:bg-hover hover:text-foreground focus-visible:opacity-100"
+          aria-label={t('branch.here')}
+          title={t('branch.here')}
+          data-branch-here
+          onclick={onBranch}
+        >
+          <GitFork class="size-3.5" />
+        </button>
+      {/if}
     </div>
   {/if}
   {@render actions?.()}

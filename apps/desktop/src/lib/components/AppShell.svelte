@@ -21,6 +21,7 @@
   import TrustDialog from './chat/TrustDialog.svelte';
   import CompactDialog from './chat/CompactDialog.svelte';
   import DeleteChatDialog from './chat/lifecycle/DeleteChatDialog.svelte';
+  import BranchDialog from './chat/branch/BranchDialog.svelte';
   import CreateWorktreeDialog from './worktrees/CreateWorktreeDialog.svelte';
   import RemoveWorktreeDialog from './worktrees/RemoveWorktreeDialog.svelte';
 
@@ -129,6 +130,7 @@
   <TrustDialog />
   <DeleteChatDialog />
   <CompactDialog />
+  <BranchDialog />
   <TerminalDialog />
   <Notices />
 </Tooltip.Provider>

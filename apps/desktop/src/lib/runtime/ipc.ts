@@ -331,6 +331,14 @@ export const ipcRuntime: Runtime = {
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
     terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
+    branch: (sessionId, fromItem, onEvents) =>
+      map(
+        () => commands.sessionBranch(sessionId, fromItem, eventsChannel(onEvents)),
+        (started) => ({ sessionId: started.sessionId }),
+      ),
+    lineage: (sessionId) => run(() => commands.sessionLineage(sessionId)),
+    lineageEvents: (sessionId, parentId, afterSeq) =>
+      run(() => commands.sessionLineageEvents(sessionId, parentId, afterSeq)),
   },
   trust: {
     status: (projectId, sessionId, worktreeId) =>

@@ -12,6 +12,7 @@ import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import SidebarBypassBadge from '../bypass/SidebarBypassBadge.svelte';
+import BranchGlyph from '../chat/branch/BranchGlyph.svelte';
 import WorktreeGlyph from '../worktrees/WorktreeGlyph.svelte';
 import AccountAvatar from './AccountAvatar.svelte';
 import FailedCount from './FailedCount.svelte';
@@ -32,7 +33,11 @@ export const CHAT_ROW_SLOTS: ChatRowSlots = {
   // W3-04: the account's avatar, hidden with one account (profiles.md 3.7).
   leading: [{ id: 'account', component: AccountAvatar }],
   // W2-11: worktree chats under their project with a branch glyph (ux-patterns 1.6).
-  glyphs: [{ id: 'worktree', component: WorktreeGlyph }],
+  // W3-12: a branch, with the chat it continues in its tooltip (profiles.md 3.7).
+  glyphs: [
+    { id: 'worktree', component: WorktreeGlyph },
+    { id: 'branch', component: BranchGlyph },
+  ],
   // W3-03: a bypass chat (ux-audit P0-3).
   trailing: [{ id: 'bypass', component: SidebarBypassBadge }],
 };

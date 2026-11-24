@@ -9,6 +9,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
@@ -43,6 +44,7 @@ export const EN_AREAS = {
   activity,
   bypass,
   lifecycle,
+  branch,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
