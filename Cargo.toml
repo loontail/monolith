@@ -21,6 +21,7 @@ dardanus-adapter-claude = { path = "crates/dardanus-adapter-claude" }
 dardanus-git = { path = "crates/dardanus-git" }
 dardanus-workspace = { path = "crates/dardanus-workspace" }
 dardanus-lsp-manager = { path = "crates/dardanus-lsp-manager" }
+dardanus-preview = { path = "crates/dardanus-preview" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
 tauri = { version = "=2.12.7", features = [] }
@@ -92,6 +93,16 @@ tar = { version = "0.4.46", default-features = false }
 flate2 = "1.1.11"
 toml = { version = "1.2.2", default-features = false, features = ["std", "serde", "parse"] }
 minisign-verify = "0.3.0"
+# File previews (W5-05), exact pins. calamine reads XLSX, XLSB and XLS; ttf-parser font
+# metadata; snap and ruzstd Parquet pages and .zst; lzma-rust2 .xz; brotli-decompressor (already
+# in the tree through Tauri) WOFF2. quick-xml is the version plist already brings.
+calamine = { version = "=0.38.0", default-features = false }
+ttf-parser = { version = "=0.25.1", default-features = false, features = ["std", "variable-fonts"] }
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+snap = "=1.1.2"
+lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std", "xz"] }
+quick-xml = { version = "=0.42.0", default-features = false }
+brotli-decompressor = { version = "=6.3.2", default-features = false, features = ["std"] }
 base64 = "0.23.1"
 # Test-only TLS for the manager's fixture HTTPS server (dev-dependencies; never shipped).
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
@@ -168,6 +179,28 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 [profile.dev.package.serde_json]
+opt-level = 3
+
+# The preview readers (W5-05) unpack and parse whole files: optimized in debug builds too.
+[profile.dev.package.dardanus-preview]
+opt-level = 3
+[profile.dev.package.quick-xml]
+opt-level = 3
+[profile.dev.package.calamine]
+opt-level = 3
+[profile.dev.package.zip]
+opt-level = 3
+[profile.dev.package.ruzstd]
+opt-level = 3
+[profile.dev.package.lzma-rust2]
+opt-level = 3
+[profile.dev.package.brotli-decompressor]
+opt-level = 3
+[profile.dev.package.tiff]
+opt-level = 3
+[profile.dev.package.exr]
+opt-level = 3
+[profile.dev.package.saphyr-parser]
 opt-level = 3
 
 [profile.release]
