@@ -366,6 +366,16 @@ Text changes only; no code changed with them. New events of later work packages 
 - §4: a refused mode's code from the CLI (F15); `effective.ultracodeAvailable` (F8); `file_suggestions` is not used (F7: the `@` picker asks W4-05's index).
 - §5: plan mode on Haiku plans with Sonnet, and the context window is the last response's model's (F9, one line each); "Stopping…" until the task's end (F10); the CLI's worktrees in the removal dialog (F18).
 
+## 24. AI-1 changes (agent facts and tokens)
+- §2: `usageUpdated.messageId`, `agentUsage`, `turnFailed.modelUsage`; `taskStarted.prompt` and `taskEnded.report` (activity.md).
+- **Tokens, once.** A token counts as `input + cacheWrite + output` of its response (`lib/usage/tokens.ts`, `countOnce`): cache reads repeat what was written. On the recorded conversations these sums are exactly the CLI's own `modelUsage` at every turn end, an interrupted one and a resumed process included; only a subagent's output is a placeholder (`crates/monolith-adapter-claude/tests/usage_events.rs`, which also keeps the events as `fixtures/claude/2.1.331/events/*.json` for the UI's tests; `MONOLITH_UPDATE_FIXTURES=1` writes them again). `kTokens` writes a count in a list ("48k"), `kTokens1` in a detail ("48.1k").
+- **A chat's tokens** (`timeline.tokens`, `lib/usage/chatTokens.svelte.ts`: `models`, `total`): the last `modelUsage` plus the responses since then, per model.
+  - A new process may go on from its conversation's totals or start from nothing (b2 and b4 went on; the CLI keeps the totals of a folder's last session only, so a chat that another one ran after starts from nothing). Its first report is compared, model by model, with nothing and with the totals the chat's earlier processes ended with; what the CLI does not have stays counted.
+  - A response of a background agent that is under way when a turn ends was seen, but is not in that turn's totals: it stays counted over one turn's end.
+  - `/clear` starts over.
+- **An agent's tokens** (`agentTokens`) are the CLI's `total_tokens` (`taskProgress`, `taskEnded`, else `structured.totalTokens`); while it runs, its responses (`SessionActivity.agentUsage`: the last context plus the output so far) when that is more. They are stored, so a reload keeps them; `taskProgress` is not.
+- **An agent's model** is its launch's `resolvedModel` (`SubagentItem.launch`), then the one its responses name.
+
 ## UI deviations (task/p2-chat-ui)
 
 Where the chat UI differs from §5 (and from the UI parts of §1, §3, §4 and §6), and why:

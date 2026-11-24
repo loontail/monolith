@@ -14,6 +14,7 @@ import type {
   ContextReport,
   Denial,
   MessageAttachment,
+  StructuredResult,
   TaskEndStatus,
   Todo,
   TokenUsage,
@@ -22,6 +23,7 @@ import type {
   TurnOrigin,
 } from './events';
 import { todosOf } from './events';
+import { ChatTokens } from '$lib/usage/chatTokens.svelte';
 import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
 import { groupKind, toolDiffs, totalCounts, type ToolPhase } from './tools';
@@ -210,6 +212,11 @@ export class SubagentItem {
   background = $state(false);
   /** Its task id (the agent id), which a task's end may name instead of the call. */
   taskId: string | null = null;
+  /**
+   * What its background launch said besides the placeholder text (its model, its id): the
+   * call's structured result, when the call only launched it.
+   */
+  launch = $state.raw<StructuredResult | null>(null);
   /** How its background task ended; null while it runs (or when it never had one). */
   taskStatus = $state<TaskEndStatus | null>(null);
   /** The task's one-line summary from its end. */
@@ -371,6 +378,8 @@ export class ChatTimeline {
   /** The latest todo list (TodoWrite). */
   todos = $state.raw<Todo[]>([]);
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
+  /** What the conversation used, by model, the running turn and its agents included. */
+  readonly tokens = new ChatTokens();
   /** The latest context breakdown an open Usage view asked for (D1), with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
@@ -862,6 +871,7 @@ export class ChatTimeline {
           if (e.background) {
             // Only launched: the result is the CLI's placeholder; the task's end closes it.
             item.background = true;
+            item.launch = e.result.structured ?? null;
             item.taskId = e.background.taskId;
             if (item.taskId) this.#byTask.set(item.taskId, item);
           } else {
@@ -976,6 +986,7 @@ export class ChatTimeline {
           contextTokens: e.contextTokens ?? u.contextTokens,
           contextWindow: e.contextWindow ?? u.contextWindow,
         };
+        if (e.modelUsage) this.tokens.turnCompleted(e.modelUsage);
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
@@ -999,6 +1010,7 @@ export class ChatTimeline {
                 e.startFailed ? { reason: e.startReason } : null,
               ),
         );
+        if (e.modelUsage) this.tokens.turnCompleted(e.modelUsage);
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn(true);
@@ -1014,6 +1026,13 @@ export class ChatTimeline {
       case 'usage':
         // Each API response of the main conversation: the context ring's figure.
         if (e.contextTokens !== null) this.usage = { ...this.usage, contextTokens: e.contextTokens };
+        if (e.usage) this.tokens.main(e.messageId ?? `seq-${e.seq}`, e.model, e.usage);
+        break;
+      case 'agentUsage':
+        this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage);
+        break;
+      case 'init':
+        if (e.reset) this.tokens.reset();
         break;
       case 'contextReport':
         this.contextReport = { report: e.report, at: e.ts };
@@ -1043,8 +1062,9 @@ export class ChatTimeline {
         break;
       }
       case 'processStarted':
-        // A new process may warn again.
+        // A new process may warn again, and counts its tokens anew.
         this.#warned.clear();
+        this.tokens.processStarted();
         break;
       case 'processExited':
         this.flush();

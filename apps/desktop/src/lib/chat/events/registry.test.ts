@@ -71,6 +71,8 @@ describe('event parser registry (W2-00b)', () => {
         // W3-07: a URL-mode elicitation confirmed.
         'elicitationCompleted',
         'usageUpdated',
+        // AI-1: the usage of a subagent's response.
+        'agentUsage',
         'rateLimitUpdated',
         'contextUsageReported',
         'planUsageReported',
