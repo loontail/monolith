@@ -93,7 +93,10 @@ async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
     let report = rec.next_kind(from, EventKind::ContextUsageReported).await;
     rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
     let after_open = control_subtypes(&h);
-    assert_eq!(after_open[before.len()..], ["get_context_usage", "get_settings"]);
+    // One of each and nothing else; `view_reads` sends the two at once, in no fixed order.
+    let mut written = after_open[before.len()..].to_vec();
+    written.sort();
+    assert_eq!(written, ["get_context_usage", "get_settings"]);
     // The breakdown, bounded: categories, instruction files with tokens, MCP tools,
     // skills, agents; the display fields and the API usage are dropped.
     let p = &report.payload;
