@@ -491,12 +491,6 @@ Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verifi
 
 Next:
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
-- Merge W2-00a, then W2-00b.
-- Batch A: W2-01, W2-12, W2-03, W2-13.
-- Point 2A: a mid-wave fast-forward of `stable`.
-- Batch B: W2-09, W2-04, W2-05, W2-06, W2-07a, W2-07b.
-- Then W2-08, W2-11, W2-10.
-- W2-02 and W2-14 merge whenever they are done.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Open follow-ups:
@@ -531,6 +525,7 @@ Open follow-ups:
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
+- **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
 - **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
