@@ -40,6 +40,9 @@ pub const NESTED_SKIP: &[&str] = &[".git", "node_modules", "target"];
 pub const MAX_ENTRIES: usize = 500;
 /// Depth of the recursive extension folders (commands, agents, rules, workflows).
 const MAX_FOLDER_DEPTH: usize = 6;
+/// Folders one extension walk (a skill or mod folder, a recursive extension folder)
+/// visits at most; links and empty folders count too, so a walk stays small.
+pub const MAX_WALK_DIRS: usize = 2_000;
 /// Files larger than this are fingerprinted by size and time, not by content.
 const MAX_HASHED_BYTES: u64 = 1 << 20;
 
@@ -169,13 +172,16 @@ fn resolve(path: &Path) -> Option<String> {
 }
 
 /// Content hashes of the files below `dir` (links are recorded, not followed), skipping
-/// `skip` at the top; at most [`MAX_ENTRIES`] files. `(hashes, cut)`.
+/// `skip` at the top; at most [`MAX_ENTRIES`] files in [`MAX_WALK_DIRS`] folders.
+/// `(hashes, cut)`.
 fn tree(dir: &Path, skip: Option<&str>) -> (Map<String, Value>, bool) {
     let mut out = Map::new();
     let mut stack = vec![(dir.to_path_buf(), String::new(), 0usize)];
+    let mut visited = 0usize;
     while let Some((d, rel, depth)) = stack.pop() {
+        visited += 1;
         let (list, cut) = entries(&d);
-        if cut {
+        if cut || visited > MAX_WALK_DIRS {
             return (out, true);
         }
         for e in list.into_iter().rev() {
@@ -454,13 +460,20 @@ fn skills(place: &Place, items: &mut Vec<TrustItem>) -> Value {
     Value::Object(canon)
 }
 
-/// The files of a recursive extension folder (links followed, depth-bounded), matching
-/// `want`, as `(relative path, path, link target)`; `true` when cut.
+/// The files of a recursive extension folder (links followed, bounded by depth and by
+/// [`MAX_WALK_DIRS`]), matching `want`, as `(relative path, path, link target)`; `true`
+/// when cut.
 fn files(dir: &Path, want: fn(&str) -> bool) -> (Vec<(String, PathBuf, Option<String>)>, bool) {
     let mut out = Vec::new();
     let mut stack = vec![(dir.to_path_buf(), String::new(), 0usize)];
     let mut cut = false;
+    let mut visited = 0usize;
     while let Some((d, rel, depth)) = stack.pop() {
+        visited += 1;
+        if visited > MAX_WALK_DIRS {
+            cut = true;
+            break;
+        }
         let (list, c) = entries(&d);
         cut |= c;
         for e in list.into_iter().rev() {

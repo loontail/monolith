@@ -815,6 +815,22 @@ mod tests {
     }
 
     #[test]
+    fn a_walk_over_its_folder_cap_is_listed_as_cut() {
+        let tmp = repo();
+        // More folders than one walk visits, spread so no single folder is over its own cap.
+        for a in 0..5 {
+            for b in 0..(scan::MAX_WALK_DIRS / 4) {
+                std::fs::create_dir_all(tmp.path().join(format!(r".claude\commands\g{a}\d{b}"))).unwrap();
+            }
+        }
+        write(tmp.path(), r".claude\commands\top.md", "x");
+        let r = inspect(tmp.path());
+        let cut = r.items.iter().find(|i| has(i, "truncated")).expect("the cut walk is listed");
+        assert_eq!((cut.kind.as_str(), cut.source.as_str()), ("unreadable", r".claude\commands"));
+        assert_eq!(inspect(tmp.path()).fingerprint, r.fingerprint, "a cut walk is still deterministic");
+    }
+
+    #[test]
     fn session_mods_are_listed_and_change_the_launch_fingerprint() {
         let tmp = repo();
         let config = tempfile::tempdir().unwrap();
