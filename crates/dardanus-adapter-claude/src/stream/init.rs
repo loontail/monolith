@@ -34,11 +34,11 @@ impl StreamMapper {
             .collect();
         let id = s(v, "session_id").map(str::to_string);
         let mode = s(v, "permissionMode").map(str::to_string);
-        out.events.push(self.event(
-            ts,
-            EventKind::VendorSessionStarted,
-            json!({
-                "vendorSessionId": id,
+        let capabilities: Vec<String> =
+            names("capabilities").into_iter().filter_map(|c| c.as_str().map(str::to_string)).collect();
+        let version = s(v, "claude_code_version").map(clean_text);
+        let payload = json!({
+                "vendorSessionId": id.clone(),
                 "main": true,
                 "source": "init",
                 "model": s(v, "model"),
@@ -49,19 +49,31 @@ impl StreamMapper {
                 "mcpServers": servers,
                 "plugins": plugins,
                 "apiKeySource": s(v, "apiKeySource"),
-                "claudeCodeVersion": s(v, "claude_code_version"),
-                "capabilities": names("capabilities"),
+                "claudeCodeVersion": version,
+                "capabilities": capabilities,
                 "outputStyle": s(v, "output_style"),
                 "effort": v.get("effort").cloned().unwrap_or(Value::Null),
-            }),
-        ));
+        });
+        // 2.1.330 sends init every turn (protocol.md §0 item 1): stored once per process and
+        // when it changes, else a transient with the same payload (E11 = P8).
+        let kind = if self.last_init.as_ref() == Some(&payload) {
+            EventKind::SessionInfo
+        } else {
+            self.last_init = Some(payload.clone());
+            EventKind::VendorSessionStarted
+        };
+        out.events.push(self.event(ts, kind, payload));
         out.signals.push(Signal::Init {
             session_id: id,
             api_key_source: s(v, "apiKeySource").map(str::to_string),
             permission_mode: mode.clone(),
             model: s(v, "model").map(str::to_string),
+            cli_version: version,
+            capabilities,
         });
         if let Some(m) = mode {
+            // Init carries the mode; a later status with the same one is no change.
+            self.reported_mode = Some(m.clone());
             out.signals.push(Signal::PermissionMode(m));
         }
     }
@@ -184,5 +196,40 @@ mod tests {
         assert_eq!(list[1]["resolvedModel"], Value::Null);
         assert_eq!(list[1]["supportsEffort"], false);
         assert!(models(None).is_empty());
+    }
+
+    fn init_frame(servers: &str) -> Value {
+        json!({
+            "type": "system", "subtype": "init", "session_id": "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10",
+            "apiKeySource": "none", "model": "claude-opus-5-5", "permissionMode": "default", "cwd": "C:\\p",
+            "tools": ["Read"], "mcp_servers": [{ "name": "db", "status": servers }], "claude_code_version": "2.1.330",
+            "capabilities": ["interrupt_receipt_v1", "interrupt_cancel_queued_v1"]
+        })
+    }
+
+    /// E11 = P8: 2.1.330 sends init every turn (protocol.md §0 item 1, REAL seq 8 and 21).
+    #[test]
+    fn an_identical_init_is_a_transient_session_info() {
+        let mut m = mapper();
+        let first = m.map(&init_frame("pending"), Timestamp(1));
+        assert_eq!(kinds(&first), vec![EventKind::VendorSessionStarted]);
+        assert!(matches!(
+            &first.signals[0],
+            Signal::Init { cli_version: Some(v), capabilities, .. }
+                if v == "2.1.330" && capabilities == &["interrupt_receipt_v1".to_string(), "interrupt_cancel_queued_v1".to_string()]
+        ));
+        // The same init on the next turn: live only, with the same payload and signals.
+        let again = m.map(&init_frame("pending"), Timestamp(2));
+        assert_eq!(kinds(&again), vec![EventKind::SessionInfo]);
+        assert!(again.events[0].kind.is_transient());
+        assert_eq!(again.events[0].payload, first.events[0].payload);
+        assert!(matches!(again.signals[0], Signal::Init { .. }));
+        assert_eq!(again.signals[1], Signal::PermissionMode("default".into()));
+        // A change (the MCP server connected) is stored.
+        assert_eq!(kinds(&m.map(&init_frame("connected"), Timestamp(3))), vec![EventKind::VendorSessionStarted]);
+        assert_eq!(kinds(&m.map(&init_frame("connected"), Timestamp(4))), vec![EventKind::SessionInfo]);
+        // The next process stores its first init again.
+        m.abandon(Timestamp(5), "processExited");
+        assert_eq!(kinds(&m.map(&init_frame("connected"), Timestamp(6))), vec![EventKind::VendorSessionStarted]);
     }
 }

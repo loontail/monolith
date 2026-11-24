@@ -20,6 +20,7 @@ export interface ViewEntry<Id extends string = string> {
 /** Settings sections, in the order of the dialog's list (components/settings/sections.ts). */
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'settings.general' },
+  { id: 'chats', label: 'settings.chats' },
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'commandLine', label: 'settings.commandLine' },

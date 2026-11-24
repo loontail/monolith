@@ -647,6 +647,8 @@ export const cards: MockArea = {
     'card-subagent': 'm2 waits on a Read from an Explore subagent (G12)',
     'plan-approved': 'm2 approved a plan earlier in the chat (the Plan tab)',
     folders: 'm2 has two folders added to the chat',
+    'card-session-ended':
+      'm2 has a card closed because its process ended (an answer that came too late, BT-16)',
   },
   seed: (world) => {
     const f = world.flags;
@@ -698,7 +700,15 @@ export const cards: MockArea = {
       }
       m2.record(closed);
     }
-    m2.running = true;
+    if (f.has('card-session-ended')) {
+      const ended = new Script('m2-ended');
+      const card = permissionCard('m2', now);
+      ended.card(card).add('interactionClosed', { requestId: card.id, reason: 'sessionEnded' }, 400);
+      ended.add('processExited', { exitCode: 0, stopRequested: false, idleExit: false }, 50);
+      ended.status('exited', 10);
+      m2.record(ended);
+    }
+    m2.running = !f.has('card-session-ended');
   },
   runtime: (world) => ({
     interactions: {

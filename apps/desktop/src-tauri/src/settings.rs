@@ -14,6 +14,21 @@ pub enum SettingKey {
     /// a valid profile id.
     #[serde(rename = "ui.defaultProfile")]
     UiDefaultProfile,
+    /// "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+    /// `--thinking-display summarized` while it is on, once the flag is verified for the
+    /// CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
+    #[serde(rename = "chat.thinkingSummaries")]
+    ChatThinkingSummaries,
+}
+
+/// The "Show thinking summaries" setting as stored (unset or invalid: on).
+pub fn thinking_summaries(store: &crate::store::StoreHandle) -> bool {
+    store
+        .setting_get(SettingKey::ChatThinkingSummaries.as_str())
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true)
 }
 
 impl SettingKey {
@@ -21,6 +36,7 @@ impl SettingKey {
         match self {
             SettingKey::UiTheme => "ui.theme",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
+            SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
         }
     }
 
@@ -37,6 +53,10 @@ impl SettingKey {
             SettingKey::UiDefaultProfile => match value.as_str() {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
+            },
+            SettingKey::ChatThinkingSummaries => match value {
+                Value::Bool(_) => Ok(()),
+                _ => Err("expected true or false".to_string()),
             },
         }
     }
@@ -71,5 +91,22 @@ mod tests {
         assert!(SettingKey::UiDefaultProfile.validate(&Value::from("../x")).is_err());
         assert!(SettingKey::UiDefaultProfile.validate(&Value::from("")).is_err());
         assert!(SettingKey::UiDefaultProfile.validate(&Value::Null).is_err());
+        let thinking = SettingKey::ChatThinkingSummaries;
+        assert_eq!(serde_json::to_string(&thinking).unwrap(), "\"chat.thinkingSummaries\"");
+        assert_eq!(thinking.as_str(), "chat.thinkingSummaries");
+        assert!(thinking.validate(&Value::Bool(false)).is_ok());
+        for bad in [Value::from("true"), Value::from(1), Value::Null] {
+            assert!(thinking.validate(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn thinking_summaries_default_to_on() {
+        let store = crate::store::StoreHandle::memory(false);
+        assert!(thinking_summaries(&store));
+        store.setting_set("chat.thinkingSummaries", &Value::Bool(false)).unwrap();
+        assert!(!thinking_summaries(&store));
+        store.setting_set("chat.thinkingSummaries", &Value::from("nope")).unwrap();
+        assert!(thinking_summaries(&store), "an invalid value reads as the default");
     }
 }

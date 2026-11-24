@@ -84,7 +84,10 @@ impl ChatShared {
     pub(super) async fn refuse_card(&self, proc: &Arc<Proc>, card: &Card, message: &str) {
         match &card.route {
             Route::Control { control_id, .. } => {
-                let deny = json!({ "behavior": "deny", "message": message, "interrupt": false });
+                let mut deny = json!({ "behavior": "deny", "message": message, "interrupt": false });
+                if let Some(id) = card.pending.request.payload.get("toolUseId").filter(|v| v.is_string()) {
+                    deny["toolUseID"] = id.clone();
+                }
                 if let Err(e) = self.write(proc, &stream::control_success(control_id, deny)).await {
                     tracing::debug!(error = %e, "denying a card failed (the process is gone)");
                 }
@@ -103,8 +106,13 @@ impl ChatShared {
     /// is denied.
     pub(super) async fn on_permission(&self, proc: &Arc<Proc>, control_id: &str, req: &Value) {
         let ts = now();
+        let tool_use_id = req.get("tool_use_id").filter(|v| v.is_string()).cloned().unwrap_or(Value::Null);
         let deny = |msg: &str| {
-            stream::control_success(control_id, json!({ "behavior": "deny", "message": msg, "interrupt": false }))
+            let mut d = json!({ "behavior": "deny", "message": msg, "interrupt": false });
+            if !tool_use_id.is_null() {
+                d["toolUseID"] = tool_use_id.clone();
+            }
+            stream::control_success(control_id, d)
         };
         if self.check_files(proc, true).await || lock(&self.state).faulted {
             let _ = self.write(proc, &deny("Denied: this Dardanus session can no longer take decisions.")).await;
@@ -249,15 +257,30 @@ impl ChatShared {
 impl ChatSession {
     /// The user's answer on a card: a `control_response` for a permission, question or
     /// plan card, the hook response for an elicitation. `optionId: null` denies (spec §4).
+    /// Every "no open interaction" path is `notOpen`; a card whose process is gone, or
+    /// whose answer could not be written, closes with `sessionEnded` (BT-16).
     pub(super) async fn answer_card(&self, id: RequestId, answer: InteractionAnswer) -> dardanus_core::Result<()> {
         let card = lock(&self.shared.state)
             .pending
             .get(&id)
             .cloned()
-            .ok_or_else(|| CoreError::NotFound(format!("no open interaction {id}")))?;
-        let proc = self.shared.current().filter(|p| p.generation == card.generation);
+            .ok_or_else(|| not_open(format!("no open interaction {id}")))?;
+        let proc = self.shared.current().filter(|p| p.generation == card.generation && !*p.exited.borrow());
         let Some(proc) = proc else {
-            return Err(CoreError::NotFound("the request is no longer open: the process ended".into()));
+            // The exit cleanup has not closed it yet: closed here, once.
+            let mut out = Vec::new();
+            let mut st = lock(&self.shared.state);
+            if st.pending.remove(&id).is_some() {
+                out.push(app_event(
+                    &self.id,
+                    EventKind::InteractionClosed,
+                    json!({ "requestId": id, "reason": "sessionEnded" }),
+                ));
+            }
+            self.shared.refresh(&mut st, &mut out);
+            drop(st);
+            self.shared.publish(out);
+            return Err(not_open("the request is no longer open: the chat's process ended"));
         };
         if self.shared.check_files(&proc, true).await {
             return Err(policy("runtimeFilesChanged", "this chat's files changed; its requests are denied"));
@@ -273,9 +296,18 @@ impl ChatSession {
                 let decision = structured_decision(&card.pending, &answer, input)?;
                 // Claimed before the write so a second click cannot answer twice.
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
-                    return Err(CoreError::NotFound(format!("no open interaction {id}")));
+                    return Err(not_open(format!("no open interaction {id}")));
                 }
-                self.shared.write(&proc, &stream::control_success(control_id, decision)).await
+                // An approved call runs from now: its duration starts at the answer (P28).
+                if decision["behavior"] == "allow"
+                    && let Some(tool) = decision["toolUseID"].as_str()
+                {
+                    lock(&self.shared.mapper).restart_tool_clock(tool, now());
+                }
+                self.shared
+                    .write(&proc, &stream::control_success(control_id, decision))
+                    .await
+                    .map_err(|_| not_open("the answer could not be sent: the chat's process ended"))
             }
             Route::Hook => {
                 let body = if answer.is_hand_back() {
@@ -290,11 +322,11 @@ impl ChatSession {
                     return Err(policy("invalidAnswer", problems.join("; ")));
                 }
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
-                    return Err(CoreError::NotFound(format!("no open interaction {id}")));
+                    return Err(not_open(format!("no open interaction {id}")));
                 }
                 let hub = self.shared.adapter.hub().cloned().ok_or_else(|| policy("bridgeUnavailable", "no bridge"))?;
                 hub.answer(&id, dardanus_bridge::DecisionResponse::Body(body))
-                    .map_err(|e| CoreError::NotFound(format!("the request is no longer open: {e}")))
+                    .map_err(|e| not_open(format!("the request is no longer open: {e}")))
             }
         };
         let mut out = Vec::new();
@@ -304,7 +336,15 @@ impl ChatSession {
                 EventKind::InteractionAnswered,
                 json!({ "requestId": id, "optionId": answer.option_id, "handedBack": false, "denied": answer.is_hand_back() }),
             )),
-            Err(_) => out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": "expired" }))),
+            Err(_) => {
+                // A failed write means the process ended (BT-16, not `expired`); an
+                // elicitation the bridge no longer holds was closed there.
+                let reason = match card.route {
+                    Route::Control { .. } => "sessionEnded",
+                    Route::Hook => "closed",
+                };
+                out.push(app_event(&self.id, EventKind::InteractionClosed, json!({ "requestId": id, "reason": reason })));
+            }
         }
         let mut st = lock(&self.shared.state);
         st.last_activity = now();
@@ -474,9 +514,17 @@ pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String,
     p
 }
 
+/// `notOpen`: the card is not open any more (answered, closed, or its process ended).
+fn not_open(message: impl std::fmt::Display) -> CoreError {
+    policy("notOpen", message)
+}
+
 /// The control-protocol decision for the user's answer on a card (spec §3): the mapper's
 /// hook decision, or a deny for `optionId: null`; an allow always carries `updatedInput`
-/// (the original input unless the answer changes it).
+/// (the original input unless the answer changes it). Like the TS SDK's, every answer names
+/// its call (`toolUseID`) and says how the user decided (`decisionClassification`:
+/// `user_reject` for a deny, `user_permanent` for an allow that saves a rule outside the
+/// session, else `user_temporary`; P24).
 fn structured_decision(
     pending: &PendingInteraction,
     answer: &InteractionAnswer,
@@ -510,6 +558,20 @@ fn structured_decision(
     if allow && decision.get("updatedInput").is_none() {
         decision["updatedInput"] = input.clone();
     }
+    if let Some(id) = pending.request.payload.get("toolUseId").filter(|v| v.is_string()) {
+        decision["toolUseID"] = id.clone();
+    }
+    let saved = decision
+        .get("updatedPermissions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|u| u.get("destination").and_then(Value::as_str).is_some_and(|d| d != "session"));
+    decision["decisionClassification"] = json!(match (allow, saved) {
+        (false, _) => "user_reject",
+        (true, true) => "user_permanent",
+        (true, false) => "user_temporary",
+    });
     Ok(decision)
 }
 
@@ -537,6 +599,7 @@ mod tests {
             .unwrap();
         let deny = structured_decision(&p, &InteractionAnswer::hand_back(), &input).unwrap();
         assert_eq!(deny["behavior"], "deny");
+        assert_eq!(deny["decisionClassification"], "user_reject");
         let allow = structured_decision(
             &p,
             &InteractionAnswer {
@@ -549,7 +612,15 @@ mod tests {
             &input,
         )
         .unwrap();
-        assert_eq!(allow, json!({ "behavior": "allow", "updatedInput": { "command": "ls" } }));
+        assert_eq!(
+            allow,
+            json!({ "behavior": "allow", "updatedInput": { "command": "ls" }, "decisionClassification": "user_temporary" })
+        );
+        // The card's call is named on the answer (P24).
+        let mut q = p.clone();
+        q.request.payload["toolUseId"] = json!("toolu_1");
+        let allow = structured_decision(&q, &pick_once(), &input).unwrap();
+        assert_eq!(allow["toolUseID"], "toolu_1");
         assert!(
             structured_decision(
                 &p,
@@ -558,6 +629,10 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn pick_once() -> InteractionAnswer {
+        InteractionAnswer { option_id: Some("allow-once".into()), ..Default::default() }
     }
 
     fn chat_card(body: Value) -> PendingInteraction {
@@ -575,6 +650,28 @@ mod tests {
     }
 
     #[test]
+    fn an_allow_that_saves_a_rule_is_permanent_and_a_session_grant_temporary() {
+        let input = json!({ "command": "npm test" });
+        let classify = |destination: &str| {
+            let sugg = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": destination }]);
+            let body = json!({ "tool_name": "Bash", "tool_input": input, "permission_suggestions": sugg });
+            let p = chat_card(body);
+            let always = p
+                .request
+                .options
+                .iter()
+                .find(|o| o.kind == OptionKind::AllowAlways || o.kind == OptionKind::AllowSession)
+                .unwrap()
+                .id
+                .clone();
+            let answer = InteractionAnswer { option_id: Some(always), ..Default::default() };
+            structured_decision(&p, &answer, &input).unwrap()["decisionClassification"].clone()
+        };
+        assert_eq!(classify("localSettings"), "user_permanent");
+        assert_eq!(classify("session"), "user_temporary");
+    }
+
+    #[test]
     fn deny_and_stop_goes_only_with_a_deny() {
         let input = json!({ "command": "ls" });
         let p = chat_card(json!({ "tool_name": "Bash", "tool_input": input }));
@@ -585,7 +682,10 @@ mod tests {
             ..Default::default()
         };
         let deny = structured_decision(&p, &stop(Some("deny")), &input).unwrap();
-        assert_eq!(deny, json!({ "behavior": "deny", "message": "not now", "interrupt": true }));
+        assert_eq!(
+            deny,
+            json!({ "behavior": "deny", "message": "not now", "interrupt": true, "decisionClassification": "user_reject" })
+        );
         let back = structured_decision(&p, &stop(None), &input).unwrap();
         assert_eq!(back["interrupt"], true, "a deny without an option stops too");
         let plain = structured_decision(

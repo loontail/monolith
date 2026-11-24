@@ -1,8 +1,10 @@
 //! A chat's options (model, permission mode, effort and Ultracode): the stored
 //! `ChatOptions`, the commands that change them while the chat runs or for its next
-//! start, and each profile's model catalog.
+//! start, and each profile's model catalog and last CLI report.
 
 use super::*;
+use dardanus_adapter_claude::reports::CliReport;
+use serde_json::Value;
 
 pub(super) fn options_key(id: &SessionId) -> String {
     format!("chat.options.{id}")
@@ -11,6 +13,44 @@ pub(super) fn options_key(id: &SessionId) -> String {
 /// The last model catalog a profile's CLI reported (`initialize.models`).
 pub(super) fn models_key(id: &ProfileId) -> String {
     format!("profile.models.{id}")
+}
+
+/// The CLI version and capabilities a profile's CLI last reported in `system/init`
+/// (`dardanus_adapter_claude::reports`): the gating before a process's first init and the
+/// CLI-version notice read it.
+pub(super) fn cli_report_key(id: &ProfileId) -> String {
+    format!("profile.cli.{id}")
+}
+
+/// Hands the profile's stored record to the adapter before a chat of it runs (a record a
+/// chat of this run reported already is kept there).
+pub(super) fn seed_cli_report(rt: &Runtime, profile: &ProfileId) {
+    let stored = rt.store.setting_get(&cli_report_key(profile)).ok().flatten();
+    if let Some(report) = stored.and_then(|v| serde_json::from_value::<CliReport>(v).ok())
+        && let Some(report) = CliReport::new(&report.cli_version, &report.capabilities)
+    {
+        rt.adapter.seed_cli_report(profile, report);
+    }
+}
+
+/// Keeps what a stored init reported (its first of a process, or a changed one) as the
+/// profile's record, when it changed.
+pub(super) fn remember_cli_report(rt: &Runtime, profile: &ProfileId, e: &Event) {
+    let p = &e.payload;
+    let Some(version) = p["claudeCodeVersion"].as_str() else { return };
+    let caps: Vec<String> =
+        p["capabilities"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    let Some(report) = CliReport::new(version, &caps) else { return };
+    let key = cli_report_key(profile);
+    let stored = rt.store.setting_get(&key).ok().flatten().and_then(|v| serde_json::from_value::<CliReport>(v).ok());
+    if stored.as_ref() == Some(&report) {
+        return;
+    }
+    if let Ok(v) = serde_json::to_value(&report)
+        && let Err(err) = rt.store.setting_set(&key, &v)
+    {
+        tracing::warn!(error = %err, "cannot keep the CLI report");
+    }
 }
 
 /// The chat's launch options (spec §4); `None` leaves the CLI's default.
@@ -246,8 +286,43 @@ mod tests {
         assert!(models[0].supports_auto_mode);
         assert_eq!(models[1].display_name, None);
         let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default());
+        assert_eq!(marker.payload["running"], true);
         assert!(!marker.kind.is_transient() && marker.seq == 0);
         assert_eq!(marker.payload["lastSeq"], 7);
-        assert_eq!(marker.payload["running"], true);
+    }
+
+    /// The profile's CLI report: kept from a stored init, handed to the adapter before the
+    /// profile's next chat runs (W2-04: gating before the first init, the version notice).
+    #[test]
+    fn a_profiles_cli_report_is_kept_and_seeded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().to_path_buf() };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
+        let profile = ProfileId::new("abcd1234");
+        let init = Event::new(
+            SessionId::new("s1"),
+            Timestamp(1),
+            EventKind::VendorSessionStarted,
+            dardanus_core::EventSource::Stream,
+            serde_json::json!({ "main": true, "source": "init", "claudeCodeVersion": "2.1.330",
+                "capabilities": ["interrupt_cancel_queued_v1", "mcp_read_resource_v1"] }),
+        );
+        seed_cli_report(&rt, &profile);
+        assert!(rt.adapter.cli_report(&profile).is_none(), "nothing stored yet");
+        remember_cli_report(&rt, &profile, &init);
+        let stored = rt.store.setting_get(&cli_report_key(&profile)).unwrap().unwrap();
+        assert_eq!(
+            stored,
+            serde_json::json!({ "cliVersion": "2.1.330", "capabilities": ["interrupt_cancel_queued_v1", "mcp_read_resource_v1"] })
+        );
+        seed_cli_report(&rt, &profile);
+        let seeded = rt.adapter.cli_report(&profile).unwrap();
+        assert!(seeded.offers("mcp_read_resource_v1"));
+        // A record edited by hand is checked again before it is used.
+        rt.store
+            .setting_set(&cli_report_key(&ProfileId::new("other123")), &serde_json::json!({ "cliVersion": "x y" }))
+            .unwrap();
+        seed_cli_report(&rt, &ProfileId::new("other123"));
+        assert!(rt.adapter.cli_report(&ProfileId::new("other123")).is_none());
     }
 }

@@ -194,8 +194,7 @@ impl ClaudeAdapter {
             return Err(AdapterError::Invalid("no terminal login".into()));
         };
         let cwd = spec.cwd.ok_or_else(|| AdapterError::Invalid("the sign-in needs a working folder".into()))?;
-        let config =
-            dardanus_pty::process::PipeConfig::new(spec.program, vec!["auth".into(), "login".into()], spec.env, cwd);
+        let config = login_pipe_config(spec.program, spec.env, cwd);
         let child = dardanus_pty::process::PipeChild::spawn(&config).map_err(|e| AdapterError::Spawn(e.to_string()))?;
         // Nothing is ever typed into the sign-in.
         drop(child.take_stdin());
@@ -430,6 +429,19 @@ fn verdict(
 }
 
 /// A profile colour: `#rgb` or `#rrggbb`.
+/// How the no-console sign-in runs: `claude auth login` on pipes in a kill-on-close job
+/// whose children break away silently, so the browser the CLI starts (when none was
+/// running) is not in the job and survives the sign-in's end and its Cancel (BT-11).
+pub fn login_pipe_config(
+    program: std::path::PathBuf,
+    env: Vec<(String, String)>,
+    cwd: std::path::PathBuf,
+) -> dardanus_pty::process::PipeConfig {
+    let mut config = dardanus_pty::process::PipeConfig::new(program, vec!["auth".into(), "login".into()], env, cwd);
+    config.silent_breakaway = true;
+    config
+}
+
 /// A running no-console sign-in ([`ClaudeAdapter::login_process`]).
 #[derive(Debug)]
 pub struct LoginProcess {
@@ -471,6 +483,15 @@ mod tests {
 
     fn obs(json: &str) -> ObservedIdentity {
         ObservedIdentity::from_report(parse_auth_report(json, Some(0)).unwrap(), "salt")
+    }
+
+    #[test]
+    fn the_sign_in_job_lets_the_browser_break_away() {
+        let c = login_pipe_config(r"C:\x\claude.exe".into(), vec![], r"C:\x".into());
+        assert_eq!(c.args, ["auth", "login"], "no method flag");
+        assert!(c.job, "still in a kill-on-close job");
+        assert!(c.silent_breakaway, "BT-11: what the CLI starts (the browser) is outside it");
+        assert!(!c.breakaway_ok);
     }
 
     #[test]

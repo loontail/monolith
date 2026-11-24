@@ -399,6 +399,7 @@ mod tests {
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
+            started_identity: None,
         };
         let (a, b) =
             (chat("s-a", "0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10"), chat("s-b", "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c"));

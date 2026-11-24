@@ -13,7 +13,10 @@ export const commands = {
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo_Serialize, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
 	/**  The stored value of a whitelisted setting, or null when unset (the UI has defaults). */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
-	/**  Saves a whitelisted setting after checking its value. */
+	/**
+	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
+	 *  from the next chat launch on.
+	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Dardanus (empty until profiles arrive in Phase 2). */
 	listProfiles: (options?: InvokeOptions) => typedError<Profile_Serialize[], IpcError>(__TAURI_INVOKE("list_profiles", undefined, options)),
@@ -137,6 +140,13 @@ export const commands = {
 	 *  (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
 	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
 	 *  True while the chat's process runs.
+	 * 
+	 *  Two phases (BT-03): the bulk of the history is read and sent without holding up the
+	 *  chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
+	 *  meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
+	 *  during the catch-up waits for the lock and follows the replay instead of overtaking it;
+	 *  events the replay already holds come again and the view drops them by `seq`. No live
+	 *  event, transient ones included, reaches this channel before `replayDone`.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
 	/**  The control-protocol interrupt, only while a turn runs (once per turn). */
@@ -187,6 +197,25 @@ export const commands = {
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
 	/**
+	 *  The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
+	 *  refusal shows them, all checked). Never chats of another account (C5).
+	 */
+	profileIdleChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<IdleChat[], CommandError_Serialize>(__TAURI_INVOKE("profile_idle_chats", { profileId }, options)),
+	/**
+	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
+	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
+	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
+	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 */
+	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
+	/**
+	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
+	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
+	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
+	 */
+	attachmentThumbnail: (sessionId: SessionId, hash: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("attachment_thumbnail", { sessionId, hash }, options)),
+	/**
 	 *  What the project folder will run in a chat (with `session_id`, also what that chat's
 	 *  resume loads from its mods folder), and whether the user trusted exactly that.
 	 */
@@ -199,9 +228,10 @@ export const commands = {
 	 */
 	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
-	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
-	 *  `false` cancels (the window stays open, nothing is sent).
+	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
+	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
+	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
+	 *  open, nothing is sent).
 	 */
 	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
 	/**
@@ -358,6 +388,12 @@ export type CliInfo_Deserialize = {
 	candidates: InstallCandidate_Deserialize[],
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
+	/**
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
+	 *  this Claude Code version".
+	 */
+	thinkingDisplay: boolean,
 };
 
 export type CliInfo_Serialize = {
@@ -373,6 +409,12 @@ export type CliInfo_Serialize = {
 	candidates: InstallCandidate_Serialize[],
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
+	/**
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
+	 *  this Claude Code version".
+	 */
+	thinkingDisplay: boolean,
 };
 
 /**
@@ -505,7 +547,18 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 /**  The managed policy that applies to a chat (W2-12, docs/design/policy.md). */
 { type: "policyViewChanged" } | 
 /**  The CLI's version changed between launches (W3-11). */
-{ type: "cliVersionChanged" } | { type: "other"; value: string };
+{ type: "cliVersionChanged" } | 
+/**
+ *  A `system/init` identical to the process's previous one: the same payload as
+ *  `VendorSessionStarted`, which is stored only for a process's first init and when an
+ *  init changes (E11 = protocol.md P8) (*transient*).
+ */
+{ type: "sessionInfo" } | 
+/**
+ *  The CLI sent an API request and waits for its answer (`system/status`
+ *  `requesting`; P26) (*transient*).
+ */
+{ type: "requesting" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
@@ -564,6 +617,12 @@ export type IdentityPin_Serialize = {
 	/**  Salted hash of the account e-mail, only if the CLI reports one. */
 	emailHash: string | null,
 	pinnedAt: Timestamp,
+};
+
+/**  One chat the cap refusal offers to stop. */
+export type IdleChat = {
+	sessionId: SessionId,
+	title: string,
 };
 
 /**  One vendor CLI install found on the machine (brief A.12). */
@@ -1295,6 +1354,13 @@ export type Session_Deserialize = {
 	parentSessionId?: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity?: string | null,
 };
 
 export type Session_Serialize = {
@@ -1310,6 +1376,13 @@ export type Session_Serialize = {
 	parentSessionId: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity: string | null,
 };
 
 export type SettingKey = 
@@ -1319,7 +1392,13 @@ export type SettingKey =
  *  The profile new chats start with (an identity choice, never a capacity switch):
  *  a valid profile id.
  */
-"ui.defaultProfile";
+"ui.defaultProfile" | 
+/**
+ *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+ *  `--thinking-display summarized` while it is on, once the flag is verified for the
+ *  CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
+ */
+"chat.thinkingSummaries";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -1349,6 +1428,17 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  What "Stop idle chats of <account>" did. */
+export type StopIdleResult = {
+	/**  The chats whose process ended. */
+	stopped: SessionId[],
+	/**
+	 *  Checked chats left running: another account's, gone, or busy again (an open card,
+	 *  a turn, background work) when the click came.
+	 */
+	skipped: SessionId[],
+};
 
 export type StopResult = {
 	/**  No process runs for the chat any more. */

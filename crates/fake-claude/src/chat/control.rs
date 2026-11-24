@@ -173,17 +173,32 @@ impl Chat {
                 &json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": response } }),
             );
         };
+        // `FAKE_CLAUDE_CONTROL_DELAY_MS`: the host's change requests stay pending a while.
+        if matches!(
+            req.get("subtype").and_then(Value::as_str),
+            Some("set_model" | "set_permission_mode" | "apply_flag_settings")
+        ) && let Some(ms) =
+            std::env::var("FAKE_CLAUDE_CONTROL_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok())
+        {
+            std::thread::sleep(Duration::from_millis(ms.min(60_000)));
+        }
         match req.get("subtype").and_then(Value::as_str) {
-            Some("initialize") => emit(&self.initialize_reply(&id)),
+            Some("initialize") => {
+                self.initialize_delay();
+                emit(&self.initialize_reply(&id));
+            }
             Some("interrupt") => {
                 let receipt = self.interrupt(&req);
                 ok(receipt);
             }
             Some("set_model") => {
-                if let Some(m) = req.get("model").and_then(Value::as_str) {
-                    self.s.model = m.to_string();
-                }
-                log("set_model", json!({ "model": self.s.model }));
+                // No `model`, `null` or `"default"`: back to the default model (TS:781).
+                let asked = req.get("model").and_then(Value::as_str);
+                self.s.model = match asked {
+                    Some(m) if m != "default" => m.to_string(),
+                    _ => crate::session::default_model(),
+                };
+                log("set_model", json!({ "model": self.s.model, "model_key": req.get("model").is_some() }));
                 ok(json!({}));
                 // An Auto session drops to Manual on a model without Auto.
                 if self.s.permission_mode == "auto" && !supports_auto(&self.s.model) {
@@ -322,7 +337,7 @@ impl Chat {
         self.session_state("requires_action");
         emit(&request);
         self.open_request = Some(request);
-        let answer = self.wait_answer(&id, tool, input);
+        let answer = self.wait_answer(&id, tool, input, tool_use_id);
         self.open_request = None;
         self.session_state("running");
         answer
@@ -330,7 +345,8 @@ impl Chat {
 
     /// Waits for the host's answer to `can_use_tool` `id`; an interrupt or the end of
     /// input withdraws the request.
-    fn wait_answer(&mut self, id: &str, tool: &str, input: &Value) -> Result<Decision, Stop> {
+    fn wait_answer(&mut self, id: &str, tool: &str, input: &Value, id_of_call: &str) -> Result<Decision, Stop> {
+        let id_of_call = id_of_call.to_string();
         loop {
             if let Some(r) = self.responses.remove(id) {
                 let resp = r.get("response").cloned().unwrap_or(Value::Null);
@@ -361,6 +377,9 @@ impl Chat {
                         "interrupt": interrupt,
                         "rules": perms.iter().map(|p| p.get("rules").cloned().unwrap_or(Value::Null)).collect::<Vec<_>>(),
                         "answers": resp.get("updatedInput").and_then(|u| u.get("answers")).cloned(),
+                        // P24: the TS SDK names the call and how the user decided.
+                        "names_call": resp.get("toolUseID").and_then(Value::as_str) == Some(id_of_call.as_str()),
+                        "classification": resp.get("decisionClassification"),
                     }),
                 );
                 if interrupt {

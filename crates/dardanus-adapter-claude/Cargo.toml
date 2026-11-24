@@ -15,6 +15,7 @@ dardanus-bridge.workspace = true
 async-trait.workspace = true
 futures-core.workspace = true
 getrandom.workspace = true
+image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 saphyr-parser.workspace = true

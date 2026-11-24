@@ -16,10 +16,12 @@
 //!   in them ([`hidden`], a wider set than the one removed from text) so a card can show
 //!   them and say so.
 //! - Stored payloads are bounded: tool results at [`MAX_RESULT_BYTES`] of text, assistant
-//!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`]. Image data is never
-//!   stored (counted only).
+//!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`], structured results by
+//!   [`results`]. Image data never enters an event: image blocks become
+//!   [`Mapped::attachments`] (stored by hash, `crate::attachments`) and the event carries
+//!   their references.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use dardanus_core::{Event, EventKind, EventSource, ItemId, SessionId, Timestamp};
 use serde_json::{Value, json};
@@ -27,6 +29,7 @@ use serde_json::{Value, json};
 mod assistant;
 mod init;
 mod result;
+pub mod results;
 mod system;
 mod tasks;
 mod tools;
@@ -52,15 +55,18 @@ pub const MAX_INPUT_BYTES: usize = 256 << 10;
 // ---------------------------------------------------------------------------------------
 
 /// One user message (SDKUserMessage): `content` blocks (text first, then images and
-/// documents), `parent_tool_use_id: null`, the Dardanus message id as `uuid`, and
-/// `origin: {kind: "human"}` because the user typed it (B2 SDK-68, CLN-23).
+/// documents), `parent_tool_use_id: null`, the Dardanus message id as `uuid`,
+/// `origin: {kind: "human"}` because the user typed it (B2 SDK-68, CLN-23), and `priority`
+/// stated explicitly: `next`, the CLI's default, reads a message sent during a turn into
+/// that turn after its current tool calls (TS:1809-1813; BT-09, P10).
 pub fn user_message(uuid: &str, content: Vec<Value>) -> Value {
     json!({
         "type": "user",
         "message": { "role": "user", "content": content },
         "parent_tool_use_id": null,
         "uuid": uuid,
-        "origin": { "kind": "human" }
+        "origin": { "kind": "human" },
+        "priority": "next"
     })
 }
 
@@ -204,23 +210,33 @@ pub enum ControlIn {
 /// State changes the session needs besides the events.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Signal {
-    /// `system/init`.
+    /// `system/init` (every one, also when it is mapped to a transient `sessionInfo`).
     Init {
         session_id: Option<String>,
         api_key_source: Option<String>,
         permission_mode: Option<String>,
         model: Option<String>,
+        /// `claude_code_version`, cleaned.
+        cli_version: Option<String>,
+        /// `capabilities`, cleaned (empty when the init lists none).
+        capabilities: Vec<String>,
     },
     /// `conversation_reset` (`/clear`): the conversation id changed.
     Reset { session_id: Option<String> },
     /// The main conversation produced model output (a turn is running).
     Activity,
-    /// A `result`: the turn ended.
-    TurnEnded { failed: bool, total_cost_usd: Option<f64> },
+    /// A `result`: the turn ended. `queued` is its `queued_turn_count`: messages that wait
+    /// for turns of their own, so the chat keeps working (BT-09).
+    TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64 },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
-    /// The live background-task set (`system/background_tasks_changed`).
+    /// The size of the live background-task set (`system/background_tasks_changed`),
+    /// ambient tasks included.
     BackgroundTasks(usize),
+    /// `system/informational` with `tag: "settings_not_in_effect"`: its cleaned text. The
+    /// session stops the chat when the text names Dardanus's own `--settings` file
+    /// (extensions.md G13).
+    SettingsNotInEffect(String),
 }
 
 #[derive(Debug, Default)]
@@ -228,6 +244,8 @@ pub struct Mapped {
     pub events: Vec<Event>,
     pub signals: Vec<Signal>,
     pub control: Option<ControlIn>,
+    /// Images the events reference by hash, for the chat to store before it publishes them.
+    pub attachments: Vec<crate::attachments::NewAttachment>,
 }
 
 #[derive(Clone, Debug)]
@@ -237,6 +255,22 @@ struct ToolCall {
     agent_type: Option<String>,
     description: Option<String>,
 }
+
+/// A main-conversation `tool_use` block whose input streams now (E3).
+#[derive(Clone, Debug)]
+struct OpenToolInput {
+    index: u64,
+    tool_use_id: String,
+    /// Input bytes received so far (`input_json_delta`).
+    bytes: usize,
+    /// `bytes` when the last progress event went out.
+    reported: usize,
+}
+
+/// A `toolInputProgress` event goes out every this many input bytes.
+pub const TOOL_INPUT_STEP: usize = 1 << 10;
+/// Assistant message uuids remembered for retractions (P13), oldest dropped first.
+const MAX_REMEMBERED_UUIDS: usize = 512;
 
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
 const KNOWN_QUIET: &[&str] = &[
@@ -286,6 +320,28 @@ pub struct StreamMapper {
     /// task has not ended: task id (the agent id) to the call's tool use id. Kept across
     /// processes, so a notification without `tool_use_id` still finds its call.
     background: HashMap<String, String>,
+    /// The payload of this process's latest `system/init` (E11: an identical one is a
+    /// transient `sessionInfo`).
+    last_init: Option<Value>,
+    /// The permission mode the CLI reported last (init or `system/status`); a status with
+    /// the same mode stores no `permissionModeChanged`.
+    reported_mode: Option<String>,
+    /// The content block of the main conversation's streamed message that is open now
+    /// (between its `content_block_start` and `content_block_stop`): the block index of
+    /// the `assistant` message that arrives for it (P14).
+    open_block: Option<u64>,
+    /// When the open thinking block began (its index and time; CU-09).
+    thinking_started: Option<(u64, Timestamp)>,
+    /// The `message_start` usage and model of the streamed message: the input and cache
+    /// counts of its `usageUpdated`, whose output comes from `message_delta` (P9).
+    stream_usage: Option<Value>,
+    stream_model: Option<String>,
+    open_tool: Option<OpenToolInput>,
+    /// Item ids per `assistant` message uuid (retractions, P13), and their order.
+    by_uuid: HashMap<String, Vec<String>>,
+    uuid_order: VecDeque<String>,
+    /// The latest text per `system/notification` key (a repeat is not stored again).
+    notified: HashMap<String, String>,
 }
 
 impl StreamMapper {
@@ -301,6 +357,16 @@ impl StreamMapper {
             last_usage: None,
             context_tokens: None,
             background: HashMap::new(),
+            last_init: None,
+            reported_mode: None,
+            open_block: None,
+            thinking_started: None,
+            stream_usage: None,
+            stream_model: None,
+            open_tool: None,
+            by_uuid: HashMap::new(),
+            uuid_order: VecDeque::new(),
+            notified: HashMap::new(),
         }
     }
 
@@ -338,8 +404,14 @@ impl StreamMapper {
             out.push(e);
         }
         self.blocks.clear();
-        self.stream_message = None;
-        self.open_thinking = None;
+        self.end_stream_message();
+        // The next process starts afresh: its first init is stored, its first mode report
+        // is a change.
+        self.last_init = None;
+        self.reported_mode = None;
+        self.by_uuid.clear();
+        self.uuid_order.clear();
+        self.notified.clear();
         if self.compacting {
             self.compacting = false;
             out.push(self.event(ts, EventKind::CompactionFinished, json!({ "ended": reason })));
@@ -402,6 +474,69 @@ impl StreamMapper {
     fn parent(v: &Value) -> Option<String> {
         s(v, "parent_tool_use_id").filter(|p| !p.is_empty()).map(str::to_string)
     }
+
+    /// Forgets the streamed message: its open block, thinking start, usage and tool input.
+    fn end_stream_message(&mut self) {
+        self.stream_message = None;
+        self.open_thinking = None;
+        self.open_block = None;
+        self.thinking_started = None;
+        self.stream_usage = None;
+        self.stream_model = None;
+        self.open_tool = None;
+    }
+
+    /// An approved tool call's duration counts from the user's answer, not from its
+    /// `tool_use` (P28): the time the user took is not the tool's.
+    pub fn restart_tool_clock(&mut self, tool_use_id: &str, ts: Timestamp) {
+        if let Some(call) = self.tools.get_mut(tool_use_id) {
+            call.started = ts;
+        }
+    }
+
+    /// Remembers the item ids an `assistant` message uuid produced (bounded).
+    fn remember_uuid(&mut self, uuid: &str, items: Vec<String>) {
+        if uuid.is_empty() || items.is_empty() {
+            return;
+        }
+        if !self.by_uuid.contains_key(uuid) {
+            self.uuid_order.push_back(uuid.to_string());
+            while self.uuid_order.len() > MAX_REMEMBERED_UUIDS {
+                if let Some(old) = self.uuid_order.pop_front() {
+                    self.by_uuid.remove(&old);
+                }
+            }
+        }
+        self.by_uuid.entry(uuid.to_string()).or_default().extend(items);
+    }
+
+    /// The item ids of the `assistant` messages `uuids` names (those this mapper saw), each
+    /// once; they are forgotten after this.
+    fn retract(&mut self, uuids: Option<&Value>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for u in uuids.and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if let Some(items) = self.by_uuid.remove(u) {
+                self.uuid_order.retain(|x| x != u);
+                for i in items {
+                    if !out.contains(&i) {
+                        out.push(i);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// `messagesRetracted { itemIds, reason }` when any item was retracted (P13).
+    fn retracted_event(&self, ts: Timestamp, items: Vec<String>, reason: &str, out: &mut Mapped) {
+        if !items.is_empty() {
+            out.events.push(self.event(
+                ts,
+                EventKind::Other("messagesRetracted".into()),
+                json!({ "itemIds": items, "reason": reason }),
+            ));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -425,6 +560,7 @@ mod tests {
         assert_eq!(*l.last().unwrap(), b'\n');
         let v: Value = serde_json::from_slice(&l).unwrap();
         assert_eq!(v["origin"], json!({ "kind": "human" }));
+        assert_eq!(v["priority"], "next", "stated, not left to the default");
         assert_eq!(v["parent_tool_use_id"], Value::Null);
         assert_eq!(v["message"]["content"][0]["text"], "a\nb");
         let r = control_success("r1", json!({ "behavior": "deny", "message": "no" }));

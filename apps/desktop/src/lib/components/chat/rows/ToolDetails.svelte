@@ -1,7 +1,9 @@
 <script lang="ts">
   // What an expanded tool row shows: edits as the diff view, a command with its output,
-  // other tools' input and result. Long output is cut to a preview with "Show more".
+  // other tools' input and result. Long output is cut to a preview with "Show more". Images
+  // the result carried (a screenshot, a Read of an image) show as thumbnails first (W2-09).
   import CircleX from '@lucide/svelte/icons/circle-x';
+  import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import DiffView from '$lib/components/cards/DiffView.svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { todosOf } from '$lib/chat/events';
@@ -23,6 +25,8 @@
   let todos = $derived(
     tool.toolKind === 'todo' ? todosOf((tool.input as Record<string, Value> | null)?.todos) : [],
   );
+  let images = $derived(tool.result?.images ?? []);
+  let large = $state(false);
 </script>
 
 {#snippet outputBlock()}
@@ -63,6 +67,28 @@
 {/snippet}
 
 <div class="mt-1 mb-2 ml-[26px] flex flex-col gap-2">
+  {#if images.length > 0}
+    <div class="flex flex-wrap items-start gap-2" data-tool-images={images.length}>
+      {#each images as image, i (image.hash)}
+        <button
+          type="button"
+          class="overflow-hidden rounded-lg border border-border transition-[max-height] duration-150 hover:border-border-strong"
+          title={large ? t('attachment.shrink') : t('attachment.enlarge')}
+          aria-label={large ? t('attachment.shrink') : t('attachment.enlarge')}
+          aria-pressed={large}
+          onclick={() => (large = !large)}
+        >
+          <AttachmentImage
+            {image}
+            alt={t('attachment.toolImage', { index: i + 1 })}
+            class={large
+              ? 'max-h-[560px] w-auto max-w-full object-contain'
+              : 'h-40 w-auto max-w-[min(100%,360px)]'}
+          />
+        </button>
+      {/each}
+    </div>
+  {/if}
   {#if diffs && diffs.length > 0}
     <DiffView {diffs} />
     {#if tool.error}

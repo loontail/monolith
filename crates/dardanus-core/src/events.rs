@@ -96,6 +96,14 @@ pub enum EventKind {
     PolicyViewChanged,
     /// The CLI's version changed between launches (W3-11).
     CliVersionChanged,
+    // -- Added by W2-04 (not reserved by W2-00a).
+    /// A `system/init` identical to the process's previous one: the same payload as
+    /// `VendorSessionStarted`, which is stored only for a process's first init and when an
+    /// init changes (E11 = protocol.md P8) (*transient*).
+    SessionInfo,
+    /// The CLI sent an API request and waits for its answer (`system/status`
+    /// `requesting`; P26) (*transient*).
+    Requesting,
     Other(String),
 }
 
@@ -161,6 +169,8 @@ impl EventKind {
             EventKind::PermissionDenied => Stored,
             EventKind::PolicyViewChanged => Stored,
             EventKind::CliVersionChanged => Stored,
+            EventKind::SessionInfo => Transient,
+            EventKind::Requesting => Transient,
             EventKind::Other(_) => Stored,
         }
     }
@@ -235,6 +245,8 @@ mod tests {
             (EventKind::PermissionDenied, "permissionDenied", Persistence::Stored),
             (EventKind::PolicyViewChanged, "policyViewChanged", Persistence::Stored),
             (EventKind::CliVersionChanged, "cliVersionChanged", Persistence::Stored),
+            (EventKind::SessionInfo, "sessionInfo", Persistence::Transient),
+            (EventKind::Requesting, "requesting", Persistence::Transient),
         ];
         for (kind, name, row) in rows {
             assert_eq!(kind.persistence(), row, "{kind:?}");

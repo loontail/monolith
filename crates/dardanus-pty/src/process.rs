@@ -10,7 +10,8 @@
 //! - the environment is the complete, explicit block of [`PipeConfig::env`]: nothing is
 //!   inherited from this process;
 //! - the child joins a kill-on-close Job Object atomically at creation
-//!   (`PROC_THREAD_ATTRIBUTE_JOB_LIST`), so every CreateProcess descendant is in the job;
+//!   (`PROC_THREAD_ATTRIBUTE_JOB_LIST`), so every CreateProcess descendant is in the job
+//!   (unless [`PipeConfig::silent_breakaway`], the sign-in's browser, BT-11);
 //! - only the three pipe ends are inherited (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), and the
 //!   spawn holds [`crate::spawn_lock`] like every other spawn of the app;
 //! - `CREATE_NO_WINDOW`: no console window ever appears.
@@ -39,11 +40,15 @@ pub struct PipeConfig {
     pub job: bool,
     /// Allow CREATE_BREAKAWAY_FROM_JOB children (off by default).
     pub breakaway_ok: bool,
+    /// Children of the child are created outside the job (`SILENT_BREAKAWAY_OK`; off by
+    /// default). Only for the no-console sign-in: the browser `claude auth login` starts
+    /// must outlive it, also on Cancel (BT-11). Ending the job then ends the child only.
+    pub silent_breakaway: bool,
 }
 
 impl PipeConfig {
     pub fn new(program: PathBuf, args: Vec<String>, env: Vec<(String, String)>, cwd: PathBuf) -> PipeConfig {
-        PipeConfig { program, args, env, cwd, job: true, breakaway_ok: false }
+        PipeConfig { program, args, env, cwd, job: true, breakaway_ok: false, silent_breakaway: false }
     }
 }
 
@@ -199,7 +204,7 @@ mod imp {
         let (child_out, our_out) = pipe(false, "stdout")?;
         let (child_err, our_err) = pipe(false, "stderr")?;
 
-        let job = if config.job { Some(create_job(config.breakaway_ok)?) } else { None };
+        let job = if config.job { Some(create_job(config.breakaway_ok, config.silent_breakaway)?) } else { None };
         let mut attrs = AttrList::new(if job.is_some() { 2 } else { 1 })?;
         // Only these three handles are inherited, whatever else is inheritable right now.
         let inherit: [HANDLE; 3] = [handle(&child_in), handle(&child_out), handle(&child_err)];

@@ -13,8 +13,10 @@ use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, trunc
 const END_STATUSES: &[&str] = &["completed", "failed", "stopped"];
 
 impl StreamMapper {
-    /// `system/background_tasks_changed`: the full live set without ambient tasks.
+    /// `system/background_tasks_changed`: the full live set without ambient tasks in the
+    /// event; the signal counts them too (the close predicate, W2-03).
     pub(super) fn background_tasks(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let all = v.get("tasks").and_then(Value::as_array).map_or(0, Vec::len);
         let tasks: Vec<Value> = v
             .get("tasks")
             .and_then(Value::as_array)
@@ -30,7 +32,7 @@ impl StreamMapper {
                 })
             })
             .collect();
-        out.signals.push(Signal::BackgroundTasks(tasks.len()));
+        out.signals.push(Signal::BackgroundTasks(all));
         out.events.push(self.event(ts, EventKind::BackgroundTasksChanged, json!({ "tasks": tasks })));
     }
 

@@ -10,11 +10,16 @@ mod background;
 mod bash;
 mod big;
 mod elicit;
+mod notices;
 mod outside;
 mod plan;
 mod read;
+mod results;
+mod settings;
 mod thinking;
 mod todo;
+mod vanish;
+mod work;
 
 pub(super) use thinking::thinking_omitted;
 
@@ -23,10 +28,11 @@ use super::{Chat, Stop};
 use crate::knobs::Knob;
 
 pub(super) use background::Background;
+pub(super) use results::shaped;
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -67,6 +73,33 @@ impl Chat {
         }
         if lower.contains("elicit") {
             self.elicit(notes);
+        }
+        if lower.contains("bgshell") {
+            self.background_shell(acc, notes)?;
+        }
+        if lower.contains("watcher") {
+            self.ambient_watcher(notes);
+        }
+        if lower.contains("wakeup") {
+            self.schedule_wakeup(acc, notes)?;
+        }
+        if lower.contains("vanish") {
+            self.vanish(acc)?;
+        }
+        if lower.contains("screenshot") {
+            self.screenshot(acc, notes)?;
+        }
+        if lower.contains("notify") {
+            self.notify();
+        }
+        if lower.contains("refusal") {
+            self.refuse(notes);
+        }
+        if lower.contains("declined") {
+            self.decline();
+        }
+        if lower.contains("diskfull") {
+            self.disk_full(acc);
         }
         Ok(())
     }

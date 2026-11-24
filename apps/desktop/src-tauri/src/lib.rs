@@ -7,6 +7,7 @@
 //! before logging starts, and logging starts before anything else can fail, so every
 //! later problem lands in the (redacted) log.
 
+mod attachments;
 mod instance;
 mod ipc;
 mod links;

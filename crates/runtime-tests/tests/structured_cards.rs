@@ -223,6 +223,38 @@ async fn the_user_picks_where_an_always_rule_is_saved() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_the_process_can_no_longer_take_closes_the_card_with_session_ended() {
+    // BT-16: the CLI asks, then its process ends; the user's click comes too late.
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("vanish please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let id = request_id(&opened);
+    // The CLI is gone by now, but its helper holds stdout for 2.5 s, so the exit cleanup
+    // (which would close the card first) waits for the 2 s drain: the write itself fails.
+    assert!(h.wait_log("vanish", 1).await);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::ProcessExited), "still draining");
+    let err = chat.answer(id.clone(), pick("allow-once")).await.unwrap_err();
+    assert_eq!(dardanus_adapter_claude::adapter::error_code(&err), Some("notOpen"), "{err}");
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    rec.drain().await;
+    let closes: Vec<&dardanus_core::Event> = rec.seen[from..]
+        .iter()
+        .filter(|e| e.kind == EventKind::InteractionClosed && e.payload["requestId"] == opened.payload["request"]["id"])
+        .collect();
+    assert_eq!(closes.len(), 1, "closed once: {:?}", rec.kinds());
+    assert_eq!(closes[0].payload["reason"], "sessionEnded", "not expired");
+    assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::InteractionAnswered));
+    assert!(h.log_events("permission_answer").is_empty(), "nothing reached a CLI");
+    // A second click: still `notOpen`, nothing new.
+    let again = chat.answer(id, pick("allow-once")).await.unwrap_err();
+    assert_eq!(dardanus_adapter_claude::adapter::error_code(&again), Some("notOpen"));
+}
+
 /// The ids of a card's options.
 fn option_ids(opened: &dardanus_core::Event) -> Vec<String> {
     opened.payload["request"]["options"]

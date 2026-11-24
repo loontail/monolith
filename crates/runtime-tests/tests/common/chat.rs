@@ -4,17 +4,7 @@ use dardanus_adapter_claude::structured::{ChatMessage, ChatSession};
 use dardanus_core::{EventKind, InteractionAnswer, RequestId, SessionHandle};
 use serde_json::Value;
 
-use super::{Harness, Options, Recorder};
-
-/// BT-07, open until W2-03: like 2.1.330, fake-claude writes the transcript only with the
-/// first user message, and Dardanus resumes any chat whose process once started, so a
-/// chat whose first process ended before a message cannot start again (`--resume <id>`
-/// fails with "No conversation found"). Tests that end a process before its first message
-/// keep the fake's earlier start-time transcript (`FAKE_CLAUDE_LEGACY=transcript`) until
-/// W2-03 resumes only ids that have a transcript; then drop this call.
-pub fn until_bt07(o: Options) -> Options {
-    o.knob("FAKE_CLAUDE_LEGACY", "transcript")
-}
+use super::{Harness, Recorder};
 
 pub fn pick(id: &str) -> InteractionAnswer {
     InteractionAnswer {

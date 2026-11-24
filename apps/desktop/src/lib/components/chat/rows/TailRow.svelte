@@ -96,6 +96,7 @@
 {:else if tail === 'refusal' && session.refusal}
   <RefusalCard
     error={session.refusal}
+    chat={session.id}
     busy={session.sending || session.pending !== null}
     {onSignIn}
     onRetry={onResend}

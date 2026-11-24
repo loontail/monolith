@@ -8,6 +8,13 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.close': 'Close settings',
   'settings.sections': 'Settings sections',
   'settings.general': 'General',
+  'settings.chats': 'Chats',
+  'settings.chats.body': 'How chats start.',
+  'settings.chats.thinking': 'Show thinking summaries',
+  'settings.chats.thinkingHint':
+    'Claude Code sends a short summary of the model’s thinking, shown in the thinking rows.',
+  'settings.chats.thinkingUnavailable': 'Not available in this Claude Code version',
+  'settings.chats.applies': 'Changes apply from the next start of a chat.',
   'settings.accounts': 'Accounts',
   'settings.projects': 'Projects',
   'settings.commandLine': 'Command line',
