@@ -3,14 +3,18 @@ import type { ModelInfo } from '$lib/runtime/types';
 import { modeName } from './composer';
 import {
   autoAvailable,
+  billsCredits,
   effectiveOf,
   effortLevels,
+  fableIds,
   findModel,
-  mentionsCredits,
+  isChosen,
+  isFable,
   modelLabel,
   modelName,
   modelsOf,
   modelTitle,
+  reportedLabel,
   ultracodeBlock,
 } from './models';
 
@@ -76,9 +80,48 @@ describe('the model chip from the CLI catalog (no fixed list)', () => {
     expect(modelLabel([], null, null)).toBeNull();
   });
 
-  it('notes usage credits only where the CLI’s own description says so', () => {
-    expect(mentionsCredits(findModel(catalog, 'fable'))).toBe(true);
-    expect(mentionsCredits(findModel(catalog, 'opus'))).toBe(false);
+  it('notes usage credits on the Fable rows, keyed on the alias and its ids (L18)', () => {
+    const fable = findModel(catalog, 'fable') as ModelInfo;
+    expect(billsCredits(catalog, fable)).toBe(true);
+    expect(billsCredits(catalog, findModel(catalog, 'opus') as ModelInfo)).toBe(false);
+    // Not keyed on the wording: a Fable row that does not say "credit" still has the note,
+    // another row that does say it has none.
+    const quiet = [
+      row('fable', { resolvedModel: 'claude-fable-5-2', description: 'For the hardest tasks' }),
+      row('opus', { description: 'Uses your plan’s credits like any model' }),
+    ];
+    expect(billsCredits(quiet, quiet[0] as ModelInfo)).toBe(true);
+    expect(billsCredits(quiet, quiet[1] as ModelInfo)).toBe(false);
+  });
+
+  it('knows Fable by its alias, the ids the catalog lists for it, and Fable ids', () => {
+    expect(fableIds(catalog)).toEqual(['fable', 'claude-fable-5-2']);
+    for (const m of ['fable', 'FABLE', 'fable[1m]', 'claude-fable-5-2', 'claude-fable-6-0'])
+      expect(isFable(catalog, m), m).toBe(true);
+    for (const m of ['opus', 'default', 'claude-opus-5-5', 'fabler', 'unfable', ''])
+      expect(isFable(catalog, m), m).toBe(false);
+    // A catalog that lists Fable under an id of its own.
+    const own = [row('fable', { resolvedModel: 'x-model-7' })];
+    expect(isFable(own, 'x-model-7')).toBe(true);
+    // The account's default is Fable when its row resolves to a Fable id.
+    expect(isFable(catalog, null)).toBe(false);
+    expect(isFable([row('default', { resolvedModel: 'claude-fable-5-2' })], null)).toBe(true);
+  });
+
+  it('prefers an exact value over a resolved id, and checks one row (W2-04 note)', () => {
+    // The default row resolves to the same id as the Opus row.
+    expect(findModel(catalog, 'claude-opus-5-5')?.value).toBe('opus');
+    const ids = [
+      row('default', { resolvedModel: 'claude-opus-5-5' }),
+      row('claude-opus-5-5', { resolvedModel: 'claude-opus-5-5', displayName: 'Opus 5.5' }),
+    ];
+    expect(findModel(ids, 'claude-opus-5-5')?.value).toBe('claude-opus-5-5');
+    const checked = catalog.filter((m) => isChosen(catalog, m, 'claude-opus-5-5')).map((m) => m.value);
+    expect(checked).toEqual(['opus']);
+    expect(catalog.filter((m) => isChosen(catalog, m, null)).map((m) => m.value)).toEqual(['default']);
+    // What a running CLI reports reads as its model, not "Default (recommended)".
+    expect(reportedLabel(catalog, 'claude-opus-5-5')).toBe('Opus 5.5');
+    expect(reportedLabel(catalog, 'claude-sonnet-4-20250514')).toBe('Sonnet 4');
   });
 });
 

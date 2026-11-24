@@ -1,7 +1,8 @@
 <script lang="ts">
   // An icon-only button: always an aria-label and a tooltip (300 ms, from the provider),
   // with the shortcut in the tooltip when there is one (R4). Extra props (e.g. a menu
-  // trigger's) reach the button.
+  // trigger's) reach the button. Focus a closing menu hands back (no keyboard focus) opens
+  // no tooltip, so it does not stay after the menu closed (ux-audit P2-10).
   import type { Tooltip as TooltipPrimitive } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import { buttonVariants, type ButtonSize } from '$lib/components/ui/button/index.js';
@@ -26,7 +27,7 @@
   } = $props();
 </script>
 
-<Tooltip.Root>
+<Tooltip.Root ignoreNonKeyboardFocus>
   <Tooltip.Trigger {...rest}>
     {#snippet child({ props })}
       <button

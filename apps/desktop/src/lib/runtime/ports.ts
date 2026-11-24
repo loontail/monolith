@@ -9,7 +9,7 @@
 // the composer or the focused login console, a click (hard constraint 4).
 
 import type {
-  Applied,
+  ApplyOutcome,
   ChatOptions,
   ChatSendResult,
   CliInfo,
@@ -151,10 +151,18 @@ export interface SessionPort {
   interrupt(sessionId: SessionId): Promise<Result<null>>;
   /** -> `session_stop(sessionId, false)`: the process ends; the next message resumes the chat. */
   stop(sessionId: SessionId): Promise<Result<{ exited: boolean }>>;
-  /** -> `session_set_model`: now while the process runs, otherwise at the next start. */
-  setModel(sessionId: SessionId, model: string | null): Promise<Result<Applied>>;
-  /** -> `session_set_permission_mode`: now while the process runs, otherwise at the next start. */
-  setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<Applied>>;
+  /**
+   * -> `session_set_model`: now while the process runs, otherwise at the next start; with the
+   * chat's stored options after it.
+   */
+  setModel(sessionId: SessionId, model: string | null): Promise<Result<ApplyOutcome>>;
+  /** -> `session_set_permission_mode`: as `setModel`. */
+  setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_options(sessionId)`: the chat's stored options, what its next start or resume
+   * uses (CU-15). A read; nothing reaches a CLI.
+   */
+  options(sessionId: SessionId): Promise<Result<ChatOptions>>;
   /**
    * -> `session_apply_settings(sessionId, {effort, ultracode})`: always both. Now while the
    * process runs (then what the CLI applies), otherwise at the next start.

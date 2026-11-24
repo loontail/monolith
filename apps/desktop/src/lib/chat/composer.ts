@@ -57,15 +57,31 @@ export function slashQuery(draft: string, caret: number): string | null {
   return word.slice(1);
 }
 
+/** The most rows the `/` menu shows; the rest are counted in its last row (CU-10). */
+export const SLASH_LIMIT = 200;
+
 /** Commands matching the query: prefix matches first, then the rest, both by name. */
-export function slashMatches(commands: readonly string[], query: string, limit = 40): string[] {
+export function slashMatches(commands: readonly string[], query: string, limit = SLASH_LIMIT): string[] {
+  return slashMenu(commands, query, limit).matches;
+}
+
+/**
+ * The `/` menu for a query: at most `limit` matches, and how many more there are (shown as
+ * "N more, keep typing", never cut silently, CU-10).
+ */
+export function slashMenu(
+  commands: readonly string[],
+  query: string,
+  limit = SLASH_LIMIT,
+): { matches: string[]; more: number } {
   const q = query.toLowerCase();
   const names = [...new Set(commands.map((c) => c.replace(/^\//u, '')).filter(Boolean))];
   const starts = names.filter((n) => n.toLowerCase().startsWith(q)).sort((a, b) => a.localeCompare(b));
   const contains = names
     .filter((n) => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q))
     .sort((a, b) => a.localeCompare(b));
-  return [...starts, ...contains].slice(0, limit);
+  const all = [...starts, ...contains];
+  return { matches: all.slice(0, limit), more: Math.max(0, all.length - limit) };
 }
 
 /** The draft with the picked command in place of the typed word (nothing is sent). */
@@ -127,6 +143,27 @@ export async function readAttachment(
     dataBase64: data,
     url: `data:${file.type};base64,${data}`,
   };
+}
+
+/** What a paste in the composer does (CU-17). */
+export type PasteAction = 'text' | 'attach';
+
+/**
+ * A paste: text stays text. Office apps (Excel, Word, OneNote) put a rendered picture of
+ * the copied cells next to their text, and Chromium shows it as an image file; the text
+ * wins, and Ctrl+Shift+V (`asImage`) pastes the picture instead. Files without plain text
+ * (a copied image, whose clipboard may hold an HTML `<img>` only) attach.
+ */
+export function pasteAction(clip: {
+  files: number;
+  /** The clipboard's `text/plain`. */
+  text: string;
+  /** The paste came with Ctrl+Shift+V. */
+  asImage: boolean;
+}): PasteAction {
+  if (clip.files === 0) return 'text';
+  if (clip.asImage) return 'attach';
+  return clip.text.trim() !== '' ? 'text' : 'attach';
 }
 
 export function formatBytes(bytes: number): string {

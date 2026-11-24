@@ -368,6 +368,40 @@ export class ChatTimeline {
     return item;
   }
 
+  /**
+   * The runtime took the message and named its `userPrompt` (`session_send`'s item id): the
+   * bubble is confirmed by that id from now on, never by its text (W2-07a). When the event
+   * came first and confirmed another bubble with that id, this one was a duplicate.
+   */
+  bindLocal(item: UserItem, itemId: string): void {
+    if (item.itemId === itemId) return;
+    const known = this.#byItemId.get(itemId);
+    if (known && known !== item) {
+      if (item.pending) this.#drop(item);
+      return;
+    }
+    if (item.itemId === null) {
+      item.itemId = itemId;
+      this.#byItemId.set(itemId, item);
+    }
+  }
+
+  /** A duplicate bubble goes away; the turn it is part of stays as it is. */
+  #drop(item: UserItem): void {
+    const q = this.#queued.indexOf(item);
+    if (q >= 0) {
+      this.#queued.splice(q, 1);
+      this.#queuedDirty = true;
+    } else {
+      const i = this.#root.indexOf(item);
+      if (i < 0) return;
+      this.#root.splice(i, 1);
+      this.#byKey.delete(item.key);
+      this.#dirty.add(null);
+    }
+    this.#publish();
+  }
+
   /** A message that could not be sent goes away again (its text returns to the draft). */
   removeLocal(item: UserItem): void {
     const q = this.#queued.indexOf(item);
@@ -457,7 +491,10 @@ export class ChatTimeline {
   }
 
   #userPrompt(e: Extract<ChatEvent, { type: 'userPrompt' }>): void {
-    const pendingText = (x: ChatItem) => x instanceof UserItem && x.pending && x.text === e.text;
+    // By its id first; a bubble whose send has not returned yet (no id) by its text. A bubble
+    // bound to another id is never taken by text (two sends of the same words, W2-07a).
+    const pendingText = (x: ChatItem) =>
+      x instanceof UserItem && x.pending && x.itemId === null && x.text === e.text;
     const known = e.itemId ? this.#byItemId.get(e.itemId) : undefined;
     const local =
       known ??

@@ -329,7 +329,7 @@ describe('a new chat in a worktree and the trust gate (W2-11)', () => {
       .fn<Runtime['sessions']['start']>()
       .mockResolvedValueOnce(refused('trustRequired'))
       .mockResolvedValueOnce(ok({ sessionId: 's1' }));
-    const send = vi.fn(async () => ok({ queued: false, held: false, reason: null }));
+    const send = vi.fn(async () => ok({ queued: false, held: false, reason: null, itemId: null }));
     const rt: Runtime = {
       ...notConnected,
       available: true,

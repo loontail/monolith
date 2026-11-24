@@ -5,7 +5,10 @@
   // edits, Plan and Auto; Auto is disabled with its reason where the model lacks it or
   // policy turns it off (`disableAutoMode`, docs/design/policy.md). Bypass is shown disabled
   // (brief 3.7: only in an isolated worktree chat, which does not exist yet). A change is the user's pick; the caller applies it
-  // (live where the CLI supports it, else on the next start).
+  // (live where the CLI supports it, else on the next start). Honest chips (W2-07a): a
+  // running chat's model chip names what its CLI reports; a pick on its way shows a spinner.
+  // The "may use usage credits" note is keyed on the `fable` alias and its catalog ids
+  // (L18), never on the description's wording, and there is no credits action.
   import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
   import Bot from '@lucide/svelte/icons/bot';
   import Check from '@lucide/svelte/icons/check';
@@ -13,6 +16,7 @@
   import CircleDollarSign from '@lucide/svelte/icons/circle-dollar-sign';
   import FilePen from '@lucide/svelte/icons/file-pen';
   import Gauge from '@lucide/svelte/icons/gauge';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import ShieldOff from '@lucide/svelte/icons/shield-off';
@@ -23,12 +27,14 @@
   import { EFFORT_LABEL, MODE_HINT, MODE_LABEL, modeName, PERMISSION_MODES } from '$lib/chat/composer';
   import {
     autoAvailable,
+    billsCredits,
     effortLevels,
     findModel,
-    mentionsCredits,
+    isChosen,
     modelLabel,
     modelName,
     modelTitle,
+    reportedLabel,
     ultracodeBlock,
   } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -40,11 +46,13 @@
     ModelInfo,
     PermissionMode,
   } from '$lib/runtime/types';
+  import type { OptionKind } from '$lib/stores/options.svelte';
   import { cn } from '$lib/utils';
 
   let {
     model,
     reportedModel = null,
+    runningModel = null,
     catalog,
     mode,
     effort,
@@ -54,14 +62,17 @@
     disabled = false,
     compact = false,
     autoPolicy = false,
+    pending = null,
     onModel,
     onMode,
     onEffort,
   }: {
     /** The chat's chosen model (a catalog value); null is the account's default. */
     model: string | null;
-    /** What the running CLI reported (init event). */
+    /** What the CLI reported (init event), also from an earlier run. */
     reportedModel?: string | null;
+    /** The model the running CLI reports now: the chip names it (honest chips). */
+    runningModel?: string | null;
     /** The CLI's model catalog (empty until a chat of the account has started). */
     catalog: readonly ModelInfo[];
     /** The chosen mode, or the one the CLI reported (shown as reported). */
@@ -77,6 +88,8 @@
     compact?: boolean;
     /** Policy turns Auto off for this chat's account and folder (`disableAutoMode`). */
     autoPolicy?: boolean;
+    /** The chip whose pick is on its way to the CLI (a spinner on it). */
+    pending?: OptionKind | null;
     onModel: (model: string | null) => void;
     onMode: (mode: PermissionMode) => void;
     onEffort: (settings: EffortSettings) => void;
@@ -91,7 +104,11 @@
   };
 
   let info = $derived(findModel(catalog, model, reportedModel));
-  let modelText = $derived(modelLabel(catalog, model, reportedModel) ?? t('model.default'));
+  let modelText = $derived(
+    runningModel
+      ? reportedLabel(catalog, runningModel)
+      : (modelLabel(catalog, model, reportedModel) ?? t('model.default')),
+  );
   let known = $derived(PERMISSION_MODES.includes(mode as PermissionMode));
   let ModeIcon = $derived(known ? modeIcon[mode as PermissionMode] : ShieldCheck);
   let modeText = $derived(modeName(mode, t));
@@ -119,7 +136,7 @@
 
   function chosen(m: ModelInfo): boolean {
     if (model === null) return m.value === 'default';
-    return m.value === model || m.resolvedModel === model;
+    return isChosen(catalog, m, model);
   }
 
   function capabilities(m: ModelInfo): string {
@@ -139,10 +156,17 @@
 <DropdownMenu.Root>
   <DropdownMenu.Trigger {disabled}>
     {#snippet child({ props })}
-      <button type="button" {...props} class={chip} aria-label={`${t('model.label')}: ${modelText}`}>
+      <button
+        type="button"
+        {...props}
+        class={chip}
+        aria-label={`${t('model.label')}: ${modelText}`}
+        aria-busy={pending === 'model'}
+        data-pending={pending === 'model' ? '' : undefined}
+      >
         <Sparkles class="size-3.5 shrink-0" />
         <span class="truncate @max-[540px]/composer:sr-only">{modelText}</span>
-        <ChevronDown class="size-3 shrink-0 opacity-60" />
+        {@render state('model')}
       </button>
     {/snippet}
   </DropdownMenu.Trigger>
@@ -166,7 +190,7 @@
         </DropdownMenu.Item>
       {:else}
         {#each catalog as m (m.value)}
-          {@const credits = mentionsCredits(m)}
+          {@const credits = billsCredits(catalog, m)}
           {@const caps = capabilities(m)}
           <DropdownMenu.Item
             class="h-auto items-start py-2"
@@ -209,6 +233,15 @@
   </DropdownMenu.Content>
 </DropdownMenu.Root>
 
+{#snippet state(kind: OptionKind)}
+  {#if pending === kind}
+    <LoaderCircle class="size-3 shrink-0 animate-spin" aria-hidden="true" />
+    <span class="sr-only">{t('composer.pending')}</span>
+  {:else}
+    <ChevronDown class="size-3 shrink-0 opacity-60" />
+  {/if}
+{/snippet}
+
 <DropdownMenu.Root>
   <DropdownMenu.Trigger {disabled}>
     {#snippet child({ props })}
@@ -217,10 +250,12 @@
         {...props}
         class={cn(chip, mode !== 'default' && 'text-foreground')}
         aria-label={`${t('mode.label')}: ${modeText}`}
+        aria-busy={pending === 'mode'}
+        data-pending={pending === 'mode' ? '' : undefined}
       >
         <ModeIcon class="size-3.5 shrink-0" />
         <span class={cn('truncate @max-[620px]/composer:sr-only', compact && 'sr-only')}>{modeText}</span>
-        <ChevronDown class="size-3 shrink-0 opacity-60" />
+        {@render state('mode')}
       </button>
     {/snippet}
   </DropdownMenu.Trigger>
@@ -274,6 +309,8 @@
         {...props}
         class={cn(chip, (effort || ultracode) && 'text-foreground')}
         aria-label={`${t('effort.label')}: ${effort ? levelLabel(effort) : defaultText}${ultracode ? ` · ${t('effort.ultracode')}` : ''}`}
+        aria-busy={pending === 'effort'}
+        data-pending={pending === 'effort' ? '' : undefined}
       >
         {#if ultracode}<Workflow class="size-3.5 shrink-0" />{:else}<Gauge class="size-3.5 shrink-0" />{/if}
         <span
@@ -283,7 +320,7 @@
               · {t('effort.ultracode')}
             </span>{/if}
         </span>
-        <ChevronDown class="size-3 shrink-0 opacity-60" />
+        {@render state('effort')}
       </button>
     {/snippet}
   </DropdownMenu.Trigger>

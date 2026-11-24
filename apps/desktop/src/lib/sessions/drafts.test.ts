@@ -69,7 +69,7 @@ const plan: InteractionRequest = {
 function runtime() {
   const handlers = new Map<string, EventsHandler>();
   const send = vi.fn(async (): Promise<Result<ChatSendResult>> =>
-    ok({ queued: false, held: false, reason: null }),
+    ok({ queued: false, held: false, reason: null, itemId: null }),
   );
   const answer = vi.fn(async (): Promise<Result<null>> => ok(null));
   const rt: Runtime = {

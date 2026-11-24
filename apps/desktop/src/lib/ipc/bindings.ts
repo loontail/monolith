@@ -163,15 +163,16 @@ export const commands = {
 	sessionStop: (sessionId: SessionId, force: boolean, options?: InvokeOptions) => typedError<StopResult, CommandError_Serialize>(__TAURI_INVOKE("session_stop", { sessionId, force }, options)),
 	/**
 	 *  The chat's model: a control request while its process runs, otherwise from the next
-	 *  start (`applied`). `null` returns to the CLI's default at the next start.
+	 *  start (`applied`). `null` returns to the CLI's default at the next start. Stored only
+	 *  where it is in effect or applies at the next start ([`keep_change`]).
 	 */
-	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
+	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
 	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
 	 *  while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
 	 *  running CLI does not take it (`auto` on a model without it).
 	 */
-	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
+	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
 	/**
 	 *  The effort level and the Ultracode switch, always both (spec §4): an
 	 *  `apply_flag_settings` control request while the chat's process runs (then
@@ -190,6 +191,11 @@ export const commands = {
 	 *  home composer before a chat runs. Empty when no chat of the profile has run yet.
 	 */
 	profileModels: (profileId: ProfileId, options?: InvokeOptions) => typedError<ModelCatalog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_models", { profileId }, options)),
+	/**
+	 *  The chat's stored options (CU-15): the chips show them when the chat opens, before its
+	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
+	 */
+	sessionOptions: (sessionId: SessionId, options?: InvokeOptions) => typedError<ChatOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_options", { sessionId }, options)),
 	/**  Renames a chat (1-200 printable characters). */
 	chatRename: (sessionId: SessionId, title: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("chat_rename", { sessionId, title }, options)),
 	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
@@ -318,9 +324,28 @@ export type AppWarning_Serialize = {
 };
 
 /**  Where a model or permission-mode change took effect. */
-export type ApplyResult = {
+export type ApplyResult = ApplyResult_Serialize | ApplyResult_Deserialize;
+
+/**  Where a model or permission-mode change took effect. */
+export type ApplyResult_Deserialize = {
 	/**  "now" (the running process took it) or "nextStart". */
 	applied: string,
+	/**
+	 *  The chat's stored options after the call ([`keep_change`]): what the chips show
+	 *  for the next start (CU-15).
+	 */
+	options: ChatOptions_Deserialize,
+};
+
+/**  Where a model or permission-mode change took effect. */
+export type ApplyResult_Serialize = {
+	/**  "now" (the running process took it) or "nextStart". */
+	applied: string,
+	/**
+	 *  The chat's stored options after the call ([`keep_change`]): what the chips show
+	 *  for the next start (CU-15).
+	 */
+	options: ChatOptions_Serialize,
 };
 
 /**  One base the user can start from. */
@@ -1421,6 +1446,11 @@ export type SendResult_Deserialize = {
 	reason?: string | null,
 	/**  Notes about the text (none for chats today; kept for the composer). */
 	warnings: string[],
+	/**
+	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
+	 *  by it (W2-07a). `None` when nothing was written (`held`).
+	 */
+	itemId?: string | null,
 };
 
 /**  The result of a send. */
@@ -1436,6 +1466,11 @@ export type SendResult_Serialize = {
 	reason: string | null,
 	/**  Notes about the text (none for chats today; kept for the composer). */
 	warnings: string[],
+	/**
+	 *  The item id of the message's `userPrompt` event: the composer's bubble is confirmed
+	 *  by it (W2-07a). `None` when nothing was written (`held`).
+	 */
+	itemId: string | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -1555,6 +1590,8 @@ export type SettingsResult_Deserialize = {
 	applied: string,
 	/**  Read back from the CLI after a change it took; `None` when it was not asked. */
 	effective?: EffectiveView_Deserialize | null,
+	/**  The chat's stored options after the call ([`keep_change`]). */
+	options: ChatOptions_Deserialize,
 };
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
@@ -1563,6 +1600,8 @@ export type SettingsResult_Serialize = {
 	applied: string,
 	/**  Read back from the CLI after a change it took; `None` when it was not asked. */
 	effective: EffectiveView_Serialize | null,
+	/**  The chat's stored options after the call ([`keep_change`]). */
+	options: ChatOptions_Serialize,
 };
 
 export type SignInState = 
