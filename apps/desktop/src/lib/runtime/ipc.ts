@@ -146,10 +146,18 @@ const TRUST_KINDS: readonly TrustItemKind[] = [
   'skill',
   'agent',
   'command',
+  'injected',
+  'outputStyle',
+  'rule',
+  'workflow',
+  'sessionMod',
   'unreadable',
 ];
 
-/** `project_trust_status`'s answer; unknown item kinds show as "other". */
+/**
+ * `project_trust_status`'s answer; unknown item kinds show as "other", and an item whose
+ * timing is unknown counts as running now.
+ */
 export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
   const items: TrustItem[] = (status.items ?? []).map((item) => ({
     kind: TRUST_KINDS.includes(item.kind as TrustItemKind) ? (item.kind as TrustItemKind) : 'other',
@@ -158,6 +166,8 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
     source: item.source || null,
     warning: item.warning ?? null,
     blocking: item.blocking === true,
+    applies: item.applies === 'cliTrust' ? 'cliTrust' : 'now',
+    flags: Array.isArray(item.flags) ? item.flags.filter((f) => typeof f === 'string') : [],
   }));
   return {
     trusted: status.trusted,
@@ -165,6 +175,7 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
     items,
     blocking: status.blocking === true,
     changed: !status.trusted && status.acceptedAt !== null && status.acceptedAt !== undefined,
+    gateUpdated: !status.trusted && status.gateUpdated === true,
     folder: status.folder || null,
   };
 }
@@ -280,9 +291,10 @@ export const ipcRuntime: Runtime = {
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
   },
   trust: {
-    status: (projectId) => map(() => commands.projectTrustStatus(projectId), trustStatusOf),
-    accept: (projectId, fingerprint) =>
-      map(() => commands.projectTrustAccept(projectId, fingerprint), trustStatusOf),
+    status: (projectId, sessionId) =>
+      map(() => commands.projectTrustStatus(projectId, sessionId ?? null), trustStatusOf),
+    accept: (projectId, fingerprint, sessionId) =>
+      map(() => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null), trustStatusOf),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),

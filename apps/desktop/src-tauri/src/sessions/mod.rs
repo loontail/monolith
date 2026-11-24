@@ -109,7 +109,7 @@ impl SessionRegistry {
             .ok_or_else(|| CommandError::refused("notRunning", format!("chat {id} is not open")))
     }
 
-    fn find(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
+    pub(crate) fn find(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
         lock(&self.live).get(id).cloned()
     }
 

@@ -4,15 +4,21 @@
 //! fingerprint. Chats refuse to start (`trustRequired`) until it is recorded, and again
 //! when what the folder runs changes. The CLI's own trust is never accepted for the user.
 //!
-//! The record lives in the settings table (`project.trust.<projectId>`); the inspection
-//! reads only the project files `dardanus_adapter_claude::trust` lists.
+//! Given a chat, both also cover the mods that chat's resume loads from its own mods
+//! folder (SDK-30): they are listed with the folder's items, and the user's trust is
+//! recorded for exactly those mods, per chat.
+//!
+//! The records live in the settings table (`project.trust.<projectId>`,
+//! `session.trust.mods.<sessionId>`); the inspection reads only the project files
+//! `dardanus_adapter_claude::trust` lists and the chat's mods folder.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use dardanus_adapter_claude::adapter::normalize_cwd;
 use dardanus_adapter_claude::session::now;
 use dardanus_adapter_claude::trust::{self, TrustReport};
-use dardanus_core::{Project, ProjectId, Timestamp};
+use dardanus_core::{Project, ProjectId, Session, SessionId, Timestamp};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -22,9 +28,29 @@ fn key(id: &ProjectId) -> String {
     format!("project.trust.{id}")
 }
 
+fn mods_key(id: &SessionId) -> String {
+    format!("session.trust.mods.{id}")
+}
+
+/// Records written before W2-08 have no scheme: the gate's first canonical form.
+fn legacy_scheme() -> u32 {
+    1
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TrustRecord {
+    fingerprint: String,
+    accepted_at: Timestamp,
+    /// The [`trust::SCHEME`] the fingerprint was computed with.
+    #[serde(default = "legacy_scheme")]
+    scheme: u32,
+}
+
+/// The session mods the user trusted for one chat.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModsRecord {
     fingerprint: String,
     accepted_at: Timestamp,
 }
@@ -34,24 +60,34 @@ struct TrustRecord {
 #[serde(rename_all = "camelCase")]
 pub struct TrustItemView {
     /// `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
-    /// `agent`, `command` or `unreadable`.
+    /// `agent`, `command`, `injected`, `outputStyle`, `rule`, `workflow`, `sessionMod` or
+    /// `unreadable`.
     pub kind: String,
-    /// The project-relative file or folder (`.claude\settings.json`).
+    /// The file or folder, relative to the project folder (`.claude\settings.json`,
+    /// `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
     pub source: String,
     pub name: String,
-    /// What runs (a command line or URL); env values are never shown.
+    /// What runs (a command line or URL, a skill's frontmatter keys); env values are never
+    /// shown.
     pub detail: Option<String>,
     /// `sessionStart`, `providerOverride` or `credentials`.
     pub warning: Option<String>,
     /// Chats cannot run in this folder while it is present.
     pub blocking: bool,
+    /// `now` (runs in chats without any trust) or `cliTrust` (only once Claude Code itself
+    /// trusts the folder).
+    pub applies: String,
+    /// `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+    /// `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+    /// `badHeader`, `unreadable`, `protected`, `truncated`.
+    pub flags: Vec<String>,
 }
 
-/// The trust state of a project folder.
+/// The trust state of a project folder (and a chat's session mods).
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct TrustStatus {
-    /// The user trusted exactly what the folder runs now.
+    /// The user trusted exactly what the folder (and the chat's resume) runs now.
     pub trusted: bool,
     /// What `project_trust_accept` takes back.
     pub fingerprint: String,
@@ -60,6 +96,9 @@ pub struct TrustStatus {
     pub blocking: bool,
     /// When the user last trusted this folder (possibly for an older fingerprint).
     pub accepted_at: Option<Timestamp>,
+    /// The folder was trusted before Dardanus checked as much as it does now (an older
+    /// gate): it asks once more, and the dialog says why.
+    pub gate_updated: bool,
     /// The inspected folder.
     pub folder: String,
 }
@@ -69,15 +108,48 @@ fn inspect(project: &Project) -> Result<TrustReport, CommandError> {
     Ok(trust::inspect(&cwd))
 }
 
+/// The profile's config folder and the conversation a resume of `session` continues: the
+/// open chat's own (it may have moved on), else the stored session's latest.
+fn mods_place(rt: &Runtime, session: &Session) -> Option<(PathBuf, String)> {
+    let profile = crate::profiles::get_profile(rt, &session.profile_id).ok()?;
+    let dir = rt.adapter.account_config_dir(&profile)?;
+    let id = match rt.sessions.find(&session.id) {
+        Some(live) => live.chat.vendor_session(),
+        None => session.current_vendor_session().map(|v| v.vendor_session_id.clone()),
+    }?;
+    Some((dir, id))
+}
+
+/// What the folder runs, plus the mods a resume of `session` loads.
+fn inspect_for(rt: &Runtime, project: &Project, session: Option<&Session>) -> Result<TrustReport, CommandError> {
+    let report = inspect(project)?;
+    Ok(match session.and_then(|s| mods_place(rt, s)) {
+        Some((dir, id)) => report.with_session_mods(trust::session_mods(&dir, &id)),
+        None => report,
+    })
+}
+
 fn record(rt: &Runtime, project: &ProjectId) -> Option<TrustRecord> {
     rt.store.setting_get(&key(project)).ok().flatten().and_then(|v| serde_json::from_value(v).ok())
 }
 
-fn status(rt: &Runtime, project: &Project, report: TrustReport) -> TrustStatus {
+fn mods_record(rt: &Runtime, session: &SessionId) -> Option<ModsRecord> {
+    rt.store.setting_get(&mods_key(session)).ok().flatten().and_then(|v| serde_json::from_value(v).ok())
+}
+
+fn status(rt: &Runtime, project: &Project, session: Option<&SessionId>, report: TrustReport) -> TrustStatus {
     let rec = record(rt, &project.id);
+    let folder_trusted = rec.as_ref().is_some_and(|r| r.fingerprint == report.fingerprint);
+    let mods_trusted = match (&report.mods_fingerprint, session) {
+        (None, _) => true,
+        (Some(m), Some(s)) => mods_record(rt, s).is_some_and(|r| &r.fingerprint == m),
+        (Some(_), None) => false,
+    };
+    let trusted = folder_trusted && mods_trusted;
     TrustStatus {
-        trusted: rec.as_ref().is_some_and(|r| r.fingerprint == report.fingerprint),
+        trusted,
         blocking: report.blocking().is_some(),
+        gate_updated: !folder_trusted && rec.as_ref().is_some_and(|r| r.scheme < trust::SCHEME),
         items: report
             .items
             .iter()
@@ -88,17 +160,31 @@ fn status(rt: &Runtime, project: &Project, report: TrustReport) -> TrustStatus {
                 detail: i.detail.clone(),
                 warning: i.warning.clone(),
                 blocking: i.blocking,
+                applies: i.applies.clone(),
+                flags: i.flags.clone(),
             })
             .collect(),
         accepted_at: rec.map(|r| r.accepted_at),
         folder: report.folder.display().to_string(),
-        fingerprint: report.fingerprint,
+        fingerprint: report.launch_fingerprint(),
     }
 }
 
 /// The fingerprint the user trusted for `project`, if any (blocking).
 pub(crate) fn stored_fingerprint(rt: &Runtime, project: &Project) -> Option<String> {
     record(rt, &project.id).map(|r| r.fingerprint)
+}
+
+/// What a chat's launches are checked against (blocking; the adapter inspects again on
+/// every launch): the folder's trusted fingerprint, combined with the session mods' when
+/// the user trusted exactly the mods a resume of `session` loads now.
+pub(crate) fn trusted_for(rt: &Runtime, project: &Project, session: &Session) -> Option<String> {
+    let folder = stored_fingerprint(rt, project)?;
+    let mods = mods_place(rt, session).and_then(|(dir, id)| trust::session_mods(&dir, &id).fingerprint);
+    Some(match (mods, mods_record(rt, &session.id)) {
+        (Some(now), Some(rec)) if now == rec.fingerprint => trust::launch_fingerprint(&folder, Some(&now)),
+        _ => folder,
+    })
 }
 
 /// The current fingerprint when the user trusted exactly it; `trustRequired` or
@@ -129,25 +215,45 @@ fn project_of(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
     rt.db()?.get_project(id)?.ok_or_else(|| CommandError::not_found(format!("no project {id}")))
 }
 
-/// What the project folder will run in a chat, and whether the user trusted exactly that.
+/// The chat `id` of `project`, when one is given.
+fn session_of(rt: &Runtime, project: &Project, id: Option<&SessionId>) -> Result<Option<Session>, CommandError> {
+    let Some(id) = id else { return Ok(None) };
+    let session = rt.db()?.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+    if session.project_id != project.id {
+        return Err(CommandError::invalid(format!("session {id} is not a chat of project {}", project.id)));
+    }
+    Ok(Some(session))
+}
+
+/// What the project folder will run in a chat (with `session_id`, also what that chat's
+/// resume loads from its mods folder), and whether the user trusted exactly that.
 #[tauri::command]
 #[specta::specta]
 pub async fn project_trust_status(
     rt: State<'_, Arc<Runtime>>,
     project_id: ProjectId,
+    session_id: Option<SessionId>,
 ) -> Result<TrustStatus, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let project = project_of(&rt, &project_id)?;
-        let report = inspect(&project)?;
-        Ok(status(&rt, &project, report))
-    })
-    .await
-    .map_err(CommandError::join)?
+    tauri::async_runtime::spawn_blocking(move || status_of(&rt, &project_id, session_id.as_ref()))
+        .await
+        .map_err(CommandError::join)?
 }
 
-/// The user's "Trust this folder" for the `fingerprint` the dialog showed. Refused with
-/// `trustChanged` when the folder changed since (show the new status), and with
+fn status_of(
+    rt: &Runtime,
+    project_id: &ProjectId,
+    session_id: Option<&SessionId>,
+) -> Result<TrustStatus, CommandError> {
+    let project = project_of(rt, project_id)?;
+    let session = session_of(rt, &project, session_id)?;
+    let report = inspect_for(rt, &project, session.as_ref())?;
+    Ok(status(rt, &project, session_id, report))
+}
+
+/// The user's "Trust this folder" for the `fingerprint` the dialog showed (with
+/// `session_id`, also for that chat's session mods). Refused with `trustChanged` when the
+/// folder or the mods changed since (show the new status), and with
 /// `projectApiKeyHelper` for a folder chats cannot run in.
 #[tauri::command]
 #[specta::specta]
@@ -155,31 +261,43 @@ pub async fn project_trust_accept(
     rt: State<'_, Arc<Runtime>>,
     project_id: ProjectId,
     fingerprint: String,
+    session_id: Option<SessionId>,
 ) -> Result<TrustStatus, CommandError> {
     let rt = Arc::clone(&rt);
-    tauri::async_runtime::spawn_blocking(move || {
-        let project = project_of(&rt, &project_id)?;
-        let report = inspect(&project)?;
-        if report.fingerprint != fingerprint {
-            return Err(CommandError::refused(
-                "trustChanged",
-                "the folder changed since it was shown; review it again",
-            ));
-        }
-        if let Some(item) = report.blocking() {
-            return Err(CommandError::refused(
-                "projectApiKeyHelper",
-                format!("{} in {} would replace the subscription login", item.name, item.source),
-            ));
-        }
-        let rec = TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: now() };
+    tauri::async_runtime::spawn_blocking(move || accept(&rt, &project_id, &fingerprint, session_id.as_ref()))
+        .await
+        .map_err(CommandError::join)?
+}
+
+fn accept(
+    rt: &Runtime,
+    project_id: &ProjectId,
+    fingerprint: &str,
+    session_id: Option<&SessionId>,
+) -> Result<TrustStatus, CommandError> {
+    let project = project_of(rt, project_id)?;
+    let session = session_of(rt, &project, session_id)?;
+    let report = inspect_for(rt, &project, session.as_ref())?;
+    if report.launch_fingerprint() != fingerprint {
+        return Err(CommandError::refused("trustChanged", "the folder changed since it was shown; review it again"));
+    }
+    if let Some(item) = report.blocking() {
+        return Err(CommandError::refused(
+            "projectApiKeyHelper",
+            format!("{} in {} would replace the subscription login", item.name, item.source),
+        ));
+    }
+    let at = now();
+    let rec = TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: at, scheme: trust::SCHEME };
+    let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
+    rt.store.setting_set(&key(&project.id), &v)?;
+    if let (Some(mods), Some(id)) = (&report.mods_fingerprint, session_id) {
+        let rec = ModsRecord { fingerprint: mods.clone(), accepted_at: at };
         let v = serde_json::to_value(&rec).map_err(|e| CommandError::invalid(e.to_string()))?;
-        rt.store.setting_set(&key(&project.id), &v)?;
-        tracing::info!(project = %project.id, items = report.items.len(), "project folder trusted for chats");
-        Ok(status(&rt, &project, report))
-    })
-    .await
-    .map_err(CommandError::join)?
+        rt.store.setting_set(&mods_key(id), &v)?;
+    }
+    tracing::info!(project = %project.id, items = report.items.len(), "project folder trusted for chats");
+    Ok(status(rt, &project, session_id, report))
 }
 
 #[cfg(test)]
@@ -192,22 +310,139 @@ mod tests {
         let paths = dardanus_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let folder = tmp.path().join("proj");
-        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(folder.join(".git")).unwrap();
         let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder.clone(), repo: None };
         let err = require_trusted(&rt, &project).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let report = inspect(&project).unwrap();
-        let rec = TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(1) };
+        let rec =
+            TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(1), scheme: trust::SCHEME };
         rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap(), report.fingerprint);
-        assert!(status(&rt, &project, inspect(&project).unwrap()).trusted);
+        assert!(status(&rt, &project, None, inspect(&project).unwrap()).trusted);
         std::fs::write(folder.join(".mcp.json"), r#"{ "mcpServers": { "x": { "command": "x" } } }"#).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap_err().code.as_deref(), Some("trustRequired"));
-        let s = status(&rt, &project, inspect(&project).unwrap());
-        assert!(!s.trusted && s.accepted_at.is_some());
+        let s = status(&rt, &project, None, inspect(&project).unwrap());
+        assert!(!s.trusted && s.accepted_at.is_some() && !s.gate_updated);
         assert_eq!(s.items[0].kind, "mcpServer");
+        assert_eq!(s.items[0].applies, "now");
         std::fs::create_dir_all(folder.join(".claude")).unwrap();
         std::fs::write(folder.join(".claude").join("settings.json"), r#"{ "apiKeyHelper": "k" }"#).unwrap();
         assert_eq!(require_trusted(&rt, &project).unwrap_err().code.as_deref(), Some("projectApiKeyHelper"));
+    }
+
+    #[test]
+    fn a_record_from_an_older_gate_asks_once_more_and_says_why() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
+        let folder = tmp.path().join("proj");
+        std::fs::create_dir_all(folder.join(".git")).unwrap();
+        let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
+        // A record as the first gate wrote it: no scheme, another fingerprint.
+        let old = serde_json::json!({ "fingerprint": "sha256:old", "acceptedAt": 1 });
+        rt.store.setting_set(&key(&project.id), &old).unwrap();
+        let s = status(&rt, &project, None, inspect(&project).unwrap());
+        assert!(!s.trusted && s.gate_updated);
+        // Trusted again: the record carries the current scheme and the note is gone.
+        let report = inspect(&project).unwrap();
+        let rec =
+            TrustRecord { fingerprint: report.fingerprint.clone(), accepted_at: Timestamp(2), scheme: trust::SCHEME };
+        rt.store.setting_set(&key(&project.id), &serde_json::to_value(&rec).unwrap()).unwrap();
+        let s = status(&rt, &project, None, inspect(&project).unwrap());
+        assert!(s.trusted && !s.gate_updated);
+        // A later change under the same scheme is an ordinary change.
+        std::fs::write(project.path.join(".mcp.json"), r#"{ "mcpServers": { "x": { "command": "x" } } }"#).unwrap();
+        let s = status(&rt, &project, None, inspect(&project).unwrap());
+        assert!(!s.trusted && !s.gate_updated);
+    }
+
+    /// SDK-30: the mods a chat's resume loads are listed and trusted per chat; the folder's
+    /// own trust is not enough for them, and other chats are not affected.
+    #[test]
+    fn session_mods_are_listed_and_trusted_for_their_chat_only() {
+        use dardanus_core::{
+            PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, TransportKind, VendorSessionRef,
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let folder = tmp.path().join("proj");
+        std::fs::create_dir_all(folder.join(".git")).unwrap();
+        let config = tmp.path().join("config");
+        let profile = Profile {
+            id: ProfileId::new("ab12cd34"),
+            provider_id: ProviderId::new("claude"),
+            label: "P".into(),
+            color: "#abc".into(),
+            home_dir: Some(config.clone()),
+            env_allowlist: vec![],
+            identity_pin: None,
+            policy_flags: PolicyFlags::default(),
+            created_at: Timestamp(1),
+        };
+        let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
+        let chat = |id: &str, vendor: &str| Session {
+            id: SessionId::new(id),
+            provider_id: ProviderId::new("claude"),
+            profile_id: profile.id.clone(),
+            project_id: project.id.clone(),
+            worktree_id: None,
+            transport: TransportKind::StreamJson,
+            vendor_sessions: vec![VendorSessionRef {
+                vendor_session_id: vendor.into(),
+                transcript_path: None,
+                started_at: Timestamp(1),
+            }],
+            title: String::new(),
+            status: SessionStatus::Idle,
+            parent_session_id: None,
+            created_at: Timestamp(1),
+            archived: false,
+        };
+        let (a, b) =
+            (chat("s-a", "0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10"), chat("s-b", "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c"));
+        {
+            let db = rt.db().unwrap();
+            db.upsert_profile(&profile).unwrap();
+            db.upsert_project(&project).unwrap();
+            db.upsert_session(&a).unwrap();
+            db.upsert_session(&b).unwrap();
+        }
+        // The folder is trusted; chat a's mods folder has a mod the model wrote.
+        let plain = status_of(&rt, &project.id, None).unwrap();
+        accept(&rt, &project.id, &plain.fingerprint, None).unwrap();
+        let mod_file = config
+            .join("dev-mods")
+            .join("0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10")
+            .join("theme")
+            .join("hooks")
+            .join("register.js");
+        std::fs::create_dir_all(mod_file.parent().unwrap()).unwrap();
+        std::fs::write(&mod_file, "export default {}").unwrap();
+        let s = status_of(&rt, &project.id, Some(&a.id)).unwrap();
+        assert!(!s.trusted, "the folder's trust does not cover the mods");
+        let m = s.items.iter().find(|i| i.kind == "sessionMod").expect("the mod is listed");
+        assert_eq!((m.name.as_str(), m.applies.as_str()), ("theme", "now"));
+        assert_ne!(s.fingerprint, plain.fingerprint);
+        // What the launch is checked against does not include untrusted mods.
+        assert_eq!(trusted_for(&rt, &project, &a).as_deref(), Some(plain.fingerprint.as_str()));
+        assert!(status_of(&rt, &project.id, Some(&b.id)).unwrap().trusted, "another chat has no mods");
+        // Trusted for chat a: its launches now expect exactly these mods.
+        let s = accept(&rt, &project.id, &s.fingerprint, Some(&a.id)).unwrap();
+        assert!(s.trusted);
+        assert_eq!(trusted_for(&rt, &project, &a).as_deref(), Some(s.fingerprint.as_str()));
+        // The model changes the mod: asked again.
+        std::fs::write(&mod_file, "export default { changed: true }").unwrap();
+        let again = status_of(&rt, &project.id, Some(&a.id)).unwrap();
+        assert!(!again.trusted);
+        assert_eq!(
+            accept(&rt, &project.id, &s.fingerprint, Some(&a.id)).unwrap_err().code.as_deref(),
+            Some("trustChanged")
+        );
+        // A chat of another project is refused.
+        let other = Project { id: ProjectId::new("p2"), name: "q".into(), path: tmp.path().into(), repo: None };
+        rt.db().unwrap().upsert_project(&other).unwrap();
+        assert!(status_of(&rt, &other.id, Some(&a.id)).is_err());
     }
 }

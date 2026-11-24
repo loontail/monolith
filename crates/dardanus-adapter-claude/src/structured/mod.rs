@@ -133,7 +133,9 @@ pub struct ChatRequest {
     /// the profile and the project; `permission_mode`, `model` and `effort` are the chat's
     /// options for its launches.
     pub start: StartSession,
-    /// The fingerprint the user trusted for the project folder, if any ([`trust`]).
+    /// What the user trusted for this chat's launches, if anything: the folder's
+    /// fingerprint, combined with the session mods' once the user trusted those
+    /// ([`trust::launch_fingerprint`]).
     pub trusted_fingerprint: Option<String>,
     /// The conversation exists already: the first launch resumes it.
     pub resume: bool,

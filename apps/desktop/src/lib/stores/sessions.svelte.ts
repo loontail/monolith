@@ -144,6 +144,8 @@ export class LiveSession {
 /** The trust gate in front of a start, send or retry (chat-structured.md 1). */
 export interface TrustPrompt {
   projectId: ProjectId;
+  /** The chat a send or retry continues: its resume may load session mods (SDK-30). */
+  sessionId: SessionId | null;
   status: TrustStatus | null;
   error: CommandError | null;
   busy: boolean;
@@ -206,7 +208,7 @@ export class SessionsStore {
       setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
       action: (session, action, run) => this.#action(session, action, run),
       send: (session, text, attachments) => this.#send(session, text, attachments),
-      askTrust: (projectId, then, resume) => this.#askTrust(projectId, then, resume),
+      askTrust: (projectId, then, resume, sessionId) => this.#askTrust(projectId, then, resume, sessionId),
       onEvents: (batch) => this.#onEvents(batch),
     };
     this.home = new HomeStore(ctx);
@@ -392,7 +394,7 @@ export class SessionsStore {
         session.attachments = [...attachments, ...session.attachments];
         if (needsTrust(result.error)) {
           const project = this.#hooks.projectOf(session.id);
-          if (project) this.#askTrust(project, 'send', () => this.send(session.id));
+          if (project) this.#askTrust(project, 'send', () => this.send(session.id), session.id);
         } else session.refusal = result.error;
         return false;
       }
@@ -512,16 +514,25 @@ export class SessionsStore {
   // -------------------------------------------------------------------------------------
   // The trust gate
 
-  #askTrust(projectId: ProjectId, then: TrustPrompt['then'], resume: () => Promise<unknown>): void {
+  #askTrust(
+    projectId: ProjectId,
+    then: TrustPrompt['then'],
+    resume: () => Promise<unknown>,
+    sessionId: SessionId | null = null,
+  ): void {
     this.#afterTrust = resume;
-    this.trust = { projectId, status: null, error: null, busy: true, then };
-    void call(() => this.#rt().trust.status(projectId)).then((result) => {
+    this.trust = { projectId, sessionId, status: null, error: null, busy: true, then };
+    void call(() => this.#trustStatus(projectId, sessionId)).then((result) => {
       if (this.trust?.projectId !== projectId) return;
       this.trust =
         result.status === 'ok'
           ? { ...this.trust, status: result.data, busy: false }
           : { ...this.trust, error: result.error, busy: false };
     });
+  }
+
+  #trustStatus(projectId: ProjectId, sessionId: SessionId | null) {
+    return sessionId ? this.#rt().trust.status(projectId, sessionId) : this.#rt().trust.status(projectId);
   }
 
   /**
@@ -532,14 +543,17 @@ export class SessionsStore {
     const prompt = this.trust;
     if (!prompt?.status || prompt.busy) return false;
     this.trust = { ...prompt, busy: true, error: null };
+    const fingerprint = prompt.status.fingerprint;
     const result = await call(() =>
-      this.#rt().trust.accept(prompt.projectId, prompt.status?.fingerprint ?? ''),
+      prompt.sessionId
+        ? this.#rt().trust.accept(prompt.projectId, fingerprint, prompt.sessionId)
+        : this.#rt().trust.accept(prompt.projectId, fingerprint),
     );
     if (result.status === 'error') {
       // The folder changed while the dialog was open: show what it runs now, ask again.
       const fresh =
         result.error.code === 'trustChanged'
-          ? await call(() => this.#rt().trust.status(prompt.projectId))
+          ? await call(() => this.#trustStatus(prompt.projectId, prompt.sessionId))
           : null;
       this.trust = {
         ...prompt,

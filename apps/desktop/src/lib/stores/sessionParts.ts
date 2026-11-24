@@ -49,8 +49,16 @@ export interface SessionsContext {
   action(session: LiveSession, action: SessionAction, run: () => Promise<Result<unknown>>): Promise<boolean>;
   /** Sends a message from the user's Enter or click (a refused one goes back to the draft). */
   send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
-  /** Opens the trust gate; `resume` runs only on the user's "Trust this folder". */
-  askTrust(projectId: ProjectId, then: TrustPrompt['then'], resume: () => Promise<unknown>): void;
+  /**
+   * Opens the trust gate; `resume` runs only on the user's "Trust this folder". With the
+   * chat a send or retry continues, the gate also lists its session mods.
+   */
+  askTrust(
+    projectId: ProjectId,
+    then: TrustPrompt['then'],
+    resume: () => Promise<unknown>,
+    sessionId?: SessionId | null,
+  ): void;
   /** Where a runtime channel delivers a chat's events. */
   onEvents(batch: SessionEvent[]): void;
 }

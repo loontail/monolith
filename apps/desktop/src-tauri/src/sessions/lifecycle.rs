@@ -206,7 +206,7 @@ pub(super) async fn open_or_reopen(
     rt: &Arc<Runtime>,
     session_id: &SessionId,
 ) -> Result<Arc<LiveSession>, CommandError> {
-    let (session, profile, project) = {
+    let (session, profile, project, trusted) = {
         let rt = Arc::clone(rt);
         let id = session_id.clone();
         tauri::async_runtime::spawn_blocking(move || -> Result<_, CommandError> {
@@ -216,12 +216,13 @@ pub(super) async fn open_or_reopen(
             let project = db
                 .get_project(&session.project_id)?
                 .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
-            Ok((session, profile, project))
+            // The folder's trust, and the session mods' when the user trusted them (SDK-30).
+            let trusted = crate::trust::trusted_for(&rt, &project, &session);
+            Ok((session, profile, project, trusted))
         })
         .await
         .map_err(CommandError::join)??
     };
-    let trusted = crate::trust::stored_fingerprint(rt, &project);
     if let Some(live) = rt.sessions.find(session_id) {
         live.chat.set_context(profile, project, trusted);
         return Ok(live);
