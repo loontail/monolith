@@ -191,10 +191,19 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
-- W2-05: timeline and tool rows.
-- W2-07a: composer, chips, the Fable confirmation, the Session popover.
-- W3-03, started early because the user asked for bypass: bypass only in Dardanus worktree chats, with a per-chat opt-in dialog (D2).
+**Paused 2026-11-24 (the user shut the PC down).** All agents are stopped. The worktrees remain on disk; their uncommitted work is kept there. To resume, give each package back to an agent with its roadmap section, and say "continue from the worktree state":
+- **W2-05 (timeline and tool rows):** `E:\workspace\dardanus-wt\w2-05`, `task/w2-05`. 4 commits, some changes uncommitted. Port 1475/9275.
+- **W2-07a (composer, chips, Fable confirmation, Session popover):** `E:\workspace\dardanus-wt\w2-07a`. 1 commit, about 30 files changed but not committed. Port 1477/9277.
+- **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
+- **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
+
+Rules each resumed agent must get:
+- never use `git stash`;
+- add new commands to `ipc/acl_commands.rs`;
+- merge `main` into its branch before reporting;
+- use its own ports and data root (CLAUDE.md dev loop).
+
+Merge order: W2-05, W2-07a, then W2-10 and W3-03. After that wave 2 ends: tell the user and fast-forward `stable`.
 
 Remaining in wave 2:
 - W2-10 (background work), after W2-05.
