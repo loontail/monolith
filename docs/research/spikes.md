@@ -46,3 +46,11 @@ Notes:
 - **Three runs at once.** d1, d2 and d3 ran in parallel, not one session alone, so that Part D fits its 45 minutes.
 - **Changed outside scratch, in the spike profile only:** transcripts, task output and one plan file, and the rule `Bash(mkdir userdir *)` in its user settings (Q6), removed at 19:13.
 - The scratch folders `v1-*` were left in place; `v1-git` holds a locked CLI worktree.
+
+## Live language-server downloads
+
+Opt-in runs of `DARDANUS_LSP_LIVE=1 cargo test -p dardanus-lsp-manager --test live` (ADR 0014; never in the gate). Each downloads one catalog server from its official source over HTTPS into a dev data root, verifies it, and prints the archive layout. No `claude` runs and no model turns.
+
+| Date | Server | Version | Source | Asset (size, pinned SHA-256) | Checks | Store | Layout | Result |
+|---|---|---|---|---|---|---|---|---|
+| 2026-11-24 | rust-analyzer (W4-10) | 2026-11-23 | GitHub releases of rust-lang/rust-analyzer | `rust-analyzer-x86_64-pc-windows-msvc.zip`, 18,147,240 bytes, `6d0c3835…a6a4add2` (matched) | catalog SHA-256, GitHub asset `digest` | `%LOCALAPPDATA%\Dardanus-dev\w4-10\lsp\rust-analyzer\2026-11-23\` (54,847,488 bytes on disk) | `rust-analyzer.exe` and `rust_analyzer.pdb` at the archive root; the catalog's launch `rust-analyzer.exe` resolves as written | passed; the catalog entry needs no change |

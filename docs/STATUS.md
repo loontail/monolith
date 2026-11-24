@@ -4,11 +4,33 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 119f20a (W3-02b merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e7201a3 (W4-03 merge).
 
-Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
 
-**Wave 3 is merged except W3-09 (V2 real-CLI spike), which waits for the user's sign-in, and W3-10 (spike S8), which is running** (as of 119f20a).
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W3-10 (b86cd08), spike S8: the browser pane and the in-band MCP route ([spike-s8.md](research/discovery-2026-11-22/spike-s8.md); code in `spikes/browser-pane`, standalone). Fast gate green (8/8) at b86cd08.
+- **Option C works:** own WebView2 controllers in a child HWND gave a page no Tauri bridge, no app IPC and no message to the host.
+- **Raw CDP is too strong to expose:** a page it opened outlived the app. W4-08a needs a kill-on-close job, W5-01 a method allowlist.
+- **Local HTML needs our own handler:** WebView2's folder mapping served a hard-linked outside file and let the page reach loopback services.
+- **Open:** whether the CLI accepts a `type:"sdk"` MCP server from a raw client (R1). The report proposes threat rows from T33; they are not in ADR 0003 yet.
+
+Merged: W4-03 (e7201a3), the review queue and agent-aware editing (report: [reports/w4-03.md](reports/w4-03.md); ADR 0018 "Reverting an agent's change"). Gate green (12/12).
+- **Queue:** changes by turn and file from the CLI's patches, with Keep and Revert per hunk or file. Review tab (kinds `review`, and `diff` for one file), and "Review N" in the turn footer, the editor toolbar and Changes.
+- **Reverts are user writes** (`review_write`, `review_trash`): version-checked, refused on a dirty file, and refused in Rust for a file the chat did not edit (`notEdited`, `outside`, `notCreated`).
+- **Editor:** added and removed lines marked, a gutter bar "Edited by <chat>", Keep and Revert in place. No marks above 5 MB.
+- **Comments and range chips** (`@path#a-b`) are composer drafts; nothing is sent until Send (C4).
+- **Limits:** the queue reads the edit tools' patches only, so shell-made changes are not in it; only live chats count; an edit without a patch can only be marked reviewed; a reverted change cannot be put back from the queue.
+
+Merged: portability (41c992c), docs only: the audit and plan for macOS and Linux ([design/portability.md](design/portability.md), packages P-01 to P-17) and ADR 0019 (platform boundary, proposed). Fast gate green (8/8) at 41c992c.
+
+Merged: W4-04 (e101c54), the Git panel and per-repo Git tabs with the commit graph (report: [reports/w4-04.md](reports/w4-04.md)). Gate green (12/12).
+- **Project › Git panel** (Ctrl+Shift+G): the root, nested repositories (4 levels, at most 32), submodules and worktrees. Each row shows the branch, ahead/behind from local refs and the change count, with the chat's repository first. Staging and unstaging a file or a group, and a one-line commit box. A click on a change opens the repository's tab at its diff.
+- **Repository tab:** a branch switcher, a commit box, branches, remote branches, tags, worktrees, and the commit graph: branch lanes, ref pills, virtualised rows, a filter, and keyboard navigation. Commit details come with per-file diffs. The first 20,000 commits load, then "Show 20000 more".
+- **Writes:** commit, amend, stage, unstage, switch and branch create, each on a click. A write whose hooks are present needs the folder's Dardanus trust and the exact hook names confirmed in a dialog. Hooks are never skipped or redirected. Reads never run configured programs, and there is no fetch, pull or push (C12).
+- **Isolation:** git commands take repository ids that `git_repos` registered, never paths.
+- **Performance (real app, 10k commits):** rows after 839-863 ms, normal scroll frame p95 6.2 ms.
 
 Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups (report: [reports/w3-02b.md](reports/w3-02b.md); extensions.md; ADR 0009 updated). Gate green (12/12).
 - **Choices:** a chat turns plugins, skills, MCP servers, account connectors and agents off or on for itself, and picks the output style, without touching the user's or the project's files. They are stored as `ChatOptions.extensions` (`ExtensionChoices`). They are restrictions and selections only: never allow rules, never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`.
@@ -230,7 +252,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - per-chat accounts with "Continue in another account…";
   - browser identities and cookie rules;
   - CLI-driven extension installs.
-- **D6:** waits for the user to sign in `spike-a` and `spike-b`. W2-02 (V1) needs it.
+- **D6:** done. On 2026-11-24 the user signed in `spike-a` and `spike-b`, both claude.ai. W2-02 (V1) runs.
 - **D7:** env additions and launch flags:
   - (1) `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for structured chats;
   - (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS` unchanged;
@@ -243,6 +265,18 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Portability (2026-11-24):**
+  - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
+  - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **Browser pane (S8):**
+  - Engine: option C (own WebView2 controllers, in-process CDP, no port), the L13 plan confirmed by S8. The ADR is written in W4-08a.
+  - Interface: a `BrowserEngine` trait with capability flags from the start, because of the macOS and Linux port.
+  - Local pages: "Open in browser" uses our own handler with the ADR 0012 guard, a CSP and a request filter, never folder mapping. Local pages are offline by default.
+  - WebView2 runtime component downloads stay on (default): they carry the certificate and tracking-protection lists, and turning them off would weaken security. S8's decision 3 says "Ask the user", suggests the opposite default and names C12, so the user's answer is still open.
+  - Hidden rendering: a hidden tab hides only its HWND, and agents see screenshots only while the tab is shown. L14 stays.
+  - Real CLI: S8's R1-R7 (2 haiku turns, within D6's S8 budget) go to the V2 run (W3-09). R8 (administrator rights) is dropped.
+- **Review queue (W4-03):** what its report lists as not built becomes W4-03b; it did not block the merge.
+- **Git (W4-04):** no `gix`. The user's own `git.exe`, through `dardanus-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
 - **Attention (W3-11):**
   - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
   - Debug builds make no registry write for the notification name, so dev toasts show "Windows PowerShell". The release installer registers the app's AppUserModelID (follow-up for W6-05).
@@ -442,12 +476,10 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
+- **W2-02 (V1 real-CLI verification):** on `task/w2-02`, with a budget of 18 haiku turns and 2 Opus turns, and no Fable turn.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
-- **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
-- **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
-- **W4-03 (agent-aware editing and the review queue).**
 - **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:
@@ -457,7 +489,7 @@ Rules each resumed agent must get:
 - use its own ports and data root (CLAUDE.md dev loop).
 
 Remaining in wave 2:
-- W2-02 (V1 real-CLI spike), which needs the user to sign in to `spike-a` and `spike-b`.
+- W2-02 (V1 real-CLI spike), running on `task/w2-02`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
@@ -482,12 +514,9 @@ The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `st
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
 Next:
-- Merge W2-00a, then W2-00b.
-- Batch A: W2-01, W2-12, W2-03, W2-13.
-- Point 2A: a mid-wave fast-forward of `stable`.
-- Batch B: W2-09, W2-04, W2-05, W2-06, W2-07a, W2-07b.
-- Then W2-08, W2-11, W2-10.
-- W2-02 and W2-14 merge whenever they are done.
+- **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
+- **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
+- **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Open follow-ups:
@@ -516,12 +545,14 @@ Open follow-ups:
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
 - **MCP toggle (W3-02b, after V2/W3-09):** if `mcp_toggle` writes `.claude.json`, set `MCP_TOGGLE_LIVE = false` in both Rust (`structured/choices.rs`) and the UI (`lib/extensions/model.ts`). The switch then becomes next-start only.
+- **Review queue (W4-03), for V2:** check `@path#a-b` with the real CLI (no real `claude` ran, so the range form is unverified), and the Recycle Bin move in the live app (tested only up to the shell call).
 - **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
 - **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
+- **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
 - **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
@@ -546,7 +577,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## In progress
 
-- See Current. The Phase 0 items below (In progress, Next, Blockers) are kept as history; U1's installs are done, and the dev profiles `spike-a` and `spike-b` are still not signed in.
+- See Current. The Phase 0 items below (In progress, Next, Blockers) are kept as history; U1's installs are done, and the dev profiles `spike-a` and `spike-b` were signed in on 2026-11-24 (both claude.ai).
 
 ## Next
 
@@ -556,7 +587,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## Blockers
 
-- U1.
+- None. U1's installs are done, and `spike-a` and `spike-b` were signed in on 2026-11-24.
 
 ## Open questions for the user
 
@@ -595,6 +626,8 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Layout (A2): Git lists every repo in the project with its branch and changes, and each repo opens its full git view as its own tab. |
 | 2026-11-24 | Layout (A2): compact title-bar tabs (28 px, 12 px text). |
 | 2026-11-24 | Git tab: each repo's full Git view shows the history as a commit graph, GitKraken-style in function but in our own design, with no copied look or branding. It has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. Read-mostly, with no fetch, pull or push (C12). In W4-04's scope (ide-program.md). |
+| 2026-11-24 | HTML files open in the built-in browser pane (WebView2, Edge's Chromium engine, in its own isolated environment), with scripts. W4-01's scripts-off static preview stays as a safe quick preview. Input for W4-08b; S8 evaluates the local-file mapping. |
+| 2026-11-24 | The app will be ported to macOS and other platforms. From now on, OS-specific code must stay behind small platform modules with a platform-neutral API. An audit package is being dispatched (`docs/design/portability.md`). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 

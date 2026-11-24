@@ -33,6 +33,7 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 pub mod fs;
 pub mod ops;
+pub mod review;
 
 /// The deny rules for this user and data root.
 pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {

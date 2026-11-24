@@ -136,6 +136,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    // ---- Review (workspace/review.rs; W4-03) ----
+    "review_write",
+    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
@@ -165,4 +168,16 @@ pub const APP_COMMANDS: &[&str] = &[
     // ---- Attention (notifications.rs) ----
     "attention_notify",
     "attention_badge",
+    // ---- Git view (git.rs; W4-04) ----
+    "git_repos",
+    "git_status",
+    "git_log",
+    "git_commit_details",
+    "git_diff",
+    "git_hooks",
+    "git_stage",
+    "git_unstage",
+    "git_commit",
+    "git_switch",
+    "git_branch_create",
 ];

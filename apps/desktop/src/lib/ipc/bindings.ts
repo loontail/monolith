@@ -562,6 +562,19 @@ export const commands = {
 	 *  back); refused on a volume without one. The UI confirms first.
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
+	/**
+	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
+	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
+	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
+	 *  review view. Returns the version now on disk.
+	 */
+	reviewWrite: (chat: SessionId, file: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("review_write", { chat, file, text, encoding, expected }, options)),
+	/**
+	 *  Reverts a file an agent created (W4-03): moves it to the Recycle Bin, only while the disk
+	 *  has `expected`, the version the review read, and only for a file the chat's own Write
+	 *  named. Only from the user's click in a review view.
+	 */
+	reviewTrash: (chat: SessionId, file: string, expected: FileVersion_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("review_trash", { chat, file, expected }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -671,6 +684,38 @@ export const commands = {
 	 *  "Count on the taskbar button" is off. Nothing else changes.
 	 */
 	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
+	/**  The repositories of a project's folder with their status (reads only; no network). */
+	gitRepos: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project }, options)),
+	/**  One listed repository's status (branch, ahead/behind from local refs, changed files). */
+	gitStatus: (repo: string, options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_status", { repo }, options)),
+	/**
+	 *  The repository's history for the graph: up to `max` commits from the scope's refs, and
+	 *  every branch, remote-tracking branch and tag.
+	 */
+	gitLog: (repo: string, scope: GitLogScope, max: number, options?: InvokeOptions) => typedError<GitLog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_log", { repo, scope, max }, options)),
+	/**  A commit's message, people, dates and changed files (against its first parent). */
+	gitCommitDetails: (repo: string, commit: string, options?: InvokeOptions) => typedError<CommitDetailsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_details", { repo, commit }, options)),
+	/**  One file's diff: of a commit, the index, the work tree, or an untracked file. */
+	gitDiff: (repo: string, source: DiffSource_Deserialize, options?: InvokeOptions) => typedError<FileDiff, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source }, options)),
+	/**
+	 *  The hooks each write may run here and the folder's trust (reads only). The write
+	 *  commands take back the names the user confirmed.
+	 */
+	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
+	/**  Stages files (the user's click). */
+	gitStage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_stage", { repo, paths, hooks }, options)),
+	/**  Unstages files (the user's click); the work tree is never touched. */
+	gitUnstage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_unstage", { repo, paths, hooks }, options)),
+	/**
+	 *  Commits the staged changes with the user's message, or amends HEAD (the user's click).
+	 *  The repository's commit hooks run only as `git_hooks` named them and after the
+	 *  folder's trust.
+	 */
+	gitCommit: (repo: string, message: string, amend: boolean, hooks: string[], options?: InvokeOptions) => typedError<CommitDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit", { repo, message, amend, hooks }, options)),
+	/**  Switches to a local branch (the user's click, after a confirm when the tree is dirty). */
+	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
+	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
+	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
 };
 
 /** Events */
@@ -1159,6 +1204,81 @@ export type CommandError_Serialize = {
 	message: string,
 };
 
+export type CommitDetailsView = CommitDetailsView_Serialize | CommitDetailsView_Deserialize;
+
+export type CommitDetailsView_Deserialize = {
+	id: string,
+	parents: string[],
+	author: string,
+	authorEmail: string,
+	authorTime: number,
+	committer: string,
+	committerEmail: string,
+	committerTime: number,
+	message: string,
+	files: CommitFileView_Deserialize[],
+	filesTruncated: boolean,
+};
+
+export type CommitDetailsView_Serialize = {
+	id: string,
+	parents: string[],
+	author: string,
+	authorEmail: string,
+	authorTime: number,
+	committer: string,
+	committerEmail: string,
+	committerTime: number,
+	message: string,
+	files: CommitFileView_Serialize[],
+	filesTruncated: boolean,
+};
+
+export type CommitDone = CommitDone_Serialize | CommitDone_Deserialize;
+
+export type CommitDone_Deserialize = {
+	/**  The new HEAD. */
+	commit: string,
+	status: RepoStatus_Deserialize,
+};
+
+export type CommitDone_Serialize = {
+	/**  The new HEAD. */
+	commit: string,
+	status: RepoStatus_Serialize,
+};
+
+export type CommitFileView = CommitFileView_Serialize | CommitFileView_Deserialize;
+
+export type CommitFileView_Deserialize = {
+	path: string,
+	from?: string | null,
+	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
+	status: string,
+	/**  Null for a binary file. */
+	added?: number | null,
+	removed?: number | null,
+};
+
+export type CommitFileView_Serialize = {
+	path: string,
+	from: string | null,
+	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
+	status: string,
+	/**  Null for a binary file. */
+	added: number | null,
+	removed: number | null,
+};
+
+export type CommitRow = {
+	id: string,
+	parents: string[],
+	author: string,
+	/**  Author time, seconds since 1970. */
+	time: number,
+	subject: string,
+};
+
 /**  The user's existing login as found by detection (nothing is stored). */
 export type DefaultLoginView = DefaultLoginView_Serialize | DefaultLoginView_Deserialize;
 
@@ -1189,6 +1309,31 @@ export type DefaultLoginView_Serialize = {
 	configDirectory: string | null,
 	alreadyAdopted: boolean,
 };
+
+/**  Which diff of a file. */
+export type DiffSource = DiffSource_Serialize | DiffSource_Deserialize;
+
+/**  Which diff of a file. */
+export type DiffSource_Deserialize = 
+/**  A commit's change to the file, against its first parent. */
+{ kind: "commit"; commit: string; path: string; from?: string | null } | 
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from?: string | null } | 
+/**  The work tree against the index. */
+{ kind: "unstaged"; path: string; from?: string | null } | 
+/**  A file git does not track yet: its text as added lines. */
+{ kind: "untracked"; path: string };
+
+/**  Which diff of a file. */
+export type DiffSource_Serialize = 
+/**  A commit's change to the file, against its first parent. */
+{ kind: "commit"; commit: string; path: string; from: string | null } | 
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from: string | null } | 
+/**  The work tree against the index. */
+{ kind: "unstaged"; path: string; from: string | null } | 
+/**  A file git does not track yet: its text as added lines. */
+{ kind: "untracked"; path: string };
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
@@ -1430,6 +1575,15 @@ export type FileAccess =
  *  links, so it opens read-only.
  */
 "linked";
+
+export type FileDiff = {
+	/**  A unified diff (`diff --git` headers and hunks). */
+	text: string,
+	/**  The text stops early (4 MiB of diff, 1 MiB of an untracked file). */
+	truncated: boolean,
+	/**  Not text: no lines to show. */
+	binary: boolean,
+};
 
 /**
  *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
@@ -1748,6 +1902,64 @@ export type FsStat_Serialize = {
 	version: FileVersion_Serialize,
 };
 
+export type GitHookView = {
+	name: string,
+	/**  The file git runs (`core.hooksPath` resolved). */
+	path: string,
+};
+
+export type GitLog = GitLog_Serialize | GitLog_Deserialize;
+
+export type GitLogScope = "all" | "local" | "head";
+
+export type GitLog_Deserialize = {
+	/**  Newest first in date order; a parent always after its children. */
+	commits: CommitRow[],
+	refs: RefView_Deserialize[],
+	/**  HEAD's commit and branch. */
+	head?: string | null,
+	branch?: string | null,
+	/**  More commits than asked for. */
+	more: boolean,
+};
+
+export type GitLog_Serialize = {
+	/**  Newest first in date order; a parent always after its children. */
+	commits: CommitRow[],
+	refs: RefView_Serialize[],
+	/**  HEAD's commit and branch. */
+	head: string | null,
+	branch: string | null,
+	/**  More commits than asked for. */
+	more: boolean,
+};
+
+export type GitRefKind = "branch" | "remote" | "tag";
+
+export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
+
+export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
+
+export type HookPlan_Deserialize = {
+	hooksDir: string,
+	trustScope: TrustScope,
+	/**  The folder's Dardanus trust is recorded for what it runs now. */
+	trusted: boolean,
+	/**  The worktree whose trust applies (`trustScope` worktree). */
+	worktreeId?: WorktreeId | null,
+	writes: WriteHooks[],
+};
+
+export type HookPlan_Serialize = {
+	hooksDir: string,
+	trustScope: TrustScope,
+	/**  The folder's Dardanus trust is recorded for what it runs now. */
+	trusted: boolean,
+	/**  The worktree whose trust applies (`trustScope` worktree). */
+	worktreeId: WorktreeId | null,
+	writes: WriteHooks[],
+};
+
 /**  A hook `git worktree add` will run. */
 export type HookView = {
 	/**  `reference-transaction` or `post-checkout`. */
@@ -2061,6 +2273,11 @@ export type LaunchPreview_Deserialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -2073,6 +2290,11 @@ export type LaunchPreview_Serialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  Where a launch comes from. */
@@ -2866,6 +3088,42 @@ export type QuitRequested = {
 	sessions: RunningSession[],
 };
 
+export type RefView = RefView_Serialize | RefView_Deserialize;
+
+export type RefView_Deserialize = {
+	/**  `refs/heads/main`. */
+	name: string,
+	/**  `main`, `origin/main`, `v1.0`. */
+	short: string,
+	kind: GitRefKind,
+	commit: string,
+	/**  The branch checked out in this repository's folder. */
+	head: boolean,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	gone: boolean,
+	/**  The worktree folder this branch is checked out in. */
+	worktree?: string | null,
+};
+
+export type RefView_Serialize = {
+	/**  `refs/heads/main`. */
+	name: string,
+	/**  `main`, `origin/main`, `v1.0`. */
+	short: string,
+	kind: GitRefKind,
+	commit: string,
+	/**  The branch checked out in this repository's folder. */
+	head: boolean,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	gone: boolean,
+	/**  The worktree folder this branch is checked out in. */
+	worktree: string | null,
+};
+
 /**  What a reload did. */
 export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
 
@@ -2943,6 +3201,119 @@ export type RemovalItem_Serialize = {
 	items: string[],
 	/**  The lock reason, the upstream, or why the check could not run. */
 	detail: string | null,
+};
+
+export type RepoChat = {
+	id: SessionId,
+	title: string,
+};
+
+export type RepoKind = 
+/**  The repository the project folder is in. */
+"root" | "nested" | "submodule" | 
+/**  A worktree of another listed repository (`parent`). */
+"worktree";
+
+export type RepoList = RepoList_Serialize | RepoList_Deserialize;
+
+export type RepoList_Deserialize = {
+	/**  The project folder. */
+	folder: string,
+	repos: RepoView_Deserialize[],
+	/**  Repositories found past the first 32. */
+	more: number,
+	/**  The folder walk stopped early (a huge tree). */
+	partial: boolean,
+	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
+	problem?: string | null,
+	problemDetail?: string | null,
+};
+
+export type RepoList_Serialize = {
+	/**  The project folder. */
+	folder: string,
+	repos: RepoView_Serialize[],
+	/**  Repositories found past the first 32. */
+	more: number,
+	/**  The folder walk stopped early (a huge tree). */
+	partial: boolean,
+	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
+	problem: string | null,
+	problemDetail: string | null,
+};
+
+export type RepoStatus = RepoStatus_Serialize | RepoStatus_Deserialize;
+
+export type RepoStatus_Deserialize = {
+	/**  The branch checked out; null when HEAD is detached. */
+	branch?: string | null,
+	/**  HEAD's commit; null before the first commit. */
+	head?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	files: StatusFile_Deserialize[],
+	/**  All changed files (`files` stops at 5000). */
+	total: number,
+	staged: number,
+	unstaged: number,
+	untracked: number,
+	conflicted: number,
+};
+
+export type RepoStatus_Serialize = {
+	/**  The branch checked out; null when HEAD is detached. */
+	branch: string | null,
+	/**  HEAD's commit; null before the first commit. */
+	head: string | null,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	files: StatusFile_Serialize[],
+	/**  All changed files (`files` stops at 5000). */
+	total: number,
+	staged: number,
+	unstaged: number,
+	untracked: number,
+	conflicted: number,
+};
+
+export type RepoView = RepoView_Serialize | RepoView_Deserialize;
+
+export type RepoView_Deserialize = {
+	id: string,
+	/**  The repository's folder (its work tree). */
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	rel: string,
+	kind: RepoKind,
+	/**  The repository a worktree belongs to. */
+	parent?: string | null,
+	worktree?: WorktreeFacts_Deserialize | null,
+	status?: RepoStatus_Deserialize | null,
+	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
+	error?: string | null,
+	errorDetail?: string | null,
+};
+
+export type RepoView_Serialize = {
+	id: string,
+	/**  The repository's folder (its work tree). */
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	rel: string,
+	kind: RepoKind,
+	/**  The repository a worktree belongs to. */
+	parent: string | null,
+	worktree: WorktreeFacts_Serialize | null,
+	status: RepoStatus_Serialize | null,
+	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
+	error: string | null,
+	errorDetail: string | null,
 };
 
 /**  An open interaction request (approval, question, plan, elicitation). */
@@ -3444,6 +3815,12 @@ export type SettingKey =
  */
 "terminal.defaultShell" | 
 /**
+ *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
+ *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
+ *  missing from the object is enabled, without format on save.
+ */
+"editor.languages" | 
+/**
  *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
  *  `false`. A Windows notification when a card opens while the window is not focused.
  */
@@ -3616,6 +3993,23 @@ export type SkillState =
 "user-invocable-only" | 
 /**  Not offered at all. */
 "off";
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile = StatusFile_Serialize | StatusFile_Deserialize;
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile_Deserialize = {
+	path: string,
+	from?: string | null,
+	code: string,
+};
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile_Serialize = {
+	path: string,
+	from: string | null,
+	code: string,
+};
 
 /**  What "Stop idle chats of <account>" did. */
 export type StopIdleResult = {
@@ -3918,6 +4312,14 @@ export type TrustItemView_Serialize = {
 	flags: string[],
 };
 
+export type TrustScope = 
+/**  The project folder's trust covers the repository. */
+"project" | 
+/**  A Dardanus worktree's own trust. */
+"worktree" | 
+/**  Outside the project: no Dardanus trust can cover its hooks. */
+"outside";
+
 /**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
@@ -4090,7 +4492,35 @@ export type WorktreeCreated_Serialize = {
 	warning: string | null,
 };
 
+export type WorktreeFacts = WorktreeFacts_Serialize | WorktreeFacts_Deserialize;
+
+export type WorktreeFacts_Deserialize = {
+	origin: WorktreeOrigin,
+	/**  The Dardanus worktree's row. */
+	worktreeId?: WorktreeId | null,
+	/**  Its chats (Dardanus worktrees). */
+	chats: RepoChat[],
+	locked: boolean,
+};
+
+export type WorktreeFacts_Serialize = {
+	origin: WorktreeOrigin,
+	/**  The Dardanus worktree's row. */
+	worktreeId: WorktreeId | null,
+	/**  Its chats (Dardanus worktrees). */
+	chats: RepoChat[],
+	locked: boolean,
+};
+
 export type WorktreeId = string;
+
+export type WorktreeOrigin = 
+/**  Made by Dardanus for chats (W2-11). */
+"dardanus" | 
+/**  Made by the CLI (`.claude\worktrees\*`). */
+"cli" | 
+/**  Made by someone else. */
+"external";
 
 /**  What "New chat in a worktree" would do in a project (reads only). */
 export type WorktreePlan = WorktreePlan_Serialize | WorktreePlan_Deserialize;
@@ -4239,6 +4669,11 @@ export type Worktree_Serialize = {
 	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt: Timestamp | null,
+};
+
+export type WriteHooks = {
+	write: GitWrite,
+	hooks: GitHookView[],
 };
 
 /**  Whose roots: a chat's or a project's. */

@@ -83,7 +83,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | **Files** |||||
 | 11 | File tree: create, rename, move, delete | W4-02: New, Rename, Duplicate, Delete to the Recycle Bin, drag-move with a confirm | planned (W4-02) | moved to W3-14 |
 | 12 | Multi-select, copy paths, reveal in Explorer | W3-06a `open_external`, W3-06b path menu | partial | W3-14 |
-| 13 | Tree decorations: git, "changed by chat", ignored | W4-04 (git), W4-03 (chat dot); ignore dimming in ide §4.3 | planned (W4-03, W4-04) | unchanged |
+| 13 | Tree decorations: git, "changed by chat", ignored | W4-04b (git), W4-03 (chat dot); ignore dimming in ide §4.3 | planned (W4-03, W4-04b) | git letters moved to W4-04b |
 | **Tabs and layout** |||||
 | 14 | Tabs: preview and pinned, dirty mark, restore per root | W3-06b (strip and registry), W4-02 | planned (W3-06b, W4-02) | W3-13 (strip and registry), W3-14 (editor tabs) |
 | 15 | Splits and editor groups | W4-02 "Open to the side" only. Split groups are ide P2; the roadmap's split view (W6-02) is for chats. | partial | W3-13 (groups, split right and down), W4-02 (open to the side, drag between groups) |
@@ -95,9 +95,9 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 20 | Go to symbol: file and workspace | file outline in W4-05; workspace symbols nowhere | partial | W4-05, W4-10 |
 | 21 | Command palette | the palette exists (`lib/palette.ts`); W6-02 plans Ctrl+Shift+P over UI commands | planned (W6-02) | editor commands register from W3-13 on |
 | **Git** |||||
-| 22 | Status, diff, stage and unstage (file, hunk), discard, commit, amend | W4-04 | planned (W4-04) | unchanged |
-| 23 | Branches: switch | W4-04 | planned (W4-04) | W4-04 adds create, rename, delete |
-| 24 | Blame, file history, conflict merge | W4-04 | planned (W4-04) | W4-04 adds a repository log |
+| 22 | Status, diff, stage and unstage (file, hunk), discard, commit, amend | W4-04 (status, diff, stage and unstage a file, commit, amend); W4-04b (hunk staging, discard) | W4-04 merged; planned (W4-04b) | hunk staging and discard moved to W4-04b |
+| 23 | Branches: switch | W4-04 (switch, create); W4-04b (rename, delete) | W4-04 merged; planned (W4-04b) | rename and delete moved to W4-04b |
+| 24 | Blame, file history, conflict merge | W4-04 (the repository log); W4-04b (blame, conflict merge) | W4-04 merged; planned (W4-04b) | moved to W4-04b |
 | 25 | Fetch, pull, push, stash, tags, pull requests and CI | W4-04 C12 says "no fetch or push"; `gh` is brief §8.1 "Later" | missing | W5-08 |
 | **Terminal, run, debug** |||||
 | 26 | Terminal panel | W5-06 "optional shell panel", off by default, wave 5 | partial (late, off) | W3-15, now. U3 said yes: Ctrl+\`, hidden at start, never used for chats. |
@@ -127,7 +127,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 47 | Encodings and line endings | W3-06a decodes; W4-02 keeps encoding, BOM and EOL, refuses lossy saves, Convert to UTF-8. ide §4.5 keeps only the majority EOL, so mixed files would be normalized. | partial | W3-14: each line keeps its own break on save, never normalized silently; decode errors open read-only. W4-02: Reopen and Save with encoding, an explicit Change EOL. |
 | 48 | External file changes | W3-06a watcher; W4-02 save conflict; W4-03 clean reload and dirty banner | planned (W4-02, W4-03), late | basic reload and banner move to W3-14 |
 | **Agents** |||||
-| 49 | Agent-aware editing: Claude edits next to the user, with review | W4-03 (attribution, review queue, line comments, chips) and W4-04 (per-turn snapshots) | planned (W4-03, W4-04) | unchanged, forks from W3-14 |
+| 49 | Agent-aware editing: Claude edits next to the user, with review | W4-03 (attribution, review queue, line comments, chips) and W4-04b (per-turn snapshots) | planned (W4-03, W4-04b) | forks from W3-14; snapshots moved to W4-04b |
 | 50 | Per-chat worktrees | W2-11 merged (worktree chats); W3-06a worktree roots; ide §4.1 root switcher | planned (W2-11 done, W3-06a) | W3-14 root switcher |
 | **Other** |||||
 | 51 | VS Code extensions | nothing | not planned | It would need the VS Code extension host and Node: out of scope. Language servers (W4-10) and debug adapters (W6-06) cover most of what extensions add. |
@@ -299,7 +299,7 @@ Archives are listed only; entries preview into memory under entry-count and rati
 | RAR | `unrar`/`unrar_sys` say MIT OR Apache-2.0 but bundle unRAR source (guess: restrictive licence) | not supported |
 | Graphviz in `@viz-js/viz` 3.31.0 | MIT field, Graphviz inside (guess: EPL) | review before use; source view meanwhile |
 | `sevenz-rust2` 0.25.0 | Apache-2.0, MSRV 1.93 > 1.91 | MSRV ADR or no 7z |
-| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | **W4-04 pins `gix` 0.90.0** (exact pin). Moving to 0.91 later needs an MSRV ADR. |
+| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | Not used: at the W4-04 merge the lead decided that the user's `git.exe` (through `dardanus-git`) stays the only git engine. |
 | `jszip` 3.10.2 | `MIT OR GPL-3.0-or-later` | passes (the checker evaluates OR) |
 | Language servers | Downloaded by W4-12 on a click from each publisher, never bundled. texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are outside the list; wgsl-analyzer's licence is unknown (NOASSERTION); the Node.js runtime needs a review of its LICENSE. | listed with a notice before download; never in an installer, an offline bundle or THIRD_PARTY_NOTICES (W4-12, "What off the list means") |
 | Debug adapters, shells, LibreOffice, FreeCAD | user-installed and only detected | outside the §12.4 gate while nothing is bundled |
@@ -823,6 +823,35 @@ Each package follows the roadmap's format.
   - LibreOffice starts only on a click, and only when it is installed (a spawn counter).
 - **Constraints.** Brief §9.2; C10 (LibreOffice macros: run it headless on a temp copy with macros off; the flags are the WP's, guess); C12.
 
+#### W4-03b Agent-aware editing, part two · M
+- **Goal.** The part of W4-03 that its merge left (lead decision, 2026-11-24).
+- **In.**
+  - Attribution of disk changes as "outside Dardanus" and "chat X (command)".
+  - "Open proposed edit" from a card, and the card's warning for a dirty file.
+  - Follow the agent.
+  - No "Add selection" or "Add file" chip for files the Read deny rules match.
+  - Shell-made changes in the review queue. W4-03's queue reads the edit tools' patches only; W4-04b's per-turn snapshots can feed its `buildTurns`.
+- **Areas.** `lib/workspace/*` (review, attribution), `components/workspace/*`, `components/cards/*` (through the registry), the composer chips.
+- **Depends on.** W4-03; W4-04b for the shell-made changes.
+- **Constraints.** C4 (drafts only; the decision stays in the card, and tool input is never edited); C9; C11.
+
+#### W4-04b Git, part two · L
+- **Goal.** The part of W4-04 that its merge left (lead decision, 2026-11-24).
+- **In.**
+  - Per-turn snapshots in the shadow repository `<DARDANUS_HOME>\shadow\<repo-hash>.git` (tracked and untracked-not-ignored files).
+  - The Changes panel sources: This chat by prompt, Uncommitted, Branch.
+  - Editor gutter markers.
+  - Git letters in the file tree.
+  - Hunk staging.
+  - Discard, after a confirm and a snapshot.
+  - Blame.
+  - The three-way conflict merge.
+  - Branch rename and delete.
+- **Areas.** `crates/dardanus-git/`, `crates/dardanus-workspace/`, the git command module in `src-tauri`, `components/git/*`, the Changes panel tab, W3-14's `EDITOR_EXTENSIONS` and the Files tree (one line each).
+- **Depends on.** W4-04, W3-14. The snapshots and the Changes sources share their design with W4-03.
+- **Accept.** From the roadmap's W4-04: temp-repo tests per action; one snapshot per turn with the expected diff; discard can be undone from its snapshot; no burst of git processes while fake-claude edits 200 files (spawn count).
+- **Constraints.** C4 (git writes only on clicks); C10 (hooks run only in trusted folders, named first); C12 (no fetch, pull or push); brief §6.7 (snapshots never in the user's repository). The git engine is `git.exe` through `dardanus-git`; no `gix`.
+
 #### W5-08 Git remotes, stash and pull requests · M
 - **Goal.** The git operations W4-04 leaves out.
 - **In.**
@@ -893,8 +922,8 @@ Each package follows the roadmap's format.
 |---|---|
 | **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes, and registers the `preview` tab kind. Depends on W3-13 phase B in addition; W3-14 is soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
 | **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
-| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. W4-03 keeps attribution ("chat X", "chat X (command)", "outside Dardanus"), changed-line marks, "Revert agent change", the proposed-edit view, the review queue, line comments, chips and Follow the agent, and registers the `diff` and `review` tab kinds. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
-| **W4-04** | Depends on W3-14 instead of W4-02. **Pins `gix` 0.90.0 exactly** (MSRV 1.88). 0.91.0 needs Rust 1.95, and the workspace says 1.91; moving later needs an MSRV ADR. Adds branch create, rename and delete, and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
+| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. **Merged** (e7201a3): "Edited by <chat>" marks, changed-line marks, Revert per hunk and file, the review queue, line comments and range chips, and the `diff` and `review` tab kinds. Moved to W4-03b: attribution as "chat X (command)" and "outside Dardanus", the proposed-edit view and the dirty-file card warning, Follow the agent, chips withheld for Read-denied files, and shell-made changes in the queue. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
+| **W4-04** | Depends on W3-14 instead of W4-02. **No `gix`** (lead decision at the merge, 2026-11-24): the user's own `git.exe`, through `dardanus-git`, stays the only git engine. It is fast enough: 10k commits show rows after about 850 ms, and normal scrolling has a frame p95 of 6.2 ms. **Merged** (e101c54). What it left moved to W4-04b. Adds branch create (rename and delete are in W4-04b), and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
 | **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search view in the context panel's project section (`PROJECT_VIEWS`, one line each in `PROJECT_VIEW_VIEWS` and `PROJECT_VIEW_SHOWN`). Workspace symbols come from W4-10. |
 | **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
 | **W5-04** | Adds IFC (`web-ifc`, MPL-2.0) and DXF (`dxf-parser`, MIT) as optional loaders. |
@@ -971,7 +1000,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | 3' | W4-05 Rust half | W3-06a | `dardanus-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
 | 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search view (context panel), the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
 | 4' | W3-06b | W3-13 B (soft W3-14) | `components/workspace/viewers/*`, `components/chat/rows/*`, `ChatComposer.svelte`, `lib/markdown.ts` | `ChatComposer.svelte` with W4-05 |
-| 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (`gix` 0.90 needs no MSRV change) |
+| 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (no `gix`) |
 | 5 | W4-03 | W3-14 (soft W4-04 for local history) | `lib/workspace/attribution.ts`, `components/workspace/{MergeEditor,ReviewTab}.svelte`, cards, fake-claude file writes | `EDITOR_EXTENSIONS` (one line) |
 | 5' | W4-10 | W3-14 + W3-13 B; W4-12's contract (stub) | `crates/dardanus-lsp/`, `crates/fake-lsp/`, `src-tauri/src/lsp.rs`, `lib/workspace/lsp/*`, `components/workspace/lsp/*`, Problems, `components/settings/languages/FeaturesPanel.svelte` | `Cargo.toml` members; `EDITOR_EXTENSIONS`; the Languages section (W4-12 owns the shell) |
 | 5'' | W4-11 | W3-15 | `dardanus-workspace/src/tasks/`, `src-tauri/src/tasks.rs`, `components/workspace/run/*` | Problems panel (W4-10 owns it; W4-11 adds a source) |
@@ -995,7 +1024,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | The workspace command module in `src-tauri/src/` | Per-area files: `workspace/{fs,ops,search,preview,tasks}.rs`. If W3-06a lands a single `workspace.rs`, W3-14 splits it in its first commit. |
 | `crates/dardanus-workspace/src/lib.rs` | `mod` lines only; conflicts are line-level. |
 | `components/workspace/CodeEditor.svelte` | W3-14 owns it. Later WPs add to `EDITOR_EXTENSIONS`. |
-| `Cargo.toml` (`members`, `rust-version`) | Members are line-level (W4-10, W4-12, W6-06). `rust-version` changes only by ADR (W5-05a); W4-04 pins `gix` 0.90.0 to avoid one. |
+| `Cargo.toml` (`members`, `rust-version`) | Members are line-level (W4-10, W4-12, W6-06). `rust-version` changes only by ADR (W5-05a); W4-04 uses no `gix`. |
 | `apps/desktop/package.json`, `pnpm-lock.yaml` | As today: the lock is regenerated at merge. The licence list does not change (§2.12). |
 | Settings sections | W3-15 (Terminal), W4-02 (Editor), W4-12 (Languages: the section shell and the servers panel; W4-10 adds its panel), each through `SETTINGS_SECTIONS`. |
 | `tauri.conf.json` CSP | Unchanged order: W3-00, W3-06a, W4-01, W4-08a. W3-13 … W4-12 need no CSP change: LSP and terminal bytes come over IPC channels, and W4-12's downloads run in Rust. |
@@ -1005,7 +1034,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 1. W3-06a; W3-13 phase B; W3-14.
 2. W3-15 and W4-12, each whenever it is done (W3-15 after W3-13 phase B).
 3. W3-06b, after W3-01a as planned.
-4. W4-05, W4-04, W4-03; then W4-12 if it is not in yet, then W4-10.
+4. W4-05, W4-04, W4-03; then W4-04b and W4-03b; then W4-12 if it is not in yet, then W4-10.
 5. W4-02, W4-11, W4-01, W5-05a.
 6. W5-04, then W5-05b, then W5-09.
 7. W5-08.
@@ -1026,7 +1055,7 @@ The non-IDE packages keep their own order. W4-08b's tab-kind registration rebase
 
 Fixes from revision 1's findings:
 - **The Ctrl+K V chord** is replaced by Ctrl+Shift+V, active only while a Markdown editor has focus (W3-13's key table), because Ctrl+K is the palette.
-- **`gix`** is pinned to 0.90.0 in W4-04.
+- **`gix`** is not used: the W4-04 merge (2026-11-24) kept the user's `git.exe` as the only engine (lead decision), so revision 1's pin is superseded.
 - **Mixed line endings** are preserved per line on save and never normalized silently (W3-14). Only W4-02's explicit Change EOL converts them.
 
 ## 6. Verified facts and sources

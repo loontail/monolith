@@ -17,7 +17,9 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { editor } from './editor';
 import { extensions } from './extensions';
+import { git } from './git';
 import { home } from './home';
+import { intel } from './intel';
 import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
@@ -25,6 +27,7 @@ import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
+import { review } from './review';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -58,9 +61,12 @@ export const EN_AREAS = {
   layout,
   editor,
   lsp,
+  intel,
   previews,
   permissions,
   attention,
+  review,
+  git,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

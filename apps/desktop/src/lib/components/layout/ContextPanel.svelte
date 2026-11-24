@@ -17,7 +17,7 @@
   import IconButton from '../IconButton.svelte';
   import { PANEL_TAB_VIEWS, shownTabs } from '../chat/panel/tabs';
   import PanelTabs from './PanelTabs.svelte';
-  import { PROJECT_VIEW_VIEWS, shownProjectViews } from './project-views';
+  import { PROJECT_VIEW_COUNTS, PROJECT_VIEW_VIEWS, shownProjectViews } from './project-views';
 
   let { overlay = false, narrow = false }: { overlay?: boolean; narrow?: boolean } = $props();
   const t = i18n.t;
@@ -231,7 +231,11 @@
     >
       {@render header(
         project.name,
-        projectViews.map((v) => ({ id: v.id, label: t(v.label) })),
+        projectViews.map((v) => ({
+          id: v.id,
+          label: t(v.label),
+          count: PROJECT_VIEW_COUNTS[v.id]?.(projectId),
+        })),
         projectView,
         !projectOpen,
         () => layout.patchPanel({ projectFolded: projectOpen }),

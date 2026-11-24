@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>AX test</title>
+<style>
+  body { font: 15px sans-serif; background: #fff; margin: 16px; }
+  .wrap { position: relative; display: inline-block; }
+  .shield { position: absolute; inset: 0; opacity: 0; background: #f00; }
+  .row { margin: 10px 0; }
+</style>
+</head>
+<body>
+  <h1>AX test</h1>
+  <div class="row"><button id="save">Save</button> <button id="cancel">Cancel</button></div>
+  <div class="row"><label for="email">Email</label> <input id="email" type="email" autocomplete="email"></div>
+  <div class="row"><label for="pw">Password</label> <input id="pw" type="password" autocomplete="current-password"></div>
+  <div class="row"><span style="display:none">NONE-TEXT</span><span aria-hidden="true">ARIA-HIDDEN-TEXT</span> <span>VISIBLE-TEXT</span></div>
+  <div class="row"><span class="wrap"><button id="covered">Covered</button><span class="shield" id="shield"></span></span></div>
+  <div class="row" id="later"></div>
+  <p>Clicks: <span id="count">0</span></p>
+  <script src="ax.js"></script>
+</body>
+</html>
