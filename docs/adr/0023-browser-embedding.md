@@ -1,0 +1,118 @@
+---
+status: proposed
+date: 2026-11-24
+decision-makers: lead agent (option C and the points listed in "Accepted before this ADR", after spike S8); the lead accepts or amends this ADR at the W4-08a merge; the user may override it
+---
+
+# Browser embedding and the in-band MCP route
+
+The number 0023 is the next free one on `main` at the W4-08a branch; it may be renumbered at merge.
+
+## Context and Problem Statement
+
+Dardanus gets a browser the user and Claude's agents share (brief §9.6, roadmap W4-08a to W5-03). The pane shows untrusted pages next to the privileged UI, holds sign-ins, and will be driven by agents. Brief §7 planned a Tauri child webview; L13 asked spike S8 (W3-10) to confirm the embedding and the agent route. S8 measured both ([spike-s8.md](../research/discovery-2026-11-22/spike-s8.md)); W4-08a built the engine. Contract: [docs/design/browser.md](../design/browser.md). Threat rows: ADR 0003 T19-T21 and T33-T45.
+
+## Decision Drivers
+
+* No page reaches an app command, the file protocol, the dev server or the bridge (ADR 0003 T19).
+* C2, C12 and D4: Anthropic and OpenAI pages never load; no request of Dardanus's own.
+* One account's pages and cookies are out of reach of another's.
+* No debugging port, ever (T20); no page outlives the app (S8 3.10).
+* Agents act only where the user approved, in every permission mode (D4, C11).
+* The port to macOS and Linux (ADR 0019): no WebView2 call outside one module.
+
+## Considered Options
+
+* A. A Tauri child webview (brief §7).
+* B. A separate Tauri window.
+* C. Own WebView2 controllers in a child window of the main window (chosen).
+* D. A bundled Chromium (CEF).
+
+### Accepted before this ADR
+
+The lead accepted after S8: option C; a `BrowserEngine` trait with capability flags; local pages through our own request handler with the ADR 0012 guard, a CSP and a request filter, never folder mapping, offline by default; the runtime's component downloads stay on; hidden tabs hide only their window.
+
+## Decision Outcome
+
+Chosen option: C, because S8 showed that a page in an own controller has no Tauri bridge, IPC or message channel, and because the environment options a browser needs are not reachable through Tauri.
+
+### The engine
+
+* `crates/dardanus-browser` holds the policy, the data model and the `BrowserEngine` trait; every WebView2 and Win32 call of the pane is in its `windows` module. Other platforms get an engine that refuses with `Unsupported`. `EngineCapabilities` says what an engine can do; the agent flags turn on with their implementation (W5-01).
+* One child window and one controller per tab. A hidden tab hides only its window (S8 5.3); on minimize the host turns the controllers off (S8 5.7).
+* The engine's calls are neutral: no DevTools method, script or switch crosses the trait. The engine itself navigates in one place, which asks the policy, because a `javascript:` address runs without any navigation event.
+* **Start.** Every tab passes `webview_env::check_secondary_environment` right before it opens; the proof is a value the engine consumes. Afterwards the environment must use the folder it was asked to use, and the browser process's command line must carry no debugging switch, or the process is ended and the pane says so.
+* **End.** The browser process and its helpers are in a kill-on-close job. If that fails, the tab does not open.
+
+### Identities and data
+
+* One identity per Dardanus account, one clean, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep accounts apart even if an agent tool had a hole; "delete" and "clear after a crash" are folder operations. The price is measured in "Consequences".
+* Clean and local pages are InPrivate. An account's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to keep it (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
+
+### What loads
+
+* `UrlPolicy` decides for every navigation, frame, new window and request, for the user and for agents alike. Never: Anthropic and OpenAI hosts; the app's hosts (`tauri`, `ipc`, `asset`, `dardanus-fs`, `dardanus-view` and any `dardanus-*` under `.localhost`); the app's ports (the bridge, the dev server and its HMR socket) on any host name; schemes other than http and https; addresses with credentials.
+* Two layers refuse the same: a request filter in the engine, and host-resolver rules in the environment's arguments. The second covers what no request event sees. Without it a WebSocket reached `tauri.localhost` in the live test; with it nothing does. This closes the WebSocket hole S8 left in section 6.
+* Permissions, downloads, certificate errors, sign-in prompts, external programs, notifications, screen capture and saving are refused and reported. Dialogs close by themselves. A new window opens as a tab of the same identity only when the user caused it. W4-08b puts the ones the user may allow into the pane's UI.
+
+### Local pages
+
+A random `https://<32 hex>.dardanus.test` host per opened folder and run; GET and HEAD through the workspace guard; a CSP and a permissions policy on every answer; a request filter on everything; nothing resolves in the identity's environment; WebRTC removed at document start; no new windows. Scripts run. "Load from the web" is W4-08b.
+
+### Site approvals
+
+`approvals::ApprovalBook` is the data model: per identity, origin and scope (read or act), once, for a chat or always, with "while hidden" separate (L14). The permission mode is not an input. Only a `BrowserClick`, which only command handlers may make, grants or revokes. The URL policy comes first, so an approval opens nothing it refuses. Storage and cards are W5-02.
+
+### The agent route
+
+Agents will use an in-band `type:"sdk"` MCP server on the chat's own control channel if S8's R1 shows that the CLI accepts it from a raw client; otherwise the named-pipe relay of brief §9.3. The gates are in the tools on both routes. CDP stays in-process behind one method allowlist; no tool takes a method name. W4-08a builds none of this.
+
+### Amendments to the brief
+
+* §7 Browser row: own WebView2 controllers, one per tab; Tauri's `unstable` feature is not needed.
+* §9.3: the in-band SDK MCP server for structured chats; the relay as fallback; never the project's `.mcp.json`.
+* §9.6: the block list, approvals in every mode, vendor hosts (not only sign-in hosts), the start refusals and SmartScreen as a user choice, as docs/design/browser.md states them; the fixed tool list is W5-01's and W5-02's.
+
+### Consequences
+
+* Good, because no Tauri script, protocol or label exists in the pane; the ACL is a second line, not the first.
+* Good, because the same policy code runs in tests without an engine, and the live tests run S8's rows against the installed runtime in the gate.
+* Bad, because the pane's window covers the UI (airspace): W4-08b freezes it under overlays (`capture`).
+* Bad, because each identity in use costs its own processes: 177-188 MB private with one tab (measured in the app, 2026-11-24), against 22-27 MB for a further profile in one environment (S8 2.7), and about 21 MB of components on disk.
+* Bad, because refusing every vendor subresource also stops a page the user builds that calls those APIs from the browser.
+* Neutral: the runtime's own services (component downloads) stay on, except for local pages, where the resolver rules stop them too.
+
+### Confirmation
+
+* `crates/dardanus-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
+* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, and source scans (one guard proof, one environment, no click made).
+* Real-app checks with pictures in docs/reports/w4-08a.md. R1-R8 of S8 before W5-01.
+
+## Pros and Cons of the Options
+
+### A. Tauri child webview
+
+* Good, because it is the least code.
+* Bad, because every page gets the invoke key and a live IPC channel; only the ACL is left.
+* Bad, because profiles, single sign-on, exclusive folder access and crash uploads cannot be set.
+
+### B. A separate Tauri window
+
+* Good, because there is no airspace problem.
+* Bad, because it has A's isolation and is not docked. Own controllers can still be popped out later.
+
+### C. Own WebView2 controllers
+
+* Good, because nothing of the app is in the pane.
+* Bad, because placement, focus, DPI and lifecycle are ours; Windows only.
+
+### D. CEF
+
+* Good, because one engine on every platform.
+* Bad, because of 200 MB per platform and Chromium's security updates every two weeks, which C12 gives no way to deliver. The trait keeps it possible.
+
+## More Information
+
+* Open: refusing vendor requests from pages the user builds; one environment per identity against one with profiles (both in docs/reports/w4-08a.md "Decisions").
+* Not covered: registry overrides on a real machine (their rules are tested with a fake reader), several monitors, IME and screen readers, proxies (the resolver rules do not apply to proxied hosts; the request filter does).
+* Revisit at every WebView2 major change (T45) and when the macOS and Linux panes are decided (ADR 0019).
