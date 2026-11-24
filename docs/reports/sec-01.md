@@ -108,6 +108,6 @@ A response not marked `text/html` before it is written gets the plain policy wit
 
 ## Gate
 
-(filled in below the last run)
+`scripts/check.ps1 -Skip plugin-validate` on 58b1dd7 (main at f518036 merged): `check: PASSED (11 passed, 0 failed, 0 skipped) in 435.6s`. Earlier runs on bab99ad and c10974d passed too. Only this report changed since.
 
 The CSP, HMR and viewer checks ran live before the last two items, which do not touch them; Git ran live again after.
