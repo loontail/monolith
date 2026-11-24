@@ -60,6 +60,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.default.hint': 'Asks before edits and commands.',
   'mode.acceptEdits.hint': 'Edits files without asking; still asks before commands.',
   'mode.plan.hint': 'Reads and plans; changes nothing until you approve the plan.',
+  'mode.plan.otherModel': 'On Haiku, Claude Code plans with Sonnet.',
   'mode.auto.hint': 'A safety check reviews each action; risky ones still ask.',
   'mode.auto.unavailable': 'Not available for {model}.',
   'mode.auto.unknown': 'Available once Claude Code lists a model that supports it.',

@@ -96,6 +96,15 @@ export function modelOffered(catalog: readonly ModelInfo[], model: string | null
   return model === null || catalog.length === 0 || findModel(catalog, model) !== null;
 }
 
+/**
+ * Whether plan mode plans with another model than this one (V1 F9: 2.1.331 plans a Haiku
+ * chat with Sonnet, then builds with Haiku; the turn's `modelUsage` has both).
+ */
+export function plansOnSonnet(info: ModelInfo | null, running: string | null = null): boolean {
+  const id = info ? (info.resolvedModel ?? info.value) : running;
+  return /(?:^|-)haiku(?:-|$)/iu.test(id ?? '');
+}
+
 /** The row the model menu checks: exactly one, the chosen model's (null: the default row). */
 export function isChosen(catalog: readonly ModelInfo[], row: ModelInfo, model: string | null): boolean {
   const chosen = findModel(catalog, model);

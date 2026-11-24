@@ -558,6 +558,10 @@ mod tests {
             "modelUsage": { "claude-haiku-5-5": row(200_000), "claude-opus-5-5": row(1_000_000) } });
         let ok = m.map(&two, Timestamp(2));
         assert_eq!(ok.events[0].payload["contextWindow"], 1_000_000, "the main model's row, not a subagent's");
+        // F9 (V1, b1-main:180-347): plan mode on Haiku plans with Sonnet, then answers with
+        // Haiku: the window is the last response's model's.
+        m.map(&json!({ "type": "assistant", "message": { "id": "b", "model": "claude-haiku-5-5", "content": [], "usage": { "input_tokens": 9 } } }), Timestamp(3));
+        assert_eq!(m.map(&two, Timestamp(4)).events[0].payload["contextWindow"], 200_000);
         // Without a known model: the only row, else nothing.
         let mut fresh = mapper();
         let one = fresh

@@ -14,6 +14,7 @@ import {
   modelName,
   modelsOf,
   modelTitle,
+  plansOnSonnet,
   reportedLabel,
   ultracodeBlock,
 } from './models';
@@ -156,6 +157,15 @@ describe('effort, Ultracode and Auto follow the model', () => {
     expect(autoAvailable(findModel(catalog, null))).toBe(true);
     expect(autoAvailable(findModel(catalog, 'haiku'))).toBe(false);
     expect(autoAvailable(null)).toBe(false);
+  });
+
+  it('notes the model plan mode plans with on Haiku (F9)', () => {
+    expect(plansOnSonnet(findModel(catalog, 'haiku'))).toBe(true);
+    expect(plansOnSonnet(findModel(catalog, 'claude-haiku-5-5'))).toBe(true);
+    expect(plansOnSonnet(null, 'claude-haiku-5-5')).toBe(true);
+    expect(plansOnSonnet(findModel(catalog, 'opus'), 'claude-haiku-5-5')).toBe(false);
+    expect(plansOnSonnet(findModel(catalog, 'opus'))).toBe(false);
+    expect(plansOnSonnet(null)).toBe(false);
   });
 
   it('reads what the CLI applies', () => {

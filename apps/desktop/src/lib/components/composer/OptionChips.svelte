@@ -36,6 +36,7 @@
     modelLabel,
     modelName,
     modelTitle,
+    plansOnSonnet,
     reportedLabel,
     ultracodeBlock,
   } from '$lib/chat/models';
@@ -317,6 +318,7 @@
                 {info ? t('mode.auto.unavailable', { model: modelTitle(info) }) : t('mode.auto.unknown')}
               {:else}
                 {t(m === 'plan' ? planHint(bypassOptIn) : MODE_HINT[m])}
+                {#if m === 'plan' && plansOnSonnet(info, runningModel)}{t('mode.plan.otherModel')}{/if}
               {/if}
             </span>
           </span>

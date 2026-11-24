@@ -5,6 +5,7 @@
 // `/context` and `/usage` answers as tables; C5 (limits inform).
 
 import { render } from 'svelte/server';
+import { en } from '$lib/i18n/en';
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
@@ -205,6 +206,9 @@ describe('effective effort', () => {
     const html = render(UsageTab, { props: { session, cwd: null } }).body;
     expect(html).toContain('capped at High');
     expect(html).toContain('data-effort-gap="capped"');
+    // F9: which model's window it is (plan mode on Haiku answers with two models).
+    expect(html).toContain(en['usage.contextNote']);
+    expect(en['usage.ring.note']).toMatch(/its model’s window/u);
   });
 });
 
