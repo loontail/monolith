@@ -57,6 +57,24 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+**Point 2A reached (2026-11-24): `stable` fast-forwarded to f1bcc54.** Before it, a live smoke of main ran with fake-claude:
+- sign-in, project, trust dialog, chat with thinking tokens;
+- a permission card with a scope picker, then interrupt.
+
+One finding went to W2-04: the "Interrupted" row renders above the interrupted reply's text.
+
+Also merged: W2-03 (f1bcc54), session lifecycle.
+- BT-03/CU-03: two-phase replay with a seen-seq set; transient frames are held until `replayDone`.
+- BT-07: `--session-id` while no transcript exists.
+- `may_close` (`structured::CloseFacts`) drives the idle ceiling.
+- BT-10, click part: `profileCap`, with `profile_idle_chats` / `profile_stop_idle_chats`.
+- T10: `Session.startedIdentity` (migration 0002) and `chatIdentityChanged`.
+- BT-11, BT-12, BT-15 (quit: all stdins at once, 2.5 s, then the job), BT-16 (`sessionEnded`, `notOpen`), P20.
+- fake-claude scenarios: `bgshell`, `watcher`, `wakeup` (`scenarios/work.rs`), `/clear`, `vanish`, `lengthy`.
+- Not done yet:
+  - The quit dialog's body copy is stale: "the way its terminal would".
+  - W2-10 must feed `may_close` the task registry and the schedules.
+
 Also merged: W2-08 (3ff21e5), the trust gate.
 - **What the gate now covers:**
   - skill, command and agent frontmatter (hooks, pre-approved tools, injected commands);
@@ -121,7 +139,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
-- W2-03: session lifecycle hardening;
 - W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
 - W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
 - W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
