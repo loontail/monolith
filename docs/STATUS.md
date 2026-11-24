@@ -57,6 +57,25 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/12).
+- **Models:** picking Default sends `set_model` with no value while the chat runs; on resume it passes `--model default`.
+- **Changes during a launch:** a model, mode or effort change waits for ready inside the same call, and the spawn re-reads mode and model.
+- **Init:** an identical init is a transient `sessionInfo`; only a changed init is stored.
+- **Counts:** `usageUpdated` carries the real output count per response.
+- **Turn ends:**
+  - turns carry `terminalReason`, `queuedTurns` and `modelUsage`;
+  - a queued message keeps the chat `working`;
+  - Stop sends `cancel_queued`, and the cancelled bubbles are marked;
+  - an interrupted partial is kept as final text, marked `interrupted`.
+- **Notices:**
+  - notifications carry the CLI's text;
+  - model-refusal fallback and retracted messages;
+  - `session_writes_lost` and `settings_not_in_effect`, which stop the chat;
+  - `cliVersionChanged`, once per profile and version.
+- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED = false` until V1.
+- **Capabilities:** each profile's last capabilities per CLI version gate requests before the first init.
+- **Answers:** user messages carry `priority: "next"`; answers carry `toolUseID` and `decisionClassification`.
+
 Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
 - **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. Every shape comes from the cached SDK typings, pending V1.
 - **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
@@ -150,7 +169,9 @@ Gate green (12/12) at c778747.
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
 - W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
-- W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
+- W2-05: timeline and tool rows.
+- W2-07a: composer, chips, the Fable confirmation, the Session popover.
+- W2-06 and W2-11 are done; each is merging main into its branch before its own merge.
 - W3-00, started early because it is independent: webview hardening, an app ACL manifest, a guard for non-main WebView2 environments, the CSP, and ADR 0003 T16-T24.
 
 The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
