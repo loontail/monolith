@@ -7,7 +7,7 @@
   import { cn } from '$lib/utils';
   import type { HeaderProps } from '../chat/header/slots';
 
-  let { chat }: HeaderProps = $props();
+  let { chat, compact = false }: HeaderProps = $props();
   const t = i18n.t;
   let worktreeId = $derived(chat.session.worktreeId ?? null);
   $effect(() => {
@@ -17,7 +17,18 @@
   let removed = $derived(!!worktree?.removedAt);
 </script>
 
-{#if worktree}
+{#if worktree && compact}
+  <!-- In the chat tab (W3-13 phase B): the glyph, the branch in the tooltip and the label. -->
+  <span
+    class={cn('grid size-4 shrink-0 place-items-center', removed ? 'text-faint' : 'text-muted-foreground')}
+    title={removed ? `${worktree.branch} · ${t('worktree.badge.removed')}` : worktree.branch}
+    role="img"
+    aria-label={t('worktree.badge', { branch: worktree.branch })}
+    data-worktree-badge={removed ? 'removed' : 'live'}
+  >
+    <GitBranch class="size-3" />
+  </span>
+{:else if worktree}
   <span
     class={cn(
       'flex h-7 max-w-[240px] min-w-0 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12px]',

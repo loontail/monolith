@@ -16,6 +16,7 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
 import { home } from './home';
+import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
@@ -50,6 +51,7 @@ export const EN_AREAS = {
   lifecycle,
   branch,
   terminal,
+  layout,
   lsp,
 };
 

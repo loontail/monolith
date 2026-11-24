@@ -238,7 +238,28 @@ const pickChip = async (page, name, item) => {
   await page.locator(item).click();
   await pause(page, 300);
 };
-/** Named sequences: each runs after a reload and writes <name>-*.{png,txt}. */
+/** W3-13: the context panel open on the project's Files, with crates/dardanus-pty/src open. */
+const openFiles = async (page) => {
+  if (
+    !(await page
+      .locator("[data-files-view]")
+      .isVisible()
+      .catch(() => false))
+  ) {
+    await page.getByRole("button", { name: /^Show side panel/ }).click();
+    await pause(page, 500);
+  }
+  for (const dir of [
+    "crates",
+    "crates/dardanus-pty",
+    "crates/dardanus-pty/src",
+    "crates/dardanus-pty/tests",
+  ]) {
+    const row = page.locator(`[data-file-row="${dir}"]`);
+    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
+    await pause(page, 200);
+  }
+}; /** Named sequences: each runs after a reload and writes <name>-*.{png,txt}. */
 const SCENARIOS = {
   home: async () => {},
   'home-hover': async (page) => {
@@ -1833,38 +1854,168 @@ const SCENARIOS = {
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
   },
-  // W3-13 phases A and A2: the static IDE layout mock (docs/design/ide-layout.md), rendered
-  // by the real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide).
-  // The reviewed copies live in docs/design/ide-layout/.
-  'ide-chat': mock('demo,open:m1,ide:chat', (page) => pause(page, 900)),
-  'ide-files': mock('demo,open:m1,ide:files', (page) => pause(page, 900)),
-  'ide-git': mock('demo,open:m1,ide:git', (page) => pause(page, 900)),
-  'ide-repo': mock('demo,open:m1,ide:repo', (page) => pause(page, 900)),
-  // Writes ide-path-1-hover.png (a path link in the chat, hovered) on the way; the
-  // screenshot is after the click (the preview tab at the changed line).
-  'ide-path': mock('demo,open:m1,ide:path', async (page) => {
+  // W3-13 phase B: the layout (docs/design/ide-layout.md), the real app on the dev mocks.
+  // The approved mocks are in docs/design/ide-layout/; these capture the build.
+  "layout-chat": mock("demo,open:m1", (page) => pause(page, 900)),
+  "layout-files": mock("demo,open:m1", async (page) => {
+    await pause(page, 600);
+    await openFiles(page);
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .dblclick();
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/lib.rs"]')
+      .click();
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .click();
+    await pause(page, 700);
+  }),
+  // Writes layout-path-1-hover.png (a code span naming a file, hovered); the screenshot is
+  // after a click on an Edit row's file: a preview tab at the changed line.
+  "layout-path": mock("demo,open:m1", async (page) => {
     await pause(page, 600);
     await scrollChat(page, 0.42);
-    const link = page.locator('[data-ide-path]').filter({ hasText: 'session.rs' }).first();
-    await link.scrollIntoViewIfNeeded();
-    await pause(page, 300);
-    await link.hover();
-    await pause(page, 400);
-    await page.screenshot({ path: join(outDir, 'ide-path-1-hover.png') });
-    await link.click();
-    await pause(page, 500);
+    const span = page
+      .locator("[data-path-link]")
+      .filter({ hasText: "src/session.rs" })
+      .first();
+    await span.scrollIntoViewIfNeeded();
+    await span.hover();
+    await pause(page, 900);
+    await page.screenshot({ path: join(outDir, "layout-path-1-hover.png") });
+    await page.mouse.move(5, 400);
+    const edit = page
+      .locator('[data-tool-row="edit"] [data-path-link="tool"]')
+      .filter({ hasText: "session.rs" })
+      .first();
+    // The list is windowed and consecutive edits fold into a group: scroll up until the
+    // group with the Edit of session.rs is rendered, and open it.
+    const group = page
+      .locator('[data-tool-group="edit"] > button[aria-expanded="false"]')
+      .first();
+    for (const at of [0.42, 0.36, 0.3, 0.25, 0.2, 0.15]) {
+      if ((await edit.count()) > 0) break;
+      if ((await group.count()) > 0) {
+        await group.click();
+        await pause(page, 300);
+        continue;
+      }
+      await scrollChat(page, at);
+    }
+    await edit.scrollIntoViewIfNeeded();
+    await edit.click();
+    await pause(page, 900);
   }),
-  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
-  'ide-narrow': mock('demo,open:m1,ide:narrow', async (page) => {
+  "layout-terminal": mock("demo,open:m1", async (page) => {
+    await pause(page, 600);
+    await openFiles(page);
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .dblclick();
+    await page.locator('[data-center-tab="chat"]').first().click();
+    await page.getByRole("button", { name: /^Hide side panel/ }).click();
+    await page.keyboard.press("Control+Backquote");
+    await pause(page, 1500);
+  }),
+  "layout-narrow": mock("demo,open:m1", async (page) => {
     await emulateSize(page, 900, 560);
+    await pause(page, 600);
+    await openFiles(page);
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .dblclick();
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/tests/resize.rs"]')
+      .dblclick();
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/lib.rs"]')
+      .dblclick();
+    await page.locator('[data-center-tab="chat"]').first().click();
+    await pause(page, 700);
+  }),
+  // Switching project swaps the tab set: a file open in dardanus, then a chat of
+  // loontail-launcher (its own set), then back. Writes layout-project-1-other.png.
+  "layout-project": mock("demo,open:m1", async (page) => {
+    await pause(page, 600);
+    await openFiles(page);
+    await page
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .dblclick();
+    await page
+      .getByRole("button", { name: "loontail-launcher", exact: true })
+      .click();
+    await pause(page, 300);
+    await page.locator('[data-chat-row="m6"]').click();
+    await pause(page, 900);
+    await page.screenshot({ path: join(outDir, "layout-project-1-other.png") });
+    await page.locator('[data-chat-row="m1"]').click();
     await pause(page, 900);
   }),
-  // The tab strips before and after, drawn at 2x; writes ide-tabs-2x.png (the board alone).
-  'ide-tabs': mock('demo,open:m1,ide:tabs', async (page) => {
-    // The board is 760 px drawn at 2x: give it room.
-    await emulateSize(page, 1700, 860);
-    await pause(page, 900);
-    await page.locator('[data-ide-compare]').screenshot({ path: join(outDir, 'ide-tabs-2x.png') });
+  // W3-13 phase B live (fake-claude; after live-signin-done, live-project with the scratch
+  // folder alpha and live-start): the Read row's file opens as a tab.
+  'live-layout-path': async (page) => {
+    await openLiveChat(page);
+    const link = page.locator('[data-tool-row] [data-path-link="tool"]').first();
+    await link.scrollIntoViewIfNeeded();
+    await link.click();
+    await pause(page, 1500);
+  },
+  // A second project (UI_SNAPSHOT_PROJECT=beta, live-project again): a chat there gets its
+  // own tab set; back in alpha its file tab is still there. Writes live-layout-project-1-beta.png.
+  'live-layout-project': async (page) => {
+    const beta = process.env.UI_SNAPSHOT_PROJECT_B;
+    if (!beta) throw new Error('set UI_SNAPSHOT_PROJECT_B to a second scratch folder');
+    const name = beta.split('\\').pop();
+    const row = page.getByRole('button', { name, exact: true });
+    await row.hover();
+    await page.getByRole('button', { name: `New chat in ${name}` }).click();
+    await pause(page, 500);
+    await page.getByRole('textbox', { name: 'Task description' }).click();
+    await page.keyboard.type('Please read the files');
+    await page.keyboard.press('Enter');
+    await pause(page, 2500);
+    const trust = page.getByRole('button', { name: 'Trust this folder' });
+    if (await trust.isVisible().catch(() => false)) await trust.click();
+    await pause(page, 5000);
+    await page.screenshot({ path: join(outDir, 'live-layout-project-1-beta.png') });
+    await page.locator('[data-chat-row]').first().click();
+    await pause(page, 1500);
+  },
+  // Ctrl+` opens a shell in the chat's folder (W3-15's panel in its W3-13 place).
+  'live-layout-terminal': async (page) => {
+    await openLiveChat(page);
+    await page.keyboard.press('Control+Backquote');
+    await pause(page, 3000);
+  },  // The title bar's tabs at 2x (a context of its own with a device scale of 2).
+  "layout-tabs-2x": mock("demo,open:m1", async (page) => {
+    const context = await page
+      .context()
+      .browser()
+      .newContext({
+        viewport: { width: 1280, height: 820 },
+        deviceScaleFactor: 2,
+      });
+    const zoomed = await context.newPage();
+    await zoomed.goto(page.url(), { waitUntil: "networkidle" });
+    await pause(zoomed, 900);
+    await openFiles(zoomed);
+    await zoomed
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .dblclick();
+    await zoomed
+      .locator('[data-file-row="crates/dardanus-pty/tests/resize.rs"]')
+      .click();
+    await zoomed
+      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .click();
+    await zoomed.getByRole("button", { name: /^Hide side panel/ }).click();
+    await pause(zoomed, 600);
+    await zoomed.screenshot({
+      path: join(outDir, "layout-tabs-2x.png"),
+      clip: { x: 264, y: 0, width: 760, height: 44 },
+    });
+    await context.close();
   }),
 };
 

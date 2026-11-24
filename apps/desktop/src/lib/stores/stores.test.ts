@@ -278,7 +278,8 @@ describe('UiStore', () => {
     expect(ui.expanded.has('p1')).toBe(true);
     ui.newChat('p2');
     expect(ui.chatId).toBeNull();
-    expect(ui.panelOpen).toBe(false);
+    // The context panel stays open: its project section belongs to the project (W3-13).
+    expect(ui.panelOpen).toBe(true);
     expect(ui.composerProjectId).toBe('p2');
     ui.newChat();
     expect(ui.composerProjectId).toBe('p2');

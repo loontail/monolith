@@ -11,6 +11,7 @@
 
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
+import { useWorkspace } from '$lib/workspace';
 import { ui } from '$lib/stores';
 import { panelTabOf } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
@@ -33,6 +34,16 @@ export async function installDevMocks(scenario: string): Promise<void> {
   const world = new MockWorld(flags, Object.values(MOCK_AREAS));
   useApi(world.api());
   useRuntime(world.runtime());
+  useWorkspace(world.workspace());
+  // A fresh world each load, so fresh tab sets too (their chats and files are this world's).
+  if (!flags.has('keep-layout')) {
+    try {
+      for (const key of Object.keys(localStorage))
+        if (key.startsWith('dardanus.layout.')) localStorage.removeItem(key);
+    } catch {
+      // No storage: nothing kept anyway.
+    }
+  }
   for (const flag of flags) {
     if (flag.startsWith('open:')) {
       const id = flag.slice(5);

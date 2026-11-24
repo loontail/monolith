@@ -8,6 +8,7 @@ import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
@@ -26,6 +27,8 @@ export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
 export const ui = new UiStore();
 export const win = new WindowStore();
+/** The window's tabs, panels and their sizes (W3-13 phase B). */
+export const layout = new LayoutStore();
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
   patchSession: (id, patch) => app.patchSession(id, patch),
