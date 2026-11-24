@@ -58,6 +58,7 @@
       last: items.at(-1),
       empty: items.length === 0,
       readOnly,
+      attachFailed: live.attachError !== null,
     });
     const withTail = tail ? [...base, tail] : base;
     // Messages that wait for the running turn come last (CU-06).
@@ -76,6 +77,8 @@
       !todos.every((x) => x.status === 'completed'),
   );
   let waiting = $derived(live?.openCards ?? []);
+  // The polite live region (CU-22): a live finished turn or a new card, never a replay.
+  let announcement = $derived(live?.parts.activity.announcement ?? null);
 
   // The Inbox asked for a card of this chat: bring its row into view (the card focuses).
   $effect(() => {
@@ -149,6 +152,7 @@
                   onResend={() => void sessions.send(id)}
                   onSignIn={signIn}
                   onOpenCli={() => ui.openSettings('commandLine')}
+                  onReload={() => void sessions.reload(id)}
                 />
               </div>
             {/if}
@@ -235,6 +239,17 @@
         {/if}
       </div>
     {/if}
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
+      {#if announcement}
+        {#key announcement.n}
+          <p>
+            {announcement.kind === 'finished'
+              ? t('chat.announce.finished')
+              : t('chat.announce.card', { tool: announcement.tool })}
+          </p>
+        {/key}
+      {/if}
+    </div>
   </section>
 
   {#if ui.panelOpen}

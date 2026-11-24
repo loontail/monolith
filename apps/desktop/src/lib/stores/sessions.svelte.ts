@@ -77,6 +77,8 @@ export class LiveSession {
   pending = $state<SessionAction | null>(null);
   /** The events channel of this run is attached (one per chat, so deltas arrive once). */
   attached = false;
+  /** Why the chat's events could not be read (CU-20): the tail offers Reload. */
+  attachError = $state.raw<CommandError | null>(null);
   /** Stored events replay (until `replayDone`): they rebuild the view, they are not news. */
   replaying = false;
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
@@ -370,13 +372,25 @@ export class SessionsStore {
     if (result.status === 'error') {
       session.attached = false;
       session.replaying = false;
+      session.attachError = result.error;
       return;
     }
+    session.attachError = null;
     if (marker) return;
     session.running = result.data;
     // The replay rebuilt every card of the chat's history; the open ones come back below.
     this.cards.closeOpen(session, 'sessionEnded', true);
     await this.refreshCards(id);
+  }
+
+  /**
+   * Reload on a chat whose events could not be read (CU-20): the same read again, on the
+   * user's click. Nothing reaches the CLI.
+   */
+  async reload(id: SessionId): Promise<void> {
+    const session = this.live.get(id);
+    if (!session || session.attached) return;
+    await this.open(id);
   }
 
   /** The replay ended (`replayDone`): what it means for the chat now. */
@@ -818,8 +832,13 @@ export class SessionsStore {
         this.cards.closeOpen(session, 'sessionEnded');
         const failed =
           !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
-        // An error status that came first (a refused start) is not replaced (BT-12).
-        if (!failed && session.state === 'error' && event.stopRequested) break;
+        // Dardanus's refusal ended it: the chat shows that error, never "exited" (BT-12).
+        if (event.refused !== null) {
+          this.#setState(session, 'error', session.stateReason ?? event.refused, event.ts);
+          break;
+        }
+        // An error status that came first (a refused start, a failed turn) stays (BT-12).
+        if (!failed && session.state === 'error') break;
         this.#setState(
           session,
           failed ? 'error' : 'exited',
