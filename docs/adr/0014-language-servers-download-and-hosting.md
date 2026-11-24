@@ -122,5 +122,5 @@ Chosen option: C, because it is what the user asked for and every step that touc
 
 ## More Information
 
-* Threat-model rows for ADR 0003 (numbers at merge; T25+ are reserved for the browser pane): tampered or substituted server downloads; the manager as a network surface; npm install scripts and dependency trees; language servers running in folders (with W4-10). The mitigations are the sections above.
+* Threat-model rows for ADR 0003 (numbers at merge: W3-15 took T25-T28 and the browser pane's rows follow them, so these take the next free ids): tampered or substituted server downloads; the manager as a network surface; npm install scripts and dependency trees; language servers running in folders (with W4-10). The mitigations are the sections above.
 * Revisit when a publisher stops publishing digests for an entry, when an entry's licence changes, or when W4-07 picks its HTTP client.
