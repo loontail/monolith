@@ -109,6 +109,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         };
         assert!(!is_bypass_chat(&rt.store, &session), "opted in, but Manual");
         save_options(&rt, &id, &ChatOptions { permission_mode: Some(BYPASS_MODE.into()), ..ChatOptions::default() });

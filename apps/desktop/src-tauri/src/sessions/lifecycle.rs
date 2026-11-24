@@ -199,6 +199,7 @@ pub async fn session_start(
                 // T10: the identity this chat starts under (the launch checks the sign-in
                 // against the same pin).
                 started_identity: super::identity::current(&profile),
+                fork: None,
             };
             db.upsert_session(&session)?;
             Ok((profile, project, worktree, session, trusted))

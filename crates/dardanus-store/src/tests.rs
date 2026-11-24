@@ -56,6 +56,7 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         created_at: Timestamp(created),
         archived: false,
         started_identity: None,
+        fork: None,
     }
 }
 
@@ -655,6 +656,67 @@ fn events_round_trip_and_page_in_order() -> TestResult {
     let mut orphan = event("nope", 1, EventKind::Warning);
     assert!(matches!(store.append_event(&mut orphan), Err(StoreError::NotFound(_))));
     assert_eq!(orphan.seq, 0);
+    Ok(())
+}
+
+/// W3-12: a branch reads its parent's history up to the fork point, names the parent's last
+/// seq as that point, and finds the parent's latest user message.
+#[test]
+fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
+    let store = seeded()?;
+    assert_eq!(store.last_seq(&sid("s1"))?, Some(0), "no event yet");
+    assert_eq!(store.last_seq(&sid("nope"))?, None);
+    for ts in 1..=6 {
+        let kind = if ts % 3 == 1 { EventKind::UserPrompt } else { EventKind::AgentText };
+        let mut ev = event("s1", ts, kind);
+        ev.item_id = Some(ItemId::new(format!("u-{ts}")));
+        store.append_event(&mut ev)?;
+    }
+    assert_eq!(store.last_seq(&sid("s1"))?, Some(6));
+    let seqs = |after, up_to, limit| -> Result<Vec<u64>> {
+        Ok(store.events_between(&sid("s1"), after, up_to, limit)?.iter().map(|e| e.seq).collect())
+    };
+    assert_eq!(seqs(0, 4, 100)?, vec![1, 2, 3, 4]);
+    assert_eq!(seqs(2, 4, 100)?, vec![3, 4]);
+    assert_eq!(seqs(0, 4, 2)?, vec![1, 2]);
+    assert!(seqs(4, 4, 100)?.is_empty());
+    assert!(seqs(0, 0, 100)?.is_empty());
+    assert_eq!(seqs(0, u64::MAX, 100)?.len(), 6);
+    assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::UserPrompt)?, Some((4, Some("u-4".to_string()))));
+    assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::Other("nothing".into()))?, None);
+    let mut other = event("s1", 7, EventKind::Other("titleChanged".into()));
+    store.append_event(&mut other)?;
+    assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::Other("titleChanged".into()))?.map(|x| x.0), Some(7));
+    // A purge removes old events but never lowers the last seq.
+    store.purge_older_than(&ProfileId::new("alpha"), Timestamp(100))?;
+    assert!(seqs(0, 4, 100)?.is_empty(), "the parent's retention applies to its branches' view");
+    assert_eq!(store.last_seq(&sid("s1"))?, Some(7));
+    Ok(())
+}
+
+/// W3-12: the fork origin rides in the session's JSON (no column of its own); the parent
+/// column names the same parent and outlives the parent's delete.
+#[test]
+fn a_fork_origin_round_trips_and_outlives_its_parent() -> TestResult {
+    let store = seeded()?;
+    let mut branch = session("s1-branch", "alpha", "p1", 6000);
+    branch.parent_session_id = Some(sid("s1"));
+    branch.fork = Some(dardanus_core::ForkOrigin {
+        parent: sid("s1"),
+        parent_profile: ProfileId::new("alpha"),
+        parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
+        fork_point_seq: 3,
+        parent_title: "The parent".into(),
+        kind: dardanus_core::ForkKind::Branch,
+        at: Timestamp(6000),
+        failed: false,
+    });
+    store.upsert_session(&branch)?;
+    assert_eq!(store.get_session(&sid("s1-branch"))?, Some(branch.clone()));
+    store.delete_session(&sid("s1"))?;
+    let kept = store.get_session(&sid("s1-branch"))?.unwrap();
+    assert_eq!(kept.fork.map(|f| f.parent_title), Some("The parent".into()));
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE parent_session_id = 's1'"), 1);
     Ok(())
 }
 
