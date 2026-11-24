@@ -63,6 +63,7 @@
     mode,
     effort,
     ultracode = false,
+    ultracodeOff = false,
     effective = null,
     tools = null,
     disabled = false,
@@ -90,6 +91,8 @@
     mode: string;
     effort: Effort | null;
     ultracode?: boolean;
+    /** Picked, but the running model does not have it. */
+    ultracodeOff?: boolean;
     /** What the CLI reports it applies (shown for "Default"). */
     effective?: EffectiveSettings | null;
     /** The tools of the running CLI (Ultracode needs Workflow); null before init. */
@@ -135,7 +138,12 @@
   let modeText = $derived(modeName(mode, t));
   let levels = $derived(effortLevels(info));
   let autoOk = $derived(autoAvailable(info));
-  let block = $derived(ultracodeBlock(info, tools));
+  // What the running CLI says counts for the model it runs, not for a pick on its way.
+  let block = $derived(
+    ultracodeBlock(info, tools, pending === 'model' ? null : (effective?.ultracodeAvailable ?? null)),
+  );
+  let ultracodeOn = $derived(ultracode && !ultracodeOff);
+  let ultracodeText = $derived(t(ultracodeOff ? 'effort.ultracode.off' : 'effort.ultracode'));
   /** A chosen model the catalog does not list (an id typed elsewhere, or a stale choice). */
   let extra = $derived(model !== null && !findModel(catalog, model) ? model : null);
 
@@ -153,6 +161,7 @@
     unknownModel: 'effort.ultracode.unknown',
     model: 'effort.ultracode.noModel',
     workflows: 'effort.ultracode.noWorkflows',
+    unavailable: 'effort.ultracode.unavailable',
   };
 
   function chosen(m: ModelInfo): boolean {
@@ -335,16 +344,19 @@
         type="button"
         {...props}
         class={cn(chip, (effort || ultracode) && 'text-foreground')}
-        aria-label={`${t('effort.label')}: ${effort ? levelLabel(effort) : defaultText}${ultracode ? ` · ${t('effort.ultracode')}` : ''}`}
+        aria-label={`${t('effort.label')}: ${effort ? levelLabel(effort) : defaultText}${ultracode ? ` · ${ultracodeText}` : ''}`}
         aria-busy={pending === 'effort'}
         data-pending={pending === 'effort' ? '' : undefined}
       >
-        {#if ultracode}<Workflow class="size-3.5 shrink-0" />{:else}<Gauge class="size-3.5 shrink-0" />{/if}
+        {#if ultracodeOn}<Workflow class="size-3.5 shrink-0" />{:else}<Gauge class="size-3.5 shrink-0" />{/if}
         <span
           class={cn('truncate @max-[620px]/composer:sr-only', compact && !effort && !ultracode && 'sr-only')}
         >
-          {effortText}{#if ultracode}<span class="ml-1 text-muted-foreground">
-              · {t('effort.ultracode')}
+          {effortText}{#if ultracode}<span
+              class={cn('ml-1', ultracodeOff ? 'text-state-attention' : 'text-muted-foreground')}
+              data-ultracode-chip={ultracodeOff ? 'off' : 'on'}
+            >
+              · {ultracodeText}
             </span>{/if}
         </span>
         {@render state('effort')}
@@ -382,21 +394,31 @@
       <Workflow class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <span class="flex min-w-0 flex-1 flex-col">
         <span>{t('effort.ultracode')}</span>
-        <span class="text-[11.5px] leading-4 text-muted-foreground">
-          {block !== null && !ultracode ? t(ULTRACODE_BLOCK[block]) : t('effort.ultracode.hint')}
+        <span
+          class={cn(
+            'text-[11.5px] leading-4',
+            ultracodeOff ? 'text-state-attention' : 'text-muted-foreground',
+          )}
+          data-ultracode-state={ultracodeOff ? 'unavailable' : (block ?? 'available')}
+        >
+          {ultracodeOff
+            ? t('effort.ultracode.staysOff')
+            : block !== null && !ultracode
+              ? t(ULTRACODE_BLOCK[block])
+              : t('effort.ultracode.hint')}
         </span>
       </span>
       <span
         class={cn(
           'mt-0.5 flex h-4 w-7 shrink-0 items-center rounded-full border p-px transition-colors duration-150',
-          ultracode ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
+          ultracodeOn ? 'border-foreground bg-foreground' : 'border-border-strong bg-transparent',
         )}
         aria-hidden="true"
       >
         <span
           class={cn(
             'size-3 rounded-full transition-transform duration-150',
-            ultracode ? 'translate-x-3 bg-background' : 'bg-muted-foreground',
+            ultracodeOn ? 'translate-x-3 bg-background' : 'bg-muted-foreground',
           )}
         ></span>
       </span>

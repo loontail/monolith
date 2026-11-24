@@ -221,7 +221,18 @@ impl Applied {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EffectiveSettings {
     pub effort: Option<String>,
+    /// Ultracode is on (asked for and available).
     pub ultracode: Option<bool>,
+    /// The running model has it (`applied.ultracodeAvailable`, 2.1.331; V1 F8): without it
+    /// `apply_flag_settings {ultracode: true}` succeeds and Ultracode stays off.
+    pub ultracode_available: Option<bool>,
+}
+
+impl EffectiveSettings {
+    /// As events carry it (`settingsReported`, `effortChanged.effective`).
+    pub(crate) fn payload(&self) -> Value {
+        json!({ "effort": self.effort, "ultracode": self.ultracode, "ultracodeAvailable": self.ultracode_available })
+    }
 }
 
 /// Where an effort or Ultracode change took effect, and what the CLI applies after it.
@@ -243,7 +254,8 @@ pub fn effective_settings(response: &Value) -> EffectiveSettings {
     }
     .filter(|l| stream::EFFORT_LEVELS.contains(l) || *l == "ultracode")
     .map(str::to_string);
-    EffectiveSettings { effort, ultracode: applied.get("ultracode").and_then(Value::as_bool) }
+    let flag = |key: &str| applied.get(key).and_then(Value::as_bool);
+    EffectiveSettings { effort, ultracode: flag("ultracode"), ultracode_available: flag("ultracodeAvailable") }
 }
 
 /// The effort flags of a launch: `--effort <level>`, or `--effort ultracode` for Ultracode
@@ -910,10 +922,32 @@ mod tests {
             "the level stays; Ultracode is a setting"
         );
         let r = json!({ "applied": { "effort": "high", "ultracode": true }, "effective": { "env": { "TOKEN": "x" } } });
-        assert_eq!(effective_settings(&r), EffectiveSettings { effort: Some("high".into()), ultracode: Some(true) });
+        assert_eq!(
+            effective_settings(&r),
+            EffectiveSettings { effort: Some("high".into()), ultracode: Some(true), ultracode_available: None }
+        );
         let r = json!({ "applied": { "effort": { "level": "xhigh" } } });
         assert_eq!(effective_settings(&r).effort.as_deref(), Some("xhigh"));
         assert_eq!(effective_settings(&json!({ "applied": { "effort": "--x" } })), EffectiveSettings::default());
         assert_eq!(effective_settings(&json!({})), EffectiveSettings::default());
+    }
+
+    /// F8 (spike-v1.md, a2-haiku45-modes:9): on a model without Ultracode the request succeeds
+    /// and only the readback says that it is off and why.
+    #[test]
+    fn ultracode_where_the_model_lacks_it_reads_as_unavailable() {
+        let reply = |file: &str, line: usize| -> Value {
+            serde_json::from_str::<Value>(file.lines().nth(line - 1).unwrap()).unwrap()["line"]["response"]["response"]
+                .clone()
+        };
+        let haiku45 = include_str!("../../../../fixtures/claude/2.1.331/stream/a2-haiku45-modes.ndjson");
+        let off = effective_settings(&reply(haiku45, 9));
+        assert_eq!((off.ultracode, off.ultracode_available), (Some(false), Some(false)));
+        assert_eq!(off.effort, None, "a model without effort levels");
+        assert_eq!(off.payload(), json!({ "effort": null, "ultracode": false, "ultracodeAvailable": false }));
+        let haiku55 = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let on = effective_settings(&reply(haiku55, 12));
+        assert_eq!((on.effort.as_deref(), on.ultracode, on.ultracode_available), (Some("low"), Some(true), Some(true)));
+        assert!(!on.payload().to_string().contains("env"), "nothing else of the answer");
     }
 }

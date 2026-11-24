@@ -99,7 +99,7 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     assert!(!models.payload.to_string().contains("example.invalid"), "nothing of the account is kept");
     // The launch read the applied effort back (get_settings), and only that.
     let reported = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true }));
+    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true, "ultracodeAvailable": true }));
 
     // A live change sends both keys, then reads back what the CLI applies.
     let from = rec.mark();
@@ -134,6 +134,36 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     assert_eq!(argv_after(&start, "--effort").as_deref(), Some("ultracode"));
     assert!(launch_settings(&start).get("ultracode").is_none());
     chat.terminate().await.unwrap();
+}
+
+/// F8 (V1, a2-haiku45-modes): where the model has no Ultracode the request succeeds and stays
+/// off; the readback of the same click says so, and a model change reads it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ultracode_on_a_model_without_it_is_reported_unavailable() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    let reads = |h: &Harness| h.log_events("get_settings").len();
+    let before = reads(&h);
+    assert_eq!(chat.set_model(Some("claude-haiku-4-5".into())).await.unwrap(), Applied::Now);
+    assert_eq!(reads(&h), before, "without Ultracode picked a model change reads nothing");
+    let from = rec.mark();
+    let r = chat.apply_settings(None, true).await.unwrap();
+    assert_eq!(r.applied, Applied::Now, "the CLI took it without an error");
+    let effective = r.effective.unwrap();
+    assert_eq!((effective.ultracode, effective.ultracode_available), (Some(false), Some(false)));
+    let changed = rec.wait_from(from, "effortChanged", |e| is_other(e, "effortChanged")).await;
+    assert_eq!(
+        changed.payload["effective"],
+        json!({ "effort": null, "ultracode": false, "ultracodeAvailable": false })
+    );
+    // A model that has it: the request the CLI kept is on now, and the chat hears it.
+    let from = rec.mark();
+    chat.set_model(Some("opus".into())).await.unwrap();
+    let reported = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
+    assert_eq!((&reported.payload["ultracode"], &reported.payload["ultracodeAvailable"]), (&json!(true), &json!(true)));
+    stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

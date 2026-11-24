@@ -954,11 +954,21 @@ impl ChatSession {
             }
             None => Applied::NextStart,
         };
-        self.shared.publish(vec![app_event(
+        let mut out = vec![app_event(
             &self.id,
             EventKind::Other("modelChanged".into()),
             json!({ "model": model, "applied": applied.as_str() }),
-        )]);
+        )];
+        // Ultracode depends on the model (V1 F8): with it picked, what the CLI applies now is
+        // read back as part of the same click (read-only).
+        if applied == Applied::Now
+            && lock(&self.shared.state).ultracode
+            && let Some(p) = self.shared.current()
+            && let Some(e) = self.shared.read_settings(&p, ReadGrant::from(&by)).await
+        {
+            out.push(app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload()));
+        }
+        self.shared.publish(out);
         Ok(applied)
     }
 
@@ -1075,7 +1085,7 @@ impl ChatSession {
         };
         let mut payload = json!({ "effort": effort, "ultracode": ultracode, "applied": applied.as_str() });
         if let Some(e) = &effective {
-            payload["effective"] = json!({ "effort": e.effort, "ultracode": e.ultracode });
+            payload["effective"] = e.payload();
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("effortChanged".into()), payload)]);
         Ok(SettingsApplied { applied, effective })
@@ -1168,11 +1178,7 @@ impl ChatSession {
                         app_event(&self.id, EventKind::ContextUsageReported, stream::usage::context_usage(&v))
                     } else {
                         let e = effective_settings(&v);
-                        app_event(
-                            &self.id,
-                            EventKind::Other("settingsReported".into()),
-                            json!({ "effort": e.effort, "ultracode": e.ultracode }),
-                        )
+                        app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload())
                     });
                 }
                 // Refused by the floor before a write: this turn's read may go out later.

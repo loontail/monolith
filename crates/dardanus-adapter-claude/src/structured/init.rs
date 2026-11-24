@@ -345,7 +345,7 @@ impl ChatShared {
                         shared.publish(vec![app_event(
                             &shared.id,
                             EventKind::Other("settingsReported".into()),
-                            json!({ "effort": effective.effort, "ultracode": effective.ultracode }),
+                            effective.payload(),
                         )]);
                     }
                 });

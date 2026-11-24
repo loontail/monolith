@@ -188,7 +188,11 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     let launch = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(launch.payload, json!({ "effort": "high", "ultracode": false }), "capped at high");
+    assert_eq!(
+        launch.payload,
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        "capped at high"
+    );
     assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--effort").as_deref(), Some("max"));
     let from = rec.mark();
     chat.send(text("hello")).await.unwrap();
@@ -197,7 +201,11 @@ async fn the_effective_effort_keeps_only_the_applied_effort() {
     let from = rec.mark();
     chat.view_reads(&view()).await;
     let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(read.payload, json!({ "effort": "high", "ultracode": false }), "only `applied.effort` (and Ultracode)");
+    assert_eq!(
+        read.payload,
+        json!({ "effort": "high", "ultracode": false, "ultracodeAvailable": true }),
+        "only `applied.effort` (and Ultracode)"
+    );
     // The reply carries env values (effective and per source): none reaches an event.
     rec.drain().await;
     for e in &rec.seen {

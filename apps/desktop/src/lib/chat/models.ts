@@ -46,7 +46,13 @@ export function effectiveOf(raw: Value | undefined): EffectiveSettings | null {
   const e = obj(raw);
   if (!e) return null;
   const effort = isEffort(e.effort) || e.effort === 'ultracode' ? (e.effort as Effort | 'ultracode') : null;
-  return { effort, ultracode: typeof e.ultracode === 'boolean' ? e.ultracode : null };
+  const flag = (v: Value | undefined) => (typeof v === 'boolean' ? v : null);
+  const available = flag(e.ultracodeAvailable);
+  return {
+    effort,
+    ultracode: flag(e.ultracode),
+    ...(available !== null ? { ultracodeAvailable: available } : {}),
+  };
 }
 
 /** The catalog row of the account's default model (`value: "default"`). */
@@ -181,16 +187,20 @@ export function effortLevels(info: ModelInfo | null): Effort[] {
 }
 
 /** Why Ultracode is not available, or null when it is. */
-export type UltracodeBlock = 'unknownModel' | 'model' | 'workflows';
+export type UltracodeBlock = 'unknownModel' | 'model' | 'workflows' | 'unavailable';
 
 /**
  * Ultracode needs a model that takes `xhigh` and the Workflow tool (workflows on). The
- * tools are known once the CLI's init event came (`null` before: not checked yet).
+ * tools are known once the CLI's init event came (`null` before: not checked yet). What the
+ * running CLI says about its model (`applied.ultracodeAvailable`) decides when it is known.
  */
 export function ultracodeBlock(
   info: ModelInfo | null,
   tools: readonly string[] | null,
+  available: boolean | null = null,
 ): UltracodeBlock | null {
+  if (available === false) return 'unavailable';
+  if (available === true) return null;
   if (!info) return 'unknownModel';
   if (!effortLevels(info).includes('xhigh')) return 'model';
   if (tools !== null && tools.length > 0 && !tools.includes('Workflow')) return 'workflows';

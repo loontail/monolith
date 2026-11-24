@@ -152,6 +152,11 @@ fn supports_auto(model: &str) -> bool {
     !model.to_ascii_lowercase().contains("haiku")
 }
 
+/// Effort levels and Ultracode need a model that has them (V1: every one but Haiku 4.5).
+pub(super) fn supports_ultracode(model: &str) -> bool {
+    !model.to_ascii_lowercase().contains("haiku-4")
+}
+
 impl Chat {
     /// The effort the next model call uses: the flag layer, then `--effort`, then the
     /// model's default (`medium`).
@@ -324,10 +329,21 @@ impl Chat {
             }
             Some("get_settings") => {
                 log("get_settings", json!({}));
+                // V1 (a1-control:4, a2-haiku45-modes:9): a model without effort levels has none
+                // applied, and Ultracode asked for where it is not available stays off.
+                let available = supports_ultracode(&self.s.model);
+                let effort = available.then(|| super::scenarios::capped(self.effective_effort()));
                 ok(json!({
                     "effective": { "env": { "FAKE_CLAUDE_SECRET": "fake-secret-value" }, "model": self.s.model },
-                    "sources": [{ "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }, { "source": "userSettings" }],
-                    "applied": { "effort": super::scenarios::capped(self.effective_effort()), "ultracode": self.ultracode, "model": self.s.model }
+                    "sources": [{ "source": "userSettings", "settings": {} }, { "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }],
+                    "served_settings_state": "ineligible",
+                    "applied": {
+                        "model": self.s.model, "effort": effort, "advisor": null,
+                        "ultracode": self.ultracode && available, "ultracodeRequested": self.ultracode,
+                        "ultracodeAvailable": available, "ultrathinkAvailable": false,
+                        "outsideFileToolReadsBlocked": false, "outsideFileToolWritesBlocked": false,
+                        "outsideBlocksCountLaunchFoldersOnly": false, "launchEnvLeftOwnFilesInPlace": false
+                    }
                 }));
             }
             Some("get_context_usage") => match self.context_usage_reply(&req) {

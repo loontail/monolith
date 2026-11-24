@@ -1441,13 +1441,19 @@ export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Deserialize = {
 	effort?: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode?: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable?: boolean | null,
 };
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Serialize = {
 	effort: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable: boolean | null,
 };
 
 /**  How the encoding was found. */
