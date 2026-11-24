@@ -64,8 +64,10 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, bool)>) {
 const PLAN: &str = "# Plan\n\n1. Read the entry point.\n2. Tidy the README.\n";
 
 /// Endings of the files the closing reply names (one per preview kind).
-const PREVIEW_EXT: &[&str] =
-    &[".png", ".svg", ".md", ".json", ".csv", ".log", ".bin", ".webm", ".mp4", ".wav", ".mp3", ".pdf", ".html"];
+const PREVIEW_EXT: &[&str] = &[
+    ".png", ".svg", ".md", ".json", ".csv", ".log", ".bin", ".webm", ".mp4", ".wav", ".mp3", ".pdf", ".html", ".glb",
+    ".gltf", ".obj", ".stl", ".ply", ".fbx", ".3mf", ".step", ".igs",
+];
 
 impl Chat {
     pub(super) fn previews(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
@@ -159,7 +161,7 @@ impl Chat {
         let shown: Vec<String> = found
             .iter()
             .filter(|(p, dir)| !dir && PREVIEW_EXT.iter().any(|e| p.to_lowercase().ends_with(e)))
-            .take(16)
+            .take(48)
             .map(|(p, _)| format!("`{p}`"))
             .collect();
         if !shown.is_empty() {
