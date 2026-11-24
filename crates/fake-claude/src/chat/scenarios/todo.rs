@@ -2,7 +2,7 @@
 //! 2.1.330 offers no todo tools on Opus 5.5 by default (TD:13-30; REAL's init), so by
 //! default the turn only says so; the Task* tools of the opt-in belong to W2-10.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
@@ -25,7 +25,8 @@ impl Chat {
             "tool_use",
             1,
         )?;
-        self.tool_result(&id, json!("Todos have been modified successfully."), false, None, Value::Null);
+        let structured = super::results::todo_write(&input["todos"]);
+        self.tool_result(&id, json!("Todos have been modified successfully."), false, None, structured);
         notes.push("I made a plan with three steps.".into());
         Ok(())
     }

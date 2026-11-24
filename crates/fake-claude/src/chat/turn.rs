@@ -371,6 +371,7 @@ impl Chat {
             "session_id": self.s.session_id,
             "uuid": self.s.uuid()
         });
+        let structured = super::scenarios::shaped(structured);
         if !is_error && !structured.is_null() {
             msg["tool_use_result"] = structured;
         }
@@ -441,6 +442,10 @@ impl Chat {
         let mut acc = Acc::default();
         self.s.prompt_id = Some(self.s.uuid());
         self.s.record_user(&prompt);
+        if prompt.trim() == "/clear" {
+            self.clear_conversation(&acc, started);
+            return None;
+        }
         self.s.fire("UserPromptSubmit", json!({ "prompt": prompt }));
         let lower = prompt.to_lowercase();
         let outcome = self.script(&lower, &prompt, &mut acc);
@@ -484,6 +489,38 @@ impl Chat {
         code
     }
 
+    /// `/clear` sent as a message: a `conversation_reset` with a new conversation id, then
+    /// the command's result (no model call). Later messages carry that id, or another one
+    /// with `FAKE_CLAUDE_CLEAR_ID=other`; its transcript appears with the next message.
+    // shape: protocol.md §1.10 (`new_conversation_id`, `trigger`, `user_message_uuid`,
+    // `timestamp`); PY:1843-1859 says later messages may carry another id.
+    fn clear_conversation(&mut self, acc: &Acc, started: Instant) {
+        let reset_id = self.s.rng.uuid();
+        let mut frame = json!({
+            "type": "conversation_reset",
+            "new_conversation_id": reset_id,
+            "trigger": "clear",
+            "timestamp": crate::time::now_iso(),
+            "uuid": self.s.uuid(),
+            "session_id": self.s.session_id
+        });
+        if let Some(u) = &self.answering {
+            frame["user_message_uuid"] = json!(u);
+        }
+        emit(&frame);
+        let next = if self.clear_id_other { self.s.rng.uuid() } else { reset_id.clone() };
+        log("conversation_reset", json!({ "new_conversation_id": reset_id, "next_session_id": next }));
+        self.s.reset_with(next);
+        self.in_turn = false;
+        let r = self.result(acc, "success", false, "", vec![], started, "completed");
+        emit(&r);
+        self.answering = None;
+        (self.echo_stream, self.echo_assistant) = (false, false);
+        if self.queue.is_empty() {
+            self.session_state("idle");
+        }
+    }
+
     fn script(&mut self, lower: &str, prompt: &str, acc: &mut Acc) -> Result<Ending, Stop> {
         if lower.contains("apierror") {
             return Ok(Ending::ApiError);
@@ -493,12 +530,13 @@ impl Chat {
         if lower.contains("crash") {
             return Ok(Ending::Crash);
         }
-        let slow = lower.contains("slow");
+        let lengthy = lower.contains("lengthy");
+        let slow = lengthy || lower.contains("slow");
         let mut lines = vec![format!("Fake reply to: \"{}\"", prompt.chars().take(60).collect::<String>().trim())];
         lines.extend(notes);
         lines.push(turn::sentence(&mut self.s.rng));
         if slow {
-            for _ in 0..8 {
+            for _ in 0..(if lengthy { 60 } else { 8 }) {
                 lines.push(turn::sentence(&mut self.s.rng));
             }
         }
@@ -507,7 +545,14 @@ impl Chat {
         if slow {
             self.delay = self.delay.max(Duration::from_millis(40));
         }
-        let pieces = if slow { 40 } else { 4 };
+        // `lengthy`: about 12 s of streaming (a UI reload lands in the middle of it).
+        let pieces = if lengthy {
+            300
+        } else if slow {
+            40
+        } else {
+            4
+        };
         let r = self.model_call(acc, vec![json!({ "type": "text", "text": text })], "end_turn", pieces);
         self.delay = saved;
         r?;

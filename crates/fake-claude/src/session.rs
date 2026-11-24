@@ -323,7 +323,14 @@ impl Session {
 
     /// `/clear`: a new conversation id and transcript in the same process.
     pub fn reset(&mut self) {
-        self.session_id = self.rng.uuid();
+        let id = self.rng.uuid();
+        self.reset_with(id);
+    }
+
+    /// `/clear` with a given new conversation id (the transcript is created lazily, with
+    /// the conversation's first entry).
+    pub fn reset_with(&mut self, id: String) {
+        self.session_id = id;
         let path = paths::transcript_path(&self.config_dir, &self.cwd, &self.session_id);
         self.writes = paths::config_dir().1 && path.starts_with(&self.config_dir);
         self.transcript = Transcript::new(path, self.writes);

@@ -15,8 +15,8 @@ use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::JobObjects::{
     CreateJobObjectW, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
-    TerminateJobObject,
+    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Threading::{
     DeleteProcThreadAttributeList, GetExitCodeProcess, INFINITE, InitializeProcThreadAttributeList,
@@ -209,8 +209,10 @@ fn upcase_ascii(unit: u16) -> u16 {
     if (u16::from(b'a')..=u16::from(b'z')).contains(&unit) { unit - 32 } else { unit }
 }
 
-/// A new anonymous, non-inheritable kill-on-close job.
-pub(crate) fn create_job(breakaway_ok: bool) -> Result<Job> {
+/// A new anonymous, non-inheritable kill-on-close job. `breakaway_ok`: a child may leave
+/// it with `CREATE_BREAKAWAY_FROM_JOB`. `silent_breakaway`: every process the job's
+/// processes create is outside it (only the first process is in the job).
+pub(crate) fn create_job(breakaway_ok: bool, silent_breakaway: bool) -> Result<Job> {
     // SAFETY: an anonymous, non-inheritable job.
     let job = Job(owned(
         unsafe { CreateJobObjectW(None, PCWSTR::null()) }
@@ -220,6 +222,9 @@ pub(crate) fn create_job(breakaway_ok: bool) -> Result<Job> {
     info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     if breakaway_ok {
         info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+    }
+    if silent_breakaway {
+        info.BasicLimitInformation.LimitFlags |= JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
     }
     // SAFETY: `info` is the structure the information class names, with its size.
     unsafe {

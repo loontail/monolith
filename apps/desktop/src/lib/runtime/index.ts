@@ -45,10 +45,14 @@ export const notConnected: Runtime = {
     applySettings: refuse,
     attachEvents: refuse,
     rename: refuse,
+    idleChats: refuse,
+    stopIdle: refuse,
+    thumbnail: refuse,
   },
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },
   cli: { status: refuse, runtime: refuse },
+  policy: { view: refuse, onChanged: () => () => {} },
 };
 
 let current: Runtime = ipcRuntime;

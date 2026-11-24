@@ -57,6 +57,62 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
+- **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. Every shape comes from the cached SDK typings, pending V1.
+- **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
+  - Eviction removes tool-result originals first.
+  - Migration 0003 adds the index.
+  - `attachment_thumbnail` returns raw bytes.
+- **UI:** user bubbles and tool details show thumbnails after a restart. The `image` crate is built with only the png, jpeg, webp and gif features.
+- **Open:** no retention pass calls the attachment purge yet; that waits for the archive pass in W6-01.
+
+**Point 2A reached (2026-11-24): `stable` fast-forwarded to f1bcc54.** Before it, a live smoke of main ran with fake-claude:
+- sign-in, project, trust dialog, chat with thinking tokens;
+- a permission card with a scope picker, then interrupt.
+
+One finding went to W2-04: the "Interrupted" row renders above the interrupted reply's text.
+
+Also merged: W2-03 (f1bcc54), session lifecycle.
+- BT-03/CU-03: two-phase replay with a seen-seq set; transient frames are held until `replayDone`.
+- BT-07: `--session-id` while no transcript exists.
+- `may_close` (`structured::CloseFacts`) drives the idle ceiling.
+- BT-10, click part: `profileCap`, with `profile_idle_chats` / `profile_stop_idle_chats`.
+- T10: `Session.startedIdentity` (migration 0002) and `chatIdentityChanged`.
+- BT-11, BT-12, BT-15 (quit: all stdins at once, 2.5 s, then the job), BT-16 (`sessionEnded`, `notOpen`), P20.
+- fake-claude scenarios: `bgshell`, `watcher`, `wakeup` (`scenarios/work.rs`), `/clear`, `vanish`, `lengthy`.
+- Not done yet:
+  - The quit dialog's body copy is stale: "the way its terminal would".
+  - W2-10 must feed `may_close` the task registry and the schedules.
+
+Also merged: W2-08 (3ff21e5), the trust gate.
+- **What the gate now covers:**
+  - skill, command and agent frontmatter (hooks, pre-approved tools, injected commands);
+  - parent folders up to the repository root, and nested skills to depth 4;
+  - `headersHelper` in `.mcp.json`;
+  - session mods per chat.
+- **The dialog** has two sections: "runs under -p now" and "applies once Claude Code trusts this folder".
+- **Re-ask:** the fingerprint `SCHEME = 2` asks every folder once more, with a note.
+- **Parser:** `saphyr-parser` (MIT/Apache-2.0); a scan takes about 2 ms.
+
+Also merged: W2-12 (9bd0119), managed-policy detection.
+- **Reader:** a read-only policy reader over HKLM, the managed files, HKCU and the project settings. It ranks sources first-wins and keeps values in memory only.
+- **IPC:** `policy_view` and the `policy-changed` event.
+- **UI:**
+  - a Policy badge in the title bar and on the account rows;
+  - Auto turns off under `disableAutoMode`, with the `autoOffByPolicy` warning;
+  - the remember options hide under `allowManagedPermissionRulesOnly`;
+  - the `policyVersionBlocked` refusal.
+- **Key table:** `docs/design/policy.md`.
+
+Gate green (12/12) at d5e8b67.
+
+Also merged: W2-07b (b2b48ad).
+- Project rows show working, needs-you and failed counts while collapsed. A project expands itself once for a waiting chat.
+- An exited chat shows idle, an app exit that cut a turn shows "interrupted", and an unseen result gets a dot (`SessionListItem.interrupted`).
+- Account rows list only live accounts with their live sign-in state. The footer reads "Default for new chats".
+
+Gate green (12/12) at b2b48ad.
+
 Also merged: W2-13 (5c5c1d4).
 - CU-05: background subagents stay "Running in background" until `taskEnded`, which is now mapped from `task_notification`.
 - CU-08: card drafts live in the cards sub-store.
@@ -92,10 +148,10 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
-- W2-03: session lifecycle hardening;
-- W2-12: managed-policy detection;
-- W2-07b: sidebar state and account rows;
-- W2-08: trust gate.
+- W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
+- W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
+- W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
+- W3-00, started early because it is independent: webview hardening, an app ACL manifest, a guard for non-main WebView2 environments, the CSP, and ADR 0003 T16-T24.
 
 The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
 

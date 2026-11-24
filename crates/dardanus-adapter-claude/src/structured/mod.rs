@@ -36,14 +36,16 @@ use std::time::Duration;
 use dardanus_bridge::BridgeMessage;
 use dardanus_core::{
     BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind,
-    InteractionRequest, OptionKind, Profile, ProfileId, Project, PtyHandle, RequestId, SendOutcome, SessionHandle,
-    SessionId, SessionStatus, StartSession, Timestamp, TransportKind, UserInput, VendorSessionRef,
+    InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, PtyHandle, RequestId,
+    SendOutcome, SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, UserInput,
+    VendorSessionRef,
 };
 use dardanus_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_launch_options};
+use crate::attachments::{NewAttachment, Origin};
 use crate::capture::Capture;
 use crate::hub::SessionQueue;
 use crate::locks::LaunchGuard;
@@ -64,6 +66,7 @@ pub use control::{
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
+pub use lifecycle::{CloseFacts, EXIT_GRACE, end_all};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
 pub const STREAM_FLAGS: &[&str] = &[
@@ -135,9 +138,12 @@ pub struct ChatRequest {
     /// the profile and the project; `permission_mode`, `model` and `effort` are the chat's
     /// options for its launches.
     pub start: StartSession,
-    /// The fingerprint the user trusted for the project folder, if any ([`trust`]).
+    /// What the user trusted for this chat's launches, if anything: the folder's
+    /// fingerprint, combined with the session mods' once the user trusted those
+    /// ([`trust::launch_fingerprint`]).
     pub trusted_fingerprint: Option<String>,
-    /// The conversation exists already: the first launch resumes it.
+    /// The conversation was started in an earlier app run (its cost before this run is
+    /// unknown). Whether a launch resumes depends on its transcript (BT-07).
     pub resume: bool,
     /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
     pub ultracode: bool,
@@ -255,6 +261,23 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// base64 image blocks, PDFs as base64 documents, text files as text documents). Returns
 /// the blocks and the attachment list for the `userPrompt` event.
 pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), CoreError> {
+    message_parts(msg).map(|p| (p.blocks, p.listed))
+}
+
+/// A message as it is sent, listed and kept ([`message_parts`]).
+#[derive(Debug)]
+pub struct MessageParts {
+    /// The content blocks for stdin.
+    pub blocks: Vec<Value>,
+    /// The `userPrompt` attachment list (no data).
+    pub listed: Vec<Value>,
+    /// The images to store, one per hash.
+    pub images: Vec<NewAttachment>,
+}
+
+/// [`content_blocks`] and the images to keep: each image that sniffs as one becomes a
+/// [`NewAttachment`] and its `userPrompt` entry carries the `hash` (W2-09).
+pub fn message_parts(msg: &ChatMessage) -> Result<MessageParts, CoreError> {
     if msg.text.len() > MAX_TEXT_BYTES {
         return Err(invalid(format!("the text is longer than {} KiB", MAX_TEXT_BYTES >> 10)));
     }
@@ -269,6 +292,7 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
         blocks.push(json!({ "type": "text", "text": msg.text }));
     }
     let mut listed = Vec::new();
+    let mut images = Vec::new();
     let mut total = 0usize;
     for a in &msg.attachments {
         let name: String = a.name.chars().filter(|c| !c.is_control()).take(200).collect();
@@ -304,9 +328,18 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
             return Err(invalid(format!("{name}: {media} attachments are not supported")));
         };
         blocks.push(block);
-        listed.push(json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() }));
+        let mut entry = json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() });
+        if kind == "image"
+            && let Some(a) = NewAttachment::new(data, Origin::User)
+        {
+            entry["hash"] = json!(a.hash);
+            if !images.iter().any(|i: &NewAttachment| i.hash == a.hash) {
+                images.push(a);
+            }
+        }
+        listed.push(entry);
     }
-    Ok((blocks, listed))
+    Ok(MessageParts { blocks, listed, images })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -325,8 +358,11 @@ struct Proc {
     exited: watch::Receiver<bool>,
     stop_requested: AtomicBool,
     idle_exit: AtomicBool,
-    /// Refused (`apiKeySource`): terminated, never ready for input.
+    /// Refused (`apiKeySource`, or Dardanus's settings not in effect): terminated, never
+    /// ready for input.
     refused: AtomicBool,
+    /// Why it was refused (`processExited.refused`): `apiKeySource` or `settingsNotInEffect`.
+    refused_by: std::sync::OnceLock<&'static str>,
     stderr: Arc<Mutex<Tail>>,
     runtime_files: GeneratedSession,
     files_checked_at: Mutex<Timestamp>,
@@ -345,8 +381,8 @@ struct Proc {
 struct ChatState {
     start: StartSession,
     trusted: Option<String>,
-    resumable: bool,
-    /// The conversation the next launch resumes (a canonical UUID).
+    /// The conversation the next launch continues (a canonical UUID): `--resume` when its
+    /// transcript exists, else `--session-id` with the same id (BT-07).
     vendor: Option<String>,
     /// The permission mode the user asked for: the next launch passes it (whitelisted).
     /// A mode the CLI reports replaces it, except while a mode change of the user is still
@@ -366,7 +402,12 @@ struct ChatState {
     pending: HashMap<RequestId, Card>,
     turn_running: bool,
     interrupt_sent: bool,
+    /// The last `background_tasks_changed` set of this process, ambient tasks included.
     background: usize,
+    /// This process called a scheduling tool (ScheduleWakeup, CronCreate): a wakeup or a
+    /// session cron may be pending, which Dardanus does not track before W2-10, so the
+    /// chat counts as busy for [`CloseFacts::may_close`] until the process ends.
+    schedule_unknown: bool,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,
@@ -394,6 +435,8 @@ pub(crate) struct ChatShared {
     cli_version: Mutex<String>,
     /// How often the timer woke the chat's task (tests: a past deadline must not spin).
     timer_wakeups: AtomicU64,
+    /// The managed policy read at the latest launch (W2-12, docs/design/policy.md).
+    policy: Mutex<Option<PolicyView>>,
 }
 
 /// A chat on the structured transport.
@@ -477,6 +520,16 @@ impl ChatShared {
 
     fn publish(&self, out: Vec<Event>) {
         self.bus.publish(out);
+    }
+
+    /// Stores the images `events` reference in the chat's attachment folder before they
+    /// are published, and marks the references with what was stored (W2-09).
+    async fn keep_attachments(&self, items: Vec<NewAttachment>, events: &mut [Event]) {
+        if items.is_empty() {
+            return;
+        }
+        let profile = lock(&self.state).start.profile.id.clone();
+        crate::attachments::keep(&self.adapter.config.paths, &profile, &self.id, items, events).await;
     }
 
     fn current(&self) -> Option<Arc<Proc>> {
@@ -640,6 +693,7 @@ mod tests {
         assert_eq!(listed[0]["kind"], "image");
         assert_eq!(listed[1]["kind"], "file");
         assert!(listed.iter().all(|l| l.get("data").is_none()), "no data in the event");
+        assert!(listed[0].get("hash").is_none(), "four bytes are no image: nothing to keep");
         assert!(content_blocks(&ChatMessage::default()).is_err());
         assert!(content_blocks(&ChatMessage { text: "x".repeat(MAX_TEXT_BYTES + 1), attachments: vec![] }).is_err());
         let exe = ChatAttachment {
@@ -648,6 +702,21 @@ mod tests {
             data_base64: "AA==".into(),
         };
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
+    }
+
+    #[test]
+    fn image_attachments_are_hashed_for_the_store() {
+        use crate::attachments::tests::{b64, png};
+        let shot = png(20, 10, false);
+        let image = ChatAttachment { name: "shot.png".into(), media_type: "image/png".into(), data_base64: b64(&shot) };
+        let msg = ChatMessage { text: "see".into(), attachments: vec![image.clone(), image] };
+        let MessageParts { blocks, listed, images } = message_parts(&msg).unwrap();
+        let hash = crate::attachments::sha256_hex(&shot);
+        assert_eq!(blocks.len(), 3, "both blocks are sent");
+        assert_eq!(listed[0]["hash"], hash.as_str());
+        assert_eq!(listed[1]["hash"], hash.as_str());
+        assert_eq!(images.len(), 1, "one file per hash");
+        assert_eq!((images[0].origin, images[0].data.as_slice()), (Origin::User, shot.as_slice()));
     }
 
     #[test]

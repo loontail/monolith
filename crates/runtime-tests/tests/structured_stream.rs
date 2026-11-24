@@ -222,7 +222,8 @@ async fn settings_not_in_effect_naming_the_generated_file_stops_the_chat() {
         .await;
     assert!(warning.payload["detail"].as_str().unwrap().contains("settings.json"));
     rec.wait_from(from, "error", |e| state(e, "error") && e.payload["reason"] == "settingsNotInEffect").await;
-    rec.next_kind(from, EventKind::ProcessExited).await;
+    let exited = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exited.payload["refused"], "settingsNotInEffect", "Dardanus's refusal, not the user's Stop");
     assert!(chat.wait_stopped(std::time::Duration::from_secs(10)).await);
 
     // The user's own settings file is not Dardanus's: shown, and the chat goes on.

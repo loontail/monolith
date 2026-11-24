@@ -140,6 +140,13 @@ export const commands = {
 	 *  (dedupe by `seq`; transient events are live only and carry `seq` 0). Works for open
 	 *  and closed chats; a chat opened later in this run (its first send) takes this channel.
 	 *  True while the chat's process runs.
+	 * 
+	 *  Two phases (BT-03): the bulk of the history is read and sent without holding up the
+	 *  chat's pipeline; then, under the chat's timeline lock, the catch-up (what was stored
+	 *  meanwhile), `replayDone`, and the switch to this channel. A batch the pipeline stores
+	 *  during the catch-up waits for the lock and follows the replay instead of overtaking it;
+	 *  events the replay already holds come again and the view drops them by `seq`. No live
+	 *  event, transient ones included, reaches this channel before `replayDone`.
 	 */
 	sessionAttachEvents: (sessionId: SessionId, afterSeq: number, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("session_attach_events", { sessionId, afterSeq, onEvents }, options)),
 	/**  The control-protocol interrupt, only while a turn runs (once per turn). */
@@ -183,24 +190,56 @@ export const commands = {
 	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
-	/**  What the project folder will run in a chat, and whether the user trusted exactly that. */
-	projectTrustStatus: (projectId: ProjectId, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId }, options)),
 	/**
-	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed. Refused with
-	 *  `trustChanged` when the folder changed since (show the new status), and with
+	 *  The chats of `profile_id` that "Stop idle chats" would close now (a read; the cap
+	 *  refusal shows them, all checked). Never chats of another account (C5).
+	 */
+	profileIdleChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<IdleChat[], CommandError_Serialize>(__TAURI_INVOKE("profile_idle_chats", { profileId }, options)),
+	/**
+	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
+	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
+	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
+	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
+	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 */
+	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
+	/**
+	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
+	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
+	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
+	 */
+	attachmentThumbnail: (sessionId: SessionId, hash: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("attachment_thumbnail", { sessionId, hash }, options)),
+	/**
+	 *  What the project folder will run in a chat (with `session_id`, also what that chat's
+	 *  resume loads from its mods folder), and whether the user trusted exactly that.
+	 */
+	projectTrustStatus: (projectId: ProjectId, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId, sessionId }, options)),
+	/**
+	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed (with
+	 *  `session_id`, also for that chat's session mods). Refused with `trustChanged` when the
+	 *  folder or the mods changed since (show the new status), and with
 	 *  `projectApiKeyHelper` for a folder chats cannot run in.
 	 */
-	projectTrustAccept: (projectId: ProjectId, fingerprint: string, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint }, options)),
+	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId }, options)),
 	/**
-	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
-	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
-	 *  `false` cancels (the window stays open, nothing is sent).
+	 *  The user's answer to `quit-requested`: `stop_sessions: true` ends every running chat
+	 *  (a running turn is interrupted, every stdin closes at once, the job objects end what
+	 *  is left after [`EXIT_GRACE`] in total) and quits; `false` cancels (the window stays
+	 *  open, nothing is sent).
 	 */
 	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+	/**
+	 *  The managed policy that applies to a profile, and to a project folder when
+	 *  `project_id` is given: each key with its source and what it turns off, whether managed
+	 *  settings Dardanus cannot read may apply, and the sources it could not read. The view
+	 *  is watched from then on: a change arrives as `policy-changed`.
+	 */
+	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
 };
 
 /** Events */
 export const events = {
+	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
 
@@ -562,6 +601,12 @@ export type IdentityPin_Serialize = {
 	pinnedAt: Timestamp,
 };
 
+/**  One chat the cap refusal offers to stop. */
+export type IdleChat = {
+	sessionId: SessionId,
+	title: string,
+};
+
 /**  One vendor CLI install found on the machine (brief A.12). */
 export type InstallCandidate = InstallCandidate_Serialize | InstallCandidate_Deserialize;
 
@@ -750,6 +795,70 @@ export type ModelInfo_Serialize = {
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged = PolicyChanged_Serialize | PolicyChanged_Deserialize;
+
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged_Deserialize = {
+	view: PolicyView_Deserialize,
+};
+
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged_Serialize = {
+	view: PolicyView_Serialize,
+};
+
+/**  What a key turns off in Dardanus (the key table in docs/design/policy.md). */
+export type PolicyEffect = 
+/**  `permissions.disableBypassPermissionsMode` (any scope): bypass is unavailable. */
+"bypassUnavailable" | 
+/**  `disableAutoMode` (any scope): Auto mode is unavailable. */
+"autoUnavailable" | 
+/**
+ *  `allowManagedPermissionRulesOnly`: no rule-saving ("remember") options on cards; deny
+ *  rules travel in `--disallowedTools`.
+ */
+"noRememberRules" | 
+/**
+ *  `permissions.denyInsteadOfPrompting`: no cards appear; AskUserQuestion and the plan
+ *  tools are unavailable.
+ */
+"noPrompts" | 
+/**  `allowManagedHooksOnly`, managed `disableAllHooks`: no Elicitation hook route. */
+"noHookRoute" | 
+/**
+ *  `strictPluginOnlyCustomization`, managed `enabledPlugins`: those extensions are
+ *  read-only.
+ */
+"extensionsReadOnly" | 
+/**
+ *  `managed-mcp.json`, `managedMcpServers`, `allowedMcpServers`, `deniedMcpServers`:
+ *  app MCP tools are blocked or filtered.
+ */
+"mcpRestricted" | 
+/**
+ *  `disableBrowserExternalNavigation` (Boolean true), `browserExternalPageTools`: the
+ *  browser pane mirrors them.
+ */
+"browserRestricted" | 
+/**
+ *  `requiredMinimumVersion` / `requiredMaximumVersion`, with the installed CLI inside
+ *  the range (or not known yet): shown.
+ */
+"versionRestricted" | 
+/**
+ *  The same keys with the installed CLI outside the range, or a range that excludes
+ *  Dardanus's version gate: the profile starts no sessions.
+ */
+"versionBlocked" | 
+/**  `enforceAnthropicSignIn`: shown. */
+"signInEnforced" | 
+/**
+ *  `policyHelper`: a helper's output replaces the managed settings; what it says is
+ *  unknown ("policy may apply").
+ */
+"unknownManaged";
+
 /**  Effects of managed policy on a profile (brief A.10); features are off when set. */
 export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
 
@@ -781,6 +890,118 @@ export type PolicyFlags_Serialize = {
 	noAgentView: boolean,
 	/**  Retention imposed by the organization, in days. */
 	retentionDays: number | null,
+};
+
+/**  One key in force (or possibly in force) and what it turns off. */
+export type PolicyKey = {
+	/**
+	 *  The settings key, dotted (`permissions.disableBypassPermissionsMode`), or the file
+	 *  name `managed-mcp.json`.
+	 */
+	key: string,
+	source: PolicySource,
+	effect: PolicyEffect,
+};
+
+/**  A source that exists but could not be read: shown as an "unreadable source" note. */
+export type PolicyNote = {
+	source: PolicySource,
+	problem: PolicyProblem,
+};
+
+/**  Why a source could not be used. */
+export type PolicyProblem = 
+/**  Larger than the reader's cap: not parsed. */
+"tooLarge" | 
+/**  Not JSON. */
+"invalid" | 
+/**  JSON, but not an object. */
+"notAnObject" | 
+/**  The OS refused the read, or the value has another type. */
+"unreadable" | 
+/**  More drop-in files than the reader reads. */
+"tooMany";
+
+/**
+ *  One source: its kind and exactly where it is (a file path, or the registry key and
+ *  value name), so the badge can name it.
+ */
+export type PolicySource = {
+	kind: PolicySourceKind,
+	location: string,
+};
+
+/**
+ *  Where a key was read, highest rank first for the managed tiers (amendments §A.10:
+ *  remote, HKLM, files, HKCU; the remote tier is never readable and is not listed).
+ */
+export type PolicySourceKind = 
+/**  `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source). */
+"machineRegistry" | 
+/**
+ *  `C:\Program Files\ClaudeCode\managed-settings.json` or a `managed-settings.d\*.json`
+ *  drop-in (an admin source).
+ */
+"managedFile" | 
+/**  `C:\Program Files\ClaudeCode\managed-mcp.json` (its presence only). */
+"managedMcp" | 
+/**
+ *  `HKCU\SOFTWARE\Policies\ClaudeCode`, value `Settings` (used only when no admin
+ *  document is present).
+ */
+"userRegistry" | 
+/**  The profile's own `settings.json` (its `CLAUDE_CONFIG_DIR`). */
+"userSettings" | 
+/**  The project's `.claude\settings.json`. */
+"projectSettings" | 
+/**  The project's `.claude\settings.local.json`. */
+"localSettings";
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView = PolicyView_Serialize | PolicyView_Deserialize;
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView_Deserialize = {
+	profileId: ProfileId,
+	projectId?: ProjectId | null,
+	/**  The keys found, highest-ranked source first, one entry per key and effect. */
+	keys: PolicyKey[],
+	/**
+	 *  Managed settings may apply that Dardanus cannot read: a `policyHelper`, or an admin
+	 *  document that is present but unreadable, too large or invalid. Server-managed
+	 *  settings are never readable either; the CLI's own refusals show them.
+	 */
+	mayApplyUnknown: boolean,
+	/**  Sources that exist but could not be read. */
+	notes: PolicyNote[],
+};
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView_Serialize = {
+	profileId: ProfileId,
+	projectId: ProjectId | null,
+	/**  The keys found, highest-ranked source first, one entry per key and effect. */
+	keys: PolicyKey[],
+	/**
+	 *  Managed settings may apply that Dardanus cannot read: a `policyHelper`, or an admin
+	 *  document that is present but unreadable, too large or invalid. Server-managed
+	 *  settings are never readable either; the CLI's own refusals show them.
+	 */
+	mayApplyUnknown: boolean,
+	/**  Sources that exist but could not be read. */
+	notes: PolicyNote[],
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -1103,6 +1324,13 @@ export type Session_Deserialize = {
 	parentSessionId?: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity?: string | null,
 };
 
 export type Session_Serialize = {
@@ -1118,6 +1346,13 @@ export type Session_Serialize = {
 	parentSessionId: SessionId | null,
 	createdAt: Timestamp,
 	archived: boolean,
+	/**
+	 *  The fingerprint of the profile's identity pin when the chat first launched (method,
+	 *  organization id and e-mail hash, hashed; never the e-mail). A launch under a pin with
+	 *  another fingerprint is refused (`chatIdentityChanged`, profiles.md T10). `None` for
+	 *  chats stored before it existed, until their profile's stored pin fills it in.
+	 */
+	startedIdentity: string | null,
 };
 
 export type SettingKey = 
@@ -1163,6 +1398,17 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  What "Stop idle chats of <account>" did. */
+export type StopIdleResult = {
+	/**  The chats whose process ended. */
+	stopped: SessionId[],
+	/**
+	 *  Checked chats left running: another account's, gone, or busy again (an open card,
+	 *  a turn, background work) when the click came.
+	 */
+	skipped: SessionId[],
+};
 
 export type StopResult = {
 	/**  No process runs for the chat any more. */
@@ -1244,44 +1490,80 @@ export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
 export type TrustItemView_Deserialize = {
 	/**
 	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
-	 *  `agent`, `command` or `unreadable`.
+	 *  `agent`, `command`, `injected`, `outputStyle`, `rule`, `workflow`, `sessionMod` or
+	 *  `unreadable`.
 	 */
 	kind: string,
-	/**  The project-relative file or folder (`.claude\settings.json`). */
+	/**
+	 *  The file or folder, relative to the project folder (`.claude\settings.json`,
+	 *  `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
+	 */
 	source: string,
 	name: string,
-	/**  What runs (a command line or URL); env values are never shown. */
+	/**
+	 *  What runs (a command line or URL, a skill's frontmatter keys); env values are never
+	 *  shown.
+	 */
 	detail?: string | null,
 	/**  `sessionStart`, `providerOverride` or `credentials`. */
 	warning?: string | null,
 	/**  Chats cannot run in this folder while it is present. */
 	blocking: boolean,
+	/**
+	 *  `now` (runs in chats without any trust) or `cliTrust` (only once Claude Code itself
+	 *  trusts the folder).
+	 */
+	applies: string,
+	/**
+	 *  `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+	 *  `badHeader`, `unreadable`, `protected`, `truncated`.
+	 */
+	flags: string[],
 };
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView_Serialize = {
 	/**
 	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
-	 *  `agent`, `command` or `unreadable`.
+	 *  `agent`, `command`, `injected`, `outputStyle`, `rule`, `workflow`, `sessionMod` or
+	 *  `unreadable`.
 	 */
 	kind: string,
-	/**  The project-relative file or folder (`.claude\settings.json`). */
+	/**
+	 *  The file or folder, relative to the project folder (`.claude\settings.json`,
+	 *  `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
+	 */
 	source: string,
 	name: string,
-	/**  What runs (a command line or URL); env values are never shown. */
+	/**
+	 *  What runs (a command line or URL, a skill's frontmatter keys); env values are never
+	 *  shown.
+	 */
 	detail: string | null,
 	/**  `sessionStart`, `providerOverride` or `credentials`. */
 	warning: string | null,
 	/**  Chats cannot run in this folder while it is present. */
 	blocking: boolean,
+	/**
+	 *  `now` (runs in chats without any trust) or `cliTrust` (only once Claude Code itself
+	 *  trusts the folder).
+	 */
+	applies: string,
+	/**
+	 *  `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+	 *  `badHeader`, `unreadable`, `protected`, `truncated`.
+	 */
+	flags: string[],
 };
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus_Deserialize = {
-	/**  The user trusted exactly what the folder runs now. */
+	/**  The user trusted exactly what the folder (and the chat's resume) runs now. */
 	trusted: boolean,
 	/**  What `project_trust_accept` takes back. */
 	fingerprint: string,
@@ -1290,13 +1572,18 @@ export type TrustStatus_Deserialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt?: Timestamp | null,
+	/**
+	 *  The folder was trusted before Dardanus checked as much as it does now (an older
+	 *  gate): it asks once more, and the dialog says why.
+	 */
+	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus_Serialize = {
-	/**  The user trusted exactly what the folder runs now. */
+	/**  The user trusted exactly what the folder (and the chat's resume) runs now. */
 	trusted: boolean,
 	/**  What `project_trust_accept` takes back. */
 	fingerprint: string,
@@ -1305,6 +1592,11 @@ export type TrustStatus_Serialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt: Timestamp | null,
+	/**
+	 *  The folder was trusted before Dardanus checked as much as it does now (an older
+	 *  gate): it asks once more, and the dialog says why.
+	 */
+	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };

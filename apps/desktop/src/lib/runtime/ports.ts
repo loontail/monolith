@@ -15,11 +15,13 @@ import type {
   CliInfo,
   DefaultLoginView,
   EffortSettings,
+  IdleChat,
   InteractionAnswer,
   InteractionRequest,
   ModelInfo,
   OutgoingMessage,
   PermissionMode,
+  PolicyView,
   ProfileId,
   ProfileView,
   ProjectId,
@@ -30,6 +32,7 @@ import type {
   SessionId,
   SettingsApplied,
   SignInEvent,
+  StopIdleResult,
   TerminalEvent,
   TrustStatus,
 } from './types';
@@ -156,16 +159,35 @@ export interface SessionPort {
   attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
+  /**
+   * -> `profile_idle_chats(profileId)`: the account's running chats that may be closed now
+   * (no turn, card, pending request or background work); the cap refusal lists them. A read.
+   */
+  idleChats(profileId: ProfileId): Promise<Result<IdleChat[]>>;
+  /**
+   * -> `profile_stop_idle_chats(profileId, sessionIds)`: only from "Stop idle chats of
+   * <account>" on the cap refusal. Their input closes (nothing is written to a CLI) and the
+   * call waits for them to end; the caller then retries its launch once, on the same click.
+   */
+  stopIdle(profileId: ProfileId, sessionIds: SessionId[]): Promise<Result<StopIdleResult>>;
+  /**
+   * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
+   * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
+   */
+  thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
 }
 
 export interface TrustPort {
-  /** -> `project_trust_status(projectId)`: what the folder will run, and its fingerprint. */
-  status(projectId: ProjectId): Promise<Result<TrustStatus>>;
   /**
-   * -> `project_trust_accept(projectId, fingerprint)`: only on "Trust this folder"; refused
-   * with `trustChanged` when the folder changed since it was shown.
+   * -> `project_trust_status(projectId, sessionId)`: what the folder will run, and its
+   * fingerprint; with a chat, also the mods its resume loads from its own mods folder.
    */
-  accept(projectId: ProjectId, fingerprint: string): Promise<Result<TrustStatus>>;
+  status(projectId: ProjectId, sessionId?: SessionId): Promise<Result<TrustStatus>>;
+  /**
+   * -> `project_trust_accept(projectId, fingerprint, sessionId)`: only on "Trust this
+   * folder"; refused with `trustChanged` when the folder changed since it was shown.
+   */
+  accept(projectId: ProjectId, fingerprint: string, sessionId?: SessionId): Promise<Result<TrustStatus>>;
 }
 
 export interface InteractionPort {
@@ -182,6 +204,21 @@ export interface CliPort {
   runtime(): Promise<Result<RuntimeStatus>>;
 }
 
+/**
+ * The managed policy (docs/design/policy.md): read-only. Nothing here writes a setting or
+ * offers another account (C5, C8).
+ */
+export interface PolicyPort {
+  /**
+   * -> `policy_view(profileId, projectId)`: the keys that turn features off for the profile
+   * (and the project folder when given), each with its source. The view is watched from
+   * then on.
+   */
+  view(profileId: ProfileId, projectId: ProjectId | null): Promise<Result<PolicyView>>;
+  /** `policy-changed`: a watched view changed. Returns the unsubscribe function. */
+  onChanged(handler: (view: PolicyView) => void): () => void;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -195,4 +232,5 @@ export interface Runtime {
   readonly trust: TrustPort;
   readonly interactions: InteractionPort;
   readonly cli: CliPort;
+  readonly policy: PolicyPort;
 }

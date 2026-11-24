@@ -3,11 +3,18 @@
   // runs in a folder for the first time, or after what the folder runs changed, the user
   // sees what it will run and decides. Only "Trust this folder" records a trust, for
   // exactly the fingerprint shown; Cancel starts nothing. Dardanus never trusts for the user.
+  // The list has two sections (amendments 4.4): what runs in chats now, and what applies
+  // only once Claude Code itself trusts the folder.
   import Bot from '@lucide/svelte/icons/bot';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import FileText from '@lucide/svelte/icons/file-text';
   import FolderLock from '@lucide/svelte/icons/folder-lock';
+  import Info from '@lucide/svelte/icons/info';
   import KeyRound from '@lucide/svelte/icons/key-round';
+  import Layers from '@lucide/svelte/icons/layers';
+  import ListChecks from '@lucide/svelte/icons/list-checks';
+  import Palette from '@lucide/svelte/icons/palette';
+  import Terminal from '@lucide/svelte/icons/terminal';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -17,19 +24,23 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import Variable from '@lucide/svelte/icons/variable';
   import Webhook from '@lucide/svelte/icons/webhook';
+  import Workflow from '@lucide/svelte/icons/workflow';
   import type { Component } from 'svelte';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
-  import { trustGroups } from '$lib/chat/trust';
+  import { ATTENTION_CHIPS, trustChips, trustSections } from '$lib/chat/trust';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import type { TrustItemKind } from '$lib/runtime/types';
+  import type { TrustApplies, TrustItemKind } from '$lib/runtime/types';
   import { app, sessions } from '$lib/stores';
 
   const t = i18n.t;
   let prompt = $derived(sessions.trust);
   let project = $derived(prompt ? app.project(prompt.projectId) : undefined);
-  let groups = $derived(prompt?.status ? trustGroups(prompt.status.items) : []);
+  let sections = $derived(prompt?.status ? trustSections(prompt.status.items) : []);
   let blocking = $derived(prompt?.status?.blocking === true);
+  // Asked again because the gate checks more now (the fingerprint scheme changed), not
+  // because the folder changed: said once, until the folder is trusted again.
+  let gateUpdated = $derived(prompt?.status?.gateUpdated === true);
   let folder = $derived(prompt?.status?.folder ?? project?.path ?? project?.name ?? '');
 
   const heading: Record<TrustItemKind, MessageKey> = {
@@ -43,16 +54,50 @@
     skill: 'trust.skills',
     agent: 'trust.agents',
     command: 'trust.commands',
+    injected: 'trust.injected',
+    outputStyle: 'trust.outputStyles',
+    rule: 'trust.rules',
+    workflow: 'trust.workflows',
+    sessionMod: 'trust.sessionMods',
     unreadable: 'trust.unreadable',
     other: 'trust.other',
   };
   const hint: Partial<Record<TrustItemKind, MessageKey>> = {
     hook: 'trust.hooksHint',
+    injected: 'trust.injectedHint',
     env: 'trust.envHint',
     helper: 'trust.helpersHint',
     mcpServer: 'trust.mcpHint',
+    skill: 'trust.skillsHint',
+    sessionMod: 'trust.sessionModsHint',
     instructions: 'trust.instructionsHint',
     unreadable: 'trust.unreadableHint',
+  };
+  const sectionTitle: Record<TrustApplies, MessageKey> = {
+    now: 'trust.section.now',
+    cliTrust: 'trust.section.cliTrust',
+  };
+  const sectionHint: Record<TrustApplies, MessageKey> = {
+    now: 'trust.section.nowHint',
+    cliTrust: 'trust.section.cliTrustHint',
+  };
+  const chipText: Record<string, MessageKey> = {
+    tooLarge: 'trust.flag.tooLarge',
+    badHeader: 'trust.flag.badHeader',
+    unreadable: 'trust.flag.unreadable',
+    protected: 'trust.flag.protected',
+    truncated: 'trust.flag.truncated',
+    injected: 'trust.flag.injected',
+    allowedTools: 'trust.flag.allowedTools',
+    hooks: 'trust.flag.hooks',
+    permissionMode: 'trust.flag.permissionMode',
+    mcpServers: 'trust.flag.mcpServers',
+    contextFork: 'trust.flag.contextFork',
+    symlink: 'trust.flag.symlink',
+    headersHelper: 'trust.flag.headersHelper',
+    off: 'trust.flag.off',
+    parent: 'trust.flag.parent',
+    nested: 'trust.flag.nested',
   };
   const icon: Record<TrustItemKind, Component<{ class?: string }>> = {
     hook: Webhook,
@@ -65,6 +110,11 @@
     skill: Sparkles,
     agent: Bot,
     command: SquareTerminal,
+    injected: Terminal,
+    outputStyle: Palette,
+    rule: ListChecks,
+    workflow: Workflow,
+    sessionMod: Layers,
     unreadable: CircleAlert,
     other: Settings2,
   };
@@ -98,9 +148,11 @@
           <AlertDialog.Title>
             {blocking
               ? t('trust.blockingTitle')
-              : prompt.status?.changed
-                ? t('trust.changedTitle')
-                : t('trust.title')}
+              : gateUpdated
+                ? t('trust.gateUpdatedTitle')
+                : prompt.status?.changed
+                  ? t('trust.changedTitle')
+                  : t('trust.title')}
           </AlertDialog.Title>
           <p class="mt-1 truncate font-mono text-[12px] text-muted-foreground select-text" title={folder}>
             {folder}
@@ -108,9 +160,11 @@
           <AlertDialog.Description class="mt-2">
             {blocking
               ? t('trust.blockingBody')
-              : prompt.status?.changed
-                ? t('trust.changedBody')
-                : t('trust.body')}
+              : gateUpdated
+                ? t('trust.gateUpdatedBody')
+                : prompt.status?.changed
+                  ? t('trust.changedBody')
+                  : t('trust.body')}
           </AlertDialog.Description>
         </div>
       </div>
@@ -124,71 +178,107 @@
           <p class="text-[12.5px] text-state-error select-text" role="alert">
             {t('trust.statusError', { message: prompt.error.message })}
           </p>
-        {:else if groups.length === 0}
+        {:else if sections.length === 0}
           <p class="text-[13px] text-muted-foreground">{t('trust.nothing')}</p>
         {:else}
-          <div class="flex flex-col gap-4">
-            {#each groups as group (group.kind)}
-              {@const Icon = icon[group.kind]}
-              <section>
-                <h3 class="flex items-center gap-2 text-[12.5px] font-medium text-foreground">
-                  <Icon class="size-3.5 text-muted-foreground" />
-                  {t(heading[group.kind])}
-                  <span class="font-normal text-faint tabular-nums">{group.items.length}</span>
+          <div class="flex flex-col gap-5">
+            {#each sections as section (section.applies)}
+              <section data-trust-section={section.applies}>
+                <h3 class="text-[11px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                  {t(sectionTitle[section.applies])}
                 </h3>
-                {#if hint[group.kind]}
-                  <p class="mt-0.5 ml-[22px] text-[12px] text-muted-foreground">
-                    {t(hint[group.kind] as MessageKey)}
-                  </p>
-                {/if}
-                <ul class="mt-1.5 ml-[22px] flex flex-col gap-1">
-                  {#each group.items as item, i (i)}
-                    <li
-                      class={[
-                        'rounded-lg border px-3 py-1.5',
-                        item.blocking
-                          ? 'border-state-error/40 bg-state-error/[0.06]'
-                          : 'border-border bg-card',
-                      ]}
-                    >
-                      <div class="flex items-baseline gap-2 text-[12.5px]">
-                        <span class="font-mono text-foreground select-text">{item.name}</span>
-                        {#if item.blocking}
-                          <span class="shrink-0 text-[11px] font-medium text-state-error">
-                            {t('trust.blocks')}
-                          </span>
-                        {:else if item.warning}
-                          <span
-                            class="shrink-0 rounded-full border border-state-attention/40 px-1.5 text-[11px] text-state-attention"
-                          >
-                            {warningText[item.warning]
-                              ? t(warningText[item.warning] as MessageKey)
-                              : item.warning}
-                          </span>
-                        {/if}
-                        {#if item.source}
-                          <span class="ml-auto shrink-0 truncate font-mono text-[11px] text-faint">
-                            {item.source}
-                          </span>
-                        {/if}
-                      </div>
-                      {#if item.detail}
-                        <p
-                          class="mt-0.5 font-mono text-[11.5px] leading-[1.5] break-all text-muted-foreground select-text"
-                        >
-                          {item.detail}
+                <p class="mt-0.5 text-[12px] text-muted-foreground">{t(sectionHint[section.applies])}</p>
+                <div class="mt-2.5 flex flex-col gap-4">
+                  {#each section.groups as group (group.kind)}
+                    {@const Icon = icon[group.kind]}
+                    <section data-trust-group={group.kind}>
+                      <h4 class="flex items-center gap-2 text-[12.5px] font-medium text-foreground">
+                        <Icon class="size-3.5 text-muted-foreground" />
+                        {t(heading[group.kind])}
+                        <span class="font-normal text-faint tabular-nums">{group.items.length}</span>
+                      </h4>
+                      {#if hint[group.kind]}
+                        <p class="mt-0.5 ml-[22px] text-[12px] text-muted-foreground">
+                          {t(hint[group.kind] as MessageKey)}
                         </p>
                       {/if}
-                    </li>
+                      <ul class="mt-1.5 ml-[22px] flex flex-col gap-1">
+                        {#each group.items as item, i (i)}
+                          {@const chips = trustChips(item)}
+                          <li
+                            class={[
+                              'rounded-lg border px-3 py-1.5',
+                              item.blocking
+                                ? 'border-state-error/40 bg-state-error/[0.06]'
+                                : 'border-border bg-card',
+                            ]}
+                          >
+                            <div class="flex items-baseline gap-2 text-[12.5px]">
+                              <span class="min-w-0 font-mono break-all text-foreground select-text">
+                                {item.name}
+                              </span>
+                              {#if item.blocking}
+                                <span class="shrink-0 text-[11px] font-medium text-state-error">
+                                  {t('trust.blocks')}
+                                </span>
+                              {:else if item.warning}
+                                <span
+                                  class="shrink-0 rounded-full border border-state-attention/40 px-1.5 text-[11px] text-state-attention"
+                                >
+                                  {warningText[item.warning]
+                                    ? t(warningText[item.warning] as MessageKey)
+                                    : item.warning}
+                                </span>
+                              {/if}
+                              {#if item.source}
+                                <span
+                                  class="ml-auto min-w-0 shrink truncate font-mono text-[11px] text-faint"
+                                  title={item.source}
+                                >
+                                  {item.source}
+                                </span>
+                              {/if}
+                            </div>
+                            {#if chips.length > 0}
+                              <div class="mt-1 flex flex-wrap gap-1" data-trust-chips>
+                                {#each chips as chip (chip)}
+                                  <span
+                                    class={[
+                                      'rounded-full border px-1.5 text-[11px] leading-[18px]',
+                                      ATTENTION_CHIPS.has(chip)
+                                        ? 'border-state-attention/40 text-state-attention'
+                                        : 'border-border text-muted-foreground',
+                                    ]}
+                                  >
+                                    {chipText[chip] ? t(chipText[chip] as MessageKey) : chip}
+                                  </span>
+                                {/each}
+                              </div>
+                            {/if}
+                            {#if item.detail}
+                              <p
+                                class="mt-0.5 font-mono text-[11.5px] leading-[1.5] break-all whitespace-pre-wrap text-muted-foreground select-text"
+                              >
+                                {item.detail}
+                              </p>
+                            {/if}
+                          </li>
+                        {/each}
+                      </ul>
+                    </section>
                   {/each}
-                </ul>
+                </div>
               </section>
             {/each}
           </div>
         {/if}
       </div>
 
-      {#if prompt.status?.changed && !blocking}
+      {#if gateUpdated && !blocking}
+        <p class="mx-6 mt-4 flex items-start gap-2 text-[12.5px] text-foreground" data-trust-gate-updated>
+          <Info class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />{t('trust.gateUpdatedNote')}
+        </p>
+      {:else if prompt.status?.changed && !blocking}
         <p class="mx-6 mt-4 flex items-start gap-2 text-[12.5px] text-state-attention">
           <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />{t('trust.changedNote')}
         </p>

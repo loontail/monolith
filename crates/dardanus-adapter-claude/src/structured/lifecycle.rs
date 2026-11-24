@@ -5,6 +5,87 @@
 
 use super::*;
 
+/// How long app exit waits in total for every chat to end after their stdin closed, before
+/// the job ends what is left (BT-15).
+pub const EXIT_GRACE: Duration = Duration::from_millis(2500);
+
+/// Scheduling tools whose pending work the stream does not show yet: a call to one leaves
+/// the process busy for the close predicate until it ends (W2-10 tracks them).
+const SCHEDULING_TOOLS: &[&str] = &["ScheduleWakeup", "CronCreate"];
+
+/// What the shared close predicate looks at (roadmap W2-03; [`CloseFacts::may_close`]).
+/// The idle ceiling, "Stop idle chats of <account>" (BT-10) and, from W2-10, eviction close
+/// a chat's process only while it holds. Data Dardanus does not have counts as busy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CloseFacts {
+    /// A process runs, answered its launch (ready) and is not ending already.
+    pub running: bool,
+    /// A turn runs (a message was sent and its result has not come).
+    pub turn: bool,
+    /// Open cards (permission, question, plan, elicitation).
+    pub open_cards: usize,
+    /// Control requests Dardanus sent that wait for their response.
+    pub control_requests: usize,
+    /// The last `background_tasks_changed` set, ambient tasks included.
+    pub background_tasks: usize,
+    /// A scheduling tool ran in this process (a wakeup or session cron may be pending; no
+    /// data on it before W2-10).
+    pub schedule_unknown: bool,
+}
+
+impl CloseFacts {
+    /// No turn, no open card, no pending control request, no background task (ambient
+    /// included), no wakeup or session cron that may be pending (brief §11).
+    pub fn may_close(&self) -> bool {
+        self.running
+            && !self.turn
+            && self.open_cards == 0
+            && self.control_requests == 0
+            && self.background_tasks == 0
+            && !self.schedule_unknown
+    }
+}
+
+/// Polls every future until all are done (app exit and "Stop idle chats" wait for many
+/// chats at once, not one after the other).
+pub(crate) async fn join_all<F: std::future::Future>(futures: Vec<F>) {
+    let mut futures: Vec<Option<std::pin::Pin<Box<F>>>> = futures.into_iter().map(|f| Some(Box::pin(f))).collect();
+    std::future::poll_fn(|cx| {
+        let mut pending = false;
+        for slot in &mut futures {
+            if let Some(f) = slot {
+                if f.as_mut().poll(cx).is_ready() {
+                    *slot = None;
+                } else {
+                    pending = true;
+                }
+            }
+        }
+        if pending { std::task::Poll::Pending } else { std::task::Poll::Ready(()) }
+    })
+    .await;
+}
+
+/// App exit (BT-15): every chat's stdin closes at once (an end of input; nothing is
+/// written), then they get `grace` in total to end, then the job ends what is left. With
+/// `by` (the user's confirmed quit), a chat whose turn runs gets the control-protocol
+/// interrupt first, as Stop does. Returns how many processes the job had to end.
+pub async fn end_all(chats: &[Arc<ChatSession>], by: Option<&UserAction>, grace: Duration) -> usize {
+    let started = tokio::time::Instant::now();
+    join_all(chats.iter().map(|c| c.end_input(by)).collect()).await;
+    let left = grace.saturating_sub(started.elapsed());
+    join_all(chats.iter().map(|c| c.wait_stopped(left)).collect()).await;
+    let mut killed = 0;
+    for chat in chats {
+        if chat.is_running() {
+            killed += 1;
+            tracing::warn!(session = %chat.id, "the chat did not end within the exit grace; ending it through the job");
+            let _ = chat.terminate_process().await;
+        }
+    }
+    killed
+}
+
 /// A bounded tail of stderr (never stored raw; an excerpt explains a failed start).
 #[derive(Default)]
 pub(super) struct Tail {
@@ -99,6 +180,16 @@ fn read_stderr(file: File, tail: Arc<Mutex<Tail>>) {
     }
 }
 
+/// T10: the chat started under another identity pin of its profile than the one it has
+/// now (the stored fingerprints only; nothing new is read). A chat stored before the
+/// fingerprint existed has none and is not refused.
+fn identity_changed(start: &StartSession) -> bool {
+    match (&start.session.started_identity, &start.profile.identity_pin) {
+        (Some(started), Some(pin)) => crate::identity::pin_fingerprint(pin) != *started,
+        _ => false,
+    }
+}
+
 impl ClaudeAdapter {
     /// Opens a chat: no process yet ([`ChatSession::launch`] or the first
     /// [`ChatSession::send`] starts one).
@@ -132,7 +223,6 @@ impl ClaudeAdapter {
             state: Mutex::new(ChatState {
                 start,
                 trusted: req.trusted_fingerprint,
-                resumable: req.resume,
                 vendor,
                 mode,
                 mode_pending: 0,
@@ -146,6 +236,7 @@ impl ClaudeAdapter {
                 turn_running: false,
                 interrupt_sent: false,
                 background: 0,
+                schedule_unknown: false,
                 last_total_cost: None,
                 last_activity: now(),
                 closed: false,
@@ -160,6 +251,7 @@ impl ClaudeAdapter {
             seq: AtomicU64::new(0),
             cli_version: Mutex::new(String::new()),
             timer_wakeups: AtomicU64::new(0),
+            policy: Mutex::new(None),
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -191,11 +283,33 @@ impl ChatShared {
     }
 
     async fn launch_now(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
-        let (req, trusted, ultracode) = {
-            let mut st = lock(&self.state);
+        let (target, profile) = {
+            let st = lock(&self.state);
             if st.closed {
                 return Err(policy("notRunning", "the chat was closed"));
             }
+            // T10: a chat never continues silently under another sign-in of its account.
+            // Refused before anything happens: no event, no process, no write.
+            if identity_changed(&st.start) {
+                return Err(policy(
+                    "chatIdentityChanged",
+                    "this chat started under a different sign-in of this account; it stays readable but cannot continue under the current one",
+                ));
+            }
+            (st.vendor.clone(), st.start.profile.clone())
+        };
+        // BT-07: `--resume` only when the conversation has a transcript; otherwise the same
+        // id again with `--session-id` (a process that ended before its first message left
+        // none, and neither does a `/clear` before the next message).
+        let adapter = Arc::clone(&self.adapter);
+        let resume = tokio::task::spawn_blocking(move || {
+            let dir = adapter.account_config_dir(&profile)?;
+            target.filter(|id| vendor::has_transcript(&dir, id))
+        })
+        .await
+        .unwrap_or(None);
+        let (req, trusted, ultracode) = {
+            let mut st = lock(&self.state);
             st.launching = true;
             st.hold_error = false;
             let mut out = Vec::new();
@@ -205,7 +319,6 @@ impl ChatShared {
             let st = lock(&self.state);
             let mut start = st.start.clone();
             start.permission_mode = Some(st.mode.clone());
-            let resume = if st.resumable { st.vendor.clone() } else { None };
             (LaunchRequest { start, resume }, st.trusted.clone(), st.ultracode)
         };
         let result = self.spawn(req, trusted, ultracode).await;
@@ -215,10 +328,10 @@ impl ChatShared {
         match &result {
             Ok(p) => {
                 st.proc = Some(Arc::clone(p));
-                st.resumable = true;
                 st.turn_running = false;
                 st.interrupt_sent = false;
                 st.background = 0;
+                st.schedule_unknown = false;
                 st.last_activity = now();
                 self.refresh(&mut st, &mut out);
             }
@@ -239,16 +352,28 @@ impl ChatShared {
         ultracode: bool,
     ) -> Result<Arc<Proc>, AdapterError> {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
-        // trusted. Checked on every launch, resumes included.
+        // trusted. Checked on every launch, resumes included; a resume also covers the mods
+        // in the conversation's own mods folder, which load without asking (SDK-30).
         let cwd_source = req.start.worktree.as_ref().map_or(&req.start.project.path, |w| &w.path).clone();
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
-        let report = tokio::task::spawn_blocking(move || trust::inspect(&cwd))
-            .await
-            .map_err(|e| AdapterError::Io(e.to_string()))?;
+        let mods = req
+            .resume
+            .as_deref()
+            .and_then(crate::vendor::session_id)
+            .and_then(|id| self.adapter.account_config_dir(&req.start.profile).map(|dir| (dir, id)));
+        let report = tokio::task::spawn_blocking(move || {
+            let report = trust::inspect(&cwd);
+            match mods {
+                Some((dir, id)) => report.with_session_mods(trust::session_mods(&dir, &id)),
+                None => report,
+            }
+        })
+        .await
+        .map_err(|e| AdapterError::Io(e.to_string()))?;
         if let Some(item) = report.blocking() {
             return Err(AdapterError::ProjectCredentialHelper(format!("{} in {}", item.name, item.source)));
         }
-        if trusted.as_deref() != Some(report.fingerprint.as_str()) {
+        if trusted.as_deref() != Some(report.launch_fingerprint().as_str()) {
             return Err(AdapterError::TrustRequired);
         }
 
@@ -258,7 +383,8 @@ impl ChatShared {
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
         // The mode and model as the user wants them now: a change made while `prepare` ran
-        // (seconds: detection, `auth status`) is not lost (BT-04).
+        // (seconds: detection, `auth status`) is not lost (BT-04). Then the policy may turn
+        // Auto into Manual.
         let (mode, model) = {
             let st = lock(&self.state);
             (st.mode.clone(), st.start.model.clone())
@@ -266,6 +392,7 @@ impl ChatShared {
         let mut probe = req.start.clone();
         (probe.permission_mode, probe.model) = (Some(mode.clone()), model.clone());
         check_launch_options(&probe)?;
+        let (mode, policy_events) = self.launch_policy(&prepared.policy, &mode);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
         args.extend(["--permission-mode".to_string(), mode.clone()]);
@@ -289,6 +416,7 @@ impl ChatShared {
             generated,
             child_env,
             undo,
+            policy,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -308,6 +436,11 @@ impl ChatShared {
         let generation = {
             let mut st = lock(&self.state);
             st.generation += 1;
+            // The launch's mode (the policy may have turned Auto into Manual), unless the
+            // user's own change is on its way (BT-04).
+            if st.mode_pending == 0 {
+                st.mode.clone_from(&mode);
+            }
             st.generation
         };
         let proc = Arc::new(Proc {
@@ -321,6 +454,7 @@ impl ChatShared {
             stop_requested: AtomicBool::new(false),
             idle_exit: AtomicBool::new(false),
             refused: AtomicBool::new(false),
+            refused_by: std::sync::OnceLock::new(),
             stderr: Arc::new(Mutex::new(Tail::default())),
             runtime_files: generated.clone(),
             files_checked_at: Mutex::new(now()),
@@ -374,6 +508,8 @@ impl ChatShared {
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
+        initial.extend(policy_events);
+        *lock(&self.policy) = Some(policy);
         self.publish(initial);
         tracing::info!(session = %session_id, pid, resumed, "chat process started");
 
@@ -388,6 +524,35 @@ impl ChatShared {
         Ok(proc)
     }
 
+    /// The launch under the policy read for it (roadmap W2-12): Auto falls back to Manual
+    /// where `disableAutoMode` applies (the CLI refuses `--permission-mode auto` there), and
+    /// the chat gets a `policyViewChanged` event when the policy differs from the one of its
+    /// last launch. Returns the mode to launch with and the events; the view becomes the
+    /// chat's once the process started.
+    fn launch_policy(&self, view: &PolicyView, mode: &str) -> (String, Vec<Event>) {
+        let mut events = Vec::new();
+        let changed = match lock(&self.policy).as_ref() {
+            Some(last) => !last.same_policy(view),
+            None => !view.is_clear(),
+        };
+        if changed {
+            let payload = serde_json::to_value(view).unwrap_or(Value::Null);
+            events.push(app_event(&self.id, EventKind::PolicyViewChanged, payload));
+        }
+        if mode == "auto" && view.has(PolicyEffect::AutoUnavailable) {
+            events.push(warning(&self.id, "autoOffByPolicy", "Auto is turned off by policy; this chat runs in Manual"));
+            return ("default".to_string(), events);
+        }
+        (mode.to_string(), events)
+    }
+
+    /// Managed `allowManagedPermissionRulesOnly` (configured, or in the policy of the latest
+    /// launch): cards offer no rule-saving options (B2 HOOK-37, SET-25).
+    pub(super) fn rules_only(&self) -> bool {
+        self.options.managed_rules_only
+            || lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
+    }
+
     pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
@@ -398,6 +563,7 @@ impl ChatShared {
             m.map(&v, ts)
         };
         let mut events = mapped.events;
+        self.keep_attachments(mapped.attachments, &mut events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
         let mut settings_lost: Option<String> = None;
@@ -468,12 +634,20 @@ impl ChatShared {
                     }
                 }
             }
+            if !st.schedule_unknown
+                && events.iter().any(|e| {
+                    e.kind == EventKind::ToolCallStarted
+                        && e.payload["name"].as_str().is_some_and(|n| SCHEDULING_TOOLS.contains(&n))
+                })
+            {
+                st.schedule_unknown = true;
+            }
             self.refresh(&mut st, &mut out_after);
         }
         events.extend(out_after);
         self.publish(events);
         if let Some((source, _)) = refuse {
-            self.refuse_api_key(proc, &source).await;
+            self.refuse_api_key(proc, &source, false).await;
             return;
         }
         if let Some(text) = settings_lost {
@@ -497,20 +671,33 @@ impl ChatShared {
                 consider(t);
             }
         }
-        // The idle ceiling only while nothing runs (the conditions `on_timer` closes on);
+        // The idle ceiling only while the close predicate holds (what `on_timer` closes on);
         // otherwise a past deadline would wake the loop at once, over and over (BT-02).
         if let Some(idle) = self.options.chat_idle_exit
-            && !proc.idle_exit.load(Ordering::Acquire)
-            && *proc.ready.borrow()
-            && !st.turn_running
-            && st.pending.is_empty()
-            && st.background == 0
-            && lock(&proc.outgoing).is_empty()
+            && self.close_facts(&st, proc).may_close()
         {
             let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
             consider(Timestamp(st.last_activity.0.saturating_add(ms)));
         }
         next
+    }
+
+    /// The close predicate's facts for `proc` (the caller holds the state lock).
+    pub(super) fn close_facts(&self, st: &ChatState, proc: &Proc) -> CloseFacts {
+        let current = st.proc.as_ref().is_some_and(|p| p.generation == proc.generation);
+        CloseFacts {
+            running: current
+                && *proc.ready.borrow()
+                && !*proc.exited.borrow()
+                && !proc.idle_exit.load(Ordering::Acquire)
+                && !proc.stop_requested.load(Ordering::Acquire)
+                && !proc.refused.load(Ordering::Acquire),
+            turn: st.turn_running,
+            open_cards: st.pending.len(),
+            control_requests: lock(&proc.outgoing).len(),
+            background_tasks: st.background,
+            schedule_unknown: st.schedule_unknown,
+        }
     }
 
     pub(super) async fn on_timer(&self, proc: &Arc<Proc>) {
@@ -539,12 +726,7 @@ impl ChatShared {
             let close = {
                 let st = lock(&self.state);
                 let ms = i64::try_from(idle.as_millis()).unwrap_or(i64::MAX);
-                *proc.ready.borrow()
-                    && !st.turn_running
-                    && st.pending.is_empty()
-                    && st.background == 0
-                    && lock(&proc.outgoing).is_empty()
-                    && ts.0 >= st.last_activity.0.saturating_add(ms)
+                self.close_facts(&st, proc).may_close() && ts.0 >= st.last_activity.0.saturating_add(ms)
             };
             if close && !proc.idle_exit.swap(true, Ordering::AcqRel) {
                 tracing::info!(session = %self.id, "idle ceiling: closing stdin");
@@ -744,6 +926,7 @@ async fn finish(
         st.turn_running = false;
         st.interrupt_sent = false;
         st.background = 0;
+        st.schedule_unknown = false;
     }
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
     for (_, tx) in lock(&proc.outgoing).drain() {
@@ -769,6 +952,11 @@ async fn finish(
     });
     if !clean && let Some(excerpt) = lock(&proc.stderr).excerpt() {
         payload["error"] = Value::String(excerpt);
+    }
+    // BT-12: the stop was Dardanus's refusal, not the user's Stop (the error status stays).
+    if proc.refused.load(Ordering::Acquire) {
+        let by = proc.refused_by.get().copied().unwrap_or("apiKeySource");
+        payload["refused"] = Value::String(by.into());
     }
     out.push(app_event(&shared.id, EventKind::ProcessExited, payload));
     {
@@ -820,7 +1008,7 @@ impl ChatSession {
     /// `origin: {kind: "human"}`. Starts (resumes) the process first when none runs.
     /// `Queued` while a turn runs or a card is open: the CLI queues it.
     pub async fn send(&self, msg: ChatMessage) -> Result<SendOutcome, CoreError> {
-        let (blocks, attachments) = content_blocks(&msg)?;
+        let MessageParts { blocks, listed: attachments, images } = message_parts(&msg)?;
         let _one = self.shared.launch_lock.lock().await;
         if lock(&self.shared.state).faulted {
             return Ok(SendOutcome::Held("internalError".into()));
@@ -869,6 +1057,7 @@ impl ChatSession {
         );
         prompt.item_id = Some(dardanus_core::ItemId::new(uuid.clone()));
         let mut out = vec![prompt];
+        self.shared.keep_attachments(images, &mut out).await;
         {
             let mut st = lock(&self.shared.state);
             st.turn_running = true;
@@ -930,8 +1119,66 @@ impl ChatSession {
         Ok(())
     }
 
-    /// Ends the process tree at once through the job; nothing is written (app exit
-    /// without the user's confirmation, or "End process").
+    /// What the close predicate sees now; `None` while no process runs.
+    pub fn close_facts(&self) -> Option<CloseFacts> {
+        let proc = self.shared.current()?;
+        let st = lock(&self.shared.state);
+        Some(self.shared.close_facts(&st, &proc))
+    }
+
+    /// The shared close predicate (roadmap W2-03): a process runs and nothing in it may be
+    /// lost by closing it. False while no process runs.
+    pub fn may_close(&self) -> bool {
+        self.close_facts().is_some_and(|f| f.may_close())
+    }
+
+    /// "Stop idle chats of <account>" (BT-10, the user's click): closes stdin (an end of
+    /// input; nothing is written) if the close predicate still holds, checked again here.
+    /// Returns whether it closed; the caller waits for the exit. One send or launch at a
+    /// time: a send that is under way finishes first (and then the chat is busy).
+    pub async fn close_idle(&self, by: &UserAction) -> bool {
+        let _one = self.shared.launch_lock.lock().await;
+        let Some(proc) = self.shared.current() else { return false };
+        {
+            let st = lock(&self.shared.state);
+            if !self.shared.close_facts(&st, &proc).may_close() {
+                return false;
+            }
+            proc.stop_requested.store(true, Ordering::Release);
+        }
+        tracing::info!(session = %self.id, by = by.command(), "closing an idle chat's input");
+        self.shared.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
+        drop(lock(&proc.stdin).take());
+        true
+    }
+
+    /// App exit (BT-15, [`end_all`]): stdin closes (nothing is written); with `by`, the
+    /// user's confirmed quit, a running turn is interrupted first.
+    pub(super) async fn end_input(&self, by: Option<&UserAction>) {
+        let Some(proc) = self.shared.current() else { return };
+        if *proc.exited.borrow() {
+            return;
+        }
+        proc.stop_requested.store(true, Ordering::Release);
+        if let Some(by) = by {
+            let working = {
+                let mut st = lock(&self.shared.state);
+                let w = st.turn_running && !st.interrupt_sent;
+                if w {
+                    st.interrupt_sent = true;
+                }
+                w
+            };
+            if working {
+                // Like Stop: the queued messages go too, so the quit is not held up (BT-09).
+                let _ = self.shared.interrupt(&proc, by, true, Duration::from_secs(1)).await;
+            }
+        }
+        drop(lock(&proc.stdin).take());
+    }
+
+    /// Ends the process tree at once through the job; nothing is written ("End process",
+    /// or what app exit could not end gracefully).
     pub(super) async fn terminate_process(&self) -> dardanus_core::Result<()> {
         let Some(proc) = self.shared.current() else { return Ok(()) };
         proc.stop_requested.store(true, Ordering::Release);

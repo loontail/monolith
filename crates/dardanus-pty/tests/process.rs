@@ -92,6 +92,25 @@ fn terminate_and_drop_end_the_whole_job() {
 }
 
 #[test]
+fn with_silent_breakaway_only_the_child_ends_with_the_job() {
+    // BT-11: the sign-in's job; a browser the CLI starts is a plain CreateProcess child.
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = config(dir.path(), &["grandchild"]);
+    c.silent_breakaway = true;
+    let child = PipeChild::spawn(&c).unwrap();
+    let out = lines(child.take_stdout().unwrap());
+    let line = out.recv_timeout(TIMEOUT).unwrap();
+    let grandchild: u32 = line.strip_prefix("GRANDCHILD ").and_then(|p| p.trim().parse().ok()).expect(&line);
+    let grand = ProcessProbe::open(grandchild);
+    let me = ProcessProbe::open(child.pid());
+    child.terminate();
+    assert!(me.ended_within(Duration::from_secs(10)), "the child survived terminate");
+    let survived = !grand.ended_within(Duration::from_millis(500));
+    grand.kill();
+    assert!(survived, "a grandchild of a silent-breakaway job died with the job");
+}
+
+#[test]
 fn a_missing_program_fails_with_a_config_error() {
     let dir = tempfile::tempdir().unwrap();
     let mut c = config(dir.path(), &[]);

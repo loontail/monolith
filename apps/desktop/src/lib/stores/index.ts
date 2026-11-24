@@ -7,6 +7,7 @@ import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
+import { PolicyStore } from './policy.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
 import { SettingsStore } from './settings.svelte';
@@ -30,6 +31,7 @@ export const sessions = new SessionsStore(runtime, {
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+export const policy = new PolicyStore(runtime);
 
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */
 export function addAccount(): void {

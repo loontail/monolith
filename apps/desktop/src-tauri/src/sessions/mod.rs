@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
@@ -109,18 +110,22 @@ impl SessionRegistry {
             .ok_or_else(|| CommandError::refused("notRunning", format!("chat {id} is not open")))
     }
 
-    fn find(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
+    pub(crate) fn find(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
         lock(&self.live).get(id).cloned()
     }
 
+    /// Opens a chat in this run; a view that attached while it was not open (its channel
+    /// waits) gets its live events from now on (BT-01). Under the waiting lock, so an
+    /// attach either finds the chat open or leaves its channel for it.
     fn insert(&self, s: Arc<LiveSession>) {
-        lock(&self.waiting).remove(&s.id);
+        let mut waiting = lock(&self.waiting);
+        if let Some(channel) = waiting.remove(&s.id) {
+            let mut timeline = lock(&s.timeline);
+            if timeline.is_none() {
+                *timeline = Some(channel);
+            }
+        }
         lock(&self.live).insert(s.id.clone(), s);
-    }
-
-    /// The channel a view attached to a chat that was not open then.
-    fn take_waiting(&self, id: &SessionId) -> Option<Channel<Vec<Event>>> {
-        lock(&self.waiting).remove(id)
     }
 
     fn remove(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
@@ -226,6 +231,8 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             }
             _ => {}
         }
+        // The images the event references (W2-09): indexed, then the chat's cap.
+        crate::attachments::index_event(&rt.adapter.config().paths, db, live.chat.profile_id(), &e)?;
         Ok(())
     })();
     if let Err(err) = result {
@@ -335,6 +342,7 @@ mod tests {
             ".handle.interrupt(",
             ".handle.stop(",
             ".handle.answer(",
+            ".chat.close_idle(",
         ];
         let sources = production_sources();
         let mut seen = 0;

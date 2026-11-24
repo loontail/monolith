@@ -26,7 +26,7 @@ impl Chat {
         }
         self.tool_started(&id, "Read");
         self.pause(self.delay)?;
-        self.tool_result(&id, json!("1\t# Fake project\n"), false, None, json!({ "type": "text" }));
+        self.read_result(&id, &path);
         notes.push("The README says it is a fake project.".into());
         Ok(())
     }

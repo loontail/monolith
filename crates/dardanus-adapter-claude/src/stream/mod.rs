@@ -15,8 +15,10 @@
 //!   Tool inputs are kept as sent; [`has_hidden`] flags hidden characters in them so a
 //!   card can say so.
 //! - Stored payloads are bounded: tool results at [`MAX_RESULT_BYTES`] of text, assistant
-//!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`]. Image data is never
-//!   stored (counted only).
+//!   text at [`MAX_TEXT_BYTES`], tool inputs at [`MAX_INPUT_BYTES`], structured results by
+//!   [`results`]. Image data never enters an event: image blocks become
+//!   [`Mapped::attachments`] (stored by hash, `crate::attachments`) and the event carries
+//!   their references.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -26,6 +28,7 @@ use serde_json::{Value, json};
 mod assistant;
 mod init;
 mod result;
+pub mod results;
 mod system;
 mod tasks;
 mod tools;
@@ -190,7 +193,8 @@ pub enum Signal {
     TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64 },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
-    /// The live background-task set (`system/background_tasks_changed`).
+    /// The size of the live background-task set (`system/background_tasks_changed`),
+    /// ambient tasks included.
     BackgroundTasks(usize),
     /// `system/informational` with `tag: "settings_not_in_effect"`: its cleaned text. The
     /// session stops the chat when the text names Dardanus's own `--settings` file
@@ -203,6 +207,8 @@ pub struct Mapped {
     pub events: Vec<Event>,
     pub signals: Vec<Signal>,
     pub control: Option<ControlIn>,
+    /// Images the events reference by hash, for the chat to store before it publishes them.
+    pub attachments: Vec<crate::attachments::NewAttachment>,
 }
 
 #[derive(Clone, Debug)]

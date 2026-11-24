@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest};
 use dardanus_adapter_claude::console::ConptyPreference;
 use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
+use dardanus_adapter_claude::policy::{NoRegistry, PolicyConfig};
 use dardanus_adapter_claude::session::{ClaudeSession, SessionOptions};
 use dardanus_adapter_claude::signin::SignInVerdict;
 use dardanus_adapter_claude::structured::{ChatRequest, ChatSession};
@@ -87,7 +88,8 @@ impl Harness {
         let temp = tmp.path().join("temp");
         let lad = tmp.path().join("lad");
         let project_dir = tmp.path().join("project");
-        for d in [&root, &home, &temp, &lad, &project_dir] {
+        let managed = tmp.path().join("managed");
+        for d in [&root, &home, &temp, &lad, &project_dir, &managed] {
             std::fs::create_dir_all(d).unwrap();
         }
         let paths = Paths { root };
@@ -138,6 +140,9 @@ impl Harness {
         config.exe_override = Some(PathBuf::from(FAKE));
         config.min_exe_bytes = 0;
         config.profile_cap = options.cap;
+        // The machine's managed folder is a temporary one (never C:\Program Files) and
+        // there is no registry policy (structured_policy.rs).
+        config.policy = PolicyConfig::new(paths.root.parent().map(|p| p.join("managed")), Arc::new(NoRegistry));
         if let Some(t) = options.auth_timeout {
             config.auth_timeout = t;
         }
@@ -154,6 +159,11 @@ impl Harness {
             config.session.chat_decision_timeout = t;
         }
         ClaudeAdapter::new(config, Ok(Arc::clone(hub)))
+    }
+
+    /// The managed-settings folder the adapter reads (empty unless a test writes to it).
+    pub fn managed_dir(&self) -> PathBuf {
+        self.tmp.path().join("managed")
     }
 
     /// Another adapter over the same folders and bridge with other knobs (e.g. signed in).
@@ -190,6 +200,8 @@ impl Harness {
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
+            // The identity the chat starts under (T10): the profile's pin now.
+            started_identity: profile.identity_pin.as_ref().map(dardanus_adapter_claude::identity::pin_fingerprint),
         }
     }
 

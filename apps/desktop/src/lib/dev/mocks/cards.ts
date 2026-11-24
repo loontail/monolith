@@ -373,6 +373,8 @@ export const cards: MockArea = {
     'card-plan': 'm2 waits on a plan card',
     'card-elicitation': 'm2 waits on an MCP input request',
     'cards-closed': 'm2 has three cards closed in each read-only way',
+    'card-session-ended':
+      'm2 has a card closed because its process ended (an answer that came too late, BT-16)',
   },
   seed: (world) => {
     const f = world.flags;
@@ -409,7 +411,15 @@ export const cards: MockArea = {
       }
       m2.record(closed);
     }
-    m2.running = true;
+    if (f.has('card-session-ended')) {
+      const ended = new Script('m2-ended');
+      const card = permissionCard('m2', now);
+      ended.card(card).add('interactionClosed', { requestId: card.id, reason: 'sessionEnded' }, 400);
+      ended.add('processExited', { exitCode: 0, stopRequested: false, idleExit: false }, 50);
+      ended.status('exited', 10);
+      m2.record(ended);
+    }
+    m2.running = !f.has('card-session-ended');
   },
   runtime: (world) => ({
     interactions: {

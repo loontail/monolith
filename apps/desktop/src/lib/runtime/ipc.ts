@@ -9,7 +9,7 @@
 // sign-in's events (`signInEventOf`).
 
 import { Channel } from '@tauri-apps/api/core';
-import { commands } from '$lib/ipc/bindings';
+import { commands, events } from '$lib/ipc/bindings';
 import type {
   Event_Deserialize,
   SendResult_Serialize,
@@ -24,6 +24,7 @@ import { BufferedTerminal } from './terminal';
 import type {
   Applied,
   ChatSendResult,
+  PolicyView,
   Result,
   SessionEvent,
   SettingsApplied,
@@ -146,10 +147,18 @@ const TRUST_KINDS: readonly TrustItemKind[] = [
   'skill',
   'agent',
   'command',
+  'injected',
+  'outputStyle',
+  'rule',
+  'workflow',
+  'sessionMod',
   'unreadable',
 ];
 
-/** `project_trust_status`'s answer; unknown item kinds show as "other". */
+/**
+ * `project_trust_status`'s answer; unknown item kinds show as "other", and an item whose
+ * timing is unknown counts as running now.
+ */
 export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
   const items: TrustItem[] = (status.items ?? []).map((item) => ({
     kind: TRUST_KINDS.includes(item.kind as TrustItemKind) ? (item.kind as TrustItemKind) : 'other',
@@ -158,6 +167,8 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
     source: item.source || null,
     warning: item.warning ?? null,
     blocking: item.blocking === true,
+    applies: item.applies === 'cliTrust' ? 'cliTrust' : 'now',
+    flags: Array.isArray(item.flags) ? item.flags.filter((f) => typeof f === 'string') : [],
   }));
   return {
     trusted: status.trusted,
@@ -165,6 +176,7 @@ export function trustStatusOf(status: TrustStatus_Serialize): TrustStatus {
     items,
     blocking: status.blocking === true,
     changed: !status.trusted && status.acceptedAt !== null && status.acceptedAt !== undefined,
+    gateUpdated: !status.trusted && status.gateUpdated === true,
     folder: status.folder || null,
   };
 }
@@ -278,11 +290,15 @@ export const ipcRuntime: Runtime = {
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
+    idleChats: (profileId) => run(() => commands.profileIdleChats(profileId)),
+    stopIdle: (profileId, sessionIds) => run(() => commands.profileStopIdleChats(profileId, sessionIds)),
+    thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
   },
   trust: {
-    status: (projectId) => map(() => commands.projectTrustStatus(projectId), trustStatusOf),
-    accept: (projectId, fingerprint) =>
-      map(() => commands.projectTrustAccept(projectId, fingerprint), trustStatusOf),
+    status: (projectId, sessionId) =>
+      map(() => commands.projectTrustStatus(projectId, sessionId ?? null), trustStatusOf),
+    accept: (projectId, fingerprint, sessionId) =>
+      map(() => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null), trustStatusOf),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),
@@ -291,5 +307,21 @@ export const ipcRuntime: Runtime = {
   cli: {
     status: () => run(() => commands.cliStatus()),
     runtime: () => run(() => commands.runtimeStatus()),
+  },
+  policy: {
+    view: (profileId, projectId) => run(() => commands.policyView(profileId, projectId)),
+    onChanged: (handler) => {
+      // Outside the app there is no event system: nothing to listen to.
+      let stop: (() => void) | null = null;
+      let stopped = false;
+      events.policyChanged
+        .listen((event) => handler(event.payload.view as PolicyView))
+        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
+        .catch(() => {});
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
   },
 };

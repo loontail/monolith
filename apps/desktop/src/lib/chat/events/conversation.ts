@@ -3,6 +3,7 @@
 // what the CLI tells the chat besides (notices, refusals, messages Stop cancelled).
 
 import type { Value } from '$lib/ipc/client';
+import { imageRef, type ImageRef } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
 
@@ -10,6 +11,8 @@ export interface MessageAttachment {
   kind: 'image' | 'file';
   name: string;
   mediaType: string;
+  /** The stored image (W2-09): its thumbnail shows after a restart. */
+  image?: ImageRef | null;
 }
 
 export interface TokenUsage {
@@ -100,15 +103,17 @@ export type ConversationEvent =
     }
   | { type: 'outputProgress'; messageId: string; outputTokens: number };
 
-function attachments(v: Value | undefined): MessageAttachment[] {
+function attachments(v: Value | undefined, sessionId: string): MessageAttachment[] {
   return list(v).flatMap((raw) => {
     const a = obj(raw);
     if (!a) return [];
+    const kind = a.kind === 'image' ? 'image' : 'file';
     return [
       {
-        kind: a.kind === 'image' ? 'image' : 'file',
+        kind,
         name: text(a.name),
         mediaType: text(a.mediaType),
+        image: kind === 'image' ? imageRef(raw, sessionId) : null,
       },
     ];
   });
@@ -131,11 +136,11 @@ const compaction: EventParser<ConversationEvent> = ({ p, base, kind }) => ({
 });
 
 export const conversationParsers: EventParsers<ConversationEvent> = {
-  userPrompt: ({ p, base }) => ({
+  userPrompt: ({ p, base, event }) => ({
     ...base,
     type: 'userPrompt',
     text: text(p.text) || text(p.prompt),
-    attachments: attachments(p.attachments),
+    attachments: attachments(p.attachments, event.sessionId),
     queued: p.queued === true,
   }),
   agentTextDelta: delta,

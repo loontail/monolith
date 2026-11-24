@@ -170,6 +170,11 @@ const attachImage = async (page) => {
   await pause(page, 400);
 };
 /** Home: type a task and press Enter (the start and its first message are this one key). */
+/** Scrolls the first element matching `selector` to the top of its scroll box. */
+const scrollToTop = async (page, selector) => {
+  await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await pause(page, 300);
+};
 const startFromHome = async (page, text, wait) => {
   await page.getByRole('textbox', { name: 'Task description' }).click();
   await page.keyboard.type(text);
@@ -572,6 +577,24 @@ const SCENARIOS = {
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-changed': mock('trust-changed', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-empty': mock('trust-empty', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  // W2-08: skills with hooks, injected commands and pre-approved tools, in both sections.
+  'trust-extensions': mock('trust-extensions', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-extensions-skills': mock('trust-extensions', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 900);
+    await scrollToTop(page, '[data-trust-section="now"] [data-trust-group="skill"]');
+  }),
+  'trust-extensions-cli': mock('trust-extensions', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 900);
+    await scrollToTop(page, '[data-trust-section="cliTrust"]');
+  }),
+  // The one-time note when a new gate asks again (the fingerprint scheme changed).
+  'trust-updated': mock('trust-updated', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  // A send in a chat whose resume loads mods from its own mods folder (SDK-30).
+  'trust-mods': mock('trust,trust-mods,open:m3', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+    await scrollToTop(page, '[data-trust-group="sessionMod"]');
+  }),
   'trust-accepted': mock('trust', async (page) => {
     await startFromHome(page, 'Add a Usage pane', 900);
     await page.getByRole('button', { name: 'Trust this folder' }).click();
@@ -585,6 +608,25 @@ const SCENARIOS = {
   'refusal-bridge': mock('refusal-bridge,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-signin': mock('refusal-signin,open:m3', (page) => typeInComposer(page, 'Continue')),
   'home-refusal': mock('refusal-signin', (page) => startFromHome(page, 'Add a Usage pane', 700)),
+  // The profile cap (W2-03, BT-10): idle chats of the same account to stop, or none; a chat
+  // whose account signed in as someone else (T10); a card whose process ended (BT-16).
+  'refusal-cap': mock('refusal-cap,open:m1', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+  }),
+  'refusal-cap-stopped': mock('refusal-cap,open:m1', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Stop idle chats of / }).click();
+    await pause(page, 1500);
+  }),
+  'home-refusal-cap': mock('refusal-cap', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 700);
+    await pause(page, 400);
+  }),
+  'refusal-busy': mock('refusal-busy,open:m1', (page) => typeInComposer(page, 'Continue')),
+  'refusal-identity-changed': mock('refusal-identity-changed,open:m1', (page) => typeInComposer(page, 'Continue')),
+  'card-session-ended': mock('card-session-ended,open:m2', (page) => pause(page, 600)),
   'home-ready': mock('demo', (page) => pause(page, 300)),
   'home-typed': mock('demo', async (page) => {
     await page.getByRole('textbox', { name: 'Task description' }).click();
@@ -645,6 +687,37 @@ const SCENARIOS = {
     await pause(page);
   }),
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
+
+  // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
+  // policy, a card without the options that save rules, and the version block.
+  'policy-badge': mock('policy,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.locator('header [data-policy-badge]').click();
+    await pause(page);
+  }),
+  'policy-mode-menu': mock('policy,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'policy-home-mode-menu': mock('policy,demo', async (page) => {
+    await pause(page, 500);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'policy-card': mock('policy,card-permission,open:m2', (page) => pause(page, 700)),
+  'policy-account': mock('policy,accounts', async (page) => {
+    await openSettings(page, 'Accounts');
+    await pause(page, 300);
+    await page.locator('[role="dialog"] [data-policy-badge]').first().click();
+    await pause(page);
+  }),
+  'policy-unknown': mock('policy-unknown,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.locator('header [data-policy-badge]').click();
+    await pause(page);
+  }),
+  'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 
   // Command line (ui-sessions.md 5)
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
