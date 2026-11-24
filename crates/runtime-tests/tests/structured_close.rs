@@ -123,7 +123,7 @@ async fn busy_chats_are_never_closable_and_not_idle_closed() {
                 let set = rec.seen[from..].iter().rfind(|e| e.kind == EventKind::BackgroundTasksChanged).unwrap();
                 assert_eq!(set.payload["tasks"].as_array().unwrap().len(), 0, "the event lists no ambient task");
             }
-            _ => assert!(facts.schedule_unknown, "a wakeup may be pending"),
+            _ => assert_eq!((facts.scheduled, facts.schedule_unknown), (1, false), "the wakeup is pending (W2-10)"),
         }
         assert!(!chat.close_idle(&by).await, "{what}: never closed");
         assert!(chat.is_running(), "{what}: not idle-closed past the idle ceiling");

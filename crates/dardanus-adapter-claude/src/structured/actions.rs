@@ -1,81 +1,65 @@
 //! The chat actions of W3-08 that reach a running CLI (docs/design/chat-structured.md §15):
-//! the user's rename as the CLI's own title (`rename_session {title, source: "host"}`), and
-//! the queue controls of a message sent while a turn runs: Take back
-//! (`cancel_async_message`) and Send now (take back, then the same message again with
-//! `priority: "now"`, one click). Each is a [`UserRequest`] sent with the [`UserAction`] of
-//! the click that asks for it (hard constraint 4); nothing here runs on its own.
+//! the user's rename as the CLI's own title (`rename_session {title, source: "host"}`) and
+//! Send now on a queued message (take it back, then the same message again with
+//! `priority: "now"`, one click). Take back itself is W2-10's [`ChatSession::cancel_queued`]:
+//! both go through the one `cancel_async_message` path, [`ChatShared::withdraw_queued`]
+//! (tasks.rs), and the one record of queued messages, [`ChatState`] `queued`. Each request
+//! is a [`UserRequest`] sent with the [`UserAction`] of the click (hard constraint 4).
 //!
-//! Events (stored): `chatRenamed {title, cli}` for every rename of an open chat (`cli`:
-//! the running CLI took it), so the sidebar and the header follow without a reload, and
-//! `messageTakenBack {itemId, sendNow}` once the CLI's receipt says it withdrew the message
-//! (the bubble goes; a replay drops it too). A Send now's message is a new `userPrompt`
-//! (`queued: false`, `priority: "now"`) with a new item id.
-
-use std::collections::VecDeque;
+//! Events (stored): `chatRenamed {title, source, cli}` for every rename of an open chat
+//! (`cli`: the running CLI took it), so the sidebar and the header follow without a reload;
+//! `messagesCancelled {itemIds, reason}` once the CLI's receipt says it withdrew a message
+//! (`reason: "takenBack"` or `"sendNow"`; the bubble goes, a replay drops it too; Stop's
+//! receipt has no `reason`). A Send now's message is a new `userPrompt` (`queued: false`,
+//! `priority: "now"`) with a new item id.
 
 use super::*;
 
-/// Messages one process keeps for Send now (their content, until their turn names them).
+/// Queued messages whose content is kept for Send now (the newest; older ones can still be
+/// taken back).
 const MAX_KEPT: usize = 20;
 
-/// A message written while a turn ran or a card was open, as Send now writes it again.
+/// A message written while a turn ran or a card was open, until a turn answers it, the
+/// user takes it back or the process ends; its content as Send now writes it again.
 #[derive(Clone, Debug)]
 pub(super) struct QueuedMessage {
+    /// Its uuid (the `userPrompt` item id).
+    pub(super) uuid: String,
     pub(super) text: String,
-    pub(super) blocks: Vec<Value>,
+    /// The content blocks; `None` once [`MAX_KEPT`] newer ones are kept.
+    pub(super) blocks: Option<Vec<Value>>,
     pub(super) listed: Vec<Value>,
 }
 
-/// The queued messages of one process, oldest first, by their uuid (the `userPrompt` item
-/// id). A turn's result forgets the ones it answered; the process takes the rest with it.
-#[derive(Debug, Default)]
-pub(super) struct Queued(VecDeque<(String, QueuedMessage)>);
-
-impl Queued {
-    pub(super) fn keep(&mut self, uuid: &str, message: QueuedMessage) {
-        if self.0.len() >= MAX_KEPT {
-            self.0.pop_front();
+impl QueuedMessage {
+    /// A queued message as `send_message` wrote it; `queued` keeps at most 64 and the
+    /// content of the newest [`MAX_KEPT`].
+    pub(super) fn keep(queued: &mut Vec<QueuedMessage>, message: QueuedMessage) {
+        queued.push(message);
+        if queued.len() > 64 {
+            queued.remove(0);
         }
-        self.0.push_back((uuid.to_string(), message));
-    }
-
-    fn get(&self, uuid: &str) -> Option<&QueuedMessage> {
-        self.0.iter().find(|(u, _)| u == uuid).map(|(_, m)| m)
-    }
-
-    pub(super) fn forget(&mut self, uuid: &str) {
-        self.0.retain(|(u, _)| u != uuid);
-    }
-
-    #[cfg(test)]
-    fn len(&self) -> usize {
-        self.0.len()
+        let n = queued.len();
+        for old in queued.iter_mut().take(n.saturating_sub(MAX_KEPT)) {
+            old.blocks = None;
+        }
     }
 }
 
-/// What the chat knows about its queue between results ([`ChatState`]).
+/// What the chat knows about its queue between results ([`ChatState`] `queue`).
 #[derive(Debug, Default)]
 pub(super) struct QueueState {
     /// Messages the last result said wait for turns of their own (`queued_turn_count`),
-    /// until a turn shows activity again. A Take back of the last one ends the work.
+    /// until a turn shows activity again. Taking back the last one ends the work.
     pub(super) waiting: u64,
     /// A Send now went out during the running turn: if that turn then fails, the CLI
     /// interrupted it to read the message.
     pub(super) sent_now: bool,
 }
 
-/// The `messageTakenBack` event.
-fn taken_back(session: &SessionId, uuid: &str, send_now: bool) -> Event {
-    app_event(session, EventKind::Other("messageTakenBack".into()), json!({ "itemId": uuid, "sendNow": send_now }))
-}
-
-/// A message id as the UI names it: the uuid Dardanus gave the message.
-fn message_uuid(item_id: &str) -> Result<String, CoreError> {
-    let id = item_id.trim();
-    match uuid::Uuid::parse_str(id) {
-        Ok(_) if id.len() <= 64 => Ok(id.to_string()),
-        _ => Err(invalid(format!("{:?} is not a message of this chat", stream::truncate(id, 80).0))),
-    }
+/// The `messagesCancelled` event of a withdrawn message (W2-04's event, with a reason).
+pub(super) fn withdrawn(session: &SessionId, uuid: &str, reason: &str) -> Event {
+    app_event(session, EventKind::Other("messagesCancelled".into()), json!({ "itemIds": [uuid], "reason": reason }))
 }
 
 /// A title as the CLI gets it: 1-200 characters, no controls (the desktop checks the same).
@@ -94,33 +78,10 @@ fn checked_title(title: &str) -> Result<String, CoreError> {
 }
 
 impl ChatShared {
-    /// The process a queue control goes to: one that runs and is ready.
-    fn queue_proc(&self) -> Result<Arc<Proc>, CoreError> {
-        self.current()
-            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && !p.refused.load(Ordering::Acquire))
-            .ok_or_else(|| policy("notRunning", "Claude Code is not running: no message waits"))
-    }
-
-    /// `cancel_async_message` for one message, on the user's click: `Ok` when the receipt
-    /// says the CLI withdrew it, `notQueued` when it had read it already.
-    async fn withdraw(&self, proc: &Arc<Proc>, by: &UserAction, uuid: &str) -> Result<(), CoreError> {
-        let request = UserRequest::CancelAsyncMessage { message_uuid: uuid.to_string() };
-        let receipt = self
-            .client(proc)
-            .user(by, request, self.options.chat_control_timeout)
-            .await
-            .map_err(|e| policy("takeBackFailed", stream::clean_text(stream::truncate(&e.to_string(), 500).0)))?;
-        if receipt.get("cancelled").and_then(Value::as_bool) != Some(true) {
-            return Err(policy("notQueued", "Claude Code has already read this message"));
-        }
-        lock(&proc.queued).forget(uuid);
-        Ok(())
-    }
-
     /// A withdrawn message no longer waits: when the last result counted it among the
     /// messages waiting for turns of their own and nothing has run since, the chat is
     /// idle once none is left.
-    fn one_less_waiting(&self, st: &mut ChatState, out: &mut Vec<Event>) {
+    pub(super) fn one_less_waiting(&self, st: &mut ChatState, out: &mut Vec<Event>) {
         if st.queue.waiting == 0 {
             return;
         }
@@ -131,28 +92,18 @@ impl ChatShared {
         }
     }
 
-    /// A turn's result (lifecycle `on_line`): the messages it answered are no longer
-    /// queued, `waiting` is what the CLI still holds, and a failed turn after a Send now
+    /// A turn's result (lifecycle `on_line`; W2-10 drops the answered messages from
+    /// `queued`): `waiting` is what the CLI still holds, and a failed turn after a Send now
     /// was the CLI's interrupt for it.
-    pub(super) fn queue_on_result(
-        &self,
-        proc: &Proc,
-        st: &mut ChatState,
-        failed: bool,
-        queued: u64,
-        events: &mut [Event],
-    ) {
+    pub(super) fn queue_on_result(&self, st: &mut ChatState, failed: bool, queued: u64, events: &mut [Event]) {
         st.queue.waiting = queued;
         let sent_now = std::mem::take(&mut st.queue.sent_now);
-        let mut kept = lock(&proc.queued);
-        for e in events.iter_mut().filter(|e| matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)) {
-            for id in e.payload["userMessageIds"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                kept.forget(id);
-            }
-            if failed && sent_now && e.kind == EventKind::TurnFailed {
-                e.payload["interrupted"] = Value::Bool(true);
-                e.payload["sendNow"] = Value::Bool(true);
-            }
+        if !(failed && sent_now) {
+            return;
+        }
+        for e in events.iter_mut().filter(|e| e.kind == EventKind::TurnFailed) {
+            e.payload["interrupted"] = Value::Bool(true);
+            e.payload["sendNow"] = Value::Bool(true);
         }
     }
 }
@@ -162,7 +113,7 @@ impl ChatSession {
     /// CLI gets it as its own title, so `/resume` and `claude --resume <title>` find it
     /// (`rename_session {title, source: "host"}`; a launch under way is waited for, as a
     /// model change is). Without a process, or when the CLI refuses, only Dardanus's title
-    /// changes. Publishes the stored `chatRenamed {title, cli}`; returns `cli`.
+    /// changes. Publishes the stored `chatRenamed {title, source, cli}`; returns `cli`.
     pub async fn rename(&self, title: &str) -> Result<bool, CoreError> {
         let by = UserAction::clicked("chat_rename");
         let title = checked_title(title)?;
@@ -185,39 +136,25 @@ impl ChatSession {
         Ok(cli)
     }
 
-    /// "Take back" on a queued message (the user's click): `cancel_async_message`; once the
-    /// receipt says the CLI withdrew it, `messageTakenBack` removes the bubble. `notQueued`
-    /// when Claude Code has read it already, `notRunning` without a process.
-    pub async fn take_back(&self, item_id: &str) -> Result<(), CoreError> {
-        let by = UserAction::clicked("session_take_back");
-        let uuid = message_uuid(item_id)?;
-        let proc = self.shared.queue_proc()?;
-        self.shared.withdraw(&proc, &by, &uuid).await?;
-        let mut out = vec![taken_back(&self.id, &uuid, false)];
-        {
-            let mut st = lock(&self.shared.state);
-            self.shared.one_less_waiting(&mut st, &mut out);
-        }
-        self.shared.publish(out);
-        Ok(())
-    }
-
-    /// "Send now" on a queued message (one click): the message is taken back as above,
-    /// then written again with `priority: "now"` (with `origin: human`, the CLI moves what
-    /// can run in the background there and reads it in the same turn, or interrupts the
-    /// turn and reads it next). The new message has a new item id; nothing is resent when
-    /// the take back fails (`notQueued`: Claude Code has read it already).
+    /// "Send now" on a queued message (one click): the message is taken back through the
+    /// same path as Take back ([`ChatShared::withdraw_queued`]), then written again with
+    /// `priority: "now"` (with `origin: human`, the CLI moves what can run in the background
+    /// there and reads it in the same turn, or interrupts the turn and reads it next). The
+    /// new message has a new item id; nothing is written again when the take back fails
+    /// (`notQueued`: it no longer waits, or Claude Code has read it already).
     pub async fn send_now(&self, item_id: &str) -> Result<SentMessage, CoreError> {
         let by = UserAction::clicked("session_send_now");
-        let uuid = message_uuid(item_id)?;
         // In order with the user's other sends.
         let _one = self.shared.launch_lock.lock().await;
-        let proc = self.shared.queue_proc()?;
-        let message = lock(&proc.queued)
-            .get(&uuid)
-            .cloned()
-            .ok_or_else(|| policy("notQueued", "Claude Code has already read this message"))?;
-        self.shared.withdraw(&proc, &by, &uuid).await?;
+        let proc = self.shared.live_proc()?;
+        let kept = lock(&self.shared.state).queued.iter().any(|q| q.uuid == item_id && q.blocks.is_some());
+        if !kept {
+            return Err(policy("notQueued", "that message is not waiting any more"));
+        }
+        let message = self.shared.withdraw_queued(&proc, &by, item_id).await?;
+        let Some(blocks) = message.blocks else {
+            return Err(policy("notQueued", "that message is not waiting any more"));
+        };
         let now_uuid = uuid::Uuid::new_v4().to_string();
         let mut prompt = app_event(
             &self.id,
@@ -225,7 +162,7 @@ impl ChatSession {
             json!({ "text": message.text, "attachments": message.listed, "queued": false, "priority": "now" }),
         );
         prompt.item_id = Some(dardanus_core::ItemId::new(now_uuid.clone()));
-        let mut out = vec![taken_back(&self.id, &uuid, true), prompt];
+        let mut out = vec![withdrawn(&self.id, item_id, "sendNow"), prompt];
         {
             let mut st = lock(&self.shared.state);
             st.queue.waiting = st.queue.waiting.saturating_sub(1);
@@ -234,7 +171,7 @@ impl ChatSession {
             self.shared.refresh(&mut st, &mut out);
         }
         self.shared.publish(out);
-        let line = stream::user_message_with(&now_uuid, message.blocks, stream::Priority::Now);
+        let line = stream::user_message_with(&now_uuid, blocks, stream::Priority::Now);
         if let Err(e) = self.shared.write(&proc, &line).await {
             let mut out = vec![app_event(
                 &self.id,
@@ -258,31 +195,30 @@ mod tests {
 
     use super::*;
 
-    fn message(text: &str) -> QueuedMessage {
-        QueuedMessage { text: text.into(), blocks: vec![json!({ "type": "text", "text": text })], listed: vec![] }
+    fn message(i: usize) -> QueuedMessage {
+        QueuedMessage {
+            uuid: format!("u{i}"),
+            text: format!("m{i}"),
+            blocks: Some(vec![json!({ "type": "text", "text": format!("m{i}") })]),
+            listed: vec![],
+        }
     }
 
     #[test]
-    fn a_process_keeps_at_most_twenty_queued_messages_and_forgets_answered_ones() {
-        let mut q = Queued::default();
-        for i in 0..25 {
-            q.keep(&format!("u{i}"), message(&format!("m{i}")));
+    fn the_queue_keeps_64_messages_and_the_content_of_the_newest_20() {
+        let mut q = Vec::new();
+        for i in 0..70 {
+            QueuedMessage::keep(&mut q, message(i));
         }
-        assert_eq!(q.len(), MAX_KEPT);
-        assert!(q.get("u0").is_none(), "the oldest go first");
-        assert_eq!(q.get("u24").unwrap().text, "m24");
-        q.forget("u24");
-        assert!(q.get("u24").is_none());
-        assert_eq!(q.len(), MAX_KEPT - 1);
+        assert_eq!(q.len(), 64);
+        assert_eq!(q[0].uuid, "u6", "the oldest go first");
+        assert_eq!(q.iter().filter(|m| m.blocks.is_some()).count(), MAX_KEPT);
+        assert!(q.last().unwrap().blocks.is_some(), "the newest keep theirs");
+        assert!(q[0].blocks.is_none(), "an old one can be taken back, not sent again");
     }
 
     #[test]
-    fn only_dardanus_message_ids_and_printable_titles_pass() {
-        let id = uuid::Uuid::new_v4().to_string();
-        assert_eq!(message_uuid(&format!(" {id} ")).unwrap(), id);
-        for bad in ["", "u-1", "../x", &"a".repeat(100)] {
-            assert!(message_uuid(bad).is_err(), "{bad}");
-        }
+    fn only_printable_titles_pass() {
         assert_eq!(checked_title("  Fix the build ").unwrap(), "Fix the build");
         // Bidi controls are dropped before the CLI sees the title (the shared clean set).
         assert_eq!(checked_title("a\u{202e}b").unwrap(), "ab");
@@ -293,10 +229,10 @@ mod tests {
     }
 
     #[test]
-    fn the_take_back_event_names_the_message() {
-        let e = taken_back(&SessionId::new("s1"), "u-1", true);
-        assert_eq!(e.kind, EventKind::Other("messageTakenBack".into()));
-        assert_eq!(e.payload, json!({ "itemId": "u-1", "sendNow": true }));
+    fn a_withdrawn_message_is_cancelled_with_its_reason() {
+        let e = withdrawn(&SessionId::new("s1"), "u-1", "takenBack");
+        assert_eq!(e.kind, EventKind::Other("messagesCancelled".into()));
+        assert_eq!(e.payload, json!({ "itemIds": ["u-1"], "reason": "takenBack" }));
         assert!(!e.kind.is_transient(), "stored: a replay drops the bubble too");
     }
 }

@@ -50,6 +50,17 @@ describe('event parser registry (W2-00b)', () => {
         'subagentStopped',
         'taskListChanged',
         'taskEnded',
+        // W2-10 (docs/design/activity.md).
+        'taskStarted',
+        'taskUpdated',
+        'taskProgress',
+        'backgroundTasksChanged',
+        'subagentBackgrounded',
+        'toolProgress',
+        'scheduleChanged',
+        'sessionStateChanged',
+        'idleCeilingHeld',
+        'chatEvicted',
         'interactionOpened',
         'interactionAnswered',
         'interactionClosed',
@@ -62,6 +73,7 @@ describe('event parser registry (W2-00b)', () => {
         'foldersChanged',
         'effortChanged',
         'commandsChanged',
+        'bypassChanged',
       ].sort(),
     );
   });

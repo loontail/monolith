@@ -54,9 +54,11 @@ describe('slots (W2-00b)', () => {
     ]);
     // W2-11 registers its parts through the slots only.
     expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);
-    expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch']);
+    expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch', 'bypass']);
     expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree']);
-    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['policy', 'inbox', 'warnings']);
+    // W3-03 marks a bypass chat in the header, the sidebar row and the title bar.
+    expect(CHAT_ROW_SLOTS.trailing.map((e) => e.id)).toEqual(['bypass']);
+    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'policy', 'inbox', 'warnings']);
     expect(ACCOUNT_ROW_BADGES.map((e) => e.id)).toEqual(['policy']);
     expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed']);
   });

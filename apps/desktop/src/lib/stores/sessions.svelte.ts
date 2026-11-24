@@ -4,8 +4,8 @@
 // from a user action (Enter, a click): nothing here sends, retries, resumes or answers on
 // its own (hard constraint 4). Events only update what the UI shows (constraint 11).
 //
-// Sub-stores (W2-00b): cards, options, home, activity and extensions each live in their own
-// file with their part of a chat's state (`session.parts`) and their events; this store
+// Sub-stores (W2-00b): cards, options, home, activity, extensions and bypass each live in
+// their own file with their part of a chat's state (`session.parts`) and their events; this store
 // keeps the lifecycle (open, send, controls, the trust gate) and the public API, which
 // forwards to them. A new sub-store is a SessionPart plus one line in `#parts`.
 
@@ -27,7 +27,7 @@ import {
   type InteractionAnswer,
   type ModelInfo,
   type OutgoingMessage,
-  type PermissionMode,
+  type ChatMode,
   type ProfileId,
   type ProjectId,
   type Result,
@@ -40,6 +40,7 @@ import {
 import { needsTrust } from '$lib/sessions/state';
 import { ActivityStore, SessionActivity } from './activity.svelte';
 import { AlertsStore, SessionAlerts } from './alerts.svelte';
+import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
@@ -60,6 +61,7 @@ export class LiveSession {
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
     alerts: new SessionAlerts(),
+    bypass: new SessionBypass(),
   };
   /** The live state from the runtime; null until it reports one. */
   state = $state<ChatState | null>(null);
@@ -215,6 +217,7 @@ export class SessionsStore {
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
   readonly alerts: AlertsStore;
+  readonly bypass: BypassStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -244,10 +247,11 @@ export class SessionsStore {
     this.options = new OptionsStore(ctx);
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
     this.cards = new CardsStore(ctx);
-    this.activity = new ActivityStore();
+    this.activity = new ActivityStore(ctx);
     this.extensions = new ExtensionsStore();
     this.alerts = new AlertsStore();
-    this.#parts = [this.cards, this.options, this.activity, this.extensions, this.alerts];
+    this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
+    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
   }
 
   get available(): boolean {
@@ -324,7 +328,7 @@ export class SessionsStore {
     return this.options.setModel(id, model);
   }
 
-  setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+  setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
     return this.options.setPermissionMode(id, mode);
   }
 
@@ -559,18 +563,86 @@ export class SessionsStore {
   // -------------------------------------------------------------------------------------
   // Controls: each is the user's click or key
 
-  /** [Stop] while working, or Esc: the control-protocol interrupt. */
+  /**
+   * [Stop] while working, or Esc: the control-protocol interrupt. While background tasks
+   * run, it opens the confirm that lists what ends instead, and writes nothing until "Stop
+   * all" (W2-10; the interrupt ends them while `perTaskStopAffordance` is off).
+   */
   async interrupt(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session?.working) return false;
-    return this.#action(session, 'interrupt', () => this.#rt().sessions.interrupt(id));
+    if (this.#confirmFirst(session, 'interrupt')) return false;
+    return this.#interruptNow(session);
   }
 
-  /** Stop in the chat menu: the process ends; the next message resumes the chat. */
+  /**
+   * Stop in the chat menu: the process ends; the next message resumes the chat. While
+   * background work, a watcher or a scheduled job would end with it, it confirms first.
+   */
   async stop(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session?.running) return false;
-    return this.#action(session, 'stop', () => this.#rt().sessions.stop(id));
+    if (this.#confirmFirst(session, 'stop')) return false;
+    return this.#stopNow(session, false);
+  }
+
+  /**
+   * Stop on the "finishing background work" refusal (BT-14): the confirm lists what ends,
+   * then "Stop all" ends the process (its input is closed already, so through the job).
+   */
+  endBackgroundWork(id: SessionId): boolean {
+    const session = this.live.get(id);
+    if (!session) return false;
+    return this.#confirmFirst(session, 'end');
+  }
+
+  /** "Stop all" in the open confirm: the listed tasks' Stops, then the Stop it stood for. */
+  async confirmStop(id: SessionId): Promise<boolean> {
+    const session = this.live.get(id);
+    if (!session) return false;
+    return this.activity.confirmStop(session, async (action) => {
+      if (action === 'interrupt') return this.#interruptNow(session);
+      const ok = await this.#stopNow(session, action === 'end');
+      if (ok && action === 'end') session.refusal = null;
+      return ok;
+    });
+  }
+
+  /** Cancel in the open confirm: nothing is written. */
+  cancelStop(id: SessionId): void {
+    const session = this.live.get(id);
+    if (session) this.activity.cancelStop(session);
+  }
+
+  /** Stop on one background task (its block's Stop): `session_stop_task` on the click. */
+  async stopTask(id: SessionId, taskId: string): Promise<boolean> {
+    const session = this.live.get(id);
+    if (!session) return false;
+    return this.activity.stopTask(session, taskId);
+  }
+
+  /** The chat that runs a background task (a block knows its task id, not its chat). */
+  taskOwner(taskId: string | null, toolUseId: string | null = null): LiveSession | null {
+    if (!taskId && !toolUseId) return null;
+    for (const session of this.live.values())
+      if (session.parts.activity.taskOf(taskId, toolUseId)) return session;
+    return null;
+  }
+
+  /** Opens the confirm when `action` would end background work; true when it did. */
+  #confirmFirst(session: LiveSession, action: 'interrupt' | 'stop' | 'end'): boolean {
+    const confirm = this.activity.confirmFor(session, action);
+    if (!confirm) return false;
+    session.parts.activity.confirm = confirm;
+    return true;
+  }
+
+  #interruptNow(session: LiveSession): Promise<boolean> {
+    return this.#action(session, 'interrupt', () => this.#rt().sessions.interrupt(session.id));
+  }
+
+  #stopNow(session: LiveSession, force: boolean): Promise<boolean> {
+    return this.#action(session, 'stop', () => this.#rt().sessions.stop(session.id, force));
   }
 
   /**

@@ -1,0 +1,454 @@
+//! The chat's background-work controls (W2-10, docs/design/activity.md): stop one task,
+//! move foreground work to the background, read a task's output, drop a queued message,
+//! and close an idle chat to make room for another (automatic eviction, BT-10).
+//!
+//! Every control is the user's click ([`UserAction`]) except the output refresh of an
+//! expander the user opened ([`ViewOpen`], D1 (a)). Each checks what it names against what
+//! the chat knows before anything is written: an unknown or ended task, a call that is not
+//! running in the foreground, a message no longer queued is refused without a write. An
+//! error answer from the CLI (these requests are undocumented for raw clients) is
+//! `notAvailable`.
+//!
+//! A task's output comes from a passive tail of the CLI's output file where one exists
+//! (no stdin write; the path must lie in the profile's `CLAUDE_CODE_TMPDIR`, no link or
+//! junction on the way, at most once a second), else from `get_task_output` (at most every
+//! 2 s per task). Output is untrusted text: terminal sequences and controls are removed.
+
+use std::io::{Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+/// The output tail a read returns at most (the CLI's own `get_task_output` tail).
+pub const MAX_OUTPUT_BYTES: u64 = 8 << 10;
+/// The output file is read at most this often per task.
+const TAIL_EVERY_MS: i64 = 1000;
+/// Folders under `<tmp>\claude\` looked through for an output file at most.
+const MAX_PROJECT_DIRS: usize = 64;
+
+/// What asked for a task's output: the user's click, or the expander the user opened
+/// while it shows (D1 (a)).
+#[derive(Debug)]
+pub enum OutputTrigger<'a> {
+    Click(&'a UserAction),
+    Visible(&'a ViewOpen),
+}
+
+impl OutputTrigger<'_> {
+    fn grant(&self) -> ReadGrant {
+        match self {
+            OutputTrigger::Click(by) => ReadGrant::from(*by),
+            OutputTrigger::Visible(view) => ReadGrant::from(*view),
+        }
+    }
+}
+
+/// A task's latest output (`session_task_output`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskOutput {
+    /// The last [`MAX_OUTPUT_BYTES`] as plain text (terminal sequences removed).
+    pub text: String,
+    /// How large the whole output is, when known.
+    pub total_bytes: u64,
+    /// `text` is only the end of it.
+    pub truncated: bool,
+    /// `file` (the passive tail) or `cli` (`get_task_output`).
+    pub source: &'static str,
+    /// The previous read, returned again because the rate does not allow a new one yet.
+    pub cached: bool,
+}
+
+/// Removes terminal sequences (CSI, OSC, other escapes) and the control characters
+/// [`stream::clean_text`] removes: output is shown as plain text (orchestration.md §6).
+pub fn strip_terminal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.peek() {
+                Some('[') => {
+                    chars.next();
+                    // Parameters and intermediates, then one final byte (0x40-0x7e).
+                    for x in chars.by_ref() {
+                        if ('\u{40}'..='\u{7e}').contains(&x) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | '_' | '^') => {
+                    chars.next();
+                    // Up to BEL or ST (ESC \).
+                    while let Some(x) = chars.next() {
+                        if x == '\u{7}' {
+                            break;
+                        }
+                        if x == '\u{1b}' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    // Intermediate bytes (0x20-0x2f), then the final one (`ESC ( B`).
+                    for x in chars.by_ref() {
+                        if !(' '..='/').contains(&x) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{9b}' => {
+                for x in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&x) {
+                        break;
+                    }
+                }
+            }
+            '\r' if chars.peek() == Some(&'\n') => {}
+            c => out.push(c),
+        }
+    }
+    stream::clean_text(&out)
+}
+
+/// True when `path` or a folder on the way from `root` down to it is a link or junction.
+fn has_link(root: &Path, path: &Path) -> bool {
+    let Ok(rest) = path.strip_prefix(root) else { return true };
+    let mut at = root.to_path_buf();
+    for part in rest.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) => {
+                if m.file_type().is_symlink() || is_reparse_point(&m) {
+                    return true;
+                }
+            }
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
+#[cfg(windows)]
+fn is_reparse_point(m: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(_m: &std::fs::Metadata) -> bool {
+    false
+}
+
+/// The output file of `task_id` inside `tmp` (the profile's `CLAUDE_CODE_TMPDIR`): the one
+/// the CLI named (`output_file`), else `<tmp>\claude\<project>\<conversation>\tasks\<id>.output`.
+/// None when there is none, it lies outside `tmp`, or a link is on the way.
+pub(super) fn output_file(
+    tmp: &Path,
+    named: Option<&str>,
+    conversation: Option<&str>,
+    task_id: &str,
+) -> Option<PathBuf> {
+    if !control::safe_id(task_id) {
+        return None;
+    }
+    let root = std::fs::canonicalize(tmp).ok()?;
+    let candidate = match named.map(PathBuf::from).filter(|p| p.is_absolute()) {
+        Some(p) => Some(p),
+        None => {
+            let conversation = conversation.filter(|c| control::safe_id(c))?;
+            let base = root.join("claude");
+            std::fs::read_dir(&base)
+                .ok()?
+                .flatten()
+                .take(MAX_PROJECT_DIRS)
+                .map(|d| d.path().join(conversation).join("tasks").join(format!("{task_id}.output")))
+                .find(|p| p.is_file())
+        }
+    }?;
+    let real = std::fs::canonicalize(&candidate).ok()?;
+    if !real.starts_with(&root) || has_link(&root, &real) || !real.is_file() {
+        return None;
+    }
+    Some(real)
+}
+
+/// The last [`MAX_OUTPUT_BYTES`] of a file.
+pub(super) fn tail(path: &Path) -> std::io::Result<TaskOutput> {
+    let mut f = std::fs::File::open(path)?;
+    let len = f.metadata()?.len();
+    let start = len.saturating_sub(MAX_OUTPUT_BYTES);
+    f.seek(SeekFrom::Start(start))?;
+    let mut buf = Vec::with_capacity(usize::try_from(len - start).unwrap_or(0));
+    f.take(MAX_OUTPUT_BYTES).read_to_end(&mut buf)?;
+    let text = String::from_utf8_lossy(&buf);
+    // A cut in the middle of a character starts at the next one.
+    let text = if start > 0 { text.trim_start_matches('\u{fffd}') } else { &text };
+    Ok(TaskOutput { text: strip_terminal(text), total_bytes: len, truncated: start > 0, source: "file", cached: false })
+}
+
+fn not_available(message: impl std::fmt::Display) -> CoreError {
+    policy("notAvailable", format!("not available: {message}"))
+}
+
+impl ChatShared {
+    /// The running process, ready for input, or `notRunning`.
+    pub(super) fn live_proc(&self) -> Result<Arc<Proc>, CoreError> {
+        self.current()
+            .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && lock(&p.stdin).is_some())
+            .ok_or_else(|| policy("notRunning", "no process runs"))
+    }
+
+    /// The one `cancel_async_message` path (W2-10's cancel, W3-08's Take back and Send
+    /// now): only a message this chat sent while a turn ran that no turn answered yet
+    /// (`queued`; else `notQueued` without a write). A receipt that says `cancelled: false`
+    /// means the CLI read it first: `notQueued` too, and it no longer counts as queued.
+    /// Returns the withdrawn message (its content, for Send now).
+    pub(super) async fn withdraw_queued(
+        &self,
+        proc: &Arc<Proc>,
+        by: &UserAction,
+        item_id: &str,
+    ) -> Result<actions::QueuedMessage, CoreError> {
+        if !lock(&self.state).queued.iter().any(|q| q.uuid == item_id) {
+            return Err(policy("notQueued", "that message is not waiting any more"));
+        }
+        let request = UserRequest::CancelAsyncMessage { message_uuid: item_id.to_string() };
+        let receipt = self.task_control(proc, by, request).await?;
+        let mut st = lock(&self.state);
+        let at = st.queued.iter().position(|q| q.uuid == item_id);
+        let message = at.map(|i| st.queued.remove(i));
+        // shape: protocol.md §1.8 `{cancelled}`; a reply without the field is taken as done.
+        if receipt.get("cancelled").and_then(Value::as_bool) == Some(false) {
+            return Err(policy("notQueued", "Claude Code has already read this message"));
+        }
+        message.ok_or_else(|| policy("notQueued", "that message is not waiting any more"))
+    }
+
+    /// A control the user asked for, with the CLI's error as `notAvailable`.
+    async fn task_control(&self, proc: &Arc<Proc>, by: &UserAction, request: UserRequest) -> Result<Value, CoreError> {
+        match self.client(proc).user(by, request, self.options.chat_control_timeout).await {
+            Ok(v) => Ok(v),
+            Err(e) => Err(not_available(stream::clean_text(stream::truncate(&e.to_string(), 500).0))),
+        }
+    }
+}
+
+impl ChatSession {
+    /// Stops one task (`stop_task`, the user's click): a task this chat knows runs (the
+    /// CLI's registry or its live set); anything else is `unknownTask`, without a write.
+    /// The task then ends `stopped` (`taskEnded`).
+    pub async fn stop_task(&self, by: &UserAction, task_id: &str) -> Result<(), CoreError> {
+        let proc = self.shared.live_proc()?;
+        if !control::safe_id(task_id) || !lock(&self.shared.mapper).task_is_live(task_id) {
+            return Err(policy("unknownTask", "no running task has that id"));
+        }
+        tracing::info!(session = %self.id, by = by.command(), "stop one task");
+        let request = UserRequest::StopTask { task_id: task_id.to_string() };
+        self.shared.task_control(&proc, by, request).await.map(|_| ())
+    }
+
+    /// Moves foreground work to the background (`background_tasks`, Ctrl+B; the user's
+    /// click): only while a turn runs, and a named call must be a running main-thread
+    /// Bash, PowerShell or Agent call. Returns the calls the CLI moved.
+    pub async fn background(&self, by: &UserAction, tool_use_id: Option<&str>) -> Result<Vec<String>, CoreError> {
+        let proc = self.shared.live_proc()?;
+        if !lock(&self.shared.state).turn_running {
+            return Err(policy("noTurnRunning", "nothing runs in the foreground"));
+        }
+        if let Some(id) = tool_use_id
+            && (!control::safe_id(id) || !lock(&self.shared.mapper).foreground_call(id))
+        {
+            return Err(policy("unknownTask", "no foreground call has that id"));
+        }
+        let request = UserRequest::BackgroundTasks { tool_use_id: tool_use_id.map(str::to_string) };
+        let r = self.shared.task_control(&proc, by, request).await?;
+        Ok(r.get("backgrounded")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|s| control::safe_id(s))
+            .take(64)
+            .map(str::to_string)
+            .collect())
+    }
+
+    /// Drops a queued message, the bubble's Take back (`cancel_async_message`, the user's
+    /// click; [`ChatShared::withdraw_queued`]): only one this chat sent while a turn ran
+    /// and no turn answered yet (its `userPrompt` item id); anything else is `notQueued`,
+    /// without a write, and so is one the CLI read first. After the receipt the message is
+    /// marked (`messagesCancelled {itemIds, reason: "takenBack"}`: the bubble goes).
+    pub async fn cancel_queued(&self, by: &UserAction, item_id: &str) -> Result<(), CoreError> {
+        let proc = self.shared.live_proc()?;
+        self.shared.withdraw_queued(&proc, by, item_id).await?;
+        let mut out = vec![actions::withdrawn(&self.id, item_id, "takenBack")];
+        {
+            let mut st = lock(&self.shared.state);
+            self.shared.one_less_waiting(&mut st, &mut out);
+        }
+        self.shared.publish(out);
+        Ok(())
+    }
+
+    /// A task's latest output (`session_task_output`): the passive tail of its output file
+    /// where one can be read, else `get_task_output` (D1). Agents and workflows have no
+    /// output to read (`notAvailable`, without a write); an unknown task is `unknownTask`.
+    /// Sooner than the rate allows, the last read comes back (`cached`).
+    pub async fn task_output(&self, trigger: OutputTrigger<'_>, task_id: &str) -> Result<TaskOutput, CoreError> {
+        if !control::safe_id(task_id) {
+            return Err(policy("unknownTask", "no task has that id"));
+        }
+        let (entry, live) = {
+            let m = lock(&self.shared.mapper);
+            (m.task(task_id).cloned(), m.task_is_live(task_id))
+        };
+        if entry.is_none() && !live {
+            return Err(policy("unknownTask", "no task has that id"));
+        }
+        if entry.as_ref().is_some_and(|e| matches!(e.kind, "agent" | "workflow" | "remote")) {
+            return Err(not_available("an agent's or a workflow's work shows in the chat, not as output"));
+        }
+        let ts = now();
+        let cached = lock(&self.shared.outputs).get(task_id).cloned();
+        if let Some((at, out)) = &cached
+            && ts.0 < at.0.saturating_add(TAIL_EVERY_MS)
+        {
+            return Ok(TaskOutput { cached: true, ..out.clone() });
+        }
+        // The passive tail: no stdin write.
+        let (profile, conversation) = {
+            let st = lock(&self.shared.state);
+            (st.start.profile.id.clone(), st.vendor.clone())
+        };
+        let tmp = self.shared.adapter.config.paths.profile_tmp_dir(&profile);
+        let named = entry.as_ref().and_then(|e| e.output_file.clone());
+        let id = task_id.to_string();
+        let file = tokio::task::spawn_blocking(move || {
+            output_file(&tmp, named.as_deref(), conversation.as_deref(), &id).map(|p| tail(&p))
+        })
+        .await
+        .map_err(|e| CoreError::Io(e.to_string()))?;
+        let out = match file {
+            Some(Ok(out)) => out,
+            Some(Err(e)) => return Err(not_available(format!("the output file cannot be read: {e}"))),
+            None => {
+                let proc = self.shared.live_proc()?;
+                let request = ReadRequest::GetTaskOutput { task_id: task_id.to_string() };
+                match self
+                    .shared
+                    .client(&proc)
+                    .read(trigger.grant(), request, self.shared.options.chat_control_timeout)
+                    .await
+                {
+                    Ok(v) => {
+                        let text = v.get("output").and_then(Value::as_str).unwrap_or("");
+                        let (kept, cut) = stream::truncate(text, usize::try_from(MAX_OUTPUT_BYTES).unwrap_or(8192));
+                        TaskOutput {
+                            text: strip_terminal(kept),
+                            total_bytes: v.get("total_bytes").and_then(Value::as_u64).unwrap_or(text.len() as u64),
+                            truncated: cut || v.get("truncated").and_then(Value::as_bool) == Some(true),
+                            source: "cli",
+                            cached: false,
+                        }
+                    }
+                    Err(ControlError::TooSoon) => match cached {
+                        Some((_, out)) => return Ok(TaskOutput { cached: true, ..out }),
+                        None => return Err(policy("tooSoon", "asked again too soon")),
+                    },
+                    Err(e) => return Err(not_available(stream::clean_text(stream::truncate(&e.to_string(), 500).0))),
+                }
+            }
+        };
+        let mut outputs = lock(&self.shared.outputs);
+        if outputs.len() >= 256 {
+            outputs.clear();
+        }
+        outputs.insert(task_id.to_string(), (ts, out.clone()));
+        Ok(out)
+    }
+
+    /// Closes this idle chat to make room for another chat of its account (automatic
+    /// eviction, BT-10; L19): inside the user's own launch or send that met the profile
+    /// cap, only while the close predicate holds (checked again here). Closing stdin writes
+    /// nothing. The chat gets a note naming the chat it made room for and saying that
+    /// approvals given in it will be asked again (L21). Returns whether it closed.
+    pub async fn evict(&self, by: &UserAction, for_session: &SessionId, for_title: Option<&str>) -> bool {
+        if !self.close_idle(by).await {
+            return false;
+        }
+        let title = for_title.map(|t| stream::clean_text(stream::truncate(t.trim(), 200).0)).filter(|t| !t.is_empty());
+        let named = title.as_deref().map_or_else(|| "a new chat".to_string(), |t| format!("\u{201c}{t}\u{201d}"));
+        let message = format!("Closed to make room for {named}. Approvals you gave in this chat will be asked again.");
+        self.shared.publish(vec![app_event(
+            &self.id,
+            EventKind::Other("chatEvicted".into()),
+            json!({ "forSessionId": for_session, "forTitle": title, "message": message }),
+        )]);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn output_is_plain_text() {
+        let raw = "a\u{1b}[32mgreen\u{1b}[0m b\u{1b}]0;title\u{7} c\u{1b}]8;;http://x\u{1b}\\link\u{1b}]8;;\u{1b}\\ d\r\ne\u{9b}1mf\u{202e}g\u{1b}(B";
+        assert_eq!(strip_terminal(raw), "agreen b clink d\nefg");
+    }
+
+    #[test]
+    fn the_output_tail_stays_inside_the_tmp_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let tasks = root.join("claude").join("hash1").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&tasks).unwrap();
+        let file = tasks.join("bash_1.output");
+        std::fs::write(&file, format!("{}\u{1b}[1mlast line\u{1b}[0m\n", "x".repeat(9000))).unwrap();
+        let found = output_file(&root, None, Some("conv-1"), "bash_1").unwrap();
+        let out = tail(&found).unwrap();
+        assert!(out.truncated && out.total_bytes > MAX_OUTPUT_BYTES);
+        assert!(out.text.ends_with("last line\n"), "{:?}", &out.text[out.text.len() - 20..]);
+        assert!(out.text.len() <= MAX_OUTPUT_BYTES as usize);
+        // Named by the CLI: only inside the profile's tmp folder.
+        assert!(output_file(&root, Some(&file.display().to_string()), None, "bash_1").is_some());
+        let outside = tmp.path().join("elsewhere.output");
+        std::fs::write(&outside, "secret").unwrap();
+        assert!(output_file(&root, Some(&outside.display().to_string()), None, "bash_1").is_none());
+        let up = root.join("claude").join("..").join("..").join("elsewhere.output");
+        assert!(output_file(&root, Some(&up.display().to_string()), None, "bash_1").is_none());
+        // Ids with path characters, unknown conversations and tasks find nothing.
+        assert!(output_file(&root, None, Some("conv-1"), "..\\bash_1").is_none());
+        assert!(output_file(&root, None, Some("conv-2"), "bash_1").is_none());
+        assert!(output_file(&root, None, Some("conv-1"), "bash_2").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_junction_on_the_way_is_never_followed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile-tmp");
+        let target = tmp.path().join("target").join("conv-1").join("tasks");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("bash_1.output"), "outside").unwrap();
+        std::fs::create_dir_all(root.join("claude")).unwrap();
+        let link = root.join("claude").join("hash1");
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(tmp.path().join("target"))
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !ok {
+            return;
+        }
+        assert!(output_file(&root, None, Some("conv-1"), "bash_1").is_none(), "the junction leads outside");
+    }
+}

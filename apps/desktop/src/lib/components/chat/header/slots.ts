@@ -5,6 +5,7 @@
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
+import HeaderBypassBadge from '../../bypass/HeaderBypassBadge.svelte';
 import BranchBadge from '../../worktrees/BranchBadge.svelte';
 import OpenFolderItem from '../../worktrees/OpenFolderItem.svelte';
 import RemoveWorktreeItem from '../../worktrees/RemoveWorktreeItem.svelte';
@@ -25,6 +26,8 @@ export interface HeaderMenuProps extends HeaderProps {
 export const HEADER_BADGES: Slot<HeaderProps> = [
   // W2-11: a worktree chat's branch.
   { id: 'worktreeBranch', component: BranchBadge },
+  // W3-03: a bypass chat.
+  { id: 'bypass', component: HeaderBypassBadge },
 ];
 
 export const HEADER_MENU_ITEMS: Slot<HeaderMenuProps> = [

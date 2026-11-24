@@ -146,7 +146,7 @@ impl StreamMapper {
                     self.tool_use(block, parent.as_deref(), ts, out);
                 }
                 Some(t) if t.ends_with("_tool_result") => {
-                    self.tool_result(block, None, ts, out);
+                    self.tool_result(block, None, parent.as_deref(), ts, out);
                 }
                 _ => {}
             }

@@ -1,7 +1,7 @@
 //! W3-08 end to end with fake-claude: the rename as the CLI's own title
-//! (`rename_session`), Take back (`cancel_async_message` and its receipt), Send now (take
-//! back, then `priority: "now"`), and `/compact`, `/recap` and `/goal` sent as the user's
-//! messages.
+//! (`rename_session`), Take back (W2-10's `cancel_queued`: `cancel_async_message` and its
+//! receipt), Send now (the same take back, then `priority: "now"`), and `/compact`,
+//! `/recap` and `/goal` sent as the user's messages.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,6 +10,7 @@ mod common;
 use common::chat::*;
 use common::*;
 use dardanus_adapter_claude::adapter::error_code;
+use dardanus_adapter_claude::structured::{ChatSession, UserAction};
 use dardanus_core::{Event, EventKind, SendOutcome, SessionHandle};
 use serde_json::{Value, json};
 
@@ -28,6 +29,15 @@ fn count(list: &[String], subtype: &str) -> usize {
 
 fn item_id(e: &Event) -> String {
     e.item_id.as_ref().unwrap().as_str().to_string()
+}
+
+/// The bubble's Take back: W2-10's cancel, on the click.
+async fn take_back(chat: &ChatSession, id: &str) -> Result<(), dardanus_core::CoreError> {
+    chat.cancel_queued(&UserAction::clicked("session_cancel_queued"), id).await
+}
+
+fn withdrawn(e: &Event) -> bool {
+    is_other(e, "messagesCancelled")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -81,7 +91,7 @@ async fn a_rename_while_running_writes_one_rename_session_and_a_title_event() {
 }
 
 /// A slow turn, then a second message queued behind it: its `userPrompt`.
-async fn queue_one(chat: &dardanus_adapter_claude::structured::ChatSession, rec: &mut Recorder, msg: &str) -> Event {
+async fn queue_one(chat: &ChatSession, rec: &mut Recorder, msg: &str) -> Event {
     let from = rec.mark();
     chat.send(text("slow story")).await.unwrap();
     rec.next_kind(from, EventKind::AgentTextDelta).await;
@@ -98,13 +108,13 @@ async fn take_back_withdraws_a_queued_message_and_removes_it_after_the_receipt()
     let queued = queue_one(&chat, &mut rec, "and then this").await;
     let id = item_id(&queued);
     let from = rec.mark();
-    chat.take_back(&id).await.unwrap();
+    take_back(&chat, &id).await.unwrap();
     // The receipt came first: the fake withdrew it, then the event names it.
     let receipt = h.log_events("cancel_async_message");
     assert_eq!(receipt.len(), 1);
     assert_eq!(receipt[0]["cancelled"], true);
-    let taken = rec.wait_from(from, "taken back", |e| is_other(e, "messageTakenBack")).await;
-    assert_eq!(taken.payload, json!({ "itemId": id, "sendNow": false }));
+    let taken = rec.wait_from(from, "taken back", withdrawn).await;
+    assert_eq!(taken.payload, json!({ "itemIds": [id], "reason": "takenBack" }));
     assert!(!taken.kind.is_transient(), "stored: a replay drops the bubble too");
     // The running turn ends with nothing left to run: one turn only, then idle.
     let done = rec.next_kind(start, EventKind::TurnCompleted).await;
@@ -113,20 +123,20 @@ async fn take_back_withdraws_a_queued_message_and_removes_it_after_the_receipt()
     assert_eq!(rec.seen[start..].iter().filter(|e| e.kind == EventKind::TurnCompleted).count(), 1);
     assert_eq!(h.log_events("user_message").len(), 2, "both were written; only the first ran");
 
-    // Again: the CLI has nothing with that id (the receipt says false); no event.
+    // Again, or an id that never waited: refused without a write; no event.
     let from = rec.mark();
-    let err = chat.take_back(&id).await.unwrap_err();
-    assert_eq!(error_code(&err), Some("notQueued"), "{err}");
-    let err = chat.take_back("not-a-message").await.unwrap_err();
-    assert!(err.to_string().contains("not a message"), "{err}");
-    assert_eq!(count(&control_subtypes(&h), "cancel_async_message"), 2, "the invalid id was never sent");
+    for id in [id.as_str(), "not-a-message"] {
+        let err = take_back(&chat, id).await.unwrap_err();
+        assert_eq!(error_code(&err), Some("notQueued"), "{err}");
+    }
+    assert_eq!(count(&control_subtypes(&h), "cancel_async_message"), 1, "one request per take back");
     rec.drain().await;
-    assert!(rec.seen[from..].iter().all(|e| !is_other(e, "messageTakenBack")));
+    assert!(rec.seen[from..].iter().all(|e| !withdrawn(e)));
     stop_and_check(&h, &chat, &mut rec).await;
     // No process: nothing to take back, nothing written.
-    let err = chat.take_back(&id).await.unwrap_err();
+    let err = take_back(&chat, &id).await.unwrap_err();
     assert_eq!(error_code(&err), Some("notRunning"));
-    assert_eq!(count(&control_subtypes(&h), "cancel_async_message"), 2);
+    assert_eq!(count(&control_subtypes(&h), "cancel_async_message"), 1);
 
     // The CLI read it first: the bubble stays and the message runs.
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CANCEL_ASYNC", "missed")).await;
@@ -134,12 +144,13 @@ async fn take_back_withdraws_a_queued_message_and_removes_it_after_the_receipt()
     let (chat, mut rec) = h.started_chat(&profile).await;
     let start = rec.mark();
     let queued = queue_one(&chat, &mut rec, "and then this").await;
-    let err = chat.take_back(&item_id(&queued)).await.unwrap_err();
+    let err = take_back(&chat, &item_id(&queued)).await.unwrap_err();
     assert_eq!(error_code(&err), Some("notQueued"));
+    assert_eq!(count(&control_subtypes(&h), "cancel_async_message"), 1, "asked once");
     let first = rec.next_kind(start, EventKind::TurnCompleted).await;
     let at = rec.seen.iter().position(|e| e.seq == first.seq && e.kind == EventKind::TurnCompleted).unwrap();
     rec.wait_from(at + 1, "its own turn", |e| e.kind == EventKind::TurnCompleted).await;
-    assert!(rec.seen[start..].iter().all(|e| !is_other(e, "messageTakenBack")));
+    assert!(rec.seen[start..].iter().all(|e| !withdrawn(e)));
     chat.terminate().await.unwrap();
 }
 
@@ -156,8 +167,8 @@ async fn send_now_takes_the_message_back_and_sends_it_with_priority_now() {
     assert_eq!(sent.outcome, SendOutcome::Sent);
     let new = sent.item_id.unwrap().as_str().to_string();
     assert_ne!(new, old, "a new message, a new id");
-    let taken = rec.wait_from(from, "taken back", |e| is_other(e, "messageTakenBack")).await;
-    assert_eq!(taken.payload, json!({ "itemId": old, "sendNow": true }));
+    let taken = rec.wait_from(from, "taken back", withdrawn).await;
+    assert_eq!(taken.payload, json!({ "itemIds": [old], "reason": "sendNow" }));
     let prompt = rec.wait_from(from, "the now prompt", |e| e.kind == EventKind::UserPrompt).await;
     assert_eq!(item_id(&prompt), new);
     assert_eq!(prompt.payload["text"], "do this first");
@@ -187,7 +198,7 @@ async fn send_now_takes_the_message_back_and_sends_it_with_priority_now() {
 }
 
 /// The reply text of the turn that answered `msg` (its result's last message).
-async fn reply_to(chat: &dardanus_adapter_claude::structured::ChatSession, rec: &mut Recorder, msg: &str) -> Value {
+async fn reply_to(chat: &ChatSession, rec: &mut Recorder, msg: &str) -> Value {
     let from = rec.mark();
     chat.send(text(msg)).await.unwrap();
     let prompt = rec.next_kind(from, EventKind::UserPrompt).await;

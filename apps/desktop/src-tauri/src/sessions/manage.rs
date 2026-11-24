@@ -1,8 +1,9 @@
 //! The chat menu's lifecycle actions (W3-08; docs/design/chat-structured.md §15): archive
-//! and unarchive, delete, export as Markdown, and the queue controls of a queued message
-//! (Take back, Send now). Each command runs only on the user's click. Archive, delete and
-//! export reach no CLI; Take back and Send now are control requests of the chat's running
-//! process ([`ChatSession::take_back`], [`ChatSession::send_now`]).
+//! and unarchive, delete, export as Markdown, and Send now on a queued message. Each
+//! command runs only on the user's click. Archive, delete and export reach no CLI; Send now
+//! is a control request and a message to the chat's running process
+//! ([`ChatSession::send_now`]). Take back is W2-10's `session_cancel_queued` (tasks.rs):
+//! both use the one `cancel_async_message` path.
 //!
 //! Delete removes the chat from Dardanus: its process ends first (as Stop does), then its
 //! row with its events, cards, search text and attachments, and its stored options. The
@@ -150,23 +151,11 @@ pub async fn session_export_markdown(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// Take back on a queued message (`itemId` of its `userPrompt`): `cancel_async_message`
-/// to the chat's running CLI; the bubble goes with the `messageTakenBack` event after the
-/// receipt. `notQueued` when Claude Code has read it already, `notRunning` without a
-/// process.
-#[tauri::command]
-#[specta::specta]
-pub async fn session_take_back(
-    rt: State<'_, Arc<Runtime>>,
-    session_id: SessionId,
-    item_id: String,
-) -> Result<(), CommandError> {
-    let live = rt.sessions.get(&session_id)?;
-    live.chat.take_back(&item_id).await.map_err(CommandError::from_core)
-}
-
-/// Send now on a queued message (one click): taken back as above, then the same message
-/// again with `priority: "now"`; the result names the new message (`itemId`).
+/// Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
+/// Take back does (`cancel_async_message`, the receipt), then the same message again with
+/// `priority: "now"`; the result names the new message (`itemId`). `notQueued` when it no
+/// longer waits or Claude Code has read it already (nothing is written again),
+/// `notRunning` without a process.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_send_now(

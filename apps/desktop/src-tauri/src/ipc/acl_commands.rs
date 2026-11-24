@@ -44,7 +44,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "terminal_close",
     "terminal_attach",
     "terminals_list",
-    // ---- Sessions (sessions/: lifecycle, attach, options, interactions; tasks from W2-10) ----
+    // ---- Sessions (sessions/: lifecycle, attach, options, interactions, tasks) ----
     "session_start",
     "session_send",
     "session_attach_events",
@@ -61,10 +61,14 @@ pub const APP_COMMANDS: &[&str] = &[
     "interaction_answer",
     "profile_idle_chats",
     "profile_stop_idle_chats",
+    "session_stop_task",
+    "session_background",
+    "session_task_output",
+    "session_cancel_queued",
+    "session_set_bypass_opt_in",
     "session_archive",
     "session_delete",
     "session_export_markdown",
-    "session_take_back",
     "session_send_now",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",

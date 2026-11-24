@@ -4,7 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 starting** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 30502e6 (wave 1 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at fdf9bbc (W2-10 merge).
+
+Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W2-10 (fdf9bbc), background work, task controls and the close rules. Gate green (12/12).
+- **Task events:** `task_started`, `task_updated` and `task_notification` map to `taskStarted`, `taskUpdated` and `taskEnded`, keyed by task id with run ids, parent and spawn depth; `task_progress` and `tool_progress` are transient and coalesced into frames at least 16 ms apart. `subagentBackgrounded`, `scheduleChanged` (wakeups, crons), `sessionStateChanged`, and turn `origin` for injected turns.
+- **D7 (1):** `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` joins every structured launch; the Appendix B poisoned-environment test expects it.
+- **Close rules (BT-14, BT-10 automatic part):** `CloseFacts` covers ambient and registry tasks, pending jobs, unknown schedules and the CLI's state. A held idle ceiling gives one `idleCeilingHeld` note per hold. At the profile cap the oldest closable chat of the same account is evicted inside the user's click (`chatEvicted`, with the approvals sentence). `ensure_running` refuses with `backgroundWork` after 2 s.
+- **Controls (click only, or the new `ViewOpen` grant, ADR 0009 updated):** `session_stop_task`, `session_background`, `session_task_output` (a passive tail of the output file, else `get_task_output` at most every 2 s) and `session_cancel_queued`, all in the ACL list. `perTaskStopAffordance` stays behind `PER_TASK_STOP_AFFORDANCE`, off until W3-01a.
+- **UI:** Esc, the composer's Stop and the chat menu's Stop open StopConfirm while background work runs; it lists what ends and writes nothing until Stop all or Cancel. A background agent's block has a minimal Stop; the C5 test covers the new notes.
+- **fake-claude and tests:** task frames, controls, wakeup fires, crons and peer turns; `runtime-tests/tests/structured_tasks.rs`; the `live-bg` ui-snapshot scenario.
 
 Wave 1 merged (30502e6, task/p3-wave1):
 - model catalog from `initialize.models` (Fable listed), stored per profile (`profile_models`);
@@ -56,6 +66,17 @@ Merged in wave 2: W2-00b (52a3248), covering:
 - `DARDANUS_DEV_PORT` and `DARDANUS_DEV_CDP_PORT` for agents' apps (CLAUDE.md dev loop).
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
+
+Merged: ide-program (cd015c8), docs only. The IDE program is at [design/ide-program.md](design/ide-program.md), which proposes the new IDE work packages W3-13, W3-14 and W3-15. Fast gate green (8/8) at cd015c8.
+
+The lead fast-forwarded `stable` to 22a76f6.
+
+Merged: W3-03 (b08e528), bypass in Dardanus worktree chats (D2), ADR 0011 (accepted). Gate green (12/12).
+- **Launch flags** (`bypass::place_block`): `--allow-dangerously-skip-permissions` only for an opted-in chat in a registered, not removed Dardanus worktree where no readable scope sets `permissions.disableBypassPermissionsMode`; `--permission-mode bypassPermissions` only with that flag and the chat's last pick; `--dangerously-skip-permissions` never.
+- **Opt-in:** per chat, stored apart from ChatOptions (`chat.bypass.<id>`), set only by the click-only `session_set_bypass_opt_in`, restored on reopen and replayed in `replayDone`. A new chat never starts with it or in Bypass.
+- **Switching:** `set_permission_mode bypassPermissions` needs the opt-in and goes through the ControlClient as a user action. A process without the flag takes the pick at the restart for the next message. A runtime-file change ends a bypass chat.
+- **UI:** the Bypass row is disabled with its reason (not a worktree chat, worktree removed, policy) and opens Dardanus's dialog each time. The chip shows the shield-off glyph with a red outline, and the header, sidebar row and title bar carry badges.
+- **fake-claude:** the allow flag, its refusals and `FAKE_CLAUDE_BYPASS_DISABLED=1`. The refusal texts are marked `shape:` until V2. The acceptance test is `runtime-tests/tests/structured_bypass.rs`.
 
 Also merged: W2-05 (8dc3369), timeline and tool rows. Gate green (12/12).
 - **Tool rows:**
@@ -221,11 +242,7 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-**Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
-- **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
-- **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
-
-Started early from wave 3, because they don't depend on the rest of wave 2:
+Running, started early from wave 3:
 - **W3-04 (per-chat accounts):** `w3-04`, ports 1483/9283.
 - **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
 - **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
@@ -236,10 +253,7 @@ Rules each resumed agent must get:
 - merge `main` into its branch before reporting;
 - use its own ports and data root (CLAUDE.md dev loop).
 
-Merge order: W2-05, W2-07a, then W2-10 and W3-03. After that wave 2 ends: tell the user and fast-forward `stable`.
-
 Remaining in wave 2:
-- W2-10 (background work), after W2-05.
 - W2-02 (V1 real-CLI spike), which needs the user to sign in to `spike-a` and `spike-b`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
@@ -345,6 +359,12 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-22 | UI v2: true black theme in the style of Kimi and the user's launcher, custom title bar, shadcn-svelte, projects in the sidebar, UX simplification ([design/ui-v2.md](design/ui-v2.md)). The UI is English only; the i18n plumbing stays for later languages (supersedes the OS-locale decision). |
 | 2026-11-22 | No terminal in the UI: chats run on the structured transport (`claude -p` stream-json) like the official Desktop Code tab; the user accepts the billing and policy risks (brief §4.1, headless.md) and will handle problems as they come. ADR 0008 supersedes ADR 0004's PTY default; spec [design/chat-structured.md](design/chat-structured.md). |
 | 2026-11-22 | After the first real use the user asked for: bypass mode and always-allow, clearer project → chat hierarchy, Fable and the real model list, effort, ultracode, a working indicator that survives approvals, live thinking tokens; then (1) bug investigation, (2) Claude Code feature parity research, (3) visibility of running commands/agents/workflows, (4) chat previews and a full agent-focused IDE for most file types incl. 3D, (5) per-chat account choice in the composer, (6) a built-in browser for agents with cookie import and optional persistence, (7) visibility and a library of skills and MCP servers. The lead manages the agents and decides. |
+| 2026-11-24 | Bypass permissions in any folder, not only in Dardanus worktree chats. It keeps:
+  - the per-chat opt-in dialog;
+  - never a default;
+  - managed policy respected.
+
+  Worktrees stay a separate feature, recommended in the dialog. This supersedes D2 and amends hard constraint 7 (brief §3, CLAUDE.md, ADR 0011). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 

@@ -26,6 +26,8 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  BackgroundResult,
+  BypassResult,
   CommandErrorKind,
   EventKind,
   EventSource,
@@ -47,6 +49,7 @@ export type {
   SignInState,
   StopIdleResult,
   StopResult,
+  TaskOutputView,
   TerminalInfo,
   TerminalKind,
   Timestamp,
@@ -95,12 +98,21 @@ export type RemovalItem = RemovalItem_Serialize;
 // $lib/runtime/ipc maps the generated bindings onto these, one place each.
 
 /**
- * Permission modes a chat may use. `auto` is the CLI's own classifier mode (only for models
- * that support it). Never bypass (brief 3.7) and never `dontAsk` (it denies instead of
- * asking).
+ * Permission modes every chat may use. `auto` is the CLI's own classifier mode (only for
+ * models that support it). Never `dontAsk` (it denies instead of asking). Bypass is not
+ * one of them: see `ChatMode`.
  */
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
+
+/**
+ * Bypass permissions (brief 3.7, ADR 0011): only for a Dardanus worktree chat the user
+ * opted in through Dardanus's dialog, where policy allows; the runtime checks all of it.
+ */
+export const BYPASS_MODE = 'bypassPermissions';
+/** A chat's pick: one of the permission modes, or Bypass for an opted-in worktree chat. */
+export type ChatMode = PermissionMode | typeof BYPASS_MODE;
+export const CHAT_MODES: readonly ChatMode[] = [...PERMISSION_MODES, BYPASS_MODE];
 
 /** `--effort` levels (B2 CLI-14); null is the model's own default. */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -110,7 +122,7 @@ export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'ma
 export interface ChatOptions {
   /** A value of the CLI's model catalog (`fable`, `opus`, an id); null is the account's default. */
   model: string | null;
-  permissionMode: PermissionMode | null;
+  permissionMode: ChatMode | null;
   effort: Effort | null;
   /** Ultracode on (null and false: off). */
   ultracode: boolean | null;
