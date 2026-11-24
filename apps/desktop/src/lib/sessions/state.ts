@@ -134,6 +134,9 @@ const COPY: Readonly<
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };
 
+/** Every refusal code the runtime words (the C5 guard renders each one). */
+export const REFUSAL_CODES: readonly string[] = Object.keys(KIND_BY_CODE);
+
 export function refusalOf(error: CommandError): Refusal {
   const kind = (error.code && KIND_BY_CODE[error.code]) || 'other';
   return { kind, ...COPY[kind], detail: error.message };
