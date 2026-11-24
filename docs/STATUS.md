@@ -4,11 +4,18 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 528ffaa (W4-10 merge and a test fix).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at d1cfdd2 (W2-02 merge).
 
-Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
+Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W2-02 (d1cfdd2), V1: the real-CLI verification on 2.1.331 ([spike-v1.md](research/discovery-2026-11-22/spike-v1.md); fixtures in `fixtures/claude/2.1.331/stream/`; harness in `spikes/stream-probe`). Gate green (12/12) at d1cfdd2. No product code changed; fake-claude's defaults follow the recorded shapes.
+- **Turns:** 18 Haiku and 2 Opus 5.5, no Fable. One Haiku turn mostly ran on Sonnet 5.5, because the CLI plans on Sonnet when Haiku is selected.
+- **Conformance test:** `crates/fake-claude/tests/conformance.rs`. The mapper knows every real frame; all kinds match except `system/commands_changed`, which the fake never sends.
+- **To flip (F1):** `THINKING_DISPLAY_FLAG_VERIFIED` and `QUESTION_FREE_TEXT_VERIFIED` to true, `VERIFIED_CLI_VERSION` to 2.1.331.
+- **Fix-forward list F1-F19** in the report; a package for it is being dispatched.
+- **Went wrong, in the report's words:** a script answered every card with a catch-all allow, so a `Glob` over `%LOCALAPPDATA%\Dardanus-dev` was allowed by accident (one file name returned); the harness now denies any call a script did not name. A run wrote `Bash(mkdir userdir *)` to the spike profile's user settings; it was removed.
 
 Merged: W4-10 (3b9d1ab), language servers in the editor (contract: [design/lsp.md](design/lsp.md); ADR 0020, accepted). Gate green (12/12) at 528ffaa. There is no report file: the harness blocked the agent from writing one.
 - **Client** over W4-12's host channel, with no new IPC command: diagnostics and a Problems panel, hover, completion, signature help, definition, rename, formatting and code actions, with per-language settings (`editor.languages`; format on save off by default).
@@ -114,7 +121,7 @@ Merged: W3-01c (760f826), workflows, schedules and Claude's checklist (report: [
 - **Workflow card:** a card variant keyed by the tool. It shows the name, description and planned phases from the input's literal `meta`, plus the relaunch, usage and Ultracode notes. It keeps Once / Always / Deny and the rule scope picker. Workflow tool rows and Activity rows follow the run.
 - **Scheduled section:** cron and wakeup rows with their next fire, end date and prompt. "Ask to cancel" only puts a request into the composer, because no control request cancels a job. Nothing is sent or written.
 - **Checklist:** an Activity tab section with ids and progress, and a "Checklist n/m" chip on the activity line that replaces the sticky todo card. The Todos tab shows only while there is a list.
-- **fake-claude:** a `workflow` scenario (asks, then runs as `local_workflow`), and TaskCreate / Get / List / Update behind the env name. V1/V2 confirm the real Workflow `can_use_tool`, `task_started` for workflows and the task tool shapes.
+- **fake-claude:** a `workflow` scenario (asks, then runs as `local_workflow`), and TaskCreate / Get / List / Update behind the env name. V1 recorded the Workflow card and the task tool shapes; a Workflow that runs (its task frames) is left for V2.
 - **Merge:** two mechanical conflicts. `ChatView.svelte`'s header comment is merged. `scripts/ui-snapshot.mjs` adds W3-01c's two live scenarios next to phase B's `layout-*` ones, and the `ide-*` scenarios stay removed with the dev IDE mock.
 
 Merged: W3-13 phase B (8f5face), the IDE layout built: title-bar tabs, the context panel and the bottom panel (report: [reports/w3-13b.md](reports/w3-13b.md); ide-layout.md "Phase B, as built"). Gate green (12/12). W3-13 is done.
@@ -169,7 +176,7 @@ Merged: W3-01a (22e0f1c), Activity: the line, the tab and per-task Stop (report:
 - **Activity tab** (first in `PANEL_TABS`; the panel still opens on Changes): Now, a Running tree by `parentTaskId`, Scheduled (display only), Finished (last 50). Each row has Stop (an agent asks first and names its children), Output (a tail, refreshed only while visible) and Show in chat. Stop all is behind a confirm.
 - **After Esc:** a "N background tasks keep running" note with Stop all replaces W2-10's Esc confirm; a process without the flag still gets the confirm. The chat menu's Stop confirm offers End process. Footers of CLI-started turns say why they ran.
 - **Tests:** `lib/activity/activity.test.ts` (14 tests); runtime `esc_leaves_background_agents_running_with_per_task_stop`; `perf-activity` (20 tasks) rAF p95 6.2 ms.
-- **Merge:** two mechanical conflicts. `dev/mocks/activity.ts` keeps W3-01a's `taskOutput` and drops `cancelQueued`, which W3-08 moved to `mocks/lifecycle.ts`. In `chat-structured.md`, W3-08 keeps §18 and W3-01a's section becomes §19. V1 still has to confirm what the interrupt does to background shells with the flag.
+- **Merge:** two mechanical conflicts. `dev/mocks/activity.ts` keeps W3-01a's `taskOutput` and drops `cancelQueued`, which W3-08 moved to `mocks/lifecycle.ts`. In `chat-structured.md`, W3-08 keeps §18 and W3-01a's section becomes §19. V1: with the flag an interrupt spares a background shell; a background agent during an interrupt is left for V2.
 
 Merged: W3-08 (0e3094a), chat lifecycle and session actions (report: [reports/w3-08.md](reports/w3-08.md)). Gate green (12/12) at 7631ea4, after a test fix.
 - **Chat menu (`lifecycle` slot):** Compact now… (sends exactly `/compact [focus]`), Recap, Copy session id, Export as Markdown…, Archive / Unarchive, and Delete…. The delete dialog says Claude Code keeps its transcript until its own cleanup. Chat rows get hover Archive and a ⋯ menu, and an Archived section. A typed `/goal` shows a goal chip.
@@ -199,7 +206,7 @@ Merged: W3-05 (7463fb8), context ring, Usage tab, effective effort and plan limi
 - **IPC** (`sessions/usage.rs`, in the ACL list): `session_usage_view`, `session_check_plan_usage` and `profile_plan_limits`. Plan limits are kept per profile in `profile.limits.<id>` in the settings store, not in the `rate_limits` table; W3-11 should confirm this source for the status bar. New setting `chat.showCostEstimate`, off by default.
 - **UI:** a context ring in the composer chip slot (amber at 90%, sends nothing itself). The Usage tab shows the breakdown, the effort line with "capped at …", tokens including thinking, and the plan limits with "as of" and "Check plan usage". `/context` and `/usage` answers render as tables. The cost appears in the turn footer only with the setting on.
 - **Tests:** `runtime-tests/tests/structured_usage.rs` counts stdin writes on the fake; `lib/chat/usage.test.ts`. W3-04's C5 test now allows the Usage tab's "Check plan usage" button.
-- **For V1/V2:** the shapes of `get_context_usage`, `get_settings.applied` and `get_usage`, and the `context_usage` / `usage_report` fields on 2.1.330.
+- **For V2:** `get_usage`, and the `context_usage` / `usage_report` fields. V1 recorded `get_context_usage` and `get_settings.applied`.
 
 Merged: W3-04 (bfbd333), per-chat accounts (report: [reports/w3-04.md](reports/w3-04.md), contract: [design/accounts.md](design/accounts.md)). Gate green (12/12).
 - **Resolving a chat's account** (`resolveAccount`): the draft's pick, the project default, the longest matching folder rule, the project's last used account, `ui.defaultProfile`, then the first signed-in account. Only removed or unknown accounts are skipped. No usage, limit, error or running state is an input. A composer pick never sets the global default.
@@ -244,7 +251,7 @@ Wave 1 open items:
 - a queued message folded into the running turn renders after that turn's footer;
 - the home composer keeps an effort level the newly picked model lacks;
 - exited chats show a green "done" check (W2-07);
-- the real-CLI checks in chat-structured.md §7.1 (catalog, `get_settings` shape, `apply_flag_settings`, Auto under the stdio host, re-scoped rule destinations, `thinking_tokens` frames) wait for V1 (W2-02).
+- the real-CLI checks in chat-structured.md §7.1 (catalog, `get_settings` shape, `apply_flag_settings`, Auto under the stdio host, re-scoped rule destinations, `thinking_tokens` frames) were answered by V1, except AskUserQuestion under Auto (not tested) and the Auto classifier's notice (V2).
 
 Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22 rows below), with the proposed defaults:
 - **D1:**
@@ -260,13 +267,13 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - per-chat accounts with "Continue in another account…";
   - browser identities and cookie rules;
   - CLI-driven extension installs.
-- **D6:** done. On 2026-11-24 the user signed in `spike-a` and `spike-b`, both claude.ai. W2-02 (V1) runs.
+- **D6:** done. On 2026-11-24 the user signed in `spike-a` and `spike-b`, both claude.ai. Its V1 part is used up (W2-02).
 - **D7:** env additions and launch flags:
   - (1) `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for structured chats;
   - (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS` unchanged;
   - (3) TODO tools behind a per-profile switch, off by default;
   - (4) SDK file checkpointing behind a per-profile switch, off by default, with an Appendix B amendment in its ADR;
-  - (5) `--thinking-display summarized` if V1 confirms it;
+  - (5) `--thinking-display summarized`: V1 confirmed the flag is accepted (thinking text seen on Haiku 5.5, not on Opus 5.5); the flip is F1;
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 - **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
@@ -298,7 +305,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Permissions (W3-07):** the card link reads "View rules…", because the view is read-only (L2).
 - **`/` menu and chips (W3-02c):**
   - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
-  - The 96-command `/` fixture is synthetic until V1 captures a real list.
+  - The 96-command `/` fixture is synthetic; V1 captured the real list (a1-control, 57 commands), and replacing it is F12.
 - **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02b built the missing half: the account sign-in waits for a running MCP sign-in.
 
 Merged in wave 2: W2-00b (52a3248), covering:
@@ -367,7 +374,7 @@ Also merged: W2-06 (merge at c91661a^), cards and approvals.
 - Big diffs: LCS in a worker, 400 rows then "Show all", no long tasks.
 - Plan approval with a mode choice, and a Plan tab.
 - The chat Folders list as `--add-dir` (`session_remove_folder`, `foldersChanged`).
-- `QUESTION_FREE_TEXT_VERIFIED = false` until V1.
+- `QUESTION_FREE_TEXT_VERIFIED = false`; V1 verified it, and the flip is F1.
 
 Also merged: W3-00 (early), webview hardening.
 - An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
@@ -390,12 +397,12 @@ Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/1
   - model-refusal fallback and retracted messages;
   - `session_writes_lost` and `settings_not_in_effect`, which stop the chat;
   - `cliVersionChanged`, once per profile and version.
-- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED = false` until V1.
+- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED = false`; V1 verified the flag, and the flip is F1.
 - **Capabilities:** each profile's last capabilities per CLI version gate requests before the first init.
 - **Answers:** user messages carry `priority: "next"`; answers carry `toolUseID` and `decisionClassification`.
 
 Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
-- **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. Every shape comes from the cached SDK typings, pending V1.
+- **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. V1 recorded Read, Edit, Write and Bash; a foreground Agent, MultiEdit and NotebookEdit still rest on the cached SDK typings.
 - **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
   - Eviction removes tool-result originals first.
   - Migration 0003 adds the index.
@@ -485,7 +492,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
-- **W2-02 (V1 real-CLI verification):** on `task/w2-02`, with a budget of 18 haiku turns and 2 Opus turns, and no Fable turn.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
 - **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
@@ -495,9 +501,6 @@ Rules each resumed agent must get:
 - add new commands to `ipc/acl_commands.rs`;
 - merge `main` into its branch before reporting;
 - use its own ports and data root (CLAUDE.md dev loop).
-
-Remaining in wave 2:
-- W2-02 (V1 real-CLI spike), running on `task/w2-02`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
@@ -523,6 +526,7 @@ Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verifi
 
 Next:
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
+- **V1 fix-forward:** F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
@@ -553,6 +557,9 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **After V1 (W2-02):**
+  - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
+  - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
 - **MCP toggle (W3-02b, after V2/W3-09):** if `mcp_toggle` writes `.claude.json`, set `MCP_TOGGLE_LIVE = false` in both Rust (`structured/choices.rs`) and the UI (`lib/extensions/model.ts`). The switch then becomes next-start only.
 - **Review queue (W4-03), for V2:** check `@path#a-b` with the real CLI (no real `claude` ran, so the range form is unverified), and the Recycle Bin move in the live app (tested only up to the shell call).
 - **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
@@ -641,4 +648,4 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
-Model turns used: 0. Non-model invocations (`--version`, `--help`, `auth status`, TUI renders under the never-signed-in `sandbox` profile) are logged in `docs/research/spikes.md`.
+Model turns used: 0 in Phase 0; V1 (W2-02, 2026-11-24): 18 Haiku and 2 Opus 5.5. Non-model invocations (`--version`, `--help`, `auth status`, TUI renders under the never-signed-in `sandbox` profile) are logged in `docs/research/spikes.md`.
