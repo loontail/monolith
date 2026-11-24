@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 8f5face (W3-13 phase B merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 760f826 (W3-01c merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-01c (760f826), workflows, schedules and Claude's checklist (report: [reports/w3-01c.md](reports/w3-01c.md); ADR 0015, accepted: where each D7 item lives; activity.md, chat-structured.md §21). Gate green (12/12).
+- **D7 (3):** a per-profile switch, "Show Claude's checklist" (Settings › Accounts), off by default. It is stored as `profile.features.<id>` and set by the click-only `profile_set_feature`. When on, it puts `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` into the generated `--settings` env of structured chats only, applying at each chat's next start. The process env never carries it; the Appendix B poisoned-environment test and the settings allowlist tests are updated.
+- **Workflow card:** a card variant keyed by the tool. It shows the name, description and planned phases from the input's literal `meta`, plus the relaunch, usage and Ultracode notes. It keeps Once / Always / Deny and the rule scope picker. Workflow tool rows and Activity rows follow the run.
+- **Scheduled section:** cron and wakeup rows with their next fire, end date and prompt. "Ask to cancel" only puts a request into the composer, because no control request cancels a job. Nothing is sent or written.
+- **Checklist:** an Activity tab section with ids and progress, and a "Checklist n/m" chip on the activity line that replaces the sticky todo card. The Todos tab shows only while there is a list.
+- **fake-claude:** a `workflow` scenario (asks, then runs as `local_workflow`), and TaskCreate / Get / List / Update behind the env name. V1/V2 confirm the real Workflow `can_use_tool`, `task_started` for workflows and the task tool shapes.
+- **Merge:** two mechanical conflicts. `ChatView.svelte`'s header comment is merged. `scripts/ui-snapshot.mjs` adds W3-01c's two live scenarios next to phase B's `layout-*` ones, and the `ide-*` scenarios stay removed with the dev IDE mock.
 
 Merged: W3-13 phase B (8f5face), the IDE layout built: title-bar tabs, the context panel and the bottom panel (report: [reports/w3-13b.md](reports/w3-13b.md); ide-layout.md "Phase B, as built"). Gate green (12/12). W3-13 is done.
 - **Title bar = tab strip:** the chat tab comes first, with state, title and a chevron for the chat menu. The project's file and diff tabs follow at 28 px with 12 px text, then "+" for a new chat and a search icon. The chat header row is gone; its items, plus the new Session details, live in the chat tab's menu.
@@ -350,7 +358,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3):
-- **W3-01c (workflows, schedules and the checklist; the per-profile TODO switch, D7 (3)):** `w3-01c`.
 - **W3-13 (IDE layout):** done. Phases A (9cc5183), A2 (28bf0e4) and B (8f5face) are merged.
 
 Rules each resumed agent must get:
