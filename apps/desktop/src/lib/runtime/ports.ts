@@ -159,13 +159,16 @@ export interface SessionPort {
 }
 
 export interface TrustPort {
-  /** -> `project_trust_status(projectId)`: what the folder will run, and its fingerprint. */
-  status(projectId: ProjectId): Promise<Result<TrustStatus>>;
   /**
-   * -> `project_trust_accept(projectId, fingerprint)`: only on "Trust this folder"; refused
-   * with `trustChanged` when the folder changed since it was shown.
+   * -> `project_trust_status(projectId, sessionId)`: what the folder will run, and its
+   * fingerprint; with a chat, also the mods its resume loads from its own mods folder.
    */
-  accept(projectId: ProjectId, fingerprint: string): Promise<Result<TrustStatus>>;
+  status(projectId: ProjectId, sessionId?: SessionId): Promise<Result<TrustStatus>>;
+  /**
+   * -> `project_trust_accept(projectId, fingerprint, sessionId)`: only on "Trust this
+   * folder"; refused with `trustChanged` when the folder changed since it was shown.
+   */
+  accept(projectId: ProjectId, fingerprint: string, sessionId?: SessionId): Promise<Result<TrustStatus>>;
 }
 
 export interface InteractionPort {

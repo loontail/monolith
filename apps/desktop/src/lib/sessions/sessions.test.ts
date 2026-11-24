@@ -9,7 +9,7 @@ import {
   slashQuery,
   type DraftAttachment,
 } from '$lib/chat/composer';
-import { trustGroups } from '$lib/chat/trust';
+import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
 import { tailRow } from '$lib/chat/view';
 import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
@@ -187,12 +187,50 @@ describe('IPC shapes, read tolerantly', () => {
           source: '.claude\\settings.json',
           warning: 'credentials',
           blocking: true,
+          applies: 'now',
+          flags: [],
         },
-        { kind: 'strange', name: 'x', detail: null, source: '', warning: null, blocking: false },
+        {
+          kind: 'strange',
+          name: 'x',
+          detail: null,
+          source: '',
+          warning: null,
+          blocking: false,
+          applies: 'later?',
+          flags: ['parent'],
+        },
+        {
+          kind: 'injected',
+          name: 'deploy',
+          detail: 'git status',
+          source: '..\\.claude\\skills\\deploy\\SKILL.md',
+          warning: null,
+          blocking: false,
+          applies: 'now',
+          flags: ['parent'],
+        },
+        {
+          kind: 'hook',
+          name: 'PostToolUse',
+          detail: 'command: lint.cmd',
+          source: '.claude\\agents\\r.md',
+          warning: null,
+          blocking: false,
+          applies: 'cliTrust',
+          flags: [],
+        },
       ],
+      gateUpdated: true,
     });
-    expect(status).toMatchObject({ trusted: false, fingerprint: 'fp', changed: true, blocking: true });
-    expect(status.items).toEqual([
+    expect(status).toMatchObject({
+      trusted: false,
+      fingerprint: 'fp',
+      changed: true,
+      gateUpdated: true,
+      blocking: true,
+    });
+    expect(status.items.slice(0, 2)).toEqual([
       {
         kind: 'helper',
         name: 'apiKeyHelper',
@@ -200,10 +238,33 @@ describe('IPC shapes, read tolerantly', () => {
         source: '.claude\\settings.json',
         warning: 'credentials',
         blocking: true,
+        applies: 'now',
+        flags: [],
       },
-      { kind: 'other', name: 'x', detail: null, source: null, warning: null, blocking: false },
+      // An unknown kind is "other"; an unknown timing counts as running now.
+      {
+        kind: 'other',
+        name: 'x',
+        detail: null,
+        source: null,
+        warning: null,
+        blocking: false,
+        applies: 'now',
+        flags: ['parent'],
+      },
     ]);
-    expect(trustGroups(status.items).map((g) => g.kind)).toEqual(['helper', 'other']);
+    expect(trustGroups(status.items).map((g) => g.kind)).toEqual(['helper', 'hook', 'injected', 'other']);
+    // Two sections: what runs in chats now first, then what needs Claude Code's own trust.
+    expect(trustSections(status.items).map((s) => [s.applies, s.groups.map((g) => g.kind)])).toEqual([
+      ['now', ['helper', 'injected', 'other']],
+      ['cliTrust', ['hook']],
+    ]);
+    expect(trustSections([])).toEqual([]);
+    expect(trustChips({ ...status.items[2], flags: ['nested', 'symlink', 'unknown', 'injected'] })).toEqual([
+      'injected',
+      'symlink',
+      'nested',
+    ]);
     // Never trusted before: not "changed".
     expect(
       trustStatusOf({
@@ -211,10 +272,11 @@ describe('IPC shapes, read tolerantly', () => {
         fingerprint: 'f',
         acceptedAt: null,
         blocking: false,
+        gateUpdated: false,
         folder: '',
         items: [],
       }),
-    ).toMatchObject({ changed: false, folder: null });
+    ).toMatchObject({ changed: false, gateUpdated: false, folder: null });
   });
 
   it("reads a login's events as the browser sign-in reports them", () => {
@@ -275,6 +337,7 @@ const trust = (trusted: boolean): TrustStatus => ({
   fingerprint: 'fp-1',
   items: [],
   changed: false,
+  gateUpdated: false,
   blocking: false,
   folder: 'C:\\src\\p1',
 });
@@ -385,6 +448,21 @@ describe('SessionsStore', () => {
     expect(start).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenCalledTimes(1);
     expect(onStarted).toHaveBeenCalledWith('s1');
+  });
+
+  it('a send refused for trust asks with the chat, so its session mods are listed', async () => {
+    const { rt, send } = runtime();
+    send.mockResolvedValueOnce(refused('trustRequired'));
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    store.editDraft('s1', 'continue');
+    expect(await store.send('s1')).toBe(false);
+    await settle();
+    expect(store.trust).toMatchObject({ projectId: 'p1', sessionId: 's1', then: 'send' });
+    expect(rt.trust.status).toHaveBeenCalledWith('p1', 's1');
+    expect(await store.acceptTrust()).toBe(true);
+    expect(rt.trust.accept).toHaveBeenCalledWith('p1', 'fp-1', 's1');
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('cancelling the trust dialog starts nothing', async () => {

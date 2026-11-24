@@ -238,16 +238,28 @@ impl ChatShared {
         ultracode: bool,
     ) -> Result<Arc<Proc>, AdapterError> {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
-        // trusted. Checked on every launch, resumes included.
+        // trusted. Checked on every launch, resumes included; a resume also covers the mods
+        // in the conversation's own mods folder, which load without asking (SDK-30).
         let cwd_source = req.start.worktree.as_ref().map_or(&req.start.project.path, |w| &w.path).clone();
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
-        let report = tokio::task::spawn_blocking(move || trust::inspect(&cwd))
-            .await
-            .map_err(|e| AdapterError::Io(e.to_string()))?;
+        let mods = req
+            .resume
+            .as_deref()
+            .and_then(crate::vendor::session_id)
+            .and_then(|id| self.adapter.account_config_dir(&req.start.profile).map(|dir| (dir, id)));
+        let report = tokio::task::spawn_blocking(move || {
+            let report = trust::inspect(&cwd);
+            match mods {
+                Some((dir, id)) => report.with_session_mods(trust::session_mods(&dir, &id)),
+                None => report,
+            }
+        })
+        .await
+        .map_err(|e| AdapterError::Io(e.to_string()))?;
         if let Some(item) = report.blocking() {
             return Err(AdapterError::ProjectCredentialHelper(format!("{} in {}", item.name, item.source)));
         }
-        if trusted.as_deref() != Some(report.fingerprint.as_str()) {
+        if trusted.as_deref() != Some(report.launch_fingerprint().as_str()) {
             return Err(AdapterError::TrustRequired);
         }
 

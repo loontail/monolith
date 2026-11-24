@@ -180,14 +180,18 @@ export const commands = {
 	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
-	/**  What the project folder will run in a chat, and whether the user trusted exactly that. */
-	projectTrustStatus: (projectId: ProjectId, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId }, options)),
 	/**
-	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed. Refused with
-	 *  `trustChanged` when the folder changed since (show the new status), and with
+	 *  What the project folder will run in a chat (with `session_id`, also what that chat's
+	 *  resume loads from its mods folder), and whether the user trusted exactly that.
+	 */
+	projectTrustStatus: (projectId: ProjectId, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId, sessionId }, options)),
+	/**
+	 *  The user's "Trust this folder" for the `fingerprint` the dialog showed (with
+	 *  `session_id`, also for that chat's session mods). Refused with `trustChanged` when the
+	 *  folder or the mods changed since (show the new status), and with
 	 *  `projectApiKeyHelper` for a folder chats cannot run in.
 	 */
-	projectTrustAccept: (projectId: ProjectId, fingerprint: string, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint }, options)),
+	projectTrustAccept: (projectId: ProjectId, fingerprint: string, sessionId: SessionId | null, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_accept", { projectId, fingerprint, sessionId }, options)),
 	/**
 	 *  The user's answer to `quit-requested`: `stop_sessions: true` stops every running
 	 *  session (the CLI's own exit keys, then the job objects after a grace period) and quits;
@@ -1212,44 +1216,80 @@ export type TrustItemView = TrustItemView_Serialize | TrustItemView_Deserialize;
 export type TrustItemView_Deserialize = {
 	/**
 	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
-	 *  `agent`, `command` or `unreadable`.
+	 *  `agent`, `command`, `injected`, `outputStyle`, `rule`, `workflow`, `sessionMod` or
+	 *  `unreadable`.
 	 */
 	kind: string,
-	/**  The project-relative file or folder (`.claude\settings.json`). */
+	/**
+	 *  The file or folder, relative to the project folder (`.claude\settings.json`,
+	 *  `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
+	 */
 	source: string,
 	name: string,
-	/**  What runs (a command line or URL); env values are never shown. */
+	/**
+	 *  What runs (a command line or URL, a skill's frontmatter keys); env values are never
+	 *  shown.
+	 */
 	detail?: string | null,
 	/**  `sessionStart`, `providerOverride` or `credentials`. */
 	warning?: string | null,
 	/**  Chats cannot run in this folder while it is present. */
 	blocking: boolean,
+	/**
+	 *  `now` (runs in chats without any trust) or `cliTrust` (only once Claude Code itself
+	 *  trusts the folder).
+	 */
+	applies: string,
+	/**
+	 *  `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+	 *  `badHeader`, `unreadable`, `protected`, `truncated`.
+	 */
+	flags: string[],
 };
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */
 export type TrustItemView_Serialize = {
 	/**
 	 *  `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`, `skill`,
-	 *  `agent`, `command` or `unreadable`.
+	 *  `agent`, `command`, `injected`, `outputStyle`, `rule`, `workflow`, `sessionMod` or
+	 *  `unreadable`.
 	 */
 	kind: string,
-	/**  The project-relative file or folder (`.claude\settings.json`). */
+	/**
+	 *  The file or folder, relative to the project folder (`.claude\settings.json`,
+	 *  `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
+	 */
 	source: string,
 	name: string,
-	/**  What runs (a command line or URL); env values are never shown. */
+	/**
+	 *  What runs (a command line or URL, a skill's frontmatter keys); env values are never
+	 *  shown.
+	 */
 	detail: string | null,
 	/**  `sessionStart`, `providerOverride` or `credentials`. */
 	warning: string | null,
 	/**  Chats cannot run in this folder while it is present. */
 	blocking: boolean,
+	/**
+	 *  `now` (runs in chats without any trust) or `cliTrust` (only once Claude Code itself
+	 *  trusts the folder).
+	 */
+	applies: string,
+	/**
+	 *  `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+	 *  `badHeader`, `unreadable`, `protected`, `truncated`.
+	 */
+	flags: string[],
 };
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus_Deserialize = {
-	/**  The user trusted exactly what the folder runs now. */
+	/**  The user trusted exactly what the folder (and the chat's resume) runs now. */
 	trusted: boolean,
 	/**  What `project_trust_accept` takes back. */
 	fingerprint: string,
@@ -1258,13 +1298,18 @@ export type TrustStatus_Deserialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt?: Timestamp | null,
+	/**
+	 *  The folder was trusted before Dardanus checked as much as it does now (an older
+	 *  gate): it asks once more, and the dialog says why.
+	 */
+	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };
 
-/**  The trust state of a project folder. */
+/**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus_Serialize = {
-	/**  The user trusted exactly what the folder runs now. */
+	/**  The user trusted exactly what the folder (and the chat's resume) runs now. */
 	trusted: boolean,
 	/**  What `project_trust_accept` takes back. */
 	fingerprint: string,
@@ -1273,6 +1318,11 @@ export type TrustStatus_Serialize = {
 	blocking: boolean,
 	/**  When the user last trusted this folder (possibly for an older fingerprint). */
 	acceptedAt: Timestamp | null,
+	/**
+	 *  The folder was trusted before Dardanus checked as much as it does now (an older
+	 *  gate): it asks once more, and the dialog says why.
+	 */
+	gateUpdated: boolean,
 	/**  The inspected folder. */
 	folder: string,
 };

@@ -170,6 +170,11 @@ const attachImage = async (page) => {
   await pause(page, 400);
 };
 /** Home: type a task and press Enter (the start and its first message are this one key). */
+/** Scrolls the first element matching `selector` to the top of its scroll box. */
+const scrollToTop = async (page, selector) => {
+  await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await pause(page, 300);
+};
 const startFromHome = async (page, text, wait) => {
   await page.getByRole('textbox', { name: 'Task description' }).click();
   await page.keyboard.type(text);
@@ -564,6 +569,24 @@ const SCENARIOS = {
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-changed': mock('trust-changed', (page) => startFromHome(page, 'Add a Usage pane', 900)),
   'trust-empty': mock('trust-empty', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  // W2-08: skills with hooks, injected commands and pre-approved tools, in both sections.
+  'trust-extensions': mock('trust-extensions', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  'trust-extensions-skills': mock('trust-extensions', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 900);
+    await scrollToTop(page, '[data-trust-section="now"] [data-trust-group="skill"]');
+  }),
+  'trust-extensions-cli': mock('trust-extensions', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 900);
+    await scrollToTop(page, '[data-trust-section="cliTrust"]');
+  }),
+  // The one-time note when a new gate asks again (the fingerprint scheme changed).
+  'trust-updated': mock('trust-updated', (page) => startFromHome(page, 'Add a Usage pane', 900)),
+  // A send in a chat whose resume loads mods from its own mods folder (SDK-30).
+  'trust-mods': mock('trust,trust-mods,open:m3', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+    await scrollToTop(page, '[data-trust-group="sessionMod"]');
+  }),
   'trust-accepted': mock('trust', async (page) => {
     await startFromHome(page, 'Add a Usage pane', 900);
     await page.getByRole('button', { name: 'Trust this folder' }).click();

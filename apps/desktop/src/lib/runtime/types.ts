@@ -156,21 +156,41 @@ export type TrustItemKind =
   | 'skill'
   | 'agent'
   | 'command'
+  /** A command a skill or command file runs while it renders, without asking. */
+  | 'injected'
+  | 'outputStyle'
+  | 'rule'
+  | 'workflow'
+  /** A mod in the chat's own mods folder, loaded when the chat resumes. */
+  | 'sessionMod'
   | 'unreadable'
   | 'other';
+
+/**
+ * When an item applies (amendments 4.4): `now` in chats without any trust, or `cliTrust`
+ * only once Claude Code itself trusts the folder (for example from a terminal session).
+ */
+export type TrustApplies = 'now' | 'cliTrust';
 
 export interface TrustItem {
   kind: TrustItemKind;
   /** The hook event, variable name, server or plugin name, or file name. */
   name: string;
-  /** What runs (a command line or URL); never a variable's value. */
+  /** What runs (a command line or URL, a skill's settings); never a variable's value. */
   detail: string | null;
-  /** The project-relative file or folder it comes from. */
+  /** The file or folder it comes from, relative to the project folder. */
   source: string | null;
   /** `sessionStart`, `providerOverride` or `credentials`. */
   warning: string | null;
   /** Chats cannot run in this folder while it is there. */
   blocking: boolean;
+  applies: TrustApplies;
+  /**
+   * `parent`, `nested`, `symlink`, `hooks`, `allowedTools`, `injected`, `contextFork`,
+   * `mcpServers`, `permissionMode`, `agent`, `headersHelper`, `off`, `tooLarge`,
+   * `badHeader`, `unreadable`, `protected`, `truncated`.
+   */
+  flags: string[];
 }
 
 export interface TrustStatus {
@@ -181,6 +201,8 @@ export interface TrustStatus {
   blocking: boolean;
   /** The folder was trusted before, for something else: what it runs changed. */
   changed: boolean;
+  /** Trusted under an older gate: Dardanus checks more now and asks once more. */
+  gateUpdated: boolean;
   /** The inspected folder. */
   folder: string | null;
 }
