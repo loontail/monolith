@@ -18,6 +18,8 @@
 //! - **Quick open and find in files** (W4-05): a file index per folder kept current by the
 //!   watcher and ranked by frizbee (`index.rs`), and search and replace with ripgrep's crates
 //!   over the same parallel walk (`walk.rs`, `search.rs`).
+//! - **Previews** (W5-05): spreadsheets, databases, documents, notebooks, archives and fonts,
+//!   read from the checked handle and parsed by `dardanus-preview` (`preview.rs`).
 //!
 //! Nothing here logs a path or file contents (brief §9.5): errors are [`FsErrorCode`]s, and
 //! the few log lines carry root ids and counts.
@@ -34,6 +36,8 @@ mod lines;
 #[cfg(windows)]
 pub mod ops;
 pub mod paths;
+#[cfg(windows)]
+pub mod preview;
 pub mod roots;
 #[cfg(windows)]
 pub mod search;
@@ -82,7 +86,17 @@ pub const LOG_DIRECTIVES: &[&str] = &[
     "grep_matcher=info",
     "usvg=off",
     "resvg=off",
+    // The preview readers (W5-05): calamine logs cell styles and formulas at debug level.
+    "calamine=off",
+    "exr=off",
+    "tiff=off",
+    "image=off",
 ];
+
+/// This thread is inside a preview reader (W5-05): a panic's message may quote the file.
+pub fn reading_a_preview() -> bool {
+    dardanus_preview::reading()
+}
 
 /// Results of this crate.
 pub type FsResult<T> = Result<T, FsErrorCode>;
@@ -162,6 +176,9 @@ pub struct Workspace {
     lines: Mutex<Cache<lines::LineIndex>>,
     tables: Mutex<Cache<table::TableIndex>>,
     watchers: watch::Watchers,
+    /// What open previews page through (W5-05).
+    #[cfg(windows)]
+    previews: preview::Previews,
     /// The file indexes for quick open (W4-05).
     #[cfg(windows)]
     indexes: index::Indexes,
@@ -185,6 +202,8 @@ impl Workspace {
             lines: Mutex::new(Cache::default()),
             tables: Mutex::new(Cache::default()),
             watchers: watch::Watchers::default(),
+            #[cfg(windows)]
+            previews: preview::Previews::default(),
             #[cfg(windows)]
             indexes: index::Indexes::default(),
             searches: Mutex::new(HashMap::new()),
@@ -297,6 +316,8 @@ impl Workspace {
         if let Ok(mut t) = self.tables.lock() {
             t.entries.retain(|((r, _), _)| !gone.contains(r));
         }
+        #[cfg(windows)]
+        self.previews.forget(&gone);
         #[cfg(windows)]
         self.indexes.forget(&gone, self);
         self.watchers.forget(&gone);

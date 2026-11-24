@@ -14,6 +14,8 @@
 //!   file to an editor, Explorer or the default app, only on the user's click (`external.rs`).
 //! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
 //!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
+//! - **Previews** (`preview.rs`, W5-05): tables, documents, notebooks, archives and fonts as
+//!   plain models; `dardanus-preview` parses, the crate's guard opens.
 //! - **Quick open and find in files** (`search.rs`, W4-05): the file index, the streamed
 //!   search with cancel, and replace on the user's click.
 //!
@@ -36,6 +38,7 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 pub mod fs;
 pub mod ops;
+pub mod preview;
 pub mod review;
 pub mod search;
 
@@ -80,6 +83,9 @@ pub fn fs_error(code: FsErrorCode) -> CommandError {
         FsErrorCode::ReadOnly => (CommandErrorKind::Refused, "the file is marked read-only"),
         FsErrorCode::Lossy => (CommandErrorKind::Refused, "the file's encoding cannot store this text"),
         FsErrorCode::Exists => (CommandErrorKind::Refused, "a file or folder of that name exists"),
+        FsErrorCode::Damaged => (CommandErrorKind::Refused, "the file is damaged or not what its name says"),
+        FsErrorCode::Encrypted => (CommandErrorKind::Refused, "the file needs a password"),
+        FsErrorCode::Unsupported => (CommandErrorKind::Refused, "this variant of the format is not read here"),
         FsErrorCode::Invalid => (CommandErrorKind::InvalidValue, "invalid request"),
         FsErrorCode::Unavailable => (CommandErrorKind::Platform, "the file system call failed"),
     };

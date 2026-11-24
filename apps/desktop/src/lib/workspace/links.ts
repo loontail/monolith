@@ -20,6 +20,8 @@ const EXTENSIONS = new Set(
     'css scss less py pyi go java kt kts c h cc cpp hpp cs fs swift rb php sh bash zsh ps1 psm1 psd1 bat cmd sql ' +
     'proto graphql gql csv tsv log env example sample png jpg jpeg gif webp avif bmp ico svg pdf ipynb gradle cmake mk ' +
     'bin wasm exe dll zip ' +
+    'xlsx xlsm xlsb xls ods docx docm doc odt rtf pptx pptm ppt odp epub parquet sqlite sqlite3 db ' +
+    'jar whl nupkg vsix tar tgz gz xz txz zst ttf otf ttc woff woff2 tif tiff tga dds qoi ppm hdr exr psd jxl heic ' +
     'mp4 webm mov mkv mp3 wav ogg flac m4a opus ' +
     // 3D and CAD (W5-04)
     'glb gltf vrm obj mtl stl ply fbx 3mf step stp iges igs brep brp'

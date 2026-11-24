@@ -632,6 +632,48 @@ export const commands = {
 	 */
 	wsReplace: (root: RootId, options: SearchOptions, replacement: string, files: ReplaceFile_Deserialize[], _options?: InvokeOptions) => typedError<ReplaceOutcome_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("ws_replace", { root, options, replacement, files }, _options)),
 	/**
+	 *  The tables of a spreadsheet (XLSX, XLSM, XLSB, XLS, ODS), a SQLite database or a Parquet
+	 *  file, without their rows.
+	 */
+	previewTables: (root: RootId, path: string, options?: InvokeOptions) => typedError<DataTables_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_tables", { root, path }, options)),
+	/**
+	 *  Up to 1000 rows of one table from row `start`. Formulas are not evaluated; a database is
+	 *  read with one fixed `SELECT`.
+	 */
+	previewTablePage: (root: RootId, path: string, table: number, start: number, count: number, options?: InvokeOptions) => typedError<DataPage, CommandError_Serialize>(__TAURI_INVOKE("preview_table_page", { root, path, table, start, count }, options)),
+	/**  An archive's entries. Nothing is extracted. */
+	previewArchive: (root: RootId, path: string, options?: InvokeOptions) => typedError<ArchiveListing_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_archive", { root, path }, options)),
+	/**
+	 *  One entry of an archive: a little-endian `u32` length, that many bytes of JSON
+	 *  (`EntryHeader`), then UTF-8 text, a picture, or the first bytes.
+	 */
+	previewArchiveEntry: (root: RootId, path: string, index: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("preview_archive_entry", { root, path, index }, options)),
+	/**  A DOCX, PPTX, ODT or ODP as an outline. */
+	previewDocument: (root: RootId, path: string, options?: InvokeOptions) => typedError<DocumentPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_document", { root, path }, options)),
+	/**
+	 *  A picture, style sheet or font inside a document or a book: a little-endian `u32` length,
+	 *  that many bytes of its type, then its bytes. The type comes from the content.
+	 */
+	previewPart: (root: RootId, path: string, part: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("preview_part", { root, path, part }, options)),
+	/**  A book's metadata and reading order. */
+	previewEpub: (root: RootId, path: string, options?: InvokeOptions) => typedError<EpubPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_epub", { root, path }, options)),
+	/**  A chapter as HTML (UTF-8) for the static viewer frame: no scripts, nothing remote. */
+	previewEpubChapter: (root: RootId, path: string, index: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("preview_epub_chapter", { root, path, index }, options)),
+	/**  A Jupyter notebook's cells and the outputs it kept. Nothing runs. */
+	previewNotebook: (root: RootId, path: string, options?: InvokeOptions) => typedError<NotebookPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_notebook", { root, path }, options)),
+	/**  A font's names, licence and character ranges. */
+	previewFont: (root: RootId, path: string, options?: InvokeOptions) => typedError<FontPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("preview_font", { root, path }, options)),
+	/**  A YAML, TOML or XML file as a JSON text for the tree viewer. */
+	previewTree: (root: RootId, path: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("preview_tree", { root, path }, options)),
+	/**  The preview's tab closed: what the core kept for paging goes. */
+	previewRelease: (root: RootId, path: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("preview_release", { root, path }, options)),
+	/**  Whether LibreOffice is installed; starts nothing. */
+	officeStatus: (options?: InvokeOptions) => typedError<OfficeStatus, CommandError_Serialize>(__TAURI_INVOKE("office_status", undefined, options)),
+	/**  "Show pages" (a click): the file as PDF, as a read-only root of one file. */
+	officeConvert: (root: RootId, path: string, options?: InvokeOptions) => typedError<RootInfo, CommandError_Serialize>(__TAURI_INVOKE("office_convert", { root, path }, options)),
+	/**  The tab with the PDF closed. */
+	officeDiscard: (root: RootId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("office_discard", { root }, options)),
+	/**
 	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
 	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
 	 *  finished edit tool calls named, inside the chat's folders; only from the user's click in a
@@ -984,6 +1026,82 @@ export type ApplyResult_Serialize = {
 	 *  for the next start (CU-15).
 	 */
 	options: ChatOptions_Serialize,
+};
+
+export type ArchiveEntry = ArchiveEntry_Serialize | ArchiveEntry_Deserialize;
+
+export type ArchiveEntry_Deserialize = {
+	/**  The entry's place in the listing; `preview_archive_entry` names it by this. */
+	index: number,
+	/**
+	 *  The name as the archive stores it, with control and bidi characters escaped and `/`
+	 *  separators. Shown only; nothing is ever written under it.
+	 */
+	path: string,
+	isDir: boolean,
+	/**  The size the archive declares. */
+	size: number,
+	/**  Bytes in the archive (0 when the format does not say). */
+	packed: number,
+	mtimeMs?: number | null,
+	/**  The path is absolute, has a drive, or climbs out with `..` (a "zip slip"). */
+	unsafePath: boolean,
+	encrypted: boolean,
+	/**  A link's target, shown only. */
+	link?: string | null,
+	/**  It can be previewed (a file, not encrypted, a known compression). */
+	previewable: boolean,
+};
+
+export type ArchiveEntry_Serialize = {
+	/**  The entry's place in the listing; `preview_archive_entry` names it by this. */
+	index: number,
+	/**
+	 *  The name as the archive stores it, with control and bidi characters escaped and `/`
+	 *  separators. Shown only; nothing is ever written under it.
+	 */
+	path: string,
+	isDir: boolean,
+	/**  The size the archive declares. */
+	size: number,
+	/**  Bytes in the archive (0 when the format does not say). */
+	packed: number,
+	mtimeMs: number | null,
+	/**  The path is absolute, has a drive, or climbs out with `..` (a "zip slip"). */
+	unsafePath: boolean,
+	encrypted: boolean,
+	/**  A link's target, shown only. */
+	link: string | null,
+	/**  It can be previewed (a file, not encrypted, a known compression). */
+	previewable: boolean,
+};
+
+export type ArchiveFormat = "zip" | "tar" | "tarGz" | "tarXz" | "tarZst" | 
+/**  One compressed file. */
+"gz" | "xz" | "zst";
+
+export type ArchiveListing = ArchiveListing_Serialize | ArchiveListing_Deserialize;
+
+export type ArchiveListing_Deserialize = {
+	format: ArchiveFormat,
+	/**  At most the listing cap, in the archive's order. */
+	entries: ArchiveEntry_Deserialize[],
+	/**  Entries in the archive (as far as it was read). */
+	total: number,
+	/**  The sizes the entries declare, summed. */
+	unpacked: number,
+	notes: PreviewNote[],
+};
+
+export type ArchiveListing_Serialize = {
+	format: ArchiveFormat,
+	/**  At most the listing cap, in the archive's order. */
+	entries: ArchiveEntry_Serialize[],
+	/**  Entries in the archive (as far as it was read). */
+	total: number,
+	/**  The sizes the entries declare, summed. */
+	unpacked: number,
+	notes: PreviewNote[],
 };
 
 /**
@@ -1536,6 +1654,74 @@ export type CommitRow = {
 	subject: string,
 };
 
+export type DataColumn = {
+	name: string,
+	/**  The declared type ("INTEGER", "BYTE_ARRAY (UTF8)"), or "". */
+	typeName: string,
+	/**  Values are numbers (the UI aligns them right). */
+	numeric: boolean,
+};
+
+export type DataFormat = "xlsx" | "xlsb" | "xls" | "ods" | "sqlite" | "parquet";
+
+/**  Rows of one table. A null cell is `None`; a blob is described, never sent. */
+export type DataPage = {
+	columns: DataColumn[],
+	/**  The first row's number (0-based). */
+	start: number,
+	rows: ((string | null)[])[],
+	/**  Rows the table has here (after the caps). */
+	totalRows: number,
+	notes: PreviewNote[],
+};
+
+export type DataTable = DataTable_Serialize | DataTable_Deserialize;
+
+export type DataTableKind = "sheet" | "table" | "view";
+
+export type DataTable_Deserialize = {
+	name: string,
+	kind: DataTableKind,
+	/**  A hidden sheet. */
+	hidden: boolean,
+	/**  Rows, when the file says without reading them all. */
+	rows?: number | null,
+	/**  Known columns (empty for a sheet). */
+	columns: DataColumn[],
+};
+
+export type DataTable_Serialize = {
+	name: string,
+	kind: DataTableKind,
+	/**  A hidden sheet. */
+	hidden: boolean,
+	/**  Rows, when the file says without reading them all. */
+	rows: number | null,
+	/**  Known columns (empty for a sheet). */
+	columns: DataColumn[],
+};
+
+/**  A file made of tables, without their rows. */
+export type DataTables = DataTables_Serialize | DataTables_Deserialize;
+
+/**  A file made of tables, without their rows. */
+export type DataTables_Deserialize = {
+	format: DataFormat,
+	tables: DataTable_Deserialize[],
+	notes: PreviewNote[],
+	/**  The program that wrote it, when the file says (Parquet). */
+	createdBy?: string | null,
+};
+
+/**  A file made of tables, without their rows. */
+export type DataTables_Serialize = {
+	format: DataFormat,
+	tables: DataTable_Serialize[],
+	notes: PreviewNote[],
+	/**  The program that wrote it, when the file says (Parquet). */
+	createdBy: string | null,
+};
+
 /**  The user's existing login as found by detection (nothing is stored). */
 export type DefaultLoginView = DefaultLoginView_Serialize | DefaultLoginView_Deserialize;
 
@@ -1591,6 +1777,120 @@ export type DiffSource_Serialize =
 { kind: "unstaged"; path: string; from: string | null } | 
 /**  A file git does not track yet: its text as added lines. */
 { kind: "untracked"; path: string };
+
+export type DocAlign = "start" | "center" | "end";
+
+export type DocBlock = DocBlock_Serialize | DocBlock_Deserialize;
+
+export type DocBlock_Deserialize = { t: "heading"; level: number; runs: DocRun_Deserialize[] } | { t: "paragraph"; align: DocAlign; runs: DocRun_Deserialize[] } | { t: "listItem"; 
+/**  Nesting, from 0. */
+level: number; 
+/**  "1." for an ordered list, "" for a bullet. */
+marker: string; runs: DocRun_Deserialize[] } | { t: "table"; rows: DocCell_Deserialize[][] } | 
+/**  A picture inside the file: `preview_part` reads `part`. */
+{ t: "image"; part: string; alt: string; 
+/**  CSS pixels, 0 when unknown. */
+width: number; height: number } | 
+/**  A picture elsewhere, never loaded. */
+{ t: "remoteImage"; address: string } | { t: "pageBreak" };
+
+export type DocBlock_Serialize = { t: "heading"; level: number; runs: DocRun_Serialize[] } | { t: "paragraph"; align: DocAlign; runs: DocRun_Serialize[] } | { t: "listItem"; 
+/**  Nesting, from 0. */
+level: number; 
+/**  "1." for an ordered list, "" for a bullet. */
+marker: string; runs: DocRun_Serialize[] } | { t: "table"; rows: DocCell_Serialize[][] } | 
+/**  A picture inside the file: `preview_part` reads `part`. */
+{ t: "image"; part: string; alt: string; 
+/**  CSS pixels, 0 when unknown. */
+width: number; height: number } | 
+/**  A picture elsewhere, never loaded. */
+{ t: "remoteImage"; address: string } | { t: "pageBreak" };
+
+export type DocCell = DocCell_Serialize | DocCell_Deserialize;
+
+export type DocCell_Deserialize = {
+	blocks: DocBlock_Deserialize[],
+	colspan: number,
+	rowspan: number,
+};
+
+export type DocCell_Serialize = {
+	blocks: DocBlock_Serialize[],
+	colspan: number,
+	rowspan: number,
+};
+
+/**  Text of one look. */
+export type DocRun = DocRun_Serialize | DocRun_Deserialize;
+
+/**  Text of one look. */
+export type DocRun_Deserialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	underline: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  The address of a link, shown; a click opens the app's link dialog. */
+	href?: string | null,
+};
+
+/**  Text of one look. */
+export type DocRun_Serialize = {
+	text: string,
+	bold: boolean,
+	italic: boolean,
+	underline: boolean,
+	strike: boolean,
+	mono: boolean,
+	/**  The address of a link, shown; a click opens the app's link dialog. */
+	href: string | null,
+};
+
+export type DocSection = DocSection_Serialize | DocSection_Deserialize;
+
+export type DocSection_Deserialize = {
+	/**  The slide's title. */
+	title?: string | null,
+	hidden: boolean,
+	blocks: DocBlock_Deserialize[],
+	/**  The speaker's notes, or a text document's footnotes. */
+	footnotes: DocBlock_Deserialize[],
+};
+
+export type DocSection_Serialize = {
+	/**  The slide's title. */
+	title: string | null,
+	hidden: boolean,
+	blocks: DocBlock_Serialize[],
+	/**  The speaker's notes, or a text document's footnotes. */
+	footnotes: DocBlock_Serialize[],
+};
+
+export type DocumentFormat = "docx" | "pptx" | "odt" | "odp";
+
+/**  A document as an outline: text, lists, tables and pictures, without its page layout. */
+export type DocumentPreview = DocumentPreview_Serialize | DocumentPreview_Deserialize;
+
+/**  A document as an outline: text, lists, tables and pictures, without its page layout. */
+export type DocumentPreview_Deserialize = {
+	format: DocumentFormat,
+	title?: string | null,
+	author?: string | null,
+	/**  One section for a text document, one per slide for a presentation. */
+	sections: DocSection_Deserialize[],
+	notes: PreviewNote[],
+};
+
+/**  A document as an outline: text, lists, tables and pictures, without its page layout. */
+export type DocumentPreview_Serialize = {
+	format: DocumentFormat,
+	title: string | null,
+	author: string | null,
+	/**  One section for a text document, one per slide for a presentation. */
+	sections: DocSection_Serialize[],
+	notes: PreviewNote[],
+};
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
@@ -1691,6 +1991,48 @@ export type EngineEvent_Serialize =
 export type Eol = "lf" | "crlf" | "cr" | 
 /**  No line break at all. */
 "none";
+
+export type EpubChapter = EpubChapter_Serialize | EpubChapter_Deserialize;
+
+export type EpubChapter_Deserialize = {
+	/**  The part inside the book. */
+	part: string,
+	/**  From the table of contents, when it names this part. */
+	title?: string | null,
+	/**  Nesting in the table of contents, from 0. */
+	depth: number,
+};
+
+export type EpubChapter_Serialize = {
+	/**  The part inside the book. */
+	part: string,
+	/**  From the table of contents, when it names this part. */
+	title: string | null,
+	/**  Nesting in the table of contents, from 0. */
+	depth: number,
+};
+
+export type EpubPreview = EpubPreview_Serialize | EpubPreview_Deserialize;
+
+export type EpubPreview_Deserialize = {
+	title?: string | null,
+	authors: string[],
+	language?: string | null,
+	publisher?: string | null,
+	/**  The reading order. `preview_epub_chapter` names one by its index. */
+	chapters: EpubChapter_Deserialize[],
+	notes: PreviewNote[],
+};
+
+export type EpubPreview_Serialize = {
+	title: string | null,
+	authors: string[],
+	language: string | null,
+	publisher: string | null,
+	/**  The reading order. `preview_epub_chapter` names one by its index. */
+	chapters: EpubChapter_Serialize[],
+	notes: PreviewNote[],
+};
 
 export type Event = Event_Serialize | Event_Deserialize;
 
@@ -2025,6 +2367,88 @@ export type FolderRule_Serialize = {
 	warn: boolean,
 };
 
+export type FontAxis = {
+	tag: string,
+	min: number | null,
+	default: number | null,
+	max: number | null,
+};
+
+export type FontFacePreview = FontFacePreview_Serialize | FontFacePreview_Deserialize;
+
+export type FontFacePreview_Deserialize = {
+	family?: string | null,
+	subfamily?: string | null,
+	fullName?: string | null,
+	postscriptName?: string | null,
+	version?: string | null,
+	copyright?: string | null,
+	trademark?: string | null,
+	manufacturer?: string | null,
+	designer?: string | null,
+	license?: string | null,
+	licenseUrl?: string | null,
+	glyphs: number,
+	unitsPerEm: number,
+	/**  100 to 900. */
+	weight: number,
+	italic: boolean,
+	monospaced: boolean,
+	/**  A variable font's axes. */
+	axes: FontAxis[],
+	/**  Characters the font maps. */
+	characters: number,
+	/**  The mapped characters as ranges (the first ones, at the cap). */
+	ranges: FontRange[],
+};
+
+export type FontFacePreview_Serialize = {
+	family: string | null,
+	subfamily: string | null,
+	fullName: string | null,
+	postscriptName: string | null,
+	version: string | null,
+	copyright: string | null,
+	trademark: string | null,
+	manufacturer: string | null,
+	designer: string | null,
+	license: string | null,
+	licenseUrl: string | null,
+	glyphs: number,
+	unitsPerEm: number,
+	/**  100 to 900. */
+	weight: number,
+	italic: boolean,
+	monospaced: boolean,
+	/**  A variable font's axes. */
+	axes: FontAxis[],
+	/**  Characters the font maps. */
+	characters: number,
+	/**  The mapped characters as ranges (the first ones, at the cap). */
+	ranges: FontRange[],
+};
+
+export type FontPreview = FontPreview_Serialize | FontPreview_Deserialize;
+
+export type FontPreview_Deserialize = {
+	/**  "TrueType", "OpenType", "WOFF", "WOFF2" or "Collection". */
+	format: string,
+	faces: FontFacePreview_Deserialize[],
+	notes: PreviewNote[],
+};
+
+export type FontPreview_Serialize = {
+	/**  "TrueType", "OpenType", "WOFF", "WOFF2" or "Collection". */
+	format: string,
+	faces: FontFacePreview_Serialize[],
+	notes: PreviewNote[],
+};
+
+export type FontRange = {
+	first: number,
+	last: number,
+};
+
 /**  A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched. */
 export type ForeignWorktree = ForeignWorktree_Serialize | ForeignWorktree_Deserialize;
 
@@ -2192,6 +2616,12 @@ export type FsErrorCode =
 "lossy" | 
 /**  The target of a create, rename or copy exists already. */
 "exists" | 
+/**  A preview (W5-05) found the file broken, cut off or not what its name says. */
+"damaged" | 
+/**  The file needs a password (an encrypted document or archive entry). */
+"encrypted" | 
+/**  A variant of the format that is not read here. */
+"unsupported" | 
 /**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
 "invalid" | 
 /**  The system call failed for another reason. */
@@ -3289,6 +3719,84 @@ export type ModelInfo_Serialize = {
 	supportsAutoMode: boolean,
 };
 
+export type NotebookCell = NotebookCell_Serialize | NotebookCell_Deserialize;
+
+export type NotebookCellKind = "markdown" | "code" | "raw";
+
+export type NotebookCell_Deserialize = {
+	kind: NotebookCellKind,
+	source: string,
+	executionCount?: number | null,
+	outputs: NotebookOutput_Deserialize[],
+	/**  Pictures a Markdown cell carries (`attachment:<name>`). */
+	attachments: NotebookImage[],
+};
+
+export type NotebookCell_Serialize = {
+	kind: NotebookCellKind,
+	source: string,
+	executionCount: number | null,
+	outputs: NotebookOutput_Serialize[],
+	/**  Pictures a Markdown cell carries (`attachment:<name>`). */
+	attachments: NotebookImage[],
+};
+
+export type NotebookImage = {
+	name: string,
+	/**  "image/png", "image/jpeg", "image/gif" or "image/webp". */
+	mime: string,
+	/**  Base64 without line breaks. */
+	data: string,
+};
+
+export type NotebookOutput = NotebookOutput_Serialize | NotebookOutput_Deserialize;
+
+export type NotebookOutput_Deserialize = { t: "stream"; 
+/**  stderr. */
+error: boolean; text: string } | { t: "error"; name: string; value: string; 
+/**  With ANSI colours. */
+traceback: string } | 
+/**  A result or a displayed object, in the forms the notebook kept. */
+{ t: "data"; executionCount?: number | null; text?: string | null; markdown?: string | null; latex?: string | null; image?: NotebookImage | null; 
+/**  SVG source, drawn only through `<img>`. */
+svg?: string | null; 
+/**  HTML source, shown only in a viewer frame without scripts, on a click. */
+html?: string | null; json?: string | null; 
+/**  Forms that would run code (JavaScript, widgets): named, never run. */
+blocked: string[] };
+
+export type NotebookOutput_Serialize = { t: "stream"; 
+/**  stderr. */
+error: boolean; text: string } | { t: "error"; name: string; value: string; 
+/**  With ANSI colours. */
+traceback: string } | 
+/**  A result or a displayed object, in the forms the notebook kept. */
+{ t: "data"; executionCount: number | null; text: string | null; markdown: string | null; latex: string | null; image: NotebookImage | null; 
+/**  SVG source, drawn only through `<img>`. */
+svg: string | null; 
+/**  HTML source, shown only in a viewer frame without scripts, on a click. */
+html: string | null; json: string | null; 
+/**  Forms that would run code (JavaScript, widgets): named, never run. */
+blocked: string[] };
+
+export type NotebookPreview = NotebookPreview_Serialize | NotebookPreview_Deserialize;
+
+export type NotebookPreview_Deserialize = {
+	/**  The code cells' language ("python"), or "". */
+	language: string,
+	kernel?: string | null,
+	cells: NotebookCell_Deserialize[],
+	notes: PreviewNote[],
+};
+
+export type NotebookPreview_Serialize = {
+	/**  The code cells' language ("python"), or "". */
+	language: string,
+	kernel: string | null,
+	cells: NotebookCell_Serialize[],
+	notes: PreviewNote[],
+};
+
 /**  What a notification is about. */
 export type NotifyKind = 
 /**  A card opened (a permission, a question, a plan, an elicitation). */
@@ -3308,6 +3816,11 @@ export type NotifyOutcome = "shown" |
 "unsupported" | 
 /**  Windows refused it (logged). */
 "failed";
+
+/**  Whether the user's LibreOffice is there. */
+export type OfficeStatus = {
+	installed: boolean,
+};
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -3780,6 +4293,43 @@ export type PortRange = {
 	start: number,
 	count: number,
 };
+
+/**  Something a preview left out or wants the user to know, for the UI to word. */
+export type PreviewNote = {
+	code: PreviewNoteCode,
+	/**  How many, where the code counts something (0 otherwise). */
+	count: number,
+};
+
+export type PreviewNoteCode = 
+/**  The preview stops at its caps: the rest of the file is not shown. */
+"truncated" | 
+/**  Parts (sheets, tables, columns, chapters) that could not be read. */
+"unreadable" | 
+/**  Remote images or resources, never loaded. */
+"remoteBlocked" | 
+/**  Scripts, widgets and other active content, never run. */
+"activeBlocked" | 
+/**  The file carries macros; they are not read or run. */
+"macros" | 
+/**  Pictures in a format not shown here. */
+"imagesNotShown" | 
+/**  Deleted (tracked) text left out. */
+"deletedText" | 
+/**  Archive entries with a path that would leave the folder it is unpacked to. */
+"unsafePaths" | 
+/**  Archive entries that unpack to far more than they take up. */
+"highRatio" | 
+/**  The database has changes in its write-ahead log, which is not read. */
+"walNotRead" | 
+/**  Only cached values are shown: formulas are not evaluated. */
+"cachedValues" | 
+/**  Columns whose encoding or type is not read here. */
+"columnsNotShown" | 
+/**  A font collection: the preview text uses the first face only. */
+"firstFaceOnly" | 
+/**  Comments left out. */
+"commentsNotShown";
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;

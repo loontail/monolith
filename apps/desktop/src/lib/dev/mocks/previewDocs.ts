@@ -1,0 +1,481 @@
+// DEV ONLY. The W5-05 previews in the dev mocks: one canned answer per family (a spreadsheet, a
+// database, a Parquet file, an archive with a zip-slip name, a document with a remote picture, a
+// presentation, a book, a notebook with a JavaScript output, a font, a YAML tree), by the file's
+// extension. Placeholders only; nothing here reads a file, and no process starts.
+
+import type {
+  ArchiveListing,
+  DataPage,
+  DataTables,
+  DocumentPreview,
+  EpubPreview,
+  FontPreview,
+  NotebookPreview,
+} from '$lib/ipc/bindings';
+import type { WorkspaceApi } from '$lib/workspace';
+import { extensionOf } from '$lib/workspace/preview';
+import { okData } from './registry';
+
+type Mocked = Pick<
+  WorkspaceApi,
+  | 'previewTables'
+  | 'previewTablePage'
+  | 'previewArchive'
+  | 'previewArchiveEntry'
+  | 'previewDocument'
+  | 'previewPart'
+  | 'previewEpub'
+  | 'previewEpubChapter'
+  | 'previewNotebook'
+  | 'previewFont'
+  | 'previewTree'
+  | 'previewRelease'
+  | 'officeStatus'
+  | 'officeConvert'
+  | 'officeDiscard'
+>;
+
+const fail = (code: string) =>
+  ({ status: 'error' as const, error: { kind: 'refused', code, message: code } }) as never;
+
+function framed(header: string, body: Uint8Array): ArrayBuffer {
+  const h = new TextEncoder().encode(header);
+  const out = new Uint8Array(4 + h.length + body.length);
+  new DataView(out.buffer).setUint32(0, h.length, true);
+  out.set(h, 4);
+  out.set(body, 4 + h.length);
+  return out.buffer;
+}
+
+const BUDGET: (string | null)[][] = [
+  ['Item', 'Owner', 'Planned', 'Spent', 'Left'],
+  ...Array.from({ length: 60 }, (_, i): (string | null)[] => [
+    ['Design', 'Build', 'Test', 'Docs'][i % 4] + ` ${Math.floor(i / 4) + 1}`,
+    i % 5 === 0 ? null : ['Anna', 'Boris', 'Vera'][i % 3],
+    String(400 + i * 35),
+    String(120 + ((i * 61) % 400)),
+    i === 7 ? "=cmd|' /C calc'!A0" : String(280 + ((i * 17) % 300)),
+  ]),
+];
+
+const tables = (ext: string): DataTables => {
+  if (ext === 'sqlite')
+    return {
+      format: 'sqlite',
+      createdBy: null,
+      notes: [{ code: 'walNotRead', count: 0 }],
+      tables: [
+        {
+          name: 'people',
+          kind: 'table',
+          hidden: false,
+          rows: 320,
+          columns: [
+            { name: 'id', typeName: 'INTEGER', numeric: true },
+            { name: 'name', typeName: 'TEXT', numeric: false },
+            { name: 'score', typeName: 'REAL', numeric: true },
+            { name: 'photo', typeName: 'BLOB', numeric: false },
+          ],
+        },
+        { name: 'tags', kind: 'table', hidden: false, rows: 12, columns: [] },
+        { name: 'recent', kind: 'view', hidden: false, rows: null, columns: [] },
+      ],
+    } as DataTables;
+  if (ext === 'parquet')
+    return {
+      format: 'parquet',
+      createdBy: 'parquet-cpp-arrow version 16.1.0',
+      notes: [{ code: 'columnsNotShown', count: 1 }],
+      tables: [
+        {
+          name: '',
+          kind: 'table',
+          hidden: false,
+          rows: 2_000_000,
+          columns: [
+            { name: 'event', typeName: 'INT64', numeric: true },
+            { name: 'at', typeName: 'INT64 (TIMESTAMP)', numeric: false },
+            { name: 'label', typeName: 'BYTE_ARRAY (UTF8)', numeric: false },
+          ],
+        },
+      ],
+    } as DataTables;
+  return {
+    format: 'xlsx',
+    createdBy: null,
+    notes: [
+      { code: 'cachedValues', count: 0 },
+      { code: 'macros', count: 0 },
+    ],
+    tables: [
+      { name: 'Budget', kind: 'sheet', hidden: false, rows: null, columns: [] },
+      { name: 'Q4', kind: 'sheet', hidden: false, rows: null, columns: [] },
+      { name: 'Lists', kind: 'sheet', hidden: true, rows: null, columns: [] },
+    ],
+  } as DataTables;
+};
+
+const page = (ext: string, table: number, start: number, count: number): DataPage => {
+  if (ext === 'sqlite') {
+    const all = Array.from({ length: table === 0 ? 320 : 12 }, (_, i): (string | null)[] => [
+      String(i + 1),
+      ['Анна', 'Boris', '<b>not markup</b>', "=HYPERLINK('http://example.invalid')"][i % 4],
+      i % 6 === 0 ? null : String((i * 37) % 100),
+      i % 9 === 0 ? `‹blob, ${200 + i} B›` : null,
+    ]);
+    return {
+      columns: tables(ext).tables[0].columns,
+      start,
+      rows: all.slice(start, start + count),
+      totalRows: all.length,
+      notes: [],
+    };
+  }
+  if (ext === 'parquet') {
+    const total = 2_000_000;
+    const n = Math.min(count, Math.max(0, total - start));
+    return {
+      columns: tables(ext).tables[0].columns,
+      start,
+      rows: Array.from({ length: n }, (_, i) => [
+        String(start + i),
+        `2026-11-24 10:${String(Math.floor((start + i) / 60) % 60).padStart(2, '0')}:${String((start + i) % 60).padStart(2, '0')}`,
+        ['click', 'view', 'buy'][(start + i) % 3],
+      ]),
+      totalRows: total,
+      notes: [],
+    };
+  }
+  return {
+    columns: ['A', 'B', 'C', 'D', 'E'].map((name, i) => ({ name, typeName: '', numeric: i >= 2 })),
+    start,
+    rows: table === 0 ? BUDGET.slice(start, start + count) : [],
+    totalRows: table === 0 ? BUDGET.length : 0,
+    notes: [],
+  };
+};
+
+const entry = (index: number, path: string, size: number, extra: object = {}) => ({
+  index,
+  path,
+  isDir: false,
+  size,
+  packed: Math.round(size / 3),
+  mtimeMs: 1_764_000_000_000,
+  unsafePath: false,
+  encrypted: false,
+  link: null,
+  previewable: true,
+  ...extra,
+});
+
+const ARCHIVE: ArchiveListing = {
+  format: 'zip',
+  total: 9,
+  unpacked: 4_300_012_345,
+  notes: [
+    { code: 'unsafePaths', count: 1 },
+    { code: 'highRatio', count: 1 },
+  ],
+  entries: [
+    entry(0, 'README.md', 1280),
+    entry(1, 'src/main.rs', 5230),
+    entry(2, 'src/lib/util.rs', 2310),
+    entry(3, 'assets/logo.svg', 900),
+    entry(4, '../../evil.dll', 40_960, { unsafePath: true }),
+    entry(5, 'data/zeros.bin', 4_294_967_295, { packed: 4_200_000 }),
+    entry(6, 'secret/keys.txt', 220, { encrypted: true, previewable: false }),
+    entry(7, 'latest', 12, { link: 'src/main.rs', previewable: false }),
+    entry(8, 'src/lib/table.rs', 8_120),
+  ],
+} as ArchiveListing;
+
+const run = (text: string, extra: object = {}) => ({
+  text,
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  mono: false,
+  href: null,
+  ...extra,
+});
+
+const para = (...runs: ReturnType<typeof run>[]) => ({
+  t: 'paragraph' as const,
+  align: 'start' as const,
+  runs,
+});
+const cell = (text: string, extra: object = {}) => ({
+  blocks: [para(run(text))],
+  colspan: 1,
+  rowspan: 1,
+  ...extra,
+});
+
+const DOC: DocumentPreview = {
+  format: 'docx',
+  title: 'Release plan',
+  author: 'Somebody',
+  sections: [
+    {
+      title: null,
+      hidden: false,
+      blocks: [
+        { t: 'heading', level: 1, runs: [run('Release plan')] },
+        para(
+          run('The release has '),
+          run('three parts', { bold: true }),
+          run('. Details are on '),
+          run('the site', { href: 'https://example.com/plan' }),
+          run('; the build command is '),
+          run('pnpm build', { mono: true }),
+          run('[1].'),
+        ),
+        { t: 'listItem', level: 0, marker: '1.', runs: [run('Freeze the branch')] },
+        { t: 'listItem', level: 1, marker: 'a.', runs: [run('tag the candidate')] },
+        { t: 'listItem', level: 0, marker: '2.', runs: [run('Run the gate')] },
+        { t: 'listItem', level: 0, marker: '', runs: [run('Announce', { italic: true })] },
+        {
+          t: 'table',
+          rows: [
+            [cell('Step', { colspan: 2 }), cell('Owner')],
+            [cell('Build'), cell('nightly'), cell('Anna', { rowspan: 2 })],
+            [cell('Test'), cell('weekly')],
+          ],
+        },
+        { t: 'image', part: 'word/media/image1.png', alt: 'A chart', width: 320, height: 180 },
+        { t: 'remoteImage', address: 'http://track.example.invalid/pixel.png?id=42' },
+      ],
+      footnotes: [para(run('From the repository root.'))],
+    },
+  ],
+  notes: [
+    { code: 'remoteBlocked', count: 1 },
+    { code: 'deletedText', count: 2 },
+  ],
+} as DocumentPreview;
+
+const DECK: DocumentPreview = {
+  format: 'pptx',
+  title: 'Quarter review',
+  author: null,
+  sections: [
+    {
+      title: 'Quarter review',
+      hidden: false,
+      blocks: [para(run('Autumn'))],
+      footnotes: [],
+    },
+    {
+      title: 'What changed',
+      hidden: false,
+      blocks: [
+        { t: 'listItem', level: 0, marker: '', runs: [run('Previews of office files')] },
+        { t: 'listItem', level: 1, marker: '', runs: [run('read-only, parsed in Rust')] },
+        { t: 'listItem', level: 0, marker: '', runs: [run('Notebooks')] },
+      ],
+      footnotes: [para(run('Mention the caps.'))],
+    },
+    { title: 'Backup', hidden: true, blocks: [para(run('Numbers'))], footnotes: [] },
+  ],
+  notes: [{ code: 'imagesNotShown', count: 1 }],
+} as DocumentPreview;
+
+const BOOK: EpubPreview = {
+  title: 'A short book',
+  authors: ['An Author'],
+  language: 'en',
+  publisher: null,
+  chapters: [
+    { part: 'text/cover.xhtml', title: null, depth: 0 },
+    { part: 'text/one.xhtml', title: 'The first chapter', depth: 0 },
+    { part: 'text/one-a.xhtml', title: 'A part of it', depth: 1 },
+    { part: 'text/two.xhtml', title: 'The second chapter', depth: 0 },
+  ],
+  notes: [{ code: 'activeBlocked', count: 1 }],
+};
+
+const ESC = String.fromCharCode(27);
+
+const NOTEBOOK: NotebookPreview = {
+  language: 'python',
+  kernel: 'Python 3 (ipykernel)',
+  cells: [
+    {
+      kind: 'markdown',
+      source: '# Weekly numbers\n\nThe mean is $\\bar{x} = \\frac{1}{n}\\sum x_i$.',
+      executionCount: null,
+      outputs: [],
+      attachments: [],
+    },
+    {
+      kind: 'code',
+      source: 'import pandas as pd\n\ndf = pd.read_csv("files.csv")\ndf.head(3)',
+      executionCount: 1,
+      outputs: [
+        { t: 'stream', error: true, text: 'warning: 2 rows skipped\n' },
+        {
+          t: 'data',
+          executionCount: 1,
+          text: '   id      name  size\n0   1  file-001     0\n1   2  file-002    37\n2   3  file-003    74',
+          markdown: null,
+          latex: null,
+          image: null,
+          svg: null,
+          html: '<table><tr><th>id</th><th>name</th></tr><tr><td>1</td><td>file-001</td></tr></table>',
+          json: null,
+          blocked: [],
+        },
+      ],
+      attachments: [],
+    },
+    {
+      kind: 'code',
+      source: 'display(Javascript("alert(1)"))',
+      executionCount: 2,
+      outputs: [
+        {
+          t: 'data',
+          executionCount: null,
+          text: '<IPython.core.display.Javascript object>',
+          markdown: null,
+          latex: null,
+          image: null,
+          svg: null,
+          html: null,
+          json: null,
+          blocked: ['application/javascript'],
+        },
+      ],
+      attachments: [],
+    },
+    {
+      kind: 'code',
+      source: 'plot(df)',
+      executionCount: 3,
+      outputs: [
+        {
+          t: 'data',
+          executionCount: null,
+          text: null,
+          markdown: null,
+          latex: null,
+          image: null,
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="120"><script>document.title="ran"</script><g fill="#3b82f6"><rect x="10" y="60" width="60" height="50"/><rect x="90" y="30" width="60" height="80"/><rect x="170" y="10" width="60" height="100"/><rect x="250" y="45" width="60" height="65"/></g></svg>',
+          html: null,
+          json: null,
+          blocked: [],
+        },
+      ],
+      attachments: [],
+    },
+    {
+      kind: 'code',
+      source: 'df["missing"]',
+      executionCount: 4,
+      outputs: [
+        {
+          t: 'error',
+          name: 'KeyError',
+          value: "'missing'",
+          traceback: `${ESC}[0;31m---------------------------------------${ESC}[0m\n${ESC}[0;31mKeyError${ESC}[0m                Traceback (most recent call last)\n${ESC}[0;32m<ipython-input-4>${ESC}[0m in ${ESC}[0;36m<module>${ESC}[0;34m()${ESC}[0m\n${ESC}[0;31mKeyError${ESC}[0m: 'missing'`,
+        },
+      ],
+      attachments: [],
+    },
+  ],
+  notes: [{ code: 'activeBlocked', count: 1 }],
+} as NotebookPreview;
+
+const FONT: FontPreview = {
+  format: 'TrueType',
+  notes: [],
+  faces: [
+    {
+      family: 'Example Sans',
+      subfamily: 'Regular',
+      fullName: 'Example Sans Regular',
+      postscriptName: 'ExampleSans-Regular',
+      version: 'Version 1.002',
+      copyright: 'Copyright 2026 The Example Sans Authors',
+      trademark: null,
+      manufacturer: 'Example Foundry',
+      designer: 'Somebody',
+      license:
+        'This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at the address below.',
+      licenseUrl: 'https://openfontlicense.org',
+      glyphs: 1423,
+      unitsPerEm: 1000,
+      weight: 400,
+      italic: false,
+      monospaced: false,
+      axes: [],
+      characters: 654,
+      ranges: [
+        { first: 0x20, last: 0x7e },
+        { first: 0x410, last: 0x44f },
+      ],
+    },
+  ],
+};
+
+const TREE = {
+  name: 'ci',
+  on: { push: { branches: ['main'] }, pull_request: null },
+  jobs: {
+    gate: { 'runs-on': 'windows-latest', steps: [{ uses: 'actions/checkout@v4' }, { run: 'pnpm check' }] },
+  },
+};
+
+export const PREVIEW_DOCS: Mocked = {
+  previewTables: async (_root, path) =>
+    path.includes('damaged') ? fail('damaged') : (okData(tables(extensionOf(path))) as never),
+  previewTablePage: async (_root, path, table, start, count) =>
+    okData(page(extensionOf(path), table, start, count)) as never,
+  previewArchive: async () => okData(ARCHIVE) as never,
+  previewArchiveEntry: async (_root, _path, index) => {
+    const path = ARCHIVE.entries[index]?.path ?? '';
+    const body = path.endsWith('.bin')
+      ? new Uint8Array(512)
+      : new TextEncoder().encode(
+          path.endsWith('.rs')
+            ? 'fn main() {\n    println!("hello from the archive");\n}\n'
+            : path.endsWith('.svg')
+              ? '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><circle cx="48" cy="48" r="40" fill="#10b981"/></svg>'
+              : `# ${path}\n\nPlaceholder text.\n`,
+        );
+    const view = path.endsWith('.bin') ? 'hex' : path.endsWith('.svg') ? 'image' : 'text';
+    const header = {
+      view,
+      mime: view === 'image' ? 'image/svg+xml' : '',
+      truncated: view === 'hex',
+      size: view === 'hex' ? 16 * 1024 * 1024 : body.length,
+      encoding: view === 'text' ? 'UTF-8' : null,
+    };
+    return okData(framed(JSON.stringify(header), body)) as never;
+  },
+  previewDocument: async (_root, path) =>
+    path.includes('locked')
+      ? fail('encrypted')
+      : (okData(extensionOf(path) === 'pptx' ? DECK : DOC) as never),
+  previewPart: async () =>
+    okData(
+      framed(
+        'image/svg+xml',
+        new TextEncoder().encode(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#e2e8f0"/><g fill="#3b82f6"><rect x="30" y="90" width="50" height="70"/><rect x="110" y="50" width="50" height="110"/><rect x="190" y="70" width="50" height="90"/></g></svg>',
+        ),
+      ),
+    ) as never,
+  previewEpub: async () => okData(BOOK) as never,
+  previewEpubChapter: async () => okData(new ArrayBuffer(0)) as never,
+  previewNotebook: async () => okData(NOTEBOOK) as never,
+  previewFont: async () => okData(FONT) as never,
+  previewTree: async () => okData(JSON.stringify(TREE)) as never,
+  previewRelease: async () => okData(null) as never,
+  // No LibreOffice in the mocks, and nothing to start.
+  officeStatus: async () => okData({ installed: false }) as never,
+  officeConvert: async () => fail('notInstalled'),
+  officeDiscard: async () => okData(null) as never,
+};

@@ -2,23 +2,28 @@
   // Images and SVG (W3-06b; ide-program §2.4): Chromium's own <img> over `dardanus-fs`, so
   // an SVG is a picture and its scripts never run (no inline SVG, no <object>; the protocol's
   // sandbox CSP besides). Fit, 1:1, zoom with the wheel around the pointer, pan by dragging,
-  // a checkerboard behind transparency; EXIF orientation is the browser's default.
+  // a checkerboard behind transparency; EXIF orientation is the browser's default. Pictures
+  // Chromium does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as
+  // PNG from the core, at most 4096 pixels a side.
   import Grid2x2 from '@lucide/svelte/icons/grid-2x2';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
-  import { fileUrl } from '$lib/workspace';
+  import { fileUrl, pictureUrl } from '$lib/workspace';
+  import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
 
-  let { root, target, stat, viewer }: ViewerProps = $props();
   const t = i18n.t;
 
   const MIN = 0.02;
   const MAX = 32;
 
-  let src = $derived(fileUrl(root, target.path));
+  let props: ViewerProps = $props();
+  let { root, target, stat, viewer } = $derived(props);
+
+  let src = $derived(viewer === 'picture' ? pictureUrl(root, target.path) : fileUrl(root, target.path));
   let natural = $state<{ w: number; h: number } | null>(null);
   let failed = $state(false);
   let box = $state({ w: 0, h: 0 });
@@ -105,7 +110,7 @@
     ondblclick={() => (fit ? actual() : fitView())}
   >
     {#if !src || failed}
-      <p class="p-6 text-[13px] text-muted-foreground" role="status">{t('preview.image.failed')}</p>
+      <PreviewProblem {...props} message={t('preview.image.failed')} />
     {:else}
       <div
         class={cn('absolute', checker && 'preview-checker')}

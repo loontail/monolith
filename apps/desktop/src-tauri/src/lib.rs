@@ -22,6 +22,7 @@ mod logging;
 mod lsp_manager;
 mod navigation;
 mod notifications;
+mod office;
 mod ops;
 mod paths;
 mod platform;
@@ -154,6 +155,11 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     }));
     let exit_shells = Arc::clone(&shells);
 
+    // Office files as PDF through the user's LibreOffice (W5-05): started only by a click.
+    let office = Arc::new(office::Office::new());
+    office.sweep();
+    let exit_office = Arc::clone(&office);
+
     // The Git view (W4-04): the repositories listed this run, as the workspace guard allows.
     let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
 
@@ -166,6 +172,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(viewers)
         .manage(Arc::clone(&runtime))
         .manage(workspace)
+        .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
         .manage(Arc::clone(&browser))
@@ -205,6 +212,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::Exit => {
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
+            exit_office.close();
             notifications::clear_on_exit(app);
             // The browser processes end before the app does; what is not kept is deleted.
             browser.shutdown();
