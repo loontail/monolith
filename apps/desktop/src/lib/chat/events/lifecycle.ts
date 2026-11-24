@@ -39,6 +39,8 @@ export type LifecycleEvent =
       idleExit: boolean;
       /** A cleaned excerpt of what the CLI printed, for an unexpected exit. */
       error: string | null;
+      /** Dardanus's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
+      refused: string | null;
     }
   | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
   | {
@@ -149,6 +151,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     stopRequested: p.stopRequested === true,
     idleExit: p.idleExit === true,
     error: str(p.error),
+    refused: str(p.refused),
   }),
   apiRetry: ({ p, base }) => ({
     ...base,

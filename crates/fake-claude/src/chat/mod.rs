@@ -61,10 +61,13 @@
 //! live set), `watcher` (an ambient task in the live set), `wakeup` (a ScheduleWakeup
 //! call), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
-//! `diskfull` (`system/session_writes_lost`), `apierror` (an API error result), `bye`
-//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn), `vanish` (asks
-//! for a Bash approval, then exits at once). A message that is exactly `/clear` resets the
-//! conversation (`conversation_reset`, a new id; `FAKE_CLAUDE_CLEAR_ID`).
+//! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `autodeny` and
+//! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
+//! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
+//! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
+//! of the turn), `vanish` (asks for a Bash approval, then exits at once). A message that is
+//! exactly `/clear` resets the conversation (`conversation_reset`, a new id;
+//! `FAKE_CLAUDE_CLEAR_ID`).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),

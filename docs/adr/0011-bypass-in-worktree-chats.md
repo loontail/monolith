@@ -178,5 +178,5 @@ The mode-menu row is disabled with its reason ("Not a worktree chat", "This work
 
 ## More Information
 
-* Roadmap W3-03, D2 and L7 (§9, §10); docs/design/chat-structured.md §14 (the events and IPC); docs/design/policy.md (the key table row); ADR 0009 (control-request classes); ADR 0010 (worktree chats).
+* Roadmap W3-03, D2 and L7 (§9, §10); docs/design/chat-structured.md §15 (the events and IPC); docs/design/policy.md (the key table row); ADR 0009 (control-request classes); ADR 0010 (worktree chats).
 * Revisit after V2 (W3-09): replace the `// shape:` refusal texts in fake-claude with the real ones, and confirm what reaches `can_use_tool` in bypass.

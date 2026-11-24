@@ -1,4 +1,5 @@
-// Tool calls, subagents and the todo list (chat-structured.md 2).
+// Tool calls, subagents and the todo list (chat-structured.md 2), the input of a call
+// while it streams (E3), and calls the CLI denied without asking (W2-05).
 
 import type { Value } from '$lib/ipc/client';
 import { imageRefs, structuredOf, type ImageRef, type StructuredResult } from './attachments';
@@ -17,6 +18,17 @@ export type ToolKind =
   | 'plan'
   | 'question'
   | 'mcp'
+  /** The 2.1.330 tools with rows of their own (E10 = P25). */
+  | 'workflow'
+  | 'skill'
+  | 'message'
+  | 'schedule'
+  | 'worktree'
+  | 'agents'
+  | 'notify'
+  | 'findings'
+  /** TaskCreate, TaskUpdate, TaskList, TaskGet (P25's `task`, the subagent kind here). */
+  | 'checklist'
   | 'other';
 
 const TOOL_KINDS: readonly ToolKind[] = [
@@ -31,8 +43,45 @@ const TOOL_KINDS: readonly ToolKind[] = [
   'plan',
   'question',
   'mcp',
+  'workflow',
+  'skill',
+  'message',
+  'schedule',
+  'worktree',
+  'agents',
+  'notify',
+  'findings',
+  'checklist',
   'other',
 ];
+
+/** Who denied a call without asking (`decision_reason_type`, reduced to what the row says). */
+export type DenialBy = 'autoMode' | 'rule' | 'mode' | 'hook' | 'other';
+
+/** A call the CLI denied without a card (`system/permission_denied`). */
+export interface Denial {
+  by: DenialBy;
+  /** The deciding component's reason (hidden characters shown as tokens), or ''. */
+  reason: string;
+  /** The CLI's message to the model, or ''. */
+  message: string;
+  hiddenCharacters: boolean;
+}
+
+export function denialBy(type: string | null): DenialBy {
+  switch (type) {
+    case 'classifier':
+      return 'autoMode';
+    case 'rule':
+      return 'rule';
+    case 'mode':
+      return 'mode';
+    case 'hook':
+      return 'hook';
+    default:
+      return 'other';
+  }
+}
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed';
 
@@ -83,6 +132,23 @@ export type ToolEvent =
     }
   | { type: 'toolFailed'; toolUseId: string; error: string }
   | {
+      /** A call's input streams (live only): its start (`started`), then the bytes so far. */
+      type: 'toolInput';
+      toolUseId: string;
+      name: string;
+      kind: ToolKind;
+      bytes: number;
+      started: boolean;
+      mcpServer: string | null;
+    }
+  | {
+      /** The CLI denied a call without asking (auto mode, a rule, the mode, a hook). */
+      type: 'denied';
+      toolUseId: string | null;
+      toolName: string;
+      denial: Denial;
+    }
+  | {
       type: 'subagentStarted' | 'subagentStopped';
       toolUseId: string;
       agentType: string;
@@ -122,7 +188,34 @@ function toolKind(raw: string | null, name: string): ToolKind {
       return 'plan';
     case 'AskUserQuestion':
       return 'question';
+    case 'Workflow':
+      return 'workflow';
+    case 'Skill':
+      return 'skill';
+    case 'SendMessage':
+      return 'message';
+    case 'ScheduleWakeup':
+    case 'CronCreate':
+    case 'CronDelete':
+    case 'CronList':
+    case 'RemoteTrigger':
+      return 'schedule';
+    case 'EnterWorktree':
+    case 'ExitWorktree':
+      return 'worktree';
+    case 'ListAgents':
+      return 'agents';
+    case 'PushNotification':
+      return 'notify';
+    case 'ReportFindings':
+      return 'findings';
+    case 'TaskCreate':
+    case 'TaskUpdate':
+    case 'TaskList':
+    case 'TaskGet':
+      return 'checklist';
     default:
+      if (name.startsWith('SendToProject')) return 'message';
       return name.startsWith('mcp__') ? 'mcp' : 'other';
   }
 }
@@ -200,6 +293,38 @@ export const toolParsers: EventParsers<ToolEvent> = {
     const toolUseId = text(p.toolUseId);
     if (!toolUseId) return null;
     return { ...base, type: 'toolFailed', toolUseId, error: text(p.error) };
+  },
+  toolInputProgress: ({ p, base }) => {
+    const toolUseId = text(p.toolUseId) || base.itemId || '';
+    if (!toolUseId) return null;
+    const name = text(p.name);
+    return {
+      ...base,
+      type: 'toolInput',
+      toolUseId,
+      name,
+      kind: toolKind(str(p.kind), name),
+      bytes: num(p.bytes) ?? 0,
+      started: p.started === true,
+      mcpServer: str(p.mcpServer),
+    };
+  },
+  permissionDenied: ({ p, base, event }) => {
+    // Before W2-05 the kind was `other` and `reason` held the type.
+    const legacy = event.kind.type === 'other';
+    const reasonType = str(p.reasonType) ?? (legacy ? str(p.reason) : null);
+    return {
+      ...base,
+      type: 'denied',
+      toolUseId: str(p.toolUseId) || base.itemId || null,
+      toolName: text(p.toolName) || 'Tool',
+      denial: {
+        by: denialBy(reasonType),
+        reason: legacy ? '' : text(p.reason).trim(),
+        message: text(p.message).trim(),
+        hiddenCharacters: p.hiddenCharacters === true,
+      },
+    };
   },
   subagentStarted: subagent,
   subagentStopped: subagent,

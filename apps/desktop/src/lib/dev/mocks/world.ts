@@ -40,6 +40,8 @@ const VARIANTS = new Set([
   'turnFailed',
   'processExited',
   'warning',
+  'permissionDenied',
+  'toolInputProgress',
 ]);
 
 const kindOf = (name: string): EventKind =>

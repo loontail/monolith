@@ -57,6 +57,25 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-05 (8dc3369), timeline and tool rows. Gate green (12/12).
+- **Tool rows:**
+  - E8: a row reads "Waiting for approval" while its card is open.
+  - E3: provisional "Writing <tool>… KB" rows.
+  - E7: turn timers.
+  - E10: named rows (workflow, skill, schedule, worktree, notify, checklist, …).
+- **Denials without a card:** `EventKind::PermissionDenied` renders as "Denied by auto mode / by a rule: <tool> · <reason>".
+- **Notices and notes:**
+  - the classifier-charges notice appears once per chat (`classifierCharges`);
+  - warning notes collapse repeats, and edits are grouped;
+  - web rows show the query and links.
+- **Bug fixes:**
+  - CU-18: entity decoding without `innerHTML`;
+  - CU-11: `{#key}` reset on chat switch;
+  - CU-20: a failed attach offers Reload;
+  - CU-22: the log is focusable, with a polite live region;
+  - BT-12: the error state after exit.
+- **New tests:** `lib/c5.test.ts`, a C5 render test plus a source scan.
+
 Also merged: W2-07a (b5db7ef), composer and chips. Gate green (12/12).
 - Honest chips:
   - the CLI-reported state, a spinner while pending, rollback on refusal, the nextStart note;
@@ -203,7 +222,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 **Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
-- **W2-05 (timeline and tool rows):** `E:\workspace\dardanus-wt\w2-05`, `task/w2-05`. 4 commits, some changes uncommitted. Port 1475/9275.
 - **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
 - **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
 
