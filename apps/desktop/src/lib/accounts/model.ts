@@ -63,6 +63,15 @@ export function accountState(view: Pick<ProfileView, 'signIn' | 'removed'>): Acc
   }
 }
 
+/**
+ * What an account row in the footer or the composer says (profiles.md T2-T3), from the live
+ * view only: "Signed in", or "Sign in" for every other state (needs sign-in, signed out or
+ * expired, a sign-in that cannot be used). Settings › Accounts names the exact state.
+ */
+export function rowSignIn(view: Pick<ProfileView, 'signIn' | 'removed'>): 'signedIn' | 'signIn' {
+  return accountState(view) === 'signedIn' ? 'signedIn' : 'signIn';
+}
+
 export const ACCOUNT_STATE_LABEL: Readonly<Record<AccountState, MessageKey>> = {
   signedIn: 'account.state.signedIn',
   needsSignIn: 'account.state.needsSignIn',

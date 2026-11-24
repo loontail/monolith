@@ -4,6 +4,7 @@
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
+import { defaultProfile } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Profile } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
@@ -34,6 +35,8 @@ export class AccountsStore {
   busy = $state.raw<{ id: ProfileId; action: AccountAction } | null>(null);
   /** A re-sign-in that replaces the login the user's own terminal uses, waiting for "yes". */
   reloginConfirm = $state.raw<ProfileView | null>(null);
+  /** The views were asked for once (`load`), whatever the answer. */
+  #settled = $state(false);
   readonly flow: AddAccountFlow;
 
   readonly #rt: () => Runtime;
@@ -60,14 +63,37 @@ export class AccountsStore {
     return [...views].sort((a, b) => Number(a.removed) - Number(b.removed));
   }
 
+  /**
+   * The accounts the footer, the composer and the home steps list (profiles.md T2-T4): every
+   * account that was not removed, with its live sign-in state (`profiles_list`), never the
+   * pin's.
+   */
+  get live(): ProfileView[] {
+    return this.list.filter((v) => !v.removed);
+  }
+
+  /** The live list is known: the runtime answered once (or there is no runtime to ask). */
+  get ready(): boolean {
+    return !this.#rt().available || this.#settled;
+  }
+
+  /** The account new chats start with: the saved choice unless removed (`defaultProfile`). */
+  defaultView(saved: string | null): ProfileView | null {
+    return defaultProfile(this.live, saved);
+  }
+
   view(id: ProfileId): ProfileView | undefined {
     return this.list.find((v) => v.profile.id === id);
   }
 
   async load(): Promise<void> {
     if (!this.#rt().available) return;
-    const result = await call(() => this.#rt().profiles.list());
-    if (result.status === 'ok') this.views = result.data;
+    try {
+      const result = await call(() => this.#rt().profiles.list());
+      if (result.status === 'ok') this.views = result.data;
+    } finally {
+      this.#settled = true;
+    }
   }
 
   /** Both lists: the views here and the raw profiles of the sidebar and composer. */

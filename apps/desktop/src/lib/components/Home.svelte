@@ -7,16 +7,17 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { nextPrerequisite } from '$lib/prerequisites';
   import { accounts, app, projects, sessions, settings, ui, addAccount } from '$lib/stores';
-  import { defaultProfile } from '$lib/chats';
   import Composer from './Composer.svelte';
   import RefusalCard from './session/RefusalCard.svelte';
 
   const t = i18n.t;
-  let step = $derived(app.loaded ? nextPrerequisite(app.profiles.length, app.projects.length) : null);
+  // Only accounts that were not removed count, from the live list (profiles.md T4).
+  let step = $derived(
+    app.loaded && accounts.ready ? nextPrerequisite(accounts.list, app.projects.length) : null,
+  );
 
   function signIn(): void {
-    const profile = defaultProfile(app.profiles, settings.defaultProfile);
-    const view = profile ? accounts.view(profile.id) : undefined;
+    const view = accounts.defaultView(settings.defaultProfile) ?? undefined;
     sessions.dismissStartError();
     if (view && accounts.canAdd) accounts.signInAgain(view);
     else ui.openSettings('accounts');

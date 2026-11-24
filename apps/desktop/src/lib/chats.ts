@@ -1,6 +1,7 @@
 // Pure helpers for chats (sessions) in the sidebar, the title bar and the palette.
 
-import type { Profile, ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
+import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
+import type { ProfileView } from '$lib/runtime/types';
 
 /**
  * What a chat's state means to the user (ux-audit P1-5); each also has an icon or text,
@@ -141,17 +142,6 @@ export function initials(label: string): string {
   return text === '' ? '?' : text;
 }
 
-export type LoginState = 'signedIn' | 'notSignedIn';
-
-/**
- * What Dardanus knows about a profile's sign-in without running the CLI: a profile with an
- * identity pin finished sign-in through Dardanus (brief 5.3). The live check (`claude auth
- * status` before each launch) arrives with the session runtime.
- */
-export function loginState(profile: Pick<Profile, 'identityPin'>): LoginState {
-  return profile.identityPin ? 'signedIn' : 'notSignedIn';
-}
-
 /**
  * The project a new chat starts in: the one chosen for the composer, else the project of
  * the most recently active chat, else the first project.
@@ -168,10 +158,17 @@ export function composerProject<T extends { id: ProjectId; missing: boolean }>(
   );
 }
 
-/** The profile new chats start with: the saved choice if it still exists, else the first. */
-export function defaultProfile<T extends Pick<Profile, 'id'>>(
-  profiles: readonly T[],
+/**
+ * The account new chats start with (profiles.md T4), from the live views (`profiles_list`):
+ * the saved choice unless it was removed, else the first signed-in account, else the first
+ * one left. A removed account never is, and a signed-out choice stays (it reads "Sign in").
+ */
+export function defaultProfile<T extends Pick<ProfileView, 'profile' | 'removed' | 'signIn'>>(
+  views: readonly T[],
   saved: string | null,
 ): T | null {
-  return profiles.find((p) => p.id === saved) ?? profiles[0] ?? null;
+  const live = views.filter((v) => !v.removed);
+  return (
+    live.find((v) => v.profile.id === saved) ?? live.find((v) => v.signIn === 'signedIn') ?? live[0] ?? null
+  );
 }
