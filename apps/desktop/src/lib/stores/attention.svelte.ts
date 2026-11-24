@@ -134,7 +134,10 @@ export class AttentionStore implements SessionPart {
     const told = facts.join(' ');
     if (told === this.#told) return;
     this.#told = told;
-    void call(() => this.#deps.rt().attention.state(...facts));
+    void call(() => this.#deps.rt().attention.state(...facts)).then((result) => {
+      // Not heard: the next call says it again, also when nothing changed since.
+      if (result.status === 'error' && this.#told === told) this.#told = '';
+    });
   }
 
   /** A notification click: the chat opens and, for a card, the card shows; else the Inbox. */

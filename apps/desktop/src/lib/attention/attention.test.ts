@@ -168,6 +168,7 @@ function world(over: Partial<AttentionDeps> = {}) {
   store.observe(attention);
   const emit = (id: string, ...batch: SessionEvent[]) => handlers.get(id)?.(batch);
   return {
+    rt,
     calls,
     notified,
     store,
@@ -399,6 +400,24 @@ describe('what the core is told (W3-11, AI-4)', () => {
       'attention.state:1,false,0',
       'attention.state:0,true,0',
       'attention.state:0,true,2',
+    ]);
+  });
+
+  it('is told again when the core did not hear it', async () => {
+    const w = world();
+    const state = vi.mocked(w.rt.attention.state);
+    state.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'platform', code: null, message: 'no window' },
+    });
+    const settled = () => new Promise((r) => setTimeout(r));
+    for (let i = 0; i < 3; i++) {
+      w.attention.sync(1, false, 0);
+      await settled();
+    }
+    expect(state.mock.calls).toEqual([
+      [1, false, 0],
+      [1, false, 0],
     ]);
   });
 });
