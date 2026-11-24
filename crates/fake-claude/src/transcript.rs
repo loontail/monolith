@@ -17,11 +17,19 @@ pub struct Transcript {
     /// False unless the path lies under an explicit `CLAUDE_CONFIG_DIR`.
     pub enabled: bool,
     last_uuid: Option<String>,
+    /// A fork whose copy waits for the file's first entry (`FAKE_CLAUDE_FORK_TRANSCRIPT=first-message`):
+    /// the parent's transcript, copied in when the file is created.
+    seed: Option<PathBuf>,
 }
 
 impl Transcript {
     pub fn new(path: PathBuf, enabled: bool) -> Self {
-        Transcript { path, enabled, last_uuid: None }
+        Transcript { path, enabled, last_uuid: None, seed: None }
+    }
+
+    /// A fork's transcript that is written with its first entry: `seed` is copied in then.
+    pub fn seeded(path: PathBuf, enabled: bool, seed: PathBuf) -> Self {
+        Transcript { path, enabled, last_uuid: None, seed: Some(seed) }
     }
 
     pub fn path_string(&self) -> String {
@@ -29,16 +37,23 @@ impl Transcript {
     }
 
     /// Creates the folder and an empty file (or keeps an existing one).
-    pub fn touch(&self) {
+    pub fn touch(&mut self) {
         if !self.enabled {
             return;
         }
         if let Some(dir) = self.path.parent() {
             let _ = fs::create_dir_all(dir);
         }
+        if let Some(seed) = &self.seed
+            && !self.path.exists()
+            && let Err(e) = fs::copy(seed, &self.path)
+        {
+            log("transcript_error", json!({ "error": e.to_string() }));
+        }
         if let Err(e) = OpenOptions::new().create(true).append(true).open(&self.path) {
             log("transcript_error", json!({ "error": e.to_string() }));
         }
+        self.seed = None;
     }
 
     /// Appends one entry, linking it to the previous one with `parentUuid`.

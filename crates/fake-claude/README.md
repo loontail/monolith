@@ -312,7 +312,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 - The file is created at SessionStart in the TUI and in print mode, and with the first user message in structured mode. Lines are appended per user prompt, assistant message and tool result: `type`, `message`, `uuid`, `parentUuid`, `sessionId`, `cwd`, `version`, `timestamp`. These lines only resemble the internal real format.
 - `--resume <uuid>` looks in the current project folder; `--resume <absolute .jsonl>` uses that file.
-- `--fork-session` copies the transcript to a new id, and SessionStart gets `source: "fork"`.
+- `--fork-session` copies the transcript to a new id (the `--session-id` value when one is given), and SessionStart gets `source: "fork"`. The resumed transcript is never written to. The copy is made at start; `FAKE_CLAUDE_FORK_TRANSCRIPT=first-message` makes it with the fork's first message instead. `FAKE_CLAUDE_FORK_KEEPS_ID=1` ignores `--fork-session` (the conversation keeps the resumed id and its file, a CLI that did not fork), and `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID=1` gives the fork an id of its own (W3-12's init guard).
 
 ## Environment variables
 
@@ -327,6 +327,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |
 | `FAKE_CLAUDE_SEED` | Seed (a number or any string) for session ids, message ids, tool ids and reply and flood text. Timestamps stay wall-clock. The same seed gives the same session id, so use a fresh `CLAUDE_CONFIG_DIR` per run, or pass `--session-id`. |
 | `FAKE_CLAUDE_MODEL` | Default model name (`fake-model`). |
+| `FAKE_CLAUDE_FORK_KEEPS_ID`, `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID`, `FAKE_CLAUDE_FORK_TRANSCRIPT` | `--fork-session` that keeps the resumed id, a fork that takes an id of its own, and when the fork's transcript is written (`start` or `first-message`); see Transcript. |
 | `FAKE_CLAUDE_BYPASS_DISABLED` | `1`: bypass is off as by a policy the host cannot read (server-managed, `--restricted`). A start in `bypassPermissions` exits 1 with a message, and `set_permission_mode bypassPermissions` gets an error (`// shape:` texts). |
 | `FAKE_CLAUDE_STEP_MS` | Delay between turn steps in the TUI (default 30; tests use 0). |
 | `FAKE_CLAUDE_PROBE_MS` | Wait for the OSC 7501 reply (default 300). |
