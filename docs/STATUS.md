@@ -515,7 +515,13 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3, plus early wave 4):
+Running:
+- **W2-02F (V1 fix-forward, F1-F19):** `task/w2-02f`.
+- **W4-08a (browser pane engine).**
+- **SEC-01 (dev CSP, refused-root messages).**
+- **W4-07 (MCP library).**
+- **W5-05 (office, notebooks, archives, fonts, data).**
+- **W5-04 (3D and CAD viewer).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -547,7 +553,8 @@ Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verifi
 
 Next:
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
-- **V1 fix-forward:** F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
+- **V1 fix-forward:** W2-02F, F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
+- **After W2-02F merges:** delete V1's unscrubbed raw captures, `%LOCALAPPDATA%\Dardanus-dev\scratch1-raw` (44 files, outside the repository).
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
@@ -592,7 +599,7 @@ Open follow-ups:
 - **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
-- **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; STATUS has no record of consent for the rust-analyzer one.
+- **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; for the rust-analyzer one, the lead reports: told the user before it ran, no explicit yes.
 - **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
