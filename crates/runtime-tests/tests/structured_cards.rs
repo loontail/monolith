@@ -62,6 +62,7 @@ async fn permission_cards_allow_deny_and_expire_into_a_denial() {
         form_values: None,
         message: Some("not now".into()),
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), deny).await.unwrap();
     let failed = rec.next_kind(from, EventKind::ToolCallFailed).await;
@@ -107,6 +108,7 @@ async fn ask_user_question_answers_reach_the_cli() {
         form_values: Some(json!({ "q0": "Red" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -142,6 +144,7 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
         form_values: None,
         message: Some("add tests first".into()),
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), keep).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
@@ -176,6 +179,7 @@ async fn elicitations_arrive_through_the_hook_and_are_answered_from_the_card() {
         form_values: Some(json!({ "color": "teal" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     chat.answer(request_id(&opened), answer).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;

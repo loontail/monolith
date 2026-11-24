@@ -139,6 +139,7 @@ impl ClaudeAdapter {
                 generation: 0,
                 launching: false,
                 ultracode: req.ultracode,
+                add_dirs: merge_folders(&[], &req.add_dirs),
                 status: "exited",
                 reason: None,
                 pending: HashMap::new(),

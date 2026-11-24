@@ -17,7 +17,13 @@ pub fn until_bt07(o: Options) -> Options {
 }
 
 pub fn pick(id: &str) -> InteractionAnswer {
-    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None, destination: None }
+    InteractionAnswer {
+        option_id: Some(id.into()),
+        form_values: None,
+        message: None,
+        destination: None,
+        interrupt: false,
+    }
 }
 
 pub fn text(t: &str) -> ChatMessage {

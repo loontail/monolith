@@ -389,6 +389,7 @@ mod tests {
                 form_values: None,
                 message: None,
                 destination: None,
+                interrupt: false,
             },
             &input,
         )

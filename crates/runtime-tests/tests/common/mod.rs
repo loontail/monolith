@@ -447,7 +447,13 @@ impl Harness {
         let mut start = self.start_request(profile, self.chat_session(profile));
         start.permission_mode = mode.map(str::to_string);
         let chat = adapter
-            .open_chat(ChatRequest { start, trusted_fingerprint: trusted, resume: false, ultracode: false })
+            .open_chat(ChatRequest {
+                start,
+                trusted_fingerprint: trusted,
+                resume: false,
+                ultracode: false,
+                add_dirs: vec![],
+            })
             .unwrap();
         let rec = Recorder::of(&chat);
         (chat, rec)

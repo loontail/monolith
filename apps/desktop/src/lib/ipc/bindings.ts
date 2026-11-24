@@ -167,6 +167,12 @@ export const commands = {
 	 */
 	sessionApplySettings: (sessionId: SessionId, settings: ChatSettings_Deserialize, options?: InvokeOptions) => typedError<SettingsResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_apply_settings", { sessionId, settings }, options)),
 	/**
+	 *  Removes one folder from the chat's Folders list (exact match): a user action in the
+	 *  chat's Folders view. It applies from the next start (the running process keeps the
+	 *  folders it was given). Returns the folders that stay.
+	 */
+	sessionRemoveFolder: (sessionId: SessionId, folder: string, options?: InvokeOptions) => typedError<string[], CommandError_Serialize>(__TAURI_INVOKE("session_remove_folder", { sessionId, folder }, options)),
+	/**
 	 *  The model catalog a profile's CLI last reported (kept from each chat start), for the
 	 *  home composer before a chat runs. Empty when no chat of the profile has run yet.
 	 */
@@ -295,6 +301,12 @@ export type ChatOptions_Deserialize = {
 	effort?: string | null,
 	/**  Ultracode on (`None` and `false`: off). */
 	ultracode?: boolean | null,
+	/**
+	 *  The chat's Folders list, each passed as `--add-dir` on every launch (`None`: none).
+	 *  It grows from the user's answer on an `addDirectories` card option (the adapter's
+	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
+	 */
+	addDirs?: string[] | null,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -306,6 +318,12 @@ export type ChatOptions_Serialize = {
 	effort: string | null,
 	/**  Ultracode on (`None` and `false`: off). */
 	ultracode: boolean | null,
+	/**
+	 *  The chat's Folders list, each passed as `--add-dir` on every launch (`None`: none).
+	 *  It grows from the user's answer on an `addDirectories` card option (the adapter's
+	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
+	 */
+	addDirs: string[] | null,
 };
 
 /**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
@@ -579,6 +597,12 @@ export type InteractionAnswer_Deserialize = {
 	 *  keeps the option's own `scope`.
 	 */
 	destination?: string | null,
+	/**
+	 *  "Deny and stop": a deny that also ends the turn (`interrupt: true` on the
+	 *  control-protocol deny). Only for a deny on a chat's `can_use_tool` card; any other
+	 *  answer with it is refused.
+	 */
+	interrupt?: boolean,
 };
 
 export type InteractionAnswer_Serialize = {
@@ -591,6 +615,12 @@ export type InteractionAnswer_Serialize = {
 	 *  keeps the option's own `scope`.
 	 */
 	destination: string | null,
+	/**
+	 *  "Deny and stop": a deny that also ends the turn (`interrupt: true` on the
+	 *  control-protocol deny). Only for a deny on a chat's `can_use_tool` card; any other
+	 *  answer with it is refused.
+	 */
+	interrupt: boolean,
 };
 
 export type InteractionKind = { type: "permission" } | { type: "question" } | { type: "planApproval" } | { type: "elicitation" } | { type: "auth" } | { type: "other"; value: string };

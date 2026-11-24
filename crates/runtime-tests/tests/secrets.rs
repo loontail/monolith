@@ -52,6 +52,7 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
             form_values: None,
             message: None,
             destination: None,
+            interrupt: false,
         },
     )
     .await

@@ -51,7 +51,13 @@ fn card(name: &str, ctx: &DecisionContext<'_>) -> PendingInteraction {
 }
 
 fn pick(id: &str) -> InteractionAnswer {
-    InteractionAnswer { option_id: Some(id.into()), form_values: None, message: None, destination: None }
+    InteractionAnswer {
+        option_id: Some(id.into()),
+        form_values: None,
+        message: None,
+        destination: None,
+        interrupt: false,
+    }
 }
 
 fn answer(p: &PendingInteraction, a: &InteractionAnswer) -> Value {
@@ -105,6 +111,7 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
                 form_values: None,
                 message: Some("use npm ci".into()),
                 destination: None,
+                interrupt: false,
             }
         ),
         json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": {
@@ -116,6 +123,7 @@ fn tool_approval_offers_exactly_the_suggestions_it_can_echo() {
         form_values: Some(json!({ "command": "rm -rf /" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     assert!(answer(&p, &sneaky)["hookSpecificOutput"]["decision"].get("updatedInput").is_none());
     assert_eq!(answer_body(&p, &pick("always-3")), Err(AnswerError::UnknownOption("always-3".into())));
@@ -214,6 +222,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         form_values: Some(json!({ "q0": "React", "q1": ["Windows", "Linux"] })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     let questions = load("PermissionRequest-askuserquestion")["tool_input"]["questions"].clone();
     assert_eq!(
@@ -228,6 +237,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         form_values: Some(json!({ "q0": "Svelte", "q1": ["Windows"] })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     assert!(matches!(answer_body(&p, &invented), Err(AnswerError::Invalid(_))));
     let missing = InteractionAnswer {
@@ -235,6 +245,7 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
         form_values: Some(json!({ "q0": "React" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     assert_eq!(answer_body(&p, &missing), Err(AnswerError::MissingFormValues));
     assert_eq!(answer(&p, &pick("decline"))["hookSpecificOutput"]["decision"]["behavior"], "deny");
@@ -266,6 +277,7 @@ fn plan_approval_options_and_answers() {
         form_values: None,
         message: Some("Add a migration step".into()),
         destination: None,
+        interrupt: false,
     };
     assert_eq!(
         answer(&p, &feedback),
@@ -292,6 +304,7 @@ fn elicitations_form_and_url() {
         form_values: Some(json!({ "username": "alice", "extra": "dropped" })),
         message: None,
         destination: None,
+        interrupt: false,
     };
     assert_eq!(
         answer(&p, &accept),
