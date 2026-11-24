@@ -19,9 +19,20 @@
 // W3-01c: "Ask to cancel" on a scheduled row fills the composer with a message for Claude
 // (no control request cancels a cron or a wakeup); it sends nothing. `checklistOpen` is the
 // activity line's checklist chip, expanded or not (a view state).
+//
+// W3-01b: selectors only. `backgroundOf` is one chat's count (its sidebar row, its chat tab,
+// its project's sum) and `appWide` every chat's (the title bar's popover, W3-11's status
+// bar), both from the same live set and jobs as the activity line (lib/activity/aggregates.ts).
 
 import type { ChatEvent, LiveTask, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
 import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
+import {
+  NO_APP_BACKGROUND,
+  appBackground,
+  chatBackground,
+  type AppBackground,
+  type Background,
+} from '$lib/activity/aggregates';
 import { stopConfirms } from '$lib/activity/model';
 import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
 import { formatClock } from '$lib/chat/format';
@@ -213,6 +224,25 @@ export class ActivityStore implements SessionPart {
 
   constructor(ctx: SessionsContext | null = null) {
     this.#ctx = ctx;
+  }
+
+  // -------------------------------------------------------------------------------------
+  // Selectors (W3-01b): reads only
+
+  /**
+   * One chat's background work: the CLI's live set and its pending jobs (brief §8.5). A chat
+   * whose events this run never attached has none to show (every process of this run was
+   * started or resumed from an attached chat).
+   */
+  backgroundOf(id: SessionId): Background {
+    return chatBackground(this.#ctx?.live.get(id)?.parts.activity);
+  }
+
+  /** Every chat with background work and the app-wide sum (title bar; W3-11's status bar). */
+  get appWide(): AppBackground {
+    const live = this.#ctx?.live;
+    if (!live) return NO_APP_BACKGROUND;
+    return appBackground([...live].map(([id, session]) => [id, session.parts.activity] as const));
   }
 
   onEvent(session: LiveSession, event: ChatEvent): void {

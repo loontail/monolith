@@ -5,12 +5,17 @@
 // its counts (PROJECT_COUNTS): each counts some of its chats and renders when non-zero. A WP
 // adds its component and one line in a list; nothing here may offer another account (C5).
 // The state counts (W2-07b) count by `rowState`, the function behind each row's state icon,
-// so they always match the rows.
+// so they always match the rows. W3-01b: a chat row's background work (`trailing`) and a
+// project's sum (`background`) read the same per-chat count, so the sum is the rows' total.
 
 import type { Component } from 'svelte';
+import { sumBackground } from '$lib/activity/aggregates';
 import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
+import { sessions } from '$lib/stores';
+import ProjectRunning from '../activity/ProjectRunning.svelte';
+import RunningChip from '../activity/RunningChip.svelte';
 import SidebarBypassBadge from '../bypass/SidebarBypassBadge.svelte';
 import BranchGlyph from '../chat/branch/BranchGlyph.svelte';
 import WorktreeGlyph from '../worktrees/WorktreeGlyph.svelte';
@@ -38,8 +43,12 @@ export const CHAT_ROW_SLOTS: ChatRowSlots = {
     { id: 'worktree', component: WorktreeGlyph },
     { id: 'branch', component: BranchGlyph },
   ],
-  // W3-03: a bypass chat (ux-audit P0-3).
-  trailing: [{ id: 'bypass', component: SidebarBypassBadge }],
+  trailing: [
+    // W3-03: a bypass chat (ux-audit P0-3).
+    { id: 'bypass', component: SidebarBypassBadge },
+    // W3-01b: background work, the CLI's live set and pending jobs ("2 agents · 1 command").
+    { id: 'background', component: RunningChip },
+  ],
 };
 
 export interface ProjectCountProps {
@@ -57,10 +66,16 @@ export interface ProjectCount {
 const inState = (state: ChatState) => (chats: readonly SessionListItem[]) =>
   chats.filter((c) => rowState(c) === state).length;
 
+/** The background work of the chats, added up (the numbers their rows show). */
+export const inBackground = (chats: readonly SessionListItem[]): number =>
+  sumBackground(chats.map((c) => sessions.activity.backgroundOf(c.session.id))).total;
+
 export const PROJECT_COUNTS: readonly ProjectCount[] = [
   { id: 'waiting', count: inState('attention'), component: WaitingCount },
   { id: 'working', count: inState('working'), component: WorkingCount },
   { id: 'failed', count: inState('error'), component: FailedCount },
+  // W3-01b: the chats' background tasks and pending jobs.
+  { id: 'background', count: inBackground, component: ProjectRunning },
 ];
 
 /** The counts a collapsed project shows: the non-zero ones, in list order. */

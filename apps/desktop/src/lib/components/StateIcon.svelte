@@ -1,6 +1,8 @@
 <script lang="ts">
   // A chat's state: a small icon plus its name for assistive tech and a tooltip; hue is
   // never the only cue (ui-v2 3). Working pulses; a new result is a solid dot; idle a ring.
+  // W3-01b: `background` turns an idle chat whose background work runs on into "Background"
+  // (a ring that breathes, in the working colour); every other state stays as it is.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CirclePause from '@lucide/svelte/icons/circle-pause';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -8,7 +10,11 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
-  let { state, class: className }: { state: ChatState; class?: string } = $props();
+  let {
+    state,
+    background = false,
+    class: className,
+  }: { state: ChatState; background?: boolean; class?: string } = $props();
 
   const label: Record<ChatState, MessageKey> = {
     working: 'chat.state.working',
@@ -23,8 +29,9 @@
     interrupted: 'chat.state.interruptedHint',
     result: 'chat.state.resultHint',
   };
-  let name = $derived(i18n.t(label[state]));
-  let tip = $derived(i18n.t(hint[state] ?? label[state]));
+  let shown = $derived(background && state === 'idle');
+  let name = $derived(i18n.t(shown ? 'activity.state.background' : label[state]));
+  let tip = $derived(i18n.t(shown ? 'activity.state.background.hint' : (hint[state] ?? label[state])));
 </script>
 
 <span
@@ -32,9 +39,11 @@
   role="img"
   aria-label={name}
   title={tip}
-  data-state={state}
+  data-state={shown ? 'background' : state}
 >
-  {#if state === 'working'}
+  {#if shown}
+    <span class="background size-2 rounded-full border-[1.5px] border-state-working"></span>
+  {:else if state === 'working'}
     <span class="working size-2 rounded-full bg-state-working"></span>
   {:else if state === 'attention'}
     <CircleAlert class="size-3.5 text-state-attention" strokeWidth={2.25} />
@@ -52,6 +61,23 @@
 <style>
   .working {
     animation: pulse 1.6s var(--ease) infinite;
+  }
+  .background {
+    animation: breathe 2.4s var(--ease) infinite;
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.4;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .background {
+      animation: none;
+    }
   }
   @keyframes pulse {
     0%,
