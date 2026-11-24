@@ -11,6 +11,7 @@ mod bash;
 mod big;
 mod denials;
 mod elicit;
+mod mcpcall;
 mod notices;
 mod outside;
 mod plan;
@@ -116,6 +117,9 @@ impl Chat {
         }
         if lower.contains("skill") {
             self.skill(acc, notes)?;
+        }
+        if lower.contains("mcpcall") {
+            self.mcp_call(acc, notes)?;
         }
         if lower.contains("autodeny") {
             self.auto_deny(acc, notes)?;
