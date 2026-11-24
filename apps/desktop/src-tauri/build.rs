@@ -38,7 +38,7 @@ fn main() {
     };
     let app_manifest = tauri_build::AppManifest::new().commands(APP_COMMANDS).permissions_path_pattern(pattern);
 
-    // The viewer frames' pages (W4-01, src/viewproto.rs, ADR 0021).
+    // The viewer frames' pages (W4-01, src/viewproto.rs, ADR 0022).
     if let Err(e) = write_viewer_bundle() {
         eprintln!("cannot embed the viewer pages: {e}");
         std::process::exit(1);

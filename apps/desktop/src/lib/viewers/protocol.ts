@@ -1,4 +1,4 @@
-// The viewer frames' message schema (W4-01; ADR 0021; ide §5.4). Shared by the UI (the
+// The viewer frames' message schema (W4-01; ADR 0022; ide §5.4). Shared by the UI (the
 // parent, $lib/viewers/frames) and the pages in src-viewers/, which import this file by path,
 // so both sides parse with the same code. No imports: the viewer build bundles it alone.
 //

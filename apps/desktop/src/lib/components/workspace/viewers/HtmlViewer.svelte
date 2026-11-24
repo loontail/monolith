@@ -1,6 +1,6 @@
 <script lang="ts">
   // Static HTML (W4-01; ide-program §2.2): the page shows in a viewer frame, inside a nested
-  // frame sandboxed without scripts, forms, popups or navigation (ADR 0021). Scripts, event
+  // frame sandboxed without scripts, forms, popups or navigation (ADR 0022). Scripts, event
   // handlers, frames, plugins, refreshes and remote addresses are removed first, and the
   // policy blocks every connection, so the page runs nothing and loads nothing from the
   // network. Its relative images, style sheets and fonts come from the same root: the frame

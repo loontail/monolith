@@ -3,7 +3,7 @@
 //! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
 //! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
 //! reach the page and the terminal; devtools exist in debug builds only. The viewer frames'
-//! handler goes on the same webview (viewproto.rs, ADR 0021).
+//! handler goes on the same webview (viewproto.rs, ADR 0022).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -98,7 +98,7 @@ pub enum ViewerHandlerError {
     Unsupported,
 }
 
-/// Answers the viewer origin on this webview and keeps its frames on it (W4-01, ADR 0021;
+/// Answers the viewer origin on this webview and keeps its frames on it (W4-01, ADR 0022;
 /// what is served and allowed is viewproto.rs's). Runs on the UI thread.
 #[cfg(windows)]
 pub fn install_viewer_handler(
