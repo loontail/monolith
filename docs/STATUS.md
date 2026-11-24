@@ -507,10 +507,6 @@ Next:
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
-Waiting for the user (CLAUDE.md edits, which need the user's own yes):
-- **Proposed line (lead), not applied:** "Platform code: OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `dardanus-platform` or the allowlisted files in `docs/design/portability.md` §2; never compare paths by `cfg!(windows)`; a non-Windows function without a real implementation returns a typed error, never an empty or default value." The crate `dardanus-platform` does not exist before P-06.
-- **Already applied without it:** f3e184c added the `FAKE_CLAUDE_*` clause to the clean-env bullet at the lead's request. The user keeps or reverts it.
-
 Open follow-ups:
 - **Bridge:**
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
