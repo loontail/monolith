@@ -678,6 +678,12 @@ impl Workspace {
         Self::served(&r)
     }
 
+    /// A file of a root, by the root's id (a local page's files; W4-08a).
+    pub fn open_root(&self, id: &RootId, rel: &str) -> FsResult<Served> {
+        let r = self.resolve(id, rel)?;
+        Self::served(&r)
+    }
+
     /// The file a `/c/<capability>` URL names (checked again by the guard).
     pub fn open_capability(&self, token: &str) -> FsResult<Served> {
         if !roots::is_token(token) {
