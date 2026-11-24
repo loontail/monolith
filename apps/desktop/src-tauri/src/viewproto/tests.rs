@@ -347,6 +347,10 @@ fn the_frame_probe_ran_on_this_tauri_stack() {
         "loopback-escapes-closed",
         "eval-blocked",
         "capability-url-streams",
+        "model-ipc-blocked",
+        "model-worker-policy",
+        "model-no-network",
+        "model-hostile-stays-responsive",
     ] {
         assert!(checks.iter().any(|c| c["id"] == id), "the probe record has no {id}");
     }

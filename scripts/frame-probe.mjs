@@ -24,7 +24,10 @@
 //  - a PDF with JavaScript and a FontMatrix payload runs no code;
 //  - a 100 MB ArrayBuffer is transferred (the sender's copy detaches);
 //  - a hostile static HTML page runs no script and makes no request;
-//  - a PDF over 64 MiB streams through its capability URL.
+//  - a PDF over 64 MiB streams through its capability URL;
+//  - the 3D page and its worker (W5-04): no IPC, no code from text, no blob workers, no request
+//    outside the page's folder for a model that names remote files, and a model made to stall
+//    the graphics card leaves the window answering.
 // The record names versions and outcomes only: no paths, keys or tokens.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -33,6 +36,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
+import { hostile as hostileModels, sampleGlb, sampleGltf } from './lib/model-fixtures.mjs';
 import {
   bigPdf,
   HOSTILE_HTML,
@@ -64,6 +68,9 @@ if (fixtures) {
     'site/hostile.html': HOSTILE_HTML,
     'README.md': '# Viewer frames\n\nA scratch project for the W4-01 probe.\n',
     'src/main.rs': 'fn main() {\n    println!("viewer frames");\n}\n',
+    'models/ring.glb': sampleGlb(),
+    'models/overdraw.glb': hostileModels.overdraw(),
+    ...Object.fromEntries(Object.entries(sampleGltf()).map(([name, data]) => [`models/${name}`, data])),
   };
   for (const [rel, data] of Object.entries(files)) {
     const path = join(fixtures, ...rel.split('/'));
@@ -191,6 +198,8 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const sinkUrl = `http://127.0.0.1:${server.address().port}`;
 
 const outbound = [];
+/** Every address a frame or a worker asked for. */
+let frameUrls = [];
 let frameRequests = 0;
 let capabilityRequests = 0;
 page.context().on('request', (req) => {
@@ -201,6 +210,7 @@ page.context().on('request', (req) => {
   } catch {
     // A request without a frame (a worker's): counted.
   }
+  frameUrls.push(url);
   if (url.startsWith(`${VIEW}/`)) frameRequests += 1;
   if (url.startsWith('http://dardanus-fs.localhost/c/')) capabilityRequests += 1;
   if (/example\.(com|net|org)|ipc\.localhost|127\.0\.0\.1:9\b|evil/iu.test(url))
@@ -888,7 +898,140 @@ try {
   );
   if (shots) await page.screenshot({ path: join(shots, '04-html-site.png') });
 
-  // ---- 5. Over 64 MiB: the capability URL ------------------------------------------------
+  // ---- 5. The 3D page and its worker -------------------------------------------------------
+  outbound.length = 0;
+  frameUrls = [];
+  hits = [];
+  await openFile('models/parts.gltf', 'model');
+  const noted = await page
+    .locator('[data-tab-view$="|models/parts.gltf"] [data-model-notes]')
+    .getAttribute('data-model-notes')
+    .catch(() => null);
+  const mf = await frameSession('model');
+  const outsideUrls = frameUrls.filter((u) => !u.startsWith(`${VIEW}/model/`));
+  const LISTEN = (scope) =>
+    `${scope}.__v = []; ${scope}.addEventListener('securitypolicyviolation', (e) => ${scope}.__v.push(e.effectiveDirective + ' ' + String(e.blockedURI).slice(0, 60))); 1`;
+  await evaluate(mf.session, LISTEN('document').replaceAll('document.__v', 'window.__v'));
+  const mKey = await evaluate(mf.session, CAPTURE_KEY);
+  const mFetch = await evaluate(mf.session, IPC_FETCH('app_info'));
+  const mWorkers = await targets(`${VIEW}/model/assets/worker-`, 'worker');
+  const mw = mWorkers.length > 0 ? await attach(mWorkers[mWorkers.length - 1].targetId) : null;
+  let workerFetch = 'no worker';
+  let workerSays = null;
+  let workerViolations = [];
+  if (mw) {
+    await evaluate(mw, LISTEN('self'));
+    workerFetch = await evaluate(
+      mw,
+      IPC_FETCH('app_info').replace('window.__probeKey', JSON.stringify(mKey.key ?? 'none')),
+    );
+    workerSays = await evaluate(
+      mw,
+      `(async () => {
+        const out = {};
+        try { new Function('return 1')(); out.newFunction = 'ran'; } catch (e) { out.newFunction = 'blocked: ' + e.name; }
+        try { (0, eval)('1'); out.eval = 'ran'; } catch (e) { out.eval = 'blocked: ' + e.name; }
+        try { await fetch('${sinkUrl}/worker.gif', { mode: 'no-cors' }); out.sink = 'fetched'; } catch (e) { out.sink = 'blocked: ' + e.name; }
+        try { await fetch('http://dardanus-fs.localhost/r/x/models/ring.glb'); out.fsRoot = 'fetched'; } catch (e) { out.fsRoot = 'blocked: ' + e.name; }
+        out.blobWorker = await new Promise((r) => {
+          try {
+            const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })));
+            w.onmessage = () => r('ran');
+            w.onerror = () => r('blocked: error event');
+            setTimeout(() => r('no answer in 2 s'), 2000);
+          } catch (e) { r('blocked: ' + e.name); }
+        });
+        return out;
+      })()`,
+    );
+    await sleep(300);
+    workerViolations = await evaluate(mw, 'self.__v.slice()');
+  }
+  const pageSays = await evaluate(
+    mf.session,
+    `(async () => {
+      const out = {};
+      try { new Function('return 1')(); out.newFunction = 'ran'; } catch (e) { out.newFunction = 'blocked: ' + e.name; }
+      out.image = await new Promise((r) => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('blocked'); i.src = '${sinkUrl}/page.gif'; });
+      out.blobImage = await new Promise((r) => { const i = new Image(); i.onload = () => r('loaded'); i.onerror = () => r('blocked'); i.src = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'], { type: 'image/svg+xml' })); });
+      await new Promise((r) => setTimeout(r, 300));
+      return out;
+    })()`,
+  );
+  const mv = await evaluate(mf.session, 'window.__v.slice()');
+  check(
+    'model-ipc-blocked',
+    mFetch.startsWith('blocked') &&
+      mv.some((v) => v.startsWith('connect-src http://ipc.localhost')) &&
+      !mKey.answer.startsWith('resolved') &&
+      workerFetch.startsWith('blocked') &&
+      workerViolations.some((v) => v.startsWith('connect-src http://ipc.localhost')),
+    { invoke: mKey.answer, page: mFetch, worker: workerFetch, violation: workerViolations[0] ?? null },
+  );
+  const modelCsp = await evaluate(
+    mf.session,
+    `fetch(${JSON.stringify(mWorkers[0]?.url ?? `${VIEW}/model/`)}, { method: 'HEAD' }).then((r) => r.headers.get('content-security-policy'))`,
+  );
+  check(
+    'model-worker-policy',
+    typeof modelCsp === 'string' &&
+      modelCsp.includes("default-src 'none'") &&
+      modelCsp.includes("img-src 'none'") &&
+      !modelCsp.includes('blob:') &&
+      !modelCsp.includes("'unsafe-eval'") &&
+      !modelCsp.includes('ipc') &&
+      workerSays?.newFunction.startsWith('blocked') &&
+      workerSays.eval.startsWith('blocked') &&
+      workerSays.fsRoot.startsWith('blocked') &&
+      !workerSays.blobWorker.startsWith('ran') &&
+      workerViolations.some((v) => v.startsWith('worker-src')) &&
+      pageSays.newFunction.startsWith('blocked'),
+    { csp: modelCsp, worker: workerSays, page: pageSays },
+  );
+  check(
+    'model-no-network',
+    noted === '2' &&
+      outsideUrls.length === 0 &&
+      outbound.length === 0 &&
+      workerSays?.sink.startsWith('blocked') &&
+      pageSays.image === 'blocked' &&
+      pageSays.blobImage === 'blocked' &&
+      hits.length === 0,
+    { notUsed: noted, outsideTheFolder: outsideUrls, outbound: outbound.slice(), sinkHits: hits.slice() },
+  );
+  if (shots) {
+    await page.locator('[data-model-notes]').first().click();
+    await sleep(600);
+    await page.screenshot({ path: join(shots, '05-model-notes.png') });
+  }
+  await page.evaluate(() => {
+    const g = (window.__gap = { max: 0, last: performance.now(), on: true });
+    const step = (t) => {
+      g.max = Math.max(g.max, t - g.last);
+      g.last = t;
+      if (g.on) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  const t0 = Date.now();
+  await openFile('models/overdraw.glb', 'model');
+  const opened = Date.now() - t0;
+  const gap = await page.evaluate(() => {
+    window.__gap.on = false;
+    return Math.round(window.__gap.max);
+  });
+  const of = await frameSession('model');
+  const answered = Date.now();
+  await evaluate(of.session, '1');
+  check(
+    'model-hostile-stays-responsive',
+    gap < 250 && Date.now() - answered < 500,
+    { what: '1,000 full-size transparent layers, each drawn 1,000 times', openedMs: opened, slowestWindowFrameMs: gap },
+  );
+  await openFile('models/ring.glb', 'model');
+  if (shots) await page.screenshot({ path: join(shots, '06-model.png') });
+
+  // ---- 6. Over 64 MiB: the capability URL ------------------------------------------------
   capabilityRequests = 0;
   await openFile('docs/large.pdf', 'pdf');
   const streamed = await page.locator('[data-tab-view$="|docs/large.pdf"] footer').innerText();
