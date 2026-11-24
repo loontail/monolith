@@ -1,0 +1,98 @@
+// What ESLint does not read (stylesheets, editor themes) and what must stay true of the whole
+// tree (docs/design/redesign/design-system.md 5.12): no colour values outside the tokens, no text
+// under 12 px, and no name of the palettes before the redesign.
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const src = fileURLToPath(new URL('../', import.meta.url));
+const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));
+
+function walk(dir: string, pattern: RegExp): { path: string; text: string }[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (name === 'node_modules' || name === 'dist') return [];
+    if (statSync(path).isDirectory()) return walk(path, pattern);
+    return pattern.test(name)
+      ? [{ path: relative(src, path).split(sep).join('/'), text: readFileSync(path, 'utf8') }]
+      : [];
+  });
+}
+
+/** `path: match` for every match of `pattern` outside comments. */
+function hits(files: { path: string; text: string }[], pattern: RegExp): string[] {
+  return files.flatMap(({ path, text }) =>
+    [...text.replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*/g, '').matchAll(pattern)].map(
+      (m) => `${path}: ${m[0]}`,
+    ),
+  );
+}
+
+const components = walk(join(src, 'lib', 'components'), /\.svelte$/);
+const sources = walk(src, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
+const stylesheets = walk(src, /\.css$/);
+
+describe('colours', () => {
+  it('have values in the tokens only, never in a component', () => {
+    expect(hits(components, /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/gi)).toEqual([]);
+    expect(hits(components, /\b(?:rgb|rgba|hsl|hsla|oklch)\(\s*\d/g)).toEqual([]);
+    const others = stylesheets.filter((f) => f.path !== 'styles/tokens.css');
+    expect(hits(others, /#[0-9a-f]{3,8}(?![0-9a-z])|\b(?:rgb|rgba|hsl|hsla)\(\s*\d/gi)).toEqual([]);
+  });
+
+  it('of editor themes are tokens', () => {
+    const themes = sources.filter((f) => /EditorView\.(?:theme|baseTheme)\(/.test(f.text));
+    expect(themes.length).toBeGreaterThanOrEqual(4);
+    expect(hits(themes, /#[0-9a-f]{6}|\b(?:rgb|rgba|hsl)\(\s*\d/gi)).toEqual([]);
+  });
+
+  it('follow one switch, data-theme: there is no dark class', () => {
+    expect(hits(sources, /(?<![\w-])dark:[a-z-]|:global\(\.dark\)|\.dark\s|class="dark"/g)).toEqual([]);
+  });
+});
+
+describe('text', () => {
+  it('is never under 12 px in a stylesheet or a theme object', () => {
+    const small = (files: { path: string; text: string }[]) =>
+      files.flatMap(({ path, text }) =>
+        [...text.matchAll(/(?:font-size:|fontSize: ?['"`]?|font:[^;{}]*?)\s*([0-9.]+)px/g)]
+          .filter((m) => Number(m[1]) < 12)
+          .map((m) => `${path}: ${m[0]}`),
+      );
+    expect(small(sources)).toEqual([]);
+    expect(small(walk(viewers, /\.css$/))).toEqual([]);
+    // Relative sizes have a floor.
+    expect(hits(stylesheets, /font-size:\s*(?!max\(12px)[0-9.]*[0-9](?:em|rem|%)/g)).toEqual([]);
+  });
+});
+
+describe('names from before the redesign', () => {
+  it('are gone: variables, classes, utilities', () => {
+    expect(
+      hits(
+        sources,
+        /var\(--(?:foreground|background|body|border|state-|muted|secondary|accent|popover|sidebar|composer|bubble|code[,)]|code-head|inline-code|input|ring|backdrop|shadow-color|scrollbar|destructive|faint|editor-line|editor-match|editor-review|titlebar-h|statusbar-h)/g,
+      ),
+    ).toEqual([]);
+    expect(hits(components, /(?<![\w-])eyebrow(?![\w-])|shadow-popover|md-compact/g)).toEqual([]);
+  });
+
+  it('every CSS variable the sources read is defined', () => {
+    const defined = new Set(
+      sources.flatMap((f) =>
+        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:/g)].map((m) => m[1] as string),
+      ),
+    );
+    const read = sources.flatMap((f) =>
+      [...f.text.matchAll(/var\(--([a-z][a-z0-9-]*)/g)].map((m) => `${f.path}: ${m[1] as string}`),
+    );
+    const unknown = read.filter((r) => {
+      const name = r.split(': ')[1] as string;
+      // Tailwind's and bits-ui's own, and the numbered ones that are built from a number.
+      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-)/.test(name);
+    });
+    expect(unknown).toEqual([]);
+  });
+});
