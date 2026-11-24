@@ -216,10 +216,6 @@ export class LayoutStore {
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
   }
-  /** The sets whose strip holds tab `id` (a page's tab stays with its project). */
-  holds(id: string): boolean {
-    return Object.values(this.sets).some((s) => s.tabs.some((t) => t.id === id));
-  }
   patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'line'>>): void {
     this.#update((s) => patchTab(s, id, patch));
   }

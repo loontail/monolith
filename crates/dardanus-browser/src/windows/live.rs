@@ -1523,6 +1523,7 @@ fn downloads_wait_for_the_user() {
     let info = live.wait("the page stays", || live.info(tab).filter(|t| !t.loading));
     assert_eq!((info.url.as_str(), info.error), (url.as_str(), None));
     assert!(live.engine.downloads().unwrap().is_empty());
+    assert_eq!(live.refusals(0), [], "the user's own no is not something that was blocked");
     // Accepted: beside the user's own file, whole.
     let prompt = fetch("/file.zip");
     live.answer(&prompt, Answer::Accept { text: None });

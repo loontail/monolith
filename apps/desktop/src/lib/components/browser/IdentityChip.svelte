@@ -64,7 +64,16 @@
         </button>
       {/snippet}
     </DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="w-64">
+    <DropdownMenu.Content
+      align="end"
+      class="w-64"
+      onCloseAutoFocus={(e) => {
+        // On a new tab the next thing is its address.
+        if (page.tab !== null || page.last) return;
+        e.preventDefault();
+        document.querySelector<HTMLElement>('[data-browser-address]')?.focus();
+      }}
+    >
       <DropdownMenu.Group>
         <DropdownMenu.GroupHeading>{t('browser.identity.heading')}</DropdownMenu.GroupHeading>
         {#each browser.status?.identities ?? [] as view (identityKey(view.identity))}

@@ -17,6 +17,7 @@ export const browser = area(['browser.'], {
   'browser.bar.reload': 'Reload',
   'browser.bar.stop': 'Stop',
   'browser.bar.address': 'Address',
+  'browser.bar.go': 'Go to the address',
   'browser.bar.placeholder': 'Type an address',
   'browser.bar.placeholderSearch': 'Type an address or search',
   'browser.bar.more': 'More',

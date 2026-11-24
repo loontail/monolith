@@ -351,10 +351,15 @@ fn windows_and_files(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<(
             let Some(a) = args else { return Ok(()) };
             // A download the user accepted (told what kind of file it is), at the place Dardanus
             // gave it; nothing else. SmartScreen is not this check.
-            if ask::is_accepted_path(&text(|p| a.FilePath(p))) {
+            let path = text(|p| a.FilePath(p));
+            if ask::is_accepted_path(&path) {
                 return a.SetSuppressDefaultPolicy(true);
             }
             a.SetCancelSave(true)?;
+            // Without a path it is the end of a download the user did not want.
+            if path.is_empty() {
+                return Ok(());
+            }
             c.refused(Refused::SaveAs, None, "");
             Ok(())
         }));

@@ -588,7 +588,7 @@ fn answers_and_data_stay_in_the_identitys_folder() {
     state.set_prefs(&click, &work, keep).unwrap();
     state.set_prefs(&click, &home, keep).unwrap();
     state.clear(&click, &work, false).unwrap();
-    assert_eq!(*lock(&engine.ended), [work.clone()]);
+    assert_eq!(*lock(&engine.ended), std::slice::from_ref(&work));
     assert!(!cookies(&work).exists() && !dir(&work).join("sites.json").exists());
     assert!(cookies(&home).exists() && dir(&home).join("sites.json").exists());
     assert!(state.sites.list(&work).is_empty() && !state.sites.list(&home).is_empty());
@@ -646,7 +646,7 @@ fn a_local_page_gets_the_named_hosts_and_its_own_environment() {
 
     let on = state.local_web(make, first.id, &cdn).unwrap();
     assert_eq!((&on.identity, &*on.web, on.url.as_str()), (&Identity::LocalWeb(1), &cdn[..], url.as_str()));
-    assert_eq!(engine.tabs().unwrap(), [on.clone()], "the offline tab is gone");
+    assert_eq!(engine.tabs().unwrap(), std::slice::from_ref(&on), "the offline tab is gone");
     // More hosts: another environment, ended before it starts.
     let more = state.local_web(make, on.id, &["cdn.example".to_string(), "fonts.example".to_string()]).unwrap();
     assert_eq!((more.identity.clone(), more.web.len()), (Identity::LocalWeb(2), 2));
@@ -660,7 +660,7 @@ fn a_local_page_gets_the_named_hosts_and_its_own_environment() {
         let refused = state.local_web(make, off.id, &[bad.to_string()]).unwrap_err();
         assert!(refused.code.as_deref().unwrap().starts_with("blocked"), "{bad}: {refused:?}");
     }
-    assert_eq!(engine.tabs().unwrap(), [off.clone()], "a refusal changes nothing");
+    assert_eq!(engine.tabs().unwrap(), std::slice::from_ref(&off), "a refusal changes nothing");
     // Only a local page of this run.
     let web = state.open(make, Identity::Clean, blank()).unwrap();
     assert_eq!(state.local_web(make, web.id, &cdn).unwrap_err().code.as_deref(), Some("noTab"));

@@ -46,11 +46,12 @@
 
   let input: HTMLInputElement | undefined = $state();
   let focused = $state(false);
-  let text = $state('');
-
-  // The bar follows the page while the user is not typing.
+  /** What the user typed and did not submit; it stays until the page moves on. */
+  let draft = $state<string | null>(null);
+  let shown = $derived(local ? (page.target?.path ?? '') : (page.waiting ?? url));
   $effect(() => {
-    if (!focused) text = local ? (page.target?.path ?? '') : (page.waiting ?? url);
+    void shown;
+    draft = null;
   });
 
   // A new tab starts in the address bar.
@@ -69,7 +70,9 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const typed = text;
+    const typed = draft ?? shown;
+    draft = null;
+    focused = false;
     input?.blur();
     void browser.go(page.id, typed);
   }
@@ -78,6 +81,7 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      draft = null;
       focused = false;
       input?.blur();
     }
@@ -152,10 +156,11 @@
     <span class="relative min-w-0 flex-1">
       <input
         bind:this={input}
-        bind:value={text}
+        value={draft ?? shown}
+        oninput={(e) => (draft = e.currentTarget.value)}
         class={cn(
           'h-5 w-full min-w-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint',
-          !focused && !local && url && 'text-transparent',
+          !focused && draft === null && !local && url && 'text-transparent',
         )}
         placeholder={browser.settings?.search
           ? t('browser.bar.placeholderSearch')
@@ -165,14 +170,13 @@
         autocomplete="off"
         onfocus={() => {
           focused = true;
-          if (!local) text = url;
-          input?.select();
+          if (draft === null) input?.select();
         }}
         onblur={() => (focused = false)}
         {onkeydown}
         data-browser-address
       />
-      {#if !focused && !local && url}
+      {#if !focused && draft === null && !local && url}
         <!-- The site stands out from the rest of the address. -->
         <span
           class="pointer-events-none absolute inset-0 truncate text-[12px] leading-5 text-faint"
@@ -183,6 +187,8 @@
         </span>
       {/if}
     </span>
+    <!-- Enter's button, for a screen reader and for anyone who cannot press it. -->
+    <button type="submit" class="sr-only" tabindex="-1">{t('browser.bar.go')}</button>
     {#if info?.loading}
       <span
         class="size-2.5 shrink-0 animate-spin rounded-full border border-faint border-t-transparent"
