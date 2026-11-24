@@ -49,6 +49,32 @@ export function pdfjsAssets(pkg) {
   return files.map(([from, to]) => [from, to.replace(/^web\//u, '')]);
 }
 
+/** The model page's pinned packages (package.json pins them exactly; W5-04). */
+export const PINNED = { three: '0.187.0', fflate: '0.8.3' };
+
+/**
+ * The licences of what the model page bundles, as [from, to]: three (MIT), fflate (MIT),
+ * meshoptimizer's decoder (MIT; three's copy carries only the notice), Draco's and Basis
+ * Universal's wasm (Apache-2.0; three's README for each names its source and licence).
+ * @param {string} root the viewers' folder
+ * @returns {[string, string][]}
+ */
+export function modelLicences(root) {
+  const three = join(root, 'node_modules', 'three');
+  const libs = join(three, 'examples', 'jsm', 'libs');
+  return [
+    [join(three, 'LICENSE'), 'LICENSE-three.txt'],
+    [join(root, 'node_modules', 'fflate', 'LICENSE'), 'LICENSE-fflate.txt'],
+    [join(root, 'model', 'licences', 'LICENSE-meshoptimizer.txt'), 'LICENSE-meshoptimizer.txt'],
+    [join(root, '..', '..', '..', 'LICENSE-APACHE'), 'LICENSE-Apache-2.0.txt'],
+    [join(libs, 'draco', 'README.md'), 'README-draco.txt'],
+    [join(libs, 'basis', 'README.md'), 'README-basis.txt'],
+  ];
+}
+
+/** The wasm the model page may hold: Draco's glTF decoder and Basis Universal's transcoder. */
+const MODEL_WASM = /^model\/assets\/(draco_decoder|basis_transcoder)-[\w-]+\.wasm$/u;
+
 /** Every file under `dir`, relative, with `/`. */
 export function listFiles(dir) {
   const out = [];
@@ -64,9 +90,11 @@ export function listFiles(dir) {
 }
 
 /**
- * The checks on a finished dist/: only the two pages' folders; no Liberation fonts, no PDF
+ * The checks on a finished dist/: only the pages' folders; no Liberation fonts, no PDF
  * scripting, no source maps; no inline script in the pages; no eval or `new Function` in any
- * script (the pages' CSP has no 'unsafe-eval', and pdf.js 6 must not need it).
+ * script (the pages' CSP has no 'unsafe-eval', and pdf.js 6 must not need it); in the model
+ * page only the two reviewed wasm files, and no address of a server (three's examples name
+ * CDNs for their decoders).
  * @returns {string[]} the problems
  */
 export function verifyDist(dist) {
@@ -77,12 +105,17 @@ export function verifyDist(dist) {
     'html/index.html',
     'pdf/pdfjs/pdf.worker.min.mjs',
     'pdf/pdfjs/LICENSE',
+    'model/index.html',
+    'model/licences/LICENSE-three.txt',
+    'model/licences/LICENSE-fflate.txt',
+    'model/licences/LICENSE-meshoptimizer.txt',
+    'model/licences/LICENSE-Apache-2.0.txt',
   ]) {
     if (!files.includes(page)) problems.push(`missing ${page}`);
   }
   for (const f of files) {
     const lower = f.toLowerCase();
-    if (!f.startsWith('pdf/') && !f.startsWith('html/')) problems.push(`${f}: outside the page folders`);
+    if (!/^(pdf|html|model)\//u.test(f)) problems.push(`${f}: outside the page folders`);
     if (lower.includes('liberation'))
       problems.push(`${f}: Liberation fonts are GPL-2.0 with a font exception (L12)`);
     if (lower.includes('quickjs') || lower.includes('sandbox'))
@@ -90,10 +123,16 @@ export function verifyDist(dist) {
     if (lower.endsWith('.map')) problems.push(`${f}: no source maps`);
     if (f.startsWith('html/') && (lower.endsWith('.wasm') || lower.includes('pdfjs')))
       problems.push(`${f}: the HTML page has no wasm and no pdf.js`);
+    if (f.startsWith('model/') && lower.endsWith('.wasm') && !MODEL_WASM.test(f))
+      problems.push(`${f}: not a reviewed wasm file`);
     if (/\.(m?js)$/u.test(lower)) {
       const text = readFileSync(join(dist, f), 'utf8');
       if (/\bnew\s+Function\s*\(/u.test(text)) problems.push(`${f}: new Function`);
       if (/(^|[^\w$])eval\s*\(/mu.test(text)) problems.push(`${f}: eval(`);
+      const cdn = f.startsWith('model/')
+        ? /https?:\/\/[\w.-]*(jsdelivr|unpkg|gstatic|cloudflare|googleapis|threejs)[\w.-]*/iu.exec(text)
+        : null;
+      if (cdn) problems.push(`${f}: names a server, ${cdn[0]}`);
     }
     if (lower.endsWith('.html')) {
       const text = readFileSync(join(dist, f), 'utf8');

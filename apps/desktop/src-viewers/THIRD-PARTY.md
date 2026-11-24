@@ -1,7 +1,7 @@
 # Bundled third-party files of the viewer pages
 
-Reviewed by hand (brief 12.4, W4-01, ADR 0022). `scripts/assets.mjs` is the list the build
-follows, `scripts/build.mjs` refuses any other pdf.js version, and `verifyDist` fails the build
+Reviewed by hand (brief 12.4, W4-01, W5-04, ADR 0022). `scripts/assets.mjs` is the list the build
+follows, `scripts/build.mjs` refuses any other pdf.js, three or fflate version, and `verifyDist` fails the build
 on anything outside this table. Every licence is on the allow list of `deny.toml`.
 
 | Files in `dist/pdf/`                                                                                                       | From                                  | Licence                  | Licence file                                            |
@@ -16,6 +16,17 @@ on anything outside this table. Every licence is on the allow list of `deny.toml
 
 `dist/html/` holds only Dardanus's own code.
 
+| Files in `dist/model/`                                                                                                                                                                      | From                                                            | Licence    | Licence file                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- | ----------------------------------------------------- |
+| `assets/worker-*.js` (three's core, `GLTFLoader`, `OBJLoader`, `MTLLoader`, `STLLoader`, `PLYLoader`, `FBXLoader`, `TGALoader`, `RoomEnvironment` and what they import from `examples/jsm`) | `three` 0.187.0                                                 | MIT        | `licences/LICENSE-three.txt`                          |
+| `assets/worker-*.js` (inflating)                                                                                                                                                            | `fflate` 0.8.3                                                  | MIT        | `licences/LICENSE-fflate.txt`                         |
+| `assets/worker-*.js` (`meshopt_decoder.module.js`, its wasm inside)                                                                                                                         | meshoptimizer 1.1, in `three`                                   | MIT        | `licences/LICENSE-meshoptimizer.txt`                  |
+| `assets/draco_wasm_wrapper-*.js`, `assets/draco_decoder-*.wasm`                                                                                                                             | Draco (glTF build), in `three` (`examples/jsm/libs/draco/gltf`) | Apache-2.0 | `licences/LICENSE-Apache-2.0.txt`, `README-draco.txt` |
+| `assets/basis_transcoder-*.js`, `assets/basis_transcoder-*.wasm`                                                                                                                            | Basis Universal, in `three` (`examples/jsm/libs/basis`)         | Apache-2.0 | `licences/LICENSE-Apache-2.0.txt`, `README-basis.txt` |
+
+`FBXLoader` also carries two MIT helpers from `examples/jsm/curves` (NURBS). `three`'s own copy
+of `fflate` is not shipped: `scripts/vendor.mjs` maps it to `model/inflate.ts`.
+
 Left out on purpose:
 
 | Files                                                       | Why                                                                                                  |
@@ -24,3 +35,5 @@ Left out on purpose:
 | `wasm/quickjs-eval.*`, `build/pdf.sandbox*`                 | PDF scripting, which never runs here                                                                 |
 | `build/*.map`, `legacy/`, `image_decoders/`, `types/`       | not needed at run time                                                                               |
 | `@napi-rs/canvas` (pdfjs-dist's optional dependency)        | a native Node module; ignored in `pnpm-workspace.yaml`                                               |
+| `DRACOLoader`, `KTX2Loader`, `3MFLoader` (three)            | they make workers from blobs or need a DOM; `model/draco.ts`, `ktx2.ts`, `formats/threemf.ts` do     |
+| OCCT (STEP, IGES, BREP)                                     | LGPL-2.1 (U5): the user's own FreeCAD, only detected                                                 |
