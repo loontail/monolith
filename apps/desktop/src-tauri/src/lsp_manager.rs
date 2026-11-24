@@ -47,6 +47,9 @@ pub struct LspState {
     pub hosts: HostRegistry,
     /// Servers started in this run (the gates' tests count them).
     pub spawns: AtomicU64,
+    /// Held while a start checks for a running server and spawns one, so two starts at once
+    /// never spawn two (one server per launch and folder).
+    starting: std::sync::Mutex<()>,
 }
 
 impl LspState {
@@ -60,7 +63,7 @@ impl LspState {
         });
         let fetcher = Fetcher::new(env!("CARGO_PKG_VERSION"));
         let manager = Manager::new(crate::paths::lsp_dir(paths), catalog, fetcher);
-        LspState { manager: Arc::new(manager), hosts: HostRegistry::default(), spawns: AtomicU64::new(0) }
+        LspState { manager: Arc::new(manager), hosts: HostRegistry::default(), spawns: AtomicU64::new(0), starting: std::sync::Mutex::new(()) }
     }
 
     /// At startup: the opt-in daily update check, when the user turned it on (off by
@@ -541,6 +544,7 @@ pub(crate) fn start_host(
         ));
     }
     let key = HostKey { server: format!("{}#{}", p.launch.server, p.fingerprint), root: root.clone() };
+    let _starting = state.starting.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(host) = state.hosts.running(&key) {
         host.attach(sink);
         return Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: true });
@@ -771,6 +775,23 @@ mod tests {
         custom(&w, &waiting_program(), &["y"]);
         assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
         assert_eq!(spawns(), 1);
+        w.lsp.shutdown();
+    }
+
+    #[test]
+    fn two_starts_at_once_make_one_server() {
+        let w = world();
+        trust(&w);
+        custom(&w, &waiting_program(), &["x"]);
+        let click = UserClick::clicked("test");
+        let p = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint).unwrap();
+        let ids: Vec<String> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..8).map(|_| scope.spawn(|| start(&w).unwrap().host_id)).collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 1, "{ids:?}");
+        assert!(ids.iter().all(|id| *id == ids[0]), "every start got the one server: {ids:?}");
         w.lsp.shutdown();
     }
 
