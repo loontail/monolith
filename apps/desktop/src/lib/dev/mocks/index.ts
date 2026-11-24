@@ -5,7 +5,8 @@
 //
 // Flags (comma-separated): each area's `flags` (FLAGS lists them all), plus `open:<id>`,
 // `attach:<id>` (W3-01b: a chat this run opened earlier, whose events keep coming while
-// another chat is on screen), `panel:<tab>` and `unseen:<id>`. Timers here only
+// another chat is on screen), `panel:<tab>`, `unseen:<id>`, and the look: `theme:light`,
+// `text:large`, `font:consolas` (design-system.md 2.5). Timers here only
 // simulate the CLI's own pace (a reply that streams, a sign-in that finishes in the
 // browser); there is no process.
 //
@@ -14,7 +15,8 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { sessions, ui } from '$lib/stores';
+import { sessions, settings, ui } from '$lib/stores';
+import { parseCodeFont, parseTextSize, parseTheme } from '$lib/stores/settings.svelte';
 import { panelTabOf } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { MockWorld } from './world';
@@ -60,6 +62,11 @@ export async function installDevMocks(scenario: string): Promise<void> {
       if (world.chats.some((c) => c.id === id)) queueMicrotask(() => void sessions.open(id));
     }
     if (flag.startsWith('unseen:')) ui.resultArrived(flag.slice(7));
+    if (flag.startsWith('theme:')) void settings.setTheme(parseTheme(flag.slice(6)) ?? settings.theme);
+    if (flag.startsWith('text:'))
+      void settings.setTextSize(parseTextSize(flag.slice(5)) ?? settings.textSize);
+    if (flag.startsWith('font:'))
+      void settings.setCodeFont(parseCodeFont(flag.slice(5)) ?? settings.codeFont);
     if (flag.startsWith('panel:')) {
       const tab = panelTabOf(flag.slice(6));
       if (tab)
