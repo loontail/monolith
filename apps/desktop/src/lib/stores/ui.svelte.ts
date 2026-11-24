@@ -86,6 +86,7 @@ export const CENTER_TAB_KINDS = [
   { id: 'file', label: 'layout.kind.file' },
   { id: 'preview', label: 'layout.kind.preview' },
   { id: 'diff', label: 'layout.kind.diff' },
+  { id: 'review', label: 'layout.kind.review' },
   { id: 'gitRepo', label: 'layout.kind.gitRepo' },
   { id: 'browser', label: 'layout.kind.browser' },
 ] as const satisfies readonly ViewEntry<TabKind>[];

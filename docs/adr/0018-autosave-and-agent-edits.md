@@ -51,6 +51,17 @@ CodeMirror stores lines without their breaks. An EOL map, a state field holding 
 
 A file whose bytes did not all decode (`meta.lossy`) opens read-only with "Reopen with encoding…": saving its replacement characters would change the file. Reopening with an encoding that decodes cleanly makes it editable, and saves use that encoding.
 
+### Reverting an agent's change (W4-03)
+
+The review queue lists a chat's finished edits by turn and file. Each change is a hunk of the CLI's own patch (`structuredPatch`), or the Edit's own strings when the log has no patch. **Keep** marks a change reviewed and touches no file. **Revert** runs only on a click:
+
+* **What it finds.** The hunk's context and added lines must be in the file once, or exactly where the patch put them. With no such match, up to two context lines at each end may differ, if some context is left and the match is the only one; a deletion needs all its context. Anything else is "no longer in the file as Claude left it", and nothing is written. The nearest of several matches is never taken.
+* **What it writes.** The old lines in place of the new ones, in the file's encoding and BOM. Context lines keep their own breaks, restored lines take the majority break, the final newline changes only if the hunk changed it. Several changes of a file are one write, all or none.
+* **What it may write.** `review_write` takes only a file that one of the chat's own finished Edit, Write, MultiEdit or NotebookEdit calls named, inside the chat's roots, over exactly the version it read. Another chat's edits do not count, nor a branch's parent's. `review_trash` takes only a file the chat's own Write reported creating, while the disk has the version the review read and the text is still the one Claude wrote.
+* **Refused before any read or write:** unsaved edits in an open tab, and an agent's write in flight.
+
+The decisions are in the webview's storage (a convenience: losing them only brings changes back into the queue).
+
 ### Consequences
 
 * Good, because an agent's write is never overwritten silently, and the user's edits are never dropped without a click.
@@ -61,6 +72,7 @@ A file whose bytes did not all decode (`meta.lossy`) opens read-only with "Reope
 
 ### Confirmation
 
+* `lib/workspace/{review,reviewQueue}.test.ts`, `lib/workspace/editor/review.test.ts` and `src-tauri/src/workspace/review.rs` (W4-03): the revert rules above.
 * `lib/workspace/eol.test.ts`: byte-identical saves of mixed files, one edited line, typed and pasted breaks, deletions across breaks, multi-cursor edits, undo and redo of each.
 * `lib/workspace/reload.test.ts`: the spike's 50k-line scenario keeps the cursor and the selection; the re-indented 5 MB case goes through the fallback within 100 ms.
 * `lib/workspace/buffer.test.ts`: save with the file's own breaks and encoding against the read version; a clean reload; a conflict that writes only on Keep mine; Take disk; the close guard; autosave waiting for an agent's Edit and turning into a conflict after it.

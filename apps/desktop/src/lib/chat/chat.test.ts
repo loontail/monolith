@@ -53,6 +53,40 @@ function manual(): { timeline: ChatTimeline; frame: () => void; queued: () => nu
   };
 }
 
+describe('turns of edits (W4-03)', () => {
+  it('numbers the turns and gives each edit the turn it was called in', () => {
+    const { timeline } = manual();
+    const call = (id: string) => [
+      ev('toolCallStarted', { toolUseId: id, name: 'Edit', kind: 'edit', input: { file_path: 'C:\\p\\a' } }),
+      ev('toolCallFinished', { toolUseId: id, result: { text: 'ok', truncated: false, bytes: 2 } }),
+    ];
+    const done = () => ev('turnCompleted', { durationMs: 1, usage: { input: 1, output: 1 } });
+    timeline.apply(
+      events(
+        ev('userPrompt', { prompt: 'one', text: 'one' }),
+        ...call('a'),
+        done(),
+        ev('userPrompt', { prompt: 'two', text: 'two' }),
+        ...call('b'),
+        ...call('c'),
+        ev('turnFailed', { subtype: 'error', message: 'x' }),
+        // A turn the CLI started itself has no user message.
+        ...call('d'),
+        done(),
+      ),
+    );
+    expect(timeline.edits.map((x) => [x.key, x.turn])).toEqual([
+      ['a', 0],
+      ['b', 1],
+      ['c', 1],
+      ['d', 2],
+    ]);
+    const turns = timeline.items.filter((i) => i.kind === 'turn');
+    expect(turns.map((x) => x.turn)).toEqual([0, 2]);
+    expect(turns.every((x) => x.owner === timeline)).toBe(true);
+  });
+});
+
 describe('event adapter (chat-structured.md 2)', () => {
   it('reads kinds as variants or as `other` names', () => {
     expect(kindName({ kind: { type: 'agentText' } })).toBe('agentText');
