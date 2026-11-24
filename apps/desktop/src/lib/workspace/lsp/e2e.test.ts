@@ -517,6 +517,23 @@ suite('fake-lsp end to end', () => {
     await server.stop();
   });
 
+  it('sends the whole text when a hidden tab comes back changed, and keeps its file open', async () => {
+    const w = await start();
+    const buf = w.buffers.get(uriKey(fileUri(join(dir, 'src', 'main.rs'))));
+    if (!buf?.view) throw new Error('no buffer');
+    await until('the diagnostics', () => w.problems.counts('p1').errors === 1);
+    // The tab hides: the view goes, the file stays open on the server.
+    const view = buf.view;
+    buf.view = null;
+    view.destroy();
+    expect((await serverState(w)).open).toHaveLength(1);
+    // The text changes without a view (a reload from disk), then the tab shows again.
+    buf.apply({ changes: { from: 0, to: buf.state.doc.length, insert: 'fn clean() {}\n' } });
+    buf.show();
+    await until('the new diagnostics', () => w.problems.counts('p1').errors === 0);
+    expect((await serverState(w)).open).toHaveLength(1);
+  });
+
   it('ends cleanly on stop', async () => {
     const w = await start();
     await w.server.stop();
