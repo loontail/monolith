@@ -112,6 +112,38 @@ const reviewEntry = async (page, account) => {
   // Longer than the store's READ_MS: a click sooner runs nothing.
   await pause(page, 800);
 };
+/**
+ * A double-click on a button that leads to "Change your own setup?" must stop at that question,
+ * as one gesture, with a slower click in the same place and with Enter held afterwards (D5).
+ * `asks` is the dialog at the question. Throws otherwise.
+ */
+const expectQuestionStays = async (page, button, asks) => {
+  const ready = () => page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
+  const here = async (what) => {
+    if (!(await page.locator(asks).count())) throw new Error(`the question did not stay: ${what}`);
+  };
+  await page.locator(button).waitFor();
+  await ready();
+  const box = await page.locator(button).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.dblclick(x, y);
+  await here('double-click');
+  await pause(page, 450);
+  await page.mouse.click(x, y);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Enter');
+  await pause(page, 1200);
+  await here('slow click and Enter');
+};
+/** One click on it moves the focus to the question's safe button. */
+const expectSafeFocus = async (page, button, asks) => {
+  await page.locator(button).waitFor();
+  await page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
+  await page.locator(button).click();
+  await page.locator(asks).waitFor();
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
+    throw new Error('the focus is not on the safe button');
+};
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
   await page.keyboard.press('Enter');
@@ -1084,6 +1116,18 @@ const SCENARIOS = {
     await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
     await pause(page, 2800);
   }),
+  // W4-07: a chat on the adopted default login asks once more before its MCP sign-in (D5).
+  'ext-signin-own-setup': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    const button = page.locator('[data-server="docs"] [data-server-action="signIn"]');
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await page.locator('[data-mcp-sign-in] [data-own-setup-run]').waitFor();
+    await pause(page, 1200);
+    if (!(await page.locator('[data-mcp-sign-in] [data-own-setup-run]').count()))
+      throw new Error('the question did not stay');
+  }),
   'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
@@ -1641,6 +1685,29 @@ const SCENARIOS = {
     await page.locator('[data-library-run]').click();
     await pause(page, 500);
   }),
+  'library-own-setup-double-click': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await expectQuestionStays(page, '[data-library-run]', '[data-library-dialog="ownSetup"]');
+  }),
+  'library-own-setup-focus': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await expectSafeFocus(page, '[data-library-run]', '[data-library-dialog="ownSetup"]');
+  }),
+  'library-options-double-click': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await page.locator('[data-plugin-row="notes@acme-tools"]').getByRole('button', { name: 'Options' }).click();
+    await page.locator('[data-option="api_token"] input').fill('not-a-real-value');
+    await expectQuestionStays(page, '[data-options-save]', '[data-options-dialog="ownSetup"]');
+  }),
   'library-plugins': mock('demo,library', async (page) => {
     await loadLibrary(page);
     await page.locator('[data-library-tab="plugins"]').click();
@@ -1747,6 +1814,21 @@ const SCENARIOS = {
     await reviewEntry(page, 'Claude Code (existing)');
     await page.locator('[data-mcp-run]').click();
     await pause(page, 400);
+  }),
+  'mcp-own-setup-double-click': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await expectQuestionStays(page, '[data-mcp-run]', '[data-mcp-add-dialog="ownSetup"]');
+  }),
+  'mcp-own-setup-focus': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await expectSafeFocus(page, '[data-mcp-run]', '[data-mcp-add-dialog="ownSetup"]');
+  }),
+  'mcp-sign-in-double-click': mock('demo,accounts,library,mcplib', async (page) => {
+    await openServers(page, 'Claude Code (existing)');
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-sign-in="docs"]').click();
+    await expectQuestionStays(page, '[data-mcp-login-run]', '[data-mcp-login="ownSetup"]');
   }),
   'mcp-sign-in': mock('demo,library,mcplib', async (page) => {
     await openServers(page);
