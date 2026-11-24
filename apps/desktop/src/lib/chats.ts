@@ -1,7 +1,8 @@
 // Pure helpers for chats (sessions) in the sidebar, the title bar and the palette.
 
+import { matchRule } from '$lib/accounts/rules';
 import type { ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
-import type { ProfileView } from '$lib/runtime/types';
+import type { FolderRule, ProfileId, ProfileView, ProjectDefault } from '$lib/runtime/types';
 
 /**
  * What a chat's state means to the user (ux-audit P1-5); each also has an icon or text,
@@ -171,4 +172,130 @@ export function defaultProfile<T extends Pick<ProfileView, 'profile' | 'removed'
   return (
     live.find((v) => v.profile.id === saved) ?? live.find((v) => v.signIn === 'signedIn') ?? live[0] ?? null
   );
+}
+
+/** Why a new chat's account is the one shown (the chip's reason line, profiles.md 3.2). */
+export type AccountReason =
+  /** The draft's own pick (this draft only). */
+  | { kind: 'pick' }
+  /** "Use <account> for every new chat in <project>". */
+  | { kind: 'project' }
+  /** The longest folder rule that matches the project's folder. */
+  | { kind: 'rule'; rule: FolderRule }
+  /** The account of the project's most recent chat. */
+  | { kind: 'recent' }
+  /** "New chats use" in the footer (`ui.defaultProfile`). */
+  | { kind: 'default' }
+  /** The first signed-in account in display order (else the first one left). */
+  | { kind: 'first' };
+
+/** What decides a new chat's account. No usage, limit, error or free-slot input exists (C5). */
+export interface AccountInputs<V> {
+  /** Every account in display order; removed ones are skipped. */
+  views: readonly V[];
+  /** The draft's pick in the home composer, if any. */
+  pick: ProfileId | null;
+  /** The project the chat would start in. */
+  project: { id: ProjectId; path: string } | null;
+  projectDefaults: readonly ProjectDefault[];
+  rules: readonly FolderRule[];
+  /** The chats (the project's most recent one counts). */
+  chats: readonly SessionListItem[];
+  /** `ui.defaultProfile`. */
+  saved: string | null;
+}
+
+/**
+ * The account a new chat starts with, and why (profiles.md 3.2, W3-04), in this order:
+ * the draft's pick, the project default, the longest matching folder rule, the account of
+ * the project's latest chat, the global default, the first signed-in account. Only removed
+ * accounts are skipped: a signed-out account stays chosen (Send reads "Sign in to …"), and
+ * nothing here looks at usage, limits, errors or running chats (hard constraint 5).
+ */
+export function resolveAccount<V extends Pick<ProfileView, 'profile' | 'removed' | 'signIn'>>(
+  input: AccountInputs<V>,
+): { view: V; reason: AccountReason } | null {
+  const live = input.views.filter((v) => !v.removed);
+  const find = (id: string | null | undefined) => (id ? live.find((v) => v.profile.id === id) : undefined);
+  const project = input.project;
+  const steps: [() => V | undefined, () => AccountReason][] = [
+    [() => find(input.pick), () => ({ kind: 'pick' })],
+    [
+      () => find(input.projectDefaults.find((d) => d.projectId === project?.id)?.profileId),
+      () => ({ kind: 'project' }),
+    ],
+  ];
+  const rule = project ? matchRule(project.path, input.rules) : null;
+  if (rule) steps.push([() => find(rule.profileId), () => ({ kind: 'rule', rule })]);
+  steps.push(
+    [() => find(latestChat(input.chats, project?.id ?? null)?.session.profileId), () => ({ kind: 'recent' })],
+    [() => find(input.saved), () => ({ kind: 'default' })],
+    [() => live.find((v) => v.signIn === 'signedIn') ?? live[0], () => ({ kind: 'first' })],
+  );
+  for (const [view, reason] of steps) {
+    const found = view();
+    if (found) return { view: found, reason: reason() };
+  }
+  return null;
+}
+
+/** The project's most recently active chat that is not archived. */
+function latestChat(chats: readonly SessionListItem[], project: ProjectId | null): SessionListItem | null {
+  if (!project) return null;
+  return (
+    [...chats].filter((c) => !c.session.archived && c.session.projectId === project).sort(byActivity)[0] ??
+    null
+  );
+}
+
+/**
+ * A draft's pick that goes against what the project asks for (profiles.md 3.2): the
+ * project's own default, or a folder rule with "warn". The line above the composer names
+ * both accounts and offers the expected one; nothing changes without a click.
+ */
+export function accountContradiction<V extends Pick<ProfileView, 'profile' | 'removed' | 'signIn'>>(
+  input: AccountInputs<V>,
+): { picked: V; expected: V; reason: AccountReason } | null {
+  if (!input.pick) return null;
+  const picked = resolveAccount(input);
+  const expected = resolveAccount({ ...input, pick: null });
+  if (!picked || !expected || picked.reason.kind !== 'pick') return null;
+  if (picked.view.profile.id === expected.view.profile.id) return null;
+  const reason = expected.reason;
+  if (reason.kind === 'project' || (reason.kind === 'rule' && reason.rule.warn))
+    return { picked: picked.view, expected: expected.view, reason };
+  return null;
+}
+
+/**
+ * Per account, how many of its chats work and how many need the user (the footer overview,
+ * profiles.md 3.8): the sidebar's own states, never usage.
+ */
+export function accountActivity(
+  items: readonly SessionListItem[],
+): Map<ProfileId, { working: number; needsYou: number }> {
+  const out = new Map<ProfileId, { working: number; needsYou: number }>();
+  for (const item of items) {
+    if (item.session.archived) continue;
+    const state = rowState(item);
+    if (state !== 'working' && state !== 'attention') continue;
+    const c = out.get(item.session.profileId) ?? { working: 0, needsYou: 0 };
+    if (state === 'working') c.working += 1;
+    else c.needsYou += 1;
+    out.set(item.session.profileId, c);
+  }
+  return out;
+}
+
+/**
+ * Whether the sidebar shows account avatars (profiles.md 3.7): only while more than one
+ * account is in sight, the live accounts and those the listed chats ran under.
+ */
+export function showsAccountAvatars(
+  views: readonly Pick<ProfileView, 'profile' | 'removed'>[],
+  chats: readonly Pick<SessionListItem, 'session'>[],
+): boolean {
+  const ids = new Set(views.filter((v) => !v.removed).map((v) => v.profile.id));
+  for (const c of chats) if (!c.session.archived) ids.add(c.session.profileId);
+  return ids.size > 1;
 }

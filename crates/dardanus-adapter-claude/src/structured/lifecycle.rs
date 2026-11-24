@@ -589,6 +589,8 @@ impl ChatShared {
             EventKind::ProcessStarted,
             json!({
                 "pid": pid,
+                // The account it runs under (W3-04): every chat has one for its whole life.
+                "profileId": req.start.profile.id,
                 "exe": cli.exe,
                 "cliVersion": cli.version.to_string(),
                 "transport": "streamJson",

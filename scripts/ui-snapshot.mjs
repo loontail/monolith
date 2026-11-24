@@ -217,6 +217,8 @@ const framesP95 = (page, count) =>
       }),
     count,
   );
+/** The home message box, found by its label (a combobox while it has `/` commands). */
+const homeBox = (page) => page.locator('textarea[aria-label="Task description"]');
 /** The chat's message box: a combobox while the chat has `/` commands (W2-07a, CU-22). */
 const chatBox = (page) => page.locator('textarea[aria-label="Message to Claude Code"]');
 /** Opens the chip menu whose button's accessible name starts with `name`, then picks `item`. */
@@ -547,7 +549,10 @@ const SCENARIOS = {
   'account-footer-signin': mock('accounts,sidebar-states', async (page) => {
     await freshSidebar(page);
     await openAccountMenu(page);
-    await page.locator('[data-account-row="mockold1"]').click();
+    // W3-04: the default moved into "New chats use ▸".
+    await page.locator('[data-new-chats-use]').click();
+    await pause(page);
+    await page.locator('[data-default-row="mockold1"]').click();
     await pause(page, 400);
     await openAccountMenu(page);
   }),
@@ -823,6 +828,73 @@ const SCENARIOS = {
     await pause(page);
   }),
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
+
+  // Per-chat accounts (W3-04, docs/design/accounts.md): the home chip with its reason line,
+  // a signed-out pick, the project default, the contradiction line, the folder rules and
+  // the account kind, the open chat's chip, "Continue in a terminal", the sidebar avatars
+  // and the footer overview.
+  'account-home-chip': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+  }),
+  'account-home-signedout': mock('work-signedout', async (page) => {
+    await homeBox(page).click();
+    await page.keyboard.type('Check the release notes');
+    await pause(page, 300);
+  }),
+  'account-project-default': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+    await page.locator('[data-project-default]').click();
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+  }),
+  'account-contradiction': mock('account-rules', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
+    await page.locator('[data-account-row="mockhome"]').click();
+    await pause(page, 400);
+  }),
+  'account-folder-rules': mock('account-rules', async (page) => {
+    await openSettings(page, 'Accounts');
+    await scrollToTop(page, '[data-folder-rules]');
+  }),
+  'account-kind': mock('account-rules', async (page) => {
+    await openSettings(page, 'Accounts');
+    await page.getByRole('button', { name: 'Confirm kind' }).first().click();
+    await pause(page);
+    await page.getByRole('radio', { name: /^Organization/ }).click();
+    await pause(page, 300);
+  }),
+  'account-chat-chip': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-account-chip]').click();
+    await pause(page);
+  }),
+  'account-chat-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+  }),
+  'account-terminal': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Continue in a terminal/ }).click();
+    await pause(page, 600);
+  }),
+  'account-sidebar-avatars': mock('sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await page.locator('[data-chat-row]').first().hover();
+    await page.mouse.move(700, 700);
+    await pause(page);
+  }),
+  'account-sidebar-one': mock('one-account,sidebar-states', freshSidebar),
+  'account-footer': mock('accounts,sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await openAccountMenu(page);
+    await page.locator('[data-new-chats-use]').hover();
+    await pause(page, 500);
+  }),
 
   // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
   // policy, a card without the options that save rules, and the version block.

@@ -3,6 +3,10 @@
 // local additions are marked and disappear when the generator emits them.
 
 import type {
+  AccountMeta_Serialize,
+  AccountSettings_Serialize,
+  FolderRule_Serialize,
+  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
   DefaultLoginView_Serialize,
@@ -26,6 +30,10 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  AccountKind,
+  ProjectDefault,
+  Shell,
+  ShellCommand,
   BackgroundResult,
   BypassResult,
   CommandErrorKind,
@@ -92,6 +100,21 @@ export type WorktreeCreated = WorktreeCreated_Serialize;
 /** The BG-56 checks before "Remove worktree…". */
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
+
+/**
+ * Per-chat accounts (docs/design/accounts.md, W3-04). What Dardanus knows about an account
+ * besides its sign-in: the plan its CLI reported and the kind the user confirmed. Never an
+ * e-mail, an organization name or usage.
+ */
+export type AccountMeta = AccountMeta_Serialize;
+export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
+/** A folder rule: new chats in a matching folder start with its account. */
+export type FolderRule = FolderRule_Serialize;
+/** The folder rules and the project defaults the user set. */
+export type AccountSettings = AccountSettings_Serialize;
+export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
+/** "Continue in a terminal…": the command lines and whether Dardanus holds the chat. */
+export type TerminalCommand = TerminalCommand_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
