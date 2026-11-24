@@ -9,6 +9,7 @@ mod ask;
 mod background;
 mod bash;
 mod big;
+mod commands;
 mod denials;
 mod elicit;
 mod notices;
@@ -30,11 +31,12 @@ use super::{Chat, Stop};
 use crate::knobs::Knob;
 
 pub(super) use background::Background;
+pub(super) use commands::command;
 pub(super) use results::shaped;
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS, commands::KNOBS].into_iter().flatten()
 }
 
 impl Chat {

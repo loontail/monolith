@@ -119,6 +119,11 @@ impl Chat {
         t.cost += cost;
     }
 
+    /// The input tokens of the process so far, all models (`/compact`'s `pre_tokens`).
+    pub(super) fn input_total(&self) -> u64 {
+        self.model_usage.values().map(|t| t.input).sum()
+    }
+
     /// `result.modelUsage`: the process totals per model (cumulative, TS:5355-5382).
     fn model_usage_json(&self) -> Value {
         let mut m = serde_json::Map::new();
@@ -447,8 +452,17 @@ impl Chat {
         let mut acc = Acc::default();
         self.s.prompt_id = Some(self.s.uuid());
         self.s.record_user(&prompt);
+        if self.prompts.len() >= 50 {
+            self.prompts.remove(0);
+        }
+        self.prompts.push(prompt.clone());
         if prompt.trim() == "/clear" {
+            self.goal = None;
             self.clear_conversation(&acc, started);
+            return None;
+        }
+        if let Some(focus) = super::scenarios::command(&prompt, "compact") {
+            self.compact(focus, &acc, started);
             return None;
         }
         self.s.fire("UserPromptSubmit", json!({ "prompt": prompt }));
@@ -527,6 +541,11 @@ impl Chat {
     }
 
     fn script(&mut self, lower: &str, prompt: &str, acc: &mut Acc) -> Result<Ending, Stop> {
+        // `/recap` and `/goal`: the command's own reply, one model call.
+        if let Some(text) = self.command_reply(prompt) {
+            self.model_call(acc, vec![json!({ "type": "text", "text": text })], "end_turn", 4)?;
+            return Ok(Ending::Done(text));
+        }
         if lower.contains("apierror") {
             return Ok(Ending::ApiError);
         }

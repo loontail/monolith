@@ -1,7 +1,7 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
-//! `get_settings`; any other subtype gets an error response) and the `can_use_tool`
-//! requests it sends to the permission host.
+//! `get_settings`, `rename_session`, `cancel_async_message`; any other subtype gets an
+//! error response) and the `can_use_tool` requests it sends to the permission host.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -127,6 +127,20 @@ pub(super) fn ask_rule(rules: Option<&Value>, tool: &str, content: &str) -> Opti
         }
     }
     None
+}
+
+/// A knob's trimmed value, when set and not empty.
+fn knob_value(name: &str) -> Option<&'static str> {
+    let v = std::env::var(name).ok()?;
+    let v = v.trim();
+    if v.is_empty() {
+        return None;
+    }
+    // The few values the control knobs take, so the caller can match on a `&'static str`.
+    ["ok", "error", "receipt", "missed"].into_iter().find(|k| *k == v).or_else(|| {
+        log("knob_ignored", json!({ "knob": name, "value": v }));
+        None
+    })
 }
 
 /// Auto mode needs a model that supports it (here: every model but Haiku).
@@ -255,12 +269,63 @@ impl Chat {
                     &json!({ "type": "system", "subtype": "status", "status": null, "permissionMode": mode, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
                 );
             }
+            Some("rename_session") => {
+                // shape: protocol.md §1.8 `{title, source: "host", session_id?}` answered `{}`; the
+                // CLI appends a custom-title entry to the transcript (TS `renameSession()`).
+                let title = req.get("title").and_then(Value::as_str).unwrap_or("").to_string();
+                let source = req.get("source").cloned().unwrap_or(Value::Null);
+                let refuse = knob_value("FAKE_CLAUDE_RENAME") == Some("error");
+                log("rename_session", json!({ "title": title, "source": source, "refused": refuse }));
+                if refuse || title.trim().is_empty() {
+                    emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "fake-claude: the title was refused" } }),
+                    );
+                } else {
+                    self.s.record_title(&title);
+                    ok(json!({}));
+                }
+            }
+            Some("cancel_async_message") => {
+                let receipt = self.cancel_async_message(&req);
+                match receipt {
+                    Some(r) => ok(r),
+                    None => emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "fake-claude: cancel_async_message failed" } }),
+                    ),
+                }
+            }
             other => {
                 emit(
                     &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": format!("fake-claude: unsupported control request {other:?}") } }),
                 );
             }
         }
+    }
+
+    /// `cancel_async_message {message_uuid}` (protocol.md §1.8): a queued message with that
+    /// uuid leaves the queue, gets a `cancelled` `command_lifecycle` frame and the receipt
+    /// `{cancelled: true}`; one that is not queued (it runs, or ran) `{cancelled: false}`.
+    /// `FAKE_CLAUDE_CANCEL_ASYNC=missed` answers `false` always (the CLI read it first),
+    /// `error` with an error response (`None`).
+    // shape: the receipt `{cancelled}` is protocol.md §1.8's; V2 checks it on the real CLI.
+    fn cancel_async_message(&mut self, req: &Value) -> Option<Value> {
+        let uuid = req.get("message_uuid").and_then(Value::as_str).unwrap_or("").to_string();
+        let mode = knob_value("FAKE_CLAUDE_CANCEL_ASYNC").unwrap_or("receipt");
+        let at = self.queue.iter().position(|m| m.get("uuid").and_then(Value::as_str) == Some(uuid.as_str()));
+        let cancelled = match mode {
+            "error" => {
+                log("cancel_async_message", json!({ "found": at.is_some(), "cancelled": false, "mode": mode }));
+                return None;
+            }
+            "missed" => false,
+            _ => at.is_some() && !uuid.is_empty(),
+        };
+        if cancelled && let Some(i) = at {
+            self.queue.remove(i);
+            self.lifecycle(&uuid, "cancelled");
+        }
+        log("cancel_async_message", json!({ "found": at.is_some(), "cancelled": cancelled, "mode": mode }));
+        Some(json!({ "cancelled": cancelled }))
     }
 
     /// `interrupt`: the running turn stops at its next step; the receipt lists the queued

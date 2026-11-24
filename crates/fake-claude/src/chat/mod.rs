@@ -65,7 +65,8 @@
 //! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
 //! of the turn), `vanish` (asks for a Bash approval, then exits at once). A message that is
 //! exactly `/clear` resets the conversation (`conversation_reset`, a new id;
-//! `FAKE_CLAUDE_CLEAR_ID`).
+//! `FAKE_CLAUDE_CLEAR_ID`). `/compact [focus]`, `/recap` and `/goal [condition | clear]`
+//! are answered as the built-in commands (`scenarios/commands.rs`).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),
@@ -109,6 +110,8 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
     knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "same", "structured mode: after `/clear`, later messages carry conversation_reset's new_conversation_id (same) or another id (other)"),
+    knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
+    knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
 ];
 
 /// Every knob of the structured mode, for the registry.
@@ -280,6 +283,10 @@ struct Chat {
     /// `FAKE_CLAUDE_CLEAR_ID=other`: after `/clear` the next messages carry an id other
     /// than `new_conversation_id` (PY:1843-1859 says it is not theirs).
     clear_id_other: bool,
+    /// The session's goal (`/goal <condition>`), until `/goal clear` or `/clear`.
+    goal: Option<String>,
+    /// The texts of this process's last user messages (`/recap`), at most 50.
+    prompts: Vec<String>,
 }
 
 fn emit(v: &Value) {
@@ -374,6 +381,8 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
                 false
             }
         },
+        goal: None,
+        prompts: Vec::new(),
         s,
     };
     if let Some(tool) = p.value("permission-prompt-tool")
@@ -437,6 +446,11 @@ impl Chat {
         log("stdin", json!({ "type": kind, "subtype": subtype, "in_turn": self.in_turn }));
         match kind.as_str() {
             "user" => {
+                // `priority: "now"` with the human origin (W3-08 Send now): the fake interrupts
+                // the running turn and reads the message next (the real CLI may move work to
+                // the background instead, TS:1809-1813).
+                let now = v.get("priority").and_then(Value::as_str) == Some("now")
+                    && v.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str) == Some("human");
                 if self.replay {
                     let uuid =
                         v.get("uuid").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.s.uuid());
@@ -450,8 +464,17 @@ impl Chat {
                     }));
                 }
                 let origin = v.get("origin").and_then(|o| o.get("kind")).cloned().unwrap_or(Value::Null);
-                log("user_message", json!({ "origin": origin, "blocks": blocks(&v) }));
-                self.queue.push_back(v);
+                let priority = v.get("priority").cloned().unwrap_or(Value::Null);
+                log("user_message", json!({ "origin": origin, "blocks": blocks(&v), "priority": priority }));
+                if now {
+                    log("priority_now", json!({ "in_turn": self.in_turn }));
+                    if self.in_turn {
+                        self.interrupted = true;
+                    }
+                    self.queue.push_front(v);
+                } else {
+                    self.queue.push_back(v);
+                }
             }
             "control_request" => self.control(&v),
             "control_response" => {
