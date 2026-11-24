@@ -437,6 +437,30 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The shells installed for the user, and the default one (reads only). */
+	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
+	/**
+	 *  Starts one of the user's shells (the user opened the panel or clicked New terminal):
+	 *  `kind` (the default when null) in `cwd` (the chat's, worktree's or project's folder;
+	 *  the home folder when null or gone).
+	 */
+	shellOpen: (kind: ShellKind | null, cwd: string | null, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open", { kind, cwd, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  Writes what the user caused in the focused shell terminal: typing, a paste, a pointer
+	 *  report, or the emulator's reply to a query the program printed (`cause`).
+	 */
+	shellWrite: (shellId: string, data: string, cause: InputCause, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_write", { shellId, data, cause }, options)),
+	/**  Resizes a shell to its view (columns and rows). */
+	shellResize: (shellId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_resize", { shellId, cols, rows }, options)),
+	/**  Ends a shell and its process tree (the user's Kill or the tab's close button). */
+	shellClose: (shellId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_close", { shellId }, options)),
+	/**
+	 *  Re-attaches a view to a shell after a UI reload: its kept output (without the terminal
+	 *  queries in it), then live output and events.
+	 */
+	shellAttach: (shellId: string, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_attach", { shellId, onOutput, onEvents }, options)),
+	/**  Every shell the core runs (to re-attach after a UI reload). */
+	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
 };
 
 /** Events */
@@ -1241,6 +1265,31 @@ export type IdentityPin_Serialize = {
 export type IdleChat = {
 	sessionId: SessionId,
 	title: string,
+};
+
+/**  The user event behind a write. */
+export type InputCause = 
+/**  A key the user pressed in the focused terminal (or IME text). */
+"key" | 
+/**  The user's paste (Ctrl+V, Shift+Insert, right-click). */
+"paste" | 
+/**
+ *  The user's click, drag or wheel, reported because the program enabled mouse
+ *  reporting (or the wheel in a full-screen program).
+ */
+"pointer" | 
+/**  The emulator's fixed answer to a query in the program's own output. */
+"reply";
+
+/**  The write counter of one shell. */
+export type InputCounts = {
+	key: number,
+	paste: number,
+	pointer: number,
+	reply: number,
+	/**  Writes refused (a "reply" that is not one). */
+	refused: number,
+	resize: number,
 };
 
 /**  One vendor CLI install found on the machine (brief A.12). */
@@ -2252,7 +2301,12 @@ export type SettingKey =
  *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
  *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
  */
-"chat.showCostEstimate";
+"chat.showCostEstimate" | 
+/**
+ *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+ *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+ */
+"terminal.defaultShell";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -2285,6 +2339,84 @@ export type Shell = "powershell" | "cmd" |
 export type ShellCommand = {
 	shell: Shell,
 	line: string,
+};
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent = ShellEvent_Serialize | ShellEvent_Deserialize;
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Deserialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode?: number | null };
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Serialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode: number | null };
+
+/**  A shell as the panel lists it. */
+export type ShellInfo = ShellInfo_Serialize | ShellInfo_Deserialize;
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Deserialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode?: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Serialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell Dardanus can start in the panel. */
+export type ShellKind = 
+/**  PowerShell 7 (`pwsh.exe`). */
+"pwsh" | 
+/**  Windows PowerShell 5.1 (`powershell.exe`). */
+"windowsPowerShell" | 
+/**  Command Prompt (`cmd.exe`). */
+"cmd" | 
+/**  Git Bash (`bash.exe` of Git for Windows). */
+"gitBash" | 
+/**  The default WSL distribution (`wsl.exe`). */
+"wsl";
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption = {
+	kind: ShellKind,
+	/**  The absolute program (shown in Settings). */
+	program: string,
+};
+
+export type ShellsView = ShellsView_Serialize | ShellsView_Deserialize;
+
+export type ShellsView_Deserialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default?: ShellKind | null,
+};
+
+export type ShellsView_Serialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default: ShellKind | null,
 };
 
 export type SignInState = 

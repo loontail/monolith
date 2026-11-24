@@ -112,4 +112,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    // ---- Shells (shells/) ----
+    "shells_detect",
+    "shell_open",
+    "shell_write",
+    "shell_resize",
+    "shell_close",
+    "shell_attach",
+    "shells_list",
 ];

@@ -12,6 +12,7 @@
   import Sun from '@lucide/svelte/icons/sun';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import Search from '@lucide/svelte/icons/search';
   import Settings from '@lucide/svelte/icons/settings';
   import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -84,6 +85,13 @@
       icon: PanelLeft,
       keys: SHORTCUT_KEYS.sidebar,
       run: () => (ui.sidebarOpen = !ui.sidebarOpen),
+    },
+    {
+      id: 'terminal',
+      label: t('cmd.toggleTerminal'),
+      icon: SquareTerminal,
+      keys: SHORTCUT_KEYS.terminal,
+      run: () => ui.toggleBottom('terminal'),
     },
     ...THEMES.map((theme) => ({
       id: `theme-${theme}`,

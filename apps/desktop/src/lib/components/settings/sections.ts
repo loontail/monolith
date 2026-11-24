@@ -7,6 +7,7 @@ import Info from '@lucide/svelte/icons/info';
 import MessageSquare from '@lucide/svelte/icons/message-square';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+import TerminalIcon from '@lucide/svelte/icons/terminal';
 import Users from '@lucide/svelte/icons/users';
 import type { Component } from 'svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
@@ -17,6 +18,7 @@ import ChatsSection from './ChatsSection.svelte';
 import CliSection from './CliSection.svelte';
 import GeneralSection from './GeneralSection.svelte';
 import ProjectsSection from './ProjectsSection.svelte';
+import TerminalSection from './TerminalSection.svelte';
 
 export interface SettingsSectionView {
   icon: Component<{ class?: string }>;
@@ -41,6 +43,11 @@ export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSe
     icon: FolderOpen,
     heading: { title: 'settings.projects', body: 'settings.projects.body' },
     component: ProjectsSection,
+  },
+  terminal: {
+    icon: TerminalIcon,
+    heading: { title: 'settings.terminal', body: 'settings.terminal.body' },
+    component: TerminalSection,
   },
   commandLine: {
     icon: SquareTerminal,

@@ -10,6 +10,7 @@ describe('settings section registry (W2-00b)', () => {
       'chats',
       'accounts',
       'projects',
+      'terminal',
       'commandLine',
       'about',
     ]);

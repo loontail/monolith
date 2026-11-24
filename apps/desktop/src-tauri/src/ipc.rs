@@ -276,6 +276,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs_capability_url,
             crate::workspace::fs_capability_revoke,
             crate::workspace::open_external,
+            // ---- Shells (shells/) ----
+            crate::shells::shells_detect,
+            crate::shells::shell_open,
+            crate::shells::shell_write,
+            crate::shells::shell_resize,
+            crate::shells::shell_close,
+            crate::shells::shell_attach,
+            crate::shells::shells_list,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -419,6 +427,13 @@ mod tests {
             "fsCapabilityUrl",
             "fsCapabilityRevoke",
             "openExternal",
+            "shellsDetect",
+            "shellOpen",
+            "shellWrite",
+            "shellResize",
+            "shellClose",
+            "shellAttach",
+            "shellsList",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }
