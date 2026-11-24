@@ -1,0 +1,11 @@
+basis_transcoder.js (Basis Universal, Apache-2.0), as bundled by three 0.187.0, is changed by
+Dardanus's build (apps/desktop/src-viewers/scripts/vendor.mjs):
+
+- embind's call wrappers (craftInvokerFunction, __emval_get_method_caller) are closures instead
+  of functions built from text with `Function`, as Emscripten writes them under
+  -sDYNAMIC_EXECUTION=0;
+- emval_get_global returns globalThis;
+- the CommonJS and AMD exports and the Node.js branches are removed, and the module has a
+  default export.
+
+basis_transcoder.wasm is unchanged.

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A file only its own app shows here (W3-06b): office files, archives, fonts, 3D and other
-  // images, until W5-04 and W5-05. The tab says what the file is and offers, on a click: its
+  // A file only its own app shows here (W3-06b): office files, archives, fonts and other
+  // images, until W5-05. The tab says what the file is and offers, on a click: its
   // default app (the core refuses executables and scripts), Explorer, or its bytes.
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';

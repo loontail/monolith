@@ -4,7 +4,8 @@
 // The tab's component is made and destroyed as the tab shows and hides; the frame stays. So a
 // component that takes a frame which already holds its file replays what that frame last
 // reported; otherwise it opens the file once the page says `ready`. A frame that does not
-// start, or does not take a document, in time is removed (the next open makes a new one).
+// start, or does not take a document, in time is removed (the next open makes a new one); so
+// is one that never says what became of it, where the viewer sets a limit (a crashed renderer).
 
 import { frames, newDoc, type Lease } from './frames.svelte';
 import type { DocError, DocStatus, FromFrame, ToFrame } from './protocol';
@@ -24,6 +25,8 @@ export interface FrameDocumentOptions {
   open: (lease: Lease, doc: number, current: () => boolean) => Promise<Opened>;
   /** A message of the current document (`status` is already applied). */
   on: (message: FromFrame) => void;
+  /** How long the document may stay `loading` after the frame took it; none: no limit. */
+  limit?: () => number;
 }
 
 export class FrameDocument {
@@ -47,6 +50,8 @@ export class FrameDocument {
     }
     if (lease.loaded === this.#o.key()) {
       for (const m of lease.recall()) this.message(m);
+      // It was still loading when its tab hid: the limit starts again.
+      if (this.status === 'loading' && this.#o.limit) this.#watch(this.#o.limit(), 'timeout');
       return;
     }
     void this.#start();
@@ -62,10 +67,14 @@ export class FrameDocument {
       return;
     }
     if ('doc' in m && m.doc !== lease.doc) return;
-    if (m.type === 'received') this.#unwatch();
+    if (m.type === 'received') {
+      this.#unwatch();
+      if (this.#o.limit) this.#watch(this.#o.limit(), 'timeout');
+    }
     if (m.type === 'status') {
       this.status = m.status;
       this.error = m.error;
+      if (m.status !== 'loading') this.#unwatch();
       if (m.status === 'failed') lease.loaded = null;
     }
     this.#o.on(m);
@@ -106,15 +115,15 @@ export class FrameDocument {
     lease.post(r.message, r.transfer);
   }
 
-  #watch(): void {
+  #watch(ms = ANSWER_MS, error: DocError = 'render'): void {
     this.#unwatch();
     this.#timer = setTimeout(() => {
       this.#timer = null;
       if (!this.#alive || !this.lease) return;
       this.status = 'failed';
-      this.error = 'render';
+      this.error = error;
       frames.remove(this.lease);
-    }, ANSWER_MS);
+    }, ms);
   }
 
   #unwatch(): void {

@@ -7,6 +7,8 @@
 //!   space reaches the handler's command line. A handler that is not registered is
 //!   `notInstalled`, without a dialog.
 //! - **Show in Explorer** selects the item in its folder (`SHOpenFolderAndSelectItems`).
+//! - **FreeCAD**, the user's own, for STEP, IGES and BREP only ([`freecad`]): the program found
+//!   in the standard folders, started with the file as its one quoted argument.
 //! - **The default app** for documents and media only: executable and script types (the
 //!   ide §5.6 list, script interpreters, and whatever `AssocIsDangerous` names) are refused
 //!   with `executable`, and the UI offers Show in Explorer instead. Folders go to Explorer.
@@ -18,6 +20,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+pub mod freecad;
+
 /// Where to open a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +31,8 @@ pub enum ExternalTarget {
     Zed,
     Explorer,
     Default,
+    /// The user's FreeCAD, for CAD files (W5-04).
+    Freecad,
 }
 
 impl ExternalTarget {
@@ -36,7 +42,7 @@ impl ExternalTarget {
             ExternalTarget::Vscode => Some("vscode"),
             ExternalTarget::Cursor => Some("cursor"),
             ExternalTarget::Zed => Some("zed"),
-            ExternalTarget::Explorer | ExternalTarget::Default => None,
+            ExternalTarget::Explorer | ExternalTarget::Default | ExternalTarget::Freecad => None,
         }
     }
 }
@@ -162,8 +168,14 @@ pub const BLOCKED_EXTENSIONS: &[&str] = &[
 pub enum ExternalError {
     #[error("this file type can run code: it is not opened with its default app")]
     Executable,
-    #[error("the editor's link handler is not installed")]
+    #[error("that program is not installed")]
     NotInstalled,
+    #[error("FreeCAD is offered for STEP, IGES and BREP files only")]
+    NotCad,
+    /// Only other platforms say it (portability rule: an error, never an empty answer).
+    #[cfg_attr(windows, allow(dead_code))]
+    #[error("not ported to this platform yet")]
+    Unsupported,
     #[error("a folder opens in Explorer")]
     Folder,
     #[error("the system refused: {0}")]
@@ -223,6 +235,14 @@ pub fn open(
                 return Err(ExternalError::Executable);
             }
             platform::open_default(path).map_err(|e| ExternalError::System(e.to_string()))
+        }
+        ExternalTarget::Freecad => {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if is_dir || !freecad::is_cad(&name) {
+                return Err(ExternalError::NotCad);
+            }
+            let found = freecad::detect()?.ok_or(ExternalError::NotInstalled)?;
+            platform::open_with(&found.program, path).map_err(|e| ExternalError::System(e.to_string()))
         }
         editor => {
             let scheme = editor.scheme().unwrap_or("vscode");
@@ -332,6 +352,40 @@ pub mod platform {
         shell_execute(&wide(path), false)
     }
 
+    /// Starts `program` (absolute) with `file` as its one argument, in the program's own
+    /// folder (not the file's: a project could plant a DLL there).
+    pub fn open_with(program: &Path, file: &Path) -> io::Result<()> {
+        let parameters = quoted(file)?;
+        let dir = program.parent().ok_or_else(|| io::Error::other("a program without a folder"))?;
+        let (program, dir) = (wide(program), wide(dir));
+        let _com = Com::enter()?;
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: u32::try_from(size_of::<SHELLEXECUTEINFOW>()).map_err(io::Error::other)?,
+            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            lpVerb: w!("open"),
+            lpFile: PCWSTR(program.as_ptr()),
+            lpParameters: PCWSTR(parameters.as_ptr()),
+            lpDirectory: PCWSTR(dir.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // SAFETY: `info` and the strings it points to outlive the call.
+        unsafe { ShellExecuteExW(&mut info) }.map_err(|e| io::Error::other(e.message()))
+    }
+
+    /// One command-line argument: an absolute file path in quotes. Windows file names hold no
+    /// quotes and a file's path ends with no backslash, so nothing else needs escaping; a path
+    /// that breaks either rule is refused.
+    pub(super) fn quoted(file: &Path) -> io::Result<Vec<u16>> {
+        let w: Vec<u16> = file.as_os_str().encode_wide().collect();
+        let bad = |c: &u16| *c == u16::from(b'"') || *c == 0;
+        if !file.is_absolute() || w.iter().any(bad) || w.last() == Some(&u16::from(b'\\')) {
+            return Err(io::Error::other("a path that cannot be an argument"));
+        }
+        let q = u16::from(b'"');
+        Ok([q].into_iter().chain(w).chain([q, 0]).collect())
+    }
+
     /// Opens Explorer on the item's folder with the item selected.
     pub fn show_in_explorer(path: &Path) -> io::Result<()> {
         let _com = Com::enter()?;
@@ -391,6 +445,9 @@ pub mod platform {
         Err(unsupported())
     }
     pub fn open_default(_path: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn open_with(_program: &Path, _file: &Path) -> io::Result<()> {
         Err(unsupported())
     }
     pub fn show_in_explorer(_path: &Path) -> io::Result<()> {
@@ -459,5 +516,27 @@ mod tests {
         );
         assert_eq!(ExternalTarget::Vscode.scheme(), Some("vscode"));
         assert_eq!(ExternalTarget::Explorer.scheme(), None);
+    }
+
+    #[test]
+    fn freecad_gets_cad_files_only() {
+        for name in ["part.py", "macro.FCMacro", "doc.FCStd", "a.stl", "a.step.exe"] {
+            let p = PathBuf::from(r"C:\nowhere").join(name);
+            assert_eq!(open(ExternalTarget::Freecad, &p, false, None, None), Err(ExternalError::NotCad), "{name}");
+        }
+        let folder = PathBuf::from(r"C:\nowhere\a.step");
+        assert_eq!(open(ExternalTarget::Freecad, &folder, true, None, None), Err(ExternalError::NotCad));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_file_is_one_quoted_argument() {
+        let text =
+            |p: &str| platform::quoted(&PathBuf::from(p)).map(|w| String::from_utf16(&w[..w.len() - 1]).unwrap());
+        assert_eq!(text(r"C:\My Parts\a & b %x%.step").unwrap(), r#""C:\My Parts\a & b %x%.step""#);
+        assert_eq!(text(r"C:\-c.step").unwrap(), r#""C:\-c.step""#, "an absolute path never reads as an option");
+        for bad in [r#"C:\a" --run "b.step"#, r"a.step", r"C:\dir\"] {
+            assert!(text(bad).is_err(), "{bad}");
+        }
     }
 }
