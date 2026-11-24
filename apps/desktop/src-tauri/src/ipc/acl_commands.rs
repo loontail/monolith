@@ -98,6 +98,17 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_extensions_plugins",
     "session_extensions_reload",
     "session_extensions_restart",
+    // ---- Extension library (library.rs; W4-06) ----
+    "library_open",
+    "library_lists",
+    "library_preview",
+    "library_run",
+    "library_options",
+    "library_options_save",
+    "library_official_dismiss",
+    "library_reload_chats",
+    "library_mcp_list",
+    "library_mcp_probe",
     // ---- Permissions (sessions/permissions.rs; W3-07) ----
     "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----
@@ -113,7 +124,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_rules_set",
     "profile_set_kind",
     "session_terminal_command",
-    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
+    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
     "ws_pick_file",
     "ws_watch",
@@ -136,6 +147,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_rename",
     "fs_copy",
     "fs_trash",
+    // W4-05 (workspace/search.rs): quick open, find in files, replace.
+    "ws_quick_open",
+    "ws_search",
+    "ws_search_cancel",
+    "ws_replace",
     // ---- Review (workspace/review.rs; W4-03) ----
     "review_write",
     "review_trash",
@@ -180,6 +196,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Viewer frames (viewproto.rs; W4-01) ----
+    "viewer_status",
     // ---- Browser pane (browser/; W4-08a) ----
     "browser_status",
     "browser_open",

@@ -1,5 +1,6 @@
 //! One-shot commands: `--version`, `--help`, `auth status`, `auth login`, `mcp login`,
-//! `agents --json`, `plugin list [--json]`, `--bg`.
+//! `agents --json`, `plugin list [--json] [--available]`, `--bg`. The other `plugin` commands
+//! and `mcp list` are in `library.rs`.
 
 use std::io::Write;
 
@@ -30,7 +31,8 @@ Simulated options: --plugin-dir, --settings, --session-id, -r/--resume, --fork-s
   --permission-prompt-tool, --max-turns, --max-budget-usd, --bg, --ide, -v/--version
 Fake-only: --flood <MB/s|max>, --fake-hook-sink <file> (must come first)
 Commands: auth status [--json|--text], auth login, mcp login [--no-browser] <name>,
-  agents --json [--all] [--cwd <path>], plugin list [--json]
+  mcp list, agents --json [--all] [--cwd <path>], plugin list [--json] [--available],
+  plugin install|uninstall|enable|disable|configure, plugin marketplace add|list|remove|update
 See crates/fake-claude/README.md for behaviours and FAKE_CLAUDE_* variables.",
         session::version()
     );
@@ -234,19 +236,26 @@ fn plugin_list_output(mode: PluginListMode, json_out: bool, list: &Value) -> Res
     }
 }
 
-/// `claude plugin list [--json]` (also `plugins list`): the installs of
-/// `crate::plugins` (`FAKE_CLAUDE_EXTENSIONS=rich`: four; else none) as a JSON array, or
-/// one id per line without `--json`. `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1, `garbage`
-/// prints text that is not JSON. Logged as `plugin_list` (`count`, `json`; no paths, no
-/// values).
+/// `claude plugin list [--json] [--available]` (also `plugins list`): the installs of
+/// `crate::plugins` (`FAKE_CLAUDE_EXTENSIONS=rich`: four; else none) and of the library's
+/// state (`crate::library`) as a JSON array, or one id per line without `--json`. With
+/// `--json --available` one object: `installed` (those rows) and `available` (the plugins
+/// of the added marketplaces that are not installed). `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1, `garbage`
+/// prints text that is not JSON. Logged as `plugin_list` (`count`, `json`, `available`;
+/// no paths, no values).
 pub fn plugin_list(p: &Parsed) -> i32 {
     let json_out = p.flag("json");
+    let available = json_out && p.flag("available");
+    if available {
+        crate::library::delay();
+    }
     let mode = PluginListMode::parse(std::env::var("FAKE_CLAUDE_PLUGIN_LIST").ok().as_deref());
-    let installs = crate::plugins::installs(crate::chat::mcp::rich_extensions());
-    let (config, _) = paths::config_dir();
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let list = crate::plugins::list_json(installs, &config, &cwd);
-    log("plugin_list", json!({ "count": installs.len(), "json": json_out }));
+    let lib = crate::library::Library::load();
+    let rows = lib.installed_rows();
+    let count = rows.len();
+    let list =
+        if available { json!({ "installed": rows, "available": lib.available_rows() }) } else { Value::Array(rows) };
+    log("plugin_list", json!({ "count": count, "json": json_out, "available": available }));
     match plugin_list_output(mode, json_out, &list) {
         Ok(text) => {
             let mut o = std::io::stdout().lock();

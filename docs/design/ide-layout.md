@@ -55,11 +55,11 @@ Built in phase B:
 | Context panel | `layout/ContextPanel.svelte`, `layout/PanelTabs.svelte`, `layout/FilesView.svelte` | Two sections with slim tabs, folding, a resizable divider and a resizable width (280–560 px). It floats under 1100 px and narrows to 300 px under 1280 px. Files lists `ws_roots` and `fs_list` lazily, with a root switcher (the project and its worktrees). |
 | Path links | `lib/workspace/links.ts`, `chat/paths.ts`, `markdown/CodeSpan.svelte`, `chat/rows/ToolRow.svelte` | §7, resolved through `fs_resolve` and `fs_stat`, with the touched-file suffix fallback. |
 | Bottom panel | `layout/BottomPanel.svelte`, `terminal/TerminalPanel.svelte` | W3-15's panel under the centre; its height per project; Maximize in its strip. |
-| Keys | `lib/keys.ts`, `lib/terminal/keys.ts` | §11, minus Ctrl+P (W4-05). Ctrl+Shift+G and Ctrl+Shift+F do nothing until their views land, and a shell keeps them meanwhile. |
+| Keys | `lib/keys.ts`, `lib/terminal/keys.ts` | §11, with Ctrl+P and Ctrl+Shift+F since W4-05. Ctrl+Shift+G does nothing until W4-04's view lands, and a shell keeps it meanwhile. |
 
 Deviations from the proposal:
 - **The chat section keeps the name `PANEL_TABS`,** and the project section is a separate registry, `PROJECT_VIEWS`, instead of one `CONTEXT_VIEWS` with a scope field. The work packages that register panel tabs now (W3-02a's Extensions and others) need no rebase.
-- **Git and Search are registered but not listed** until W4-04 and W4-05 fill them (`PROJECT_VIEW_SHOWN`; ui-v2 R1, no teasers). For the same reason nothing opens the `gitRepo` and `browser` kinds yet. The approved scenes 3 and 4 therefore wait for W4-04.
+- **Git is registered but not listed** until W4-04 fills it (`PROJECT_VIEW_SHOWN`; ui-v2 R1, no teasers); Search is listed since W4-05. For the same reason nothing opens the `gitRepo` and `browser` kinds yet. The approved scenes 3 and 4 therefore wait for W4-04.
 - **A tool row's path is a mouse shortcut** inside the row's button: a button cannot hold another button. The same file opens by keyboard from Changes ("Open as a tab") and Files.
 - **Tabs are reordered with pointer events.** Tauri's file-drop handling, on by default, swallows HTML5 drag-and-drop in WebView2.
 

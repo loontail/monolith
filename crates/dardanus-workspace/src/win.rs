@@ -264,6 +264,36 @@ pub fn open_dir(checked: &Handle, final_path: &str) -> io::Result<File> {
     Ok(File::from(unsafe { OwnedHandle::from_raw_handle(raw.0) }))
 }
 
+/// A folder a walk found in a checked folder's listing (W4-05), opened for listing by its
+/// path without following it: refused (access denied) when it is a symbolic link, a mount
+/// point or another name surrogate after all (swapped for one since the listing) or no
+/// longer a folder. Other reparse points (cloud placeholders) are ordinary folders here.
+pub fn open_dir_nofollow(path: &str) -> io::Result<File> {
+    let w = wide(path);
+    // SAFETY: `w` is NUL-terminated and outlives the call; the handle is owned below.
+    let h = unsafe {
+        CreateFileW(
+            PCWSTR(w.as_ptr()),
+            FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0 | SYNCHRONIZE.0,
+            SHARE_ALL,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0),
+            None,
+        )
+    }
+    .map_err(os_error)?;
+    let h = Handle(h);
+    // IsReparseTagNameSurrogate: symbolic links, mount points and the like.
+    if !info(&h)?.is_dir() || reparse_tag(&h)?.is_some_and(|t| t & 0x2000_0000 != 0) {
+        return Err(io::Error::from_raw_os_error(5));
+    }
+    let raw = h.0;
+    std::mem::forget(h);
+    // SAFETY: the handle is owned and handed over exactly once (`forget` above).
+    Ok(File::from(unsafe { OwnedHandle::from_raw_handle(raw.0) }))
+}
+
 /// One folder entry as the file system lists it.
 #[derive(Clone, Debug)]
 pub struct RawEntry {

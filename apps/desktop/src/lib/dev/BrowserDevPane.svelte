@@ -45,6 +45,20 @@
     await place();
   }
 
+  async function openLocal(folder: string, file: string): Promise<void> {
+    const project = await commands.projectAdd(folder);
+    if (project.status === 'error') return note(`project: ${project.error.message}`);
+    const roots = await commands.wsRoots({ kind: 'project', id: project.data.id });
+    if (roots.status === 'error') return note(`roots: ${roots.error.message}`);
+    const root = roots.data[0];
+    if (!root) return note('no root');
+    const r = await commands.browserOpenFile(root.id, file);
+    if (r.status === 'error') return note(`local: ${r.error.code ?? ''} ${r.error.message}`);
+    if (!tabs.some((t) => t.id === r.data.id)) tabs = [...tabs, r.data];
+    active = r.data.id;
+    await place();
+  }
+
   function apply(event: EngineEvent): void {
     if (event.kind === 'tab') {
       const tab = event.tab;
@@ -80,6 +94,9 @@
       identity = r.data.identities.at(-1)?.identity ?? identity;
       for (const reason of r.data.refusals) note(`guard: ${reason}`);
       if (initial !== '1') await open(initial);
+      // "<project folder>|<html file in it>": the file as a local page.
+      const [folder, file] = String(import.meta.env.VITE_DEV_BROWSER_LOCAL ?? '').split('|');
+      if (folder && file) await openLocal(folder, file);
     })();
     return () => {
       observer.disconnect();

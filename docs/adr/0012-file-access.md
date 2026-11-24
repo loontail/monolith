@@ -102,13 +102,19 @@ The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and 
 
 The user's config folder is a config folder like any profile's: in a tree of the home folder it is listed and readable with the skip list applied, so skills, agents, commands and `settings.json` are visible and `.credentials.json`, `backups/`, `remote-settings.json`, `policy-limits.json` and IDE locks are not. `.config.json` is denied in config folders and right inside the home folder only; B2 CLM-18 calls it a legacy name, and matching it everywhere would hide ordinary project files.
 
-### Search ranking
+### Quick open and find in files (W4-05)
 
-When quick open arrives (W4-05) it ranks with `frizbee` (MIT), not `nucleo-matcher` (MPL-2.0): L9 keeps the dependency set to licences without file-level copyleft.
+Quick open ranks with `frizbee` (MIT), not `nucleo-matcher` (MPL-2.0): L9 keeps the dependency set to licences without file-level copyleft. Find in files uses ripgrep's `grep-searcher` 0.1.17, `grep-regex` 0.1.14, `grep-matcher` 0.1.9 and `globset` (Unlicense OR MIT), the last releases before their MSRV went to 1.96.
+
+1. **The walk** (`walk.rs`) feeds the index and the search. The start folder is resolved by the guard; each folder below is opened by path without following it and refused when it turned into a link. Links are entries and are never entered. It leaves out what a listing leaves out (protected names; the deny list, by path wherever a path can be denied, `may_deny_below`), plus `.git`, `.hg`, `.svn` and save temp files. `.gitignore` files are read through the guard, not by the `ignore` crate's own walker, which would open a `.gitignore` that links to a credential file. Ignored entries, and the folders the watcher drops, are left out unless the user asks; the protected ones always.
+2. **The index** (`index.rs`) is names only, per folder, in memory: at most 500 000 entries and 6 folders. Its answers are checked against the current rules again, and it is dropped when a protected place changes. A hard link to a credential keeps its innocent name in it, as in a listing.
+3. **Contents** are read only from the guard's checked handle, one file at a time: a hard link to a credential, or a link out of the roots, is refused there. Binary files, files over 16 MiB and cloud placeholders (reading one would download it) are skipped.
+4. **Replace** runs on the user's click. Each file is read again and refused with `conflict` unless it is the version (size and SHA-256) the search showed, refused with `lossy` when it decoded with errors, and written by W3-14's write path, which checks the version again and refuses view-only files.
+5. **The same window as other reads:** the walk opens a folder by path after it was listed, so a parent swapped for a link in between would be followed by the open of its child. Only a same-user process can do that.
 
 ### Logging
 
-The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, and usvg logs `<image href>` values at warn level, so the shell caps the first three at info and turns usvg and resvg off, after `RUST_LOG` (`dardanus_workspace::LOG_DIRECTIVES`). Watch events with an 8.3-shaped component are dropped, since the handler may not open the file to expand the name.
+The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, and usvg logs `<image href>` values at warn level, so the shell caps the first three at info and turns usvg and resvg off, after `RUST_LOG` (`dardanus_workspace::LOG_DIRECTIVES`). grep-regex logs the search pattern at debug and trace level; the grep crates are capped at info the same way (W4-05). Watch events with an 8.3-shaped component are dropped, since the handler may not open the file to expand the name.
 
 ### Consequences
 
@@ -126,7 +132,8 @@ The service logs root ids and counts only. notify, ignore and globset log event 
 
 * `crates/dardanus-workspace/tests/hostile.rs`: junctions out of the root and into the data root, a mount point whose stored target is a share and a chain to one, symbolic links (where the account may create them), hard links to a credential and to the database, 8.3 aliases (where the volume has short names), alternate data streams, device names, traversal, UNC paths from tool output, long and overlong paths, mixed case, config folders, picked files, capabilities.
 * `crates/dardanus-workspace/tests/write.rs` (W3-14): byte-exact round trips in CP1251, CP866, UTF-16LE and UTF-16BE with a BOM, and UTF-8 with and without one; mixed CRLF, LF and CR written as given, one edited line changing only its bytes; a lossy save refused; conflicts (an outside change, the same size with other bytes, a file that appeared or went away) and Keep mine; the read-only attribute; view-only files and the managed tree refused for every operation; protected names never created, renamed or copied to, and folders holding them kept; junctions out of the root, inside it and into a sibling root; the root and its parent replaced after registration by a mount point with a share target, refused with `denied` by every write and by `fs_access`; Delete found in the Recycle Bin.
-* `tests/logs.rs` captures TRACE output of every operation (W3-14's writes included) and finds no path, name, content or token; `tests/watch.rs` and `tests/idle_cpu.rs` the watcher; `tests/big_log.rs` (ignored by default) the 1 GiB index.
+* `crates/dardanus-workspace/tests/search.rs` (W4-05): protected files never indexed, offered or searched, in a project and in the user's home, with a hard link to a credential and junctions into the data root and the home; ignored and generated files; the index after creates, removes, moves and a changed `.gitignore`; options, encodings, caps; cancel under 100 ms; replace only of the kept lines of the version the search showed. `tests/search_perf.rs` (ignored by default) holds the 200k-file numbers.
+* `tests/logs.rs` captures TRACE output of every operation (W3-14's writes and W4-05's searches included) and finds no path, name, content or token; `tests/watch.rs` and `tests/idle_cpu.rs` the watcher; `tests/big_log.rs` (ignored by default) the 1 GiB index.
 * `apps/desktop/src-tauri/src/fsproto/tests.rs`: label check on the app built with its real config on the mock runtime, headers, CSP on SVG and HTML, Range seeking, caps, refusals.
 * The `src/ipc/acl.rs` tests cover the new commands through `acl_commands.rs`.
 

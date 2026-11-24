@@ -373,6 +373,12 @@ fn the_apps_own_hosts_are_blocked() {
     for host in ["tauri.localhost", "ipc.localhost", "asset.localhost", fs.as_str(), view] {
         assert!(APP_HOSTS.contains(&host), "{host}");
     }
+    for origin in crate::viewproto::SINKS.iter().chain(&[crate::viewproto::ORIGIN]) {
+        for kind in [RequestKind::Page, RequestKind::Frame, RequestKind::NewWindow, RequestKind::Resource] {
+            let refused = UrlPolicy::default().check(origin, kind, TabScope::Web);
+            assert_eq!(refused, Err(BlockReason::AppHost), "{origin} {kind:?}");
+        }
+    }
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     let csp = format!("{} ; {}", conf["app"]["security"]["csp"], conf["app"]["security"]["devCsp"]);
     let dev: Url = conf["build"]["devUrl"].as_str().unwrap().parse().unwrap();

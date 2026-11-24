@@ -8,7 +8,14 @@ import svelteConfig from './svelte.config.js';
 
 export default defineConfig(
   {
-    ignores: ['build/', '.svelte-kit/', 'src-tauri/', 'node_modules/', 'src/lib/ipc/bindings.ts'],
+    ignores: [
+      'build/',
+      '.svelte-kit/',
+      'src-tauri/',
+      'node_modules/',
+      'src-viewers/dist/',
+      'src/lib/ipc/bindings.ts',
+    ],
   },
   js.configs.recommended,
   ts.configs.strict,
@@ -30,7 +37,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['*.config.js', 'scripts/**/*.mjs'],
+    files: ['*.config.js', 'scripts/**/*.mjs', 'src-viewers/scripts/**/*.mjs'],
     languageOptions: { globals: { ...globals.node } },
   },
   {

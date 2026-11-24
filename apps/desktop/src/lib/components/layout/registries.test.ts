@@ -31,8 +31,8 @@ describe('the layout registries (W3-13 phase B)', () => {
     for (const id of ids) expect(PROJECT_VIEW_VIEWS[id], id).toBeTruthy();
   });
 
-  it('lists only the project views that work (ui-v2 R1): Files now, Git with W4-04, Search with W4-05', () => {
-    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files']);
+  it('lists only the project views that work (ui-v2 R1): Files and Search now, Git with W4-04', () => {
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files', 'search']);
   });
 
   it('lists Git while the project folder holds a repository, with its changed files (W4-04)', () => {
@@ -52,10 +52,10 @@ describe('the layout registries (W3-13 phase B)', () => {
       error: null,
       revision: 0,
     };
-    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files', 'git']);
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files', 'git', 'search']);
     expect(PROJECT_VIEW_COUNTS.git?.('p-registry-git')).toBe(3);
     git.projects['p-registry-git'] = { list: null, loading: false, error: null, revision: 0 };
-    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files']);
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files', 'search']);
     layout.use(null);
   });
 });

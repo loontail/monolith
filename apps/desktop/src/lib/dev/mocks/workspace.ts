@@ -8,8 +8,23 @@
 //
 // W3-14: the editor's read (`fs_open_text`), writes and file operations on the in-memory
 // tree, with change batches for the watcher (`watchRoot`).
+//
+// W4-05: quick open (subsequence matches), find in files (literal, case-insensitive unless
+// asked; include and exclude globs as plain substrings) and replace over the same tree.
 
-import type { FsChangeBatch, FsEntry, RootInfo, RootPath, TextFile, WsScope } from '$lib/ipc/bindings';
+import type {
+  FsChangeBatch,
+  FsEntry,
+  QuickOpenItem,
+  ReplaceFile,
+  RootInfo,
+  RootPath,
+  SearchEvent_Serialize,
+  SearchFile_Serialize,
+  SearchOptions,
+  TextFile,
+  WsScope,
+} from '$lib/ipc/bindings';
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
@@ -261,8 +276,122 @@ function relativeTo(root: RootInfo, raw: string): string | null {
   return path.replace(/^\.\\/u, '').replaceAll('\\', '/');
 }
 
+/** Files (and folders) of the tree whose path holds the query's characters in order. */
+function quickMatches(root: string, query: string, limit: number, dirs: boolean): QuickOpenItem[] {
+  const want = [...query.toLowerCase()];
+  return Object.entries(treeOf(root))
+    .filter(([path, text]) => (dirs || text !== null) && !IGNORED.has(path.split('/')[0] ?? ''))
+    .map(([path, text]) => {
+      const positions: number[] = [];
+      const lower = path.toLowerCase();
+      let at = query.includes('/') ? 0 : Math.max(0, lower.lastIndexOf('/') + 1);
+      for (const c of want) {
+        const i = lower.indexOf(c, at);
+        if (i < 0) return { path, isDir: text === null, positions: [], hit: want.length === 0 };
+        positions.push(i);
+        at = i + 1;
+      }
+      return { path, isDir: text === null, positions, hit: true };
+    })
+    .filter((m) => m.hit)
+    .sort((a, b) => a.path.length - b.path.length || a.path.localeCompare(b.path))
+    .slice(0, limit)
+    .map(({ path, isDir, positions }) => ({ path, isDir, positions }));
+}
+
+function searchTree(root: string, o: SearchOptions): SearchFile_Serialize[] {
+  const needle = o.caseSensitive ? o.pattern : o.pattern.toLowerCase();
+  const matches = (globs: string[], path: string) =>
+    globs.some((g) => path.includes(g.replaceAll('*', '').replaceAll('/', '')));
+  return Object.entries(treeOf(root)).flatMap(([path, text]): SearchFile_Serialize[] => {
+    if (typeof text !== 'string' || IGNORED.has(path.split('/')[0] ?? '')) return [];
+    if (o.include.length > 0 && !matches(o.include, path)) return [];
+    if (matches(o.exclude, path)) return [];
+    const found = lines(text).flatMap((line, i) => {
+      const hay = o.caseSensitive ? line : line.toLowerCase();
+      const hits: { start: number; end: number }[] = [];
+      for (let at = hay.indexOf(needle); at >= 0 && needle; at = hay.indexOf(needle, at + needle.length))
+        hits.push({ start: at, end: at + needle.length });
+      const trimmed = line.trimStart();
+      return hits.length
+        ? [
+            {
+              line: i + 1,
+              preview: trimmed,
+              previewStart: line.length - trimmed.length,
+              cutBefore: false,
+              matches: hits,
+            },
+          ]
+        : [];
+    });
+    return found.length
+      ? [
+          {
+            path,
+            version: versionOf(root, path, text),
+            lines: found,
+            viewOnly: path.endsWith('.mcp.json'),
+            lossy: false,
+          },
+        ]
+      : [];
+  });
+}
+
 function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
   return {
+    wsQuickOpen: async (root: string, query: string, limit: number, dirs: boolean) =>
+      okData({
+        items: quickMatches(root, query, limit, dirs),
+        indexed: Object.keys(treeOf(root)).length,
+        complete: true,
+        truncated: false,
+      }),
+    searchRoot: async (root: string, options: SearchOptions, on: (event: SearchEvent_Serialize) => void) => {
+      const found = searchTree(root, options);
+      setTimeout(() => {
+        if (found.length) on({ kind: 'files', files: found });
+        const summary = {
+          files: found.length,
+          lines: found.reduce((n, f) => n + f.lines.length, 0),
+          matches: found.reduce((n, f) => n + f.lines.reduce((m, l) => m + l.matches.length, 0), 0),
+          searched: Object.keys(treeOf(root)).length,
+          skippedLarge: 0,
+          limitHit: false,
+          cancelled: false,
+          elapsedMs: 1,
+          firstMs: 1,
+          error: null,
+        };
+        on({ kind: 'done', summary });
+      }, 60);
+      return { id: 1 };
+    },
+    wsSearchCancel: async () => okData(null) as never,
+    wsReplace: async (root: string, options: SearchOptions, replacement: string, files: ReplaceFile[]) => {
+      const tree = treeOf(root);
+      return okData(
+        files.map((f) => {
+          const text = tree[f.path];
+          if (typeof text !== 'string' || versionOf(root, f.path, text).tag !== f.version.tag)
+            return { path: f.path, replaced: 0, error: 'conflict', version: null };
+          let replaced = 0;
+          const next = lines(text)
+            .map((line, i) => {
+              if (!f.lines.includes(i + 1)) return line;
+              const parts = line.split(options.pattern);
+              replaced += parts.length - 1;
+              return parts.join(replacement);
+            })
+            .join(LF);
+          tree[f.path] = next;
+          versions.set(`${root}|${f.path}`, (versions.get(`${root}|${f.path}`) ?? 0) + 1);
+          queueMicrotask(() => changed(root, f.path, 'changed'));
+          return { path: f.path, replaced, error: null, version: versionOf(root, f.path, next) };
+        }),
+      ) as never;
+    },
     wsRoots: async (scope: WsScope) => {
       const project = projectOfScope(world, scope);
       const root = project ? rootOf(project) : null;

@@ -1,0 +1,18 @@
+{
+  "name": "b5-edit-write",
+  "purpose": "Part B: tool_use_result of Read, Edit, Write and Bash in acceptEdits, then a deny with interrupt:true (Deny and stop)",
+  "cwd": "v1-f",
+  "files": { "notes.txt": "alpha\nbeta\ngamma\n" },
+  "args": ["--session-id", "{{uuid:b5}}", "--model", "haiku", "--permission-mode", "acceptEdits", "--max-turns", "8"],
+  "env": { "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1", "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1" },
+  "steps": [
+    { "control": { "subtype": "initialize", "forwardSubagentText": true, "perTaskStopAffordance": true }, "id": "init" },
+    { "await_response": "init", "timeout": 60 },
+    { "user": "Do these steps one at a time, in this order, with no other tool calls: 1) Read notes.txt. 2) Edit notes.txt: replace beta with BETA. 3) Write new.txt with the two lines one and two. 4) Bash: echo hi. 5) Bash: node --version. Then reply DONE.", "uuid": "{{uuid:b5m}}" },
+    { "await_permission": "Bash", "timeout": 90, "answer": { "behavior": "deny", "message": "Denied by the user in Dardanus.", "interrupt": true, "decisionClassification": "user_reject" } },
+    { "await": { "type": "result" }, "timeout": 60 },
+    { "sleep": 1 },
+    { "close_stdin": true },
+    { "await_exit": 30 }
+  ]
+}

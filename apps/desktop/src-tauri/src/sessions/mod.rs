@@ -438,6 +438,13 @@ mod tests {
             ".chat.choose(",
             ".chat.reload_extensions(",
             ".chat.restart_for_choices(",
+            // W4-06: every library call that runs the CLI.
+            ".adapter.ext_change(",
+            ".adapter.ext_save_options(",
+            ".adapter.ext_options(",
+            ".adapter.ext_lists(",
+            ".adapter.ext_mcp_list(",
+            ".adapter.ext_probe(",
         ];
         let sources = production_sources();
         let mut seen = 0;

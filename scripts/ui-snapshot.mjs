@@ -72,10 +72,82 @@ const openSettings = async (page, section) => {
   if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
   await pause(page);
 };
+/** Settings › Accounts › <account> › Extensions (W4-06). */
+const openLibrary = async (page, account = 'Work') => {
+  await openSettings(page, 'Accounts');
+  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
+  await pause(page, 500);
+};
+const loadLibrary = async (page, account) => {
+  await openLibrary(page, account);
+  await page.locator('[data-library-load]').click();
+  await pause(page, 600);
+};
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
   await page.keyboard.press('Enter');
   await pause(page, 400);
+};
+// W4-10: the scratch project's file in the editor, from the Files tree.
+const openEditorFile = async (page, path) => {
+  await SCENARIOS['live-chat'](page);
+  if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
+  await pause(page, 800);
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length; i++) {
+    // A folder the tree still shows expanded (or is still loading) must not be toggled shut.
+    const folder = page.locator(`[data-file-row="${parts.slice(0, i).join('/')}"]`);
+    await folder.waitFor({ timeout: 15_000 });
+    await pause(page, 1000);
+    if (!(await page.locator(`[data-file-row="${parts.slice(0, i + 1).join('/')}"]`).count())) await folder.click();
+    await pause(page, 600);
+  }
+  await page.locator(`[data-file-row="${path}"]`).dblclick({ timeout: 15_000 });
+  await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+  await pause(page, 500);
+};
+// The server runs and has published (a real one answers nothing useful while it indexes).
+const waitForServer = async (page) => {
+  await page.locator('[data-footer-lsp="running"]').first().waitFor({ timeout: 60_000 });
+  await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+  await pause(page, 800);
+};
+// The viewport point of `word` in the editor (its first occurrence, plus `shift` characters).
+const wordPoint = (page, word, shift = 1) =>
+  page.evaluate(
+    ([w, d]) => {
+      const content = document.querySelector('[data-editor-pane] .cm-content');
+      const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+      const text = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) text.push(n);
+      const all = text.map((n) => n.textContent).join('');
+      let at = all.indexOf(w);
+      if (at < 0) throw new Error(`${w} is not on screen`);
+      at += d < 0 ? w.length + d : d;
+      for (const n of text) {
+        if (at < n.textContent.length) {
+          const r = document.createRange();
+          r.setStart(n, at);
+          r.setEnd(n, at + 1);
+          const b = r.getBoundingClientRect();
+          return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+        }
+        at -= n.textContent.length;
+      }
+      throw new Error('no point');
+    },
+    [word, shift],
+  );
+const hoverWord = async (page, word) => {
+  const p = await wordPoint(page, word, 2);
+  await page.mouse.move(p.x - 20, p.y - 20);
+  await page.mouse.move(p.x, p.y, { steps: 4 });
+};
+const clickAfterWord = async (page, word, shift = -1) => {
+  const p = await wordPoint(page, word, shift);
+  await page.mouse.click(p.x, p.y);
+  await pause(page, 200);
 };
 const firstProject = (page) => page.locator('[aria-labelledby="projects-heading"] li').first();
 const openProjectMenu = async (page, index = 0) => {
@@ -1496,6 +1568,97 @@ const SCENARIOS = {
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
   // W4-12: Settings › Language servers, a download in progress, and the first-open prompt.
+  // W4-06 (docs/design/extensions.md "Library"): an account's library. Opened; loaded; the
+  // review of an install; the declared command; done; options; the own-setup question; tabs.
+  'library-open': mock('demo,library', (page) => openLibrary(page)),
+  'library-loaded': mock('demo,library', (page) => loadLibrary(page)),
+  'library-search': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.getByLabel('Search plugins').fill('review');
+    await pause(page, 300);
+  }),
+  'library-install': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await pause(page, 500);
+  }),
+  'library-command': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="deploy-helper@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-command-hostile': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="trojan@hostile-market"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-done': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="formatter@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-options': mock('demo,library', async (page) => {
+    await SCENARIOS['library-done'].run(page);
+    await page.locator('[data-configure-now]').click();
+    await pause(page, 500);
+  }),
+  'library-own-setup': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 500);
+  }),
+  'library-plugins': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
+  'library-uninstall': mock('demo,library', async (page) => {
+    await SCENARIOS['library-plugins'].run(page);
+    await page.locator('[data-plugin-row="issue-kit@acme-tools"] [aria-label^="Actions"]').click();
+    await page.getByRole('menuitem', { name: 'Uninstall' }).click();
+    await pause(page, 500);
+  }),
+  'library-marketplaces': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="marketplaces"]').click();
+    await pause(page, 300);
+  }),
+  'library-servers': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="servers"]').click();
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-mcp-list]').click();
+    await pause(page, 500);
+  }),
+  'library-skills': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="skills"]').click();
+    await pause(page, 300);
+  }),
+  'library-hooks': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="hooks"]').click();
+    await pause(page, 300);
+  }),
+  'library-policy': mock('demo,library,ext-policy', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
+  'library-changed': mock('demo,library,library-changed', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
   'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
   'settings-lsp-download': mock('demo,lsp', async (page) => {
     await openSettings(page, 'Language servers');
@@ -1755,6 +1918,73 @@ const SCENARIOS = {
     await page.keyboard.press('Control+End');
     await page.keyboard.type('// Edited in Dardanus.');
     await pause(page, 200);
+  },
+  // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
+  // and a language server for Rust: the live-downloaded rust-analyzer, or fake-lsp as a Custom
+  // server). The first file shows the L16 card; Start runs the server; then diagnostics,
+  // hover, completion, go to definition and the Problems panel, each a capture.
+  'live-lsp-confirm': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await page.locator('[data-lsp-confirm]').waitFor({ timeout: 15_000 });
+  },
+  'live-lsp-start': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await page.locator('[data-lsp-start]').click();
+    await waitForServer(page);
+    await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+    await pause(page, 600);
+  },
+  'live-lsp-diagnostics': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    const squiggle = page.locator('[data-editor-pane] .cm-lintRange-error').first();
+    await squiggle.waitFor({ timeout: 90_000 });
+    await squiggle.hover();
+    await page.locator('.cm-tooltip-lint').waitFor({ timeout: 10_000 });
+    await pause(page, 300);
+  },
+  'live-lsp-hover': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    await hoverWord(page, 'add_numbers');
+    await page.locator('.cm-lsp-hover').waitFor({ timeout: 30_000 });
+    await pause(page, 400);
+  },
+  'live-lsp-completion': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    await clickAfterWord(page, 'println!');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('gree', { delay: 60 });
+    await page.locator('.cm-tooltip-autocomplete').waitFor({ timeout: 30_000 });
+    await pause(page, 400);
+  },
+  'live-lsp-definition': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    await clickAfterWord(page, 'greeting(', -3);
+    await page.keyboard.press('F12');
+    await page.locator('[data-editor-pane]:visible .cm-line', { hasText: 'pub fn greeting' }).waitFor({ timeout: 30_000 });
+    await pause(page, 800);
+  },
+  'live-lsp-problems': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    await page.locator('[data-editor-pane] .cm-lintRange-error').first().waitFor({ timeout: 90_000 });
+    await page.locator('[data-footer-problems]').click();
+    await page.locator('[data-problems-panel] [data-problem]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+  },
+  'live-lsp-rename': async (page) => {
+    await openEditorFile(page, 'src/main.rs');
+    await waitForServer(page);
+    await clickAfterWord(page, 'let total', -2);
+    await page.keyboard.press('F2');
+    await page.locator('.cm-lsp-rename-panel input').fill('sum');
+    await page.keyboard.press('Enter');
+    await page.locator('[data-lsp-preview]').waitFor({ timeout: 30_000 });
+    await pause(page, 400);
   },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening

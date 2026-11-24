@@ -67,6 +67,35 @@ pub fn decode(
     requested: Option<&'static Encoding>,
     tld: Option<&[u8]>,
 ) -> Result<(String, TextMeta), FsErrorCode> {
+    let d = decode_borrowed(bytes, requested, tld)?;
+    let text = d.text.into_owned();
+    let (eol, final_newline) = line_endings(&text);
+    let meta = TextMeta {
+        encoding: d.encoding.name().to_string(),
+        source: d.source,
+        bom: d.bom,
+        eol,
+        final_newline,
+        lossy: d.lossy,
+    };
+    Ok((text, meta))
+}
+
+/// A decoded text that borrows the bytes where it can (valid UTF-8, ASCII in a legacy
+/// encoding): what find in files searches (W4-05). [`decode`] gives the same text.
+pub struct Decoded<'a> {
+    pub text: std::borrow::Cow<'a, str>,
+    pub encoding: &'static Encoding,
+    pub source: EncodingSource,
+    pub bom: bool,
+    pub lossy: bool,
+}
+
+pub fn decode_borrowed<'a>(
+    bytes: &'a [u8],
+    requested: Option<&'static Encoding>,
+    tld: Option<&[u8]>,
+) -> Result<Decoded<'a>, FsErrorCode> {
     let (enc, source, bom_len) = match requested {
         Some(enc) => {
             let bom = Encoding::for_bom(bytes).filter(|(b, _)| *b == enc).map_or(0, |(_, n)| n);
@@ -77,14 +106,11 @@ pub fn decode(
     let body = &bytes[bom_len..];
     let (text, lossy) = if enc == UTF_8 && source == EncodingSource::Utf8 {
         // Valid UTF-8 already (checked in `detect`).
-        (String::from_utf8_lossy(body).into_owned(), false)
+        (String::from_utf8_lossy(body), false)
     } else {
-        let (cow, had_errors) = enc.decode_without_bom_handling(body);
-        (cow.into_owned(), had_errors)
+        enc.decode_without_bom_handling(body)
     };
-    let (eol, final_newline) = line_endings(&text);
-    let meta = TextMeta { encoding: enc.name().to_string(), source, bom: bom_len > 0, eol, final_newline, lossy };
-    Ok((text, meta))
+    Ok(Decoded { text, encoding: enc, source, bom: bom_len > 0, lossy })
 }
 
 /// Encodes a whole file for a save (W3-14): `encoding` (a WHATWG name or label) with its BOM

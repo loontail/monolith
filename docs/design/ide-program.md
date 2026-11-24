@@ -618,6 +618,18 @@ Each package follows the roadmap's format.
 - **Constraints.** C10; brief §9.7 (never `executeCode`; this WP offers nothing to Claude); C3; C12 (Dardanus downloads nothing here; W4-12 owns downloads); C2 (the guard on server-driven edits); C4 (chips are drafts); C11 (diagnostics are data).
 - **Risks.** Memory when a server also runs inside Claude's LSP plugin. Windows file-URI casing against canonical paths.
 
+#### W4-10b Language servers, part two · M
+- **Goal.** The part of W4-10 that its merge left (lead decision, 2026-11-24).
+- **In.**
+  - Go to declaration and type definition.
+  - Scrollbar marks for diagnostics.
+  - The outline, Ctrl+T (workspace symbols) and inlay hints.
+  - References across closed files (today the list holds open files only).
+  - A check of the running app after the merge: the app's `Channel` framing (tested only in Node), and the parts not viewed on screen.
+- **Areas.** `lib/workspace/lsp/*`, `components/workspace/lsp/*`, `crates/fake-lsp/`.
+- **Depends on.** W4-10.
+- **Constraints.** As W4-10: ADR 0020 (server edits only from a previewed click), C10, C11, C12. Other servers' archive layouts stay unverified until the user agrees to a download.
+
 #### W4-12 Language-server manager: download, verify and host · L
 - **Goal.** U2, in the user's words: "нужно чтобы приложение могло скачивать само и хостить само" ("the app itself must be able to download and host [the servers]"). Code intelligence then works without installing anything by hand, and installed servers stay usable when the user picks them.
 - **In.**

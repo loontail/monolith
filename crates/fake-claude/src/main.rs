@@ -1,6 +1,6 @@
 //! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
 //! (docs/brief.md 12.2). It accepts the flags Dardanus passes, answers `--version`,
-//! `auth status`, `agents --json`, `mcp login` and `plugin list`, runs a tiny interactive
+//! `auth status`, `agents --json`, `mcp login`, `mcp list` and `plugin ...`, runs a tiny interactive
 //! TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the
 //! OSC 7501 terminal status protocol, and floods output for performance tests. It never
 //! calls a model, never reads credentials and never writes outside an explicit
@@ -16,6 +16,7 @@ mod hooks;
 mod http;
 mod input;
 mod knobs;
+mod library;
 mod log;
 mod paths;
 mod plugins;
@@ -128,10 +129,24 @@ fn run(argv: &[String]) -> i32 {
             }
             commands::mcp_login(&name, &parsed)
         }
+        cli::Invocation::McpList { parsed } => {
+            if parsed.flag("help") {
+                println!("{}", library::MCP_LIST_USAGE);
+                return 0;
+            }
+            library::mcp_list()
+        }
+        cli::Invocation::Library { command, parsed } => {
+            if parsed.flag("help") {
+                println!("{}", command.usage());
+                return 0;
+            }
+            library::run(command, &parsed)
+        }
         cli::Invocation::PluginList { parsed } => {
             if parsed.flag("help") {
                 println!(
-                    "Usage: claude plugin list [options]\n\nList installed plugins\n\nOptions:\n  --json      Output as JSON\n  -h, --help  Display help for command"
+                    "Usage: claude plugin list [options]\n\nList installed plugins\n\nOptions:\n  --available  Include available plugins from marketplaces (requires --json)\n  --json       Output as JSON\n  -h, --help   Display help for command"
                 );
                 return 0;
             }

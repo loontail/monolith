@@ -71,6 +71,14 @@ notify = { version = "=9.0.0", default-features = false }
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
 ignore = "0.4.35"
+# Quick open and find in files (W4-05, ide 4.3): ripgrep's own crates (Unlicense OR MIT) for
+# the search, and frizbee (MIT, L9: not nucleo-matcher's MPL-2.0) for the fuzzy ranking.
+# grep-* 0.1.18/0.1.15/0.1.10 need Rust 1.96: these are the last ones for the workspace's 1.91.
+globset = "0.4.22"
+grep-matcher = "0.1.9"
+grep-regex = "0.1.14"
+grep-searcher = { version = "0.1.17", default-features = false }
+frizbee = "0.13.0"
 csv = "1.4.0"
 memchr = "2.8.3"
 infer = { version = "0.22.0", default-features = false, features = ["alloc"] }

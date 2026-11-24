@@ -264,6 +264,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_extensions_plugins,
             crate::extensions::session_extensions_reload,
             crate::extensions::session_extensions_restart,
+            // ---- Extension library (library.rs; W4-06) ----
+            crate::library::library_open,
+            crate::library::library_lists,
+            crate::library::library_preview,
+            crate::library::library_run,
+            crate::library::library_options,
+            crate::library::library_options_save,
+            crate::library::library_official_dismiss,
+            crate::library::library_reload_chats,
+            crate::library::library_mcp_list,
+            crate::library::library_mcp_probe,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
@@ -302,6 +313,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::ops::fs_rename,
             crate::workspace::ops::fs_copy,
             crate::workspace::ops::fs_trash,
+            crate::workspace::search::ws_quick_open,
+            crate::workspace::search::ws_search,
+            crate::workspace::search::ws_search_cancel,
+            crate::workspace::search::ws_replace,
             // ---- Review (workspace/review.rs; W4-03) ----
             crate::workspace::review::review_write,
             crate::workspace::review::review_trash,
@@ -346,6 +361,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_commit,
             crate::git::git_switch,
             crate::git::git_branch_create,
+            // ---- Viewer frames (viewproto.rs; W4-01) ----
+            crate::viewproto::viewer_status,
             // ---- Browser pane (browser/; W4-08a) ----
             crate::browser::browser_status,
             crate::browser::browser_open,

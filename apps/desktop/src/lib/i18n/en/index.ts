@@ -19,7 +19,9 @@ import { editor } from './editor';
 import { extensions } from './extensions';
 import { git } from './git';
 import { home } from './home';
+import { intel } from './intel';
 import { layout } from './layout';
+import { library } from './library';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
@@ -27,12 +29,14 @@ import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
 import { review } from './review';
+import { search } from './search';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
 import { terminal } from './terminal';
 import { trust } from './trust';
 import { usage } from './usage';
+import { viewers } from './viewers';
 import { worktrees } from './worktrees';
 
 export const EN_AREAS = {
@@ -60,11 +64,15 @@ export const EN_AREAS = {
   layout,
   editor,
   lsp,
+  library,
+  intel,
   previews,
   permissions,
   attention,
   review,
   git,
+  search,
+  viewers,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

@@ -4,12 +4,14 @@
   // of a limit or an error (hard constraint 5). No e-mail is shown. Badges after the label
   // come from the account-row slot (./slots.ts). W3-04: each account's kind, confirmed by
   // the user with the plan as a hint (and the ZDR and HIPAA answers of an organization),
-  // and the folder rules. W3-01c: the per-account "Show Claude's checklist" switch.
+  // and the folder rules. W3-01c: the per-account "Show Claude's checklist" switch. W4-06: an
+  // account's Extensions (its library) replace the list while they are open.
   import Building from '@lucide/svelte/icons/building-2';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Palette from '@lucide/svelte/icons/palette';
+  import Puzzle from '@lucide/svelte/icons/puzzle';
   import Trash from '@lucide/svelte/icons/trash-2';
   import UserCheck from '@lucide/svelte/icons/user-check';
   import UserPlus from '@lucide/svelte/icons/user-plus';
@@ -30,8 +32,10 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import type { Slot } from '$lib/slots';
-  import { accounts, settings } from '$lib/stores';
+  import { accounts, library, settings } from '$lib/stores';
+  import { onDestroy } from 'svelte';
   import { cn } from '$lib/utils';
+  import AccountExtensions from '../extensions/library/AccountExtensions.svelte';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
   import AccountKindDialog from './AccountKindDialog.svelte';
@@ -56,6 +60,9 @@
   $effect(() => {
     void accounts.loadViews();
   });
+
+  // Settings closed, or another section: what the library read of the CLI's text is dropped.
+  onDestroy(() => library.close());
 
   /** "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max". */
   function kindLine(view: ProfileView): string {
@@ -120,164 +127,171 @@
   const busyFor = (view: ProfileView) => accounts.busy?.id === view.profile.id;
 </script>
 
-{#if list.length > 0}
-  <ul
-    class="mb-4 divide-y divide-border overflow-hidden rounded-xl border border-border"
-    aria-label={t('settings.accounts')}
-  >
-    {#each list as view (view.profile.id)}
-      {@const state = accountState(view)}
-      {@const soon = expiresSoon(view, Date.now())}
-      <li
-        class={cn('flex items-center gap-3 py-2.5 pr-2 pl-3.5', view.removed && 'opacity-60')}
-        data-account-state={state}
-      >
-        <ProfileAvatar label={view.profile.label} color={view.profile.color} size={28} />
-        <div class="min-w-0 flex-1">
-          <p class="flex items-center gap-2 truncate text-[13px] font-medium text-foreground">
-            <span class="truncate">{view.profile.label}</span>
-            {#if current?.id === view.profile.id}
-              <span
-                class="shrink-0 rounded-full border border-border px-1.5 py-px text-[11px] font-normal text-muted-foreground"
-              >
-                {t('settings.accounts.default')}
-              </span>
-            {/if}
-            {#each badges as badge (badge.id)}
-              <badge.component {view} />
-            {/each}
-          </p>
-          <p
-            class={cn(
-              'flex items-center gap-1 truncate text-[12px]',
-              state === 'signedIn' && !soon ? 'text-muted-foreground' : '',
-              (state === 'needsSignIn' || state === 'expired' || soon) && 'text-state-attention',
-              state === 'mismatch' && 'text-state-error',
-              state === 'removed' && 'text-faint',
-            )}
-          >
-            {#if state !== 'signedIn' && state !== 'removed'}<CircleAlert class="size-3 shrink-0" />{/if}
-            <span class="truncate">{stateLine(view)}</span>
-          </p>
-          {#if view.message && (state === 'mismatch' || state === 'expired')}
-            <p class="mt-0.5 truncate text-[11.5px] text-muted-foreground select-text" title={view.message}>
-              {view.message}
+{#if library.profileId}
+  <AccountExtensions />
+{:else}
+  {#if list.length > 0}
+    <ul
+      class="mb-4 divide-y divide-border overflow-hidden rounded-xl border border-border"
+      aria-label={t('settings.accounts')}
+    >
+      {#each list as view (view.profile.id)}
+        {@const state = accountState(view)}
+        {@const soon = expiresSoon(view, Date.now())}
+        <li
+          class={cn('flex items-center gap-3 py-2.5 pr-2 pl-3.5', view.removed && 'opacity-60')}
+          data-account-state={state}
+        >
+          <ProfileAvatar label={view.profile.label} color={view.profile.color} size={28} />
+          <div class="min-w-0 flex-1">
+            <p class="flex items-center gap-2 truncate text-[13px] font-medium text-foreground">
+              <span class="truncate">{view.profile.label}</span>
+              {#if current?.id === view.profile.id}
+                <span
+                  class="shrink-0 rounded-full border border-border px-1.5 py-px text-[11px] font-normal text-muted-foreground"
+                >
+                  {t('settings.accounts.default')}
+                </span>
+              {/if}
+              {#each badges as badge (badge.id)}
+                <badge.component {view} />
+              {/each}
             </p>
-          {/if}
-          {#if !view.removed}
             <p
               class={cn(
-                'mt-0.5 flex items-center gap-1 truncate text-[11.5px]',
-                view.account.kind ? 'text-muted-foreground' : 'text-faint',
+                'flex items-center gap-1 truncate text-[12px]',
+                state === 'signedIn' && !soon ? 'text-muted-foreground' : '',
+                (state === 'needsSignIn' || state === 'expired' || soon) && 'text-state-attention',
+                state === 'mismatch' && 'text-state-error',
+                state === 'removed' && 'text-faint',
               )}
-              data-account-kind={view.account.kind ?? 'unknown'}
             >
-              {#if view.account.kind === 'organization'}<Building class="size-3 shrink-0" />{/if}
-              <span class="truncate">{kindLine(view)}</span>
+              {#if state !== 'signedIn' && state !== 'removed'}<CircleAlert class="size-3 shrink-0" />{/if}
+              <span class="truncate">{stateLine(view)}</span>
             </p>
-          {/if}
-          {#if view.sameAccountAs.length > 0}
-            <p class="mt-0.5 truncate text-[11.5px] text-state-attention">
-              {t('account.sameAs', {
-                labels: view.sameAccountAs.map((id) => accounts.view(id)?.profile.label ?? id).join(', '),
-              })}
-            </p>
-          {/if}
-        </div>
-
-        {#if live && !view.removed}
-          {#if !view.account.kind && state === 'signedIn'}
-            <Button size="sm" variant="outline" onclick={() => (kindFor = view)}>
-              {t('account.kind.confirm')}
-            </Button>
-          {/if}
-          {#if state !== 'signedIn'}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busyFor(view)}
-              onclick={() => accounts.signInAgain(view)}
-            >
-              <UserCheck />{t('account.signIn')}
-            </Button>
-          {/if}
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              {#snippet child({ props })}
-                <IconButton {...props} label={t('account.actions', { label: view.profile.label })}>
-                  <Ellipsis />
-                </IconButton>
-              {/snippet}
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end" class="w-60">
-              <DropdownMenu.Item disabled={view.isDefault} onSelect={() => accounts.signInAgain(view)}>
-                <UserCheck />{t('account.signInAgain')}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item onSelect={() => startEdit(view)}>
-                <Palette />{t('account.edit')}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item onSelect={() => (kindFor = view)}>
-                <Building />{t('account.kind.menu')}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator />
-              <DropdownMenu.Item
-                disabled={view.isDefault || view.runningSessions > 0 || state === 'needsSignIn'}
-                onSelect={() => (signingOut = view)}
+            {#if view.message && (state === 'mismatch' || state === 'expired')}
+              <p class="mt-0.5 truncate text-[11.5px] text-muted-foreground select-text" title={view.message}>
+                {view.message}
+              </p>
+            {/if}
+            {#if !view.removed}
+              <p
+                class={cn(
+                  'mt-0.5 flex items-center gap-1 truncate text-[11.5px]',
+                  view.account.kind ? 'text-muted-foreground' : 'text-faint',
+                )}
+                data-account-kind={view.account.kind ?? 'unknown'}
               >
-                <LogOut />
-                <span class="min-w-0 flex-1">
-                  <span class="block">{t('account.signOut')}</span>
-                  {#if view.isDefault}
-                    <span class="block text-[11.5px] text-muted-foreground">
-                      {t('account.signOutDefault')}
-                    </span>
-                  {:else if view.runningSessions > 0}
-                    <span class="block text-[11.5px] text-muted-foreground">
-                      {t('account.busyRunning', { count: view.runningSessions })}
-                    </span>
-                  {/if}
-                </span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                variant="destructive"
-                disabled={view.runningSessions > 0}
-                onSelect={() => (removing = view)}
-              >
-                <Trash />{t('account.remove')}
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Root>
-        {/if}
-      </li>
-    {/each}
-  </ul>
-{:else}
-  <p
-    class="mb-4 rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-[13px] text-muted-foreground"
-  >
-    {t('settings.accounts.empty')}
-  </p>
-{/if}
+                {#if view.account.kind === 'organization'}<Building class="size-3 shrink-0" />{/if}
+                <span class="truncate">{kindLine(view)}</span>
+              </p>
+            {/if}
+            {#if view.sameAccountAs.length > 0}
+              <p class="mt-0.5 truncate text-[11.5px] text-state-attention">
+                {t('account.sameAs', {
+                  labels: view.sameAccountAs.map((id) => accounts.view(id)?.profile.label ?? id).join(', '),
+                })}
+              </p>
+            {/if}
+          </div>
 
-<div class="flex items-center gap-3">
-  {#if live}
-    <Button variant="outline" onclick={() => accounts.openAdd()}><UserPlus />{t('account.add')}</Button>
+          {#if live && !view.removed}
+            {#if !view.account.kind && state === 'signedIn'}
+              <Button size="sm" variant="outline" onclick={() => (kindFor = view)}>
+                {t('account.kind.confirm')}
+              </Button>
+            {/if}
+            {#if state !== 'signedIn'}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busyFor(view)}
+                onclick={() => accounts.signInAgain(view)}
+              >
+                <UserCheck />{t('account.signIn')}
+              </Button>
+            {/if}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger>
+                {#snippet child({ props })}
+                  <IconButton {...props} label={t('account.actions', { label: view.profile.label })}>
+                    <Ellipsis />
+                  </IconButton>
+                {/snippet}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end" class="w-60">
+                <DropdownMenu.Item disabled={view.isDefault} onSelect={() => accounts.signInAgain(view)}>
+                  <UserCheck />{t('account.signInAgain')}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => startEdit(view)}>
+                  <Palette />{t('account.edit')}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => (kindFor = view)}>
+                  <Building />{t('account.kind.menu')}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => void library.show(view.profile.id, null, 'library')}>
+                  <Puzzle />{t('library.menu')}
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item
+                  disabled={view.isDefault || view.runningSessions > 0 || state === 'needsSignIn'}
+                  onSelect={() => (signingOut = view)}
+                >
+                  <LogOut />
+                  <span class="min-w-0 flex-1">
+                    <span class="block">{t('account.signOut')}</span>
+                    {#if view.isDefault}
+                      <span class="block text-[11.5px] text-muted-foreground">
+                        {t('account.signOutDefault')}
+                      </span>
+                    {:else if view.runningSessions > 0}
+                      <span class="block text-[11.5px] text-muted-foreground">
+                        {t('account.busyRunning', { count: view.runningSessions })}
+                      </span>
+                    {/if}
+                  </span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  variant="destructive"
+                  disabled={view.runningSessions > 0}
+                  onSelect={() => (removing = view)}
+                >
+                  <Trash />{t('account.remove')}
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
+          {/if}
+        </li>
+      {/each}
+    </ul>
   {:else}
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Button {...props} aria-disabled="true" variant="outline">{t('account.add')}</Button>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content side="top">{t('settings.accounts.addNote')}</Tooltip.Content>
-    </Tooltip.Root>
-    <p class="text-[12.5px] text-faint">{t('settings.accounts.addNote')}</p>
+    <p
+      class="mb-4 rounded-xl border border-dashed border-border-strong px-4 py-6 text-center text-[13px] text-muted-foreground"
+    >
+      {t('settings.accounts.empty')}
+    </p>
   {/if}
-</div>
 
-{#if live}
-  <FolderRules />
-  <ChecklistSwitches />
+  <div class="flex items-center gap-3">
+    {#if live}
+      <Button variant="outline" onclick={() => accounts.openAdd()}><UserPlus />{t('account.add')}</Button>
+    {:else}
+      <Tooltip.Root>
+        <Tooltip.Trigger>
+          {#snippet child({ props })}
+            <Button {...props} aria-disabled="true" variant="outline">{t('account.add')}</Button>
+          {/snippet}
+        </Tooltip.Trigger>
+        <Tooltip.Content side="top">{t('settings.accounts.addNote')}</Tooltip.Content>
+      </Tooltip.Root>
+      <p class="text-[12.5px] text-faint">{t('settings.accounts.addNote')}</p>
+    {/if}
+  </div>
+
+  {#if live}
+    <FolderRules />
+    <ChecklistSwitches />
+  {/if}
 {/if}
 
 <AccountKindDialog view={kindFor} onClose={() => (kindFor = null)} />

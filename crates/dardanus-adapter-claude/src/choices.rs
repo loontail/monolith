@@ -317,6 +317,7 @@ impl ClaudeAdapter {
             timeout: self.config.auth_timeout,
             kill_on_timeout: false,
             hold: Some(hold),
+            stdin: None,
         };
         let out = self.runner.run(&request).map_err(|e| match e {
             RunError::Timeout(d) => AdapterError::Auth(AuthError::StillRunning(d)),

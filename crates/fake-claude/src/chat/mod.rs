@@ -152,7 +152,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
     knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
-    knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "same", "structured mode: after `/clear`, later messages carry conversation_reset's new_conversation_id (same) or another id (other)"),
+    knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "other", "structured mode: after `/clear`, later messages carry an id other than conversation_reset's new_conversation_id (other, as 2.1.331) or that one (same)"),
     knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
     knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
 ];
@@ -300,6 +300,8 @@ struct Chat {
     capabilities: Vec<String>,
     /// `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`.
     session_state: bool,
+    /// The state reported last (a repeat is not sent).
+    last_state: String,
     /// `FAKE_CLAUDE_HEARTBEAT_MS` (`None`: no heartbeats).
     heartbeat: Option<Duration>,
     delay: Duration,
@@ -457,6 +459,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         init_mode: InitMode::parse(var("FAKE_CLAUDE_STREAM_INIT").as_deref()),
         legacy,
         capabilities: init::capabilities(var("FAKE_CLAUDE_CAPABILITIES").as_deref()),
+        last_state: String::new(),
         session_state: matches!(
             var("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS").as_deref().map(str::trim),
             Some("1" | "true")
@@ -478,11 +481,11 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         wakeups: Vec::new(),
         per_task_stop: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
-            Some("other") => true,
-            Some("" | "same") | None => false,
+            Some("" | "other") | None => true,
+            Some("same") => false,
             Some(other) => {
                 log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_CLEAR_ID", "value": other }));
-                false
+                true
             }
         },
         goal: None,
@@ -565,6 +568,7 @@ impl Chat {
                 // the background instead, TS:1809-1813).
                 let now = v.get("priority").and_then(Value::as_str) == Some("now")
                     && v.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str) == Some("human");
+                let message_uuid = v.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
                 if self.replay {
                     let uuid =
                         v.get("uuid").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.s.uuid());
@@ -588,6 +592,14 @@ impl Chat {
                     self.queue.push_front(v);
                 } else {
                     self.queue.push_back(v);
+                }
+                // V1: an idle process turns `running` and reports the message `queued` before
+                // its turn starts; a message sent during a turn is queued at once.
+                if let Some(uuid) = message_uuid {
+                    if !self.in_turn {
+                        self.session_state("running");
+                    }
+                    self.lifecycle(&uuid, "queued");
                 }
             }
             "control_request" => self.control(&v),
@@ -650,8 +662,12 @@ impl Chat {
     }
 
     /// `system/session_state_changed` (only with `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`,
-    /// TS:5932-5958; the same state may repeat).
+    /// TS:5932-5958): sent when the state changes (V1).
     fn session_state(&mut self, state: &str) {
+        if self.last_state == state {
+            return;
+        }
+        self.last_state = state.to_string();
         if self.session_state {
             emit(
                 &json!({ "type": "system", "subtype": "session_state_changed", "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
@@ -660,16 +676,24 @@ impl Chat {
     }
 
     /// `command_lifecycle` for a uuid-stamped user message, when init offers
-    /// `msg_lifecycle_v1`.
-    // shape: undocumented in 2.1.330 (protocol.md §1.4 and Q1): REAL shows one top-level
-    // frame per uuid-stamped message about 31 ms after it, before init. The keys are a
-    // guess until V1 (W2-02): `user_message_uuid` as on every other echo (TS:2000-2036) and
-    // a `state`, `started` here and `cancelled` as the interrupt docs name it (DTS:5088).
+    /// `msg_lifecycle_v1` (V1, fixtures/claude/2.1.331/stream/b1-main.ndjson): `command_uuid`
+    /// is the message's uuid, and the states are `queued` (when it arrives), `started` (its
+    /// turn begins), `completed` (after its turn's result) or `cancelled` (its turn was
+    /// interrupted, or Stop dropped it from the queue). The real CLI folds a `priority: next`
+    /// message into a running turn, which then starts at the next model request; the fake
+    /// gives it a turn of its own.
     fn lifecycle(&mut self, message_uuid: &str, state: &str) {
         if self.offers("msg_lifecycle_v1") {
             emit(
-                &json!({ "type": "command_lifecycle", "state": state, "user_message_uuid": message_uuid, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
+                &json!({ "type": "command_lifecycle", "command_uuid": message_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
             );
+        }
+    }
+
+    /// The message's turn is over: `completed` or, for an interrupted turn, `cancelled`.
+    fn end_lifecycle(&mut self, state: &str) {
+        if let Some(uuid) = self.answering.clone() {
+            self.lifecycle(&uuid, state);
         }
     }
 

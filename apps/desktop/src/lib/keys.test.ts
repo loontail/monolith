@@ -36,7 +36,6 @@ describe('shortcutFor', () => {
   });
 
   it('ignores everything else', () => {
-    expect(shortcutFor(key({ key: 'p', code: 'KeyP', ctrlKey: true }))).toBeNull();
     expect(shortcutFor(key({ key: 'K', code: 'KeyK', ctrlKey: true, altKey: true }))).toBeNull();
     expect(
       shortcutFor(key({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true, altKey: true })),
@@ -75,25 +74,26 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
     expect(shortcutFor(ctrl('KeyF', { shiftKey: true }))).toBe('search');
   });
 
+  it('opens quick open on Ctrl+P, in any layout, but not in a focused terminal (W4-05)', () => {
+    expect(shortcutFor(ctrl('KeyP'))).toBe('quickOpen');
+    expect(shortcutFor(key({ key: 'з', code: 'KeyP', ctrlKey: true }))).toBe('quickOpen');
+    expect(shortcutFor(ctrl('KeyP'), true)).toBeNull();
+    // Ctrl+Shift+P stays the palette; Ctrl+K too.
+    expect(shortcutFor(ctrl('KeyP', { shiftKey: true }))).toBe('palette');
+    expect(shortcutFor(ctrl('KeyK'))).toBe('palette');
+    const typed = (init: Partial<KeyLike>) => ({ type: 'keydown', ...key(init) });
+    expect(terminalKeyAction(typed({ code: 'KeyP', ctrlKey: true }), false)).toBe('pty');
+    // Ctrl+Shift+F reaches the window from a shell now that Search exists.
+    expect(terminalKeyAction(typed({ code: 'KeyF', ctrlKey: true, shiftKey: true }), false)).toBe('app');
+  });
+
   it('never takes the composer keys (Enter, Shift+Enter, Ctrl+J, Shift+Tab) or editing keys', () => {
     expect(shortcutFor(key({ key: 'Enter', code: 'Enter' }))).toBeNull();
     expect(shortcutFor(key({ key: 'Enter', code: 'Enter', shiftKey: true }))).toBeNull();
     expect(shortcutFor(ctrl('KeyJ'))).toBeNull();
     expect(shortcutFor(key({ key: 'Tab', code: 'Tab', shiftKey: true }))).toBeNull();
     expect(shortcutFor(key({ key: 'Tab', code: 'Tab' }))).toBeNull();
-    for (const code of [
-      'KeyA',
-      'KeyC',
-      'KeyV',
-      'KeyX',
-      'KeyZ',
-      'KeyY',
-      'KeyF',
-      'KeyH',
-      'KeyD',
-      'Slash',
-      'KeyP',
-    ])
+    for (const code of ['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY', 'KeyF', 'KeyH', 'KeyD', 'Slash'])
       expect(shortcutFor(ctrl(code)), code).toBeNull();
     // Ctrl+Shift+M stays free for W6-02's mode menu.
     expect(shortcutFor(ctrl('KeyM', { shiftKey: true }))).toBeNull();

@@ -65,7 +65,7 @@ const PLAN: &str = "# Plan\n\n1. Read the entry point.\n2. Tidy the README.\n";
 
 /// Endings of the files the closing reply names (one per preview kind).
 const PREVIEW_EXT: &[&str] =
-    &[".png", ".svg", ".md", ".json", ".csv", ".log", ".bin", ".webm", ".mp4", ".wav", ".mp3", ".pdf"];
+    &[".png", ".svg", ".md", ".json", ".csv", ".log", ".bin", ".webm", ".mp4", ".wav", ".mp3", ".pdf", ".html"];
 
 impl Chat {
     pub(super) fn previews(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {

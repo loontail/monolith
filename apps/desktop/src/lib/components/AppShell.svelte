@@ -23,6 +23,8 @@
   import QuitDialog from './QuitDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
   import UnsavedDialog from './workspace/UnsavedDialog.svelte';
+  import QuickOpen from './workspace/QuickOpen.svelte';
+  import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
   import StatusBar from './StatusBar.svelte';
@@ -158,7 +160,11 @@
     }
     event.preventDefault();
     if (shortcut === 'palette') ui.togglePalette();
-    else if (shortcut === 'settings') ui.openSettings();
+    // W4-05: quick open over the project's folder (nothing without a project).
+    else if (shortcut === 'quickOpen') {
+      ui.paletteOpen = false;
+      if (projectId) quickOpen.show();
+    } else if (shortcut === 'settings') ui.openSettings();
     else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
     else if (shortcut === 'terminal') ui.toggleBottom('terminal');
     else if (shortcut === 'panel') {
@@ -220,6 +226,7 @@
   </div>
 
   <CommandPalette />
+  <QuickOpen {projectId} {chat} />
   <SettingsDialog />
   <RemoveProjectDialog />
   <!-- W3-14: closing a file tab with unsaved edits. -->

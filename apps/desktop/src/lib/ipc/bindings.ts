@@ -428,6 +428,51 @@ export const commands = {
 	 */
 	sessionExtensionsRestart: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_restart", { sessionId }, options)),
 	/**
+	 *  Opening the library for an account (and a project): its extension folders and settings
+	 *  keys, read from disk. No process starts and nothing is fetched.
+	 */
+	libraryOpen: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<LibraryOpenView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_open", { profileId, projectId }, options)),
+	/**
+	 *  What the CLI lists for the account (and project): its plugins, what its marketplaces
+	 *  offer and the marketplaces, on the user's click. Refused: `trustRequired`.
+	 */
+	libraryLists: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<LibraryLists_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_lists", { profileId, projectId }, options)),
+	/**  Exactly what a click on `action` will run, and where (no process; D5). */
+	libraryPreview: (profileId: ProfileId, projectId: ProjectId | null, action: LibraryAction_Deserialize, options?: InvokeOptions) => typedError<LibraryPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_preview", { profileId, projectId, action }, options)),
+	/**
+	 *  One change, the user's click after the preview: exactly one CLI command. `share`: the
+	 *  user chose to share a project install. `ownSetupConfirmed`: the user confirmed "This
+	 *  changes your own Claude Code setup outside Dardanus". Refused before anything runs:
+	 *  `ownSetupConfirm`, `policyLocked`, `shareRequired`, `needsProject`, `trustRequired`,
+	 *  `commandNotShown`, `invalid`, `profileRemoved`, `signInRunning`, `authStillRunning`.
+	 */
+	libraryRun: (profileId: ProfileId, projectId: ProjectId | null, action: LibraryAction_Deserialize, share: boolean, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<LibraryOutcome_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_run", { profileId, projectId, action, share, ownSetupConfirmed }, options)),
+	/**  A plugin's options, when the user opens its form. Sensitive values are never read. */
+	libraryOptions: (profileId: ProfileId, projectId: ProjectId | null, pluginId: string, options?: InvokeOptions) => typedError<PluginOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_options", { profileId, projectId, pluginId }, options)),
+	/**
+	 *  Saves option values the user typed: handed to the CLI on stdin, never logged or kept.
+	 *  The guards of [`library_run`] apply.
+	 */
+	libraryOptionsSave: (profileId: ProfileId, projectId: ProjectId | null, pluginId: string, values: { [key in string]: string }, ownSetupConfirmed: boolean, options?: InvokeOptions) => typedError<OptionsSaved_Serialize, CommandError_Serialize>(__TAURI_INVOKE("library_options_save", { profileId, projectId, pluginId, values, ownSetupConfirmed }, options)),
+	/**  "Not now" on the official-marketplace offer: it is not offered to this account again. */
+	libraryOfficialDismiss: (profileId: ProfileId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("library_official_dismiss", { profileId }, options)),
+	/**
+	 *  "Reload in open chats of this account", the user's click: `reload_plugins` with the hold
+	 *  on cache impact in every running chat of the account.
+	 */
+	libraryReloadChats: (profileId: ProfileId, options?: InvokeOptions) => typedError<LibraryReloadView, CommandError_Serialize>(__TAURI_INVOKE("library_reload_chats", { profileId }, options)),
+	/**
+	 *  `claude mcp list` on the user's click (it health-checks, so the account's stdio servers
+	 *  start). Refused: `trustRequired`.
+	 */
+	libraryMcpList: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<McpListView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_list", { profileId, projectId }, options)),
+	/**
+	 *  "Check now", the user's click: starts Claude Code without a message, asks for its MCP
+	 *  servers and ends it ([`dardanus_adapter_claude::extprobe`]). Hooks run and servers start, so a
+	 *  project's folder must be trusted. Refused: `trustRequired`, `notSignedIn`, `profileBusy`.
+	 */
+	libraryMcpProbe: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<McpProbeView, CommandError_Serialize>(__TAURI_INVOKE("library_mcp_probe", { profileId, projectId }, options)),
+	/**
 	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
 	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
 	 *  ready process (nothing is asked). Refused: `tooSoon` (asked less than a second ago;
@@ -562,6 +607,24 @@ export const commands = {
 	 *  back); refused on a volume without one. The UI confirms first.
 	 */
 	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
+	/**
+	 *  The best `limit` (at most 200) paths of the root's index for `query`; `dirs` adds folders
+	 *  (the composer's `@` picker). An empty query lists the root's own entries.
+	 */
+	wsQuickOpen: (root: RootId, query: string, limit: number, dirs: boolean, options?: InvokeOptions) => typedError<QuickOpenResult, CommandError_Serialize>(__TAURI_INVOKE("ws_quick_open", { root, query, limit, dirs }, options)),
+	/**
+	 *  Starts a search and returns its id; results arrive on `on_event`, ending with `done`.
+	 *  A bad pattern or glob is `invalidPattern` before anything runs.
+	 */
+	wsSearch: (root: RootId, options: SearchOptions, onEvent: Channel<SearchEvent_Deserialize>, _options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_search", { root, options, onEvent }, _options)),
+	/**  Stops a running search; its `done` still arrives, marked cancelled. */
+	wsSearchCancel: (search: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("ws_search_cancel", { search }, options)),
+	/**
+	 *  Replaces the matches of `options` on the lines the user kept, file by file, each only
+	 *  while it is the version the search showed (`conflict` otherwise). Runs on the user's
+	 *  click after the confirm.
+	 */
+	wsReplace: (root: RootId, options: SearchOptions, replacement: string, files: ReplaceFile_Deserialize[], _options?: InvokeOptions) => typedError<ReplaceOutcome_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("ws_replace", { root, options, replacement, files }, _options)),
 	/**
 	 *  Reverts an agent's change to `file` (W4-03): writes `text` with the file's encoding and
 	 *  BOM over `expected`, the version the review read. Only for a file one of the chat's own
@@ -716,6 +779,8 @@ export const commands = {
 	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
 	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
+	/**  Whether PDF and HTML previews can open: the pages are built and the handler is installed. */
+	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 	/**
 	 *  What the pane can do here, why it would not start, its identities and its open tabs.
 	 *  Starts nothing.
@@ -1098,6 +1163,45 @@ export type CacheImpactView_Serialize = {
 	serversRemoved: string[],
 	/**  `adds`, `may-add`, `removes` or `may-remove`. */
 	lspToolChange: string | null,
+};
+
+/**  One plugin an added marketplace offers that the account has not installed. */
+export type CatalogEntry = CatalogEntry_Serialize | CatalogEntry_Deserialize;
+
+/**  One plugin an added marketplace offers that the account has not installed. */
+export type CatalogEntry_Deserialize = {
+	/**  `name@marketplace`. */
+	pluginId: string,
+	name: string,
+	marketplace: string,
+	description?: string | null,
+	version?: string | null,
+	installCount?: number | null,
+	/**
+	 *  How the marketplace entry is fetched: `path` (in the marketplace), `github`, `git`,
+	 *  `url`, `npm`, `command` (a declared command runs, shown before it does), or `other`.
+	 */
+	sourceKind: string,
+	/**  Marked deprecated by its marketplace (hidden by default). */
+	deprecated: boolean,
+};
+
+/**  One plugin an added marketplace offers that the account has not installed. */
+export type CatalogEntry_Serialize = {
+	/**  `name@marketplace`. */
+	pluginId: string,
+	name: string,
+	marketplace: string,
+	description: string | null,
+	version: string | null,
+	installCount: number | null,
+	/**
+	 *  How the marketplace entry is fetched: `path` (in the marketplace), `github`, `git`,
+	 *  `url`, `npm`, `command` (a declared command runs, shown before it does), or `other`.
+	 */
+	sourceKind: string,
+	/**  Marked deprecated by its marketplace (hidden by default). */
+	deprecated: boolean,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -1744,6 +1848,49 @@ export type ExtensionChoices_Serialize = {
 	outputStyle: string | null,
 };
 
+/**  One extension file of the account or the project (read on open; no CLI process). */
+export type ExtensionFile = ExtensionFile_Serialize | ExtensionFile_Deserialize;
+
+/**  One extension file of the account or the project (read on open; no CLI process). */
+export type ExtensionFile_Deserialize = {
+	/**  `skill`, `agent`, `command`, `outputStyle` or `workflow`. */
+	kind: string,
+	name: string,
+	/**
+	 *  `personal` (the account's folder), `synced` (from the account, `skills\synced`),
+	 *  `project` (the project folder) or `parent` (a folder above it, up to the repository).
+	 */
+	source: string,
+	description?: string | null,
+	/**
+	 *  From its frontmatter: `allowedTools`, `hooks`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `modelInvocationOff`, `badHeader`, `tooLarge`, `link`.
+	 */
+	flags: string[],
+	/**  Relative to its root (`skills\triage\SKILL.md`, `..\.claude\agents\a.md`). */
+	path: string,
+};
+
+/**  One extension file of the account or the project (read on open; no CLI process). */
+export type ExtensionFile_Serialize = {
+	/**  `skill`, `agent`, `command`, `outputStyle` or `workflow`. */
+	kind: string,
+	name: string,
+	/**
+	 *  `personal` (the account's folder), `synced` (from the account, `skills\synced`),
+	 *  `project` (the project folder) or `parent` (a folder above it, up to the repository).
+	 */
+	source: string,
+	description: string | null,
+	/**
+	 *  From its frontmatter: `allowedTools`, `hooks`, `injected`, `contextFork`,
+	 *  `mcpServers`, `permissionMode`, `modelInvocationOff`, `badHeader`, `tooLarge`, `link`.
+	 */
+	flags: string[],
+	/**  Relative to its root (`skills\triage\SKILL.md`, `..\.claude\agents\a.md`). */
+	path: string,
+};
+
 /**  What `session_extensions_reload` reloads. */
 export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 
@@ -2134,6 +2281,31 @@ export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "br
 /**  Back, forward, reload, stop. */
 export type HistoryAction = "back" | "forward" | "reload" | "stop";
 
+/**  Hooks a settings file declares, per event. */
+export type HookGroup = HookGroup_Serialize | HookGroup_Deserialize;
+
+/**  Hooks a settings file declares, per event. */
+export type HookGroup_Deserialize = {
+	/**  `user`, `project` or `local`. */
+	scope: string,
+	event: string,
+	/**  How many hook commands it runs. */
+	count: number,
+	/**  The first command's program name (no arguments). */
+	program?: string | null,
+};
+
+/**  Hooks a settings file declares, per event. */
+export type HookGroup_Serialize = {
+	/**  `user`, `project` or `local`. */
+	scope: string,
+	event: string,
+	/**  How many hook commands it runs. */
+	count: number,
+	/**  The first command's program name (no arguments). */
+	program: string | null,
+};
+
 export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
 
 export type HookPlan_Deserialize = {
@@ -2493,6 +2665,11 @@ export type LaunchPreview_Deserialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -2505,6 +2682,11 @@ export type LaunchPreview_Serialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  Where a launch comes from. */
@@ -2515,6 +2697,372 @@ export type LaunchSource =
 "installed" | 
 /**  A program and arguments the user entered. */
 "custom";
+
+/**  One change the user asks for (a click). Each becomes exactly one CLI command. */
+export type LibraryAction = LibraryAction_Serialize | LibraryAction_Deserialize;
+
+/**  One change the user asks for (a click). Each becomes exactly one CLI command. */
+export type LibraryAction_Deserialize = 
+/**
+ *  `plugin install <id> --scope <s> --json [--accept-command <sha256>]`: the hash only
+ *  after the user's second click on the command the CLI showed.
+ */
+{ kind: "install"; id: string; scope: LibraryScope; acceptSha256?: string | null } | 
+/**  `plugin uninstall <id> --scope <s> --json [--keep-data]`. */
+{ kind: "uninstall"; id: string; scope: LibraryScope; keepData: boolean } | 
+/**  `plugin enable <id> --scope <s> --json`. */
+{ kind: "enable"; id: string; scope: LibraryScope } | 
+/**  `plugin disable <id> --scope <s> --json`. */
+{ kind: "disable"; id: string; scope: LibraryScope } | 
+/**  `plugin marketplace add <source> --scope user --json`. */
+{ kind: "marketplaceAdd"; source: string } | 
+/**  `plugin marketplace remove <name> --json` (every scope; uninstalls its plugins). */
+{ kind: "marketplaceRemove"; name: string } | 
+/**  `plugin marketplace update <name> --json`. */
+{ kind: "marketplaceUpdate"; name: string };
+
+/**  One change the user asks for (a click). Each becomes exactly one CLI command. */
+export type LibraryAction_Serialize = 
+/**
+ *  `plugin install <id> --scope <s> --json [--accept-command <sha256>]`: the hash only
+ *  after the user's second click on the command the CLI showed.
+ */
+{ kind: "install"; id: string; scope: LibraryScope; acceptSha256: string | null } | 
+/**  `plugin uninstall <id> --scope <s> --json [--keep-data]`. */
+{ kind: "uninstall"; id: string; scope: LibraryScope; keepData: boolean } | 
+/**  `plugin enable <id> --scope <s> --json`. */
+{ kind: "enable"; id: string; scope: LibraryScope } | 
+/**  `plugin disable <id> --scope <s> --json`. */
+{ kind: "disable"; id: string; scope: LibraryScope } | 
+/**  `plugin marketplace add <source> --scope user --json`. */
+{ kind: "marketplaceAdd"; source: string } | 
+/**  `plugin marketplace remove <name> --json` (every scope; uninstalls its plugins). */
+{ kind: "marketplaceRemove"; name: string } | 
+/**  `plugin marketplace update <name> --json`. */
+{ kind: "marketplaceUpdate"; name: string };
+
+/**  What the account's (and project's) folders and settings files say, read on open. */
+export type LibraryFiles = LibraryFiles_Serialize | LibraryFiles_Deserialize;
+
+/**  What the account's (and project's) folders and settings files say, read on open. */
+export type LibraryFiles_Deserialize = {
+	at: Timestamp,
+	files: ExtensionFile_Deserialize[],
+	hooks: HookGroup_Deserialize[],
+	switches: SettingSwitch_Deserialize[],
+	/**  Settings files or folders that could not be read (names only). */
+	unreadable: string[],
+	/**  A list was cut at its cap. */
+	truncated: boolean,
+};
+
+/**  What the account's (and project's) folders and settings files say, read on open. */
+export type LibraryFiles_Serialize = {
+	at: Timestamp,
+	files: ExtensionFile_Serialize[],
+	hooks: HookGroup_Serialize[],
+	switches: SettingSwitch_Serialize[],
+	/**  Settings files or folders that could not be read (names only). */
+	unreadable: string[],
+	/**  A list was cut at its cap. */
+	truncated: boolean,
+};
+
+/**  What the CLI lists for an account (and project), at one time. */
+export type LibraryLists = LibraryLists_Serialize | LibraryLists_Deserialize;
+
+/**  What the CLI lists for an account (and project), at one time. */
+export type LibraryLists_Deserialize = {
+	asOf: Timestamp,
+	installed: LibraryPlugin_Deserialize[],
+	available: CatalogEntry_Deserialize[],
+	marketplaces: LibraryMarketplace_Deserialize[],
+	problems: ListProblem[],
+};
+
+/**  What the CLI lists for an account (and project), at one time. */
+export type LibraryLists_Serialize = {
+	asOf: Timestamp,
+	installed: LibraryPlugin_Serialize[],
+	available: CatalogEntry_Serialize[],
+	marketplaces: LibraryMarketplace_Serialize[],
+	problems: ListProblem[],
+};
+
+/**  One marketplace the account added (`plugin marketplace list --json`). */
+export type LibraryMarketplace = LibraryMarketplace_Serialize | LibraryMarketplace_Deserialize;
+
+/**  One marketplace the account added (`plugin marketplace list --json`). */
+export type LibraryMarketplace_Deserialize = {
+	name: string,
+	/**  `github`, `git`, `url`, `directory`, `file`, `claudeai` or `other`. */
+	source: string,
+	/**  `owner/repo`, the URL without credentials, query or fragment, or the local path. */
+	location?: string | null,
+	/**  The pinned branch, tag or commit. */
+	gitRef?: string | null,
+	tier: MarketplaceTier,
+	/**
+	 *  Refreshes itself and updates its plugins in the background (files change after the
+	 *  user reviewed them).
+	 */
+	autoUpdate: boolean,
+	/**  `settings` (a settings file says) or `default`. */
+	autoUpdateFrom: string,
+};
+
+/**  One marketplace the account added (`plugin marketplace list --json`). */
+export type LibraryMarketplace_Serialize = {
+	name: string,
+	/**  `github`, `git`, `url`, `directory`, `file`, `claudeai` or `other`. */
+	source: string,
+	/**  `owner/repo`, the URL without credentials, query or fragment, or the local path. */
+	location: string | null,
+	/**  The pinned branch, tag or commit. */
+	gitRef: string | null,
+	tier: MarketplaceTier,
+	/**
+	 *  Refreshes itself and updates its plugins in the background (files change after the
+	 *  user reviewed them).
+	 */
+	autoUpdate: boolean,
+	/**  `settings` (a settings file says) or `default`. */
+	autoUpdateFrom: string,
+};
+
+/**  What opening the library shows. */
+export type LibraryOpenView = LibraryOpenView_Serialize | LibraryOpenView_Deserialize;
+
+/**  What opening the library shows. */
+export type LibraryOpenView_Deserialize = {
+	files: LibraryFiles_Deserialize,
+	/**  The adopted default login: every change asks once more (D5). */
+	ownSetup: boolean,
+	/**  Offer the official marketplace (once per account; nothing happens until a click). */
+	officialOffer: boolean,
+	/**
+	 *  The CLI's lists may be read when the view opens (false until V2 shows they stay
+	 *  offline): the view lists on a click.
+	 */
+	listsOnOpen: boolean,
+};
+
+/**  What opening the library shows. */
+export type LibraryOpenView_Serialize = {
+	files: LibraryFiles_Serialize,
+	/**  The adopted default login: every change asks once more (D5). */
+	ownSetup: boolean,
+	/**  Offer the official marketplace (once per account; nothing happens until a click). */
+	officialOffer: boolean,
+	/**
+	 *  The CLI's lists may be read when the view opens (false until V2 shows they stay
+	 *  offline): the view lists on a click.
+	 */
+	listsOnOpen: boolean,
+};
+
+/**  What one library command did (its `--json` result line, cleaned). */
+export type LibraryOutcome = LibraryOutcome_Serialize | LibraryOutcome_Deserialize;
+
+/**  What one library command did (its `--json` result line, cleaned). */
+export type LibraryOutcome_Deserialize = {
+	/**  It did what was asked (exit 0 and not `failed`, or already in that state). */
+	ok: boolean,
+	/**  The action's kind ([`LibraryAction::kind`]). */
+	action: string,
+	/**  The CLI's `outcome` (`ok`, `failed`). */
+	outcome?: string | null,
+	/**  The CLI's own message, cleaned and capped (shown verbatim). */
+	message: string,
+	failureCode?: string | null,
+	pluginId?: string | null,
+	scope?: string | null,
+	marketplace?: string | null,
+	/**
+	 *  The CLI showed a declared command and did not run it: the user may accept exactly
+	 *  it with a second click.
+	 */
+	shownCommand?: ShownCommand_Deserialize | null,
+	/**  Required options still unset after an install (Configure offers them). */
+	unsetOptionCount?: number | null,
+	alreadyInGoalState: boolean,
+	/**  An uninstall kept the plugin's data folder. */
+	keptData?: boolean | null,
+	/**  An uninstall kept options and secrets (the CLI's reason). */
+	savedKept?: string | null,
+	/**  A declared command ran and failed. */
+	commandFailed: boolean,
+	/**  Plugins a marketplace removal uninstalled. */
+	uninstalled: string[],
+	exitCode?: number | null,
+	at: Timestamp,
+};
+
+/**  What one library command did (its `--json` result line, cleaned). */
+export type LibraryOutcome_Serialize = {
+	/**  It did what was asked (exit 0 and not `failed`, or already in that state). */
+	ok: boolean,
+	/**  The action's kind ([`LibraryAction::kind`]). */
+	action: string,
+	/**  The CLI's `outcome` (`ok`, `failed`). */
+	outcome: string | null,
+	/**  The CLI's own message, cleaned and capped (shown verbatim). */
+	message: string,
+	failureCode: string | null,
+	pluginId: string | null,
+	scope: string | null,
+	marketplace: string | null,
+	/**
+	 *  The CLI showed a declared command and did not run it: the user may accept exactly
+	 *  it with a second click.
+	 */
+	shownCommand: ShownCommand_Serialize | null,
+	/**  Required options still unset after an install (Configure offers them). */
+	unsetOptionCount: number | null,
+	alreadyInGoalState: boolean,
+	/**  An uninstall kept the plugin's data folder. */
+	keptData: boolean | null,
+	/**  An uninstall kept options and secrets (the CLI's reason). */
+	savedKept: string | null,
+	/**  A declared command ran and failed. */
+	commandFailed: boolean,
+	/**  Plugins a marketplace removal uninstalled. */
+	uninstalled: string[],
+	exitCode: number | null,
+	at: Timestamp,
+};
+
+/**  One plugin the account has installed (`plugin list --json`), with what the UI shows. */
+export type LibraryPlugin = LibraryPlugin_Serialize | LibraryPlugin_Deserialize;
+
+/**  One plugin the account has installed (`plugin list --json`), with what the UI shows. */
+export type LibraryPlugin_Deserialize = {
+	/**  `name@marketplace` (also `@skills-dir`, `@synced`). */
+	id: string,
+	name: string,
+	/**  The part after `@`. */
+	origin: string,
+	/**  `user`, `project`, `local`, `managed`, `synced`, `session`. */
+	scope?: string | null,
+	version?: string | null,
+	/**  On in the merged settings files. */
+	enabled: boolean,
+	/**  Load errors (cleaned, at most 3 shown) and how many there were. */
+	errors: string[],
+	errorCount: number,
+	/**  Warnings that are not load errors. */
+	noteCount: number,
+	/**  The plugin declares options (`configure` shows them). */
+	hasUserConfig: boolean,
+	/**  The project's shared settings turn it on. */
+	projectEnabled?: boolean | null,
+	installedAt?: string | null,
+	lastUpdated?: string | null,
+	/**  Its MCP servers, by name only (definitions can hold env and header values: dropped). */
+	mcpServers: string[],
+};
+
+/**  One plugin the account has installed (`plugin list --json`), with what the UI shows. */
+export type LibraryPlugin_Serialize = {
+	/**  `name@marketplace` (also `@skills-dir`, `@synced`). */
+	id: string,
+	name: string,
+	/**  The part after `@`. */
+	origin: string,
+	/**  `user`, `project`, `local`, `managed`, `synced`, `session`. */
+	scope: string | null,
+	version: string | null,
+	/**  On in the merged settings files. */
+	enabled: boolean,
+	/**  Load errors (cleaned, at most 3 shown) and how many there were. */
+	errors: string[],
+	errorCount: number,
+	/**  Warnings that are not load errors. */
+	noteCount: number,
+	/**  The plugin declares options (`configure` shows them). */
+	hasUserConfig: boolean,
+	/**  The project's shared settings turn it on. */
+	projectEnabled: boolean | null,
+	installedAt: string | null,
+	lastUpdated: string | null,
+	/**  Its MCP servers, by name only (definitions can hold env and header values: dropped). */
+	mcpServers: string[],
+};
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type LibraryPreview = LibraryPreview_Serialize | LibraryPreview_Deserialize;
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type LibraryPreview_Deserialize = {
+	/**  `claude`, then the arguments, exactly as they are passed (no shell). */
+	program: string,
+	args: string[],
+	/**  `account` (the account's own empty folder) or `project`. */
+	folder: string,
+	/**  The project folder, for `project`. */
+	folderPath?: string | null,
+	/**
+	 *  The files the CLI writes: `userSettings`, `projectSettings`, `localSettings`,
+	 *  `pluginCache`, `credentials` (options marked sensitive, uninstall deletes them).
+	 */
+	writes: string[],
+	/**
+	 *  The account is the adopted default login: the change reaches the user's own
+	 *  Claude Code setup outside Dardanus, so it asks once more.
+	 */
+	ownSetup: boolean,
+	/**  Refused: the organization's policy makes these extensions read-only. */
+	policyLocked: boolean,
+	/**  The CLI may go online for it (a clone, a download, a declared command). */
+	network: boolean,
+};
+
+/**  Exactly what a click will run, shown before it does (D5). */
+export type LibraryPreview_Serialize = {
+	/**  `claude`, then the arguments, exactly as they are passed (no shell). */
+	program: string,
+	args: string[],
+	/**  `account` (the account's own empty folder) or `project`. */
+	folder: string,
+	/**  The project folder, for `project`. */
+	folderPath: string | null,
+	/**
+	 *  The files the CLI writes: `userSettings`, `projectSettings`, `localSettings`,
+	 *  `pluginCache`, `credentials` (options marked sensitive, uninstall deletes them).
+	 */
+	writes: string[],
+	/**
+	 *  The account is the adopted default login: the change reaches the user's own
+	 *  Claude Code setup outside Dardanus, so it asks once more.
+	 */
+	ownSetup: boolean,
+	/**  Refused: the organization's policy makes these extensions read-only. */
+	policyLocked: boolean,
+	/**  The CLI may go online for it (a clone, a download, a declared command). */
+	network: boolean,
+};
+
+/**  What "Reload in open chats of this account" did. */
+export type LibraryReloadView = {
+	/**  Chats whose plugins were reloaded. */
+	reloaded: number,
+	/**
+	 *  Chats where Claude Code held the reload (it would re-read the conversation without
+	 *  its cache): the chat's own Extensions tab asks.
+	 */
+	held: number,
+	/**  Chats that refused or failed (busy, not ready). */
+	failed: number,
+};
+
+/**  Where an install, a switch or a declaration lives (the CLI's `--scope`). */
+export type LibraryScope = 
+/**  The account's own settings: every project. */
+"user" | 
+/**  The project's shared `.claude\settings.json` (committed): only on an explicit share. */
+"project" | 
+/**  The project's `.claude\settings.local.json`: this account, this project. */
+"local";
 
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
 export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
@@ -2579,6 +3127,14 @@ export type LineagePage_Serialize = {
 /**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
 export type LinkKind = "junction" | "symlink";
 
+/**  A part of the lists that could not be read. */
+export type ListProblem = {
+	/**  `plugins` or `marketplaces`. */
+	part: string,
+	code: string,
+	message: string,
+};
+
 /**  Why a page did not load. */
 export type LoadError = "certificate" | "notFound" | "refused" | "timeout" | "disconnected" | "other";
 
@@ -2604,6 +3160,42 @@ export type ManagedBrowser = {
 	blockExternal: boolean,
 	/**  `browserExternalPageTools: "disabled"`: agent tools are refused outside this machine. */
 	externalToolsOff: boolean,
+};
+
+/**
+ *  How far a marketplace's publisher is vouched for (constraint 6: neutral words in the UI,
+ *  the names stay data).
+ */
+export type MarketplaceTier = 
+/**  The CLI vendor's own marketplaces (accepted only from its GitHub organization). */
+"official" | 
+/**  The vendor's community marketplace (same organization, other publishers). */
+"community" | 
+/**  Hosted for the account by its provider (`--claudeai`). */
+"account" | 
+/**  Anyone else. */
+"thirdParty";
+
+/**  A match inside a line: `[start, end)` in UTF-16 columns of the line. */
+export type MatchRange = {
+	start: number,
+	end: number,
+};
+
+/**  `claude mcp list` as the CLI printed it. */
+export type McpListView = {
+	/**  Cleaned text, shown verbatim; it can hold secrets, so it is never logged or kept. */
+	text: string,
+	asOf: Timestamp,
+};
+
+/**  What the MCP probe found. */
+export type McpProbeView = {
+	/**  `McpServerView` rows (docs/design/extensions.md), never a server's `config`. */
+	servers: Value[],
+	/**  Some servers were still connecting when the probe ended. */
+	pending: boolean,
+	asOf: Timestamp,
 };
 
 /**  What an Extensions view's call (or an MCP click) did. */
@@ -2694,6 +3286,31 @@ export type NotifyOutcome = "shown" |
 "failed";
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  What saving options did (`plugin configure --values-stdin --json`). */
+export type OptionsSaved = OptionsSaved_Serialize | OptionsSaved_Deserialize;
+
+/**  What saving options did (`plugin configure --values-stdin --json`). */
+export type OptionsSaved_Deserialize = {
+	ok: boolean,
+	saved: string[],
+	unconfigured: string[],
+	/**  The option the CLI refused, when one was at fault. */
+	refusedOption?: string | null,
+	/**  The CLI's message (cleaned). */
+	message: string,
+};
+
+/**  What saving options did (`plugin configure --values-stdin --json`). */
+export type OptionsSaved_Serialize = {
+	ok: boolean,
+	saved: string[],
+	unconfigured: string[],
+	/**  The option the CLI refused, when one was at fault. */
+	refusedOption: string | null,
+	/**  The CLI's message (cleaned). */
+	message: string,
+};
 
 /**  Everything Settings › Language servers shows. Reading it makes no request. */
 export type Overview = Overview_Serialize | Overview_Deserialize;
@@ -2873,6 +3490,56 @@ export type PlanWindow_Serialize = {
 	resetsAt: Timestamp | null,
 	/**  When it was reported (the event's time). */
 	observedAt: Timestamp,
+};
+
+/**  One option a plugin declares (`plugin configure --json`). */
+export type PluginOption = PluginOption_Serialize | PluginOption_Deserialize;
+
+/**  One option a plugin declares (`plugin configure --json`). */
+export type PluginOption_Deserialize = {
+	key: string,
+	title?: string | null,
+	description?: string | null,
+	/**  `string`, `number`, `boolean`, `directory`, `file` or `other`. */
+	kind: string,
+	/**  Masked in the form; its value is never shown, kept or logged. */
+	sensitive: boolean,
+	required: boolean,
+	configured: boolean,
+	/**  The saved or starting value of an option that is not sensitive. */
+	value?: string | null,
+	choices: string[],
+};
+
+/**  One option a plugin declares (`plugin configure --json`). */
+export type PluginOption_Serialize = {
+	key: string,
+	title: string | null,
+	description: string | null,
+	/**  `string`, `number`, `boolean`, `directory`, `file` or `other`. */
+	kind: string,
+	/**  Masked in the form; its value is never shown, kept or logged. */
+	sensitive: boolean,
+	required: boolean,
+	configured: boolean,
+	/**  The saved or starting value of an option that is not sensitive. */
+	value: string | null,
+	choices: string[],
+};
+
+/**  A plugin's options. */
+export type PluginOptions = PluginOptions_Serialize | PluginOptions_Deserialize;
+
+/**  A plugin's options. */
+export type PluginOptions_Deserialize = {
+	pluginId: string,
+	options: PluginOption_Deserialize[],
+};
+
+/**  A plugin's options. */
+export type PluginOptions_Serialize = {
+	pluginId: string,
+	options: PluginOption_Serialize[],
 };
 
 /**  Emitted (event name `policy-changed`) when a watched view changed. */
@@ -3315,6 +3982,29 @@ export type PromptView_Serialize = {
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
 export type ProviderId = string;
 
+/**  One match of a quick-open query. */
+export type QuickOpenItem = {
+	path: string,
+	isDir: boolean,
+	/**  The matched characters of `path` (UTF-16 offsets, ascending), for highlighting. */
+	positions: number[],
+};
+
+/**  A quick-open answer. */
+export type QuickOpenResult = {
+	/**  Best first. */
+	items: QuickOpenItem[],
+	/**  Entries the root's index holds now (files and folders). */
+	indexed: number,
+	/**
+	 *  The first walk of the root is done; until then the answer covers what was found so
+	 *  far, and the UI asks again.
+	 */
+	complete: boolean,
+	/**  The index stopped at its cap: some files are left out. */
+	truncated: boolean,
+};
+
 /**
  *  Emitted (event name `quit-requested`) when the user closes the window or quits while
  *  sessions run; the close was prevented. Answer with `app_quit`.
@@ -3439,6 +4129,56 @@ export type RemovalItem_Serialize = {
 	items: string[],
 	/**  The lock reason, the upstream, or why the check could not run. */
 	detail: string | null,
+};
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile = ReplaceFile_Serialize | ReplaceFile_Deserialize;
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile_Deserialize = {
+	path: string,
+	version: FileVersion_Deserialize,
+	/**  Every match on these lines is replaced; other lines stay as they are. */
+	lines: number[],
+};
+
+/**  One file of a replace: the version the search showed and the lines the user kept. */
+export type ReplaceFile_Serialize = {
+	path: string,
+	version: FileVersion_Serialize,
+	/**  Every match on these lines is replaced; other lines stay as they are. */
+	lines: number[],
+};
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome = ReplaceOutcome_Serialize | ReplaceOutcome_Deserialize;
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome_Deserialize = {
+	path: string,
+	/**  Matches replaced (0 with an error). */
+	replaced: number,
+	/**
+	 *  Why nothing was written: `conflict` when the file is no longer the version the search
+	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 */
+	error?: FsErrorCode | null,
+	/**  The version now on disk, after a write. */
+	version?: FileVersion_Deserialize | null,
+};
+
+/**  What a replace did to one file. */
+export type ReplaceOutcome_Serialize = {
+	path: string,
+	/**  Matches replaced (0 with an error). */
+	replaced: number,
+	/**
+	 *  Why nothing was written: `conflict` when the file is no longer the version the search
+	 *  showed, `lossy`, `readOnly`, `denied` (view-only), …
+	 */
+	error: FsErrorCode | null,
+	/**  The version now on disk, after a write. */
+	version: FileVersion_Serialize | null,
 };
 
 export type RepoChat = {
@@ -3734,6 +4474,132 @@ export type SaveEncoding = {
 	/**  A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
 	encoding: string,
 	bom: boolean,
+};
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent = SearchEvent_Serialize | SearchEvent_Deserialize;
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent_Deserialize = { kind: "files"; files: SearchFile_Deserialize[] } | { kind: "done"; summary: SearchSummary_Deserialize };
+
+/**
+ *  What a search sends while it runs: batches of files at least 16 ms apart, then the
+ *  summary once.
+ */
+export type SearchEvent_Serialize = { kind: "files"; files: SearchFile_Serialize[] } | { kind: "done"; summary: SearchSummary_Serialize };
+
+/**  A file with matches. */
+export type SearchFile = SearchFile_Serialize | SearchFile_Deserialize;
+
+/**  A file with matches. */
+export type SearchFile_Deserialize = {
+	path: string,
+	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
+	version: FileVersion_Deserialize,
+	lines: SearchLine[],
+	/**
+	 *  Dardanus never writes this file (`.mcp.json`, `.claude/settings.json`, managed
+	 *  settings): no replace.
+	 */
+	viewOnly: boolean,
+	/**  The text decoded with errors: a replace would change bytes it did not show. */
+	lossy: boolean,
+};
+
+/**  A file with matches. */
+export type SearchFile_Serialize = {
+	path: string,
+	/**  The bytes that were searched (size and SHA-256): a replace writes only over them. */
+	version: FileVersion_Serialize,
+	lines: SearchLine[],
+	/**
+	 *  Dardanus never writes this file (`.mcp.json`, `.claude/settings.json`, managed
+	 *  settings): no replace.
+	 */
+	viewOnly: boolean,
+	/**  The text decoded with errors: a replace would change bytes it did not show. */
+	lossy: boolean,
+};
+
+/**  A line with matches. */
+export type SearchLine = {
+	line: number,
+	/**  The line around its first match, at most [`PREVIEW_UNITS`] long, leading blanks off. */
+	preview: string,
+	/**  The column in the line where `preview` starts. */
+	previewStart: number,
+	/**  Text before the preview was left out (not only the line's indentation). */
+	cutBefore: boolean,
+	/**  The matches in the line (the first [`LINE_MATCH_CAP`]), in columns of the line. */
+	matches: MatchRange[],
+};
+
+/**  What to find, and where. */
+export type SearchOptions = {
+	pattern: string,
+	/**  A regular expression (Rust syntax); otherwise the text itself. */
+	regex: boolean,
+	caseSensitive: boolean,
+	wholeWord: boolean,
+	/**
+	 *  Globs a file must match (any of them); empty: every file. A glob without `/` matches
+	 *  a name at any depth (`*.rs`, `tests`); one with `/` is relative to the root.
+	 */
+	include: string[],
+	/**  Globs that leave files and folders out. */
+	exclude: string[],
+	/**
+	 *  Also files that `.gitignore` leaves out, and generated folders (`node_modules`, the
+	 *  top-level `target`). Protected files are never searched.
+	 */
+	includeIgnored: boolean,
+};
+
+/**  How a search ended. */
+export type SearchSummary = SearchSummary_Serialize | SearchSummary_Deserialize;
+
+/**  How a search ended. */
+export type SearchSummary_Deserialize = {
+	files: number,
+	lines: number,
+	matches: number,
+	/**  Files whose text was searched. */
+	searched: number,
+	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
+	skippedLarge: number,
+	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	limitHit: boolean,
+	cancelled: boolean,
+	elapsedMs: number,
+	/**  When the first file with matches went out, if one did. */
+	firstMs?: number | null,
+	/**  The search could not run to its end (the root went away). */
+	error?: FsErrorCode | null,
+};
+
+/**  How a search ended. */
+export type SearchSummary_Serialize = {
+	files: number,
+	lines: number,
+	matches: number,
+	/**  Files whose text was searched. */
+	searched: number,
+	/**  Files over [`SEARCH_FILE_CAP`], not searched. */
+	skippedLarge: number,
+	/**  The result cap ([`SEARCH_LINE_CAP`] lines) was reached: the search stopped there. */
+	limitHit: boolean,
+	cancelled: boolean,
+	elapsedMs: number,
+	/**  When the first file with matches went out, if one did. */
+	firstMs: number | null,
+	/**  The search could not run to its end (the root went away). */
+	error: FsErrorCode | null,
 };
 
 /**  One attachment as the UI sends it. */
@@ -4053,6 +4919,12 @@ export type SettingKey =
  */
 "terminal.defaultShell" | 
 /**
+ *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
+ *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
+ *  missing from the object is enabled, without format on save.
+ */
+"editor.languages" | 
+/**
  *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
  *  `false`. A Windows notification when a card opens while the window is not focused.
  */
@@ -4074,6 +4946,43 @@ export type SettingKey =
  *  shows once per version.
  */
 "attention.cliVersionSeen";
+
+/**  One extension switch a settings file sets (never `.claude.json`). */
+export type SettingSwitch = SettingSwitch_Serialize | SettingSwitch_Deserialize;
+
+/**  One extension switch a settings file sets (never `.claude.json`). */
+export type SettingSwitch_Deserialize = {
+	/**  `user`, `project` or `local`. */
+	scope: string,
+	/**
+	 *  `enabledPlugins`, `skillOverrides`, `outputStyle`, `extraKnownMarketplaces`,
+	 *  `deniedMcpServers`, `disabledMcpjsonServers`, `enabledMcpjsonServers`, or a flag
+	 *  (`syncClaudeAiSkills`, `syncClaudeAiPlugins`, `disableBundledSkills`,
+	 *  `disableClaudeAiConnectors`, `enableAllProjectMcpServers`).
+	 */
+	key: string,
+	/**  The plugin id, skill, server or marketplace name it is about (none for a flag). */
+	name?: string | null,
+	/**  `true`, `false`, a skill state, a style name, or `autoUpdate:true|false|unset`. */
+	value: string,
+};
+
+/**  One extension switch a settings file sets (never `.claude.json`). */
+export type SettingSwitch_Serialize = {
+	/**  `user`, `project` or `local`. */
+	scope: string,
+	/**
+	 *  `enabledPlugins`, `skillOverrides`, `outputStyle`, `extraKnownMarketplaces`,
+	 *  `deniedMcpServers`, `disabledMcpjsonServers`, `enabledMcpjsonServers`, or a flag
+	 *  (`syncClaudeAiSkills`, `syncClaudeAiPlugins`, `disableBundledSkills`,
+	 *  `disableClaudeAiConnectors`, `enableAllProjectMcpServers`).
+	 */
+	key: string,
+	/**  The plugin id, skill, server or marketplace name it is about (none for a flag). */
+	name: string | null,
+	/**  `true`, `false`, a skill state, a style name, or `autoUpdate:true|false|unset`. */
+	value: string,
+};
 
 /**  A settings file the CLI skipped (its rules are not in effect and not listed). */
 export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;
@@ -4203,6 +5112,60 @@ export type ShellsView_Serialize = {
 	shells: ShellOption[],
 	/**  The shell a terminal starts when the user picked none. */
 	default: ShellKind | null,
+};
+
+/**
+ *  A command a marketplace declares (a command-source install, or the `headersHelper` that
+ *  fetches an archive), as the CLI showed it without running it.
+ */
+export type ShownCommand = ShownCommand_Serialize | ShownCommand_Deserialize;
+
+/**
+ *  A command a marketplace declares (a command-source install, or the `headersHelper` that
+ *  fetches an archive), as the CLI showed it without running it.
+ */
+export type ShownCommand_Deserialize = {
+	/**  Verbatim, with every hidden or control character as a visible `⟨U+XXXX⟩` token. */
+	command: string,
+	/**  What `--accept-command` takes after the user's click. */
+	sha256: string,
+	pluginId?: string | null,
+	marketplace?: string | null,
+	/**  `command`, `headersHelper`, … as the CLI says. */
+	kind?: string | null,
+	/**  `false`: a hash passed earlier no longer matches what is shown now. */
+	matched?: boolean | null,
+	/**  It held hidden or control characters (shown as tokens). */
+	hiddenCharacters: boolean,
+	/**
+	 *  It is longer than Dardanus shows: it cannot be accepted here, since the user cannot
+	 *  read all of what would run.
+	 */
+	truncated: boolean,
+};
+
+/**
+ *  A command a marketplace declares (a command-source install, or the `headersHelper` that
+ *  fetches an archive), as the CLI showed it without running it.
+ */
+export type ShownCommand_Serialize = {
+	/**  Verbatim, with every hidden or control character as a visible `⟨U+XXXX⟩` token. */
+	command: string,
+	/**  What `--accept-command` takes after the user's click. */
+	sha256: string,
+	pluginId: string | null,
+	marketplace: string | null,
+	/**  `command`, `headersHelper`, … as the CLI says. */
+	kind: string | null,
+	/**  `false`: a hash passed earlier no longer matches what is shown now. */
+	matched: boolean | null,
+	/**  It held hidden or control characters (shown as tokens). */
+	hiddenCharacters: boolean,
+	/**
+	 *  It is longer than Dardanus shows: it cannot be accepted here, since the user cannot
+	 *  read all of what would run.
+	 */
+	truncated: boolean,
 };
 
 export type SignInState = 
@@ -4722,6 +5685,44 @@ export type VendorSessionRef_Serialize = {
 
 /**  How an install was found. */
 export type Via = "path" | "folder" | "rustup" | "npmGlobal";
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus = ViewerStatus_Serialize | ViewerStatus_Deserialize;
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus_Deserialize = {
+	available: boolean,
+	reason?: ViewerUnavailable | null,
+	/**  The viewer origin (`http://dardanus-view.localhost`). */
+	origin: string,
+};
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus_Serialize = {
+	available: boolean,
+	reason: ViewerUnavailable | null,
+	/**  The viewer origin (`http://dardanus-view.localhost`). */
+	origin: string,
+};
+
+/**  Why the viewers are unavailable (`viewer_status`). */
+export type ViewerUnavailable = 
+/**
+ *  The viewers' build was not embedded (a development build without
+ *  `pnpm -C apps/desktop/src-viewers build`).
+ */
+"notBuilt" | 
+/**  The handler could not be installed (WebView2 without `ICoreWebView2_22`, or a COM error). */
+"noHandler";
 
 export type WarningCode = 
 /**  The database is not enabled yet; settings are kept for this run only. */
