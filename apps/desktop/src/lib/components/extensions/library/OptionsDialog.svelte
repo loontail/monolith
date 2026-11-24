@@ -5,6 +5,7 @@
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { changedValues } from '$lib/library/model';
   import type { PluginOption } from '$lib/library/port';
@@ -118,34 +119,38 @@
       {/if}
 
       <Dialog.Footer>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={flow.phase === 'saving'}
-          onclick={() => library.closeOptions()}
-          data-options-cancel
-        >
-          {t(flow.phase === 'form' || flow.phase === 'ownSetup' ? 'common.cancel' : 'common.close')}
-        </Button>
-        {#if flow.phase === 'form' && options.length > 0}
+        <div class="contents" use:safeFocus={flow.phase}>
           <Button
+            variant="ghost"
             size="sm"
-            disabled={Object.keys(values).length === 0}
-            onclick={(e) => void library.saveOptions(values, e)}
-            data-options-save
+            disabled={flow.phase === 'saving'}
+            onclick={() => library.closeOptions()}
+            data-options-cancel
+            data-safe
           >
-            {t('library.options.save')}
+            {t(flow.phase === 'form' || flow.phase === 'ownSetup' ? 'common.cancel' : 'common.close')}
           </Button>
-        {:else if flow.phase === 'ownSetup'}
-          <Button
-            variant="destructive"
-            size="sm"
-            onclick={(e) => void library.saveOptions(values, e)}
-            data-own-setup-run
-          >
-            {t('library.own.run')}
-          </Button>
-        {/if}
+          {#if flow.phase === 'form' && options.length > 0}
+            <Button
+              size="sm"
+              disabled={Object.keys(values).length === 0 || !flow.gate.armed}
+              onclick={(e) => void library.saveOptions(values, e)}
+              data-options-save
+            >
+              {t('library.options.save')}
+            </Button>
+          {:else if flow.phase === 'ownSetup'}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void library.saveOptions(values, e)}
+              data-own-setup-run
+            >
+              {t('library.own.run')}
+            </Button>
+          {/if}
+        </div>
       </Dialog.Footer>
     {/if}
   </Dialog.Content>

@@ -7,10 +7,13 @@
 // - A change is a dialog: it shows exactly what will run (`review`), asks once more on the
 //   adopted default login (`ownSetup`, before every run), and a command a marketplace
 //   declares is shown (`shown`) and runs only on its own click, with the hash that was shown.
+// - Each of those buttons takes a click only once it was there to be read (`gate`): the second
+//   half of a double-click never answers the next question.
 // - Option values live in the form only: they are cleared after the call, whatever it said.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CommandError, ProfileId, ProjectId, Result } from '$lib/runtime/types';
+import { Gate } from '$lib/gate.svelte';
 import { ActionFlow, clicked, OptionsFlow, type UserEvent } from './flows.svelte';
 import { McpLibrary } from './mcp.svelte';
 import { mcpPort, type McpPort } from './mcpPort';
@@ -37,6 +40,8 @@ export interface LibraryDeps {
   chatRuns: (profileId: ProfileId) => boolean;
   /** MCP servers and registries (W4-07); the app's port unless a test passes its own. */
   mcp?: () => McpPort;
+  /** A clock in ms (tests pass their own). */
+  now?: () => number;
 }
 
 export class LibraryStore {
@@ -88,7 +93,12 @@ export class LibraryStore {
         projectId: this.projectId,
         ownSetup: this.opened?.ownSetup ?? true,
       }),
+      now: deps.now,
     });
+  }
+
+  #gate(): Gate {
+    return new Gate(this.#deps.now);
   }
 
   get available(): boolean {
@@ -189,13 +199,14 @@ export class LibraryStore {
     const profileId = this.profileId;
     // One change at a time: a running one is never replaced.
     if (!profileId || this.flow?.phase === 'running') return;
-    const flow = new ActionFlow(action, projectId);
+    const flow = new ActionFlow(action, projectId, this.#gate());
     this.flow = flow;
     this.reloaded = null;
     const result = await this.#deps.port().preview(profileId, projectId, action);
     if (this.flow !== flow) return;
     if (result.status === 'ok') {
       flow.preview = result.data;
+      flow.gate.show();
       flow.phase = 'review';
     } else {
       flow.error = result.error;
@@ -221,6 +232,7 @@ export class LibraryStore {
       flow.preview = result.data;
       flow.share = false;
       flow.error = null;
+      flow.gate.show();
     } else {
       flow.error = result.error;
       flow.phase = 'failed';
@@ -238,21 +250,23 @@ export class LibraryStore {
    */
   async confirm(event: UserEvent): Promise<void> {
     const flow = this.flow;
-    if (!clicked(event) || !flow || (flow.phase !== 'review' && flow.phase !== 'shown')) return;
+    if (!flow || (flow.phase !== 'review' && flow.phase !== 'shown') || !flow.gate.takes(event)) return;
     if (!flow.preview || flow.preview.policyLocked || flow.planning) return;
     if (flow.phase === 'shown') {
       const shown = flow.outcome?.shownCommand;
       if (!shown || shown.truncated || flow.action.kind !== 'install') return;
       if (flow.action.acceptSha256 !== shown.sha256) return;
     }
-    if (flow.preview.ownSetup) flow.phase = 'ownSetup';
-    else await this.#run(flow, false);
+    if (flow.preview.ownSetup) {
+      flow.gate.show();
+      flow.phase = 'ownSetup';
+    } else await this.#run(flow, false);
   }
 
   /** "This changes your own Claude Code setup outside Dardanus": yes (a second click). */
   async confirmOwnSetup(event: UserEvent): Promise<void> {
     const flow = this.flow;
-    if (!clicked(event) || flow?.phase !== 'ownSetup') return;
+    if (flow?.phase !== 'ownSetup' || !flow.gate.takes(event)) return;
     await this.#run(flow, true);
   }
 
@@ -289,6 +303,7 @@ export class LibraryStore {
       if (next.status === 'ok') {
         flow.preview = next.data;
         flow.action = accept;
+        flow.gate.show();
         flow.phase = 'shown';
       } else {
         flow.error = next.error;
@@ -321,12 +336,13 @@ export class LibraryStore {
   async openOptions(id: string, projectId: ProjectId | null, event: UserEvent): Promise<void> {
     const profileId = this.profileId;
     if (!clicked(event) || !profileId || this.options?.phase === 'saving') return;
-    const flow = new OptionsFlow(id, projectId);
+    const flow = new OptionsFlow(id, projectId, this.#gate());
     this.options = flow;
     const result = await this.#deps.port().options(profileId, projectId, id);
     if (this.options !== flow) return;
     if (result.status === 'ok') {
       flow.options = result.data;
+      flow.gate.show();
       flow.phase = 'form';
     } else {
       flow.error = result.error;
@@ -344,10 +360,11 @@ export class LibraryStore {
   async saveOptions(values: Record<string, string>, event: UserEvent): Promise<void> {
     const flow = this.options;
     const profileId = this.profileId;
-    if (!clicked(event) || !flow || !profileId || Object.keys(values).length === 0) return;
-    if (flow.phase !== 'form' && flow.phase !== 'ownSetup') return;
+    if (!flow || !profileId || Object.keys(values).length === 0) return;
+    if ((flow.phase !== 'form' && flow.phase !== 'ownSetup') || !flow.gate.takes(event)) return;
     const own = this.opened?.ownSetup ?? true;
     if (own && flow.phase === 'form') {
+      flow.gate.show();
       flow.phase = 'ownSetup';
       return;
     }

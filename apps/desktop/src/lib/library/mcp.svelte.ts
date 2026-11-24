@@ -8,10 +8,13 @@
 // - Everything that runs the CLI takes the click's event and refuses one the browser did not
 //   mark as the user's (`isTrusted`). What runs is the plan on screen: a changed form is planned
 //   again, and the runtime refuses anything else.
+// - Each button that runs something, or asks once more, takes a click only once it was there to
+//   be read (`gate`): the second half of a double-click never answers the next question.
 // - What the user typed lives in the form only. It is gone as soon as the run answered, the
 //   dialog closed or the library left, whatever the answer was.
 
 import { SvelteMap } from 'svelte/reactivity';
+import { Gate } from '$lib/gate.svelte';
 import type { TerminalSize, TerminalSource } from '$lib/runtime/ports';
 import type { CommandError, ProfileId, ProjectId } from '$lib/runtime/types';
 import { clicked, type UserEvent } from './flows.svelte';
@@ -42,12 +45,6 @@ import type {
 } from './mcpPort';
 import type { LibraryScope } from './port';
 
-/**
- * A button that runs something takes a click only this long after it appeared: it stands where
- * the one before it stood, so the second half of a double-click must not run what nobody read.
- */
-export const READ_MS = 400;
-
 export type RunPhase = 'form' | 'planning' | 'review' | 'ownSetup' | 'running' | 'done' | 'failed';
 
 /** The dialog that adds a server. */
@@ -67,8 +64,6 @@ export class AddFlow {
   reconnected = $state.raw<McpReconnectView | null>(null);
   /** What the plan on screen is for. Holds typed values: dropped with them. */
   request: McpAddRequest | null = null;
-  /** When the phase on screen appeared. */
-  since = 0;
   #rows = 0;
 
   constructor(
@@ -77,6 +72,7 @@ export class AddFlow {
     /** A registry entry, or null for a server described by hand. */
     readonly entry: RegistryEntry | null = null,
     readonly registry: McpRegistry | null = null,
+    readonly gate = new Gate(),
   ) {
     if (entry) {
       this.name = entry.suggestedName;
@@ -149,12 +145,11 @@ export class RemoveFlow {
   error = $state.raw<CommandError | null>(null);
   /** What the plan on screen is for. */
   removal: McpRemoval | null = null;
-  /** When the phase on screen appeared. */
-  since = 0;
 
   constructor(
     readonly projectId: ProjectId | null,
     target: { name: string; scope: LibraryScope; remote: boolean } | null,
+    readonly gate = new Gate(),
   ) {
     if (target) {
       this.name = target.name;
@@ -184,8 +179,7 @@ export class SignInFlow {
 
   constructor(
     readonly target: McpSignInTarget,
-    /** When the phase on screen appeared. */
-    public since: number,
+    readonly gate = new Gate(),
   ) {}
 }
 
@@ -228,13 +222,8 @@ export class McpLibrary {
     return this.#deps.port().available;
   }
 
-  #now(): number {
-    return this.#deps.now?.() ?? performance.now();
-  }
-
-  /** The user's click on a button that was there to be read (`READ_MS`). */
-  #meant(event: UserEvent, flow: { since: number }): boolean {
-    return clicked(event) && this.#now() - flow.since >= READ_MS;
+  #gate(): Gate {
+    return new Gate(this.#deps.now);
   }
 
   /** Leaves the part: nothing typed stays. */
@@ -353,7 +342,7 @@ export class McpLibrary {
     if (this.add?.phase === 'running') return;
     this.add?.wipe();
     const { projectId } = this.#deps.at();
-    const flow = new AddFlow(projectId ?? openProject, entry, entry ? this.registry : null);
+    const flow = new AddFlow(projectId ?? openProject, entry, entry ? this.registry : null, this.#gate());
     // This account, this project is the CLI's own default; the user picks another one.
     flow.scope = projectId ? 'local' : 'user';
     this.add = flow;
@@ -375,7 +364,7 @@ export class McpLibrary {
       flow.request = request;
       flow.plan = result.data;
       flow.share = false;
-      flow.since = this.#now();
+      flow.gate.show();
       flow.phase = 'review';
     } else {
       flow.error = result.error;
@@ -399,13 +388,13 @@ export class McpLibrary {
   async runAdd(event: UserEvent): Promise<void> {
     const flow = this.add;
     const { profileId } = this.#deps.at();
-    if (!flow || !profileId || !this.#meant(event, flow)) return;
+    if (!flow || !profileId || !flow.gate.takes(event)) return;
     if (flow.phase !== 'review' && flow.phase !== 'ownSetup') return;
     const { plan, request } = flow;
     if (!plan || !request || plan.blocked) return;
     if (request.scope === 'project' && !flow.share) return;
     if (plan.ownSetup && flow.phase === 'review') {
-      flow.since = this.#now();
+      flow.gate.show();
       flow.phase = 'ownSetup';
       return;
     }
@@ -458,7 +447,7 @@ export class McpLibrary {
     projectId: ProjectId | null,
   ): Promise<void> {
     if (this.remove?.phase === 'running') return;
-    this.remove = new RemoveFlow(projectId, target);
+    this.remove = new RemoveFlow(projectId, target, this.#gate());
     if (target) await this.planRemove();
   }
 
@@ -477,7 +466,7 @@ export class McpLibrary {
     if (result.status === 'ok') {
       flow.removal = removal;
       flow.plan = result.data;
-      flow.since = this.#now();
+      flow.gate.show();
       flow.phase = 'review';
     } else {
       flow.error = result.error;
@@ -497,13 +486,13 @@ export class McpLibrary {
   async runRemove(event: UserEvent): Promise<void> {
     const flow = this.remove;
     const { profileId } = this.#deps.at();
-    if (!flow || !profileId || !this.#meant(event, flow)) return;
+    if (!flow || !profileId || !flow.gate.takes(event)) return;
     if (flow.phase !== 'review' && flow.phase !== 'ownSetup') return;
     const { plan, removal } = flow;
     if (!plan || !removal || plan.blocked) return;
     if (removal.scope === 'project' && !flow.share) return;
     if (plan.ownSetup && flow.phase === 'review') {
-      flow.since = this.#now();
+      flow.gate.show();
       flow.phase = 'ownSetup';
       return;
     }
@@ -535,16 +524,17 @@ export class McpLibrary {
   /** The dialog of a sign-in: what will run, before its own click. */
   startSignIn(target: McpSignInTarget): void {
     this.signIn?.cancel?.();
-    this.signIn = new SignInFlow(target, this.#now());
+    this.signIn = new SignInFlow(target, this.#gate());
+    this.signIn.gate.show();
   }
 
   /** "Sign in" (a click): `claude mcp login <server>`; the CLI opens the browser. */
   async runSignIn(event: UserEvent): Promise<void> {
     const flow = this.signIn;
     const { profileId, ownSetup } = this.#deps.at();
-    if (!flow || !profileId || !this.#meant(event, flow)) return;
+    if (!flow || !profileId || !flow.gate.takes(event)) return;
     if (flow.phase === 'confirm' && ownSetup) {
-      flow.since = this.#now();
+      flow.gate.show();
       flow.phase = 'ownSetup';
       return;
     }

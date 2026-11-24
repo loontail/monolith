@@ -10,6 +10,7 @@
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorKey } from '$lib/library/mcpModel';
   import { mcpLoginEventOf } from '$lib/library/mcpPort';
@@ -130,27 +131,40 @@
         {/if}
       </div>
       <Dialog.Footer>
-        {#if !flow.console && (flow.phase === 'browser' || flow.phase === 'failed') && !flow.error}
-          <Button variant="outline" size="sm" onclick={(e) => void useConsole(e)} data-mcp-login-console>
-            <SquareTerminal class="size-3.5" />{t('extensions.signIn.console')}
+        <div class="contents" use:safeFocus={flow.phase}>
+          {#if !flow.console && (flow.phase === 'browser' || flow.phase === 'failed') && !flow.error}
+            <Button variant="outline" size="sm" onclick={(e) => void useConsole(e)} data-mcp-login-console>
+              <SquareTerminal class="size-3.5" />{t('extensions.signIn.console')}
+            </Button>
+          {/if}
+          <Button variant="ghost" size="sm" onclick={close} data-mcp-login-close data-safe>
+            {t(
+              flow.phase === 'done' || flow.phase === 'ended' || flow.phase === 'failed'
+                ? 'common.close'
+                : 'common.cancel',
+            )}
           </Button>
-        {/if}
-        <Button variant="ghost" size="sm" onclick={close} data-mcp-login-close>
-          {t(
-            flow.phase === 'done' || flow.phase === 'ended' || flow.phase === 'failed'
-              ? 'common.close'
-              : 'common.cancel',
-          )}
-        </Button>
-        {#if flow.phase === 'confirm'}
-          <Button size="sm" onclick={(e) => void mcp.runSignIn(e)} data-mcp-login-run>
-            {t('mcp.login.run')}
-          </Button>
-        {:else if flow.phase === 'ownSetup'}
-          <Button variant="destructive" size="sm" onclick={(e) => void mcp.runSignIn(e)} data-own-setup-run>
-            {t('library.own.run')}
-          </Button>
-        {/if}
+          {#if flow.phase === 'confirm'}
+            <Button
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void mcp.runSignIn(e)}
+              data-mcp-login-run
+            >
+              {t('mcp.login.run')}
+            </Button>
+          {:else if flow.phase === 'ownSetup'}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void mcp.runSignIn(e)}
+              data-own-setup-run
+            >
+              {t('library.own.run')}
+            </Button>
+          {/if}
+        </div>
       </Dialog.Footer>
     {/if}
   </Dialog.Content>

@@ -7,6 +7,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import {
@@ -312,58 +313,72 @@
       {/if}
 
       <Dialog.Footer>
-        {#if flow.phase === 'done'}
-          {#if mcp.added.get(library.profileId ?? '')?.some((s) => s.name === flow.name.trim() && s.remote)}
-            <Button
-              variant="outline"
-              size="sm"
-              onclick={() => {
-                const target = { server: flow.name.trim(), scope: flow.scope, projectId: flow.projectId };
-                mcp.closeAdd();
-                mcp.startSignIn(target);
-              }}
-              data-mcp-sign-in-now
-            >
-              {t('mcp.done.signIn')}
+        <div class="contents" use:safeFocus={flow.phase}>
+          {#if flow.phase === 'done'}
+            {#if mcp.added.get(library.profileId ?? '')?.some((s) => s.name === flow.name.trim() && s.remote)}
+              <Button
+                variant="outline"
+                size="sm"
+                onclick={() => {
+                  const target = { server: flow.name.trim(), scope: flow.scope, projectId: flow.projectId };
+                  mcp.closeAdd();
+                  mcp.startSignIn(target);
+                }}
+                data-mcp-sign-in-now
+              >
+                {t('mcp.done.signIn')}
+              </Button>
+            {/if}
+            <Button variant="outline" size="sm" onclick={(e) => void mcp.reconnect(e)} data-mcp-reconnect>
+              {t('mcp.done.reconnect')}
             </Button>
           {/if}
-          <Button variant="outline" size="sm" onclick={(e) => void mcp.reconnect(e)} data-mcp-reconnect>
-            {t('mcp.done.reconnect')}
-          </Button>
-        {/if}
-        {#if flow.phase === 'review' || flow.phase === 'ownSetup' || flow.phase === 'failed'}
-          <Button variant="outline" size="sm" onclick={() => mcp.editAdd()} data-mcp-edit>
-            {t(flow.phase === 'failed' ? 'mcp.failed.edit' : 'mcp.review.back')}
-          </Button>
-        {/if}
-        <Button
-          variant="ghost"
-          size="sm"
-          bind:ref={cancel}
-          disabled={flow.phase === 'running'}
-          onclick={() => mcp.closeAdd()}
-          data-mcp-cancel
-        >
-          {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
-        </Button>
-        {#if flow.phase === 'form' || flow.phase === 'planning'}
+          {#if flow.phase === 'review' || flow.phase === 'ownSetup' || flow.phase === 'failed'}
+            <Button variant="outline" size="sm" onclick={() => mcp.editAdd()} data-mcp-edit>
+              {t(flow.phase === 'failed' ? 'mcp.failed.edit' : 'mcp.review.back')}
+            </Button>
+          {/if}
           <Button
+            variant="ghost"
             size="sm"
-            disabled={!ready || flow.phase === 'planning'}
-            onclick={(e) => void mcp.reviewAdd(e)}
-            data-mcp-review
+            bind:ref={cancel}
+            disabled={flow.phase === 'running'}
+            onclick={() => mcp.closeAdd()}
+            data-mcp-cancel
+            data-safe
           >
-            {t('mcp.add.review')}
+            {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
           </Button>
-        {:else if flow.phase === 'review' && flow.plan && !flow.plan.blocked}
-          <Button size="sm" disabled={needsShare} onclick={(e) => void mcp.runAdd(e)} data-mcp-run>
-            {t('library.review.run')}
-          </Button>
-        {:else if flow.phase === 'ownSetup'}
-          <Button variant="destructive" size="sm" onclick={(e) => void mcp.runAdd(e)} data-own-setup-run>
-            {t('library.own.run')}
-          </Button>
-        {/if}
+          {#if flow.phase === 'form' || flow.phase === 'planning'}
+            <Button
+              size="sm"
+              disabled={!ready || flow.phase === 'planning'}
+              onclick={(e) => void mcp.reviewAdd(e)}
+              data-mcp-review
+            >
+              {t('mcp.add.review')}
+            </Button>
+          {:else if flow.phase === 'review' && flow.plan && !flow.plan.blocked}
+            <Button
+              size="sm"
+              disabled={needsShare || !flow.gate.armed}
+              onclick={(e) => void mcp.runAdd(e)}
+              data-mcp-run
+            >
+              {t('library.review.run')}
+            </Button>
+          {:else if flow.phase === 'ownSetup'}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void mcp.runAdd(e)}
+              data-own-setup-run
+            >
+              {t('library.own.run')}
+            </Button>
+          {/if}
+        </div>
       </Dialog.Footer>
     {/if}
   </Dialog.Content>

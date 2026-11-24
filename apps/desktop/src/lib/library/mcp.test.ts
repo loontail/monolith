@@ -13,7 +13,8 @@ import { en } from '$lib/i18n/en';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { library } from '$lib/stores';
 import type { Component } from 'svelte';
-import { McpLibrary, READ_MS } from './mcp.svelte';
+import { READ_MS } from '$lib/gate.svelte';
+import { McpLibrary } from './mcp.svelte';
 import {
   blockKey,
   clashes,
@@ -320,6 +321,12 @@ describe('registries are asked only after opt-in and a click (D5, C12)', () => {
       });
     }
     expect(seen).toBeGreaterThanOrEqual(12);
+    // Every button that runs something or asks once more waits until it was there to be read.
+    const runs =
+      /<Button(?:(?!<Button)[\s\S])*?onclick=\{\(e\) => void mcp\.(?:runAdd|runRemove|runSignIn)\(/gu;
+    const buttons = Object.values(SOURCES).flatMap((s) => s.match(runs) ?? []);
+    expect(buttons).toHaveLength(6);
+    for (const b of buttons) expect(b).toContain('!flow.gate.armed');
   });
 });
 
@@ -449,11 +456,15 @@ describe('adding a server', () => {
     now += 1;
     await s.runAdd(user);
     expect(flow.phase).toBe('ownSetup');
-    // The second half of that double-click lands on "Change it".
+    // The second half of that double-click lands on "Change it", at once or a little later.
+    await s.runAdd({ isTrusted: true, detail: 2 });
+    now += 250;
     await s.runAdd(user);
     expect(port.add).not.toHaveBeenCalled();
     now += READ_MS;
-    await s.runAdd(user);
+    await s.runAdd({ isTrusted: true, detail: 2 });
+    expect(port.add).not.toHaveBeenCalled();
+    await s.runAdd({ isTrusted: true, detail: 1 });
     expect(port.add).toHaveBeenCalledTimes(1);
     await s.startRemove({ name: 'weather', scope: 'user', remote: false }, null);
     await s.runRemove(user);

@@ -6,6 +6,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorKey, sentence, stateKey } from '$lib/library/mcpModel';
   import { app, library } from '$lib/stores';
@@ -140,50 +141,59 @@
       {/if}
 
       <Dialog.Footer>
-        {#if flow.phase === 'failed' && flow.outcome?.state === 'signOutFailed'}
+        <div class="contents" use:safeFocus={flow.phase}>
+          {#if flow.phase === 'failed' && flow.outcome?.state === 'signOutFailed'}
+            <Button
+              variant="outline"
+              size="sm"
+              onclick={() => void mcp.replanRemove(false)}
+              data-mcp-remove-without
+            >
+              {t('mcp.remove.without')}
+            </Button>
+          {/if}
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            onclick={() => void mcp.replanRemove(false)}
-            data-mcp-remove-without
+            bind:ref={cancel}
+            disabled={flow.phase === 'running'}
+            onclick={() => mcp.closeRemove()}
+            data-mcp-cancel
+            data-safe
           >
-            {t('mcp.remove.without')}
+            {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
           </Button>
-        {/if}
-        <Button
-          variant="ghost"
-          size="sm"
-          bind:ref={cancel}
-          disabled={flow.phase === 'running'}
-          onclick={() => mcp.closeRemove()}
-          data-mcp-cancel
-        >
-          {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
-        </Button>
-        {#if flow.phase === 'form'}
-          <Button
-            size="sm"
-            disabled={flow.name.trim() === ''}
-            onclick={() => void mcp.planRemove()}
-            data-mcp-review
-          >
-            {t('mcp.add.review')}
-          </Button>
-        {:else if flow.phase === 'review' && flow.plan && !flow.plan.blocked}
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={needsShare}
-            onclick={(e) => void mcp.runRemove(e)}
-            data-mcp-run
-          >
-            {t('mcp.remove.run')}
-          </Button>
-        {:else if flow.phase === 'ownSetup'}
-          <Button variant="destructive" size="sm" onclick={(e) => void mcp.runRemove(e)} data-own-setup-run>
-            {t('library.own.run')}
-          </Button>
-        {/if}
+          {#if flow.phase === 'form'}
+            <Button
+              size="sm"
+              disabled={flow.name.trim() === ''}
+              onclick={() => void mcp.planRemove()}
+              data-mcp-review
+            >
+              {t('mcp.add.review')}
+            </Button>
+          {:else if flow.phase === 'review' && flow.plan && !flow.plan.blocked}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={needsShare || !flow.gate.armed}
+              onclick={(e) => void mcp.runRemove(e)}
+              data-mcp-run
+            >
+              {t('mcp.remove.run')}
+            </Button>
+          {:else if flow.phase === 'ownSetup'}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void mcp.runRemove(e)}
+              data-own-setup-run
+            >
+              {t('library.own.run')}
+            </Button>
+          {/if}
+        </div>
       </Dialog.Footer>
     {/if}
   </Dialog.Content>
