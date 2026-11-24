@@ -8,7 +8,8 @@
 //!
 //! 1. the app-wide bridge must be running;
 //! 2. the installation is resolved to an absolute `claude.exe` and re-checked against the
-//!    version gate on every launch (A.12);
+//!    version gate on every launch (A.12); the managed policy is read again
+//!    ([`crate::policy`]) and a CLI outside a managed version range is refused;
 //! 3. the session takes its launch locks: one process per conversation and the
 //!    per-profile cap (§5.7), and the profile's CLI lock, held until the spawn so no
 //!    `auth status` of the profile overlaps the launch (B2 CLN-19);
@@ -28,9 +29,9 @@ use std::time::Duration;
 
 use dardanus_core::{
     AgentAdapter, AuthOwner, AuthStatus, BillingSurface, Capabilities, CommandSpec, CoreError, CredentialAccess, Event,
-    EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, Profile, ProfileId,
-    ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle, SessionId, SessionSummary,
-    StartSession, TransportKind,
+    EventKind, EventSource, ForkSession, InstallCandidate, Installation, LoginFlow, Paths, PolicyEffect, PolicyView,
+    Profile, ProfileId, ProjectId, ProviderId, ProviderInfo, ProviderPolicy, ResumeSession, Session, SessionHandle,
+    SessionId, SessionSummary, StartSession, TransportKind,
 };
 use dardanus_pty::{EventSink, PtyConfig, PtyEvent, PtySession};
 use serde_json::json;
@@ -44,6 +45,7 @@ use crate::hub::BridgeHub;
 use crate::identity::{self, ObservedIdentity, PinMismatch};
 use crate::locks::{CliHold, CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLocks};
 use crate::plugin::{self, OwnAccount, PluginError, SessionPlan};
+use crate::policy::{self, PolicyConfig, PolicyInputs};
 use crate::profiles::ProfileError;
 use crate::runner::{CommandRunner, SystemRunner};
 use crate::session::{self, ClaudeSession, Launched, SessionOptions, now};
@@ -94,6 +96,9 @@ pub struct AdapterConfig {
     pub session: SessionOptions,
     /// How long one `auth status` may run before Dardanus stops waiting (never killed).
     pub auth_timeout: Duration,
+    /// The managed-policy sources ([`crate::policy`]): none by default (tests); the app
+    /// sets [`PolicyConfig::system`].
+    pub policy: PolicyConfig,
 }
 
 impl AdapterConfig {
@@ -110,6 +115,7 @@ impl AdapterConfig {
             identity_salt: Ok(identity_salt),
             session: SessionOptions::default(),
             auth_timeout: auth::AUTH_STATUS_TIMEOUT,
+            policy: PolicyConfig::none(),
         }
     }
 }
@@ -157,6 +163,10 @@ pub enum AdapterError {
         "the project's settings set {0}, which would replace the subscription login; chats cannot run in this folder"
     )]
     ProjectCredentialHelper(String),
+    #[error(
+        "the organization's policy ({0}) allows a Claude Code version range the installed CLI is outside of; this account starts no chats until the CLI is in range"
+    )]
+    PolicyVersionBlocked(String),
     #[error("io: {0}")]
     Io(String),
 }
@@ -187,6 +197,7 @@ impl AdapterError {
             AdapterError::Refused(_) => "refused",
             AdapterError::TrustRequired => "trustRequired",
             AdapterError::ProjectCredentialHelper(_) => "projectApiKeyHelper",
+            AdapterError::PolicyVersionBlocked(_) => "policyVersionBlocked",
             AdapterError::Io(_) => "io",
         }
     }
@@ -435,6 +446,28 @@ impl ClaudeAdapter {
         profile.home_dir.clone().or_else(|| self.user_profile_dir().map(|h| auth::default_config_dir(&h)))
     }
 
+    /// The managed policy for `profile`, and for a project folder when given (blocking:
+    /// reads a few small files and two registry values, [`crate::policy`]). `cli` decides
+    /// whether a managed version range blocks the profile.
+    pub fn policy_view_blocking(
+        &self,
+        profile: &Profile,
+        project: Option<(&ProjectId, &Path)>,
+        cli: Option<Version>,
+    ) -> PolicyView {
+        let config_dir = self.account_config_dir(profile);
+        policy::read_view(
+            &self.config.policy,
+            &PolicyInputs {
+                profile_id: &profile.id,
+                project_id: project.map(|(id, _)| id),
+                config_dir: config_dir.as_deref(),
+                project_dir: project.map(|(_, dir)| dir),
+                cli_version: cli,
+            },
+        )
+    }
+
     /// Whether `id` may be resumed for `session` (review finding: a forged SessionStart):
     /// a UUID that Dardanus assigned with `--session-id` (the session's first vendor
     /// conversation) or one whose transcript exists in the profile's own `projects\`
@@ -611,6 +644,22 @@ impl ClaudeAdapter {
         };
 
         let cli = self.resolve_cli().await?;
+        // The managed policy, read again before every spawn (roadmap W2-12).
+        let policy = {
+            let me = Arc::clone(self);
+            let (profile, project, cwd, version) =
+                (profile.clone(), start.project.id.clone(), cwd.clone(), cli.version);
+            join(
+                tokio::task::spawn_blocking(move || {
+                    me.policy_view_blocking(&profile, Some((&project, &cwd)), Some(version))
+                })
+                .await,
+            )?
+        };
+        if policy.has(PolicyEffect::VersionBlocked) {
+            let keys: Vec<&str> = policy.keys_with(PolicyEffect::VersionBlocked).map(|k| k.key.as_str()).collect();
+            return Err(AdapterError::PolicyVersionBlocked(keys.join(", ")));
+        }
         let guard = self.locks.acquire(&profile.id, &[session_id.to_string(), vendor_id.clone()])?;
         let cli_hold = self.cli_lock(&profile.id).await?;
 
@@ -683,6 +732,7 @@ impl ClaudeAdapter {
             child_env,
             account_dir,
             undo,
+            policy,
         })
     }
 
@@ -717,6 +767,7 @@ impl ClaudeAdapter {
             child_env,
             account_dir,
             undo,
+            policy,
             ..
         } = prepared;
         let (out_tx, output_rx) = unbounded_channel::<Vec<u8>>();
@@ -792,7 +843,8 @@ impl ClaudeAdapter {
             ));
         }
         tracing::info!(session = %session_id, profile = %profile.id, pid = pty.pid(), bundled = console.bundled, "claude session started");
-        let options = self.config.session.clone();
+        let mut options = self.config.session.clone();
+        options.managed_rules_only |= policy.has(PolicyEffect::NoRememberRules);
         Ok(ClaudeSession::start(Launched {
             id: session_id,
             profile: profile.id.clone(),
@@ -894,6 +946,8 @@ pub(crate) struct Prepared {
     pub child_env: ChildEnv,
     pub account_dir: Option<PathBuf>,
     pub undo: UndoLaunch,
+    /// The managed policy read for this launch.
+    pub policy: PolicyView,
 }
 
 impl Prepared {

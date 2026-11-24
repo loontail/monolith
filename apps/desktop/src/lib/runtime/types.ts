@@ -11,6 +11,7 @@ import type {
   InteractionAnswer_Serialize,
   InteractionOption_Serialize,
   InteractionRequest_Serialize,
+  PolicyView_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
@@ -23,6 +24,12 @@ export type {
   EventSource,
   InteractionKind,
   OptionKind,
+  PolicyEffect,
+  PolicyKey,
+  PolicyNote,
+  PolicyProblem,
+  PolicySource,
+  PolicySourceKind,
   ProfileId,
   ProjectId,
   RequestId,
@@ -53,6 +60,9 @@ export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
 export type RuntimeWarning = RuntimeWarning_Serialize;
+/** The managed policy of a profile, and of a project folder when `projectId` is set
+ * (docs/design/policy.md): key names, sources and effects, never values. */
+export type PolicyView = PolicyView_Serialize;
 
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.

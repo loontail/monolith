@@ -216,8 +216,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::trust::project_trust_accept,
             // ---- Quit (quit.rs) ----
             crate::quit::app_quit,
+            // ---- Policy (policy.rs) ----
+            crate::policy::policy_view,
         ])
-        .events(collect_events![crate::quit::QuitRequested])
+        .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -322,6 +324,8 @@ mod tests {
             "interactionAnswer",
             "appQuit",
             "quitRequested",
+            "policyView",
+            "policyChanged",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

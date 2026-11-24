@@ -12,6 +12,7 @@
 //! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
+//! - [`policy`]: the read-only managed-policy reader and its key table (brief §A.10).
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
 //! - [`vendor`]: checks for vendor conversation ids and transcript paths (Resume targets).
 //!
@@ -42,6 +43,7 @@ pub mod locks;
 pub mod mapper;
 pub mod platform;
 pub mod plugin;
+pub mod policy;
 pub mod profiles;
 pub mod runner;
 pub mod session;

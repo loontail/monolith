@@ -112,14 +112,41 @@ export interface OptionGroups {
   main: OptionView[];
   /** Allow for the session or always: one per line, with their scope, in the given order. */
   always: OptionView[];
+  /** Rule-saving options left out because policy turns them off. */
+  hidden: number;
 }
 
-export function optionGroups(request: Pick<InteractionRequest, 'options' | 'form'>): OptionGroups {
+/** The option saves permission rules (its suggestion adds, replaces or removes rules). */
+export function savesRules(option: Pick<InteractionOption, 'kind' | 'detail'>): boolean {
+  if (option.kind !== 'allowSession' && option.kind !== 'allowAlways') return false;
+  if (!option.detail) return false;
+  try {
+    const type = (JSON.parse(option.detail) as { type?: unknown }).type;
+    return type === 'addRules' || type === 'replaceRules' || type === 'removeRules';
+  } catch {
+    return false;
+  }
+}
+
+export interface OptionPolicy {
+  /** `allowManagedPermissionRulesOnly`: leave out the options that save rules. */
+  rulesOff?: boolean;
+}
+
+export function optionGroups(
+  request: Pick<InteractionRequest, 'options' | 'form'>,
+  policy: OptionPolicy = {},
+): OptionGroups {
   const main: OptionView[] = [];
   const always: OptionView[] = [];
   const hasForm = request.form !== null && request.form !== undefined;
   let primaryTaken = false;
+  let hidden = 0;
   for (const option of request.options) {
+    if (policy.rulesOff && savesRules(option)) {
+      hidden += 1;
+      continue;
+    }
     const isAllow =
       option.kind === 'allowOnce' || option.kind === 'allowSession' || option.kind === 'allowAlways';
     let tone: OptionTone;
@@ -144,7 +171,7 @@ export function optionGroups(request: Pick<InteractionRequest, 'options' | 'form
     if (isAllow && option.kind !== 'allowOnce') always.push(view);
     else main.push(view);
   }
-  return { main, always };
+  return { main, always, hidden };
 }
 
 /** The rules of a suggestion (an option's `detail`), as `Tool(content), …`; null without. */

@@ -9,7 +9,7 @@
 // sign-in's events (`signInEventOf`).
 
 import { Channel } from '@tauri-apps/api/core';
-import { commands } from '$lib/ipc/bindings';
+import { commands, events } from '$lib/ipc/bindings';
 import type {
   Event_Deserialize,
   SendResult_Serialize,
@@ -24,6 +24,7 @@ import { BufferedTerminal } from './terminal';
 import type {
   Applied,
   ChatSendResult,
+  PolicyView,
   Result,
   SessionEvent,
   SettingsApplied,
@@ -303,5 +304,21 @@ export const ipcRuntime: Runtime = {
   cli: {
     status: () => run(() => commands.cliStatus()),
     runtime: () => run(() => commands.runtimeStatus()),
+  },
+  policy: {
+    view: (profileId, projectId) => run(() => commands.policyView(profileId, projectId)),
+    onChanged: (handler) => {
+      // Outside the app there is no event system: nothing to listen to.
+      let stop: (() => void) | null = null;
+      let stopped = false;
+      events.policyChanged
+        .listen((event) => handler(event.payload.view as PolicyView))
+        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
+        .catch(() => {});
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
   },
 };

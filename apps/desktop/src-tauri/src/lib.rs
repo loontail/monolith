@@ -15,6 +15,7 @@ mod navigation;
 mod ops;
 mod paths;
 mod platform;
+mod policy;
 mod profiles;
 mod projects;
 mod quit;

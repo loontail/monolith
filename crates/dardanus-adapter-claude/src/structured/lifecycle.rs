@@ -158,6 +158,7 @@ impl ClaudeAdapter {
             seq: AtomicU64::new(0),
             cli_version: Mutex::new(String::new()),
             timer_wakeups: AtomicU64::new(0),
+            policy: Mutex::new(None),
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -268,9 +269,10 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
+        let (mode, policy_events) = self.launch_policy(&prepared.policy, mode);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
-        args.extend(["--permission-mode".to_string(), mode.to_string()]);
+        args.extend(["--permission-mode".to_string(), mode.clone()]);
         if let Some(model) = &req.start.model {
             args.extend(["--model".to_string(), model.clone()]);
         }
@@ -292,6 +294,7 @@ impl ChatShared {
             generated,
             child_env,
             undo,
+            policy,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -311,6 +314,7 @@ impl ChatShared {
         let generation = {
             let mut st = lock(&self.state);
             st.generation += 1;
+            st.mode.clone_from(&mode);
             st.generation
         };
         let proc = Arc::new(Proc {
@@ -377,6 +381,8 @@ impl ChatShared {
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
+        initial.extend(policy_events);
+        *lock(&self.policy) = Some(policy);
         self.publish(initial);
         tracing::info!(session = %session_id, pid, resumed, "chat process started");
 
@@ -389,6 +395,35 @@ impl ChatShared {
         // `apiKeySource` only.
         self.client(&proc).send_initialize().await;
         Ok(proc)
+    }
+
+    /// The launch under the policy read for it (roadmap W2-12): Auto falls back to Manual
+    /// where `disableAutoMode` applies (the CLI refuses `--permission-mode auto` there), and
+    /// the chat gets a `policyViewChanged` event when the policy differs from the one of its
+    /// last launch. Returns the mode to launch with and the events; the view becomes the
+    /// chat's once the process started.
+    fn launch_policy(&self, view: &PolicyView, mode: &str) -> (String, Vec<Event>) {
+        let mut events = Vec::new();
+        let changed = match lock(&self.policy).as_ref() {
+            Some(last) => !last.same_policy(view),
+            None => !view.is_clear(),
+        };
+        if changed {
+            let payload = serde_json::to_value(view).unwrap_or(Value::Null);
+            events.push(app_event(&self.id, EventKind::PolicyViewChanged, payload));
+        }
+        if mode == "auto" && view.has(PolicyEffect::AutoUnavailable) {
+            events.push(warning(&self.id, "autoOffByPolicy", "Auto is turned off by policy; this chat runs in Manual"));
+            return ("default".to_string(), events);
+        }
+        (mode.to_string(), events)
+    }
+
+    /// Managed `allowManagedPermissionRulesOnly` (configured, or in the policy of the latest
+    /// launch): cards offer no rule-saving options (B2 HOOK-37, SET-25).
+    pub(super) fn rules_only(&self) -> bool {
+        self.options.managed_rules_only
+            || lock(&self.policy).as_ref().is_some_and(|p| p.has(PolicyEffect::NoRememberRules))
     }
 
     pub(super) async fn on_line(self: &Arc<Self>, proc: &Arc<Proc>, v: Value) {

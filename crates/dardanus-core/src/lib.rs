@@ -12,6 +12,7 @@ pub mod ids;
 pub mod interaction;
 pub mod model;
 pub mod paths;
+pub mod policy;
 pub mod redact;
 
 pub use adapter::{
@@ -28,3 +29,4 @@ pub use ids::{ItemId, ProfileId, ProjectId, ProviderId, RequestId, SessionId, Ta
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;
 pub use paths::Paths;
+pub use policy::{PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView};

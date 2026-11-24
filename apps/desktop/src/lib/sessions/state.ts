@@ -62,6 +62,7 @@ export type RefusalKind =
   | 'busy'
   | 'apiKey'
   | 'terminalSession'
+  | 'policy'
   | 'other';
 
 export interface Refusal {
@@ -93,6 +94,7 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   apiKeySource: 'apiKey',
   apiKeyInUse: 'apiKey',
   terminalSession: 'terminalSession',
+  policyVersionBlocked: 'policy',
 };
 
 const COPY: Readonly<
@@ -116,6 +118,7 @@ const COPY: Readonly<
     body: 'refusal.terminalSession.body',
     action: null,
   },
+  policy: { title: 'policy.refusal.title', body: 'policy.refusal.body', action: null },
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };
 

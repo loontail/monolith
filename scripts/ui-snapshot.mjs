@@ -661,6 +661,37 @@ const SCENARIOS = {
   }),
   'empty-mocks': mock('empty', (page) => pause(page, 300)),
 
+  // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
+  // policy, a card without the options that save rules, and the version block.
+  'policy-badge': mock('policy,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.locator('header [data-policy-badge]').click();
+    await pause(page);
+  }),
+  'policy-mode-menu': mock('policy,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'policy-home-mode-menu': mock('policy,demo', async (page) => {
+    await pause(page, 500);
+    await page.getByRole('button', { name: /^Permission mode:/ }).click();
+    await pause(page);
+  }),
+  'policy-card': mock('policy,card-permission,open:m2', (page) => pause(page, 700)),
+  'policy-account': mock('policy,accounts', async (page) => {
+    await openSettings(page, 'Accounts');
+    await pause(page, 300);
+    await page.locator('[role="dialog"] [data-policy-badge]').first().click();
+    await pause(page);
+  }),
+  'policy-unknown': mock('policy-unknown,open:m1', async (page) => {
+    await pause(page, 400);
+    await page.locator('header [data-policy-badge]').click();
+    await pause(page);
+  }),
+  'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
+
   // Command line (ui-sessions.md 5)
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),

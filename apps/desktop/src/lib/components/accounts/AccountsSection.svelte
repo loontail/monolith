@@ -1,7 +1,8 @@
 <script lang="ts">
   // Settings › Accounts (docs/design/ui-sessions.md 1, brief 5.4): each account with its
   // sign-in state and its actions. Accounts are identities: nothing here is offered because
-  // of a limit or an error (hard constraint 5). No e-mail is shown.
+  // of a limit or an error (hard constraint 5). No e-mail is shown. Badges after the label
+  // come from the account-row slot (./slots.ts).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -24,11 +25,14 @@
   } from '$lib/accounts/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
-  import { accounts, settings } from '$lib/stores';
+  import type { Slot } from '$lib/slots';
+  import { accounts, app, settings } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
+  import { ACCOUNT_ROW_BADGES, type AccountRowProps } from './slots';
 
+  let { badges = ACCOUNT_ROW_BADGES }: { badges?: Slot<AccountRowProps> } = $props();
   const t = i18n.t;
   let current = $derived(accounts.defaultView(settings.defaultProfile)?.profile ?? null);
   let list = $derived(accounts.list);
@@ -110,6 +114,9 @@
                 {t('settings.accounts.default')}
               </span>
             {/if}
+            {#each badges as badge (badge.id)}
+              <badge.component {view} />
+            {/each}
           </p>
           <p
             class={cn(
