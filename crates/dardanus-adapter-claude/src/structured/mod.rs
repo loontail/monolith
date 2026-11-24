@@ -16,9 +16,11 @@
 //! the observe-only plugin's `Elicitation` hook and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
-//! answer, interrupt, model, mode, effort or Ultracode change, Stop) and the launch the
-//! user started (its `initialize` request and one read-only `get_settings` for the effort
-//! the CLI applies). A model, mode or effort change made while a launch runs waits inside
+//! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
+//! the launch the user started (its `initialize` request and one read-only `get_settings`
+//! for the effort the CLI applies) and a view the user opened (decision D1:
+//! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
+//! finished turn, [`ChatSession::view_reads`]). A model, mode or effort change made while a launch runs waits inside
 //! the same call until the process is ready and then goes out (BT-04); the launch also
 //! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
@@ -62,7 +64,7 @@ mod lifecycle;
 
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FlagSettings, ReadGrant, ReadRequest, Requirement,
-    UserAction, UserRequest,
+    UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
@@ -411,6 +413,9 @@ struct Proc {
     initialize_id: String,
     /// The launch's one read-only readback was used ([`ReadGrant::launch`]).
     launch_readback: AtomicBool,
+    /// The rate of an open view's reads: what was read since which finished turn
+    /// ([`ReadGrant::view`], D1).
+    view_reads: Mutex<control::ViewLedger>,
     /// The `capabilities` of this process's latest `system/init` (`None` before the first);
     /// the control client gates subtypes on them.
     capabilities: Mutex<Option<Vec<String>>>,
