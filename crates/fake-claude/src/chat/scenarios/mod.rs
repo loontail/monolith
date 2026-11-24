@@ -6,6 +6,7 @@
 
 mod agent;
 mod ask;
+mod background;
 mod bash;
 mod big;
 mod elicit;
@@ -13,6 +14,7 @@ mod plan;
 mod read;
 mod thinking;
 mod todo;
+mod vanish;
 
 pub(super) use thinking::thinking_omitted;
 
@@ -57,6 +59,18 @@ impl Chat {
         }
         if lower.contains("elicit") {
             self.elicit(notes);
+        }
+        if lower.contains("bgshell") {
+            self.background_shell(acc, notes)?;
+        }
+        if lower.contains("watcher") {
+            self.ambient_watcher(notes);
+        }
+        if lower.contains("wakeup") {
+            self.schedule_wakeup(acc, notes)?;
+        }
+        if lower.contains("vanish") {
+            self.vanish(acc)?;
         }
         Ok(())
     }

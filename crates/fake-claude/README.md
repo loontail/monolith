@@ -24,6 +24,7 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | no subcommand | Interactive TUI, see below. A positional prompt is submitted after SessionStart. |
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--flood <MB/s\|max>` | Fake-only. Writes ANSI-coloured lines at that rate (1 MB = 10^6 bytes; `max` or `0` = unthrottled) until killed, stdout closes, or `FAKE_CLAUDE_FLOOD_SECONDS` elapse. |
+| `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
 | `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "dardanus_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `DARDANUS_*` variables are recorded by name only. |
 | `auth logout`, `install`, `update`, `mcp`, `plugin`, `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing is ever installed or signed in. |
 
@@ -164,7 +165,8 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   - An ask rule in `--settings` `permissions.ask` (`Tool`, `Tool(content)`, `Tool(prefix:*)`) makes the Bash or Read call it matches ask, with `decision_reason_type: "rule"` and `matched_ask_rule {source: "flagSettings", tool_name, rule_content}`. This covers the subagent's Read, which then carries `agent_id`.
   - AskUserQuestion carries `requires_user_interaction: true`. It and ask-rule calls ask in bypass and auto mode too.
   - Without the flag, AskUserQuestion and ExitPlanMode are unavailable and approvals go to a PermissionRequest hook or are denied.
-- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `lengthy` (a reply streamed in 300 pieces, about 12 s: a UI reload lands in the middle), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `bgshell` (a Bash call with `run_in_background`; its task joins the live set, `system/background_tasks_changed`, until the process ends), `watcher` (an ambient task joins the live set), `wakeup` (a ScheduleWakeup call), `vanish` (a `can_use_tool` request, then the process exits at once while a helper, `--fake-linger`, holds stdout for 2.5 s and nothing reads stdin: the host's answer cannot be written), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- `/clear` (a message that is exactly that): a `conversation_reset` with a fresh `new_conversation_id`, `trigger: "clear"` and the message's `user_message_uuid`, then the command's `result` (no model call). Later messages carry that id (`FAKE_CLAUDE_CLEAR_ID=other`: another one, as the Python SDK says they may); the new conversation's transcript appears with the next message.
 - Knobs, all listed in `fake-claude --help`:
 
   | Knob | Effect |
@@ -176,6 +178,8 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_CAPABILITIES` | A comma-separated list that replaces init's `capabilities` (unset: the 22 of 2.1.330; empty: `[]`; items trimmed, empty items dropped). The interrupt receipt, `cancel_queued` and `command_lifecycle` follow the list. |
   | `FAKE_CLAUDE_PLAN` | `account.subscriptionType` (default `max`; empty: none). |
   | `FAKE_CLAUDE_HEARTBEAT_MS` | The heartbeat interval (default 30000; `0`: none). |
+  | `FAKE_CLAUDE_CONTROL_DELAY_MS` | Wait before answering `set_model`, `set_permission_mode` and `apply_flag_settings` (a control request stays pending; default 0). |
+  | `FAKE_CLAUDE_CLEAR_ID` | `same` (default) or `other`: the id the messages after `/clear` carry. |
   | `FAKE_CLAUDE_LEGACY` | The earlier fake shapes, item by item (below). |
 
 - Log events:
