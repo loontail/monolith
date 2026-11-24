@@ -194,10 +194,10 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 | CSV, TSV | virtualized grid with delimiter and header sniffing, row paging | as text; grid editing not planned (quoting and delimiter preservation risk) | `csv` 1.4 (Unlicense/MIT) in Rust | W3-06b (grid), W3-14 (text) |
 | JSON Lines / NDJSON | line by line; large-text viewer | as text | own | W3-06b |
 | JSON, YAML, TOML, XML | see §2.2 | as text | see §2.2 | — |
-| Parquet | schema plus paged rows | no | `parquet` 60.2.0 (Apache-2.0, MSRV 1.88; "heavy build", ide §6) behind a feature, or `hyparquet` 1.33.1 (MIT, JS, released 2026-11-17) in a worker; the WP picks by build and bundle cost | W5-05a |
-| Arrow IPC, Feather | optional | no | the `arrow` crate (licence not checked) | W5-05a, optional |
-| SQLite (`.db`, `.sqlite`) | read-only table browser; read-only `SELECT` runner with time and row caps | no | `rusqlite` 0.43.0 (MIT, already in the tree), opened read-only and `immutable`, no extensions | W5-05a |
-| XLSX, XLSM, XLSB, XLS, ODS | cached values per sheet in a grid; no formulas evaluated | no | `calamine` 0.38.0 (MIT). Not SheetJS: npm is stuck at 0.18.5 (2022) with CVEs. | W5-05a |
+| Parquet | schema plus paged rows (plain, dictionary, RLE and delta; flat columns) | no | own reader in `dardanus-preview`, with `snap`, `ruzstd`, `flate2`, Brotli and LZ4; no `parquet` crate and no `hyparquet` | W5-05 (built, 23f21e7) |
+| Arrow IPC, Feather | no; Open with the default app | no | not built | — |
+| SQLite (`.db`, `.sqlite`) | read-only table browser; one fixed query per table, no SQL from the user (the lead narrowed the `SELECT` runner) | no | `rusqlite` (MIT, already in the tree) on a copy in memory, so the user's file is never locked; no extensions; a `-wal` file's content does not show | W5-05 (built, 23f21e7) |
+| XLSX, XLSM, XLSB, XLS, ODS | saved values per sheet in a grid; no formulas evaluated | no | `calamine` 0.38.0 (MIT) for XLSX and XLSB only; XLS (BIFF8) and ODS by own readers, because calamine reads XLS into dense grids sized by the file. Not SheetJS: npm is stuck at 0.18.5 (2022) with CVEs. | W5-05 (built, 23f21e7) |
 | HDF5, NetCDF | no | no | not planned | — |
 
 ### 2.4 Images
@@ -206,12 +206,12 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 |---|---|---|---|---|
 | PNG, JPEG, GIF/APNG, WebP, AVIF, BMP, ICO/CUR | zoom, pan, 1:1, checkerboard, EXIF orientation | no | Chromium `<img>` through `dardanus-fs` | W3-06b |
 | SVG | see §2.2 | as XML | | W3-06b |
-| JPEG XL | yes | no | Native from Chromium 155 per ide §6; whether WebView2 157 enables it is unverified. Fallback: transcode with `jxl-oxide` 0.12.6 (MIT OR Apache-2.0). | W5-05a |
-| TIFF, TGA, DDS, QOI, PNM, HDR, EXR | transcoded to PNG through `/t/` | no | `image` 0.25 features (today built with png, jpeg, webp and gif only, STATUS W2-09), `tiff` (MIT), `exr` (BSD-3) | W5-05a |
-| HEIC, HEIF | through the Windows Imaging Component codecs when installed, else "Open in Photos" | no | the OS. **Bundling is blocked:** `libheif-rs` 3.0.0 and `libheif-sys` 5.3.2 are MIT bindings over libheif, which is LGPL (guess) | W5-05a |
-| Camera RAW (CR2, CR3, NEF, ARW, DNG, …) | through a WIC raw codec when installed (guess: availability varies by Windows build) | no | the OS. **Bundling is blocked:** `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | W5-05a (no LGPL decoder, U5) |
-| JPEG XR | WIC | no | the OS | W5-05a |
-| PSD | composite image | no | `psd` 0.3.5 (MIT/Apache) or `ag-psd` (MIT) | W5-05a |
+| JPEG XL | tried in `<img>`; the one sample did not show in WebView2 158 | no | no Rust fallback (`jxl-oxide` was not added); unverified | after the redesign (open) |
+| TIFF, TGA, DDS, QOI, PNM, HDR, EXR | transcoded to PNG through `/t/` | no | `image` features tiff, tga, dds, qoi, pnm, hdr and exr (OpenEXR kept by the lead; its 7 crates are on the allow list) | W5-05 (built, 23f21e7) |
+| HEIC, HEIF | no; Open with the default app | no | no WIC codecs: they would parse hostile files in the main process. **Bundling is blocked:** `libheif-rs` 3.0.0 and `libheif-sys` 5.3.2 are MIT bindings over libheif, which is LGPL (guess) | after the redesign (open) |
+| Camera RAW (CR2, CR3, NEF, ARW, DNG, …) | no; Open with the default app | no | no WIC codecs (as HEIC). **Bundling is blocked:** `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | after the redesign (open; no LGPL decoder, U5) |
+| JPEG XR | no; Open with the default app | no | no WIC codecs (as HEIC) | after the redesign (open) |
+| PSD | composite image | no | own reader in `dardanus-preview`; no `psd` or `ag-psd` | W5-05 (built, 23f21e7) |
 | Image editing | — | not planned (Open with the default app) | — | — |
 
 ### 2.5 Audio and video
@@ -221,8 +221,8 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 | MP4 and MOV with H.264, WebM, OGG; MP3, AAC/M4A, WAV, FLAC, Opus | `<video>`/`<audio>` with Range seeking. S-IDE-1 row 1.2 measured H.264: seeks of 7.5-38 ms on a 308 MB file. | no | Chromium | W3-06b |
 | HEVC | where hardware and the OS extension allow | no | Chromium | W3-06b |
 | MKV, AVI, WMV | not guaranteed; "Open in player" | no | — | W3-06b |
-| Waveform | optional | no | `wavesurfer.js` 8.1.0 (BSD-3-Clause) | W5-05a |
-| WebVTT, SRT | as text; VTT as a `<track>` on a video (guess) | yes (text) | Chromium | W3-14, W5-05a |
+| Waveform | no | no | optional, not built | — |
+| WebVTT, SRT | as text; VTT as a `<track>` not built | yes (text) | Chromium | W3-14 |
 | MIDI | no | no | not planned | — |
 
 ### 2.6 Documents
@@ -230,17 +230,18 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
 | PDF | pages, thumbnails, text layer, find | no | `pdfjs-dist` 6.5.438 (Apache-2.0) in a frame, `isEvalSupported: false`, scripting off. Do not bundle `standard_fonts/Liberation*` (GPL-2.0 with a font exception). | W4-01 |
-| DOCX | HTML rendering, remote images blocked | no | `docx-preview` 0.4.1 (Apache-2.0; its `jszip` 3.10.2 is `MIT OR GPL-3.0-or-later`, which passes on MIT) or `mammoth` 1.13.0 (BSD-2-Clause) in a frame | W5-05b |
-| XLSX, XLS, XLSB, ODS | see §2.3 | no | `calamine` | W5-05a |
-| PPTX, PPT, DOC, ODT, ODP, RTF | the user's LibreOffice (`soffice --headless --convert-to pdf`) on a click, then pdf.js; otherwise Open with the default app | no | the user's install; nothing bundled | W5-05b |
-| EPUB | chapters with the book's CSS; no scripts, no remote loads | no | Own renderer: list the zip in Rust (`zip` 9.8.2, MIT) and render chapter XHTML in a script-less frame. `epubjs` 0.3.93 (BSD-2-Clause) last shipped 2022-02-16, so it is stale. | W5-05b |
+| DOCX, DOTX, DOCM | an outline: headings, text, lists, tables, pictures, notes; no page layout; remote pictures stay blocked | no | own reader in `dardanus-preview`; no `docx-preview`, no `mammoth`, no `jszip` | W5-05 (built, 23f21e7) |
+| XLSX, XLS, XLSB, ODS | see §2.3 | no | see §2.3 | W5-05 (built, 23f21e7) |
+| PPTX, ODT, ODP | an outline, as DOCX | no | own readers; "Show pages with LibreOffice" on a click, when installed | W5-05 (built, 23f21e7) |
+| PPT, DOC, RTF | the user's LibreOffice on a click, then the PDF frame; otherwise Open with the default app | no | the user's install; nothing bundled. Real LibreOffice was not available to test | W5-05 (built, 23f21e7) |
+| EPUB | chapters with the book's CSS, pictures and fonts; no scripts, no remote loads | no | own zip and XHTML readers, rendered in W4-01's static frame; no `zip` crate, no `epubjs` | W5-05 (built, 23f21e7) |
 | Office editing | — | not planned (Open with the default app) | — | — |
 
 ### 2.7 Notebooks
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| Jupyter `.ipynb` | Markdown cells (safe renderer plus KaTeX); code cells highlighted; stream and ANSI outputs; PNG/JPEG/GIF as data URLs; SVG as `<img>`; `text/html` in a script-less frame. JavaScript outputs and widgets never run. | Cell editing: add, move, delete, change type, edit; outputs kept; nbformat key order and indentation kept for clean diffs | own renderer (ide §6); CodeMirror per cell | W5-05b (view), W5-09 (edit) |
+| Jupyter `.ipynb` | Markdown cells (safe renderer plus KaTeX); code cells highlighted; stream and ANSI outputs; PNG/JPEG/GIF as data URLs; SVG as `<img>`; `text/html` in a script-less frame. JavaScript outputs and widgets never run. | Cell editing: add, move, delete, change type, edit; outputs kept; nbformat key order and indentation kept for clean diffs | own renderer (ide §6); CodeMirror per cell | W5-05 (built, 23f21e7) (cell editing not built) |
 | Running cells | — | not planned | A kernel runs repository code. A later route through the user's own Jupyter server would need C10 trust and a click per run (guess). | — |
 
 ### 2.8 3D and CAD
@@ -268,17 +269,17 @@ Archives are listed only; entries preview into memory under entry-count and rati
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| zip family (`.zip`, `.jar`, `.whl`, `.nupkg`, `.vsix`; `.docx` as a zip) | listing plus entry preview | no | `zip` 9.8.2 (MIT, MSRV 1.89) | W5-05a |
-| tar, tar.gz, tgz | listing plus entry preview | no | `tar` + `flate2` | W5-05a |
-| 7z | listing plus entry preview | no | `sevenz-rust2` 0.25.0 (Apache-2.0). **Its MSRV is 1.93, above the workspace's 1.91**: raise `rust-version` by ADR, or skip 7z. | W5-05a |
-| gz, bz2, xz, zst (single files) | decompressed preview with caps | no | crates not checked (guess: all exist under allowed licences) | W5-05a |
+| zip family (`.zip`, `.jar`, `.war`, `.whl`, `.nupkg`, `.vsix`, `.apk`, `.crate`) | listing plus entry preview; nothing is extracted to disk; credential files are neither listed nor unpacked | no | own reader; the `zip` crate is a test dependency only | W5-05 (built, 23f21e7) |
+| tar, tar.gz, tar.xz, tar.zst | listing plus entry preview | no | own reader, with `flate2`, `lzma-rust2` and `ruzstd`; the `tar` crate is not used | W5-05 (built, 23f21e7) |
+| 7z | no; Open with the default app | no | not built: `sevenz-rust2` 0.25.0 needs Rust 1.93, the workspace says 1.91 | after the redesign (open) |
+| gz, xz, zst (single files) | decompressed preview with caps | no | `flate2`, `lzma-rust2`, `ruzstd`; bz2 is not built (its crate carries the bzip2-1.0.6 licence, per the W5-05 report) | W5-05 (built, 23f21e7) |
 | RAR | no; Open with the default app | no | **Review needed:** the `unrar` 0.5.8 and `unrar_sys` 0.5.8 licence fields say `MIT OR Apache-2.0`, but they bundle the unRAR source under its own restrictive licence (guess). The gate would not see it. | — |
 
 ### 2.10 Fonts
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| TTF, OTF, WOFF, WOFF2, TTC | metadata, glyph preview, sample text, the font's own licence string | no | `ttf-parser` 0.25.1 (MIT OR Apache-2.0) in Rust; preview through `FontFace` from `dardanus-fs` (Chromium's OTS sanitizer) | W5-05a |
+| TTF, OTF, WOFF, WOFF2, TTC | sample in five sizes, variable axes, character map, names, licence string | no | own table reader (`font.rs`); no `ttf-parser`, refused by `cargo deny` (RUSTSEC-2026-0192, unmaintained); preview through `FontFace` from `dardanus-fs` | W5-05 (built, 23f21e7) |
 
 ### 2.11 Binaries
 
@@ -294,13 +295,13 @@ Archives are listed only; entries preview into memory under entry-count and rati
 | Mermaid 12.3 | `elkjs` EPL-2.0 OR GPL-3.0-or-later; `khroma` has no licence field (ide §6) | blocked (L12); source view |
 | pdf.js Liberation fonts | GPL-2.0 with a font exception, inside `pdfjs-dist` (ide §6) | exclude those files by hand (W4-01) |
 | OCCT for STEP/IGES | `occt-import-js` 0.0.23 and `opencascade.js` 1.1.1 are LGPL-2.1 (ide §7.4) | FreeCAD route (L12); no exception (U5) |
-| Camera RAW decoders | `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | WIC route; no exception (U5) |
-| HEIC decoder | `libheif-rs`/`libheif-sys` are MIT bindings over libheif, which is LGPL (guess) | WIC route; no exception (U5) |
+| Camera RAW decoders | `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | not supported; no exception (U5) |
+| HEIC decoder | `libheif-rs`/`libheif-sys` are MIT bindings over libheif, which is LGPL (guess) | not supported; no exception (U5) |
 | RAR | `unrar`/`unrar_sys` say MIT OR Apache-2.0 but bundle unRAR source (guess: restrictive licence) | not supported |
 | Graphviz in `@viz-js/viz` 3.31.0 | MIT field, Graphviz inside (guess: EPL) | review before use; source view meanwhile |
-| `sevenz-rust2` 0.25.0 | Apache-2.0, MSRV 1.93 > 1.91 | MSRV ADR or no 7z |
+| `sevenz-rust2` 0.25.0 | Apache-2.0, MSRV 1.93 > 1.91 | not used: no 7z for now (lead decision) |
 | `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | Not used: at the W4-04 merge the lead decided that the user's `git.exe` (through `dardanus-git`) stays the only git engine. |
-| `jszip` 3.10.2 | `MIT OR GPL-3.0-or-later` | passes (the checker evaluates OR) |
+| `jszip` 3.10.2 | `MIT OR GPL-3.0-or-later` | not used (own DOCX reader) |
 | Language servers | Downloaded by W4-12 on a click from each publisher, never bundled. texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are outside the list; wgsl-analyzer's licence is unknown (NOASSERTION); the Node.js runtime needs a review of its LICENSE. | listed with a notice before download; never in an installer, an offline bundle or THIRD_PARTY_NOTICES (W4-12, "What off the list means") |
 | Debug adapters, shells, LibreOffice, FreeCAD | user-installed and only detected | outside the §12.4 gate while nothing is bundled |
 
@@ -795,6 +796,7 @@ Each package follows the roadmap's format.
 - **Risks.** `tasks.json` variants beyond the subset are shown as unsupported, never guessed.
 
 #### W5-05a Previews in Rust: spreadsheets, data, archives, fonts and images · L
+- **Built** as one package, W5-05 (23f21e7; [reports/w5-05.md](../reports/w5-05.md)). §2.3-§2.10 say what was built; the text below is the original plan and still names crates that were not used.
 - **Goal.** The W5-05 formats that need no viewer frame, moved into wave 4 so they do not wait for W4-01.
 - **In.**
   - Spreadsheets: XLSX, XLSM, XLSB, XLS and ODS through `calamine` (cached values).
@@ -819,6 +821,7 @@ Each package follows the roadmap's format.
 - **Risks.** WIC codec availability differs between machines.
 
 #### W5-05b Documents in frames: office, EPUB and notebooks · L
+- **Built** as one package, W5-05 (23f21e7; [reports/w5-05.md](../reports/w5-05.md)). §2.3-§2.10 say what was built; the text below is the original plan and still names crates that were not used.
 - **Goal.** The W5-05 formats that need a frame.
 - **In.**
   - DOCX through `docx-preview` or `mammoth`.
