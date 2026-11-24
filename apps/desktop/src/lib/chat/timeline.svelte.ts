@@ -9,17 +9,20 @@ import type { Block } from '$lib/markdown';
 import type { Value } from '$lib/ipc/client';
 import type { EditDiff } from '$lib/cards/diff';
 import type {
+  AnswerReport,
   ChatEvent,
+  ContextReport,
   Denial,
   MessageAttachment,
-  RateLimit,
   TaskEndStatus,
   Todo,
   TokenUsage,
   ToolKind,
   ToolResult,
+  TurnOrigin,
 } from './events';
 import { todosOf } from './events';
+import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
 import { groupKind, toolDiffs, totalCounts, type ToolPhase } from './tools';
 
@@ -48,6 +51,8 @@ export class UserItem {
   notSent = $state(false);
   /** Stop dropped it before its turn (`messagesCancelled`, BT-09). */
   cancelled = $state(false);
+  /** Take back or Send now is on its way for it (W3-08): its buttons wait. */
+  withdrawing = $state<'takeBack' | 'sendNow' | null>(null);
   itemId: string | null = null;
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
@@ -84,6 +89,8 @@ export class TextItem extends StreamedItem {
   readonly kind = 'text';
   /** An interrupt cut the block: its text is what streamed until then. */
   interrupted = $state(false);
+  /** The structured copy of a typed `/context` or `/usage` answer: shown as a table. */
+  report = $state.raw<AnswerReport | null>(null);
   #md = new MarkdownStream();
   #finished: string | null = null;
   #final: Block[] = [];
@@ -242,6 +249,8 @@ export class TurnItem {
     readonly contextTokens: number | null,
     /** The text of the turn's answer, for Copy. */
     readonly answer: string,
+    /** What started the turn, when the CLI said (W3-01a labels the CLI's own turns). */
+    readonly origin: TurnOrigin | null = null,
   ) {
     this.key = key;
   }
@@ -330,8 +339,10 @@ export interface UsageTotals {
   costUsd: number | null;
   turns: number;
   durationMs: number;
+  /** What the context held after the last API response (its input, cache and output). */
   contextTokens: number | null;
-  contextPercent: number | null;
+  /** The main model's context window, from the last turn that named it. */
+  contextWindow: number | null;
 }
 
 const EMPTY_USAGE: UsageTotals = {
@@ -343,7 +354,7 @@ const EMPTY_USAGE: UsageTotals = {
   turns: 0,
   durationMs: 0,
   contextTokens: null,
-  contextPercent: null,
+  contextWindow: null,
 };
 
 export class ChatTimeline {
@@ -352,7 +363,8 @@ export class ChatTimeline {
   /** The latest todo list (TodoWrite). */
   todos = $state.raw<Todo[]>([]);
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
-  rateLimits = $state.raw<{ limits: RateLimit[]; at: number } | null>(null);
+  /** The latest context breakdown an open Usage view asked for (D1), with its time. */
+  contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
   edits = $state.raw<ToolItem[]>([]);
   /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
@@ -368,6 +380,11 @@ export class ChatTimeline {
    * the turn's own text keeps streaming above them (CU-06).
    */
   queued = $state.raw<UserItem[]>([]);
+  /**
+   * The session goal the user set with a typed `/goal <condition>` (W3-08's goal chip),
+   * until `/goal clear` (or an alias) or `/clear`; null without one.
+   */
+  goal = $state<string | null>(null);
 
   readonly #schedule: Schedule;
   // Indexes and buffers, not state: views read the published lists and the items' fields.
@@ -471,6 +488,22 @@ export class ChatTimeline {
     this.#publish();
   }
 
+  /** A message the user took back (or sent now): its bubble goes, the turn stays. */
+  #withdraw(item: UserItem): void {
+    if (item.itemId) this.#byItemId.delete(item.itemId);
+    const q = this.#queued.indexOf(item);
+    if (q >= 0) {
+      this.#queued.splice(q, 1);
+      this.#queuedDirty = true;
+      return;
+    }
+    const i = this.#root.indexOf(item);
+    if (i < 0) return;
+    this.#root.splice(i, 1);
+    this.#byKey.delete(item.key);
+    this.#dirty.add(null);
+  }
+
   /** A message that could not be sent goes away again (its text returns to the draft). */
   removeLocal(item: UserItem): void {
     const q = this.#queued.indexOf(item);
@@ -560,6 +593,8 @@ export class ChatTimeline {
   }
 
   #userPrompt(e: Extract<ChatEvent, { type: 'userPrompt' }>): void {
+    const goal = goalAfter(e.text);
+    if (goal !== undefined) this.goal = goal;
     // By its id first; a bubble whose send has not returned yet (no id) by its text. A bubble
     // bound to another id is never taken by text (two sends of the same words, W2-07a).
     const pendingText = (x: ChatItem) =>
@@ -662,6 +697,7 @@ export class ChatTimeline {
         item.text = e.text;
         item.streaming = false;
         if (item instanceof TextItem && e.type === 'text' && e.interrupted) item.interrupted = true;
+        if (item instanceof TextItem && e.type === 'text' && e.report) item.report = e.report;
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
@@ -699,7 +735,10 @@ export class ChatTimeline {
       case 'cancelled':
         for (const id of e.itemIds) {
           const item = this.#byItemId.get(id);
-          if (item) item.cancelled = true;
+          if (!item) continue;
+          // Taken back after the CLI's receipt (W3-08): the bubble goes, also in a replay.
+          if (e.reason !== null) this.#withdraw(item);
+          else item.cancelled = true;
         }
         break;
       case 'retracted':
@@ -895,6 +934,7 @@ export class ChatTimeline {
             e.usage,
             e.contextTokens,
             answer,
+            e.origin,
           ),
         );
         const u = this.usage;
@@ -908,7 +948,7 @@ export class ChatTimeline {
           turns: u.turns + 1,
           durationMs: u.durationMs + (e.durationMs ?? 0),
           contextTokens: e.contextTokens ?? u.contextTokens,
-          contextPercent: u.contextPercent,
+          contextWindow: e.contextWindow ?? u.contextWindow,
         };
         this.#turnText = [];
         this.#lastStep = e.ts;
@@ -941,24 +981,12 @@ export class ChatTimeline {
         );
         break;
       case 'usage':
-        this.usage = {
-          ...this.usage,
-          contextTokens: e.contextTokens ?? this.usage.contextTokens,
-          contextPercent: e.contextPercent ?? this.usage.contextPercent,
-        };
+        // Each API response of the main conversation: the context ring's figure.
+        if (e.contextTokens !== null) this.usage = { ...this.usage, contextTokens: e.contextTokens };
         break;
-      case 'rateLimits': {
-        if (e.limits.length === 0) break;
-        // Events may carry one window each: the latest value per window wins.
-        const merged = [...(this.rateLimits?.limits ?? [])];
-        for (const limit of e.limits) {
-          const i = merged.findIndex((l) => l.window === limit.window);
-          if (i >= 0) merged[i] = limit;
-          else merged.push(limit);
-        }
-        this.rateLimits = { limits: merged, at: e.ts };
+      case 'contextReport':
+        this.contextReport = { report: e.report, at: e.ts };
         break;
-      }
       case 'warning': {
         if (e.code === 'inputNotSent') {
           // The message itself says it (its bubble reads "Not sent").

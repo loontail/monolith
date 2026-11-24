@@ -381,6 +381,21 @@ impl Session {
         m
     }
 
+    /// A rename (`rename_session`): the custom-title entry the CLI appends, once the
+    /// transcript exists (the real CLI's form is internal; brief A.11).
+    pub fn record_title(&mut self, title: &str) {
+        let written = self.transcript.enabled && self.transcript.path.exists();
+        if written {
+            let mut e = Map::new();
+            e.insert("type".into(), json!("custom-title"));
+            e.insert("customTitle".into(), json!(title));
+            e.insert("sessionId".into(), json!(self.session_id));
+            let id = self.uuid();
+            self.transcript.append(e, id);
+        }
+        log("custom_title", json!({ "written": written }));
+    }
+
     pub fn record_user(&mut self, prompt: &str) {
         let e = self.entry("user", json!({ "role": "user", "content": prompt }));
         let id = self.uuid();

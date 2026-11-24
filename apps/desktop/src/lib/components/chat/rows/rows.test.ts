@@ -1,5 +1,5 @@
-// W2-05's rows as markup (rendered on the server, no browser): the Working row's timer
-// survives a re-mount (E7), a waiting row (E8), a provisional "Writing …" row (E3), a
+// W2-05's rows as markup (rendered on the server, no browser): the Working timer (on the
+// activity line since W3-01a) survives a re-mount (E7), a waiting row (E8), a provisional "Writing …" row (E3), a
 // denial row, warning notes with their repeats (BT-05), an edit group (P1-7), the
 // attach-failed tail with Reload (CU-20).
 
@@ -10,6 +10,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { ChatTimeline, chatRows, NoticeItem, type ToolItem } from '$lib/chat/timeline.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
+import ActivityLine from '../../activity/ActivityLine.svelte';
 import DenialRow from './DenialRow.svelte';
 import NoteRow from './NoteRow.svelte';
 import TailRow from './TailRow.svelte';
@@ -63,15 +64,15 @@ const tail = (session: LiveSession, kind: string) =>
     },
   }).body;
 
-describe('the Working row (E7)', () => {
-  it('counts from the turn start, also when the row mounts again', () => {
+describe('the Working timer (E7)', () => {
+  it('counts from the turn start, also when the activity line mounts again', () => {
     const session = new LiveSession('s1', (run) => run());
     session.running = true;
+    session.state = 'working';
     session.timeline.apply(events(ev('userPrompt', { text: 'go' }, { ts: Date.now() - 14_000 })));
-    const first = textOf(tail(session, 'working'));
-    const again = textOf(tail(session, 'working'));
-    expect(first).toContain('Working 14s');
-    expect(again).toContain('Working 14s');
+    const line = () => textOf(render(ActivityLine, { props: { session, cwd: null } }).body);
+    expect(line()).toContain('Working · 14s');
+    expect(line()).toContain('Working · 14s');
   });
 });
 

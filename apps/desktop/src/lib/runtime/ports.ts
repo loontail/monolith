@@ -9,7 +9,12 @@
 // action in the window: a key in the composer or the focused login console, a click (hard
 // constraint 4).
 
+import type { InputCause } from '$lib/ipc/bindings';
 import type {
+  AccountKind,
+  AccountSettings,
+  FolderRule,
+  TerminalCommand,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -24,6 +29,7 @@ import type {
   ChatMode,
   ModelInfo,
   OutgoingMessage,
+  PlanWindow,
   PolicyView,
   ProfileId,
   ProfileView,
@@ -65,8 +71,11 @@ export interface TerminalSize {
 export interface TerminalSource {
   /** The runtime's terminal id, once known. */
   readonly id: string | null;
-  /** The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. */
-  write(data: string): void;
+  /**
+   * The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. A shell terminal
+   * passes the user event behind it (lib/terminal/input.ts) -> `shell_write`.
+   */
+  write(data: string, cause?: InputCause): void;
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
   /**
@@ -130,6 +139,24 @@ export interface ProfilePort {
    * read; empty before any chat of the profile ran).
    */
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
+  /**
+   * -> `account_settings_get()`: the folder rules and the project defaults (W3-04). A read.
+   */
+  accountSettings(): Promise<Result<AccountSettings>>;
+  /**
+   * -> `project_set_default_profile(projectId, profileId)`: only on the user's click on "Use
+   * <account> for every new chat in <project>" (null clears it). Never the global default.
+   */
+  setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
+  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
+  /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
+  setKind(
+    profileId: ProfileId,
+    kind: AccountKind,
+    zdr: boolean | null,
+    hipaa: boolean | null,
+  ): Promise<Result<ProfileView>>;
 }
 
 export interface SessionPort {
@@ -227,13 +254,45 @@ export interface SessionPort {
    * Never from a chip, a hidden chat or a timer of its own.
    */
   taskOutput(sessionId: SessionId, taskId: string, visible: boolean): Promise<Result<TaskOutputView>>;
-  /** -> `session_cancel_queued(sessionId, itemId)`: take back a queued message on the click. */
+  /**
+   * -> `session_cancel_queued(sessionId, itemId)`: take back a queued message on the click
+   * (`cancel_async_message`); after the CLI's receipt `messagesCancelled` with `reason:
+   * "takenBack"` removes the bubble. `notQueued` when it no longer waits.
+   */
   cancelQueued(sessionId: SessionId, itemId: string): Promise<Result<null>>;
+  /**
+   * -> `session_send_now(sessionId, itemId)`: Send now on a queued message (W3-08, one
+   * click): taken back as above, then the same message with `priority: "now"`; the result
+   * names the new message. `notQueued` when it no longer waits (nothing is sent again).
+   */
+  sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
+  /**
+   * -> `session_archive(sessionId, archived)`: the chat moves to the sidebar's Archived
+   * section, or back (W3-08). Nothing reaches a CLI.
+   */
+  archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
+  /**
+   * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
+   * process is stopped first; the chat, its history and attachments leave Dardanus. The
+   * CLI's own transcript follows its retention.
+   */
+  remove(sessionId: SessionId): Promise<Result<null>>;
+  /**
+   * -> `session_export_markdown(sessionId)`: the system save dialog picks the file; the
+   * path written, or null when the user cancelled (W3-08). Nothing reaches a CLI.
+   */
+  exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
+  /**
+   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
+   * lines that resume the chat in the user's own terminal, and whether Dardanus's process
+   * holds the conversation. A read; the UI shows the line, the user copies it.
+   */
+  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
 }
 
 export interface TrustPort {
@@ -316,6 +375,25 @@ export interface PolicyPort {
   onChanged(handler: (view: PolicyView) => void): () => void;
 }
 
+/**
+ * Context and plan usage (W3-05; ADR 0009 D1). `view` is the call of a Usage view the user
+ * opened and that is on screen (the panel's Usage tab, the context ring's popover): when it
+ * opens and at most once after each finished turn while it stays open; never from an
+ * always-visible chip, a hidden chat or a timer. The runtime bounds it anyway.
+ * `checkPlan` runs only on the "Check plan usage" click. Limits only inform (C5).
+ */
+export interface UsagePort {
+  /**
+   * -> `session_usage_view(sessionId)`: the CLI's context breakdown and applied effort; the
+   * answers arrive as `contextUsageReported` and `settingsReported`. The kinds asked now.
+   */
+  view(sessionId: SessionId): Promise<Result<string[]>>;
+  /** -> `session_check_plan_usage(sessionId)`: the account's plan windows after the answer. */
+  checkPlan(sessionId: SessionId): Promise<Result<PlanWindow[]>>;
+  /** -> `profile_plan_limits(profileId)`: the account's plan windows as last reported (a read). */
+  limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -331,4 +409,5 @@ export interface Runtime {
   readonly cli: CliPort;
   readonly policy: PolicyPort;
   readonly worktrees: WorktreePort;
+  readonly usage: UsagePort;
 }

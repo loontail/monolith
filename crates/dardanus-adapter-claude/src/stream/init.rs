@@ -150,6 +150,18 @@ pub fn models(v: Option<&Value>) -> Vec<Value> {
         .collect()
 }
 
+/// The plan of the signed-in account, from the `initialize` response's `account`
+/// (`subscriptionType`, e.g. `max`, `team`, `enterprise`): only a value of 1-32 characters
+/// from `[a-z_]` is taken. Nothing else of `account` is read here: it can carry the e-mail
+/// and the organization's name, which Dardanus never keeps (profiles.md T12, C2). A hint
+/// only; the user confirms the account's kind (W3-04).
+// shape: SDK typings (`AccountInfo.subscriptionType?: string`), pending V2 per profile.
+pub fn account_plan(account: Option<&Value>) -> Option<String> {
+    let plan = account?.get("subscriptionType")?.as_str()?;
+    let valid = (1..=32).contains(&plan.len()) && plan.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+    valid.then(|| plan.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -196,6 +208,34 @@ mod tests {
         assert_eq!(list[1]["resolvedModel"], Value::Null);
         assert_eq!(list[1]["supportsEffort"], false);
         assert!(models(None).is_empty());
+    }
+
+    /// T12: only `subscriptionType` is read, and only `[a-z_]{1,32}`.
+    #[test]
+    fn the_account_plan_is_the_checked_subscription_type_only() {
+        let account = |plan: Value| {
+            json!({ "email": "someone@example.invalid", "organization": "Example Org", "apiKeySource": "none",
+                    "subscriptionType": plan })
+        };
+        assert_eq!(account_plan(Some(&account(json!("max")))).as_deref(), Some("max"));
+        assert_eq!(account_plan(Some(&account(json!("team_premium")))).as_deref(), Some("team_premium"));
+        assert_eq!(account_plan(Some(&account(json!("a".repeat(32))))).map(|p| p.len()), Some(32));
+        for bad in [
+            json!(""),
+            json!("Max"),
+            json!("max plan"),
+            json!("max\u{202e}"),
+            json!("pro-2"),
+            json!("a".repeat(33)),
+            json!("someone@example.invalid"),
+            json!(1),
+            Value::Null,
+        ] {
+            assert_eq!(account_plan(Some(&account(bad.clone()))), None, "{bad}");
+        }
+        assert_eq!(account_plan(Some(&json!({ "email": "someone@example.invalid" }))), None);
+        assert_eq!(account_plan(Some(&json!("max"))), None);
+        assert_eq!(account_plan(None), None);
     }
 
     fn init_frame(servers: &str) -> Value {

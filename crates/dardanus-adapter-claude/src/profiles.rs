@@ -38,6 +38,11 @@ pub const SKIP_PREFIXES: &[&str] = &[
 /// Account and credential file names skipped wherever they appear in a tree.
 const SKIP_NAMES_ANYWHERE: &[&str] = &[".credentials.json", ".claude.json", ".config.json", ".oauth_refresh.lock"];
 
+/// The names the workspace guard denies in any folder, not only in config folders (ide
+/// §5.2 step 6): `.config.json` is left out, so ordinary project files keep the name
+/// (roadmap L9); it stays denied inside config folders and at the home root.
+pub const CREDENTIAL_NAMES: &[&str] = &[".credentials.json", ".claude.json", ".oauth_refresh.lock"];
+
 /// CLI-owned state that sweeps, cleanups and deletes leave alone (B2 BG-49): background
 /// jobs, the supervisor and its lock and log.
 pub const CLI_STATE_PREFIXES: &[&str] = &["jobs/", "daemon/", "daemon.lock", "daemon.log"];

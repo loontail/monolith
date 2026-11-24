@@ -25,7 +25,11 @@ export function foldsIntoRow(
   return tool?.kind === 'tool' && tool.parent === null;
 }
 
-export type TailKind = 'starting' | 'working' | 'error' | 'exited' | 'refusal' | 'empty' | 'attachFailed';
+/**
+ * The tail's states. Working is not one of them since W3-01a: the activity line above the
+ * composer shows it for the whole turn, so no row order can hide it (ux-audit P0-1, P0-2).
+ */
+export type TailKind = 'starting' | 'error' | 'exited' | 'refusal' | 'empty' | 'attachFailed';
 
 export type ListRow =
   | ChatRow
@@ -51,7 +55,7 @@ export interface TailFacts {
   refused: boolean;
   /** A turn is open (a message was sent and no footer came yet). */
   turnOpen: boolean;
-  /** The last top-level item, to tell whether something already shows progress. */
+  /** The last top-level item (a compact row above makes the space tight). */
   last: ChatItem | undefined;
   /** The chat has no items at all. */
   empty: boolean;
@@ -61,25 +65,6 @@ export interface TailFacts {
   attachFailed?: boolean;
 }
 
-/**
- * Whether the last item already shows that work goes on (streaming text, a running tool).
- * A card never does: an open one is "needs you" (the state hides the row), and an answered
- * or closed one is the past, so the Working row must show (BT-18, bugs-reported 7).
- */
-function showsProgress(item: ChatItem | undefined): boolean {
-  if (!item) return false;
-  switch (item.kind) {
-    case 'text':
-    case 'thinking':
-      return item.streaming;
-    case 'tool':
-    case 'subagent':
-      return item.phase === 'running';
-    default:
-      return false;
-  }
-}
-
 /** At most one row: the state that is not visible from the conversation itself. */
 export function tailRow(f: TailFacts): ListRow | null {
   const compact = f.last?.kind === 'tool' || f.last?.kind === 'thinking' || f.last?.kind === 'subagent';
@@ -87,14 +72,14 @@ export function tailRow(f: TailFacts): ListRow | null {
     kind: 'tail',
     key: `tail:${tail}`,
     tail,
-    space: f.empty ? 'none' : (tail === 'working' || tail === 'starting') && compact ? 'tight' : 'block',
+    space: f.empty ? 'none' : tail === 'starting' && compact ? 'tight' : 'block',
   });
   if (f.refused) return row('refusal');
   if (f.attachFailed) return row('attachFailed');
   if (f.state === 'error') return row('error');
   if (f.state === 'starting') return row('starting');
-  if (f.running && (f.state === 'working' || f.turnOpen) && f.state !== 'needsYou' && !showsProgress(f.last))
-    return row('working');
+  // A running turn shows on the activity line (W3-01a), not as a row.
+  if (f.running && (f.state === 'working' || f.state === 'needsYou' || f.turnOpen)) return null;
   if (f.readOnly) return null;
   if (f.empty) return row('empty');
   if (!f.running && !f.turnOpen) return row('exited');

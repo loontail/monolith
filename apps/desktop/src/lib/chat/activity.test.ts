@@ -202,7 +202,12 @@ describe('task events (W2-10)', () => {
 describe('Esc and Stop confirm what ends (W2-10, P0 gap 3)', () => {
   it('Esc with a background agent opens the confirm and writes nothing until Stop all', async () => {
     const { store, session, calls, emit } = await opened();
-    expect(PER_TASK_STOP_AFFORDANCE).toBe(false);
+    // W3-01a turned `perTaskStopAffordance` on; a process that did not declare it (its
+    // `processStarted` says so) still ends background agents on an interrupt, so Esc asks.
+    expect(PER_TASK_STOP_AFFORDANCE).toBe(true);
+    expect(session.parts.activity.perTaskStop).toBe(true);
+    emit([ev('processStarted', { pid: 2, perTaskStopAffordance: false })]);
+    expect(session.parts.activity.perTaskStop).toBe(false);
     emit([ev('userPrompt', { text: 'again' }), ev('statusChanged', { state: 'working' })]);
     expect(session.working).toBe(true);
     expect(await store.interrupt('s1')).toBe(false);

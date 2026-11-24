@@ -19,6 +19,7 @@ dardanus-pty = { path = "crates/dardanus-pty" }
 dardanus-bridge = { path = "crates/dardanus-bridge" }
 dardanus-adapter-claude = { path = "crates/dardanus-adapter-claude" }
 dardanus-git = { path = "crates/dardanus-git" }
+dardanus-workspace = { path = "crates/dardanus-workspace" }
 dardanus-lsp-manager = { path = "crates/dardanus-lsp-manager" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
@@ -61,6 +62,18 @@ subtle = "2.6.1"
 prost = "0.14.6"
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "metrics", "logs"] }
 tempfile = "3.27.0"
+# The workspace service (W3-06a; ide 4-5): one watcher per root on notify's raw
+# ReadDirectoryChangesW watcher (no debouncer: its Windows file-ID cache walks every root
+# through junctions, spike-ide 4.5-4.11); text decoding; .gitignore matching; CSV paging; SVG
+# thumbnails without text, raster images or svgz (no fonts loaded, no other files read).
+notify = { version = "=9.0.0", default-features = false }
+chardetng = "1.0.0"
+encoding_rs = "0.8.44"
+ignore = "0.4.35"
+csv = "1.4.0"
+memchr = "2.8.3"
+infer = { version = "0.22.0", default-features = false, features = ["alloc"] }
+resvg = { version = "0.50.0", default-features = false }
 # The language-server manager (W4-12, ADR 0014): HTTPS over the OS TLS stack (SChannel through
 # native-tls; no webpki root bundle, no C build), no cookies, no gzip, redirects handled by the
 # manager itself; zip and tar.gz extraction with deflate only; the embedded TOML catalog; zls's
@@ -124,6 +137,22 @@ opt-level = 3
 [profile.dev.package.fdeflate]
 opt-level = 3
 [profile.dev.package.miniz_oxide]
+opt-level = 3
+# The workspace service scans and decodes whole files (the line index, CSV paging, text
+# decoding, SVG thumbnails): optimized in debug builds too.
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.encoding_rs]
+opt-level = 3
+[profile.dev.package.chardetng]
+opt-level = 3
+[profile.dev.package.csv-core]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.usvg]
 opt-level = 3
 
 [profile.release]

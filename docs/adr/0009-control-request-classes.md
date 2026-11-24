@@ -60,7 +60,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 * An error reply from the CLI is a `ControlError::Refused`. Existing callers keep their codes (`modeRefused`, `settingsRefused`, `interruptFailed`, the silent next-start fallback of `set_model`). The read-only route `ChatSession::read` publishes `controlRequestRefused {…, reason: "cliError", message}`.
 * CLI-to-host requests Dardanus does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
 
-### D1: read-only requests while a view is open (accepted; built in W2-10)
+### D1: read-only requests while a view is open (accepted; built in W2-10 and W3-05)
 
 D1 (roadmap §9) asked whether read-only requests may be sent without a separate click. Decision:
 * Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
@@ -73,6 +73,12 @@ W2-10 needed it first (`get_task_output` for an output expander) and added it:
 * The rates live in `ControlSubtype::min_interval` and `ControlClient::read`: a request under a view's grant (and every `get_task_output`, a click included) sooner than its subtype's interval per key is refused without a write (`ControlError::TooSoon`). `get_task_output` is at most every 2 s per task; the passive tail of the task's output file (no stdin write) comes first and is read at most once a second.
 * The runtime test `nothing_is_written_while_background_work_runs_with_only_the_composer` (`structured_tasks.rs`) runs background agents, a shell, a watcher and a cron with progress frames and counts the stdin lines with nothing asking: zero.
 * W3-05 and W3-02a add their views' calls on the same grant.
+
+W3-05 built the "on open and at most once per turn" rate for the Usage views (the panel's Usage tab, the context ring's popover):
+* `session_usage_view` is the views' one call; its handler creates `ViewOpen::visible("session_usage_view")`. `ChatSession::view_reads` sends `get_context_usage {detail:"summary"}` and `get_settings` (`VIEW_READS`) with `ReadGrant::from(&ViewOpen)`, so the 1 s `min_interval` floor applies, and on top of it the process's `ViewLedger`: each kind once before the process's first finished turn and once after each finished turn (counted at each `result`), however often the view calls. A read the floor refuses before a write is released for the next call. The answers become `contextUsageReported` (a bounded projection) and `settingsReported` (`applied` only).
+* The UI calls only from those two views, only while the view is open and the window visible (`UsageReads`): on open, then once after each `turnCompleted`. The context ring itself, always visible, sends nothing: its figure is the last response's usage and the turn's `contextWindow`.
+* `get_context_usage` has no `full` variant (`ReadRequest::GetContextUsage` always carries `detail: "summary"`); `get_usage` is `UserRequest::GetUsage`, sent only by `check_plan_usage` on the "Check plan usage" click.
+* Tests: the runtime test `the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads` (`structured_usage.rs`) counts the fake's stdin across five turns with only the composer on screen: the launch's `initialize` and its one settings readback, the five messages, and no `get_context_usage` or `get_settings`. `an_open_usage_view_reads_on_open_and_at_most_once_per_turn` checks the rate; `control::tests::an_open_view_reads_each_kind_once_per_turn` the ledger; the vitest `usage.test.ts` the views' calls.
 
 ### Consequences
 
@@ -111,5 +117,5 @@ W2-10 needed it first (`get_task_output` for an output expander) and added it:
 * Roadmap §2.2 (the `structured.rs` hotspot), W2-00a, decision D1 (§9). protocol.md §1.8, §1.9 and §3. cli-features.md §3.2.
 * Follow-ups:
   * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
-  * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` (and `perTaskStopAffordance` once W3-01a turns it on).
+  * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` and, since W3-01a, `perTaskStopAffordance`. W3-01a's output expander is the first view on the view-open grant (`session_task_output` with `visible: true` every 2 s while it shows).
   * W3-02a/b, W3-05 and W3-07 add their typed requests here.

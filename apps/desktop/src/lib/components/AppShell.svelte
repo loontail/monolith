@@ -1,12 +1,14 @@
 <script lang="ts">
   // The window: title bar on top, then the sidebar and the home screen or an open chat
-  // (docs/design/ui-v2.md 2). No status bar and no dock (R5, R6).
-  import { onMount } from 'svelte';
+  // (docs/design/ui-v2.md 2), with the bottom panel (the user's terminals, W3-15) under it,
+  // hidden until Ctrl+`. No status bar and no dock (R5, R6).
+  import { onMount, type Component } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor } from '$lib/keys';
   import { accounts, app, cli, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
   import AddAccountDialog from './accounts/AddAccountDialog.svelte';
+  import TerminalDialog from './accounts/TerminalDialog.svelte';
   import ChatView from './ChatView.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import Home from './Home.svelte';
@@ -18,11 +20,16 @@
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
+  import BottomPanel from './layout/BottomPanel.svelte';
+  import CompactDialog from './chat/CompactDialog.svelte';
+  import DeleteChatDialog from './chat/lifecycle/DeleteChatDialog.svelte';
   import CreateWorktreeDialog from './worktrees/CreateWorktreeDialog.svelte';
   import RemoveWorktreeDialog from './worktrees/RemoveWorktreeDialog.svelte';
 
   let prefersDark = $state(true);
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
+  /** Debug builds only: a dev-mock layout shown instead of the window's own (title bar included). */
+  let devLayout = $state<Component | null>(null);
 
   onMount(() => {
     void start();
@@ -49,6 +56,8 @@
       if (scenario) {
         const { installDevMocks } = await import('$lib/dev/mocks');
         await installDevMocks(scenario);
+        // W3-13 phase A: `ide:<scene>` shows the static IDE layout mock (docs/design/ide-layout.md).
+        if (scenario.includes('ide:')) devLayout = (await import('$lib/dev/ide')).ideLayout(scenario);
       }
     }
     await app.load();
@@ -76,6 +85,7 @@
     if (shortcut === 'palette') ui.togglePalette();
     else if (shortcut === 'settings') ui.openSettings();
     else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
+    else if (shortcut === 'terminal') ui.toggleBottom('terminal');
     else if (shortcut === 'newChat') {
       ui.paletteOpen = false;
       ui.newChat();
@@ -87,23 +97,31 @@
 
 <Tooltip.Provider delayDuration={300}>
   <div class="flex h-screen flex-col overflow-hidden bg-background">
-    <TitleBar />
-    <div class="flex min-h-0 flex-1">
-      {#if ui.sidebarOpen}
-        <Sidebar />
-      {/if}
-      <main class="min-w-0 flex-1">
-        {#if chat}
-          <!-- One view per chat: its scroll position, measured rows and composer state
-               start fresh on a switch (CU-11). -->
-          {#key chat.session.id}
-            <ChatView {chat} />
-          {/key}
-        {:else}
-          <Home />
+    {#if import.meta.env.DEV && devLayout}
+      {@const Layout = devLayout}
+      <Layout />
+    {:else}
+      <TitleBar />
+      <div class="flex min-h-0 flex-1">
+        {#if ui.sidebarOpen}
+          <Sidebar />
         {/if}
-      </main>
-    </div>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <main class="min-h-0 min-w-0 flex-1">
+            {#if chat}
+              <!-- One view per chat: its scroll position, measured rows and composer state
+                 start fresh on a switch (CU-11). -->
+              {#key chat.session.id}
+                <ChatView {chat} />
+              {/key}
+            {:else}
+              <Home />
+            {/if}
+          </main>
+          <BottomPanel />
+        </div>
+      </div>
+    {/if}
   </div>
 
   <CommandPalette />
@@ -115,5 +133,8 @@
   <CreateWorktreeDialog />
   <RemoveWorktreeDialog />
   <TrustDialog />
+  <DeleteChatDialog />
+  <CompactDialog />
+  <TerminalDialog />
   <Notices />
 </Tooltip.Provider>

@@ -1,5 +1,6 @@
 <script lang="ts">
   // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
+  // A queued message passes its controls (W3-08: Take back, Send now) as `actions`.
   import Check from '@lucide/svelte/icons/check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleSlash from '@lucide/svelte/icons/circle-slash';
@@ -8,8 +9,9 @@
   import type { UserItem } from '$lib/chat/timeline.svelte';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import type { Snippet } from 'svelte';
 
-  let { item }: { item: UserItem } = $props();
+  let { item, actions }: { item: UserItem; actions?: Snippet } = $props();
   const t = i18n.t;
   let copied = $state(false);
 
@@ -69,6 +71,7 @@
       </button>
     </div>
   {/if}
+  {@render actions?.()}
   {#if item.notSent}
     <p class="mr-1 flex items-center gap-1.5 text-[12px] text-state-error" role="status">
       <CircleAlert class="size-3.5" />{t('user.notSent')}

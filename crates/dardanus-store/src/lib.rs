@@ -187,6 +187,11 @@ impl Store {
         )?;
         Ok(())
     }
+    /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
+    pub fn setting_delete(&self, key: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
 
     // Profiles
     /// Inserts or replaces a profile. Ids must pass [`ProfileId::is_valid`] (they name folders).

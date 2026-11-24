@@ -1,5 +1,5 @@
 //! What the CLI reports about itself: the `initialize` response (slash commands, the
-//! model catalog, the launch's settings readback), the conversation id of `system/init`
+//! model catalog, the account's plan, the launch's settings readback), the conversation id of `system/init`
 //! and `conversation_reset`, the capabilities and version of each init (the profile's
 //! record and the CLI-version notice, [`crate::reports`]), and the two refusals: the
 //! `apiKeySource` one and a `settings_not_in_effect` that names Dardanus's own `--settings`
@@ -186,7 +186,9 @@ impl ChatShared {
         let mut out = Vec::new();
         match &result {
             Ok(r) => {
-                // `account` may carry the e-mail: only `apiKeySource` is read, nothing is kept.
+                // `account` may carry the e-mail and the organization's name: only
+                // `apiKeySource` and the checked `subscriptionType` are read, nothing else is
+                // kept, logged or sent on (profiles.md T12, C2).
                 let source = r.get("account").and_then(|a| a.get("apiKeySource")).and_then(Value::as_str);
                 if let Some(source) = source
                     && source != "none"
@@ -196,6 +198,17 @@ impl ChatShared {
                     return;
                 }
                 proc.ready.send_replace(true);
+                // The account's plan, a hint for the kind the user confirms (W3-04): the
+                // desktop keeps it per profile.
+                if let Some(plan) = stream::account_plan(r.get("account")) {
+                    out.push(Event::new(
+                        self.id.clone(),
+                        now(),
+                        EventKind::Other("accountPlan".into()),
+                        EventSource::Stream,
+                        json!({ "plan": plan }),
+                    ));
+                }
                 let commands = stream::commands(r.get("commands"));
                 if !commands.is_empty() {
                     out.push(Event::new(

@@ -7,7 +7,10 @@
 //! before logging starts, and logging starts before anything else can fail, so every
 //! later problem lands in the (redacted) log.
 
+mod accounts;
 mod attachments;
+mod external;
+mod fsproto;
 mod instance;
 mod ipc;
 mod links;
@@ -24,11 +27,14 @@ mod quit;
 mod runtime;
 mod sessions;
 mod settings;
+mod shells;
 mod store;
 mod terminals;
+mod termio;
 mod trust;
 mod webview_env;
 mod window;
+mod workspace;
 mod worktrees;
 
 use std::sync::Arc;
@@ -119,6 +125,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     export_dev_bindings(&specta);
 
     let webview_dir = paths::ui_webview_dir(&paths);
+    // The workspace service (W3-06a): its deny rules know the stored profiles.
+    let workspace = workspace::create(&paths, &store.list_profiles().unwrap_or_default());
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
@@ -127,10 +135,20 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
     lsp.startup();
     let state = AppState { paths, store, warnings };
+    // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
+    // state; started only when the user opens the panel.
+    let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {
+        bundled_conpty: bundled_conpty(),
+        base_env: Box::new(|| dardanus_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
+        cdp_blocked: runtime.check_cdp().is_err(),
+    }));
+    let exit_shells = Arc::clone(&shells);
 
-    let app = tauri::Builder::default()
+    let app = fsproto::register(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(Arc::clone(&runtime))
+        .manage(workspace)
+        .manage(shells)
         .manage(Arc::clone(&lsp))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
@@ -155,6 +173,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             api.prevent_exit();
         }
         tauri::RunEvent::Exit => {
+            // Shells first: their jobs end them and everything they started at once.
+            exit_shells.close_all();
             lsp.shutdown();
             runtime.shutdown_blocking();
         }
@@ -164,6 +184,15 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     drop(log_guard);
     drop(instance);
     Ok(code)
+}
+
+/// The bundled `conpty.dll` next to the executable when its console host is there too.
+fn bundled_conpty() -> Option<std::path::PathBuf> {
+    use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
+    match ConptyPreference::beside_current_exe() {
+        ConptyPreference::Bundled(dll) if bundled_files_present(&dll) => Some(dll),
+        _ => None,
+    }
 }
 
 /// The app's config, assets and ACL as tauri-build resolved them (capabilities/, build.rs);

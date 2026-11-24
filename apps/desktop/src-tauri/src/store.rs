@@ -79,6 +79,17 @@ impl StoreHandle {
         }
     }
 
+    /// Removes a setting (idempotent).
+    pub fn setting_delete(&self, key: &str) -> Result<(), StoreError> {
+        match self {
+            StoreHandle::Sqlite(store) => store.setting_delete(key),
+            StoreHandle::Memory { settings, .. } => {
+                lock(settings).remove(key);
+                Ok(())
+            }
+        }
+    }
+
     pub fn list_profiles(&self) -> Result<Vec<Profile>, StoreError> {
         match self {
             StoreHandle::Sqlite(store) => store.list_profiles(),

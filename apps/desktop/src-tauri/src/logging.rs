@@ -68,7 +68,14 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
     let stdout_layer = cfg!(debug_assertions)
         .then(|| tracing_subscriber::fmt::layer().with_ansi(false).with_writer(Redacting::new(io::stdout)));
 
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter()));
+    let mut filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter()));
+    // After RUST_LOG, so it cannot turn them back on: libraries under the workspace service
+    // log file paths at debug and trace level (brief 9.5).
+    for directive in dardanus_workspace::LOG_DIRECTIVES {
+        if let Ok(d) = directive.parse() {
+            filter = filter.add_directive(d);
+        }
+    }
     let installed = tracing_subscriber::registry().with(filter).with(file_layer).with(stdout_layer).try_init();
     if let Err(e) = installed {
         problem = Some(format!("tracing already initialized: {e}"));

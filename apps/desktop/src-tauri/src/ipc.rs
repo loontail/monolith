@@ -17,7 +17,7 @@ use crate::store::StoreHandle;
 #[cfg(test)]
 mod acl;
 mod app;
-mod folders;
+pub(crate) mod folders;
 
 /// Shared state of the running app.
 pub struct AppState {
@@ -228,6 +228,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::tasks::session_task_output,
             crate::sessions::tasks::session_cancel_queued,
             crate::sessions::bypass::session_set_bypass_opt_in,
+            // W3-08: the chat menu's lifecycle and Send now (sessions/manage.rs); Take back
+            // is W2-10's session_cancel_queued.
+            crate::sessions::manage::session_archive,
+            crate::sessions::manage::session_delete,
+            crate::sessions::manage::session_export_markdown,
+            crate::sessions::manage::session_send_now,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -237,6 +243,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::quit::app_quit,
             // ---- Policy (policy.rs) ----
             crate::policy::policy_view,
+            // ---- Usage (sessions/usage.rs; W3-05) ----
+            crate::sessions::usage::session_usage_view,
+            crate::sessions::usage::session_check_plan_usage,
+            crate::sessions::usage::profile_plan_limits,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -244,6 +254,36 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_removal_check,
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
+            // ---- Accounts (accounts.rs) ----
+            crate::accounts::account_settings_get,
+            crate::accounts::project_set_default_profile,
+            crate::accounts::account_rules_set,
+            crate::accounts::profile_set_kind,
+            crate::accounts::session_terminal_command,
+            // ---- Workspace (workspace.rs) ----
+            crate::workspace::ws_roots,
+            crate::workspace::ws_pick_file,
+            crate::workspace::ws_watch,
+            crate::workspace::ws_unwatch,
+            crate::workspace::fs_list,
+            crate::workspace::fs_stat,
+            crate::workspace::fs_resolve,
+            crate::workspace::fs_read_text,
+            crate::workspace::fs_read_range,
+            crate::workspace::fs_line_index,
+            crate::workspace::fs_read_lines,
+            crate::workspace::fs_table_page,
+            crate::workspace::fs_capability_url,
+            crate::workspace::fs_capability_revoke,
+            crate::workspace::open_external,
+            // ---- Shells (shells/) ----
+            crate::shells::shells_detect,
+            crate::shells::shell_open,
+            crate::shells::shell_write,
+            crate::shells::shell_resize,
+            crate::shells::shell_close,
+            crate::shells::shell_attach,
+            crate::shells::shells_list,
             // ---- Language servers (lsp_manager.rs) ----
             crate::lsp_manager::lsp_overview,
             crate::lsp_manager::lsp_install,
@@ -366,6 +406,10 @@ mod tests {
             "profileModels",
             "sessionOptions",
             "chatRename",
+            "sessionArchive",
+            "sessionDelete",
+            "sessionExportMarkdown",
+            "sessionSendNow",
             "projectTrustStatus",
             "projectTrustAccept",
             "interactionsOpen",
@@ -381,6 +425,33 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
+            "accountSettingsGet",
+            "projectSetDefaultProfile",
+            "accountRulesSet",
+            "profileSetKind",
+            "sessionTerminalCommand",
+            "wsRoots",
+            "wsPickFile",
+            "wsWatch",
+            "wsUnwatch",
+            "fsList",
+            "fsStat",
+            "fsResolve",
+            "fsReadText",
+            "fsReadRange",
+            "fsLineIndex",
+            "fsReadLines",
+            "fsTablePage",
+            "fsCapabilityUrl",
+            "fsCapabilityRevoke",
+            "openExternal",
+            "shellsDetect",
+            "shellOpen",
+            "shellWrite",
+            "shellResize",
+            "shellClose",
+            "shellAttach",
+            "shellsList",
             "lspOverview",
             "lspInstall",
             "lspCheckUpdates",

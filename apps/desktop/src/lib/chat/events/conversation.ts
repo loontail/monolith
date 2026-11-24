@@ -6,6 +6,7 @@ import type { Value } from '$lib/ipc/client';
 import { imageRef, type ImageRef } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
+import { answerReportOf, type AnswerReport } from './usage';
 
 export interface MessageAttachment {
   kind: 'image' | 'file';
@@ -22,6 +23,15 @@ export interface TokenUsage {
   cacheWrite: number;
   /** Of the output, thinking (0 when the CLI gives no breakdown). */
   thinking: number;
+}
+
+/**
+ * What started a turn (`result.origin`, G13): `human`, `task-notification` (with the run of
+ * the task that ended), `peer`, `channel`, `auto-continuation`, or a scheduled fire.
+ */
+export interface TurnOrigin {
+  kind: string;
+  runId: string | null;
 }
 
 export type ConversationEvent =
@@ -47,6 +57,8 @@ export type ConversationEvent =
       parent: string | null;
       /** An interrupt cut the block: this is the text so far (`aborted`). */
       interrupted: boolean;
+      /** The structured copy of a typed `/context` or `/usage` answer (shown as a table). */
+      report: AnswerReport | null;
     }
   | {
       type: 'thinking';
@@ -69,10 +81,21 @@ export type ConversationEvent =
       totalCostUsd: number | null;
       usage: TokenUsage;
       contextTokens: number | null;
+      /** The context window of the main model (its `modelUsage` row), when known. */
+      contextWindow: number | null;
       /** Messages that wait for turns of their own (BT-09): the chat goes on working. */
       queuedTurns: number;
+      /** What started it; null when the CLI did not say (W3-01a labels the others). */
+      origin: TurnOrigin | null;
     }
-  | { type: 'turnFailed'; subtype: string; message: string; interrupted: boolean; queuedTurns: number }
+  | {
+      type: 'turnFailed';
+      subtype: string;
+      message: string;
+      interrupted: boolean;
+      queuedTurns: number;
+      origin: TurnOrigin | null;
+    }
   | {
       /**
        * A notice: the CLI's notification or informational text, or Dardanus's own
@@ -93,8 +116,11 @@ export type ConversationEvent =
       fallbackModel: string | null;
       message: string;
     }
-  /** Stop dropped these queued messages (their `userPrompt` item ids, BT-09). */
-  | { type: 'cancelled'; itemIds: string[] }
+  /**
+   * These queued messages were dropped (their `userPrompt` item ids): by Stop (BT-09, no
+   * `reason`), or withdrawn by the user's Take back or Send now (W3-08: the bubble goes).
+   */
+  | { type: 'cancelled'; itemIds: string[]; reason: 'takenBack' | 'sendNow' | null }
   /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
@@ -107,6 +133,12 @@ export type ConversationEvent =
       started: boolean;
     }
   | { type: 'outputProgress'; messageId: string; outputTokens: number };
+
+function originOf(v: Value | undefined): TurnOrigin | null {
+  const o = obj(v);
+  const kind = str(o?.kind);
+  return o && kind ? { kind, runId: str(o.runId) } : null;
+}
 
 function attachments(v: Value | undefined, sessionId: string): MessageAttachment[] {
   return list(v).flatMap((raw) => {
@@ -158,6 +190,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     text: text(p.text),
     parent,
     interrupted: p.interrupted === true,
+    report: parent === null ? answerReportOf(p) : null,
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -187,7 +220,9 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
         thinking: num(u.thinking) ?? 0,
       },
       contextTokens: num(p.contextTokens),
+      contextWindow: num(p.contextWindow),
       queuedTurns: num(p.queuedTurns) ?? 0,
+      origin: originOf(p.origin),
     };
   },
   turnFailed: ({ p, base }) => ({
@@ -197,6 +232,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
     queuedTurns: num(p.queuedTurns) ?? 0,
+    origin: originOf(p.origin),
   }),
   notification: ({ p, base }) => {
     const message = text(p.message).trim();
@@ -225,6 +261,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     ...base,
     type: 'cancelled',
     itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
+    reason: p.reason === 'takenBack' || p.reason === 'sendNow' ? p.reason : null,
   }),
   messagesRetracted: ({ p, base }) => ({
     ...base,
