@@ -47,7 +47,7 @@ A response not marked `text/html` before it is written gets the plain policy wit
 | The header on the page and every chunk | Live (WebView2 158, Vite 1535, CDP 9335): 734 dev-server responses on one load (737 after the W4-08a merge), none without it. `dev-csp.test.mjs` starts the real dev server of `apps/desktop` on a free port and checks `/`, `/?devMocks=1`, an unknown route, the Vite client, a module, a worker, a style sheet and an asset, directive by directive |
 | A check that fails without the header | With the plugin removed from `vite.config.js`, 3 of the file's 10 tests fail (run, then restored) |
 | HMR works | A Svelte component and `app.css` updated in place (the page's marker survived). After a Vite restart the page reloaded itself, so the client's blob `SharedWorker` ping passes the policy |
-| No CSP error in the console | A chat, an editor tab (typing, find panel), CSV, Markdown with KaTeX (4 drawn, 5 fonts loaded, 0 failed), PDF, static HTML, PNG and the terminal: 0 `securitypolicyviolation` events and no CSP console line, before and after the W4-08a merge. 13 dev-mock captures under headless Edge (JSON worker included): none |
+| No CSP error in the console | A chat, an editor tab (typing, find panel), CSV, Markdown with KaTeX (4 drawn, 5 fonts loaded, 0 failed), PDF, static HTML, PNG and the terminal: 0 `securitypolicyviolation` events and no CSP console line, before and after the W4-08a merge. 49 dev-mock captures under headless Edge (13 picked, JSON worker included, and the first 36 of `--scenario=mocks`, which was stopped): none. Two of them (`activity-stop-chat`, `chat-bg-stop-chat`) time out on a click, with the plugin and without it |
 | IPC, files and frames work | Responses came from `ipc.localhost`, `dardanus-fs.localhost` and `dardanus-view.localhost` |
 | An inline script and an outside frame are refused | An inline `<script>`, an inline handler and `eval` did not run. Frames to `https://example.com`, the app's own origin, `127.0.0.1`, `dardanus-fs` and `data:` each gave a `frame-src` violation. `fetch` and `WebSocket` to other hosts, and `fetch` to the dev server itself, gave `connect-src` violations |
 | The refused-root message | Pictures 1 to 3, viewed. Project folder under the dev data root |
@@ -57,7 +57,7 @@ A response not marked `text/html` before it is written gets the plain policy wit
 
 ## Found on the way
 
-1. **Git ignores the refusal.** With a repository in a refused folder, the Git view lists it, shows diffs and can commit: `git.rs` runs `git.exe` on the project folder without the workspace guard (it keeps only the credential names out). So the line shows in Git only when there is no repository to list; beside a list of changed files it would contradict it.
+1. **Git ignores the refusal.** With a repository in a refused folder, the Git view lists it with its changed files and the commit box (seen; no diff opened and nothing committed): `git.rs` runs `git.exe` on the project folder without the workspace guard (it keeps only the credential names out). So the line shows in Git only when there is no repository to list; beside a list of changed files it would contradict it.
 2. **The frame probe's `hostile-pdf-runs-no-code` fails in the dev app on this base**, with the page CSP on and with it off. Only its control failed (`listening: false`: the hostile PDF opens in a frame that was not there when the probe marked the frames); no code ran. Not touched.
 3. **A probe may read the wrong answer:** CDP's `evaluate` allows `new Function` even under a CSP (W4-01 finding 5), so a check must not use it.
 4. **Restarting Vite with `DARDANUS_DEV_PORT` logs `ERR_CONNECTION_REFUSED` lines** before the page reloads, with and without the plugin: HMR's own socket comes back before the server does.
@@ -88,4 +88,6 @@ A response not marked `text/html` before it is written gets the plain policy wit
 
 ## Gate
 
-See the end of this report's last commit.
+`scriptscheck.ps1 -Skip plugin-validate` on bab99ad (main at c02663e merged): `check: PASSED (11 passed, 0 failed, 0 skipped) in 337.6s`. An earlier run on c10974d (main at 6dd1e22) passed too. Only this report changed since.
+
+The live checks ran before and after the 6dd1e22 merge, not after c02663e (documents and small browser-pane fixes).
