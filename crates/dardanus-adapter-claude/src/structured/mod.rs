@@ -18,7 +18,9 @@
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop) and the launch the
 //! user started (its `initialize` request and one read-only `get_settings` for the effort
-//! the CLI applies). The only other writes are refusals: the denial of a card whose
+//! the CLI applies). A model, mode or effort change made while a launch runs waits inside
+//! the same call until the process is ready and then goes out (BT-04); the launch also
+//! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
@@ -356,8 +358,11 @@ struct Proc {
     exited: watch::Receiver<bool>,
     stop_requested: AtomicBool,
     idle_exit: AtomicBool,
-    /// Refused (`apiKeySource`): terminated, never ready for input.
+    /// Refused (`apiKeySource`, or Dardanus's settings not in effect): terminated, never
+    /// ready for input.
     refused: AtomicBool,
+    /// Why it was refused (`processExited.refused`): `apiKeySource` or `settingsNotInEffect`.
+    refused_by: std::sync::OnceLock<&'static str>,
     stderr: Arc<Mutex<Tail>>,
     runtime_files: GeneratedSession,
     files_checked_at: Mutex<Timestamp>,
@@ -379,8 +384,14 @@ struct ChatState {
     /// The conversation the next launch continues (a canonical UUID): `--resume` when its
     /// transcript exists, else `--session-id` with the same id (BT-07).
     vendor: Option<String>,
-    /// The permission mode the next launch passes (whitelisted).
+    /// The permission mode the user asked for: the next launch passes it (whitelisted).
+    /// A mode the CLI reports replaces it, except while a mode change of the user is still
+    /// on its way (`mode_pending`; BT-04).
     mode: String,
+    /// `set_permission_mode` calls that run (waiting for a launch, or for the CLI's
+    /// answer): reported modes (init, `system/status`) do not overwrite the requested one
+    /// meanwhile.
+    mode_pending: u32,
     /// The chat's Ultracode switch (the next launch's, and the last one sent).
     ultracode: bool,
     proc: Option<Arc<Proc>>,
@@ -416,6 +427,9 @@ pub(crate) struct ChatShared {
     mapper: Mutex<StreamMapper>,
     /// One launch or send at a time (a send may start the process first).
     launch_lock: tokio::sync::Mutex<()>,
+    /// One model, mode or effort change at a time, in the order the user made them (a
+    /// change during a launch waits for it, BT-04).
+    options_lock: tokio::sync::Mutex<()>,
     options: SessionOptions,
     seq: AtomicU64,
     cli_version: Mutex<String>,

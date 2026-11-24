@@ -93,6 +93,12 @@ pub struct Session {
     session_end_default: Duration,
 }
 
+/// The model without `--model` (or with `--model default`): `FAKE_CLAUDE_MODEL`, else
+/// `fake-model`.
+pub fn default_model() -> String {
+    std::env::var("FAKE_CLAUDE_MODEL").ok().filter(|m| !m.is_empty()).unwrap_or_else(|| "fake-model".into())
+}
+
 impl Session {
     /// Builds the session from the parsed flags. `Err` carries the message the real CLI
     /// would print before exiting 1.
@@ -111,11 +117,8 @@ impl Session {
                 Some(m) => m.to_string(),
             }
         };
-        let model = p
-            .value("model")
-            .map(str::to_string)
-            .or_else(|| std::env::var("FAKE_CLAUDE_MODEL").ok().filter(|m| !m.is_empty()))
-            .unwrap_or_else(|| "fake-model".into());
+        // `--model default` is the alias of the account's default model (MC:26-60).
+        let model = p.value("model").filter(|m| *m != "default").map(str::to_string).unwrap_or_else(default_model);
 
         let in_config = |path: &PathBuf| explicit && path.starts_with(&config_dir);
         let (session_id, path, source) = match p.value("resume") {

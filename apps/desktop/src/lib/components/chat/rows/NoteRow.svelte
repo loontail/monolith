@@ -1,7 +1,12 @@
 <script lang="ts">
-  // Quiet marks in the stream: compaction, an interrupt, a turn that stopped with an error.
+  // Quiet marks in the stream: compaction, an interrupt, a turn that stopped with an error,
+  // and what the CLI tells the chat besides: its notifications and Dardanus's own notices
+  // (the CLI-version notice), and a refused answer (with the model that answered instead).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Info from '@lucide/svelte/icons/info';
+  import ShieldAlert from '@lucide/svelte/icons/shield-alert';
   import Square from '@lucide/svelte/icons/square';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { FailedItem, NoticeItem } from '$lib/chat/timeline.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
 
@@ -16,7 +21,25 @@
 </script>
 
 {#if item.kind === 'notice'}
-  {#if item.notice === 'interrupted'}
+  {#if item.notice === 'notification' || item.notice === 'refusal'}
+    <p
+      class={[
+        'flex items-start gap-2 text-[12.5px] leading-5 select-text [overflow-wrap:anywhere]',
+        item.level === 'warning' ? 'text-state-attention' : 'text-muted-foreground',
+      ]}
+      role="note"
+      data-notice={item.notice}
+    >
+      {#if item.notice === 'refusal'}
+        <ShieldAlert class="mt-0.5 size-3.5 shrink-0" />
+      {:else if item.level === 'warning'}
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0" />
+      {:else}
+        <Info class="mt-0.5 size-3.5 shrink-0" />
+      {/if}
+      <span class="min-w-0">{item.text || t('notice.refusal')}</span>
+    </p>
+  {:else if item.notice === 'interrupted'}
     <p class="flex h-7 items-center gap-2 text-[12.5px] text-muted-foreground">
       <Square class="size-3 fill-current" />{t('notice.interrupted')}
     </p>

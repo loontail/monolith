@@ -84,7 +84,10 @@ impl ChatShared {
     pub(super) async fn refuse_card(&self, proc: &Arc<Proc>, card: &Card, message: &str) {
         match &card.route {
             Route::Control { control_id, .. } => {
-                let deny = json!({ "behavior": "deny", "message": message, "interrupt": false });
+                let mut deny = json!({ "behavior": "deny", "message": message, "interrupt": false });
+                if let Some(id) = card.pending.request.payload.get("toolUseId").filter(|v| v.is_string()) {
+                    deny["toolUseID"] = id.clone();
+                }
                 if let Err(e) = self.write(proc, &stream::control_success(control_id, deny)).await {
                     tracing::debug!(error = %e, "denying a card failed (the process is gone)");
                 }
@@ -103,8 +106,13 @@ impl ChatShared {
     /// is denied.
     pub(super) async fn on_permission(&self, proc: &Arc<Proc>, control_id: &str, req: &Value) {
         let ts = now();
+        let tool_use_id = req.get("tool_use_id").filter(|v| v.is_string()).cloned().unwrap_or(Value::Null);
         let deny = |msg: &str| {
-            stream::control_success(control_id, json!({ "behavior": "deny", "message": msg, "interrupt": false }))
+            let mut d = json!({ "behavior": "deny", "message": msg, "interrupt": false });
+            if !tool_use_id.is_null() {
+                d["toolUseID"] = tool_use_id.clone();
+            }
+            stream::control_success(control_id, d)
         };
         if self.check_files(proc, true).await || lock(&self.state).faulted {
             let _ = self.write(proc, &deny("Denied: this Dardanus session can no longer take decisions.")).await;
@@ -303,6 +311,12 @@ impl ChatSession {
                 if lock(&self.shared.state).pending.remove(&id).is_none() {
                     return Err(not_open(format!("no open interaction {id}")));
                 }
+                // An approved call runs from now: its duration starts at the answer (P28).
+                if decision["behavior"] == "allow"
+                    && let Some(tool) = decision["toolUseID"].as_str()
+                {
+                    lock(&self.shared.mapper).restart_tool_clock(tool, now());
+                }
                 self.shared
                     .write(&proc, &stream::control_success(control_id, decision))
                     .await
@@ -361,7 +375,10 @@ fn not_open(message: impl std::fmt::Display) -> CoreError {
 
 /// The control-protocol decision for the user's answer on a card (spec §3): the mapper's
 /// hook decision, or a deny for `optionId: null`; an allow always carries `updatedInput`
-/// (the original input unless the answer changes it).
+/// (the original input unless the answer changes it). Like the TS SDK's, every answer names
+/// its call (`toolUseID`) and says how the user decided (`decisionClassification`:
+/// `user_reject` for a deny, `user_permanent` for an allow that saves a rule outside the
+/// session, else `user_temporary`; P24).
 fn structured_decision(
     pending: &PendingInteraction,
     answer: &InteractionAnswer,
@@ -383,9 +400,24 @@ fn structured_decision(
         return Err(policy("invalidAnswer", problems.join("; ")));
     }
     let mut decision = body["hookSpecificOutput"]["decision"].clone();
-    if decision.get("behavior").and_then(Value::as_str) == Some("allow") && decision.get("updatedInput").is_none() {
+    let allow = decision.get("behavior").and_then(Value::as_str) == Some("allow");
+    if allow && decision.get("updatedInput").is_none() {
         decision["updatedInput"] = input.clone();
     }
+    if let Some(id) = pending.request.payload.get("toolUseId").filter(|v| v.is_string()) {
+        decision["toolUseID"] = id.clone();
+    }
+    let saved = decision
+        .get("updatedPermissions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|u| u.get("destination").and_then(Value::as_str).is_some_and(|d| d != "session"));
+    decision["decisionClassification"] = json!(match (allow, saved) {
+        (false, _) => "user_reject",
+        (true, true) => "user_permanent",
+        (true, false) => "user_temporary",
+    });
     Ok(decision)
 }
 
@@ -413,6 +445,7 @@ mod tests {
             .unwrap();
         let deny = structured_decision(&p, &InteractionAnswer::hand_back(), &input).unwrap();
         assert_eq!(deny["behavior"], "deny");
+        assert_eq!(deny["decisionClassification"], "user_reject");
         let allow = structured_decision(
             &p,
             &InteractionAnswer {
@@ -424,7 +457,15 @@ mod tests {
             &input,
         )
         .unwrap();
-        assert_eq!(allow, json!({ "behavior": "allow", "updatedInput": { "command": "ls" } }));
+        assert_eq!(
+            allow,
+            json!({ "behavior": "allow", "updatedInput": { "command": "ls" }, "decisionClassification": "user_temporary" })
+        );
+        // The card's call is named on the answer (P24).
+        let mut q = p.clone();
+        q.request.payload["toolUseId"] = json!("toolu_1");
+        let allow = structured_decision(&q, &pick_once(), &input).unwrap();
+        assert_eq!(allow["toolUseID"], "toolu_1");
         assert!(
             structured_decision(
                 &p,
@@ -433,5 +474,42 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    fn pick_once() -> InteractionAnswer {
+        InteractionAnswer { option_id: Some("allow-once".into()), form_values: None, message: None, destination: None }
+    }
+
+    #[test]
+    fn an_allow_that_saves_a_rule_is_permanent_and_a_session_grant_temporary() {
+        let sid = SessionId::new("s1");
+        let rid = RequestId::new("r1");
+        let ctx = DecisionContext {
+            map: MapContext { session: &sid, ts: Timestamp(1), cli_version: None },
+            request: &rid,
+            expires_at: None,
+            managed_rules_only: false,
+            bypass_available: false,
+            choose_scope: true,
+        };
+        let input = json!({ "command": "npm test" });
+        let classify = |destination: &str| {
+            let sugg = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": destination }]);
+            let body = json!({ "tool_name": "Bash", "tool_input": input, "permission_suggestions": sugg });
+            let p = mapper::map_decision("PermissionRequest", &body, &ctx).unwrap();
+            let always = p
+                .request
+                .options
+                .iter()
+                .find(|o| o.kind == OptionKind::AllowAlways || o.kind == OptionKind::AllowSession)
+                .unwrap()
+                .id
+                .clone();
+            let answer =
+                InteractionAnswer { option_id: Some(always), form_values: None, message: None, destination: None };
+            structured_decision(&p, &answer, &input).unwrap()["decisionClassification"].clone()
+        };
+        assert_eq!(classify("localSettings"), "user_permanent");
+        assert_eq!(classify("session"), "user_temporary");
     }
 }

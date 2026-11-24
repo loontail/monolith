@@ -33,6 +33,7 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
 
   'user.copy': 'Copy message',
   'user.notSent': 'Not sent: Claude Code did not take this message.',
+  'user.cancelled': 'Cancelled by Stop before it ran.',
   'user.attachment': 'Attached image {name}',
 
   'code.copy': 'Copy',
@@ -121,4 +122,5 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'notice.compacting': 'Compacting the conversation…',
   'notice.compacted': 'Conversation compacted',
   'notice.interrupted': 'Interrupted',
+  'notice.refusal': 'The model declined to answer.',
 });

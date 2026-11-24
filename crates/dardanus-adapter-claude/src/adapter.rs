@@ -25,6 +25,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use dardanus_core::{
@@ -47,6 +48,7 @@ use crate::locks::{CliHold, CliLocks, DEFAULT_PROFILE_CAP, LockError, SessionLoc
 use crate::plugin::{self, OwnAccount, PluginError, SessionPlan};
 use crate::policy::{self, PolicyConfig, PolicyInputs};
 use crate::profiles::ProfileError;
+use crate::reports::{CliReport, CliReports};
 use crate::runner::{CommandRunner, SystemRunner};
 use crate::session::{self, ClaudeSession, Launched, SessionOptions, now};
 use crate::vendor;
@@ -284,6 +286,10 @@ pub struct ClaudeAdapter {
     hub_error: String,
     locks: Arc<SessionLocks>,
     pub(crate) cli_locks: Arc<CliLocks>,
+    /// Each profile's last reported CLI version and capabilities ([`crate::reports`]).
+    pub(crate) cli_reports: CliReports,
+    /// The "Show thinking summaries" setting (default on; [`thinking_display_args`]).
+    thinking_summaries: AtomicBool,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -310,7 +316,38 @@ impl ClaudeAdapter {
             Ok(h) => (Some(h), String::new()),
             Err(e) => (None, e),
         };
-        ClaudeAdapter { config, runner, detector, hub, hub_error, locks, cli_locks: Arc::new(CliLocks::default()) }
+        ClaudeAdapter {
+            config,
+            runner,
+            detector,
+            hub,
+            hub_error,
+            locks,
+            cli_locks: Arc::new(CliLocks::default()),
+            cli_reports: CliReports::default(),
+            thinking_summaries: AtomicBool::new(true),
+        }
+    }
+
+    /// The stored record of what `profile`'s CLI reported last (the desktop's settings):
+    /// gating before a process's first init and the CLI-version notice use it. A record a
+    /// chat of this run reported already is kept.
+    pub fn seed_cli_report(&self, profile: &ProfileId, report: CliReport) {
+        self.cli_reports.seed(profile, report);
+    }
+
+    /// What `profile`'s CLI reported last, in this run or as seeded.
+    pub fn cli_report(&self, profile: &ProfileId) -> Option<CliReport> {
+        self.cli_reports.get(profile)
+    }
+
+    /// The "Show thinking summaries" setting, for every later launch.
+    pub fn set_thinking_summaries(&self, on: bool) {
+        self.thinking_summaries.store(on, Ordering::Release);
+    }
+
+    pub fn thinking_summaries(&self) -> bool {
+        self.thinking_summaries.load(Ordering::Acquire)
     }
 
     pub fn config(&self) -> &AdapterConfig {
@@ -990,6 +1027,34 @@ pub(crate) fn runtime_warnings(
         .collect()
 }
 
+/// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in
+/// `--help`; the SDKs pass it, protocol.md §1.1 and P2). V1 (W2-02) checks it, and D7 item
+/// 5 approves it only then; the lead sets this after V1. While it is false the flag is never
+/// passed and the "Show thinking summaries" setting reads "Not available in this Claude Code
+/// version". There is no control-request fallback (ADR 0009: D1 part (b) is declined).
+pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = false;
+
+/// `--thinking-display summarized` while the "Show thinking summaries" setting is on, once
+/// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise (E1 = P2).
+pub fn thinking_display_args(show_summaries: bool) -> Vec<String> {
+    thinking_display_args_if(THINKING_DISPLAY_FLAG_VERIFIED, show_summaries)
+}
+
+fn thinking_display_args_if(verified: bool, show_summaries: bool) -> Vec<String> {
+    if verified && show_summaries { vec!["--thinking-display".into(), "summarized".into()] } else { Vec::new() }
+}
+
+/// `--model <model>` for a chosen model. "Default" (`None`) on a resume is `--model
+/// default`: a resume restores the transcript's model, so leaving the flag out would keep a
+/// model the user moved away from (E4 = P21). A new conversation needs no flag for it.
+pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
+    match (model, resume) {
+        (Some(m), _) => vec!["--model".into(), m.to_string()],
+        (None, true) => vec!["--model".into(), "default".into()],
+        (None, false) => Vec::new(),
+    }
+}
+
 /// Permission modes a launch may pass (`--permission-mode`). `auto` is the CLI's own
 /// classifier mode (the CLI refuses it for a model without it and starts in Manual). Never
 /// `bypassPermissions`: brief §3.7's conditions for bypass (opt-in per session, a Dardanus
@@ -1233,6 +1298,25 @@ mod tests {
             start.effort = Some(effort.into());
             assert!(check_launch_options(&start).is_err(), "{effort:?}");
         }
+    }
+
+    #[test]
+    fn thinking_display_is_passed_only_verified_and_with_the_setting_on() {
+        assert_eq!(thinking_display_args_if(true, true), vec!["--thinking-display", "summarized"]);
+        assert!(thinking_display_args_if(true, false).is_empty(), "the setting is off");
+        assert!(thinking_display_args_if(false, true).is_empty(), "not verified for this CLI");
+        // Until V1 verifies the flag (the lead sets the constant), no launch passes it,
+        // whatever the setting says.
+        assert_eq!(thinking_display_args(true).is_empty(), !THINKING_DISPLAY_FLAG_VERIFIED);
+        assert!(thinking_display_args(false).is_empty());
+    }
+
+    #[test]
+    fn the_default_model_is_named_on_a_resume() {
+        assert_eq!(model_args(Some("opus"), false), vec!["--model", "opus"]);
+        assert_eq!(model_args(Some("opus"), true), vec!["--model", "opus"]);
+        assert_eq!(model_args(None, true), vec!["--model", "default"], "a resume would restore the old model");
+        assert!(model_args(None, false).is_empty());
     }
 
     #[test]

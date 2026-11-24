@@ -248,6 +248,7 @@ impl Runtime {
             }
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
+        adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -521,6 +522,10 @@ pub struct CliInfo {
     pub candidates: Vec<dardanus_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
+    /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+    /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
+    /// this Claude Code version".
+    pub thinking_display: bool,
 }
 
 /// The installed CLI: every candidate, the one launched, its version and the gate.
@@ -536,6 +541,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         problem: s.problem,
         candidates: s.installation.candidates,
         override_active: s.override_active,
+        thinking_display: dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
     })
 }
 

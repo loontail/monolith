@@ -168,6 +168,9 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 }
             }
             EventKind::VendorSessionStarted if e.payload["main"] == true => {
+                if e.payload["source"] == "init" {
+                    options::remember_cli_report(rt, live.chat.profile_id(), &e);
+                }
                 // The chat checked the id (a UUID from the CLI's own stdout); checked again
                 // here because a later resume runs what is stored.
                 if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
@@ -261,6 +264,8 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
     let chat = Arc::new(chat);
     let handle: Arc<dyn SessionHandle> = Arc::clone(&chat) as Arc<dyn SessionHandle>;
     let id = chat.session_id().clone();
+    // The profile's last CLI report, before the chat's first launch (gating, the notice).
+    options::seed_cli_report(rt, chat.profile_id());
     let events = chat.events();
     let live = Arc::new(LiveSession {
         id,

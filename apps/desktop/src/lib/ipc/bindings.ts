@@ -13,7 +13,10 @@ export const commands = {
 	appInfo: (options?: InvokeOptions) => typedError<AppInfo_Serialize, IpcError>(__TAURI_INVOKE("app_info", undefined, options)),
 	/**  The stored value of a whitelisted setting, or null when unset (the UI has defaults). */
 	settingsGet: (key: SettingKey, options?: InvokeOptions) => typedError<Value | null, IpcError>(__TAURI_INVOKE("settings_get", { key }, options)),
-	/**  Saves a whitelisted setting after checking its value. */
+	/**
+	 *  Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
+	 *  from the next chat launch on.
+	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  Profiles known to Dardanus (empty until profiles arrive in Phase 2). */
 	listProfiles: (options?: InvokeOptions) => typedError<Profile_Serialize[], IpcError>(__TAURI_INVOKE("list_profiles", undefined, options)),
@@ -367,6 +370,12 @@ export type CliInfo_Deserialize = {
 	candidates: InstallCandidate_Deserialize[],
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
+	/**
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
+	 *  this Claude Code version".
+	 */
+	thinkingDisplay: boolean,
 };
 
 export type CliInfo_Serialize = {
@@ -382,6 +391,12 @@ export type CliInfo_Serialize = {
 	candidates: InstallCandidate_Serialize[],
 	/**  A debug-build executable override is active (fake-claude). */
 	overrideActive: boolean,
+	/**
+	 *  Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+	 *  (E1). While false, the "Show thinking summaries" setting reads "Not available in
+	 *  this Claude Code version".
+	 */
+	thinkingDisplay: boolean,
 };
 
 /**
@@ -514,7 +529,18 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 /**  The managed policy that applies to a chat (W2-12, docs/design/policy.md). */
 { type: "policyViewChanged" } | 
 /**  The CLI's version changed between launches (W3-11). */
-{ type: "cliVersionChanged" } | { type: "other"; value: string };
+{ type: "cliVersionChanged" } | 
+/**
+ *  A `system/init` identical to the process's previous one: the same payload as
+ *  `VendorSessionStarted`, which is stored only for a process's first init and when an
+ *  init changes (E11 = protocol.md P8) (*transient*).
+ */
+{ type: "sessionInfo" } | 
+/**
+ *  The CLI sent an API request and waits for its answer (`system/status`
+ *  `requesting`; P26) (*transient*).
+ */
+{ type: "requesting" } | { type: "other"; value: string };
 
 /**
  *  Where an event came from; data from bridge sources is untrusted and never authorizes
@@ -1336,7 +1362,13 @@ export type SettingKey =
  *  The profile new chats start with (an identity choice, never a capacity switch):
  *  a valid profile id.
  */
-"ui.defaultProfile";
+"ui.defaultProfile" | 
+/**
+ *  "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
+ *  `--thinking-display summarized` while it is on, once the flag is verified for the
+ *  CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
+ */
+"chat.thinkingSummaries";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
