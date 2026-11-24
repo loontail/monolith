@@ -1,6 +1,6 @@
 {
  "name": "b1-main",
- "purpose": "Part B: read turn with a mid-turn message, AskUserQuestion free text, Bash rule scopes and interrupt with an open card, /clear, plan mode",
+ "purpose": "Part B: read turn with a mid-turn message, AskUserQuestion free text, Bash rule scopes and interrupt with an open card, /clear, plan mode. As run on 2026-11-24: without the expect fields, and the await after /clear took its result for the plan turn, so stdin closed while that turn ran (chat-structured 7 item 9)",
  "cwd": "v1-a",
  "files": {
   "notes.txt": "alpha\nbeta\ngamma\n"
@@ -90,7 +90,8 @@
     "behavior": "allow",
     "answer_questions": "Green",
     "decisionClassification": "user_temporary"
-   }
+   },
+   "expect": "color"
   },
   {
    "await": {
@@ -109,7 +110,8 @@
     "behavior": "allow",
     "use_suggestion": "localSettings",
     "decisionClassification": "user_permanent"
-   }
+   },
+   "expect": "touch local.txt"
   },
   {
    "await_permission": "Bash",
@@ -118,7 +120,8 @@
     "behavior": "allow",
     "use_suggestion": "userSettings",
     "decisionClassification": "user_permanent"
-   }
+   },
+   "expect": "mkdir userdir"
   },
   {
    "await_permission": "Bash",
@@ -127,7 +130,8 @@
     "behavior": "allow",
     "use_suggestion": "session",
     "decisionClassification": "user_temporary"
-   }
+   },
+   "expect": "cp notes.txt"
   },
   {
    "await_permission": "Bash",
@@ -256,7 +260,8 @@
    "optional": true,
    "answer": {
     "behavior": "allow"
-   }
+   },
+   "expect": "plan"
   },
   {
    "await": {

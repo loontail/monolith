@@ -1,6 +1,6 @@
 {
  "name": "b2-resume",
- "purpose": "Part B: resume with --model default and --add-dir, rules after a resume, images, PDF and todo tools",
+ "purpose": "Part B: resume with --model default and --add-dir, rules after a resume, images, PDF and todo tools. As run on 2026-11-24: the folder path had a typo and a catch-all allow answered the cards, which the harness no longer has (docs/research/spikes.md)",
  "cwd": "v1-a",
  "allow_project_settings": true,
  "files": {},
@@ -12,7 +12,7 @@
   "--permission-mode",
   "default",
   "--add-dir",
-  "{{scratch}}\u000b1-extra"
+  "{{scratch}}\\v1-extra"
  ],
  "env": {
   "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
@@ -59,41 +59,13 @@
    "transcript_of": "{{state:last_init_session.b1-main}}"
   },
   {
-   "user": "Read {{scratch}}\u000b1-extra\\extra.txt with the Read tool. Then run these Bash commands one at a time, each as its own Bash call: touch local.txt ; mkdir userdir -p ; cp notes.txt sess.txt . Then reply with only the first word of the file you read.",
+   "user": "Read {{scratch}}\\v1-extra\\extra.txt with the Read tool. Then run these Bash commands one at a time, each as its own Bash call: touch local.txt ; mkdir userdir -p ; cp notes.txt sess.txt . Then reply with only the first word of the file you read.",
    "uuid": "{{uuid:r1}}"
   },
   {
-   "await_permission": "*",
-   "timeout": 60,
-   "optional": true,
-   "save_as": "b2.perm1",
-   "answer": {
-    "behavior": "allow"
-   }
-  },
-  {
-   "await_permission": "*",
-   "timeout": 20,
-   "optional": true,
-   "save_as": "b2.perm2",
-   "answer": {
-    "behavior": "allow"
-   }
-  },
-  {
-   "await_permission": "*",
-   "timeout": 20,
-   "optional": true,
-   "save_as": "b2.perm3",
-   "answer": {
-    "behavior": "allow"
-   }
-  },
-  {
-   "await_permission": "*",
-   "timeout": 20,
-   "optional": true,
-   "save_as": "b2.perm4",
+   "await_permission": "Bash",
+   "timeout": 90,
+   "expect": "cp notes.txt",
    "answer": {
     "behavior": "allow"
    }
@@ -129,14 +101,6 @@
     }
    ],
    "uuid": "{{uuid:r2}}"
-  },
-  {
-   "await_permission": "*",
-   "timeout": 15,
-   "optional": true,
-   "answer": {
-    "behavior": "allow"
-   }
   },
   {
    "await": {
