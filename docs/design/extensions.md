@@ -1,6 +1,6 @@
 # Extensions: what a chat loaded, per-chat choices and the library
 
-Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 built (the library: plugins and marketplaces); W4-07 adds its part.
+Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 built (the library: plugins and marketplaces); W4-07 built (the library: MCP servers and registries).
 
 Owned by W3-02a, W3-02b and W3-02c (`docs/research/discovery-2026-11-22/roadmap.md` §4) and by W4-06 and W4-07 (roadmap §5); W3-02a and W4-06 name this file. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/extensions.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -226,7 +226,7 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 
 ## Library (W4-06)
 
-Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown (W4-07 adds and removes them).
+Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown here and changed in "MCP servers and registries (W4-07)".
 
 ### What runs when
 
@@ -275,6 +275,67 @@ Settings › Accounts › <account> › Extensions: what an account has, and the
 
 `crates/runtime-tests/tests/library.rs` (13), adapter `extcli`, `extfiles`, `extprobe`, `lib/library/library.test.ts`. fake-claude's `library.rs` simulates the commands (README "Library (W4-06)"; knobs `FAKE_CLAUDE_LIBRARY_{MARKETS,DELAY_MS,FAIL,NOISE,CATALOG_MOVED}`); a structured chat does not load its installs. Dev mock `library` (`library-changed`), snapshot scenarios `library-*`.
 
+## MCP servers and registries (W4-07)
+
+The library's "MCP servers" tab also adds, signs in to and removes servers, by hand or from a registry (extensions research §3.3, §4.2, §4.3; D5; ADR 0024). The rules of "Library (W4-06)" apply; this section says what is added.
+
+### What runs when
+
+| What | When | Starts or contacts |
+|---|---|---|
+| Which registries are on (`registries_list`) | "Browse registries" | nothing |
+| A registry's switch, adding or forgetting an own one (`registry_set`, `registry_add`, `registry_remove`) | a click | nothing |
+| A search, More, "Ask again" (`registry_search`) | a click, only for a registry that is on | one HTTP request, or none within the hour |
+| What adding or removing would run (`library_mcp_plan`, `library_mcp_remove_plan`) | "Review", a removal's dialog | nothing |
+| `mcp add-json <name> - --scope <s> [--client-secret]` (`library_mcp_add`) | the dialog's "Run it" | the CLI, once |
+| `mcp logout <name>` when ticked, then `mcp remove <name> --scope <s>` (`library_mcp_remove`) | "Remove it" | the CLI, once each |
+| `mcp login <name>` (`library_mcp_sign_in`) | "Sign in" in a dialog that shows it | the CLI |
+| `mcp_reconnect` in the account's open chats (`library_mcp_reconnect`) | its button, or a sign-in that ended with 0 | a control request per chat that knows the server |
+
+### Registries (`apps/desktop/src-tauri/src/registry.rs`)
+
+- **Known:** the MCP Registry, the GitHub MCP Registry, and at most ten the user adds by URL. All off until their switch is turned on; a new own one starts off too. Kept in the setting `library.registries`, which no generic settings command can write.
+- **One request:** `GET <base>/v0.1/servers?limit=30&version=latest[&search][&cursor]` through the language-server manager's fetcher (`Fetcher::for_registries`): https, or plain http to this computer only; redirects within the same host; no cookies and no account; 4 MiB and 20 s. Anthropic and OpenAI hosts are refused when an address is added, when the setting is read, and on every hop (C12). While the debug webview is open to CDP, only a registry on this computer is asked.
+- **Cache:** one hour, in memory, 64 pages. Turning a registry off drops its pages.
+- **Adding an entry** names the registry, the entry, its version and the option. The package, version and URL come from the cached page (`entryExpired` otherwise), never from the webview.
+
+### Entries become servers (`crates/dardanus-adapter-claude/src/mcp_registry.rs`)
+
+| Option | Becomes | Not installable (`reason`) |
+|---|---|---|
+| npm | `npx -y <name>@<exact version> …` | `unpinned`, `badPackage`, `otherRegistry`, `runtime`, `runtimeOptions`, `localHttp` |
+| PyPI | `uvx <name>==<exact version> …` | the same |
+| OCI | `docker run -i --rm [-v, --mount, -p] [-e NAME]… <image:tag or digest> …` | `unpinned` (no tag, or `latest`), `runtimeOptions` (any other option) |
+| `streamable-http`, `sse` | `{type, url, headers}` | `badUrl` (not plain https), `secretInUrl` |
+| `mcpb`, `cargo`, `nuget`, others | - | `kind` |
+
+- Entries are hostile text: cleaned and capped, names matched against what their kind allows and never repaired, icons not read, links only as plain `https://` and opened through the link dialog. At most 100 entries per page; unreadable ones are counted.
+- `npx` and `uvx` take no options of an entry (`--package`, `--registry` would change what runs). A container variable is passed as `-e NAME` with its value in the server's environment.
+- Inputs: variables, headers, arguments and `{placeholders}`, with required, choices, format and repeated. A default of a secret is dropped. A name or value that looks like a secret counts as one, whatever the entry says.
+
+### Adding
+
+1. **Form.** By hand (a program with arguments and variables, or a URL with headers and an optional pre-registered OAuth client), or the values an entry asks for. Secrets are masked while typed. Who gets it: local ("only you, in <project>"), user ("only you, in every project"), project ("everyone who uses <project>"), each with where it is kept.
+2. **Review.** From the core: the exact command line, the JSON it reads on stdin with every secret as `•••`, what Claude Code will start or connect to, the names of the values (secret, reference, shown), what is written, and notes (`downloads`, `unpinned`, `secretInArgs`, `mounts`, `plainHttp`, `sse`, `oauthClient`, `trustAgain`, `managedName`). Name clashes across scopes are warned about.
+3. **Checks, before anything runs:** `mcpName`, `reservedName` (the CLI's own names, and names whose tools would read as a connector's, a plugin's or Dardanus's), `mcpUrl`, `mcpField`, `mcpValue`, `mcpInput`, `mcpInputMissing`; `literalSecret` in project scope (only `${VAR}` references, plus OAuth); `policyLocked`; `shareRequired`; `ownSetupConfirm`; `needsProject`; `trustRequired`.
+4. **Run.** Only what was shown: the plan leaves a salted digest of its arguments, its whole stdin, its client secret and its folder, and the run is refused unless it is exactly that, once (`planNotShown`). A button that runs something takes no click sooner than 400 ms after it appeared (`READ_MS`), so a double-click on the button before it runs nothing.
+5. **Result.** `Added …` with exit code 0 is a success; "was not saved" and "may not have been saved" are failures whatever the code (pages/errors.md). Then Sign in (remote servers) and "Reconnect in open chats"; a chat that does not know the server gets it at its next start.
+
+**Secrets.** Values exist in the form, the call and the child's stdin only; a client secret in one child's environment (`MCP_CLIENT_SECRET`). `Debug` of every type that carries one shows none. CLI messages are cleaned and scrubbed of every value, also as JSON text. The UI drops the form whatever the answer. Dardanus stores nothing of a server; the rows "Added here" are names in memory. The main webview's form autofill is off (`window.rs`): WebView2 kept text typed into plain fields in its own database on disk, `autocomplete="off"` or not.
+
+### Removing and signing in
+
+- **Remove:** offered for rows whose configuration is the user's or the project's own (not plugin servers, connectors or the organization's), for servers added in this run, and by name. `mcp logout` first when ticked (the default for remote servers); a failed sign-out stops there, and removing without it is another plan and another click.
+- **Sign in:** `claude mcp login <name>` as in W3-02a (browser mode, or the embedded console), in the account's own folder, or in the trusted project for local and project scopes. One per account. Dardanus never sees a token.
+
+### Policy (C8)
+
+`policy::mcp_verdict` judges each server with the policy reader (docs/design/policy.md): `exclusive`, `pluginsOnly`, `denied`, `notAllowed`. The review shows it and has no Run; the core refuses the add. Removing is always allowed, except for a server the organization provides.
+
+### Tests, mocks and fake-claude
+
+`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`; snapshot scenarios `mcp-*`.
+
 ## Decisions taken here
 
 - **`mcp_toggle` is built before V2.** The live check asks for it, so the row offers "Turn off" with the note "Claude Code may remember this for the project" instead of "Off for this chat". W3-02b: the switch now also records the chat's choice (`deniedMcpServers` at the next start); the live part stays behind `MCP_TOGGLE_LIVE` (Rust and `model.ts`). If V2 shows that `mcp_toggle` persists into `.claude.json`, set both to `false` (`rowActions`' `next` then offers the switch as the next-start route).
@@ -298,6 +359,15 @@ Settings › Accounts › <account> › Extensions: what an account has, and the
 - **W4-06: "Options…" is a button, not a menu item.** A menu item's Enter is a scripted click, which the store refuses.
 - **W4-06: policy is all or nothing.** A `PolicyView` has no values, so `extensionsReadOnly` locks every plugin and marketplace change, not only the listed ids.
 - **W4-06: not built:** loose skills through a Dardanus-owned local marketplace (L15, later); `plugin update` (not in the spec's "In"); `strictKnownMarketplaces` and `blockedMarketplaces` in the policy table (the CLI refuses such an add itself, and its message is shown).
+
+- **W4-07: `mcp add-json <name> -`, not `mcp add`.** `mcp add -e KEY=value` would put every value on a command line (Accept: none may be there).
+- **W4-07: the core maps entries, not the webview,** so a page script cannot swap the package of a reviewed entry.
+- **W4-07: own registries start off,** like the known ones: adding an address and asking it are two decisions.
+- **W4-07: plain http only to this computer,** for a registry the user runs; the registry's own URL is the only host a request or a redirect may name.
+- **W4-07: the policy is judged per server.** A managed allowlist exists so that users can add what is on it; locking every add would go further than the policy does. A `${VAR}` in a policy entry is read the strict way.
+- **W4-07: a removal is not blocked by a denylist;** it only takes something away.
+- **W4-07: the sign-out before a removal stops on failure.** Removing deletes the tokens on this computer without revoking them, so the user should know.
+- **W4-07: not built:** `websocket` servers, `headersHelper`, importing a JSON block, editing a server in place (remove and add), registry API keys (extensions research §3.3: none in v1).
 
 ## Open questions
 
