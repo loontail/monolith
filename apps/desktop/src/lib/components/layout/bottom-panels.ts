@@ -15,13 +15,16 @@ export const BOTTOM_PANEL_VIEWS: Readonly<Record<BottomPanel, Component<BottomPa
   terminal: TerminalPanel,
 };
 
-/** Height limits of the panel, in CSS pixels (the window's share caps it too). */
+/**
+ * Height limits of the panel in CSS pixels: 264 by default, at most half the centre's height
+ * (docs/design/ide-layout.md 7, 9).
+ */
 export const MIN_HEIGHT = 120;
-export const DEFAULT_HEIGHT = 280;
-export const MAX_SHARE = 0.8;
+export const DEFAULT_HEIGHT = 264;
+export const MAX_SHARE = 0.5;
 
-/** A height the panel may take in a window `windowHeight` tall. */
-export function clampHeight(height: number, windowHeight: number): number {
-  const max = Math.max(MIN_HEIGHT, Math.floor(windowHeight * MAX_SHARE));
+/** A height the panel may take under a centre `centreHeight` tall. */
+export function clampHeight(height: number, centreHeight: number): number {
+  const max = Math.max(MIN_HEIGHT, Math.floor(centreHeight * MAX_SHARE));
   return Math.round(Math.min(max, Math.max(MIN_HEIGHT, Number.isFinite(height) ? height : DEFAULT_HEIGHT)));
 }

@@ -30,9 +30,19 @@
   }
 
   let section: HTMLElement | undefined = $state();
-  let windowHeight = $state(800);
+  // The centre's height (the column the panel shares with the main area) caps the panel.
+  let centreHeight = $state(800);
   let height = $state(loadHeight());
-  let shown = $derived(clampHeight(height, windowHeight));
+  let shown = $derived(clampHeight(height, centreHeight));
+
+  $effect(() => {
+    const column = section?.parentElement;
+    if (!column) return;
+    const observer = new ResizeObserver(() => (centreHeight = column.clientHeight));
+    observer.observe(column);
+    centreHeight = column.clientHeight;
+    return () => observer.disconnect();
+  });
   // Views mount the first time they are shown, then stay.
   let mounted = $state<Record<string, boolean>>({});
 
@@ -58,7 +68,7 @@
 
   function onpointermove(event: PointerEvent): void {
     if (!drag) return;
-    height = clampHeight(drag.height + (drag.y - event.clientY), windowHeight);
+    height = clampHeight(drag.height + (drag.y - event.clientY), centreHeight);
   }
 
   function onpointerup(): void {
@@ -69,15 +79,13 @@
 
   function onkeydown(event: KeyboardEvent): void {
     const step = event.shiftKey ? 64 : 16;
-    if (event.key === 'ArrowUp') height = clampHeight(shown + step, windowHeight);
-    else if (event.key === 'ArrowDown') height = clampHeight(shown - step, windowHeight);
+    if (event.key === 'ArrowUp') height = clampHeight(shown + step, centreHeight);
+    else if (event.key === 'ArrowDown') height = clampHeight(shown - step, centreHeight);
     else return;
     event.preventDefault();
     saveHeight(height);
   }
 </script>
-
-<svelte:window bind:innerHeight={windowHeight} />
 
 {#if Object.keys(mounted).length > 0}
   <section
@@ -90,7 +98,7 @@
     <button
       type="button"
       aria-label={t('terminal.resize')}
-      title={`${shown} px (${MIN_HEIGHT}–${Math.floor(windowHeight * MAX_SHARE)})`}
+      title={`${shown} px (${MIN_HEIGHT}–${Math.floor(centreHeight * MAX_SHARE)})`}
       class="absolute inset-x-0 -top-[3px] z-10 h-[6px] cursor-row-resize outline-none hover:bg-ring/40 focus-visible:bg-ring/60"
       {onpointerdown}
       {onpointermove}

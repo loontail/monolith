@@ -467,7 +467,7 @@ describe('the bottom panel region', () => {
       expect(BOTTOM_PANEL_VIEWS[panel.id]).toBeTypeOf('function');
     }
     expect(clampHeight(10, 900)).toBe(MIN_HEIGHT);
-    expect(clampHeight(5000, 900)).toBe(720);
+    expect(clampHeight(5000, 900)).toBe(450);
     expect(clampHeight(Number.NaN, 900)).toBe(DEFAULT_HEIGHT);
     expect(parseShell('gitBash')).toBe('gitBash');
     expect(parseShell('bash')).toBeNull();
