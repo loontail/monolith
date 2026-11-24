@@ -68,6 +68,7 @@ mod init;
 mod interactions;
 mod lifecycle;
 mod permissions;
+mod suggestions;
 mod tasks;
 
 pub use bypass::BypassOptIn;
@@ -79,6 +80,7 @@ pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
 use interactions::Card;
 use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use suggestions::{FileSuggestion, MAX_QUERY, MAX_SUGGESTIONS, parse_suggestions};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
@@ -822,6 +824,51 @@ mod tests {
             data_base64: "AA==".into(),
         };
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
+    }
+
+    /// W3-06b: the composer attaches PDFs and UTF-8 text (JSON included) as document
+    /// blocks with their names; the event lists them as files, without their data.
+    #[test]
+    fn pdf_and_json_attachments_are_sent_as_document_blocks() {
+        let pdf = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n";
+        let msg = ChatMessage {
+            text: "summarize".into(),
+            attachments: vec![
+                ChatAttachment {
+                    name: "report.pdf".into(),
+                    media_type: "application/pdf".into(),
+                    data_base64: crate::attachments::tests::b64(pdf),
+                },
+                ChatAttachment {
+                    name: "data.json".into(),
+                    media_type: "application/json".into(),
+                    data_base64: crate::attachments::tests::b64(br#"{"a":1}"#),
+                },
+            ],
+        };
+        let MessageParts { blocks, listed, images } = message_parts(&msg).unwrap();
+        assert_eq!(blocks[1]["type"], "document");
+        assert_eq!(blocks[1]["title"], "report.pdf");
+        assert_eq!(blocks[1]["source"]["type"], "base64");
+        assert_eq!(blocks[1]["source"]["media_type"], "application/pdf");
+        assert_eq!(decode_base64(blocks[1]["source"]["data"].as_str().unwrap()).unwrap(), pdf);
+        assert_eq!(
+            blocks[2],
+            json!({ "type": "document", "source": { "type": "text", "media_type": "text/plain", "data": "{\"a\":1}" }, "title": "data.json" })
+        );
+        assert_eq!(
+            listed[0],
+            json!({ "kind": "file", "name": "report.pdf", "mediaType": "application/pdf", "bytes": pdf.len() })
+        );
+        assert_eq!(listed[1]["kind"], "file");
+        assert!(images.is_empty(), "documents are not stored as images");
+        // Text that is not UTF-8 is refused before anything is written.
+        let latin = ChatAttachment {
+            name: "l.txt".into(),
+            media_type: "text/plain".into(),
+            data_base64: crate::attachments::tests::b64(&[0xe9, 0x74, 0xe9]),
+        };
+        assert!(message_parts(&ChatMessage { text: "x".into(), attachments: vec![latin] }).is_err());
     }
 
     #[test]

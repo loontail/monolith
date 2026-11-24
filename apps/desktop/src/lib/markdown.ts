@@ -3,8 +3,13 @@
 // as elements and text. Raw HTML stays visible text, images become their alt text and
 // address as text (nothing remote loads), and only http(s) links are links, which open
 // through the confirm dialog.
+//
+// W3-06b: an image is an `image` node; the view shows it only when a local path resolves
+// inside the chat's or the file's roots (components/markdown/images.ts), else its alt text
+// and address as text, as before. `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are `math` nodes,
+// drawn by KaTeX in a lazy chunk ($lib/katex), or shown as their source when it refuses.
 
-import { lexer, type Token, type Tokens } from 'marked';
+import { Marked, type Token, type TokenizerExtension, type Tokens } from 'marked';
 import { token } from '$lib/cards/visibleText';
 import { namedReference } from './entities';
 
@@ -13,6 +18,10 @@ export type Inline =
   | { t: 'code'; text: string }
   | { t: 'strong' | 'em' | 'del'; children: Inline[] }
   | { t: 'link'; href: string; children: Inline[] }
+  /** `href` as written; the view decides whether it loads (a local file in the roots only). */
+  | { t: 'image'; href: string; alt: string }
+  /** TeX, inline, or `display` for a `$$…$$` inside a paragraph. */
+  | { t: 'math'; tex: string; display: boolean }
   | { t: 'br' };
 
 export interface ListItem {
@@ -30,6 +39,8 @@ export type Block =
   | { t: 'quote'; blocks: Block[] }
   | { t: 'hr' }
   | { t: 'table'; header: Inline[][]; rows: Inline[][][] }
+  /** A display formula on lines of its own (`$$…$$`, `\[…\]`). */
+  | { t: 'math'; tex: string }
   /** Raw HTML and anything unknown: shown as plain text. */
   | { t: 'raw'; text: string };
 
@@ -120,7 +131,12 @@ function inline(tokens: readonly Token[] | undefined): Inline[] {
       }
       case 'image': {
         const image = token as Tokens.Image;
-        out.push({ t: 'text', text: image.text ? `[${image.text}] (${image.href})` : `(${image.href})` });
+        out.push({ t: 'image', href: image.href, alt: shownControls(image.text ?? '') });
+        break;
+      }
+      case 'math': {
+        const math = token as MathToken;
+        out.push({ t: 'math', tex: math.text, display: math.display });
         break;
       }
       case 'checkbox':
@@ -191,6 +207,9 @@ function blocks(tokens: readonly Token[]): Block[] {
       case 'hr':
         out.push({ t: 'hr' });
         break;
+      case 'mathBlock':
+        out.push({ t: 'math', tex: (token as MathToken).text });
+        break;
       case 'table': {
         const table = token as Tokens.Table;
         out.push({
@@ -207,7 +226,59 @@ function blocks(tokens: readonly Token[]): Block[] {
   return out;
 }
 
+/** The longest formula drawn; a longer one stays text. */
+export const MAX_TEX = 4000;
+
+interface MathToken extends Tokens.Generic {
+  type: 'math' | 'mathBlock';
+  text: string;
+  display: boolean;
+}
+
+const BLOCK_MATH = /^ {0,3}(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n+|$)/u;
+const INLINE_MATH: readonly { re: RegExp; display: boolean }[] = [
+  // $$…$$ inside a line: display.
+  { re: /^\$\$(?!\s)([^$]+?)\$\$/u, display: true },
+  // $…$: no space just inside, no digit right after, so "$5 and $10" stays text.
+  { re: /^\$(?=[^\s$])((?:\\\$|[^$\n])+?)(?<=[^\s\\])\$(?!\d)/u, display: false },
+  { re: /^\\\(([\s\S]+?)\\\)/u, display: false },
+];
+
+const mathBlock: TokenizerExtension = {
+  name: 'mathBlock',
+  level: 'block',
+  start: (src) => src.match(/(?:^|\n) {0,3}(?:\$\$|\\\[)/u)?.index,
+  tokenizer(src) {
+    const m = BLOCK_MATH.exec(src);
+    const tex = (m?.[1] ?? m?.[2])?.trim();
+    if (!m || !tex || tex.length > MAX_TEX) return undefined;
+    return { type: 'mathBlock', raw: m[0], text: tex, display: true } as MathToken;
+  },
+};
+
+const mathInline: TokenizerExtension = {
+  name: 'math',
+  level: 'inline',
+  start: (src) => src.match(/\$|\\\(/u)?.index,
+  tokenizer(src) {
+    for (const { re, display } of INLINE_MATH) {
+      const m = re.exec(src);
+      const tex = m?.[1]?.trim();
+      if (m && tex && tex.length <= MAX_TEX)
+        return { type: 'math', raw: m[0], text: tex, display } as MathToken;
+    }
+    return undefined;
+  },
+};
+
+const md = new Marked({ gfm: true, breaks: false, extensions: [mathBlock, mathInline] });
+
+/** marked's lexer with the math extension (the chat's streaming parser uses it too). */
+export function lex(text: string): Token[] {
+  return md.lexer(text);
+}
+
 export function parseMarkdown(text: string): Block[] {
   const source = text.length > MAX_MARKDOWN ? `${text.slice(0, MAX_MARKDOWN)}\n\n…` : text;
-  return blocks(lexer(source, { gfm: true, breaks: false }));
+  return blocks(lex(source));
 }

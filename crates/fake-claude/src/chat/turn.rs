@@ -576,7 +576,7 @@ impl Chat {
             return Ok(Ending::ApiError);
         }
         let mut notes: Vec<String> = Vec::new();
-        self.scenarios(lower, acc, &mut notes)?;
+        self.scenarios(lower, prompt, acc, &mut notes)?;
         if lower.contains("crash") {
             return Ok(Ending::Crash);
         }

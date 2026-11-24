@@ -11,11 +11,13 @@ mod bash;
 mod big;
 mod commands;
 mod denials;
+mod edit;
 mod elicit;
 mod mcpcall;
 mod notices;
 mod outside;
 mod plan;
+mod previews;
 mod read;
 mod results;
 mod settings;
@@ -36,6 +38,7 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
+pub(super) use previews::file_suggestions;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -49,6 +52,7 @@ pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
         settings::KNOBS,
         usage::KNOBS,
         commands::KNOBS,
+        edit::KNOBS,
         elicit::KNOBS,
     ]
     .into_iter()
@@ -56,8 +60,15 @@ pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
 }
 
 impl Chat {
-    /// Runs the scenarios that words of the prompt (lowercased) name, in a fixed order.
-    pub(super) fn scenarios(&mut self, lower: &str, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
+    /// Runs the scenarios that words of the prompt (`lower`: lowercased) name, in a fixed
+    /// order.
+    pub(super) fn scenarios(
+        &mut self,
+        lower: &str,
+        prompt: &str,
+        acc: &mut Acc,
+        notes: &mut Vec<String>,
+    ) -> Result<(), Stop> {
         if lower.contains("think") {
             self.think(acc)?;
         }
@@ -69,6 +80,9 @@ impl Chat {
         }
         if lower.contains("tool") || lower.contains("perm") || lower.contains("hidden") || lower.contains("interact") {
             self.bash(lower, acc, notes)?;
+        }
+        if lower.contains("editfile") || lower.contains("editcard") {
+            self.edit_file(prompt, lower, acc, notes)?;
         }
         if lower.contains("ponder") {
             self.ponder(acc)?;
@@ -117,6 +131,9 @@ impl Chat {
         }
         if lower.contains("screenshot") {
             self.screenshot(acc, notes)?;
+        }
+        if lower.contains("previews") {
+            self.previews(acc, notes)?;
         }
         if lower.contains("notify") {
             self.notify();

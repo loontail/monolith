@@ -4,7 +4,19 @@ import { decodeEntities, parseMarkdown, safeHref, type Block, type Inline } from
 
 function text(nodes: Inline[]): string {
   return nodes
-    .map((n) => (n.t === 'text' || n.t === 'code' ? n.text : n.t === 'br' ? '\n' : text(n.children)))
+    .map((n) =>
+      n.t === 'text' || n.t === 'code'
+        ? n.text
+        : n.t === 'br'
+          ? '\n'
+          : n.t === 'image'
+            ? n.alt
+              ? `[${n.alt}] (${n.href})`
+              : `(${n.href})`
+            : n.t === 'math'
+              ? `$${n.tex}$`
+              : text(n.children),
+    )
     .join('');
 }
 
@@ -28,6 +40,10 @@ describe('markdown for plan cards (brief 9.2)', () => {
 
   it('shows images as text and loads nothing', () => {
     const [p] = parseMarkdown('![diagram](https://example.com/d.png)');
+    // An image node: the view loads only a local file inside the roots (W3-06b).
+    expect((p as Extract<Block, { t: 'p' }>).children).toEqual([
+      { t: 'image', href: 'https://example.com/d.png', alt: 'diagram' },
+    ]);
     expect(text((p as Extract<Block, { t: 'p' }>).children)).toBe('[diagram] (https://example.com/d.png)');
   });
 

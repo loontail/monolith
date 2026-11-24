@@ -87,6 +87,42 @@ pub fn decode(
     Ok((text, meta))
 }
 
+/// Encodes a whole file for a save (W3-14): `encoding` (a WHATWG name or label) with its BOM
+/// when `bom`, UTF-16 by hand (the Encoding Standard has no UTF-16 encoder). Line breaks are
+/// written as the text carries them. A character the encoding cannot store is `Lossy`, and
+/// nothing is written: encoding_rs would put an HTML character reference there instead.
+pub fn encode(text: &str, encoding: &str, bom: bool) -> Result<Vec<u8>, FsErrorCode> {
+    let enc = encoding_for_label(encoding).ok_or(FsErrorCode::Invalid)?;
+    if enc == UTF_16LE || enc == UTF_16BE {
+        let le = enc == UTF_16LE;
+        let mut out = Vec::with_capacity(text.len() * 2 + 2);
+        if bom {
+            out.extend_from_slice(if le { &[0xFF, 0xFE] } else { &[0xFE, 0xFF] });
+        }
+        for unit in text.encode_utf16() {
+            out.extend_from_slice(&if le { unit.to_le_bytes() } else { unit.to_be_bytes() });
+        }
+        return Ok(out);
+    }
+    if enc == UTF_8 {
+        let mut out = Vec::with_capacity(text.len() + 3);
+        if bom {
+            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+        }
+        out.extend_from_slice(text.as_bytes());
+        return Ok(out);
+    }
+    let (bytes, used, had_errors) = enc.encode(text);
+    // Decode-only encodings ("replacement") encode as UTF-8: not the file's encoding.
+    if used != enc {
+        return Err(FsErrorCode::Invalid);
+    }
+    if had_errors {
+        return Err(FsErrorCode::Lossy);
+    }
+    Ok(bytes.into_owned())
+}
+
 /// The majority line ending and whether the text ends with one.
 pub fn line_endings(text: &str) -> (Eol, bool) {
     let b = text.as_bytes();
@@ -210,6 +246,23 @@ mod tests {
         // Asked for, UTF-16 without a BOM decodes.
         let (t, _) = decode(&le, Some(UTF_16LE), None).unwrap();
         assert_eq!(t, "ab");
+    }
+
+    #[test]
+    fn encode_round_trips_what_decode_read() {
+        let mixed = "a\r\nб\nc\rd";
+        for (label, bom) in
+            [("UTF-8", false), ("UTF-8", true), ("UTF-16LE", true), ("UTF-16BE", true), ("windows-1251", false)]
+        {
+            let bytes = encode(mixed, label, bom).unwrap();
+            let (t, m) = decode(&bytes, encoding_for_label(label), None).unwrap();
+            assert_eq!((t.as_str(), m.bom), (mixed, bom), "{label}");
+        }
+        let (cp866, _, _) = encoding_rs::IBM866.encode(RU);
+        assert_eq!(encode(RU, "IBM866", false).unwrap(), cp866.into_owned());
+        assert_eq!(encode("日本", "windows-1251", false), Err(FsErrorCode::Lossy));
+        assert_eq!(encode("x", "replacement", false), Err(FsErrorCode::Invalid));
+        assert_eq!(encode("x", "no-such-encoding", false), Err(FsErrorCode::Invalid));
     }
 
     #[test]

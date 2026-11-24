@@ -12,6 +12,9 @@
 //!   file kinds, CSV pages, a line index for large text, capability URLs and the files the
 //!   `dardanus-fs` protocol serves, thumbnails.
 //! - **Watching**: one watcher per root, filtered and throttled (`watch.rs`).
+//! - **Writes** (W3-14): saving text with its encoding and a version check (`write.rs`), and
+//!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`). Writes never
+//!   follow a link, the root's own folders included.
 //!
 //! Nothing here logs a path or file contents (brief §9.5): errors are [`FsErrorCode`]s, and
 //! the few log lines carry root ids and counts.
@@ -23,6 +26,8 @@ mod gitignore;
 pub mod guard;
 pub mod kinds;
 mod lines;
+#[cfg(windows)]
+pub mod ops;
 pub mod paths;
 pub mod roots;
 mod table;
@@ -31,6 +36,10 @@ pub mod thumb;
 pub mod watch;
 #[cfg(windows)]
 mod win;
+#[cfg(windows)]
+mod win_write;
+#[cfg(windows)]
+pub mod write;
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;

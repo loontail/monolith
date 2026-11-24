@@ -61,6 +61,14 @@
   --syn-meta: #6b6b6b;
   --syn-comment: #8a8a8a;
 
+  /* The editor (W3-14): selection, the active line, matches and the line a link opened. */
+  --editor-selection: rgb(29 99 201 / 18%);
+  --editor-line: rgb(0 0 0 / 3%);
+  --editor-match: rgb(0 0 0 / 7%);
+  --editor-find: rgb(245 165 36 / 24%);
+  --editor-find-current: rgb(245 165 36 / 50%);
+  --editor-flash: rgb(245 165 36 / 18%);
+
   --state-working: #0a0a0a;
   --state-attention: #b76e00;
   --state-error: #d92d20;
@@ -127,6 +135,13 @@
   --syn-variable: #e8b7d8;
   --syn-meta: #9a9a9a;
   --syn-comment: #6e6e6e;
+
+  --editor-selection: rgb(140 194 255 / 20%);
+  --editor-line: rgb(255 255 255 / 3%);
+  --editor-match: rgb(255 255 255 / 8%);
+  --editor-find: rgb(245 165 36 / 22%);
+  --editor-find-current: rgb(245 165 36 / 45%);
+  --editor-flash: rgb(245 165 36 / 16%);
 
   --state-working: #fafafa;
   --state-attention: #f5a524;
@@ -414,6 +429,50 @@
 .md .md-path:hover,
 .path-link:hover {
   text-decoration-color: var(--foreground);
+}
+/* W3-06b: a local image in Markdown, formulas (KaTeX draws them; until then, or when it
+   refuses one, the source shows), and the checkerboard behind transparent images. */
+.md .md-image {
+  display: inline-block;
+  max-width: min(100%, 560px);
+  max-height: 320px;
+  border-radius: 8px;
+  vertical-align: middle;
+}
+.md .md-math-block {
+  margin: 0.9em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md .md-math-display {
+  display: block;
+  margin: 0.6em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.md .md-math-source {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+.preview-checker {
+  background-color: var(--checker-a);
+  background-image: conic-gradient(
+    var(--checker-b) 25%,
+    transparent 0 50%,
+    var(--checker-b) 0 75%,
+    transparent 0
+  );
+  background-size: 16px 16px;
+}
+:root {
+  --checker-a: #ffffff;
+  --checker-b: #e6e6e6;
+}
+.dark {
+  --checker-a: #1b1b1b;
+  --checker-b: #262626;
 }
 .md .md-table {
   overflow-x: auto;

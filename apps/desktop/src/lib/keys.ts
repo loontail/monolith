@@ -21,6 +21,7 @@ export type Shortcut =
   | 'git'
   | 'search'
   | 'closeTab'
+  | 'save'
   | 'reopenTab'
   | 'nextRecent'
   | 'prevRecent'
@@ -46,6 +47,7 @@ export const SHORTCUT_KEYS: Readonly<
   git: ['Ctrl', 'Shift', 'G'],
   search: ['Ctrl', 'Shift', 'F'],
   closeTab: ['Ctrl', 'W'],
+  save: ['Ctrl', 'S'],
   reopenTab: ['Ctrl', 'Shift', 'T'],
   nextRecent: ['Ctrl', 'Tab'],
   prevRecent: ['Ctrl', 'Shift', 'Tab'],
@@ -84,6 +86,8 @@ export function shortcutFor(e: KeyLike, terminalFocused = false): Shortcut | nul
     if (e.code === 'Comma') return 'settings';
     if (e.code === 'KeyB') return 'sidebar';
     if (e.code === 'KeyW' || e.code === 'F4') return 'closeTab';
+    // W3-14: the file tab on screen saves (nothing happens in a chat tab).
+    if (e.code === 'KeyS') return 'save';
     if (e.code === 'Digit1') return 'chatTab';
     const digit = /^Digit([2-9])$/u.exec(e.code)?.[1];
     if (digit) return `tab${Number(digit) as TabDigit}`;

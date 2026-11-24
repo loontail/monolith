@@ -6,7 +6,7 @@
 import type { Component } from 'svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import type { ProjectView } from '$lib/stores/ui.svelte';
-import FilesView from './FilesView.svelte';
+import FileTree from '../workspace/FileTree.svelte';
 import ProjectPlaceholder from './ProjectPlaceholder.svelte';
 
 export interface ProjectViewProps {
@@ -16,7 +16,8 @@ export interface ProjectViewProps {
 }
 
 export const PROJECT_VIEW_VIEWS: Readonly<Record<ProjectView, Component<ProjectViewProps>>> = {
-  files: FilesView,
+  // W3-14: the tree with file operations.
+  files: FileTree,
   git: ProjectPlaceholder,
   search: ProjectPlaceholder,
 };
