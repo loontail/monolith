@@ -166,7 +166,7 @@ const ARCHIVE: &[&str] = &[
 const FONT: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "eot"];
 const MODEL3D: &[&str] = &[
     "gltf", "glb", "obj", "mtl", "fbx", "stl", "ply", "3mf", "dae", "usdz", "usd", "usda", "usdc", "3ds", "step",
-    "stp", "iges", "igs", "vrm", "vox", "ifc",
+    "stp", "iges", "igs", "brep", "brp", "vrm", "vox", "ifc",
 ];
 const DOCUMENT: &[&str] = &["docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "pages", "key", "epub"];
 
@@ -379,6 +379,8 @@ mod tests {
         assert_eq!(kind_from_name("data.csv"), Some(FileKind::Table));
         assert_eq!(kind_from_name("n.ipynb"), Some(FileKind::Notebook));
         assert_eq!(kind_from_name("m.glb"), Some(FileKind::Model3d));
+        assert_eq!(kind_from_name("part.STEP"), Some(FileKind::Model3d));
+        assert_eq!(kind_from_name("part.brep"), Some(FileKind::Model3d));
         assert_eq!(kind_from_name("app.log"), Some(FileKind::Text));
         assert_eq!(kind_from_name("Dockerfile"), Some(FileKind::Code));
         assert_eq!(kind_from_name("LICENSE"), Some(FileKind::Text));
