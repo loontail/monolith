@@ -4,9 +4,21 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ef422fa (W3-11 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 119f20a (W3-02b merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), which waits for the user's sign-in, and W3-10 (spike S8), which is running** (as of 119f20a).
+
+Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups (report: [reports/w3-02b.md](reports/w3-02b.md); extensions.md; ADR 0009 updated). Gate green (12/12).
+- **Choices:** a chat turns plugins, skills, MCP servers, account connectors and agents off or on for itself, and picks the output style, without touching the user's or the project's files. They are stored as `ChatOptions.extensions` (`ExtensionChoices`). They are restrictions and selections only: never allow rules, never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`.
+- **At every launch:** the generated `--settings` carries `enabledPlugins` (`true` only for plugins `claude plugin list --json` lists as installed), `skillOverrides`, `deniedMcpServers`, `disabledMcpjsonServers`, `disableClaudeAiConnectors`, `Agent(<name>)` deny rules and `outputStyle`. `ALLOWED_SETTINGS_KEYS` grew with per-value checks, and a test ties it to the psm1's `ForbiddenSettingsKeys`.
+- **Live, on the click:** plugins go through `apply_flag_settings`, then `reload_plugins` with a hold on cache impact, so a held reload needs a second click. Skills apply live; MCP servers use the live `mcp_toggle`. Agents, the output style and connectors take effect at the next start, or with "Apply now", which restarts the chat (with the approvals sentence). Managed values are read-only (C8, `policyLocked`).
+- **IPC and UI:** `session_extensions_choose`, `session_extensions_plugins`, `session_extensions_reload` and `session_extensions_restart` (in the ACL list), plus switches, a held-reload dialog, a pending bar and a restart dialog in the Extensions tab.
+- **Follow-ups closed:**
+  - the account sign-in now refuses `mcpSignInRunning` while an MCP sign-in of the same account runs, even after its chat stopped;
+  - the `mcp_toggle` route sits behind `MCP_TOGGLE_LIVE`, mirrored in the UI and pinned by a test;
+  - `clean-env.ps1` passes `FAKE_CLAUDE_*` only next to the workspace-built fake-claude (`scripts/clean-env-fake.test.mjs`). CLAUDE.md says so (f3e184c).
 
 Merged: W3-11 (ef422fa), attention: notifications, the status bar, login expiry, and attaching running chats at load (report: [reports/w3-11.md](reports/w3-11.md)). Gate green (12/12).
 - **Windows notifications** (`notifications.rs`, WinRT; three new `windows` features): "needs you" once per card, and "finished" once the chat is idle with no card, background task or running CLI state. Both are sent only while the window is unfocused or minimized. The text comes from the store, never from the UI: the chat's name after a rename, else "Chat in <project>", plus the card's kind and tool name. A click only brings the window forward and opens the chat and card. Dardanus's notifications are cleared at exit.
@@ -244,7 +256,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **`/` menu and chips (W3-02c):**
   - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
   - The 96-command `/` fixture is synthetic until V1 captures a real list.
-- **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. The missing half is an Open follow-up for W3-02b.
+- **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02b built the missing half: the account sign-in waits for a running MCP sign-in.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -430,7 +442,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
-- **W3-02b (per-chat extension choices):** also the sign-in overlap fix, the `mcp_toggle` route and `FAKE_CLAUDE_*` passing through clean-env.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 - **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
@@ -503,13 +514,10 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
-- **MCP sign-in (W3-02a → W3-02b):**
-  - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
-  - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **MCP toggle (W3-02b, after V2/W3-09):** if `mcp_toggle` writes `.claude.json`, set `MCP_TOGGLE_LIVE = false` in both Rust (`structured/choices.rs`) and the UI (`lib/extensions/model.ts`). The switch then becomes next-start only.
 - **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
 - **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
-- **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
