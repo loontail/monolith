@@ -289,6 +289,18 @@ export const commands = {
 	 */
 	sessionSendNow: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_now", { sessionId, itemId }, options)),
 	/**
+	 *  Branch chat (module docs): the user's click on the chat menu's item or on Branch from here
+	 *  (`from_item`, the latest user message's item id). Events of the new chat arrive on
+	 *  `on_events`, as for `session_start`. Refusals: `sourceBusy`, `chatIdentityChanged`,
+	 *  `noTranscript`, `branchPointUnavailable`, the trust gate's, and the launch's
+	 *  (`profileRemoved`, `signInRunning`, `profileCap`, `notSignedIn`, ...); none leaves a row.
+	 */
+	sessionBranch: (sessionId: SessionId, fromItem: string | null, onEvents: Channel<Event_Deserialize[]>, options?: InvokeOptions) => typedError<SessionStarted, CommandError_Serialize>(__TAURI_INVOKE("session_branch", { sessionId, fromItem, onEvents }, options)),
+	/**  The parents a branch continues, oldest first: the lineage view's dividers (a read). */
+	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
+	/**  The parent's history above a branch's divider, a page at a time (module docs). */
+	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
+	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
 	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
@@ -1059,6 +1071,69 @@ export type ForeignWorktree_Serialize = {
 	locked: boolean,
 };
 
+/**  How a chat came from another one (profiles.md §4.1). */
+export type ForkKind = 
+/**  "Branch chat": a new chat of the same account (W3-12). */
+"branch" | 
+/**  "Continue in another account…" (W4-09). */
+"account";
+
+/**
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
+ *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ */
+export type ForkOrigin = ForkOrigin_Serialize | ForkOrigin_Deserialize;
+
+/**
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
+ *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ */
+export type ForkOrigin_Deserialize = {
+	parent: SessionId,
+	parentProfile: ProfileId,
+	/**  The parent's Claude Code conversation the fork starts from (a canonical UUID). */
+	parentVendorSession: string,
+	/**  The parent's last stored event when the fork was taken (its latest fork launch). */
+	forkPointSeq: number,
+	/**  The parent's title then: the divider still names it after the parent was deleted. */
+	parentTitle: string,
+	kind: ForkKind,
+	at: Timestamp,
+	/**
+	 *  The CLI did not fork (its init kept the parent's id): the chat was stopped before it
+	 *  could continue the parent's conversation, and its launches are refused from then on.
+	 */
+	failed?: boolean,
+};
+
+/**
+ *  The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
+ *  launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+ *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
+ *  `fork_point_seq` by reference, never copied (the parent's retention still applies).
+ */
+export type ForkOrigin_Serialize = {
+	parent: SessionId,
+	parentProfile: ProfileId,
+	/**  The parent's Claude Code conversation the fork starts from (a canonical UUID). */
+	parentVendorSession: string,
+	/**  The parent's last stored event when the fork was taken (its latest fork launch). */
+	forkPointSeq: number,
+	/**  The parent's title then: the divider still names it after the parent was deleted. */
+	parentTitle: string,
+	kind: ForkKind,
+	at: Timestamp,
+	/**
+	 *  The CLI did not fork (its init kept the parent's id): the chat was stopped before it
+	 *  could continue the parent's conversation, and its launches are refused from then on.
+	 */
+	failed: boolean,
+};
+
 export type FsChange = {
 	path: string,
 	kind: FsChangeKind,
@@ -1406,6 +1481,41 @@ export type LineIndexInfo_Serialize = {
 	longestLine: number,
 	encoding: string,
 	version: FileVersion_Serialize,
+};
+
+/**  One parent in a branch's history, oldest first ([`session_lineage`]). */
+export type LineageLink = {
+	/**  The parent chat. */
+	sessionId: SessionId,
+	/**  Its title now, or the one the branch kept when the parent was deleted. */
+	title: string,
+	/**  It is still in Dardanus (a deleted parent's events are gone with it). */
+	exists: boolean,
+	archived: boolean,
+	/**  A chat from the terminal days. */
+	terminal: boolean,
+	/**  The parent's stored events up to this seq belong to the branch's history. */
+	upToSeq: number,
+	/**  When the chat after it in the list was branched from it. */
+	at: Timestamp,
+	kind: ForkKind,
+};
+
+/**  One page of a parent's events for the lineage view. */
+export type LineagePage = LineagePage_Serialize | LineagePage_Deserialize;
+
+/**  One page of a parent's events for the lineage view. */
+export type LineagePage_Deserialize = {
+	events: Event_Deserialize[],
+	/**  More events follow (ask again after the last one's `seq`). */
+	more: boolean,
+};
+
+/**  One page of a parent's events for the lineage view. */
+export type LineagePage_Serialize = {
+	events: Event_Serialize[],
+	/**  More events follow (ask again after the last one's `seq`). */
+	more: boolean,
 };
 
 /**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
@@ -2210,6 +2320,12 @@ export type Session_Deserialize = {
 	 *  chats stored before it existed, until their profile's stored pin fills it in.
 	 */
 	startedIdentity?: string | null,
+	/**
+	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
+	 *  into another account). `None` for every other chat and for rows stored before it
+	 *  existed. `parent_session_id` names the same parent.
+	 */
+	fork?: ForkOrigin_Deserialize | null,
 };
 
 export type Session_Serialize = {
@@ -2232,6 +2348,12 @@ export type Session_Serialize = {
 	 *  chats stored before it existed, until their profile's stored pin fills it in.
 	 */
 	startedIdentity: string | null,
+	/**
+	 *  Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
+	 *  into another account). `None` for every other chat and for rows stored before it
+	 *  existed. `parent_session_id` names the same parent.
+	 */
+	fork: ForkOrigin_Serialize | null,
 };
 
 export type SettingKey = 
