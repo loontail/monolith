@@ -1,10 +1,27 @@
 ---
 status: accepted
 date: 2026-11-24
+amended: 2026-11-25 (BR-1 of the redesign, by the user's choice in the reference: identities by Git profile; see "Amended 2026-11-25")
 decision-makers: lead agent (option C and the points listed in "Accepted before this ADR", after spike S8); accepted by the lead at the W4-08a merge; the user may override it
 ---
 
 # Browser embedding and the in-band MCP route
+
+## Amended 2026-11-25: identities by Git profile
+
+W4-08a gave every Monolith account (an AI account) a browser identity, plus a "clean" one. The user's reference for the redesign answers "whose sign-ins does a page use?" with the Git profile: the sign-ins a page needs (a code host, a tracker, a staging system) follow who commits and pushes, not which AI account a chat runs on. Design: [redesign/browser.md](../design/redesign/browser.md) B2, B3, 6.1, 6.2.
+
+What changed:
+
+* **An identity is a Git profile or Private.** Wire form `{kind:"git", id}` and `{kind:"private"}`, folders `git-<id>` and `private`. The pane asks one narrow port which profiles there are (`BrowserProfiles::list`); a profile that is not listed opens nothing. Private is InPrivate, one session for all its tabs.
+* **A removed profile** ends in the pane too (`BrowserState::retire`): its tabs, its processes, its folder and its choice go. What is held goes with the exit or the next start.
+* **Nothing is mixed silently.** No rule maps an AI account to a Git profile. The start deletes the clean identity and what was not kept of an account; what the user had chosen to keep stays, opens nothing and is not offered, until the user moves it to a profile that keeps nothing itself, or deletes it. Each takes a `BrowserClick`. A build that does not know the Git profiles leaves their folders alone.
+* **Gone:** the "Keep cookies?" and SmartScreen questions ("Stay signed in" and SmartScreen are switches in Settings › Browser, off), Do Not Track, site icons, links in the pane by default, a search address of one's own, "Delete identity" (a profile is removed where it was made).
+* **Search** is one of three engines by name, or "Ask": words go nowhere before the user picked one, and no address of an engine crosses IPC.
+
+Alternatives considered: keep the accounts and add profiles (two lists of identities in one menu, and a page signed in twice); map each account to the profile of its projects (a guess about sign-ins, and one account works in several projects); start empty (signs the user out of everything they chose to keep).
+
+The sections below describe the decision as amended.
 
 ## Context and Problem Statement
 
@@ -14,7 +31,7 @@ Monolith gets a browser the user and Claude's agents share (brief §9.6, roadmap
 
 * No page reaches an app command, the file protocol, the dev server or the bridge (ADR 0003 T19).
 * C2, C12 and D4: Anthropic and OpenAI pages never load; no request of Monolith's own.
-* One account's pages and cookies are out of reach of another's.
+* One identity's pages and cookies are out of reach of another's.
 * No debugging port, ever (T20); no page outlives the app (S8 3.10).
 * Agents act only where the user approved, in every permission mode (D4, C11).
 * The port to macOS and Linux (ADR 0019): no WebView2 call outside one module.
@@ -45,8 +62,9 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 
 ### Identities and data
 
-* One identity per Monolith account, one clean, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep accounts apart even if an agent tool had a hole; "delete" and "clear after a crash" are folder operations. The price is measured in "Consequences".
-* Clean and local pages are InPrivate. An account's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to keep it (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
+* One identity per Git profile, one Private, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep identities apart even if an agent tool had a hole; "clear after a crash", "remove" and "move" are folder operations. The price is measured in "Consequences".
+* Private and local pages are InPrivate. A Git profile's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to stay signed in (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
+* The runtime's profile name inside a Git profile's environment stays `account`: the folder it names holds the moved sign-ins, and their key is in the same identity folder, so a rename keeps them readable (live test).
 
 ### What loads
 
@@ -76,7 +94,7 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 * §7 Browser row: own WebView2 controllers, one per tab; Tauri's `unstable` feature is not needed.
 * §9.3: the in-band SDK MCP server for structured chats; the relay as fallback; never the project's `.mcp.json`.
-* §9.6: the block list, approvals in every mode, vendor hosts (not only sign-in hosts), the start refusals and SmartScreen as a user choice, as docs/design/browser.md states them; the fixed tool list is W5-01's and W5-02's.
+* §9.6: the block list, approvals in every mode, vendor hosts (not only sign-in hosts), the start refusals and SmartScreen as a user choice, as docs/design/browser.md states them; the fixed tool list is W5-01's and W5-02's. Amended 2026-11-25: one folder per Git profile and one for Private, instead of one per account.
 
 ### Consequences
 
@@ -87,13 +105,15 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 * Bad, because refusing every vendor subresource also stops a page the user builds that calls those APIs from the browser.
 * Neutral: the runtime's own services (component downloads) stay on unless the user turns them off (Settings › Browser), and are off for local pages.
 * Bad, because a local page with web access is one more process tree, and loads nothing behind a system proxy (the resolver rules stop the proxy's address).
+* Good, because one person's work and private sign-ins stay apart whatever AI account a chat uses, and removing a Git profile leaves nothing of it in the browser.
+* Bad, because sign-ins of an earlier version have to be moved by hand, once; until then they wait unused.
 
 ### Confirmation
 
 * `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
-* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, and source scans (one guard proof, one environment, the commands that make a click).
-* `apps/desktop/src/lib/browser/*.test.ts` (W4-08b): no page before a click, answers, identities, storage, C5.
-* Real-app checks with pictures in docs/reports/w4-08a.md and w4-08b.md. R1-R8 of S8 before W5-01.
+* `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, removed profiles, what earlier versions left and its move, and source scans (one guard proof, one environment, the commands that make a click).
+* `apps/desktop/src/lib/browser/*.test.ts` (W4-08b, BR-1): no page before a click, answers, whose sign-ins a new tab uses, nothing sent before an engine is picked, storage, C5.
+* Real-app checks in docs/reports/w4-08a.md, w4-08b.md and br-1.md. R1-R8 of S8 before W5-01.
 
 ## Pros and Cons of the Options
 
