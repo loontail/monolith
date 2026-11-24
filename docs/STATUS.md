@@ -57,6 +57,28 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-08 (3ff21e5), the trust gate.
+- **What the gate now covers:**
+  - skill, command and agent frontmatter (hooks, pre-approved tools, injected commands);
+  - parent folders up to the repository root, and nested skills to depth 4;
+  - `headersHelper` in `.mcp.json`;
+  - session mods per chat.
+- **The dialog** has two sections: "runs under -p now" and "applies once Claude Code trusts this folder".
+- **Re-ask:** the fingerprint `SCHEME = 2` asks every folder once more, with a note.
+- **Parser:** `saphyr-parser` (MIT/Apache-2.0); a scan takes about 2 ms.
+
+Also merged: W2-12 (9bd0119), managed-policy detection.
+- **Reader:** a read-only policy reader over HKLM, the managed files, HKCU and the project settings. It ranks sources first-wins and keeps values in memory only.
+- **IPC:** `policy_view` and the `policy-changed` event.
+- **UI:**
+  - a Policy badge in the title bar and on the account rows;
+  - Auto turns off under `disableAutoMode`, with the `autoOffByPolicy` warning;
+  - the remember options hide under `allowManagedPermissionRulesOnly`;
+  - the `policyVersionBlocked` refusal.
+- **Key table:** `docs/design/policy.md`.
+
+Gate green (12/12) at d5e8b67.
+
 Also merged: W2-07b (b2b48ad).
 - Project rows show working, needs-you and failed counts while collapsed. A project expands itself once for a waiting chat.
 - An exited chat shows idle, an app exit that cut a turn shows "interrupted", and an unseen result gets a dot (`SessionListItem.interrupted`).
@@ -100,8 +122,8 @@ Gate green (12/12) at c778747.
 
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-03: session lifecycle hardening;
-- W2-12: managed-policy detection;
-- W2-08: trust gate;
+- W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
+- W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
 - W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
 - W2-09: structured tool results and the attachment store. It uses the documented shapes until V1's fixtures arrive.
 
