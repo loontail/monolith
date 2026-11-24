@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{SECRET, corpus, mklink_j, write};
-use dardanus_core::workspace::RootKind;
+use dardanus_core::workspace::{RootKind, SaveEncoding};
 use dardanus_workspace::RootSpec;
 
 #[derive(Clone, Default)]
@@ -88,6 +88,34 @@ fn no_path_name_content_or_token_is_logged() {
         scope: "x".into(),
         read_only: false,
     });
+    // W3-14's writes, allowed and refused (nothing here reaches the Recycle Bin).
+    let read = c.ws.read_text(r, &file, None).unwrap();
+    let enc = SaveEncoding { encoding: read.meta.encoding.clone(), bom: read.meta.bom };
+    let _ = c.ws.access(r, &file);
+    let _ = c.ws.access(r, ".credentials.json");
+    let _ = c.ws.access(r, &format!("{name}-out/secret.txt"));
+    let _ = c.ws.write_text(r, &file, &format!("{SECRET}\nsaved\n"), &enc, Some(&read.version), false);
+    let _ = c.ws.write_text(r, &file, "stale", &enc, Some(&read.version), false);
+    let _ = c.ws.write_text(
+        r,
+        &file,
+        &format!("{SECRET} 日本"),
+        &SaveEncoding { encoding: "windows-1251".into(), bom: false },
+        None,
+        false,
+    );
+    let _ = c.ws.write_text(r, ".mcp.json", SECRET, &enc, None, false);
+    let _ = c.ws.write_text(r, &format!("{name}-out/secret.txt"), SECRET, &enc, None, false);
+    let _ = c.ws.create(r, &format!("{name}-dir"), true);
+    let _ = c.ws.create(r, &format!("{name}-dir/{name}-new.txt"), false);
+    let _ = c.ws.create(r, &format!("{name}-dir/{name}-new.txt"), false);
+    let _ = c.ws.create(r, ".credentials.json", false);
+    let _ = c.ws.rename(r, &format!("{name}-dir/{name}-new.txt"), &format!("{name}-dir/{name}-moved.txt"));
+    let _ = c.ws.rename(r, &format!("{name}-dir"), &format!("{name}-out/{name}-dir"));
+    let _ = c.ws.copy(r, &file, &format!("{name}-copy.txt"));
+    let _ = c.ws.copy(r, &file, ".claude.json");
+    let _ = c.ws.trash(r, &[".mcp.json".into(), format!("{name}-out/secret.txt")], 0);
+    let _ = c.ws.trash(r, &["sub".into()], 0);
     write(&c.proj.join(format!("{name}-2.txt")), SECRET);
     write(&c.proj.join(".git").join("HEAD"), "ref: x\n");
     std::thread::sleep(Duration::from_millis(400));

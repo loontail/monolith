@@ -306,6 +306,8 @@ export const commands = {
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
+	/**  The CLI's `@` matches for `query`, while the picker shows. */
+	sessionFileSuggestions: (sessionId: SessionId, query: string, options?: InvokeOptions) => typedError<FileSuggestionView[], CommandError_Serialize>(__TAURI_INVOKE("session_file_suggestions", { sessionId, query }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -508,6 +510,14 @@ export const commands = {
 	fsResolve: (scope: WsScope, paths: string[], options?: InvokeOptions) => typedError<(RootPath | null)[], CommandError_Serialize>(__TAURI_INVOKE("fs_resolve", { scope, paths }, options)),
 	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
 	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
+	/**
+	 *  A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+	 *  many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
+	 *  goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
+	 *  JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
+	 *  `tooLarge` before reading them.
+	 */
+	fsOpenText: (root: RootId, path: string, encoding: string | null, maxBytes: number | null, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_open_text", { root, path, encoding, maxBytes }, options)),
 	/**  Up to 4 MiB from `offset` (fewer at the end of the file), raw. */
 	fsReadRange: (root: RootId, path: string, offset: number, len: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_read_range", { root, path, offset, len }, options)),
 	/**  Indexes a large text's lines (a 1 GB log in well under a second). */
@@ -528,6 +538,30 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**
+	 *  Whether the editor may save the file: writable, read-only by its attribute (a save asks
+	 *  first), in a read-only root, view-only (it changes what Claude runs), or reached through
+	 *  a link (writes never pass links).
+	 */
+	fsAccess: (root: RootId, path: string, options?: InvokeOptions) => typedError<FileAccess, CommandError_Serialize>(__TAURI_INVOKE("fs_access", { root, path }, options)),
+	/**
+	 *  Saves `text` with the file's encoding and BOM, line breaks exactly as the text carries
+	 *  them. `expected` is the version the text was edited from (null: the file must not exist);
+	 *  another version on disk is `conflict` and nothing is written. `overwriteReadOnly` only
+	 *  after the user agreed to overwrite a read-only file. Returns the version now on disk.
+	 */
+	fsWriteText: (root: RootId, path: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize | null, overwriteReadOnly: boolean, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_write_text", { root, path, text, encoding, expected, overwriteReadOnly }, options)),
+	/**  New File or New Folder (`exists` when the name is taken). */
+	fsCreate: (root: RootId, path: string, isDir: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_create", { root, path, isDir }, options)),
+	/**  Rename, or move inside the root (`exists` when the target is taken). */
+	fsRename: (root: RootId, from: string, to: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_rename", { root, from, to }, options)),
+	/**  Duplicate a file (`exists` when the target is taken). */
+	fsCopy: (root: RootId, from: string, to: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_copy", { root, from, to }, options)),
+	/**
+	 *  Moves files and folders to the Recycle Bin in one operation (Explorer's Undo brings them
+	 *  back); refused on a volume without one. The UI confirms first.
+	 */
+	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -625,10 +659,23 @@ export const commands = {
 	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
 	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
+	/**
+	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
+	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  text names only the chat and the tool (module docs). A read of the store; nothing
+	 *  reaches a CLI.
+	 */
+	attentionNotify: (kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null, options?: InvokeOptions) => typedError<NotifyOutcome, CommandError_Serialize>(__TAURI_INVOKE("attention_notify", { kind, sessionId, requestId }, options)),
+	/**
+	 *  The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
+	 *  "Count on the taskbar button" is off. Nothing else changes.
+	 */
+	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
 };
 
 /** Events */
 export const events = {
+	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -788,6 +835,30 @@ export type ApplyResult_Serialize = {
 	 *  for the next start (CU-15).
 	 */
 	options: ChatOptions_Serialize,
+};
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated = AttentionActivated_Serialize | AttentionActivated_Deserialize;
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Deserialize = {
+	sessionId: SessionId,
+	requestId?: RequestId | null,
+};
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Serialize = {
+	sessionId: SessionId,
+	requestId: RequestId | null,
 };
 
 /**  What `session_background` moved. */
@@ -1018,6 +1089,11 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 export type CliInfo_Serialize = {
@@ -1039,6 +1115,11 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 /**
@@ -1331,11 +1412,37 @@ export type ExtensionReload = "plugins" | "skills" | "outputStyles";
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
 
+/**  Whether the editor may save a file (W3-14), as the write path would decide it. */
+export type FileAccess = 
+/**  Saves go through. */
+"writable" | 
+/**  The read-only attribute is set: a save asks first. */
+"readOnlyAttribute" | 
+/**  The root is read-only (attachments, a picked file). */
+"readOnlyRoot" | 
+/**
+ *  The file changes what Claude runs (`.mcp.json`, `.claude/settings*.json`, managed
+ *  settings): it is never written here.
+ */
+"viewOnly" | 
+/**
+ *  The file is reached through a symbolic link or a junction. Writes never pass through
+ *  links, so it opens read-only.
+ */
+"linked";
+
 /**
  *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
+
+/**  One match of the `@` picker. */
+export type FileSuggestionView = {
+	/**  As the CLI wrote it (relative to the chat's folder). */
+	path: string,
+	isDir: boolean,
+};
 
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
@@ -1555,12 +1662,18 @@ export type FsErrorCode =
  *  The UI does not say which.
  */
 "denied" | "notFound" | 
-/**  The file changed since the version the caller holds (W4-02). */
+/**  The file changed since the version the caller holds (W3-14's version-checked write). */
 "conflict" | "tooLarge" | 
 /**  Not text. */
 "binary" | 
 /**  Another program holds the file without sharing it. */
 "inUse" | 
+/**  The read-only attribute is set: a save asks first, then passes `overwriteReadOnly`. */
+"readOnly" | 
+/**  The text has characters the file's encoding cannot store; nothing was written. */
+"lossy" | 
+/**  The target of a create, rename or copy exists already. */
+"exists" | 
 /**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
 "invalid" | 
 /**  The system call failed for another reason. */
@@ -2110,6 +2223,26 @@ export type ModelInfo_Serialize = {
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
 };
+
+/**  What a notification is about. */
+export type NotifyKind = 
+/**  A card opened (a permission, a question, a plan, an elicitation). */
+"needsYou" | 
+/**  A turn ended and no background task is left. */
+"finished";
+
+/**  What [`attention_notify`] did. */
+export type NotifyOutcome = "shown" | 
+/**  The main window is focused: the user is looking. */
+"focused" | 
+/**  The kind's switch is off. */
+"off" | 
+/**  The card is not open any more. */
+"notOpen" | 
+/**  No notifications on this platform. */
+"unsupported" | 
+/**  Windows refused it (logged). */
+"failed";
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -2983,6 +3116,17 @@ export type RuntimeWarning_Serialize = {
 	detail: string | null,
 };
 
+/**
+ *  How a save encodes the text (W3-14): the encoding and BOM a read reported in its
+ *  [`TextMeta`]. Line breaks are not part of it: a save writes them exactly as the text
+ *  carries them.
+ */
+export type SaveEncoding = {
+	/**  A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
+	encoding: string,
+	bom: boolean,
+};
+
 /**  One attachment as the UI sends it. */
 export type SendAttachment = {
 	name: string,
@@ -3298,7 +3442,29 @@ export type SettingKey =
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
-"terminal.defaultShell";
+"terminal.defaultShell" | 
+/**
+ *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
+ *  `false`. A Windows notification when a card opens while the window is not focused.
+ */
+"notifications.needsYou" | 
+/**
+ *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
+ *  notification when a turn ends with no background task left, while the window is
+ *  not focused.
+ */
+"notifications.finished" | 
+/**
+ *  "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
+ *  cards that wait for the user, as an overlay on the taskbar button.
+ */
+"notifications.badge" | 
+/**
+ *  The Claude Code version whose "updated: re-verify" note the user dismissed in the
+ *  status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
+ *  shows once per version.
+ */
+"attention.cliVersionSeen";
 
 /**  A settings file the CLI skipped (its rules are not in effect and not listed). */
 export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;

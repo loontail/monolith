@@ -121,7 +121,8 @@ export interface Count {
   count: number;
 }
 
-const COUNT_ORDER: readonly Count['kind'][] = [
+/** The order counts read in ("2 agents · 1 command · 1 scheduled"). */
+export const COUNT_ORDER: readonly Count['kind'][] = [
   'agent',
   'workflow',
   'shell',

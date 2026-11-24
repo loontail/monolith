@@ -56,6 +56,7 @@ fn fx() -> Fx {
         user_home: None,
         names_anywhere: dardanus_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
         config_entry_protected: Arc::new(dardanus_adapter_claude::profiles::is_protected_entry),
+        view_only_trees: vec![],
     };
     let ws = Arc::new(Workspace::new(&spec));
     let info =

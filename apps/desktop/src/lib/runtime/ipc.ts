@@ -380,6 +380,7 @@ export const ipcRuntime: Runtime = {
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
+    fileSuggestions: (sessionId, query) => run(() => commands.sessionFileSuggestions(sessionId, query)),
     terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(
@@ -511,5 +512,24 @@ export const ipcRuntime: Runtime = {
   // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
   permissions: {
     rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
+  },
+  // W3-11: notifications and the taskbar count; a click only opens the chat or the card.
+  attention: {
+    notify: (kind, sessionId, requestId) => run(() => commands.attentionNotify(kind, sessionId, requestId)),
+    badge: (count) => run(() => commands.attentionBadge(count)),
+    onActivated: (handler) => {
+      let stop: (() => void) | null = null;
+      let stopped = false;
+      events.attentionActivated
+        .listen((event) =>
+          handler({ sessionId: event.payload.sessionId, requestId: event.payload.requestId ?? null }),
+        )
+        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
+        .catch(() => {});
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
   },
 };

@@ -431,6 +431,10 @@ impl Chat {
         } else {
             r["errors"] = json!(errors);
         }
+        if let Some(ms) = acc.credential_expires_ms {
+            // shape: the real format is unrecorded (V1); `auth status` uses ISO 8601.
+            r["credential_expires_at"] = json!(crate::time::iso_from_unix_ms(ms));
+        }
         if !self.legacy.result {
             r["terminal_reason"] = json!(terminal_reason);
             r["queued_turn_count"] = json!(self.queued_human());
@@ -573,7 +577,7 @@ impl Chat {
             return Ok(Ending::ApiError);
         }
         let mut notes: Vec<String> = Vec::new();
-        self.scenarios(lower, acc, &mut notes)?;
+        self.scenarios(lower, prompt, acc, &mut notes)?;
         if lower.contains("crash") {
             return Ok(Ending::Crash);
         }
@@ -630,6 +634,8 @@ pub(super) struct Acc {
     /// `aborted_tools`).
     aborted_streaming: bool,
     pub(super) denials: Vec<Value>,
+    /// The result's `credential_expires_at` (ms since 1970; the `loginsoon` scenario).
+    pub(super) credential_expires_ms: Option<i64>,
 }
 
 fn text_of(msg: &Value) -> String {

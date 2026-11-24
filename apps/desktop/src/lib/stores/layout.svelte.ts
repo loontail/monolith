@@ -10,6 +10,7 @@ import {
   CHAT_TAB,
   closeOthers,
   closeTab,
+  closeTabs,
   closeToRight,
   emptySet,
   keepTab,
@@ -19,6 +20,7 @@ import {
   patchTab,
   reopenClosed,
   restoreSet,
+  retargetTab,
   type OpenOptions,
   type TabRef,
   type TabSet,
@@ -151,14 +153,51 @@ export class LayoutStore {
   activate(id: string): void {
     this.#update((s) => activate(s, id));
   }
+
+  /**
+   * W3-14: the open files' guard. `hold` returns the tabs that stay open for now (unsaved
+   * files: saved first, or the user is asked); `closed` hears the tabs that went.
+   */
+  closeHooks: {
+    hold(tabs: readonly TabRef[]): readonly string[];
+    closed(tabs: readonly TabRef[]): void;
+  } | null = null;
+
+  /** Closes what `change` closes, minus the tabs the guard holds back. */
+  #close(change: (set: TabSet) => TabSet, force = false): void {
+    const before = this.set;
+    const after = change(before);
+    if (after === before) return;
+    const gone = before.tabs.filter((t) => !after.tabs.some((x) => x.id === t.id));
+    const held = force || !this.closeHooks ? [] : this.closeHooks.hold(gone);
+    if (held.length === 0) this.#update(() => after);
+    else
+      this.#update((s) =>
+        closeTabs(
+          s,
+          gone.filter((t) => !held.includes(t.id)).map((t) => t.id),
+        ),
+      );
+    const closed = gone.filter((t) => !held.includes(t.id));
+    if (closed.length) this.closeHooks?.closed(closed);
+  }
+
   close(id: string): void {
-    this.#update((s) => closeTab(s, id));
+    this.#close((s) => closeTab(s, id));
   }
   closeOthers(id: string): void {
-    this.#update((s) => closeOthers(s, id));
+    this.#close((s) => closeOthers(s, id));
   }
   closeToRight(id: string): void {
-    this.#update((s) => closeToRight(s, id));
+    this.#close((s) => closeToRight(s, id));
+  }
+  /** Closes tabs without asking (their files were saved, or the user discarded them). */
+  forceClose(ids: readonly string[]): void {
+    this.#close((s) => closeTabs(s, ids), true);
+  }
+  /** Points a tab at a renamed or moved file (its id follows the new path). */
+  retarget(id: string, next: TabRef): void {
+    this.#update((s) => retargetTab(s, id, next));
   }
   keep(id: string): void {
     this.#update((s) => keepTab(s, id));

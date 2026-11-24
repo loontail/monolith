@@ -26,10 +26,11 @@ pub const TAG_MOUNT_POINT: u32 = 0xA000_0003;
 pub const TAG_SYMLINK: u32 = 0xA000_000C;
 
 /// Rust's Windows default, so Dardanus never blocks Claude, git or the user (ide §5.2 step 3).
-const SHARE_ALL: FILE_SHARE_MODE = FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0);
+pub(crate) const SHARE_ALL: FILE_SHARE_MODE =
+    FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0);
 
 /// An owned handle, closed on drop.
-pub struct Handle(HANDLE);
+pub struct Handle(pub(crate) HANDLE);
 
 // SAFETY: a file handle may be used and closed from any thread.
 unsafe impl Send for Handle {}
@@ -45,11 +46,11 @@ impl Drop for Handle {
     }
 }
 
-fn wide(path: &str) -> Vec<u16> {
+pub(crate) fn wide(path: &str) -> Vec<u16> {
     path.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-fn os_error(e: windows::core::Error) -> io::Error {
+pub(crate) fn os_error(e: windows::core::Error) -> io::Error {
     // HRESULT_FROM_WIN32 keeps the Win32 code in the low word.
     let code = e.code().0;
     if (code as u32) & 0xFFFF_0000 == 0x8007_0000 {
@@ -338,7 +339,7 @@ pub fn list_dir(dir: &File, cap: usize) -> io::Result<(Vec<RawEntry>, bool)> {
 
 /// The volume root `path` lies on (`\\?\C:` or, for a volume mounted in a folder, that
 /// folder), verbatim and without the trailing separator.
-fn volume_root(path: &str) -> io::Result<String> {
+pub(crate) fn volume_root(path: &str) -> io::Result<String> {
     use windows::Win32::Storage::FileSystem::GetVolumePathNameW;
     let w = wide(path);
     let mut buf = vec![0u16; 1024];

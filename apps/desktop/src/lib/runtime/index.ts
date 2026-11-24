@@ -64,6 +64,7 @@ export const notConnected: Runtime = {
     remove: refuse,
     exportMarkdown: refuse,
     thumbnail: refuse,
+    fileSuggestions: refuse,
     terminalCommand: refuse,
     branch: refuse,
     lineage: refuse,
@@ -94,6 +95,7 @@ export const notConnected: Runtime = {
     restart: refuse,
   },
   permissions: { rules: refuse },
+  attention: { notify: refuse, badge: refuse, onActivated: () => () => {} },
 };
 
 let current: Runtime = ipcRuntime;

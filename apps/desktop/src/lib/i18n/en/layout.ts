@@ -27,6 +27,7 @@ export const layout = area(['layout.'], {
   'layout.chatTab.rename': 'Chat title',
   'layout.kind.chat': 'Chat',
   'layout.kind.file': 'File',
+  'layout.kind.preview': 'Preview',
   'layout.kind.diff': 'Diff',
   'layout.kind.gitRepo': 'Git',
   'layout.kind.browser': 'Browser',
@@ -64,8 +65,4 @@ export const layout = area(['layout.'], {
   'layout.link.click': 'Click',
   'layout.link.keep': 'Ctrl+click',
   'layout.link.keepHint': 'keeps the tab open',
-  'layout.link.unresolved': 'Not a file in this chat’s folders',
-  'layout.link.resolving': 'Looking for the file…',
-  'layout.link.suffix': 'the only file this chat touched ending in {path}',
-  'layout.link.missing': '{path} is not a file in this chat’s folders.',
 });

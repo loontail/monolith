@@ -16,6 +16,7 @@ import type {
   AccountSettings,
   FolderRule,
   TerminalCommand,
+  FileSuggestionView,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -31,6 +32,8 @@ import type {
   BypassResult,
   ChatMode,
   ModelInfo,
+  NotifyKind,
+  NotifyOutcome,
   OutgoingMessage,
   PermissionRules,
   PlanWindow,
@@ -299,6 +302,13 @@ export interface SessionPort {
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
   /**
+   * -> `session_file_suggestions(sessionId, query)`: the CLI's own matches for the composer's
+   * `@` picker (W3-06b; D1 (a)): only while the picker the user opened by typing `@` shows,
+   * debounced 150 ms. `notRunning` without a ready process (the picker lists the folder
+   * itself then), `tooSoon` under 100 ms, `invalidQuery`. A read: nothing is inserted.
+   */
+  fileSuggestions(sessionId: SessionId, query: string): Promise<Result<FileSuggestionView[]>>;
+  /**
    * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
    * lines that resume the chat in the user's own terminal, and whether Dardanus's process
    * holds the conversation. A read; the UI shows the line, the user copies it.
@@ -545,6 +555,22 @@ export interface PermissionsPort {
   rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
 }
 
+/**
+ * Attention (W3-11; docs/design/attention.md): Windows notifications and the taskbar count.
+ * The UI decides when; the core builds the text from the store (the chat's name and the
+ * tool, never a command, path or prompt), shows it only while the window is not focused and
+ * with its switch on. A click reaches the UI as `onActivated` with the chat and the card,
+ * which only opens them: nothing here answers a card (brief 8.4, C4).
+ */
+export interface AttentionPort {
+  /** -> `attention_notify(kind, sessionId, requestId)`: what it did. */
+  notify(kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null): Promise<Result<NotifyOutcome>>;
+  /** -> `attention_badge(count)`: the cards that wait, on the taskbar button (0 clears it). */
+  badge(count: number): Promise<Result<null>>;
+  /** `attention-activated`: the user clicked a notification. Returns the unsubscribe function. */
+  onActivated(handler: (target: { sessionId: SessionId; requestId: RequestId | null }) => void): () => void;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -563,4 +589,5 @@ export interface Runtime {
   readonly usage: UsagePort;
   readonly extensions: ExtensionsPort;
   readonly permissions: PermissionsPort;
+  readonly attention: AttentionPort;
 }

@@ -6,6 +6,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { attention } from './attention';
 import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
@@ -17,8 +18,10 @@ import { lsp } from './lsp';
 import { notices } from './notices';
 import { permissions } from './permissions';
 import { policy } from './policy';
+import { previews } from './previews';
 import type { MockArea } from './registry';
 import { rows } from './rows';
+import { running } from './running';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -59,10 +62,16 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   permissions,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
+  // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
+  previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
+  // W3-01b: background work in a chat of the second project (its Stop goes through activity).
+  running,
+  // W3-11: notifications and the taskbar count (no Windows here).
+  attention,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

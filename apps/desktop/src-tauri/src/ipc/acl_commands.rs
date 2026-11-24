@@ -74,6 +74,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
+    "session_file_suggestions",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -112,7 +113,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_rules_set",
     "profile_set_kind",
     "session_terminal_command",
-    // ---- Workspace (workspace.rs) ----
+    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
     "ws_roots",
     "ws_pick_file",
     "ws_watch",
@@ -121,6 +122,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_stat",
     "fs_resolve",
     "fs_read_text",
+    "fs_open_text",
     "fs_read_range",
     "fs_line_index",
     "fs_read_lines",
@@ -128,6 +130,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    "fs_access",
+    "fs_write_text",
+    "fs_create",
+    "fs_rename",
+    "fs_copy",
+    "fs_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
@@ -154,4 +162,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "lsp_send",
     "lsp_stop",
     "lsp_output",
+    // ---- Attention (notifications.rs) ----
+    "attention_notify",
+    "attention_badge",
 ];

@@ -1,0 +1,381 @@
+// The open files (W3-14): one `FileDoc` per file tab, with what the tab strip, the tree
+// and the footer show (dirty, saving, conflicts, the agent mark, the cursor). The text
+// itself lives in the editor chunk's buffer (`editor/buffer.ts`), loaded lazily with the
+// first file tab, which hangs itself on `doc.buffer`. This module stays light: it is in the
+// main chunk because the tab strip reads it.
+//
+// Also here: one watcher per root that has open files or a tree on screen (W3-06a's
+// `ws_watch`), autosave (L11), the close guard for tabs with unsaved edits, and the agents'
+// writes in flight and edits (read from the sessions store; nothing is sent to a chat, C4).
+
+import { SvelteMap } from 'svelte/reactivity';
+import type { FileAccess, FsChangeBatch, RootInfo, TextMeta, WsScope } from '$lib/ipc/bindings';
+import type { TabRef, TabTarget } from '$lib/layout/tabs';
+import { workspace } from '$lib/workspace';
+import { type ChatLike, editedFiles, type EditedBy, joinPath, normPath, writesInFlight } from './agents';
+import { Autosave, type AutosaveBlock, type AutosaveTarget } from './autosave';
+
+export type DocStatus = 'loading' | 'ready' | 'failed' | 'gone' | 'binary' | 'tooLarge';
+
+/** What a save reported. */
+export type SaveOutcome = 'saved' | 'conflict' | 'readOnly' | 'failed' | 'skipped';
+
+/** The editor chunk's half of an open file. */
+export interface BufferHandle {
+  /** A user save (Ctrl+S, Save All, Keep mine); `overwriteReadOnly` after the user agreed. */
+  save(options?: { overwriteReadOnly?: boolean }): Promise<SaveOutcome>;
+  /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
+  diskChanged(): Promise<void>;
+  dispose(): void;
+}
+
+export interface CursorInfo {
+  line: number;
+  col: number;
+  /** Ranges in the selection. */
+  ranges: number;
+  /** Characters selected over all ranges. */
+  selected: number;
+}
+
+export class FileDoc implements AutosaveTarget {
+  /** Its tab's id (it changes when the file is renamed). */
+  key: string;
+  target = $state.raw<TabTarget>({ scope: { kind: 'project', id: '' } as WsScope, base: '', path: '' });
+  root = $state.raw<RootInfo | null>(null);
+  status = $state<DocStatus>('loading');
+  /** Unsaved edits. */
+  isDirty = $state(false);
+  saving = $state(false);
+  /** The last save's error code (`inUse`, `lossy`, `denied`, …), until the next save. */
+  saveError = $state<string | null>(null);
+  access = $state<FileAccess>('writable');
+  /** The file decoded with errors: read-only until reopened with another encoding. */
+  lossy = $state(false);
+  /** The disk changed, or the file went, under unsaved edits (the banner). */
+  conflict = $state<null | 'changed' | 'deleted'>(null);
+  /** A save met the read-only attribute: the banner offers Overwrite. */
+  askOverwrite = $state(false);
+  /** The file is gone from the disk (a save writes it again). */
+  deleted = $state(false);
+  meta = $state.raw<TextMeta | null>(null);
+  /** "CRLF", "LF", or "Mixed: CRLF 120, LF 3". */
+  eol = $state('');
+  language = $state<string | null>(null);
+  /** "Spaces: 4" or "Tab size: 4". */
+  indent = $state('');
+  band = $state<'full' | 'plain'>('full');
+  bytes = $state(0);
+  cursor = $state.raw<CursorInfo>({ line: 1, col: 1, ranges: 1, selected: 0 });
+  /** Compare is open (the merge view instead of the editor). */
+  comparing = $state(false);
+  /** The footer's toggles. */
+  wrap = $state(false);
+  whitespace = $state(false);
+  buffer: BufferHandle | null = null;
+  /** The buffer is loading (one load at a time). */
+  loading: Promise<void> | null = null;
+  readonly #store: FilesStore;
+
+  constructor(key: string, target: TabTarget, store: FilesStore) {
+    this.key = key;
+    this.target = target;
+    this.#store = store;
+  }
+
+  /** The file's absolute path, as Windows shows it. */
+  get path(): string {
+    return joinPath(this.root?.path ?? this.target.base, this.target.path);
+  }
+
+  get name(): string {
+    return this.target.path.split('/').pop() ?? this.target.path;
+  }
+
+  /** Saves write here (the read-only attribute only asks first). */
+  get writable(): boolean {
+    return (
+      this.status === 'ready' &&
+      !this.lossy &&
+      (this.access === 'writable' || this.access === 'readOnlyAttribute') &&
+      !(this.root?.readOnly ?? false)
+    );
+  }
+
+  dirty(): boolean {
+    return this.isDirty;
+  }
+
+  blocker(): AutosaveBlock | null {
+    if (!this.writable) return 'readOnly';
+    if (this.conflict) return 'conflict';
+    if (this.askOverwrite) return 'readOnly';
+    if (this.saving) return 'saving';
+    if (this.saveError) return 'failed';
+    if (this.#store.agentWriting(this.path)) return 'agent';
+    return null;
+  }
+
+  save(): Promise<SaveOutcome> {
+    return this.buffer?.save() ?? Promise.resolve('skipped');
+  }
+}
+
+interface Watch {
+  refs: number;
+  id: Promise<number | null>;
+  listeners: Set<(batch: FsChangeBatch) => void>;
+}
+
+/** What the store reads from the rest of the app (the real stores, or the tests' fakes). */
+export interface FilesDeps {
+  /** The live chats (the sessions store). */
+  chats(): Iterable<ChatLike>;
+  /** The chats of a project, for the edited marks. */
+  chatsOf(projectId: string): Iterable<ChatLike>;
+}
+
+export class FilesStore {
+  readonly docs = new SvelteMap<string, FileDoc>();
+  readonly autosave: Autosave;
+  /** A tab close waits for the user's answer about unsaved files. */
+  prompt = $state.raw<{ docs: FileDoc[]; tabs: TabRef[] } | null>(null);
+  /** Closes tabs the guard held back, once their files are saved or discarded. */
+  closeNow: ((ids: string[]) => void) | null = null;
+  #deps: FilesDeps;
+  // Bookkeeping, not state: nothing reads these reactively.
+  /* eslint-disable svelte/prefer-svelte-reactivity */
+  readonly #watches = new Map<string, Watch>();
+  readonly #roots = new Map<string, Promise<RootInfo[]>>();
+  /** The roots with open files, each watched once for them. */
+  readonly #tracked = new Map<string, { docs: Set<string>; off: () => void }>();
+  /* eslint-enable svelte/prefer-svelte-reactivity */
+
+  constructor(deps: FilesDeps, autosave = new Autosave()) {
+    this.#deps = deps;
+    this.autosave = autosave;
+  }
+
+  /** The open file of a tab, created on first use. */
+  open(tab: TabRef): FileDoc | null {
+    if (tab.kind !== 'file' || !tab.target) return null;
+    let doc = this.docs.get(tab.id);
+    if (!doc) {
+      doc = new FileDoc(tab.id, tab.target, this);
+      this.docs.set(tab.id, doc);
+    }
+    return doc;
+  }
+
+  get(key: string): FileDoc | undefined {
+    return this.docs.get(key);
+  }
+
+  isDirty(key: string): boolean {
+    return this.docs.get(key)?.isDirty ?? false;
+  }
+
+  /** The tab's file is gone (its tab closed). */
+  release(key: string): void {
+    const doc = this.docs.get(key);
+    if (!doc) return;
+    this.autosave.cancel(key);
+    doc.buffer?.dispose();
+    doc.buffer = null;
+    this.docs.delete(key);
+    this.#untrack(doc);
+  }
+
+  /** A loaded file hears its root's changes (one watch per root for all open files). */
+  track(doc: FileDoc): void {
+    const root = doc.root;
+    if (!root) return;
+    let t = this.#tracked.get(root.id);
+    if (!t) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+      t = { docs: new Set(), off: this.watch(root, (batch) => this.changed(root, batch)) };
+      this.#tracked.set(root.id, t);
+    }
+    t.docs.add(doc.key);
+  }
+
+  #untrack(doc: FileDoc): void {
+    const id = doc.root?.id;
+    const t = id ? this.#tracked.get(id) : undefined;
+    if (!id || !t) return;
+    t.docs.delete(doc.key);
+    if (t.docs.size > 0) return;
+    t.off();
+    this.#tracked.delete(id);
+  }
+
+  /** A renamed or moved file keeps its buffer under its new tab. */
+  retarget(oldKey: string, tab: TabRef): void {
+    const doc = this.docs.get(oldKey);
+    if (!doc || !tab.target) return;
+    this.autosave.cancel(oldKey);
+    this.docs.delete(oldKey);
+    const t = doc.root ? this.#tracked.get(doc.root.id) : undefined;
+    t?.docs.delete(oldKey);
+    t?.docs.add(tab.id);
+    doc.key = tab.id;
+    doc.target = tab.target;
+    this.docs.set(tab.id, doc);
+  }
+
+  // ---- Roots ----
+
+  /** The roots of a scope, asked once per run (ids last one run). */
+  async roots(scope: WsScope, fresh = false): Promise<RootInfo[]> {
+    const key = `${scope.kind}:${scope.id}`;
+    if (fresh || !this.#roots.has(key)) {
+      const ask = workspace
+        .wsRoots(scope)
+        .then((r) => (r.status === 'ok' ? r.data : []))
+        .catch(() => [] as RootInfo[]);
+      this.#roots.set(key, ask);
+      void ask.then((list) => {
+        if (list.length === 0) this.#roots.delete(key);
+      });
+    }
+    return (await this.#roots.get(key)) ?? [];
+  }
+
+  /** The root a tab target lies in (by its folder). */
+  async rootOf(target: TabTarget): Promise<RootInfo | null> {
+    const find = (list: RootInfo[]) =>
+      list.find((r) => r.path.toLowerCase() === target.base.toLowerCase()) ?? null;
+    return find(await this.roots(target.scope)) ?? find(await this.roots(target.scope, true));
+  }
+
+  // ---- Watching ----
+
+  /** Hears a root's change batches until the returned function is called. */
+  watch(root: RootInfo, listener: (batch: FsChangeBatch) => void): () => void {
+    let w = this.#watches.get(root.id);
+    if (!w) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+      const listeners = new Set<(batch: FsChangeBatch) => void>();
+      const id = workspace
+        .watchRoot(root.id, (batch) => {
+          for (const l of listeners) l(batch);
+        })
+        .catch(() => null);
+      w = { refs: 0, id, listeners };
+      this.#watches.set(root.id, w);
+    }
+    const watch = w;
+    watch.refs++;
+    watch.listeners.add(listener);
+    return () => {
+      watch.listeners.delete(listener);
+      watch.refs--;
+      if (watch.refs > 0) return;
+      this.#watches.delete(root.id);
+      void watch.id.then((id) => {
+        if (id !== null) void workspace.wsUnwatch(id).catch(() => undefined);
+      });
+    };
+  }
+
+  /** The open files a batch touches get a look at the disk. */
+  changed(root: RootInfo, batch: FsChangeBatch): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup
+    const paths = new Set(batch.changes.map((c) => c.path.toLowerCase()));
+    const folders = batch.folders.map((f) => f.toLowerCase());
+    for (const doc of this.docs.values()) {
+      if (doc.root?.id !== root.id || !doc.buffer) continue;
+      const rel = doc.target.path.toLowerCase();
+      const hit =
+        batch.rescan ||
+        paths.has(rel) ||
+        folders.some((f) => f === '' || rel === f || rel.startsWith(`${f}/`));
+      if (hit) void doc.buffer.diskChanged();
+    }
+  }
+
+  // ---- Agents ----
+
+  /** An agent writes this file right now (autosave waits). */
+  agentWriting(path: string): boolean {
+    return writesInFlight(this.#deps.chats()).has(normPath(path));
+  }
+
+  /** The chat that edited a file of the project last, by its absolute path. */
+  editedBy(projectId: string, path: string): EditedBy | null {
+    return this.edited(projectId).get(normPath(path)) ?? null;
+  }
+
+  /** The project's edited files (read inside a template or $derived, it follows the chats). */
+  edited(projectId: string): Map<string, EditedBy> {
+    return editedFiles(this.#deps.chatsOf(projectId));
+  }
+
+  // ---- Saving and closing ----
+
+  dirtyDocs(): FileDoc[] {
+    return [...this.docs.values()].filter((d) => d.isDirty);
+  }
+
+  /** Save All: every dirty file that can save now (a conflict waits for its banner). */
+  async saveAll(): Promise<void> {
+    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save())));
+  }
+
+  /** Focus left the editors (the window blurred): autosave what may save. */
+  flushAll(): void {
+    for (const doc of this.dirtyDocs()) this.autosave.flush(doc);
+  }
+
+  /**
+   * The tab strip is closing `tabs`: returns the ids to hold back. A dirty file that can
+   * save now is saved first and then closed; the others ask the user.
+   */
+  hold(tabs: readonly TabRef[]): string[] {
+    const dirty = tabs.flatMap((t) => {
+      const doc = t.kind === 'file' ? this.docs.get(t.id) : undefined;
+      return doc?.isDirty ? [{ tab: t, doc }] : [];
+    });
+    if (dirty.length === 0) return [];
+    void this.#settle(dirty);
+    return dirty.map((d) => d.tab.id);
+  }
+
+  async #settle(dirty: { tab: TabRef; doc: FileDoc }[]): Promise<void> {
+    const ask: { tab: TabRef; doc: FileDoc }[] = [];
+    const close: string[] = [];
+    await Promise.all(
+      dirty.map(async (d) => {
+        if (d.doc.blocker() === null && (await d.doc.save()) === 'saved' && !d.doc.isDirty)
+          close.push(d.tab.id);
+        else ask.push(d);
+      }),
+    );
+    if (close.length) this.closeNow?.(close);
+    if (ask.length) this.prompt = { docs: ask.map((d) => d.doc), tabs: ask.map((d) => d.tab) };
+  }
+
+  /** The prompt's answer: save, discard (close without saving) or keep the tabs open. */
+  async answer(choice: 'save' | 'discard' | 'cancel'): Promise<void> {
+    const prompt = this.prompt;
+    this.prompt = null;
+    if (!prompt || choice === 'cancel') return;
+    if (choice === 'discard') {
+      this.closeNow?.(prompt.tabs.map((t) => t.id));
+      return;
+    }
+    const closable: string[] = [];
+    for (const [i, doc] of prompt.docs.entries()) {
+      const tab = prompt.tabs[i];
+      if (!tab) continue;
+      if (doc.conflict) continue;
+      if ((await doc.buffer?.save()) === 'saved' && !doc.isDirty) closable.push(tab.id);
+    }
+    if (closable.length) this.closeNow?.(closable);
+  }
+
+  /** The strip closed these tabs: their files go. */
+  closed(tabs: readonly TabRef[]): void {
+    for (const tab of tabs) if (tab.kind === 'file') this.release(tab.id);
+  }
+}

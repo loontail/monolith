@@ -4,9 +4,43 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 332cf39 (W3-07 merge, an ADR renumber and a test fix).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 515ae50 (W3-14 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+Merged: W3-14 (515ae50), the editor MVP (report: [reports/w3-14.md](reports/w3-14.md); ADR 0017 editor engine and ADR 0018 autosave and agent edits, both accepted; ADR 0012 updated; perf: `docs/perf/editor-w3-14-2026-11-24.md`). Gate green (12/12).
+- **Editor:** file tabs edit in CodeMirror 6 (11 pinned `@codemirror/*` and related packages, in a lazy chunk; the startup bundle shrank by 66.8 KB). It has highlighting, multi-cursor, find and replace, folding and comments. A 24 px footer inside the file tab shows position, indentation, encoding, mixed line breaks and language.
+- **Saving:** Ctrl+S, Save All, and autosave after 1 s idle and on focus changes. Autosave waits while Claude has an Edit in flight on the file or a card for it. A clean tab reloads on disk change with the cursor kept; a dirty one gets a conflict choice. Mixed CRLF, LF and CR save byte-identical.
+- **Read-only cases:** Claude's config files, files reached through a link, files that did not decode cleanly (with Reopen with encoding…) and read-only roots.
+- **Size bands:** up to 5 MB everything; then the plain editor up to 20 MiB; above that a placeholder that hands off to W3-06b's large-text viewer (`LARGE_TEXT` raised to 20 MiB at the merge).
+- **Write path (`dardanus-workspace`) and the Files tree:** the workspace write commands and `fs_open_text`, and Files with New, Rename, Duplicate, Delete (to the Recycle Bin), move and Copy path. Writes refuse a project folder that was later replaced by a link to a share (ADR 0012); reads still follow it (follow-up below).
+- **Merge:** clean. The branch had already resolved W3-06b's `FilesView.svelte` change at 4aa68ba and renumbered its ADRs to 0017 and 0018 (5b2a2b7). `pnpm install --frozen-lockfile` ran in main for the new packages.
+
+Merged: W3-06b (67435d4), chat previews, the `preview` tab kind, links and rich tool cards (report: [reports/w3-06b.md](reports/w3-06b.md)). Gate green (12/12).
+- **Preview tabs** (`CENTER_TAB_VIEWS.preview`, one lazy chunk per viewer):
+  - images and SVG, with zoom and pan;
+  - video and audio over `dardanus-fs` Range;
+  - Markdown through the chat's safe renderer, loading local images only;
+  - a JSON tree parsed in a worker (up to 50 MB);
+  - a CSV grid over `fs_table_page`;
+  - a log and large-text viewer with ANSI colours and Follow;
+  - hex with a data inspector;
+  - a facts card with "Open with" for everything else. PDF and HTML viewers stay with W4-01.
+- **Links:** paths in code spans, tool rows, tool output, patch headers and MCP resource links become links only once the core resolved them in the chat's roots, batched as one `fs_resolve` per tick. Shares, device paths and missing files stay text. The path menu (right click) offers Open, Attach as context (`@path`, sends nothing), the editors, Explorer and Copy.
+- **Rich cards** from W2-09's structured results: a Read excerpt with line numbers, Edit and Write patches with Review and Open, shell chips (commit, push, branch, PR), MCP resource links, a PDF page strip, finished-agent facts, and result images with a lightbox.
+- **KaTeX 0.19.1 (MIT):** a lazy chunk, with formulas in the chat and in Markdown files. A formula that asks for trust (`\href`, `\url`, `\includegraphics`, `\html*`) stays its source. The main chunk grows by 44,382 B.
+- **Composer:** an `@` file picker over the new `ReadRequest::FileSuggestions` (`session_file_suggestions`, a D1 view read, in the ACL list), with the folder listing as the fallback. PDFs and UTF-8 text files attach as document blocks.
+- **Merge:** clean. It adds the npm dependency `katex`; `pnpm install --frozen-lockfile` ran in main before the gate.
+
+Merged: W3-01b (916c34c), background counts on rows, tabs and the title bar (report: [reports/w3-01b.md](reports/w3-01b.md); activity.md). Gate green (12/12). Frontend only: no new event, command or Rust change.
+- **One number per chat:** `lib/activity/aggregates.ts` counts the CLI's live set plus pending wakeups and crons, which matches the Activity tab's header. Nothing is counted from start and end pairs (brief §8.5). The selectors are `sessions.activity.backgroundOf(id)` and `appWide`; W3-11's status bar reads `appWide.total`.
+- **Where it shows, all through slots:**
+  - a `RunningChip` on chat rows and on the chat tab (the old "N running" chip);
+  - a project sum while collapsed;
+  - a "Background" state, a breathing ring on an idle chat whose work runs on, on both the row and the tab;
+  - a title-bar `RunningPopover`, shown only while the count is above 0.
+- **Popover:** grouped by chat. It has W3-01a's Show in chat and Stop (an agent asks first on its row) and display-only jobs. It closes when the last work ends.
+- **Limits:** a chat this run did not attach counts nothing (for example after a webview reload). The sidebar's "Background" item and the palette's `is:background` still read a stored status that structured chats never set. Both are follow-ups below.
 
 Merged: W3-07 (1083f63), the Permissions view and the elicitation route (report: [reports/w3-07.md](reports/w3-07.md); contract: [design/permissions.md](design/permissions.md); ADR 0016, proposed until V2 Q17; ADR 0009 updated). Gate green (12/12) at 332cf39.
 - **Permissions view (L2, read-only):** a shared view in the panel's Permissions tab and Settings › Permissions, which lists this window's running chats. It shows Allow / Ask / Deny by scope, with marks for managed, session-only, Dardanus's own deny rules and the source file, plus skipped files and Folders. It reads `list_permission_rules` once per open and on Refresh (D1, `session_permission_rules`, in the ACL list); a test pins that no command writes a rule. Permission cards link to it with "View rules…".
@@ -185,6 +219,10 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Editor (W3-14):** the editor opens text files up to 20 MiB (`LARGE_TEXT` raised from 4 MiB). This matches the W2-14 measurement that the plain editor holds at least 21 MB.
+- **Previews (W3-06b):**
+  - Markdown, JSON and CSV open rendered; with a line number they open as source.
+  - `file_suggestions` is a D1 read, floored at 100 ms per process and debounced 150 ms in the UI.
 - **Permissions (W3-07):** the card link reads "View rules…", because the view is read-only (L2).
 - **`/` menu and chips (W3-02c):**
   - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
@@ -374,10 +412,13 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3):
-- **W3-14 (editor MVP: CodeMirror, file tree, save, reload on external change):** also closes the ADR 0012 symlink-to-share gap.
-- **W3-06b (chat previews and preview tabs).**
-- **W3-01b (activity aggregates, adapted to the new layout).**
+Running (wave 3, plus early wave 4):
+- **W3-02b (per-chat extension choices):** also the sign-in overlap fix, the `mcp_toggle` route and `FAKE_CLAUDE_*` passing through clean-env.
+- **W3-11 (attention, notifications, a slim status bar and login expiry):** also attaches running chats at load.
+- **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
+- **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
+- **W4-10 (LSP in the editor):** over W4-12's host channel.
+- **W4-05 (quick open, Ctrl+P, and project search and replace).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -447,12 +488,17 @@ Open follow-ups:
 - **MCP sign-in (W3-02a → W3-02b):**
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
+- **Activity counts (W3-01b):**
+  - For W3-11 (lead decision): after a webview reload, attach running chats at app load so their counts show without opening them. Frontend only: a read, with no stdin write.
+  - For W6-02: point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
-- **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
+- **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
+- **Editor (W3-14), for W3-11:** the editor's status line is a self-contained 24 px footer inside the file tab. W3-11 may move it into the app bar.
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.

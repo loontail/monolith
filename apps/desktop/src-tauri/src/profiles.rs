@@ -18,6 +18,12 @@
 //! The sign-in state lives next to the profile in the settings table
 //! (`profile.state.<id>`); the store has no column for it yet.
 //!
+//! Login expiry (W3-11; B2 CLN-13): `loginExpiresAt` of each `auth status` check replaces
+//! the stored value (null clears it), so a re-login re-reads it; a chat's result that
+//! carries `credential_expires_at` updates it too ([`note_credential_expiry`]). Only these
+//! output fields are read, never a credential file (C2). The UI shows the range from the
+//! value minus 3 days to the value, and warns from 10 days before it.
+//!
 //! Feature switches per profile (`profile.features.<id>`): only the user turns one on, in
 //! Settings › Accounts. "Show Claude's checklist" (W3-01c; decision D7 (3), L17) starts the
 //! profile's chats with Claude's task tools: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in each
@@ -272,6 +278,27 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     save_state(rt, &profile.id, &st)?;
     tracing::info!(profile = %profile.id, verdict = check.verdict.code(), "sign-in checked");
     Ok(accepted)
+}
+
+/// A chat's result reported the login's latest expected end (`credential_expires_at`,
+/// B2 CLN-13): the stored expiry follows it while the profile is signed in. Nothing else
+/// of the profile changes. Returns whether the stored value changed.
+pub(crate) fn note_credential_expiry(rt: &Runtime, id: &ProfileId, at: Timestamp) -> bool {
+    let mut st = load_state(rt, id);
+    if st.removed_at.is_some() || st.sign_in != Some(SignInState::SignedIn) || st.login_expires_at == Some(at) {
+        return false;
+    }
+    st.login_expires_at = Some(at);
+    match save_state(rt, id, &st) {
+        Ok(()) => {
+            tracing::info!(profile = %id, "login expiry from a chat's result");
+            true
+        }
+        Err(e) => {
+            tracing::warn!(profile = %id, error = %e.message, "cannot keep the login expiry");
+            false
+        }
+    }
 }
 
 /// Every profile with its sign-in state (removed ones included, marked).
@@ -817,6 +844,51 @@ mod tests {
             verdict: SignInVerdict::Changed(PinMismatch::Account { reported: true }),
             pin: Some(to),
         }
+    }
+
+    fn signed_in(expires: Option<Timestamp>) -> SignInCheck {
+        SignInCheck {
+            status: AuthStatus {
+                logged_in: true,
+                method: Some("claude.ai".into()),
+                config_directory: None,
+                expires_at: expires,
+                organization: Some("o1".into()),
+            },
+            verdict: SignInVerdict::SignedIn,
+            pin: Some(pin("o1", "h1")),
+        }
+    }
+
+    /// W3-11 (B2 CLN-13): each check re-reads `loginExpiresAt` (a re-login replaces it, a
+    /// null clears it), and a chat's `credential_expires_at` updates it only while signed in.
+    #[test]
+    fn the_login_expiry_is_re_read_and_follows_results() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", None)).unwrap();
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(5)), "never signed in: nothing kept");
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+
+        apply_check(&rt, &id, &signed_in(Some(Timestamp(1_000))), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(1_000)));
+        // A re-login: the new value replaces the old one.
+        apply_check(&rt, &id, &signed_in(Some(Timestamp(9_000))), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(9_000)));
+        // A chat's result says more: kept; the same value again changes nothing.
+        assert!(note_credential_expiry(&rt, &id, Timestamp(8_000)));
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(8_000)));
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(8_000)));
+        // A check without the field: unknown again.
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+
+        // Signed out: a late result does not bring an expiry back.
+        let mut out = signed_in(None);
+        out.verdict = SignInVerdict::NotSignedIn;
+        apply_check(&rt, &id, &out, None).unwrap();
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(7_000)));
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
     }
 
     /// Review finding 9: accepting a changed identity needs the fingerprint of the account

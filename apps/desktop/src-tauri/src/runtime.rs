@@ -585,6 +585,9 @@ pub struct CliInfo {
     /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
     /// this Claude Code version".
     pub thinking_display: bool,
+    /// The Claude Code version Dardanus was verified with: another `version` shows the
+    /// status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+    pub verified_version: String,
 }
 
 /// The installed CLI: every candidate, the one launched, its version and the gate.
@@ -601,6 +604,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         candidates: s.installation.candidates,
         override_active: s.override_active,
         thinking_display: dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
+        verified_version: dardanus_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
     })
 }
 

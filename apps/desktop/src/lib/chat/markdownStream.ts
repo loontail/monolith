@@ -4,8 +4,8 @@
 // Only the last, still growing block is parsed again per frame. A fence that is not closed
 // yet is marked `partial` (shown as plain mono, highlighted once it closes).
 
-import { lexer, type Token } from 'marked';
-import { blocksOf, MAX_MARKDOWN, parseMarkdown, type Block } from '$lib/markdown';
+import type { Token } from 'marked';
+import { blocksOf, lex, MAX_MARKDOWN, parseMarkdown, type Block } from '$lib/markdown';
 
 const normalize = (text: string) => text.replace(/\r\n?/gu, '\n');
 
@@ -41,7 +41,7 @@ export class MarkdownStream {
       this.#covered = 0;
     }
     this.#source = text;
-    const tokens = lexer(text.slice(this.#covered), { gfm: true, breaks: false });
+    const tokens = lex(text.slice(this.#covered));
     let last = tokens.length - 1;
     while (last >= 0 && tokens[last]?.type === 'space') last--;
     for (let i = 0; i < last; i++) {

@@ -42,6 +42,7 @@ pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
+pub(crate) mod mentions;
 pub(crate) mod options;
 pub(crate) mod permissions;
 pub(crate) mod tasks;
@@ -180,6 +181,12 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
     if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
         // The profile's plan limits (W3-05): they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
+    }
+    if matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)
+        && let Some(at) = e.payload["credentialExpiresAt"].as_i64().filter(|t| *t > 0)
+    {
+        // The login's latest expected end, from the result (W3-11, B2 CLN-13).
+        crate::profiles::note_credential_expiry(rt, live.chat.profile_id(), Timestamp(at));
     }
     if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
         // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
@@ -426,6 +433,7 @@ mod tests {
             ".chat.mcp_view(",
             ".chat.mcp_toggle(",
             ".chat.mcp_reconnect(",
+            ".chat.file_suggestions(",
             ".chat.permission_rules(",
             ".chat.choose(",
             ".chat.reload_extensions(",
