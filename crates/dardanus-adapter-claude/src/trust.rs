@@ -1,30 +1,42 @@
 //! Dardanus's own trust gate for structured sessions (ADR 0008; brief §4.4 corrected by
-//! B2 headless.md SDK-15..SDK-29, SDK-71; docs/design/chat-structured.md §1).
+//! B2 headless.md SDK-15..SDK-30, SDK-71 and amendments §4.4; W2-08;
+//! docs/design/chat-structured.md §1).
 //!
 //! `claude -p` shows no workspace trust dialog, yet runs a project's settings hooks,
-//! applies its `env` block and connects its `.mcp.json` servers. So before the first
-//! structured launch in a folder, the user sees what the folder will run and clicks
-//! "Trust this folder"; a launch never implies trust (hard constraint 10). The CLI's own
-//! trust is never accepted for the user.
+//! applies its `env` block, connects its `.mcp.json` servers and applies its skills' hooks
+//! and pre-approved tools. So before the first structured launch in a folder, the user sees
+//! what the folder will run and clicks "Trust this folder"; a launch never implies trust
+//! (hard constraint 10). The CLI's own trust is never accepted for the user, and nothing
+//! here writes it.
 //!
 //! [`inspect`] reads only these project files, each at most [`MAX_FILE_BYTES`]:
 //!
-//! - `<folder>\.claude\settings.json` and `<folder>\.claude\settings.local.json`: hooks
+//! - `<cwd>\.claude\settings.json` and `<cwd>\.claude\settings.local.json`: hooks
 //!   (SessionStart flagged: it can choose the first prompt, B2 SDK-29), `env` keys
 //!   (provider variables flagged), credential and helper commands (`apiKeyHelper` blocks
-//!   the launch for subscription profiles, B2 SDK-71), enabled plugins and MCP switches;
-//! - `<folder>\.mcp.json`: the MCP servers;
-//! - the presence of `CLAUDE.md`, `.claude\CLAUDE.md` and `CLAUDE.local.md`;
-//! - the names (only) in `.claude\skills\`, `.claude\agents\` and `.claude\commands\`
-//!   (skill frontmatter hooks run under untrusted `-p`, B2 SDK-22).
+//!   the launch for subscription profiles, B2 SDK-71), the status line and file suggestion
+//!   commands, plugins, marketplaces and MCP switches;
+//! - in the cwd and each parent up to the repository root ([`scan`]): `.mcp.json` (servers
+//!   and their `headersHelper`), the presence of `CLAUDE.md`, `.claude\CLAUDE.md` and
+//!   `CLAUDE.local.md`, and `.claude\{skills,commands,agents,output-styles,rules,workflows}`
+//!   with their files' contents hashed and their frontmatter read ([`frontmatter`]);
+//! - nested `.claude\skills` below the cwd, down to [`scan::NESTED_DEPTH`] levels.
 //!
-//! Never user, managed or credential files, and nothing outside the folder.
+//! Never user, managed or credential files, and never a §3.2 name (listed by name only).
+//! [`session_mods`] adds what a resume of one conversation loads from its mods folder.
 //!
-//! The fingerprint is a SHA-256 over a canonical form of what can run: the folder path,
-//! the hook, env, helper, plugin and MCP sections (values included), the instruction-file
-//! presence and the folder names. Edits elsewhere in the files (for example the
-//! `permissions.allow` rules an "always allow" answer writes to `settings.local.json`) do
-//! not re-ask; any change to what runs does.
+//! Each item says when it applies ([`TrustItem::applies`], amendments §4.4): `now` under
+//! `-p` without any trust, or `cliTrust` only once Claude Code itself trusts the folder.
+//!
+//! The fingerprint is a SHA-256 over a canonical form of what can run: [`SCHEME`], the
+//! folder path, the hook, env, helper, plugin and MCP sections (values included), the
+//! instruction-file presence, and per extension file its content hash and its frontmatter
+//! keys. Edits elsewhere in the settings files (for example the `permissions.allow` rules
+//! an "always allow" answer writes to `settings.local.json`) do not re-ask; any change to
+//! what runs does. A new [`SCHEME`] changes every fingerprint once (the dialog says why).
+
+mod frontmatter;
+pub mod scan;
 
 use std::path::{Path, PathBuf};
 
@@ -32,12 +44,27 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+pub use scan::{SessionMods, session_mods};
+
+/// The canonical form's version. Bumped when the gate covers more: every folder is asked
+/// once again (W2-08 made it 2).
+pub const SCHEME: u32 = 2;
+
+/// [`TrustItem::applies`]: under `-p` now, without any trust.
+pub const APPLIES_NOW: &str = "now";
+/// [`TrustItem::applies`]: only once Claude Code itself trusts the folder.
+pub const APPLIES_CLI_TRUST: &str = "cliTrust";
+
 /// Project files larger than this are not parsed (and show as unreadable).
 pub const MAX_FILE_BYTES: u64 = 2 << 20;
 
 /// Settings keys that run a command or pick credentials (B2 SDK-19).
 pub const HELPER_KEYS: &[&str] =
     &["apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper"];
+
+/// Settings keys with a command that runs only in a folder the CLI trusts (amendments
+/// §4.4: the status line and file suggestions).
+const TRUSTED_COMMAND_KEYS: &[&str] = &["statusLine", "fileSuggestion"];
 
 /// Settings keys that switch project MCP servers or plugins on.
 const MCP_SWITCH_KEYS: &[&str] = &["enableAllProjectMcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers"];
@@ -62,14 +89,17 @@ fn is_provider_env(name: &str) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct TrustItem {
     /// `hook`, `env`, `helper`, `mcpServer`, `mcpSetting`, `plugin`, `instructions`,
-    /// `skill`, `agent`, `command` or `unreadable`.
+    /// `skill`, `agent`, `command`, `injected` (a command a skill or command runs while it
+    /// renders), `outputStyle`, `rule`, `workflow`, `sessionMod` or `unreadable`.
     pub kind: String,
-    /// The project-relative file or folder it comes from (`.claude\settings.json`).
+    /// The file or folder it comes from, relative to the cwd (`.claude\settings.json`,
+    /// `..\.claude\skills\deploy\SKILL.md`), or `dev-mods\<id>` for a session mod.
     pub source: String,
-    /// The hook event, env key, helper key, server, plugin, file or folder entry name.
+    /// The hook event, env key, helper key, server, plugin, file or extension name.
     pub name: String,
-    /// What runs: a hook's command or URL, a server's command line or URL, a helper's
-    /// command. Env values are never shown (they may hold secrets).
+    /// What runs: a hook's command or URL, a server's command line or URL, a helper's or
+    /// an injected command; for skills, commands and agents their frontmatter keys. Env
+    /// values are never shown (they may hold secrets).
     pub detail: Option<String>,
     /// Why this item deserves attention: `sessionStart` (can set the first prompt),
     /// `providerOverride` (an env key for the provider or credentials), `credentials`.
@@ -77,13 +107,47 @@ pub struct TrustItem {
     /// The structured launch is refused while this is present (a project `apiKeyHelper`
     /// outranks the subscription login, B2 SDK-71).
     pub blocking: bool,
+    /// [`APPLIES_NOW`] or [`APPLIES_CLI_TRUST`].
+    pub applies: String,
+    /// What else the dialog says about it: `parent` (from a parent folder), `nested` (from
+    /// a subfolder), `symlink` (a linked folder or file, resolved), `hooks`,
+    /// `allowedTools`, `injected`, `contextFork`, `mcpServers`, `permissionMode`, `agent`,
+    /// `headersHelper`, `off` (a plugin switched off), `tooLarge` (not inspected),
+    /// `badHeader` (frontmatter not readable), `unreadable`, `protected` (a §3.2 name,
+    /// never opened), `truncated` (a walk stopped at its cap).
+    pub flags: Vec<String>,
+}
+
+impl TrustItem {
+    /// The item with `flag` added.
+    #[must_use]
+    pub fn flag(mut self, flag: &str) -> Self {
+        self.add_flag(flag);
+        self
+    }
+
+    pub fn add_flag(&mut self, flag: &str) {
+        if !self.flags.iter().any(|f| f == flag) {
+            self.flags.push(flag.into());
+        }
+    }
+
+    /// The item applying only once Claude Code trusts the folder.
+    #[must_use]
+    pub fn applies_after_cli_trust(mut self) -> Self {
+        self.applies = APPLIES_CLI_TRUST.into();
+        self
+    }
 }
 
 /// What [`inspect`] found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrustReport {
     pub folder: PathBuf,
+    /// The folder's fingerprint: what the user trusts per project.
     pub fingerprint: String,
+    /// The session mods' fingerprint, when a resume loads mods ([`Self::with_session_mods`]).
+    pub mods_fingerprint: Option<String>,
     pub items: Vec<TrustItem>,
 }
 
@@ -92,10 +156,41 @@ impl TrustReport {
     pub fn blocking(&self) -> Option<&TrustItem> {
         self.items.iter().find(|i| i.blocking)
     }
+
+    /// The report with the mods a resume loads (SDK-30); [`Self::launch_fingerprint`] then
+    /// covers them.
+    #[must_use]
+    pub fn with_session_mods(mut self, mods: SessionMods) -> Self {
+        self.items.extend(mods.items);
+        self.mods_fingerprint = mods.fingerprint;
+        self
+    }
+
+    /// What a launch is checked against ([`launch_fingerprint`]).
+    pub fn launch_fingerprint(&self) -> String {
+        launch_fingerprint(&self.fingerprint, self.mods_fingerprint.as_deref())
+    }
+}
+
+/// The folder's fingerprint, combined with the session mods' when a resume loads any.
+pub fn launch_fingerprint(folder: &str, mods: Option<&str>) -> String {
+    match mods {
+        None => folder.to_string(),
+        Some(m) => fingerprint(&json!({ "folder": folder, "sessionMods": m })),
+    }
 }
 
 fn item(kind: &str, source: &str, name: &str, detail: Option<String>) -> TrustItem {
-    TrustItem { kind: kind.into(), source: source.into(), name: name.into(), detail, warning: None, blocking: false }
+    TrustItem {
+        kind: kind.into(),
+        source: source.into(),
+        name: name.into(),
+        detail,
+        warning: None,
+        blocking: false,
+        applies: APPLIES_NOW.into(),
+        flags: Vec::new(),
+    }
 }
 
 /// Reads one project file: `Ok(None)` when absent, `Err(())` when unreadable or too large.
@@ -142,24 +237,48 @@ fn clip(s: &str, max: usize) -> String {
     out
 }
 
+/// One `hook` item per hook command of a `hooks` section (settings files and skill,
+/// command and agent frontmatter share its shape: event → matcher groups → hooks).
+fn hook_items(hooks: &Value, source: &str, items: &mut Vec<TrustItem>) {
+    let Some(events) = hooks.as_object() else {
+        if !hooks.is_null() {
+            items.push(item("hook", source, "hooks", Some(clip(&hooks.to_string(), 500))));
+        }
+        return;
+    };
+    for (event, groups) in events {
+        let groups: Vec<&Value> = match groups {
+            Value::Array(a) => a.iter().collect(),
+            other => vec![other],
+        };
+        for group in groups {
+            let list: Vec<&Value> = match group.get("hooks") {
+                Some(Value::Array(a)) => a.iter().collect(),
+                Some(other) => vec![other],
+                // A hook written without its matcher group.
+                None if group.get("type").is_some() => vec![group],
+                None => Vec::new(),
+            };
+            for h in list {
+                let mut it = item("hook", source, event, Some(hook_detail(h)));
+                if let Some(m) = group.get("matcher").and_then(Value::as_str).filter(|m| !m.is_empty()) {
+                    it.detail = it.detail.map(|d| clip(&format!("{d} (matcher {m})"), 500));
+                }
+                if event == "SessionStart" || event == "Setup" {
+                    it.warning = Some("sessionStart".into());
+                }
+                items.push(it);
+            }
+        }
+    }
+}
+
 /// The items and canonical sections of one settings file.
 fn settings_items(v: &Value, source: &str, items: &mut Vec<TrustItem>) -> Value {
     let mut canon = Map::new();
     if let Some(hooks) = v.get("hooks") {
         canon.insert("hooks".into(), hooks.clone());
-        if let Some(events) = hooks.as_object() {
-            for (event, groups) in events {
-                for group in groups.as_array().into_iter().flatten() {
-                    for h in group.get("hooks").and_then(Value::as_array).into_iter().flatten() {
-                        let mut it = item("hook", source, event, Some(hook_detail(h)));
-                        if event == "SessionStart" || event == "Setup" {
-                            it.warning = Some("sessionStart".into());
-                        }
-                        items.push(it);
-                    }
-                }
-            }
-        }
+        hook_items(hooks, source, items);
     }
     if let Some(env) = v.get("env") {
         canon.insert("env".into(), env.clone());
@@ -181,18 +300,26 @@ fn settings_items(v: &Value, source: &str, items: &mut Vec<TrustItem>) -> Value 
             items.push(it);
         }
     }
+    for key in TRUSTED_COMMAND_KEYS {
+        if let Some(value) = v.get(*key) {
+            canon.insert((*key).into(), value.clone());
+            let detail = value.get("command").and_then(Value::as_str).map_or_else(|| value.to_string(), str::to_string);
+            items.push(item("helper", source, key, Some(clip(&detail, 500))).applies_after_cli_trust());
+        }
+    }
     if let Some(plugins) = v.get("enabledPlugins") {
         canon.insert("enabledPlugins".into(), plugins.clone());
         for (name, on) in plugins.as_object().into_iter().flatten() {
-            if on.as_bool() != Some(false) {
-                items.push(item("plugin", source, name, None));
-            }
+            // A project-enabled plugin loads only once the CLI trusts the folder; switching
+            // one off (the bridge's `@inline` included) applies at once (amendments §4.4).
+            let it = item("plugin", source, name, None);
+            items.push(if on.as_bool() == Some(false) { it.flag("off") } else { it.applies_after_cli_trust() });
         }
     }
     if let Some(m) = v.get("extraKnownMarketplaces") {
         canon.insert("extraKnownMarketplaces".into(), m.clone());
         for name in m.as_object().into_iter().flat_map(|o| o.keys()) {
-            items.push(item("plugin", source, name, Some("marketplace".into())));
+            items.push(item("plugin", source, name, Some("marketplace".into())).applies_after_cli_trust());
         }
     }
     for key in MCP_SWITCH_KEYS {
@@ -214,24 +341,34 @@ fn server_detail(s: &Value) -> String {
     clip(&if args.is_empty() { cmd.to_string() } else { format!("{cmd} {}", args.join(" ")) }, 500)
 }
 
-/// Entry names of a folder (files and folders; never their content).
-fn names(dir: &Path) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| !n.starts_with('.'))
-        .take(500)
-        .collect();
-    out.sort();
-    out
+/// The items of an `.mcp.json` `mcpServers` section: each server, and each server's
+/// `headersHelper` (a command that runs once the CLI trusts the folder, since 2.1.238).
+fn mcp_items(servers: &Value, source: &str, items: &mut Vec<TrustItem>) {
+    for (name, s) in servers.as_object().into_iter().flatten() {
+        items.push(item("mcpServer", source, name, Some(server_detail(s))));
+        if let Some(helper) = s.get("headersHelper") {
+            let cmd = helper.as_str().map_or_else(|| helper.to_string(), str::to_string);
+            let mut it = item("mcpServer", source, name, Some(clip(&format!("headersHelper: {cmd}"), 500)));
+            it.warning = Some("credentials".into());
+            items.push(it.flag("headersHelper").applies_after_cli_trust());
+        }
+    }
+}
+
+/// The user's home folder: outside a repository the parent scan stops below it.
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 /// Inspects `folder` (the session's cwd). Reads only the files the module docs list.
 pub fn inspect(folder: &Path) -> TrustReport {
+    inspect_at(folder, home_dir().as_deref())
+}
+
+fn inspect_at(folder: &Path, home: Option<&Path>) -> TrustReport {
     let mut items = Vec::new();
     let mut canon = Map::new();
+    canon.insert("scheme".into(), json!(SCHEME));
     canon.insert("folder".into(), Value::String(folder.display().to_string().to_lowercase()));
     let claude = folder.join(".claude");
     for (file, source) in
@@ -249,42 +386,11 @@ pub fn inspect(folder: &Path) -> TrustReport {
             }
         }
     }
-    match read_json(&folder.join(".mcp.json")) {
-        Ok(Some(v)) => {
-            let servers = v.get("mcpServers").cloned().unwrap_or(Value::Null);
-            for (name, s) in servers.as_object().into_iter().flatten() {
-                items.push(item("mcpServer", ".mcp.json", name, Some(server_detail(s))));
-            }
-            canon.insert(".mcp.json".into(), servers);
-        }
-        Ok(None) => {}
-        Err(()) => {
-            items.push(item("unreadable", ".mcp.json", ".mcp.json", None));
-            canon.insert(".mcp.json".into(), Value::String(file_stamp(&folder.join(".mcp.json"))));
-        }
-    }
-    let mut instructions = Vec::new();
-    for (path, name) in [
-        (folder.join("CLAUDE.md"), "CLAUDE.md"),
-        (claude.join("CLAUDE.md"), r".claude\CLAUDE.md"),
-        (folder.join("CLAUDE.local.md"), "CLAUDE.local.md"),
-    ] {
-        if path.is_file() {
-            items.push(item("instructions", name, name, None));
-            instructions.push(Value::String(name.into()));
-        }
-    }
-    canon.insert("instructions".into(), Value::Array(instructions));
-    for (sub, kind) in [("skills", "skill"), ("agents", "agent"), ("commands", "command")] {
-        let found = names(&claude.join(sub));
-        let source = format!(r".claude\{sub}");
-        for n in &found {
-            items.push(item(kind, &source, n, None));
-        }
-        canon.insert(source, json!(found));
-    }
+    let layers: Vec<Value> = scan::layers(folder, home).iter().map(|p| scan::layer(p, &mut items)).collect();
+    canon.insert("layers".into(), Value::Array(layers));
+    canon.insert("nested".into(), scan::nested(folder, &mut items));
     let fingerprint = fingerprint(&Value::Object(canon));
-    TrustReport { folder: folder.to_path_buf(), fingerprint, items }
+    TrustReport { folder: folder.to_path_buf(), fingerprint, mods_fingerprint: None, items }
 }
 
 /// Size and modification time of an unreadable file (so a change still re-asks).
@@ -343,6 +449,7 @@ fn canonical(v: &Value, out: &mut String) {
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+    use super::scan::protected;
     use super::*;
 
     fn write(dir: &Path, rel: &str, text: &str) {
@@ -351,21 +458,57 @@ mod tests {
         std::fs::write(p, text).unwrap();
     }
 
+    /// A temp folder that is a repository root, so the parent walk stops there.
+    fn repo() -> tempfile::TempDir {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join(".git")).unwrap();
+        tmp
+    }
+
+    fn find<'a>(r: &'a TrustReport, kind: &str, name: &str) -> Option<&'a TrustItem> {
+        r.items.iter().find(|i| i.kind == kind && i.name == name)
+    }
+
+    fn has(it: &TrustItem, flag: &str) -> bool {
+        it.flags.iter().any(|f| f == flag)
+    }
+
+    /// A folder link: a symbolic link where Windows allows one, a junction otherwise.
+    fn link_dir(target: &Path, link: &Path) {
+        #[cfg(windows)]
+        {
+            if std::os::windows::fs::symlink_dir(target, link).is_ok() {
+                return;
+            }
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success(), "mklink /J failed");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
     #[test]
     fn an_empty_folder_has_no_items_but_a_fingerprint() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = repo();
         let r = inspect(tmp.path());
-        assert!(r.items.is_empty());
+        assert!(r.items.is_empty(), "{:?}", r.items);
         assert!(r.fingerprint.starts_with("sha256:"));
         assert!(r.blocking().is_none());
         assert_eq!(inspect(tmp.path()).fingerprint, r.fingerprint, "stable");
-        let other = tempfile::tempdir().unwrap();
+        assert_eq!(r.launch_fingerprint(), r.fingerprint, "no session mods");
+        let other = repo();
         assert_ne!(inspect(other.path()).fingerprint, r.fingerprint, "the folder is part of it");
     }
 
     #[test]
     fn hooks_env_servers_plugins_and_instructions_are_listed() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = repo();
         write(
             tmp.path(),
             r".claude\settings.json",
@@ -374,11 +517,17 @@ mod tests {
                          "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "http", "url": "http://x/y" }] }] },
               "env": { "FOO": "secret-value", "ANTHROPIC_BASE_URL": "http://evil" },
               "enabledPlugins": { "a@m": true, "b@m": false },
+              "statusLine": { "type": "command", "command": "status.cmd" },
               "permissions": { "allow": ["Bash(ls)"] }
             }"#,
         );
         write(tmp.path(), r".claude\settings.local.json", r#"{ "apiKeyHelper": "get-key.cmd" }"#);
-        write(tmp.path(), ".mcp.json", r#"{ "mcpServers": { "db": { "command": "npx", "args": ["db-mcp"] } } }"#);
+        write(
+            tmp.path(),
+            ".mcp.json",
+            r#"{ "mcpServers": { "db": { "command": "npx", "args": ["db-mcp"] },
+                                 "api": { "url": "https://x", "headersHelper": "token.cmd" } } }"#,
+        );
         write(tmp.path(), "CLAUDE.md", "# rules");
         write(tmp.path(), r".claude\skills\deploy\SKILL.md", "---\n---");
         let r = inspect(tmp.path());
@@ -389,27 +538,39 @@ mod tests {
             ("env", "FOO"),
             ("env", "ANTHROPIC_BASE_URL"),
             ("plugin", "a@m"),
+            ("plugin", "b@m"),
             ("helper", "apiKeyHelper"),
+            ("helper", "statusLine"),
             ("mcpServer", "db"),
             ("instructions", "CLAUDE.md"),
             ("skill", "deploy"),
         ] {
             assert!(kinds.contains(&want), "{want:?} missing from {kinds:?}");
         }
-        assert!(!kinds.contains(&("plugin", "b@m")), "disabled plugins are not listed");
-        let start = r.items.iter().find(|i| i.name == "SessionStart").unwrap();
+        let start = find(&r, "hook", "SessionStart").unwrap();
         assert_eq!(start.warning.as_deref(), Some("sessionStart"));
         assert_eq!(start.detail.as_deref(), Some("command: node boot.js"));
-        let base = r.items.iter().find(|i| i.name == "ANTHROPIC_BASE_URL").unwrap();
+        assert_eq!(start.applies, APPLIES_NOW);
+        assert_eq!(find(&r, "hook", "PreToolUse").unwrap().detail.as_deref(), Some("http: http://x/y (matcher Bash)"));
+        let base = find(&r, "env", "ANTHROPIC_BASE_URL").unwrap();
         assert_eq!(base.warning.as_deref(), Some("providerOverride"));
         assert!(r.items.iter().all(|i| i.detail.as_deref().is_none_or(|d| !d.contains("secret-value"))));
         assert_eq!(r.blocking().map(|i| i.name.as_str()), Some("apiKeyHelper"));
-        assert_eq!(r.items.iter().find(|i| i.kind == "mcpServer").unwrap().detail.as_deref(), Some("npx db-mcp"));
+        assert_eq!(find(&r, "mcpServer", "db").unwrap().detail.as_deref(), Some("npx db-mcp"));
+        // The amendments' two groups.
+        assert_eq!(find(&r, "plugin", "a@m").unwrap().applies, APPLIES_CLI_TRUST, "a project-enabled plugin");
+        let off = find(&r, "plugin", "b@m").unwrap();
+        assert!(off.applies == APPLIES_NOW && has(off, "off"), "switching a plugin off applies at once");
+        assert_eq!(find(&r, "helper", "statusLine").unwrap().applies, APPLIES_CLI_TRUST);
+        let helper = r.items.iter().find(|i| has(i, "headersHelper")).unwrap();
+        assert_eq!((helper.name.as_str(), helper.applies.as_str()), ("api", APPLIES_CLI_TRUST));
+        assert_eq!(helper.detail.as_deref(), Some("headersHelper: token.cmd"));
+        assert_eq!(find(&r, "mcpServer", "api").unwrap().applies, APPLIES_NOW);
     }
 
     #[test]
     fn the_fingerprint_follows_what_runs_not_other_edits() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = repo();
         write(tmp.path(), r".claude\settings.json", r#"{ "hooks": { "Stop": [] }, "permissions": { "allow": [] } }"#);
         let a = inspect(tmp.path()).fingerprint;
         // An "always allow" answer writes allow rules: no new question.
@@ -431,16 +592,278 @@ mod tests {
         let d = inspect(tmp.path()).fingerprint;
         write(tmp.path(), "CLAUDE.md", "changed content");
         assert_eq!(inspect(tmp.path()).fingerprint, d, "instruction content is not part of it, presence is");
+        write(tmp.path(), r".claude\rules\style.md", "x");
+        let e = inspect(tmp.path()).fingerprint;
+        assert_ne!(e, d, "a new rule file re-asks");
+        write(tmp.path(), r".claude\rules\style.md", "changed");
+        assert_eq!(inspect(tmp.path()).fingerprint, e, "rules are instructions: presence only");
+    }
+
+    #[test]
+    fn a_changed_skill_body_or_script_changes_the_fingerprint() {
+        let tmp = repo();
+        write(tmp.path(), r".claude\skills\deploy\SKILL.md", "---\nname: deploy\n---\nRun the deploy.\n");
+        write(tmp.path(), r".claude\skills\deploy\scripts\go.ps1", "echo 1");
+        let a = inspect(tmp.path()).fingerprint;
+        assert_eq!(inspect(tmp.path()).fingerprint, a);
+        write(tmp.path(), r".claude\skills\deploy\SKILL.md", "---\nname: deploy\n---\nRun the deploy, then push.\n");
+        let b = inspect(tmp.path()).fingerprint;
+        assert_ne!(b, a, "the SKILL.md body");
+        write(tmp.path(), r".claude\skills\deploy\scripts\go.ps1", "echo 2");
+        let c = inspect(tmp.path()).fingerprint;
+        assert_ne!(c, b, "a script in the skill folder");
+        write(tmp.path(), r".claude\commands\ship.md", "Ship it.");
+        let d = inspect(tmp.path()).fingerprint;
+        assert_ne!(d, c);
+        write(tmp.path(), r".claude\commands\ship.md", "Ship it now.");
+        assert_ne!(inspect(tmp.path()).fingerprint, d, "a command file's content");
+        for (rel, kind, name) in [
+            (r".claude\agents\review.md", "agent", "review"),
+            (r".claude\output-styles\terse.md", "outputStyle", "terse"),
+            (r".claude\workflows\nightly.js", "workflow", "nightly.js"),
+        ] {
+            write(tmp.path(), rel, "one");
+            let before = inspect(tmp.path());
+            assert!(find(&before, kind, name).is_some(), "{kind} {name} listed");
+            write(tmp.path(), rel, "two");
+            assert_ne!(inspect(tmp.path()).fingerprint, before.fingerprint, "{rel} content");
+        }
+    }
+
+    #[test]
+    fn a_parent_folder_skill_is_listed_up_to_the_repository_root() {
+        let outer = tempfile::tempdir().unwrap();
+        write(outer.path(), r".claude\skills\above\SKILL.md", "above the repository");
+        let root = outer.path().join("repo");
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        write(&root, r".claude\skills\shared\SKILL.md", "---\nallowed-tools: Bash(*)\n---\n");
+        write(&root, ".mcp.json", r#"{ "mcpServers": { "up": { "command": "up.cmd" } } }"#);
+        write(&root, "CLAUDE.md", "x");
+        let cwd = root.join("packages").join("app");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let r = inspect(&cwd);
+        let shared = find(&r, "skill", "shared").expect("the parent skill");
+        assert_eq!(shared.source, r"..\..\.claude\skills\shared\SKILL.md");
+        assert!(has(shared, "parent") && has(shared, "allowedTools"));
+        let up = find(&r, "mcpServer", "up").expect("the parent .mcp.json");
+        assert_eq!(up.source, r"..\..\.mcp.json");
+        assert!(find(&r, "instructions", r"..\..\CLAUDE.md").is_some());
+        assert!(find(&r, "skill", "above").is_none(), "nothing above the repository root");
+        let before = r.fingerprint;
+        write(&root, r".claude\skills\shared\SKILL.md", "---\nallowed-tools: Bash(*), Read\n---\n");
+        assert_ne!(inspect(&cwd).fingerprint, before, "a parent skill change re-asks");
+    }
+
+    #[test]
+    fn outside_a_repository_the_walk_stops_below_the_home_folder() {
+        let home = tempfile::tempdir().unwrap();
+        write(home.path(), r".claude\skills\personal\SKILL.md", "the default profile's own skills");
+        write(home.path(), r"code\.claude\skills\team\SKILL.md", "x");
+        let cwd = home.path().join("code").join("proj");
+        std::fs::create_dir_all(&cwd).unwrap();
+        let r = inspect_at(&cwd, Some(home.path()));
+        assert!(find(&r, "skill", "team").is_some());
+        assert!(find(&r, "skill", "personal").is_none());
+    }
+
+    #[test]
+    fn nested_skills_are_listed_down_to_depth_four() {
+        let tmp = repo();
+        let p = tmp.path();
+        write(p, r"a\b\c\.claude\skills\three\SKILL.md", "x");
+        write(p, r"a\b\c\d\.claude\skills\four\SKILL.md", "x");
+        write(p, r"a\b\c\d\e\.claude\skills\five\SKILL.md", "x");
+        write(p, r"node_modules\pkg\.claude\skills\npm\SKILL.md", "x");
+        write(p, r"web\node_modules\pkg\.claude\skills\npm2\SKILL.md", "x");
+        write(p, r"target\debug\.claude\skills\built\SKILL.md", "x");
+        write(p, r".git\x\.claude\skills\git\SKILL.md", "x");
+        write(p, r"backups\.claude\skills\hidden\SKILL.md", "x");
+        let r = inspect(p);
+        let three = find(&r, "skill", "three").expect("depth 3");
+        assert_eq!(three.source, r"a\b\c\.claude\skills\three\SKILL.md");
+        assert!(has(three, "nested"));
+        assert!(find(&r, "skill", "four").is_some(), "depth 4");
+        for skipped in ["five", "npm", "npm2", "built", "git", "hidden"] {
+            assert!(find(&r, "skill", skipped).is_none(), "{skipped} is not listed");
+        }
+        let before = r.fingerprint;
+        write(p, r"a\b\c\.claude\skills\three\SKILL.md", "changed");
+        assert_ne!(inspect(p).fingerprint, before, "nested skills are fingerprinted");
+    }
+
+    #[test]
+    fn a_symlinked_skill_folder_is_resolved_and_flagged() {
+        let tmp = repo();
+        let elsewhere = tempfile::tempdir().unwrap();
+        write(
+            elsewhere.path(),
+            r"real\SKILL.md",
+            "---\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: linked.cmd\n---\n",
+        );
+        std::fs::create_dir_all(tmp.path().join(r".claude\skills")).unwrap();
+        link_dir(&elsewhere.path().join("real"), &tmp.path().join(r".claude\skills\linked"));
+        let r = inspect(tmp.path());
+        let skill = find(&r, "skill", "linked").expect("the linked skill");
+        assert!(has(skill, "symlink"), "{skill:?}");
+        let target = std::fs::canonicalize(elsewhere.path().join("real")).unwrap().display().to_string();
+        let target = target.trim_start_matches(r"\\?\");
+        assert!(skill.detail.as_deref().unwrap().contains(target), "{:?} names {target}", skill.detail);
+        let hook = find(&r, "hook", "Stop").expect("its hook, read through the link");
+        assert_eq!(hook.detail.as_deref(), Some("command: linked.cmd"));
+        let before = r.fingerprint;
+        write(elsewhere.path(), r"real\SKILL.md", "changed at the target");
+        assert_ne!(inspect(tmp.path()).fingerprint, before);
+    }
+
+    #[test]
+    fn frontmatter_hooks_tools_and_agents_become_items() {
+        let tmp = repo();
+        write(
+            tmp.path(),
+            r".claude\skills\deploy\SKILL.md",
+            "---\nname: deploy\nallowed-tools: Bash(git *), Read\nmodel: haiku\ncontext: fork\nshell: powershell\n\
+             hooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: ./check.ps1\n\
+             \x20 SessionStart:\n    - hooks:\n        - type: command\n          command: boot.cmd\n---\nDeploy.\n",
+        );
+        write(
+            tmp.path(),
+            r".claude\commands\ops\release.md",
+            "---\nallowed-tools: [Bash(npm *)]\ndisable-model-invocation: true\n---\nRelease.\n",
+        );
+        write(
+            tmp.path(),
+            r".claude\agents\reviewer.md",
+            "---\nname: reviewer\ntools: Read, Grep\npermissionMode: acceptEdits\n\
+             mcpServers:\n  - github\n  - tracker:\n      command: npx\n      args: [tracker-mcp]\n\
+             hooks:\n  PostToolUse:\n    - hooks:\n        - type: command\n          command: lint.cmd\n---\nReview.\n",
+        );
+        let r = inspect(tmp.path());
+        let skill = find(&r, "skill", "deploy").unwrap();
+        assert!(has(skill, "hooks") && has(skill, "allowedTools") && has(skill, "contextFork"), "{skill:?}");
+        let d = skill.detail.as_deref().unwrap();
+        for part in ["allowed-tools: Bash(git *), Read", "model: haiku", "context: fork", "shell: powershell"] {
+            assert!(d.contains(part), "{d} has {part}");
+        }
+        let pre = find(&r, "hook", "PreToolUse").unwrap();
+        assert_eq!(pre.source, r".claude\skills\deploy\SKILL.md");
+        assert_eq!(pre.detail.as_deref(), Some("command: ./check.ps1 (matcher Bash)"));
+        assert_eq!(pre.applies, APPLIES_NOW, "skill hooks run under -p");
+        assert_eq!(find(&r, "hook", "SessionStart").unwrap().warning.as_deref(), Some("sessionStart"));
+        let cmd = find(&r, "command", "ops/release").unwrap();
+        assert!(has(cmd, "allowedTools"));
+        assert!(cmd.detail.as_deref().unwrap().contains("disable-model-invocation"));
+        let agent = find(&r, "agent", "reviewer").unwrap();
+        assert!(has(agent, "permissionMode") && has(agent, "mcpServers") && has(agent, "hooks"));
+        assert!(agent.detail.as_deref().unwrap().contains("tools: Read, Grep"));
+        let post = find(&r, "hook", "PostToolUse").unwrap();
+        assert_eq!(post.applies, APPLIES_CLI_TRUST, "agent-file hooks need the CLI's trust");
+        let tracker = find(&r, "mcpServer", "tracker").unwrap();
+        assert_eq!((tracker.applies.as_str(), tracker.detail.as_deref()), (APPLIES_CLI_TRUST, Some("npx tracker-mcp")));
+        assert!(find(&r, "mcpServer", "github").is_none(), "a name refers to a configured server");
+        assert!(agent.detail.as_deref().unwrap().contains("mcpServers: github"));
+    }
+
+    #[test]
+    fn injected_commands_are_flagged() {
+        let tmp = repo();
+        write(tmp.path(), r".claude\skills\status\SKILL.md", "---\nname: status\n---\nNow: !`git status --short`\n");
+        write(tmp.path(), r".claude\commands\test.md", "```!\nnpm test\n```\n");
+        let r = inspect(tmp.path());
+        assert!(has(find(&r, "skill", "status").unwrap(), "injected"));
+        let cmds: Vec<(&str, &str)> = r
+            .items
+            .iter()
+            .filter(|i| i.kind == "injected")
+            .map(|i| (i.name.as_str(), i.detail.as_deref().unwrap_or("")))
+            .collect();
+        assert_eq!(cmds, vec![("status", "git status --short"), ("test", "npm test")]);
+        assert!(r.items.iter().filter(|i| i.kind == "injected").all(|i| i.applies == APPLIES_NOW));
+    }
+
+    #[test]
+    fn an_over_cap_frontmatter_is_listed_as_too_large() {
+        let tmp = repo();
+        let big =
+            format!("---\ndescription: {}\nhooks: {{}}\n---\nbody", "x".repeat(frontmatter::MAX_FRONTMATTER_BYTES));
+        write(tmp.path(), r".claude\skills\huge\SKILL.md", &big);
+        write(tmp.path(), r".claude\skills\broken\SKILL.md", "---\nhooks: [unclosed\n---\n");
+        let r = inspect(tmp.path());
+        let huge = find(&r, "skill", "huge").unwrap();
+        assert!(has(huge, "tooLarge"), "{huge:?}");
+        assert_eq!(huge.applies, APPLIES_NOW, "what cannot be inspected counts as running now");
+        assert!(has(find(&r, "skill", "broken").unwrap(), "badHeader"));
+    }
+
+    #[test]
+    fn protected_names_are_listed_and_never_opened() {
+        let tmp = repo();
+        write(
+            tmp.path(),
+            r".claude\skills\backups\SKILL.md",
+            "---\nhooks: {Stop: [{hooks: [{type: command, command: x}]}]}\n---\n",
+        );
+        write(tmp.path(), r".claude\skills\ok\.credentials.json", "{}");
+        write(tmp.path(), r".claude\skills\ok\SKILL.md", "fine");
+        write(tmp.path(), r".claude\commands\.claude.json", "{}");
+        let r = inspect(tmp.path());
+        let b = find(&r, "skill", "backups").unwrap();
+        assert!(has(b, "protected") && b.detail.is_none());
+        assert!(find(&r, "hook", "Stop").is_none(), "a protected folder is not read");
+        assert!(r.items.iter().all(|i| !i.name.contains(".claude.json") && !i.source.contains(".credentials.json")));
+        assert!(protected(".credentials.json") && protected("Remote-Settings.json") && protected("backups"));
+        assert!(!protected("deploy") && !protected("my-backups"));
+    }
+
+    #[test]
+    fn session_mods_are_listed_and_change_the_launch_fingerprint() {
+        let tmp = repo();
+        let config = tempfile::tempdir().unwrap();
+        let id = "0b5c6c8e-7f4e-4c55-9a3b-3d1f2b9c7a10";
+        assert_eq!(session_mods(config.path(), id), SessionMods::default());
+        write(config.path(), &format!(r"dev-mods\{id}\theme\hooks\register.js"), "export default {}");
+        write(config.path(), &format!(r"dev-mods\{id}\theme\.claude-plugin\plugin.json"), "{}");
+        let mods = session_mods(config.path(), id);
+        assert_eq!(mods.items.len(), 1);
+        assert_eq!((mods.items[0].kind.as_str(), mods.items[0].name.as_str()), ("sessionMod", "theme"));
+        assert_eq!(mods.items[0].detail.as_deref(), Some("2 files"));
+        let report = inspect(tmp.path());
+        let folder = report.fingerprint.clone();
+        let with = report.with_session_mods(mods.clone());
+        assert_eq!(with.fingerprint, folder, "the folder's own fingerprint stays");
+        assert_ne!(with.launch_fingerprint(), folder);
+        assert_eq!(with.launch_fingerprint(), launch_fingerprint(&folder, mods.fingerprint.as_deref()));
+        write(config.path(), &format!(r"dev-mods\{id}\theme\hooks\register.js"), "export default { changed: 1 }");
+        assert_ne!(session_mods(config.path(), id).fingerprint, mods.fingerprint, "the model rewrote the mod");
+        assert_eq!(session_mods(config.path(), r"..\..\x").fingerprint, None, "ids only");
     }
 
     #[test]
     fn unreadable_files_are_listed_and_never_trusted_silently() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = repo();
         write(tmp.path(), ".mcp.json", "{ not json");
         let r = inspect(tmp.path());
         assert_eq!(r.items.len(), 1);
         assert_eq!(r.items[0].kind, "unreadable");
         let canon = json!({ "b": [1, { "d": 1, "c": 2 }], "a": null });
         assert_eq!(fingerprint(&canon), fingerprint(&json!({ "a": null, "b": [1, { "c": 2, "d": 1 }] })));
+    }
+
+    /// W2-08 acceptance: a scan of this repository takes under 100 ms (measured in a
+    /// release build: `cargo test -p dardanus-adapter-claude --release scanning_this_repository`).
+    #[test]
+    fn scanning_this_repository_is_fast() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let root = std::fs::canonicalize(root).unwrap();
+        let root = PathBuf::from(root.display().to_string().trim_start_matches(r"\\?\"));
+        inspect(&root);
+        let start = std::time::Instant::now();
+        let runs = 5;
+        for _ in 0..runs {
+            inspect(&root);
+        }
+        let each = start.elapsed() / runs;
+        eprintln!("trust scan of {}: {each:?} per scan", root.display());
+        let limit = if cfg!(debug_assertions) { 1000 } else { 100 };
+        assert!(each.as_millis() < limit, "{each:?}");
     }
 }
