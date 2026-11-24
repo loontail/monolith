@@ -6,12 +6,14 @@
   // (./sidebar/slots.ts). The accessible name is "title, account, state" (profiles.md 3.7,
   // T7), then what the glyphs and badges say. Hovering (or focusing) the row shows Archive
   // (Unarchive for an archived chat) and a ⋯ menu with the chat's lifecycle actions (W3-08,
-  // ux-audit P1-8); each runs on the click.
+  // ux-audit P1-8); each runs on the click. W3-01b: an idle chat whose background work runs on
+  // reads "Background", as its chat tab does; the number is a trailing badge.
   import Archive from '@lucide/svelte/icons/archive';
   import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import { showsBackground } from '$lib/activity/aggregates';
   import { rowState, type ChatState } from '$lib/chats';
   import { lifecycleActions } from '$lib/chat/lifecycleMenu';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -36,8 +38,13 @@
   };
   let selected = $derived(ui.chatId === item.session.id);
   let chatState = $derived(rowState(item, ui.unseen.has(item.session.id)));
+  let background = $derived(showsBackground(chatState, sessions.activity.backgroundOf(item.session.id)));
   let name = $derived(
-    [item.session.title, item.profileLabel, i18n.t(STATE_LABEL[chatState])]
+    [
+      item.session.title,
+      item.profileLabel,
+      i18n.t(background ? 'activity.state.background' : STATE_LABEL[chatState]),
+    ]
       .filter((s) => s !== '')
       .join(', '),
   );
@@ -90,7 +97,7 @@
     {#each slots.leading as badge (badge.id)}
       <badge.component {item} />
     {/each}
-    <StateIcon state={chatState} />
+    <StateIcon state={chatState} {background} />
     <span id="{uid}-glyphs" class="contents">
       {#each slots.glyphs as glyph (glyph.id)}
         <glyph.component {item} />

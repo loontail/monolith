@@ -363,6 +363,11 @@ describe('the chat tab and the sidebar (W3-13 layout)', () => {
     expect(idle).not.toContain('aria-label="Idle"');
     expect(attr(tabOf('c2'), 'data-state')).toContain('working');
     expect(attr(tabOf('c3'), 'data-state')).toContain('idle');
+    // Its sidebar row says the same, in its icon and its accessible name.
+    const row = show(ChatRow, { item: app.chat('c1') });
+    expect(attr(row, 'data-state')[0]).toBe('background');
+    expect(row).toContain('Map the crates, Work, Background');
+    expect(attr(show(ChatRow, { item: app.chat('c3') }), 'data-state')[0]).toBe('idle');
   });
 
   it('a collapsed project shows its chats summed, and the sum survives a collapse', () => {

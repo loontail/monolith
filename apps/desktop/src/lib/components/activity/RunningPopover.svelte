@@ -37,6 +37,11 @@
     return () => clearInterval(timer);
   });
 
+  // The last work ended while it was open: it closes, so new work never opens it by itself.
+  $effect(() => {
+    if (total.total === 0 && open) open = false;
+  });
+
   /** The chats whose row question this popover opened: the questions go when it closes. */
   let asked = $state.raw<readonly LiveSession[]>([]);
   $effect(() => {
