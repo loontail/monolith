@@ -40,6 +40,7 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
 mod tasks;
+pub(crate) mod usage;
 
 use lifecycle::{open_or_reopen, title_from};
 use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
@@ -163,6 +164,10 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         let mut o = load_options(rt, &live.id);
         o.add_dirs = (!folders.is_empty()).then_some(folders);
         save_options(rt, &live.id, &o);
+    }
+    if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
+        // The profile's plan limits (W3-05): they inform only, nothing picks an account.
+        usage::remember_limits(rt, live.chat.profile_id(), &e);
     }
     let Ok(db) = rt.db() else { return e };
     if let Err(err) = db.append_event(&mut e) {
@@ -345,6 +350,9 @@ mod tests {
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",
             ".chat.read(",
+            ".chat.check_plan_usage(",
+            ".chat.view_reads(",
+            "ViewOpen::opened(",
             ".handle.send_input(",
             ".handle.interrupt(",
             ".handle.stop(",

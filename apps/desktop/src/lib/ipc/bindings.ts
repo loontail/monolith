@@ -252,6 +252,25 @@ export const commands = {
 	 *  is watched from then on: a change arrives as `policy-changed`.
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
+	/**
+	 *  The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
+	 *  called when it opens, and at most once after each finished turn while it stays open
+	 *  and visible. The runtime sends `get_context_usage {detail:"summary"}` and `get_settings`
+	 *  only within its bound; their answers arrive as `contextUsageReported` and
+	 *  `settingsReported`. A chat that is not open, or has no process, asks for nothing.
+	 */
+	sessionUsageView: (sessionId: SessionId, options?: InvokeOptions) => typedError<UsageViewReads, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId }, options)),
+	/**
+	 *  "Check plan usage": `get_usage`, only on that click (the CLI calls the plan-usage
+	 *  endpoint). Refused with `notRunning` while the chat has no process. Returns the
+	 *  profile's plan limits after the answer.
+	 */
+	sessionCheckPlanUsage: (sessionId: SessionId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_check_plan_usage", { sessionId }, options)),
+	/**
+	 *  A profile's plan limits as its chats last reported them (`rate_limit_event`, "Check
+	 *  plan usage"); empty when none did. A read; nothing reaches a CLI.
+	 */
+	profilePlanLimits: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_plan_limits", { profileId }, options)),
 	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
 	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
@@ -618,8 +637,11 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 { type: "sessionStateChanged" } | 
 /**  The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md). */
 { type: "mcpStatusChanged" } | 
-/**  The context window's use (`get_context_usage`; W3-05). */
-{ type: "contextUsageUpdated" } | 
+/**
+ *  The context window's use and where it goes, the latest kept (`get_context_usage
+ *  {detail:"summary"}` of an open Usage view; W3-05, docs/design/chat-structured.md §14).
+ */
+{ type: "contextUsageReported" } | 
 /**  What the chat loaded: agents, output styles, skills (`initialize`; W3-02a). */
 { type: "sessionCatalogChanged" } | 
 /**  Scheduled work: wakeups and crons (W2-10, docs/design/activity.md). */
@@ -931,6 +953,66 @@ export type ModelInfo_Serialize = {
 };
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits_Deserialize = {
+	windows?: PlanWindow_Deserialize[],
+};
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits_Serialize = {
+	windows: PlanWindow_Serialize[],
+};
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow = PlanWindow_Serialize | PlanWindow_Deserialize;
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow_Deserialize = {
+	/**
+	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+	 *  `overage`, …, or `model_scoped` with its `label`.
+	 */
+	window: string,
+	/**  The display name of a model-scoped window (`get_usage`). */
+	label?: string | null,
+	/**
+	 *  Share of the window used, 0-100; `None` where the CLI did not say (a
+	 *  `rate_limit_event` while allowed carries none).
+	 */
+	usedPercent?: number | null,
+	/**  `allowed`, `allowed_warning` or `rejected` (`rate_limit_event` only). */
+	status?: string | null,
+	/**  When the window resets (ms since 1970). */
+	resetsAt?: Timestamp | null,
+	/**  When it was reported (the event's time). */
+	observedAt: Timestamp,
+};
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow_Serialize = {
+	/**
+	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+	 *  `overage`, …, or `model_scoped` with its `label`.
+	 */
+	window: string,
+	/**  The display name of a model-scoped window (`get_usage`). */
+	label: string | null,
+	/**
+	 *  Share of the window used, 0-100; `None` where the CLI did not say (a
+	 *  `rate_limit_event` while allowed carries none).
+	 */
+	usedPercent: number | null,
+	/**  `allowed`, `allowed_warning` or `rejected` (`rate_limit_event` only). */
+	status: string | null,
+	/**  When the window resets (ms since 1970). */
+	resetsAt: Timestamp | null,
+	/**  When it was reported (the event's time). */
+	observedAt: Timestamp,
+};
 
 /**  Emitted (event name `policy-changed`) when a watched view changed. */
 export type PolicyChanged = PolicyChanged_Serialize | PolicyChanged_Deserialize;
@@ -1579,7 +1661,12 @@ export type SettingKey =
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
-"chat.thinkingSummaries";
+"chat.thinkingSummaries" | 
+/**
+ *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
+ *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
+ */
+"chat.showCostEstimate";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -1817,6 +1904,14 @@ export type TrustStatus_Serialize = {
 };
 
 export type TurnId = string;
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads = {
+	asked: string[],
+};
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
