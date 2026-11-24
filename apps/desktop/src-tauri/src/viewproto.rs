@@ -25,7 +25,8 @@
 //! - `frame-ancestors` names the app origins, so only the UI can frame a viewer.
 //!
 //! GET and HEAD only; a service worker script is refused, so no page can install one.
-//! `https://` on the view and file hosts is answered here with a bare 404 (a CSP host
+//! The WebView2 calls are in window.rs (docs/design/portability.md §2); this file only says what
+//! is served and where a frame may go. `https://` on the view and file hosts is answered here with a bare 404 (a CSP host
 //! source for `http:` also matches `https:`, and nothing else answers those URLs).
 
 use std::borrow::Cow;
@@ -256,7 +257,7 @@ fn answer(status: u16, csp: &str, ctype: Option<&'static str>, body: Cow<'static
     Served { status, headers, body }
 }
 
-fn nothing(status: u16) -> Served {
+pub fn nothing(status: u16) -> Served {
     answer(status, NOTHING_CSP, None, Cow::Borrowed(&[]))
 }
 
@@ -299,7 +300,7 @@ pub fn install(webview: &tauri::webview::PlatformWebview, pages: Arc<Pages>, hos
         host.set(Err(ViewerUnavailable::NotBuilt));
         return;
     }
-    match platform::install(webview, pages) {
+    match crate::window::install_viewer_handler(webview, pages) {
         Ok(()) => {
             tracing::debug!("viewer frames: handler installed for {ORIGIN}");
             host.set(Ok(()));
@@ -308,151 +309,6 @@ pub fn install(webview: &tauri::webview::PlatformWebview, pages: Arc<Pages>, hos
             tracing::warn!(error = %e, "viewer frames: cannot install the handler; PDF and HTML previews are off");
             host.set(Err(ViewerUnavailable::NoHandler));
         }
-    }
-}
-
-#[cfg(windows)]
-mod platform {
-    use std::sync::Arc;
-
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2_22,
-        ICoreWebView2Environment, ICoreWebView2WebResourceRequestedEventArgs,
-    };
-    use webview2_com::{NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr};
-    use windows::Win32::UI::Shell::SHCreateMemStream;
-    use windows::core::{HSTRING, Interface, PWSTR};
-
-    use super::{ORIGIN, Pages, SINKS, Served};
-
-    pub fn install(webview: &tauri::webview::PlatformWebview, pages: Arc<Pages>) -> windows::core::Result<()> {
-        // SAFETY: COM calls on the WebView2 objects tauri hands us, on the thread that owns
-        // them (with_webview runs on the UI thread); the handler runs there too.
-        unsafe {
-            let core = webview.controller().CoreWebView2()?;
-            // Frames, dedicated, shared and service workers: only the source-kinds filter
-            // covers them all; without it a request from a shared worker would go to the
-            // network (127.0.0.1), so there is no fallback to the old filter.
-            let core22 = core.cast::<ICoreWebView2_22>()?;
-            for origin in std::iter::once(ORIGIN).chain(SINKS) {
-                core22.AddWebResourceRequestedFilterWithRequestSourceKinds(
-                    &HSTRING::from(format!("{origin}/*")),
-                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
-                )?;
-            }
-            let env = webview.environment();
-            let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                respond(&env, &args, &pages);
-                Ok(())
-            }));
-            let mut token = 0i64;
-            core.add_WebResourceRequested(&handler, &mut token)?;
-
-            // Frames go nowhere but the viewer origin, whatever the page's CSP says (the dev
-            // page has none: `tauri dev` loads the Vite server directly).
-            let guard = NavigationStartingEventHandler::create(Box::new(|_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let mut uri = PWSTR::null();
-                args.Uri(&mut uri)?;
-                let uri = take_pwstr(uri);
-                if !super::frame_may_navigate(&uri) {
-                    args.SetCancel(true)?;
-                    let scheme = uri.split(':').next().unwrap_or("");
-                    tracing::warn!(scheme, "viewer frames: a frame navigation was blocked");
-                }
-                Ok(())
-            }));
-            let mut token = 0i64;
-            core.add_FrameNavigationStarting(&guard, &mut token)?;
-        }
-        Ok(())
-    }
-
-    /// Answers a request for a claimed URI; every claimed URI gets an answer (a 404 at
-    /// worst), because one without an answer would go to the network.
-    unsafe fn respond(
-        env: &ICoreWebView2Environment,
-        args: &ICoreWebView2WebResourceRequestedEventArgs,
-        pages: &Pages,
-    ) {
-        // SAFETY: see `install`.
-        unsafe {
-            let Ok(request) = args.Request() else { return };
-            let mut uri = PWSTR::null();
-            if request.Uri(&mut uri).is_err() {
-                return;
-            }
-            let uri = take_pwstr(uri);
-            if !Pages::claims(&uri) {
-                return;
-            }
-            let served = served_for(&request, &uri, pages);
-            if set(env, args, &served).is_err() {
-                // A 404 with no body, the simplest answer there is.
-                let _ = set(env, args, &super::nothing(404));
-                tracing::warn!("viewer frames: an answer failed; sent a 404");
-            }
-        }
-    }
-
-    unsafe fn served_for(
-        request: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2WebResourceRequest,
-        uri: &str,
-        pages: &Pages,
-    ) -> Served {
-        // SAFETY: see `install`.
-        unsafe {
-            let mut method = PWSTR::null();
-            let method = if request.Method(&mut method).is_ok() { take_pwstr(method) } else { String::new() };
-            let service_worker = request
-                .Headers()
-                .ok()
-                .and_then(|h| {
-                    let mut v = PWSTR::null();
-                    h.GetHeader(&HSTRING::from("Service-Worker"), &mut v).ok()?;
-                    Some(take_pwstr(v))
-                })
-                .is_some_and(|v| !v.is_empty());
-            pages.serve(&method, uri, service_worker)
-        }
-    }
-
-    unsafe fn set(
-        env: &ICoreWebView2Environment,
-        args: &ICoreWebView2WebResourceRequestedEventArgs,
-        served: &Served,
-    ) -> windows::core::Result<()> {
-        // SAFETY: see `install`.
-        unsafe {
-            let mut headers = String::new();
-            for (k, v) in &served.headers {
-                headers.push_str(k);
-                headers.push_str(": ");
-                headers.push_str(v);
-                headers.push_str("\r\n");
-            }
-            let stream = if served.body.is_empty() { None } else { SHCreateMemStream(Some(&served.body)) };
-            let response = env.CreateWebResourceResponse(
-                stream.as_ref(),
-                i32::from(served.status),
-                &HSTRING::from(served.reason()),
-                &HSTRING::from(headers),
-            )?;
-            args.SetResponse(&response)
-        }
-    }
-}
-
-#[cfg(not(windows))]
-mod platform {
-    use std::sync::Arc;
-
-    use super::Pages;
-
-    pub fn install(_webview: &tauri::webview::PlatformWebview, _pages: Arc<Pages>) -> Result<(), String> {
-        Err("viewer frames are Windows-only".to_owned())
     }
 }
 

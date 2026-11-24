@@ -148,8 +148,8 @@
         "postMs": 0.1,
         "detached": true,
         "receivedBytes": 104857600,
-        "receivedMs": 93,
-        "parsedMs": 149
+        "receivedMs": 94,
+        "parsedMs": 157
       }
     },
     {

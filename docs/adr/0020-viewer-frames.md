@@ -31,7 +31,7 @@ Chosen option: B.
 
 ### The origin
 
-`http://dardanus-view.localhost`, answered by `src-tauri/src/viewproto.rs` on the main webview only, for every request source kind (frames, dedicated, shared and service workers). Tauri lists no such protocol, so `Webview::is_local_url` calls its IPC remote, and the ACL refuses it: no capability lists `remote` URLs. The handler needs `ICoreWebView2_22`; without it, or without the embedded pages, `viewer_status` says so and the UI makes no frame, because the host would then resolve to 127.0.0.1.
+`http://dardanus-view.localhost`, answered on the main webview only: `src-tauri/src/viewproto.rs` says what is served, `window.rs` holds the WebView2 calls (docs/design/portability.md §2), for every request source kind (frames, dedicated, shared and service workers). Tauri lists no such protocol, so `Webview::is_local_url` calls its IPC remote, and the ACL refuses it: no capability lists `remote` URLs. The handler needs `ICoreWebView2_22`; without it, or without the embedded pages, `viewer_status` says so and the UI makes no frame, because the host would then resolve to 127.0.0.1.
 
 It serves only the files build.rs embedded from `apps/desktop/src-viewers/dist/`, each page in its own folder (`pdf/`, `html/`). GET and HEAD only; service worker scripts are refused; every claimed address gets an answer, a 404 at worst.
 
@@ -92,7 +92,7 @@ A folder in `src-viewers/`, a `Page` with its policy in `viewproto.rs`, the page
 * Bad, because the safety of the origin rests on `is_local_url` (T24). The gate has a mock-runtime test, and a test that fails when Cargo.lock's Tauri stack differs from the last recorded live probe.
 * Bad, because with the frame's CSP switched off, the ACL-exempt channel fetch still answers (T17); only the CSP keeps a frame from it.
 * Bad, because the viewers' build must run before a build that should have them. `tauri dev` and `tauri build` do it; a plain `cargo build` embeds whatever is in `dist/`.
-* Neutral: the handler runs on the UI thread, from memory. It is Windows-only: elsewhere the install is refused, `viewer_status` says `noHandler`, and the UI offers the file's own app (ADR 0019, "refuse, never approximate").
+* Neutral: the handler runs on the UI thread, from memory. It is Windows-only: elsewhere `install_viewer_handler` returns `Unsupported`, `viewer_status` says `noHandler`, and the UI offers the file's own app (ADR 0019, "refuse, never approximate").
 
 ### Confirmation
 
