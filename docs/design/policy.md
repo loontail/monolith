@@ -55,7 +55,7 @@ Tests: one per key in `policy.rs` over fixture files in a temporary managed fold
 
 - Before every launch: `ClaudeAdapter::prepare` reads the view for the profile and the launch folder after resolving the CLI (so `versionBlocked` uses the version that would run). A blocked version refuses the launch before anything is locked or spawned.
 - Chats keep the view of their latest launch (`ChatShared.policy`): it decides the launch mode and whether cards drop rule-saving options. PTY sessions take `noRememberRules` into `SessionOptions.managed_rules_only`.
-- For the UI: `policy_view` reads on demand, and every view the UI asked for (the latest 32) is read again every 3 s; a change is sent as `policy-changed`. This is how a settings-file edit reaches the badge and the disabled options while the app runs.
+- For the UI: `policy_view` reads on demand, and every view the UI asked for (the latest 32) is read again every 3 s; a change is sent as `policy-changed`. This is how a settings-file edit reaches the badge and the disabled options while the app runs. The watch resolves each view's folders once (when the UI asks) and looks up the CLI's version only for views with a version range, at most once a minute.
 
 ## Events
 
@@ -80,7 +80,7 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 ## Consuming PolicyView
 
 - Rust, at a launch: `Prepared.policy` (`crate::adapter`) inside the adapter; `ChatShared::rules_only()` for cards. Anything else: `ClaudeAdapter::policy_view_blocking(&profile, Some((&project_id, &folder)), cli_version)`, then `view.has(PolicyEffect::…)` / `view.keys_with(…)`. A new row goes into `policy::RULES` with its test, never a second reader.
-- Desktop: `crate::policy::read(rt, &profile_id, project_id, cli)`.
+- Desktop: `crate::policy::target(rt, &profile_id, project_id)?.read(&rt.adapter.config().policy, cli)`.
 - UI: `policy` store (`$lib/stores`): `await policy.ensure(profileId, projectId)` in an effect, then `policy.view(profileId, projectId)`, `policy.autoOff(…)`, `policy.rulesOff(…)` (an account-level view counts for its folders). Pure helpers in `$lib/policy/model` (`hasEffect`, `shown`, `groups`, `modeOff`); labels in `lib/i18n/en/policy.ts`.
 
 ## UI
