@@ -1,7 +1,9 @@
 //! Background work on the structured transport (docs/design/activity.md): a background
 //! agent outlives the turn that launched it and ends with its task (W2-13, CU-05 = BT-13);
 //! the task events, the per-task controls and the close rules (W2-10: BT-10 automatic part,
-//! BT-14, orchestration P0 gap 3, G10, G13, G16, D9). fake-claude in `-p` stream-json mode.
+//! BT-14, orchestration P0 gap 3, G10, G13, G16, D9); W3-01a's Accept lines that need the
+//! runtime (live counts, Esc with `perTaskStopAffordance`). fake-claude in `-p` stream-json
+//! mode.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -182,29 +184,96 @@ async fn stop_task_goes_out_only_on_the_click_and_the_task_ends_stopped() {
     chat.terminate().await.unwrap();
 }
 
-/// Esc's interrupt without `perTaskStopAffordance` also ends the background agents (the CLI
-/// "fails closed"): what the Esc and Stop confirm warns about. `initialize` declares
-/// `forwardSubagentText` and no `perTaskStopAffordance` (L4, L5).
+/// W3-01a Accept: Esc leaves background agents running. `initialize` declares
+/// `forwardSubagentText` and, with the visible per-task Stop, `perTaskStopAffordance` (L4,
+/// L5), so the interrupt ends the turn only (the CLI "fails closed" without it). The
+/// agent then stops only on its own Stop click.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_interrupt_ends_background_agents_while_per_task_stop_is_off() {
+async fn esc_leaves_background_agents_running_with_per_task_stop() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "60000")).await;
     let profile = h.signed_in_profile().await;
-    let (chat, mut rec, _) = after_turn(&h, &profile, "background please").await;
+    let (chat, mut rec, _) = after_turn(&h, &profile, "background bgshell please").await;
     let init = h.log_events("initialize").remove(0);
-    assert_eq!(init["per_task_stop"], false);
+    assert_eq!(init["per_task_stop"], true);
     assert_eq!(init["forward_subagent_text"], true);
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
     assert_eq!(
         (started.payload["perTaskStopAffordance"].as_bool(), started.payload["forwardSubagentText"].as_bool()),
-        (Some(false), Some(true))
+        (Some(true), Some(true))
     );
+    let agent = rec.seen.iter().find(|e| e.kind == EventKind::TaskStarted && e.payload["kind"] == "agent").unwrap();
+    let agent = agent.payload["taskId"].as_str().unwrap().to_string();
     let from = rec.mark();
     chat.send(text("lengthy reply")).await.unwrap();
     rec.wait_from(from, "working", |e| state(e, "working")).await;
     chat.interrupt().await.unwrap();
-    let ended = rec.next_kind(from, EventKind::TaskEnded).await;
-    assert_eq!(ended.payload["status"], "stopped");
     rec.next_kind(from, EventKind::TurnFailed).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        !rec.seen[from..].iter().any(|e| e.kind == EventKind::TaskEnded),
+        "the interrupt ends no background task: {:?}",
+        rec.kinds()
+    );
+    assert!(h.log_events("stop_task").is_empty());
+    assert_eq!(h.log_events("interrupt").len(), 1);
+    // The agent and the shell still run: the CLI's set lists both after the interrupt too.
+    let set = rec.seen.iter().rfind(|e| e.kind == EventKind::BackgroundTasksChanged).unwrap();
+    let kinds: Vec<&str> = set.payload["tasks"].as_array().unwrap().iter().filter_map(|t| t["kind"].as_str()).collect();
+    assert_eq!(kinds, ["agent", "shell"], "{}", set.payload);
+    // Its own Stop, on the click, ends it.
+    let mark = rec.mark();
+    chat.stop_task(&UserAction::clicked("session_stop_task"), &agent).await.unwrap();
+    let ended = rec.next_kind(mark, EventKind::TaskEnded).await;
+    assert_eq!(
+        (ended.payload["taskId"].as_str(), ended.payload["status"].as_str()),
+        (Some(agent.as_str()), Some("stopped"))
+    );
+    chat.terminate().await.unwrap();
+}
+
+/// W3-01a Accept: a background agent and a background shell appear with live counts (the
+/// agent's tool uses and tokens grow from `task_progress`; the shell is in the CLI's set
+/// with its call), and none of it writes to the CLI.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_background_agent_and_a_background_shell_appear_with_live_counts() {
+    let h = Harness::new(
+        Options::default().knob("FAKE_CLAUDE_BACKGROUND_MS", "60000").knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "120"),
+    )
+    .await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec, at) = after_turn(&h, &profile, "background nested bgshell wakeup please").await;
+    let stdin = stdin_lines(&h).len();
+    let tasks: Vec<Event> = rec.seen.iter().filter(|e| e.kind == EventKind::TaskStarted).cloned().collect();
+    let by_kind = |kind: &str| tasks.iter().filter(|e| e.payload["kind"] == kind).cloned().collect::<Vec<_>>();
+    let (agents, shells) = (by_kind("agent"), by_kind("shell"));
+    assert_eq!((agents.len(), shells.len()), (2, 1), "{:#?}", rec.kinds());
+    let parent = agents[0].payload["taskId"].as_str().unwrap().to_string();
+    assert_eq!(agents[1].payload["parentTaskId"], parent.as_str(), "the tree follows parentTaskId");
+    let shell = &shells[0].payload;
+    assert_eq!((shell["taskId"].as_str(), shell["background"].as_bool()), (Some("bash_1"), Some(true)));
+    assert!(shell["toolUseId"].as_str().is_some_and(|c| !c.is_empty()), "Show in chat needs the call");
+    let set = rec.seen.iter().rfind(|e| e.kind == EventKind::BackgroundTasksChanged).unwrap();
+    let ids: Vec<&str> = set.payload["tasks"].as_array().unwrap().iter().filter_map(|t| t["taskId"].as_str()).collect();
+    assert!(ids.contains(&parent.as_str()) && ids.contains(&"bash_1"), "{ids:?}");
+    // The scheduled wakeup is listed beside them.
+    let schedule = rec.seen.iter().rfind(|e| e.kind == EventKind::ScheduleChanged).expect("the wakeup");
+    assert_eq!(schedule.payload["jobs"][0]["source"], "wakeup");
+    // Live counts: later frames carry more tool uses and tokens for the same task.
+    let first = rec
+        .wait_from(at, "progress", |e| e.kind == EventKind::TaskProgress && e.payload["taskId"] == parent.as_str())
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let mark = rec.mark();
+    let later = rec
+        .wait_from(mark, "more progress", |e| {
+            e.kind == EventKind::TaskProgress && e.payload["taskId"] == parent.as_str()
+        })
+        .await;
+    let uses = |e: &Event| e.payload["usage"]["toolUses"].as_u64().unwrap();
+    let tokens = |e: &Event| e.payload["usage"]["tokens"].as_u64().unwrap();
+    assert!(uses(&later) > uses(&first) && tokens(&later) > tokens(&first), "{} then {}", first.payload, later.payload);
+    assert!(later.kind.is_transient(), "progress frames are not stored");
+    assert_eq!(stdin_lines(&h).len(), stdin, "showing them writes nothing");
     chat.terminate().await.unwrap();
 }
 
@@ -309,7 +378,13 @@ async fn eviction_closes_an_idle_chat_with_its_note_and_the_launch_goes_through(
 async fn a_process_that_outlives_its_input_is_finishing_background_work() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_EOF_LINGER_MS", "15000")).await;
     let profile = h.signed_in_profile().await;
-    let (chat, _rec, _) = after_turn(&h, &profile, "hello").await;
+    let (chat, mut rec, _) = after_turn(&h, &profile, "hello").await;
+    // The CLI's `idle` may arrive after the turn's result (P15), and until then the chat is
+    // busy (`cli_busy`), so `close_idle` waits for it. The only turn's `running` comes first.
+    rec.wait_from(0, "the CLI's idle state", |e| {
+        e.kind == EventKind::SessionStateChanged && e.payload["state"] == "idle"
+    })
+    .await;
     assert!(chat.close_idle(&UserAction::clicked("profile_stop_idle_chats")).await);
     let started = Instant::now();
     let err = chat.send(text("next")).await.unwrap_err();

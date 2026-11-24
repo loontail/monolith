@@ -4,6 +4,7 @@ import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
 import { ChatTimeline, TextItem, ThinkingItem, ToolItem, TurnItem } from './timeline.svelte';
+import { lineState } from '$lib/activity/model';
 import { queuedRows, tailRow } from './view';
 
 let seq = 0;
@@ -55,8 +56,8 @@ const permission = (id: string): Value => ({
   expiresAt: null,
 });
 
-describe('the Working row after an approval (BT-18, bugs-reported 7)', () => {
-  it('shows Working while the answered card is the last item', () => {
+describe('the indicator after an approval (BT-18, bugs-reported 7)', () => {
+  it('the activity line says Working while the answered card is the last item', () => {
     const { timeline } = manual();
     timeline.apply(
       events(
@@ -68,11 +69,23 @@ describe('the Working row after an approval (BT-18, bugs-reported 7)', () => {
       ),
     );
     expect(timeline.items.at(-1)?.kind).toBe('card');
+    // W3-01a: the line above the composer shows it, whatever the last row is (ux-audit P0-1).
+    const line = (cards: { requestId: string; tool: string }[]) =>
+      lineState({
+        working: true,
+        cards,
+        items: timeline.items,
+        turnStartedAt: timeline.turnStartedAt,
+        turnOutput: timeline.turnOutput,
+        retrying: null,
+        queued: 0,
+      });
+    expect(line([])).toMatchObject({ kind: 'working', since: timeline.turnStartedAt });
+    // While a card is open the line says "Waiting for you" with its tool.
+    expect(line([{ requestId: 'c2', tool: 'Bash' }])).toMatchObject({ kind: 'waiting', tool: 'Bash' });
+    // The list has no Working row.
     const facts = { running: true, refused: false, turnOpen: timeline.turnOpen, empty: false };
-    expect(tailRow({ ...facts, state: 'working', last: timeline.items.at(-1) })).toMatchObject({
-      tail: 'working',
-    });
-    // While the card is open the state says "needs you" and no Working row shows.
+    expect(tailRow({ ...facts, state: 'working', last: timeline.items.at(-1) })).toBeNull();
     expect(tailRow({ ...facts, state: 'needsYou', last: timeline.items.at(-1) })).toBeNull();
   });
 });
