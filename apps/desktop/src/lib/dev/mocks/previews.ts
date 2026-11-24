@@ -175,6 +175,8 @@ function turn(): Script {
       '',
       'The chart: ![The weekly chart](docs/previews/chart.png)',
       '',
+      'Documents and data: `docs/previews/budget.xlsx`, `docs/previews/people.sqlite`, `docs/previews/events.parquet`, `docs/previews/source.zip`, `docs/previews/plan.docx`, `docs/previews/review.pptx`, `docs/previews/old.doc`, `docs/previews/locked.docx`, `docs/previews/book.epub`, `docs/previews/weekly.ipynb`, `docs/previews/sans.ttf`, `docs/previews/scan.tiff` and `docs/previews/ci.yaml`.',
+      '',
       'A remote image stays text: ![remote](https://example.com/remote.png). A path outside the project stays code: `D:\\elsewhere\\notes.md`.',
       '',
       'The energy is $E = mc^2$, and',

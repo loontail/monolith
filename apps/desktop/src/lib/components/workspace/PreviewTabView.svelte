@@ -1,9 +1,10 @@
 <script lang="ts">
   // The `preview` tab (W3-06b; docs/design/ide-layout.md §2.1): one file of a root in the
   // viewer its kind wants: images and SVG (as <img>, never inline), video and audio with
-  // Range, Markdown, a JSON tree, a CSV grid, large texts and logs, bytes in hex, or the
-  // facts of a file only its own app shows (office, archives: W5-05 later). PDF, static HTML
-  // and 3D models show in viewer frames (W4-01, W5-04).
+  // Range, Markdown, a JSON tree, a CSV grid, large texts and logs, bytes in hex, tables,
+  // documents, books, notebooks, archives and fonts parsed in Rust (W5-05), or the facts of a
+  // file only its own app shows. PDF, static HTML and 3D models show in viewer frames (W4-01,
+  // W5-04).
   // The file is asked for again each time the tab comes on screen. Every viewer is its own
   // chunk, loaded the first time one shows.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -17,7 +18,7 @@
   import { workspace } from '$lib/workspace';
   import { copyText, openWith } from '$lib/workspace/external';
   import { openTarget } from '$lib/workspace/open';
-  import { hasSource, isExecutable, viewerOf, type ViewerKind } from '$lib/workspace/preview';
+  import { hasSource, hasTree, isExecutable, viewerOf, type ViewerKind } from '$lib/workspace/preview';
   import { rootOf } from '$lib/workspace/roots';
   import type { TabViewProps } from '../layout/tab-kinds';
   import { VIEWERS, type ViewerModule } from './viewers/types';
@@ -61,8 +62,9 @@
         view = { status: 'failed', message: t('preview.folder') };
         return;
       }
-      // A text opened here (a restored tab, a large file) reads in the line viewer.
-      const viewer = viewerOf(name, item.stat) ?? 'lines';
+      // A text opened here: its tree when it has one ("Open as tree"), else the line viewer (a
+      // restored tab, a large file).
+      const viewer = viewerOf(name, item.stat) ?? (hasTree(name, item.stat.size) ? 'tree' : 'lines');
       view = { status: 'ok', root, stat: item.stat, viewer };
     } catch {
       view = { status: 'failed', message: t('layout.viewer.failed') };

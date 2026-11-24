@@ -11,7 +11,7 @@
   import { copyText, openWith } from '$lib/workspace/external';
   import { isUnc } from '$lib/workspace/links';
   import { openTarget } from '$lib/workspace/open';
-  import { isPage } from '$lib/workspace/preview';
+  import { hasTree, isPage } from '$lib/workspace/preview';
   import { pickFile } from '$lib/workspace/roots';
   import type { PathMenuState } from './pathMenuState.svelte';
 
@@ -58,6 +58,11 @@
         {#if isPage(name) && browser.available}
           <DropdownMenu.Item onSelect={() => browser.openFile(r.target, name)} data-path-browser>
             {t('browser.openFile')}
+          </DropdownMenu.Item>
+        {/if}
+        {#if hasTree(name, r.stat?.size)}
+          <DropdownMenu.Item onSelect={() => openTarget(r.target, r.stat, { asTree: true, keep: true })}>
+            {t('preview.tree.open')}
           </DropdownMenu.Item>
         {/if}
         <DropdownMenu.Item onSelect={attach} data-path-attach>{t('paths.menu.attach')}</DropdownMenu.Item>

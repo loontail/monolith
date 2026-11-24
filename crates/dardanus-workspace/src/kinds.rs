@@ -154,21 +154,27 @@ const TEXT: &[&str] = &["txt", "log", "text", "out", "err", "nfo", "srt", "vtt",
 const MARKDOWN: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd"];
 const IMAGE: &[&str] = &[
     "png", "apng", "jpg", "jpeg", "jfif", "pjpeg", "gif", "webp", "avif", "bmp", "ico", "cur", "svg", "jxl", "tif",
-    "tiff", "tga", "dds", "qoi", "pbm", "pgm", "ppm", "pnm", "hdr", "exr", "heic", "heif", "psd",
+    "tiff", "tga", "dds", "qoi", "pbm", "pgm", "ppm", "pnm", "pam", "hdr", "exr", "heic", "heif", "psd",
 ];
 const VIDEO: &[&str] = &["mp4", "m4v", "webm", "mov", "ogv", "mkv", "avi", "wmv", "mpeg", "mpg"];
 const AUDIO: &[&str] = &["mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma", "aif", "aiff", "mid", "midi"];
-const TABLE: &[&str] = &["csv", "tsv", "tab", "xlsx", "xlsm", "xlsb", "xls", "ods", "parquet", "arrow", "feather"];
+const TABLE: &[&str] = &[
+    "csv", "tsv", "tab", "xlsx", "xlsm", "xltx", "xltm", "xlsb", "xls", "ods", "ots", "parquet", "arrow", "feather",
+    "sqlite", "sqlite3", "db3", "s3db", "gpkg",
+];
 const ARCHIVE: &[&str] = &[
-    "zip", "jar", "war", "whl", "nupkg", "vsix", "apk", "tar", "tgz", "gz", "bz2", "xz", "zst", "7z", "rar", "cab",
-    "crate", "iso",
+    "zip", "jar", "war", "whl", "nupkg", "vsix", "apk", "tar", "tgz", "gz", "bz2", "xz", "txz", "zst", "tzst", "7z",
+    "rar", "cab", "crate", "iso",
 ];
 const FONT: &[&str] = &["ttf", "otf", "woff", "woff2", "ttc", "eot"];
 const MODEL3D: &[&str] = &[
     "gltf", "glb", "obj", "mtl", "fbx", "stl", "ply", "3mf", "dae", "usdz", "usd", "usda", "usdc", "3ds", "step",
     "stp", "iges", "igs", "brep", "brp", "vrm", "vox", "ifc",
 ];
-const DOCUMENT: &[&str] = &["docx", "doc", "odt", "rtf", "pptx", "ppt", "odp", "pages", "key", "epub"];
+const DOCUMENT: &[&str] = &[
+    "docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "ott", "rtf", "pptx", "pptm", "ppsx", "ppsm", "potx", "potm",
+    "ppt", "pps", "pot", "odp", "otp", "pages", "key", "epub",
+];
 
 /// Names without an extension that are text.
 const TEXT_NAMES: &[&str] = &[
@@ -260,6 +266,9 @@ pub fn kind_from_name(name: &str) -> Option<FileKind> {
 
 /// The kind from the first bytes, for names the table does not know.
 pub fn kind_from_bytes(head: &[u8]) -> FileKind {
+    if head.starts_with(b"SQLite format 3\0") || head.starts_with(b"PAR1") {
+        return FileKind::Table;
+    }
     if let Some(t) = infer::get(head) {
         let m = t.mime_type();
         if m.starts_with("image/") {
@@ -414,5 +423,7 @@ mod tests {
         assert_eq!(kind_from_bytes(b"plain words here\n"), FileKind::Text);
         assert_eq!(kind_from_bytes(b"\x00\x01\x02\x03\x00"), FileKind::Binary);
         assert_eq!(kind_from_bytes(b"PK\x03\x04\x14\x00\x00\x00"), FileKind::Archive);
+        // A database named anything.
+        assert_eq!(kind_from_bytes(b"SQLite format 3\0\x10\x00"), FileKind::Table);
     }
 }

@@ -153,6 +153,23 @@ pub const APP_COMMANDS: &[&str] = &[
     "ws_search",
     "ws_search_cancel",
     "ws_replace",
+    // W5-05 (workspace/preview.rs): previews of spreadsheets, documents, archives and the rest.
+    "preview_tables",
+    "preview_table_page",
+    "preview_archive",
+    "preview_archive_entry",
+    "preview_document",
+    "preview_part",
+    "preview_epub",
+    "preview_epub_chapter",
+    "preview_notebook",
+    "preview_font",
+    "preview_tree",
+    "preview_release",
+    // W5-05 (office.rs): the user's LibreOffice, on a click.
+    "office_status",
+    "office_convert",
+    "office_discard",
     // ---- Review (workspace/review.rs; W4-03) ----
     "review_write",
     "review_trash",

@@ -16,6 +16,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { documents } from './documents';
 import { editor } from './editor';
 import { extensions } from './extensions';
 import { git } from './git';
@@ -68,6 +69,7 @@ export const EN_AREAS = {
   library,
   intel,
   previews,
+  documents,
   permissions,
   attention,
   review,

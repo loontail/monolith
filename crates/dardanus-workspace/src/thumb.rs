@@ -1,12 +1,15 @@
 //! Thumbnails for the `/t/` route (ide §5.3, §6): raster images through the `image` crate
-//! (PNG, JPEG, GIF, WebP: the formats the workspace builds it with) under decoder limits,
-//! SVG through resvg without text, raster images, external files or fonts. The result is a
-//! PNG no wider or taller than the asked size.
+//! (PNG, JPEG, GIF, WebP; nothing else, whatever `dardanus-preview` builds the crate with)
+//! under decoder limits, SVG through resvg without text, raster images, external files or
+//! fonts. The result is a PNG no wider or taller than the asked size. Pictures the webview
+//! does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD; W5-05) come as PNG up to
+//! their own larger size.
 
 use std::io::{Cursor, Read};
 
 use dardanus_core::workspace::FsErrorCode;
-use image::{ImageDecoder, ImageReader, Limits};
+use dardanus_preview::picture;
+use image::{ImageDecoder, ImageFormat, ImageReader, Limits};
 
 /// Inputs larger than this are not thumbnailed.
 pub const INPUT_CAP: u64 = 64 << 20;
@@ -16,17 +19,22 @@ pub const MAX_ALLOC: u64 = 512 << 20;
 pub const MIN_WIDTH: u32 = 16;
 pub const MAX_WIDTH: u32 = 1024;
 pub const DEFAULT_WIDTH: u32 = 256;
+/// The widest picture of a format the webview does not draw itself.
+pub const PICTURE_WIDTH: u32 = picture::SHOWN_SIDE;
 
 /// The thumbnail of `name`'s bytes from `r` as a PNG, at most `size` pixels on each side.
 pub fn render(name: &str, r: &mut impl Read, len: u64, size: u32) -> Result<Vec<u8>, FsErrorCode> {
     if len > INPUT_CAP {
         return Err(FsErrorCode::TooLarge);
     }
-    let size = size.clamp(MIN_WIDTH, MAX_WIDTH);
+    let (asked, size) = (size, size.clamp(MIN_WIDTH, MAX_WIDTH));
     let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
     r.take(INPUT_CAP + 1).read_to_end(&mut bytes).map_err(|e| crate::guard::io_code(&e))?;
     if bytes.len() as u64 > INPUT_CAP {
         return Err(FsErrorCode::TooLarge);
+    }
+    if picture::handles(name) {
+        return picture::to_png(name, &bytes, asked);
     }
     if crate::kinds::extension(name).as_deref() == Some("svg") {
         return svg(&bytes, size);
@@ -36,6 +44,9 @@ pub fn render(name: &str, r: &mut impl Read, len: u64, size: u32) -> Result<Vec<
 
 fn raster(bytes: &[u8], size: u32) -> Result<Vec<u8>, FsErrorCode> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| FsErrorCode::Invalid)?;
+    if !matches!(reader.format(), Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Gif | ImageFormat::WebP)) {
+        return Err(FsErrorCode::Invalid);
+    }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
@@ -155,5 +166,20 @@ mod tests {
         assert_eq!(render("j.png", &mut junk.as_slice(), junk.len() as u64, 256), Err(FsErrorCode::Invalid));
         assert_eq!(render("j.svg", &mut junk.as_slice(), junk.len() as u64, 256), Err(FsErrorCode::Invalid));
         assert_eq!(render("j.png", &mut junk.as_slice(), INPUT_CAP + 1, 256), Err(FsErrorCode::TooLarge));
+    }
+
+    #[test]
+    fn other_formats_are_drawn_only_under_their_own_name() {
+        let img = image::RgbImage::from_pixel(2000, 10, image::Rgb([1, 2, 3]));
+        let mut tiff = Vec::new();
+        image::DynamicImage::ImageRgb8(img).write_to(&mut Cursor::new(&mut tiff), ImageFormat::Tiff).unwrap();
+        // A thumbnail, and the whole picture (past the thumbnails' own maximum).
+        let t = render("a.tif", &mut tiff.as_slice(), tiff.len() as u64, 100).unwrap();
+        assert_eq!(dims(&t), (100, 1));
+        let t = render("a.tif", &mut tiff.as_slice(), tiff.len() as u64, 4096).unwrap();
+        assert_eq!(dims(&t), (2000, 10));
+        // TIFF bytes under a PNG name do not reach the TIFF decoder.
+        let r = render("a.png", &mut tiff.as_slice(), tiff.len() as u64, 100);
+        assert_eq!(r, Err(FsErrorCode::Invalid));
     }
 }

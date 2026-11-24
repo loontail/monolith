@@ -11,6 +11,7 @@
   // and origin, then parsed with the schema's caps (frames.svelte.ts).
   import { layout } from '$lib/stores';
   import { appTheme, frames, PAGE_URL } from '$lib/viewers/frames.svelte';
+  import { previewTabs } from '$lib/workspace/previewTabs';
 
   $effect(() => {
     const onMessage = (event: MessageEvent) => frames.dispatch(event);
@@ -18,10 +19,11 @@
     return () => window.removeEventListener('message', onMessage);
   });
 
-  // A closed tab gives its frame back.
+  // A closed tab gives its frame back, and what its preview kept (W5-05).
   $effect(() => {
     const open = new Set(Object.values(layout.sets).flatMap((set) => set.tabs.map((tab) => tab.id)));
     frames.sweep(open);
+    previewTabs.sweep(open);
   });
 
   // The app's theme reaches every frame.

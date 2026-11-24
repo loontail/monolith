@@ -18,6 +18,8 @@ export interface OpenFileOptions {
   find?: string | null;
   /** Open the text itself even where a viewer exists ("Open as text"). */
   asText?: boolean;
+  /** Open the tree of a text file (YAML, TOML, XML; W5-05). */
+  asTree?: boolean;
 }
 
 export function nameOf(target: TabTarget): string {
@@ -32,7 +34,11 @@ export function openTarget(
 ): void {
   const title = nameOf(target);
   const { keep, background, line = null, find = null } = options;
-  const as = options.asText ? { kind: 'file' as const } : openAs(title, stat, !!line || !!find);
+  const as = options.asTree
+    ? { kind: 'preview' as const }
+    : options.asText
+      ? { kind: 'file' as const }
+      : openAs(title, stat, !!line || !!find);
   if (as.kind === 'file') {
     layout.open(
       { id: targetId('file', target), kind: 'file', title, target, line, find },

@@ -1,0 +1,28 @@
+[package]
+name = "dardanus-preview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Bounded readers for file previews: spreadsheets, databases, documents, notebooks, archives, fonts and images (bytes in, plain models out; no IO)"
+
+[dependencies]
+dardanus-core.workspace = true
+brotli-decompressor.workspace = true
+calamine.workspace = true
+encoding_rs.workspace = true
+flate2.workspace = true
+image = { workspace = true, features = ["tiff", "tga", "dds", "qoi", "pnm", "hdr", "exr"] }
+lzma-rust2.workspace = true
+quick-xml.workspace = true
+rusqlite = { workspace = true, features = ["hooks", "limits", "serialize"] }
+ruzstd.workspace = true
+saphyr-parser.workspace = true
+serde_json.workspace = true
+snap.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

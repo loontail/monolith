@@ -2,7 +2,8 @@
 // text, W3-14's editor) or one of the `preview` tab's viewers. Decided from the name, with
 // the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
 // PDF, static HTML and 3D models open in viewer frames (a second origin without IPC; W4-01,
-// W5-04); office files and the rest open with their own app on a click.
+// W5-04); office files, books, notebooks, archives, data and fonts are parsed in Rust (W5-05)
+// and shown as plain text, tables and pictures; the rest opens with its own app on a click.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
 
@@ -21,11 +22,25 @@ export type ViewerKind =
   | 'pdf'
   /** A static HTML page in a viewer frame, without scripts or network (W4-01). */
   | 'html'
+  /** Spreadsheets, SQLite and Parquet: tables parsed in Rust (W5-05). */
+  | 'data'
+  | 'archive'
+  /** DOCX, PPTX, ODT and ODP as an outline. */
+  | 'document'
+  /** Old office formats: the user's LibreOffice, or their own app. */
+  | 'office'
+  | 'epub'
+  | 'notebook'
+  | 'font'
+  /** Pictures Chromium does not draw, as PNG from the core. */
+  | 'picture'
+  /** YAML, TOML and XML as a tree (asked for; they open as text). */
+  | 'tree'
   /** A 3D model in a viewer frame (W5-04). */
   | 'model'
   /** STEP, IGES, BREP: the user's FreeCAD on a click, when installed (W5-04). */
   | 'cad'
-  /** Known but not shown here (office, archives, fonts, other images): facts and Open with. */
+  /** Known but not shown here (other images and archives): facts and Open with. */
   | 'external';
 
 /** Images Chromium shows itself through `<img>`. */
@@ -42,7 +57,100 @@ const IMAGES = new Set([
   'bmp',
   'ico',
   'cur',
+  // Chromium's own decoder; an older WebView2 says it cannot show it.
+  'jxl',
 ]);
+/** Pictures the core draws as PNG (W5-05; `dardanus-preview`'s picture.rs). */
+const PICTURES = new Set([
+  'tif',
+  'tiff',
+  'tga',
+  'dds',
+  'qoi',
+  'pbm',
+  'pgm',
+  'ppm',
+  'pnm',
+  'pam',
+  'hdr',
+  'exr',
+  'psd',
+]);
+/** Tables parsed in Rust. */
+const DATA = new Set([
+  'xlsx',
+  'xlsm',
+  'xltx',
+  'xltm',
+  'xlsb',
+  'xls',
+  'ods',
+  'ots',
+  'parquet',
+  'sqlite',
+  'sqlite3',
+  'db3',
+  's3db',
+  'gpkg',
+]);
+const ARCHIVES = new Set([
+  'zip',
+  'jar',
+  'war',
+  'whl',
+  'nupkg',
+  'vsix',
+  'apk',
+  'crate',
+  'tar',
+  'tgz',
+  'gz',
+  'xz',
+  'txz',
+  'zst',
+  'tzst',
+]);
+const DOCUMENTS = new Set([
+  'docx',
+  'docm',
+  'dotx',
+  'dotm',
+  'pptx',
+  'pptm',
+  'ppsx',
+  'ppsm',
+  'potx',
+  'potm',
+  'odt',
+  'ott',
+  'odp',
+  'otp',
+]);
+const OLD_OFFICE = new Set(['doc', 'dot', 'rtf', 'ppt', 'pps', 'pot']);
+const FONTS = new Set(['ttf', 'otf', 'ttc', 'woff', 'woff2']);
+/** Text with a tree view (`dardanus-preview`'s tree.rs), and the largest one. */
+const TREES = new Set([
+  'yaml',
+  'yml',
+  'toml',
+  'xml',
+  'xsd',
+  'xsl',
+  'xslt',
+  'plist',
+  'csproj',
+  'fsproj',
+  'vbproj',
+  'props',
+  'targets',
+  'rss',
+  'atom',
+  'wsdl',
+  'xaml',
+  'resx',
+  'nuspec',
+]);
+export const TREE_MAX = 8 * 1024 * 1024;
 /** Video and audio the webview plays (H.264 MP4 and MOV, WebM, Ogg; ide-program §2.5). */
 const VIDEO = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv']);
 const AUDIO = new Set(['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus']);
@@ -84,35 +192,18 @@ const EXECUTABLE = new Set([
   'wasm',
 ]);
 const EXTERNAL = new Set([
-  'docx',
-  'doc',
-  'odt',
-  'rtf',
-  'pptx',
-  'ppt',
-  'odp',
-  'xlsx',
-  'xlsm',
-  'xlsb',
-  'xls',
-  'ods',
-  'epub',
-  'tif',
-  'tiff',
   'heic',
   'heif',
-  'psd',
-  'jxl',
-  'zip',
-  'tar',
-  'tgz',
-  'gz',
+  'jxr',
+  'wdp',
   '7z',
   'rar',
-  'ttf',
-  'otf',
-  'woff',
-  'woff2',
+  'bz2',
+  'cab',
+  'iso',
+  'arrow',
+  'feather',
+  'eot',
   'mid',
   'midi',
 ]);
@@ -147,6 +238,16 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
   if (EXECUTABLE.has(ext)) return 'hex';
   if (ext === 'pdf') return 'pdf';
   if (HTML.has(ext)) return 'html';
+  if (PICTURES.has(ext)) return 'picture';
+  if (DATA.has(ext)) return 'data';
+  // A .db is usually SQLite: the core looked at its first bytes when the kind is known.
+  if (ext === 'db') return stat?.kind === 'binary' ? 'hex' : 'data';
+  if (ARCHIVES.has(ext)) return 'archive';
+  if (DOCUMENTS.has(ext)) return 'document';
+  if (OLD_OFFICE.has(ext)) return 'office';
+  if (FONTS.has(ext)) return 'font';
+  if (ext === 'epub') return 'epub';
+  if (ext === 'ipynb') return 'notebook';
   if (MODEL.has(ext)) return 'model';
   if (CAD.has(ext)) return 'cad';
   // A material file is text, whatever the core calls its kind.
@@ -161,8 +262,12 @@ function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
       return 'hex';
     case 'pdf':
       return 'pdf';
-    case 'image':
+    case 'table':
+      // By its first bytes (a database named anything); text tables have a known extension.
+      return 'data';
     case 'archive':
+      return 'archive';
+    case 'image':
     case 'font':
     case 'model3d':
     case 'document':
@@ -174,7 +279,6 @@ function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
     case 'code':
     case 'text':
     case 'markdown':
-    case 'table':
     case 'notebook':
       return size > LARGE_TEXT ? 'lines' : null;
     default:
@@ -201,6 +305,11 @@ export function isExecutable(name: string): boolean {
   );
 }
 
+/** Whether a text file has a tree view ("Open as tree"). */
+export function hasTree(name: string, size = 0): boolean {
+  return TREES.has(extensionOf(name)) && size <= TREE_MAX;
+}
+
 /** A viewer whose file is also text: it offers "Open as text" (the file tab). */
 export function hasSource(viewer: ViewerKind, name = ''): boolean {
   if (viewer === 'model') return MODEL_TEXT.has(extensionOf(name));
@@ -211,6 +320,8 @@ export function hasSource(viewer: ViewerKind, name = ''): boolean {
     viewer === 'table' ||
     viewer === 'lines' ||
     viewer === 'html' ||
+    viewer === 'notebook' ||
+    viewer === 'tree' ||
     viewer === 'cad'
   );
 }
