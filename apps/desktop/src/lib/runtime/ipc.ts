@@ -279,6 +279,11 @@ export const ipcRuntime: Runtime = {
         () => commands.profileModels(profileId),
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
+    accountSettings: () => run(() => commands.accountSettingsGet()),
+    setProjectDefault: (projectId, profileId) =>
+      run(() => commands.projectSetDefaultProfile(projectId, profileId)),
+    setRules: (rules) => run(() => commands.accountRulesSet(rules)),
+    setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>
@@ -314,6 +319,7 @@ export const ipcRuntime: Runtime = {
     idleChats: (profileId) => run(() => commands.profileIdleChats(profileId)),
     stopIdle: (profileId, sessionIds) => run(() => commands.profileStopIdleChats(profileId, sessionIds)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
+    terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
   },
   trust: {
     status: (projectId, sessionId, worktreeId) =>
