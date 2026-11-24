@@ -259,6 +259,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_mcp_toggle,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
+            // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
+            crate::extensions::session_extensions_choose,
+            crate::extensions::session_extensions_plugins,
+            crate::extensions::session_extensions_reload,
+            crate::extensions::session_extensions_restart,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
@@ -329,6 +334,18 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             // ---- Attention (notifications.rs) ----
             crate::notifications::attention_notify,
             crate::notifications::attention_badge,
+            // ---- Git view (git.rs; W4-04): reads, then the click-only writes ----
+            crate::git::git_repos,
+            crate::git::git_status,
+            crate::git::git_log,
+            crate::git::git_commit_details,
+            crate::git::git_diff,
+            crate::git::git_hooks,
+            crate::git::git_stage,
+            crate::git::git_unstage,
+            crate::git::git_commit,
+            crate::git::git_switch,
+            crate::git::git_branch_create,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
@@ -495,6 +512,17 @@ mod tests {
             "attentionNotify",
             "attentionBadge",
             "attentionActivated",
+            "gitRepos",
+            "gitStatus",
+            "gitLog",
+            "gitCommitDetails",
+            "gitDiff",
+            "gitHooks",
+            "gitStage",
+            "gitUnstage",
+            "gitCommit",
+            "gitSwitch",
+            "gitBranchCreate",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

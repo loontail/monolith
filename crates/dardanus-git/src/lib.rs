@@ -13,14 +13,17 @@
 //!   they never refresh the index, and are stopped after [`READ_TIMEOUT`].
 //! - Output is porcelain only ([`porcelain`]): `worktree list --porcelain -z`,
 //!   `status --porcelain=v2 -z`, `for-each-ref` with NUL-separated fields.
-//! - Dardanus never fetches, commits or pushes (hard constraints 4 and 12). The only
-//!   writes are `worktree add` and `worktree remove`, each on the user's click, the
-//!   `.git\info\exclude` line of the in-repository location ([`location`]) and the
-//!   `.worktreeinclude` copies ([`includes`]). `worktree add` runs the repository's
-//!   hooks (`reference-transaction`, `post-checkout`; `core.hooksPath` may point into the
-//!   repository), so it takes a [`HookConsent`], which the caller makes only after the
-//!   project's Dardanus trust (hard constraint 10) and the user's click in a dialog that
-//!   named those hooks ([`Git::hooks_for_add`]).
+//! - Dardanus never fetches, pulls or pushes (hard constraint 12), and writes only on the
+//!   user's click (hard constraint 4): `worktree add` and `worktree remove` (W2-11), the
+//!   `.git\info\exclude` line of the in-repository location ([`location`]), the
+//!   `.worktreeinclude` copies ([`includes`]), and the Git view's stage, unstage, commit,
+//!   switch and branch creation (W4-04, [`write`]). A write that may run the repository's
+//!   hooks (`core.hooksPath` may point into the repository) takes a [`HookConsent`]: the
+//!   caller found none of its hooks, or the folder has its Dardanus trust (hard
+//!   constraint 10) and the user clicked in a dialog that named them ([`Git::hooks_for_add`],
+//!   [`Git::hooks_present`]).
+//! - The Git view's reads ([`history`]) and the repositories of a project folder
+//!   ([`discover`], a walk with no git process).
 //! - Removal ([`Git::worktree_remove`]) follows the checks the caller ran first
 //!   ([`Git::status`], commits past the base, unpushed commits, locks); junctions and
 //!   directory symlinks inside the worktree are removed as links first and never followed
@@ -29,6 +32,8 @@
 //! Nothing here knows about vendors; the §3.2 file names never copied come from the
 //! caller ([`includes::copy`]).
 
+pub mod discover;
+pub mod history;
 pub mod includes;
 pub mod links;
 pub mod location;
@@ -38,13 +43,18 @@ mod repo;
 mod run;
 #[cfg(test)]
 pub(crate) mod testing;
+pub mod write;
 
 use std::path::{Path, PathBuf};
 
-pub use porcelain::{Branch, FileChange, Status, SubmoduleState, WorktreeEntry};
+pub use history::{CommitDetails, DiffText, LogScope};
+pub use porcelain::{
+    Branch, BranchHeader, ChangedFile, FileChange, LogCommit, RefEntry, RefKind, Status, SubmoduleState, WorktreeEntry,
+};
 pub use run::{
     Git, GitError, GitVersion, HookConsent, MIN_VERSION, READ_TIMEOUT, REPOSITORY_VARIABLES, locate, locate_in,
 };
+pub use write::WriteOp;
 
 /// The hooks `git worktree add -b <branch> <path> <commit>` can run, in the order git
 /// runs them: creating the branch runs `reference-transaction`, the checkout runs

@@ -28,9 +28,12 @@ export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachm
 export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
 export type { ConversationEvent, MessageAttachment, TokenUsage, TurnOrigin } from './conversation';
+export { choicesOf, EMPTY_CHOICES, SKILL_STATES } from './extensions';
 export type {
   CatalogAgent,
+  ExtensionChoices,
   ExtensionsEvent,
+  SkillState,
   LoadedInit,
   LoadedPlugin,
   McpServer,

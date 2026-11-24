@@ -28,6 +28,7 @@
   import StatusBar from './StatusBar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
+  import GitHookDialog from './git/HookDialog.svelte';
   import BottomPanel from './layout/BottomPanel.svelte';
   import CenterArea from './layout/CenterArea.svelte';
   import ContextPanel from './layout/ContextPanel.svelte';
@@ -225,6 +226,7 @@
   <CreateWorktreeDialog />
   <RemoveWorktreeDialog />
   <TrustDialog />
+  <GitHookDialog />
   <DeleteChatDialog />
   <CompactDialog />
   <BranchDialog />
