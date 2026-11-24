@@ -66,6 +66,8 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     // A structured chat: fake-claude's `initialize` answers with an `account` that carries
     // an e-mail and an organization name beside `subscriptionType` (FAKE_CLAUDE_PLAN, "max").
     let (chat, mut chat_rec) = h.started_chat(&profile).await;
+    let started = chat_rec.wait_kind(EventKind::ProcessStarted).await;
+    assert_eq!(started.payload["profileId"], profile.id.as_str(), "the chat's process names its account");
     let plan = chat_rec.wait("accountPlan", |e| is_other(e, "accountPlan")).await;
     assert_eq!(plan.payload, serde_json::json!({ "plan": "max" }), "the plan and nothing else");
     chat.send(text("hello")).await.unwrap();
