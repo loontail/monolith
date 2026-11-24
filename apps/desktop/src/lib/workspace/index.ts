@@ -47,6 +47,10 @@ export type WorkspaceApi = Pick<
   | 'wsQuickOpen'
   | 'wsSearchCancel'
   | 'wsReplace'
+  // W4-01: capability URLs for viewer frames, and whether those frames can show.
+  | 'fsCapabilityUrl'
+  | 'fsCapabilityRevoke'
+  | 'viewerStatus'
   | 'reviewWrite'
   | 'reviewTrash'
 > & {

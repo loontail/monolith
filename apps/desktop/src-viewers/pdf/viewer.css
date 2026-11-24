@@ -1,0 +1,99 @@
+/* The PDF viewer page (W4-01). A file, not an inline <style>: the page's CSP allows inline
+   styles, but nothing here needs them. Colours follow the app's dark and light themes. */
+
+:root {
+  --bg: #161616;
+  --panel: #1c1c1c;
+  --line: #2a2a2a;
+  --text: #a3a3a3;
+  --accent: #e5e5e5;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #f4f4f5;
+  --panel: #fafafa;
+  --line: #e4e4e7;
+  --text: #52525b;
+  --accent: #18181b;
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font:
+    12px/1.4 system-ui,
+    sans-serif;
+  color: var(--text);
+}
+
+#viewerContainer {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+}
+
+body.with-thumbs #viewerContainer {
+  left: 160px;
+}
+
+#thumbs {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 160px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 12px 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+#thumbs[hidden] {
+  display: none;
+}
+
+.thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.thumb canvas {
+  width: 120px;
+  min-height: 60px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.thumb:hover canvas {
+  box-shadow: 0 0 0 1px var(--text);
+}
+
+.thumb.current canvas {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.thumb.current span {
+  color: var(--accent);
+}
+
+.pdfViewer .page {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+.pdfViewer.removePageBorders .page {
+  margin: 12px auto;
+}

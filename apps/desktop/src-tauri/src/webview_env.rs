@@ -179,14 +179,13 @@ pub struct SecondaryEnvironmentCleared(());
 /// is set, or while a WebView2 policy for this app adds browser arguments, swaps the browser
 /// binary or moves the data folder. Returns every reason, for the UI to say why and for the
 /// log. Reads a few registry values: call it off the UI thread.
-#[cfg_attr(not(test), expect(dead_code, reason = "W4-08a's browser environment is the first caller"))]
 pub fn check_secondary_environment() -> Result<SecondaryEnvironmentCleared, Vec<Refusal>> {
     check(|name| std::env::var_os(name), &RegistryPolicies, &app_ids())
 }
 
 /// [`check_secondary_environment`] with the environment, the policy reader and the value
 /// names WebView2 looks up for this process passed in.
-fn check(
+pub(crate) fn check(
     env: impl Fn(&str) -> Option<std::ffi::OsString>,
     policies: &impl PolicyReader,
     app_ids: &[String],

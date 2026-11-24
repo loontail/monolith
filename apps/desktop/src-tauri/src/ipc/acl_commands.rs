@@ -195,4 +195,15 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_commit",
     "git_switch",
     "git_branch_create",
+    // ---- Viewer frames (viewproto.rs; W4-01) ----
+    "viewer_status",
+    // ---- Browser pane (browser/; W4-08a) ----
+    "browser_status",
+    "browser_open",
+    "browser_open_file",
+    "browser_close",
+    "browser_navigate",
+    "browser_history",
+    "browser_place",
+    "browser_focus",
 ];

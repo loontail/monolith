@@ -1,8 +1,8 @@
 <script lang="ts">
   // A Read of a PDF (W3-06b; ide §8.1): the file, its size, the pages Claude got and a
   // strip of the page images the result carried (stored by hash, so a replayed chat shows
-  // them too). The PDF viewer itself is W4-01's; until then the file opens with its own app
-  // or in Explorer, on a click.
+  // them too). Open shows it in the PDF viewer (W4-01); its own app and Explorer are there
+  // too, each on a click.
   import FileText from '@lucide/svelte/icons/file-text';
   import { formatBytes } from '$lib/chat/composer';
   import type { ReadFacts } from '$lib/chat/cards';
@@ -21,6 +21,11 @@
   }: { facts: ReadFacts; path: string; shownPath: string; images: ImageRef[] } = $props();
   const t = i18n.t;
   const paths = chatPaths();
+
+  async function view(): Promise<void> {
+    const resolved = await paths?.resolve(path);
+    if (resolved) paths?.open(resolved, null, { keep: false, background: false });
+  }
 
   async function external(target: 'default' | 'explorer'): Promise<void> {
     const resolved = await paths?.resolve(path);
@@ -45,6 +50,14 @@
     </span>
     <span class="flex-1"></span>
     {#if paths}
+      <button
+        type="button"
+        class="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        onclick={() => void view()}
+        data-pdf-card-open
+      >
+        {t('paths.menu.open')}
+      </button>
       <button
         type="button"
         class="shrink-0 rounded px-1.5 py-0.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"

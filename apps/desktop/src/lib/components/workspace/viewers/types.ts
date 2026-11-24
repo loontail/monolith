@@ -29,5 +29,7 @@ export const VIEWERS: Readonly<Record<ViewerKind, () => Promise<ViewerModule>>> 
   table: () => import('./TableViewer.svelte'),
   lines: () => import('./LinesViewer.svelte'),
   hex: () => import('./HexViewer.svelte'),
+  pdf: () => import('./PdfViewer.svelte'),
+  html: () => import('./HtmlViewer.svelte'),
   external: () => import('./ExternalViewer.svelte'),
 };

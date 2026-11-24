@@ -14,9 +14,14 @@ describe('which view opens a file (W3-06b)', () => {
     expect(viewerOf('build.log')).toBe('lines');
     expect(viewerOf('events.ndjson')).toBe('lines');
     expect(viewerOf('tool.exe')).toBe('hex');
-    // PDF, HTML and office files wait for W4-01's frames: never rendered in the webview.
-    for (const name of ['a.pdf', 'page.html', 'b.docx', 'c.xlsx', 'd.zip', 'e.tiff'])
-      expect(viewerOf(name), name).toBe('external');
+    // PDF and static HTML: W4-01's viewer frames (a second origin, no IPC).
+    expect(viewerOf('a.PDF')).toBe('pdf');
+    for (const name of ['page.html', 'b.HTM', 'c.xhtml']) expect(viewerOf(name), name).toBe('html');
+    expect(viewerOf('blob', { kind: 'pdf', size: 10 })).toBe('pdf');
+    expect(hasSource('html')).toBe(true);
+    expect(hasSource('pdf')).toBe(false);
+    // Office files and the rest open with their own app: never rendered in the webview.
+    for (const name of ['b.docx', 'c.xlsx', 'd.zip', 'e.tiff']) expect(viewerOf(name), name).toBe('external');
     // Code and text: the file tab.
     expect(viewerOf('src/main.rs')).toBeNull();
     expect(viewerOf('notes.txt')).toBeNull();

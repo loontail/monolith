@@ -1,12 +1,10 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
-decision-makers: the user (D5, 2026-11-22); lead agent (L15); W4-06 (the rules below)
+decision-makers: lead agent (D5, adopted under the user's delegation of 2026-11-22; L15; accepted at the W4-06 merge); W4-06 (the rules below)
 ---
 
 # Extension library: the CLI's own commands, on a click, shown first
-
-The number 0021 is the next free one on `main` at 3b9d1ab; it may change at merge.
 
 ## Context and Problem Statement
 

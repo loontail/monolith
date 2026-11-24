@@ -25,6 +25,7 @@ dardanus-git.workspace = true
 dardanus-pty.workspace = true
 dardanus-workspace.workspace = true
 dardanus-lsp-manager = { workspace = true, features = ["specta"] }
+dardanus-browser = { workspace = true, features = ["specta"] }
 futures-util.workspace = true
 tokio.workspace = true
 tauri.workspace = true
