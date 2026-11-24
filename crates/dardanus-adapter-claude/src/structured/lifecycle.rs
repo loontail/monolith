@@ -528,6 +528,7 @@ impl ChatShared {
             child_env,
             undo,
             policy,
+            checklist,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -623,6 +624,8 @@ impl ChatShared {
                 "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
+                // D7 (3): this process has Claude's task tools (the checklist switch).
+                "checklist": checklist,
                 "addDirs": passed,
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
                 "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,

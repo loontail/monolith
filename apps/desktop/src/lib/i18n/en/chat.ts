@@ -87,6 +87,7 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'tool.workflow.running': 'Running workflow',
   'tool.workflow.done': 'Ran workflow',
   'tool.workflow.started': 'Started workflow',
+  'tool.workflow.run.running': 'running in background',
   'tool.skill.running': 'Using skill',
   'tool.skill.done': 'Used skill',
   'tool.message.running': 'Sending a message to',

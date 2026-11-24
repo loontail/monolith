@@ -300,6 +300,10 @@ pub struct ClaudeAdapter {
     pub(crate) cli_reports: CliReports,
     /// The "Show thinking summaries" setting (default on; [`thinking_display_args`]).
     thinking_summaries: AtomicBool,
+    /// The profiles whose "Show Claude's checklist" switch is on (D7 (3), L17; off by
+    /// default): their structured launches carry [`plugin::CHECKLIST_ENV`] in the settings
+    /// env. Read at every launch, so a change applies from the next start.
+    checklist: std::sync::Mutex<std::collections::HashSet<ProfileId>>,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -336,6 +340,7 @@ impl ClaudeAdapter {
             cli_locks: Arc::new(CliLocks::default()),
             cli_reports: CliReports::default(),
             thinking_summaries: AtomicBool::new(true),
+            checklist: std::sync::Mutex::new(std::collections::HashSet::new()),
         }
     }
 
@@ -358,6 +363,21 @@ impl ClaudeAdapter {
 
     pub fn thinking_summaries(&self) -> bool {
         self.thinking_summaries.load(Ordering::Acquire)
+    }
+
+    /// The profile's "Show Claude's checklist" switch (D7 (3)), for its later chat launches.
+    pub fn set_checklist(&self, profile: &ProfileId, on: bool) {
+        let mut set = self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if on {
+            set.insert(profile.clone());
+        } else {
+            set.remove(profile);
+        }
+    }
+
+    /// Whether `profile`'s chats start with Claude's task tools (off unless switched on).
+    pub fn checklist(&self, profile: &ProfileId) -> bool {
+        self.checklist.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(profile)
     }
 
     pub fn config(&self) -> &AdapterConfig {
@@ -772,6 +792,8 @@ impl ClaudeAdapter {
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
+        // D7 (3): only structured chats, only while the profile's switch is on.
+        let checklist = structured && self.checklist(&profile.id);
         let generated = {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
@@ -793,6 +815,7 @@ impl ClaudeAdapter {
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
                 structured,
                 ultracode,
+                checklist,
                 main_checkout: start.worktree.as_ref().map(|w| plugin::MainCheckout {
                     root: &w.main_checkout,
                     worktree: &w.path,
@@ -835,6 +858,7 @@ impl ClaudeAdapter {
             account_dir,
             undo,
             policy,
+            checklist,
         })
     }
 
@@ -1052,6 +1076,8 @@ pub(crate) struct Prepared {
     pub undo: UndoLaunch,
     /// The managed policy read for this launch.
     pub policy: PolicyView,
+    /// The settings env carries [`plugin::CHECKLIST_ENV`] (D7 (3)).
+    pub checklist: bool,
 }
 
 impl Prepared {

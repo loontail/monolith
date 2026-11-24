@@ -6,15 +6,19 @@
   // "Working"), and the background work counted from the CLI's live set ("2 agents · 1
   // command"), which opens the Activity tab. It replaces wave 1's Working row in the list, so
   // no row order can hide it. "Run in background" shows on a foreground Bash or Agent call
-  // after 2 s. Every button is the user's click; the clock only redraws.
+  // after 2 s. Every button is the user's click; the clock only redraws. W3-01c: Claude's
+  // unfinished checklist is a chip here ("Checklist 1/4"), which expands it above the line;
+  // it replaces the sticky todo card (ux-audit P0-2, P2-2).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Layers from '@lucide/svelte/icons/layers';
+  import ListTodo from '@lucide/svelte/icons/list-todo';
   import { backgroundCounts, canMoveToBackground, lineState } from '$lib/activity/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, ui } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
+  import TodoCard from '../chat/TodoCard.svelte';
   import { COUNT_LABEL } from './kinds';
   import { lineText } from './lineText';
 
@@ -42,6 +46,11 @@
   );
   let counts = $derived(backgroundCounts(activity.liveTasks, activity.schedule));
   let shown = $derived(line !== null || counts.length > 0);
+  // Claude's checklist while something of it is left (the chip and what it expands).
+  let todos = $derived(session.timeline.todos);
+  let todosDone = $derived(todos.filter((x) => x.status === 'completed').length);
+  let checklist = $derived(todos.length > 0 && todosDone < todos.length);
+  let checklistOpen = $derived(checklist && activity.checklistOpen);
 
   // The seconds tick while something is timed (display only).
   let now = $state(Date.now());
@@ -83,6 +92,15 @@
   );
 </script>
 
+{#if shown && checklistOpen}
+  <div
+    class="mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border bg-card/95 px-3.5 py-2.5"
+    id={`checklist-${session.id}`}
+    data-activity-checklist-open
+  >
+    <TodoCard {todos} collapsible={false} />
+  </div>
+{/if}
 {#if shown}
   <div
     class={cn(
@@ -136,6 +154,25 @@
         onclick={() => void moveToBackground(movable)}
       >
         {t('activity.line.runInBackground')}
+      </button>
+    {/if}
+    {#if checklist}
+      <button
+        type="button"
+        class={cn(
+          'flex shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] leading-5 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground',
+          checklistOpen && 'bg-selected text-foreground',
+        )}
+        aria-expanded={checklistOpen}
+        aria-controls={checklistOpen ? `checklist-${session.id}` : undefined}
+        title={t(checklistOpen ? 'activity.checklist.chip.hide' : 'activity.checklist.chip.hint')}
+        data-checklist-chip
+        onclick={() => (activity.checklistOpen = !activity.checklistOpen)}
+      >
+        <ListTodo class="size-3.5" />
+        <span class="tabular-nums">
+          {t('activity.checklist.chip', { done: todosDone, total: todos.length })}
+        </span>
       </button>
     {/if}
     {#if counts.length > 0}

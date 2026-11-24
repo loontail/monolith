@@ -5,6 +5,7 @@
 // user clicked. There is no approve-all, and in structured chats no hand-back to a
 // terminal (docs/design/chat-structured.md 3): a request nobody answers is denied.
 
+import { workflowPlan } from '$lib/activity/workflow';
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { valueHasHidden } from './visibleText';
@@ -30,6 +31,20 @@ export function cardKind(kind: InteractionKind): CardKind {
     default:
       return 'other';
   }
+}
+
+/**
+ * The card-variant registry's key (components/cards/variants.ts): the card's kind, or a tool
+ * whose permission card has a body of its own. W3-01c: a Workflow call's card shows the
+ * workflow's name, its planned phases and a usage caution. Its options stay the runtime's;
+ * only the body differs, and everything else (keys, focus, rules) stays a permission card's.
+ */
+export type CardVariantKey = CardKind | 'workflow';
+
+export function cardVariant(request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>): CardVariantKey {
+  const kind = cardKind(request.kind);
+  if (kind === 'permission' && permissionPayload(request).tool === 'Workflow') return 'workflow';
+  return kind;
 }
 
 /** Where a card stands. Only `open` cards can be answered. */
@@ -615,9 +630,12 @@ export function cardHeadline(
 ): string {
   switch (cardKind(request.kind)) {
     case 'permission': {
-      // The CLI's own sentence ("Claude wants to read foo.txt", B13), else the tool.
+      // The CLI's own sentence ("Claude wants to read foo.txt", B13), else the tool (a
+      // Workflow with the name its input gives, W3-01c).
       const p = permissionPayload(request);
-      return p.displayTitle ?? p.tool;
+      if (p.displayTitle) return p.displayTitle;
+      const name = p.tool === 'Workflow' ? workflowPlan(p.input).name : '';
+      return name || p.tool;
     }
     case 'question': {
       // Not the first question itself: the form shows it right below (ux-audit P1-6).

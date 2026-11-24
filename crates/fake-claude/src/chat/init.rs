@@ -82,6 +82,47 @@ const TOOLS: &[&str] = &[
     "Write",
 ];
 
+/// The task tools 2.1.330 adds on Opus 5.5 only with `CLAUDE_CODE_ENABLE_TODO_TOOLS`
+/// (TD:13-30; W3-01c's checklist switch).
+const TASK_TOOLS: &[&str] = &["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"];
+
+/// The value that turns `CLAUDE_CODE_ENABLE_TODO_TOOLS` on.
+fn truthy(v: &str) -> bool {
+    matches!(v.trim(), "1" | "true")
+}
+
+/// Whether the task tools are on, and where the switch came from: the `env` block of
+/// `--settings` wins over the process env, as the CLI applies the settings env over its
+/// own (a settings value other than `1` or `true` turns them off). Non-string settings
+/// values read as their JSON text, as the hook env reads them (`session.rs`).
+pub(super) fn task_tools(settings_env: Option<&Value>, process: Option<&str>) -> (bool, Option<&'static str>) {
+    const NAME: &str = "CLAUDE_CODE_ENABLE_TODO_TOOLS";
+    if let Some(v) = settings_env.and_then(|e| e.get(NAME)) {
+        let text = match v {
+            Value::String(s) => s.clone(),
+            Value::Null => String::new(),
+            other => other.to_string(),
+        };
+        return (truthy(&text), Some("settings"));
+    }
+    match process {
+        Some(v) => (truthy(v), Some("env")),
+        None => (false, None),
+    }
+}
+
+/// `tools` with the task tools inserted in name order (the first entry, `Task`, stays first).
+fn with_task_tools(mut tools: Vec<String>) -> Vec<String> {
+    for t in TASK_TOOLS {
+        if tools.iter().any(|x| x == t) {
+            continue;
+        }
+        let at = tools.iter().skip(1).position(|x| x.as_str() > *t).map_or(tools.len(), |i| i + 1);
+        tools.insert(at, (*t).to_string());
+    }
+    tools
+}
+
 /// The subagents: `AgentInfo` rows of `initialize` and the names in init's `agents`.
 const AGENTS: &[(&str, &str, Option<&str>)] = &[
     ("general-purpose", "General-purpose agent for multi-step tasks and open-ended searches", None),
@@ -175,7 +216,9 @@ impl Chat {
         }
     }
 
-    /// The tool names of init, minus bare `--disallowedTools` names.
+    /// The tool names of init, minus bare `--disallowedTools` names; with the task tools
+    /// switched on (`CLAUDE_CODE_ENABLE_TODO_TOOLS`), TaskCreate, TaskGet, TaskList and
+    /// TaskUpdate too (not with `FAKE_CLAUDE_LEGACY=tools`, which keeps the TodoWrite list).
     pub(super) fn chat_tools(&self) -> Vec<String> {
         if self.legacy.tools {
             let mut tools = self.s.tools();
@@ -184,12 +227,13 @@ impl Chat {
             }
             return tools;
         }
-        TOOLS
+        let tools: Vec<String> = TOOLS
             .iter()
             .filter(|t| self.stdio_host || !matches!(**t, "AskUserQuestion" | "ExitPlanMode"))
             .map(|t| (*t).to_string())
-            .filter(|t| !self.s.disallowed_tools.contains(t))
-            .collect()
+            .collect();
+        let tools = if self.task_tools { with_task_tools(tools) } else { tools };
+        tools.into_iter().filter(|t| !self.s.disallowed_tools.contains(t)).collect()
     }
 
     pub(super) fn emit_init(&mut self) {
@@ -334,7 +378,46 @@ impl Chat {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{DEFAULT_CAPABILITIES, TOOLS, capabilities, plan, project_skills};
+    use serde_json::json;
+
+    use super::{DEFAULT_CAPABILITIES, TOOLS, capabilities, plan, project_skills, task_tools, with_task_tools};
+
+    /// `CLAUDE_CODE_ENABLE_TODO_TOOLS`: `1` or `true`; the `--settings` env wins over the
+    /// process env, also when it turns them off.
+    #[test]
+    fn task_tools_switch_reads_the_settings_env_before_the_process_env() {
+        assert_eq!(task_tools(None, None), (false, None));
+        assert_eq!(task_tools(None, Some("1")), (true, Some("env")));
+        assert_eq!(task_tools(None, Some(" true ")), (true, Some("env")));
+        assert_eq!(task_tools(None, Some("0")), (false, Some("env")));
+        assert_eq!(task_tools(None, Some("yes")), (false, Some("env")));
+        let on = json!({ "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1" });
+        assert_eq!(task_tools(Some(&on), None), (true, Some("settings")));
+        let off = json!({ "CLAUDE_CODE_ENABLE_TODO_TOOLS": "0" });
+        assert_eq!(task_tools(Some(&off), Some("1")), (false, Some("settings")), "the settings env wins");
+        assert_eq!(task_tools(Some(&on), Some("0")), (true, Some("settings")));
+        assert_eq!(task_tools(Some(&json!({ "CLAUDE_CODE_ENABLE_TODO_TOOLS": true })), None), (true, Some("settings")));
+        assert_eq!(task_tools(Some(&json!({ "CLAUDE_CODE_ENABLE_TODO_TOOLS": 1 })), None), (true, Some("settings")));
+        assert_eq!(
+            task_tools(Some(&json!({ "CLAUDE_CODE_ENABLE_TODO_TOOLS": null })), Some("1")),
+            (false, Some("settings"))
+        );
+        assert_eq!(task_tools(Some(&json!({ "OTHER": "1" })), Some("1")), (true, Some("env")));
+    }
+
+    #[test]
+    fn task_tools_join_the_list_in_name_order() {
+        let base: Vec<String> = TOOLS.iter().map(|t| (*t).to_string()).collect();
+        let tools = with_task_tools(base);
+        assert_eq!(tools.len(), TOOLS.len() + 4);
+        assert_eq!(tools[0], "Task", "the subagent tool stays first");
+        let at = |name: &str| tools.iter().position(|t| t == name).unwrap_or(usize::MAX);
+        assert!(at("Skill") < at("TaskCreate") && at("TaskCreate") < at("TaskGet"));
+        assert!(
+            at("TaskList") < at("TaskStop") && at("TaskStop") < at("TaskUpdate") && at("TaskUpdate") < at("ToolSearch")
+        );
+        assert_eq!(with_task_tools(tools.clone()), tools, "added once");
+    }
 
     #[test]
     fn project_skills_are_folders_with_a_skill_md() {

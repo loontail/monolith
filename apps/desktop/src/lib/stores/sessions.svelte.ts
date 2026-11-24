@@ -10,7 +10,14 @@
 // forwards to them. A new sub-store is a SessionPart plus one line in `#parts`.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { chatEvent, kindName, storedStatus, type ChatEvent, type ChatState } from '$lib/chat/events';
+import {
+  chatEvent,
+  kindName,
+  storedStatus,
+  type ChatEvent,
+  type ChatState,
+  type ScheduledJob,
+} from '$lib/chat/events';
 import { ChatTimeline, type Schedule, type UserItem } from '$lib/chat/timeline.svelte';
 import type { DraftAttachment } from '$lib/chat/composer';
 import type { Value } from '$lib/ipc/client';
@@ -683,6 +690,15 @@ export class SessionsStore {
     if (!taskId && !toolUseId) return null;
     for (const session of this.live.values())
       if (session.parts.activity.taskOf(taskId, toolUseId)) return session;
+    return null;
+  }
+
+  /** The pending wakeup or cron a call scheduled (W3-01c: its row says when it fires next). */
+  jobForTool(toolUseId: string): ScheduledJob | null {
+    for (const session of this.live.values()) {
+      const job = session.parts.activity.schedule.find((j) => j.toolUseId === toolUseId);
+      if (job) return job;
+    }
     return null;
   }
 

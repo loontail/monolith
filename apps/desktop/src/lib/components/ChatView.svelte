@@ -1,12 +1,12 @@
 <script lang="ts">
   // The chat (docs/design/chat-structured.md 5): the conversation in a centred column
-  // (windowed for long chats) and the composer pinned at the bottom with
-  // the todo list and the activity line above it (W3-01a: what the turn does, background
-  // work). Its title, state and menu live in its tab in the title bar, and the side panel in
-  // the window's context panel (W3-13 phase B). There is no terminal. Every action here is a
-  // click or a key of the user; nothing is sent, resumed or answered on its own. A branch
-  // (W3-12) shows its parents' history above dividers, read-only and by reference, before its
-  // own messages.
+  // (windowed for long chats) and the composer pinned at the bottom with the activity line
+  // above it (W3-01a: what the turn does, background work; W3-01c: its checklist chip
+  // replaced the sticky todo list). Its title, state and menu live in its tab in the title
+  // bar, and the side panel in the window's context panel (W3-13 phase B). There is no
+  // terminal. Every action here is a click or a key of the user; nothing is sent, resumed or
+  // answered on its own. A branch (W3-12) shows its parents' history above dividers,
+  // read-only and by reference, before its own messages.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import GitFork from '@lucide/svelte/icons/git-fork';
   import Clock from '@lucide/svelte/icons/clock';
@@ -35,7 +35,6 @@
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
   import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
-  import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
   // 'visible': its tab is the one on screen (a hidden chat tab stays mounted, W3-13).
@@ -145,14 +144,6 @@
 
   let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
   let atEnd = $state(true);
-  let todosOpen = $state(true);
-  let todos = $derived(live?.timeline.todos ?? []);
-  let showTodos = $derived(
-    !!live &&
-      todos.length > 0 &&
-      (live.working || live.timeline.turnOpen) &&
-      !todos.every((x) => x.status === 'completed'),
-  );
   let waiting = $derived(live?.openCards ?? []);
   // The polite live region (CU-22): a live finished turn or a new card, never a replay.
   let announcement = $derived(live?.parts.activity.announcement ?? null);
@@ -313,12 +304,6 @@
             </button>
           {/if}
         </div>
-
-        {#if showTodos}
-          <div class="mb-2">
-            <TodoCard {todos} bind:open={todosOpen} />
-          </div>
-        {/if}
 
         <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
         <StopConfirm session={live} />

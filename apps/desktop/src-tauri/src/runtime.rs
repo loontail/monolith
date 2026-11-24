@@ -251,6 +251,7 @@ impl Runtime {
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
+        crate::profiles::seed_features(&store, &adapter);
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();

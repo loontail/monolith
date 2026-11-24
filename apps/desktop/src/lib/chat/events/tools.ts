@@ -86,10 +86,15 @@ export function denialBy(type: string | null): DenialBy {
 export type TodoStatus = 'pending' | 'in_progress' | 'completed';
 
 export interface Todo {
+  /** The task tools' id (TaskCreate, W3-01c); null for a TodoWrite item. */
+  id: string | null;
   content: string;
   activeForm: string;
   status: TodoStatus;
 }
+
+/** Where a checklist came from: Claude's task tools (with ids) or TodoWrite. */
+export type TodoSource = 'tasks' | 'todo';
 
 export interface ToolResult {
   text: string;
@@ -154,7 +159,7 @@ export type ToolEvent =
       agentType: string;
       description: string;
     }
-  | { type: 'todos'; todos: Todo[] };
+  | { type: 'todos'; todos: Todo[]; source: TodoSource };
 
 function toolKind(raw: string | null, name: string): ToolKind {
   if (raw && TOOL_KINDS.includes(raw as ToolKind)) return raw as ToolKind;
@@ -237,7 +242,8 @@ export function todosOf(v: Value | undefined): Todo[] {
     if (!t) return [];
     const content = text(t.content);
     if (!content) return [];
-    return [{ content, activeForm: text(t.activeForm) || content, status: todoStatus(t.status) }];
+    const id = typeof t.id === 'string' && t.id.trim() !== '' ? t.id.trim().slice(0, 64) : null;
+    return [{ id, content, activeForm: text(t.activeForm) || content, status: todoStatus(t.status) }];
   });
 }
 
@@ -328,5 +334,10 @@ export const toolParsers: EventParsers<ToolEvent> = {
   },
   subagentStarted: subagent,
   subagentStopped: subagent,
-  taskListChanged: ({ p, base }) => ({ ...base, type: 'todos', todos: todosOf(p.todos) }),
+  taskListChanged: ({ p, base }) => ({
+    ...base,
+    type: 'todos',
+    todos: todosOf(p.todos),
+    source: p.source === 'tasks' ? 'tasks' : 'todo',
+  }),
 };
