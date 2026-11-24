@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 28bf0e4 (W3-13 phase A2 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e71ded2 (W4-12 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W4-12 (e71ded2), the language-server manager, per the user's decision U2 (report: [reports/w4-12.md](reports/w4-12.md); contract: [design/lsp.md](design/lsp.md); ADR 0014, accepted). Gate green (12/12).
+- **New crate `dardanus-lsp-manager`:** an embedded, reviewed catalog of 17 entries with pinned versions, sizes, SHA-256 or npm integrity, licences and per-entry host allowlists. Node.js is the only runtime it downloads; Java comes only from the user's install.
+- **Network (C12):** only on a click (`UserClick`) or the opt-in daily update check, which is off by default and never installs. `ureq` over SChannel, HTTPS only, redirects checked hop by hop, Anthropic and OpenAI hosts refused. Settings, the prompt, detection and hosting make no request.
+- **Verify and store:** every download is checked before extraction, extraction is hardened (zip-slip, links, reparse points), and npm runs only as `npm ci --ignore-scripts` from a shipped lockfile. Launch files are hashed against `install.json` before each first start (`tampered`, then Reinstall).
+- **Hosting:** `lsp_start` needs the folder's Dardanus trust and a confirmed launch per server, folder and command line (L16). Each server is a pipe child in its own job with the user's environment minus the Appendix B families. W4-10 owns the dialog and the lifecycle.
+- **IPC and UI:** 17 `lsp_*` commands in the ACL list, Settings › Language servers, and `ServerPrompt.svelte` for W3-14 (Download and use / Use installed / Not now / Never).
+- **Docs:** threat rows ADR 0003 T29-T32 and ADR 0014 accepted (24587bc). The browser-pane rows now start at T33.
 
 Merged: W3-13 phase A2 (28bf0e4), the IDE layout revised after the user's review (report: [reports/w3-13a2.md](reports/w3-13a2.md); note: [design/ide-layout.md](design/ide-layout.md), "Changes from A"). Gate green (12/12). No product code; phase B deletes the dev-only mock.
 - **Layout:** the left sidebar is projects and chats only. A context panel on the right has two stacked sections: Chat (Activity, Changes, Todos, Usage) above the project (Files, Git, Search). No splits. Paths in tool rows and code spans open a preview tab at the changed line.
@@ -20,7 +28,7 @@ Merged: W3-15 (0e041e0), the terminal panel, per the user's decision U3 (report:
 - **Input (C4):** every write names its cause (key, paste, pointer, reply). A fake reply is refused with `notAReply`, and a per-shell counter records each cause.
 - **Environment and output:** the user's default block plus `TERM_PROGRAM=Dardanus` only. Scrollback stays in memory (a 1 MiB core ring replayed without queries on re-attach) and is never written to disk or logs. OSC 52 is write-only.
 - **UI:** Ctrl+` toggles a bottom panel (`BOTTOM_PANELS`, hidden at every start, lazy) with tabs, up to 4 split panes, Find, Clear, Kill and a compact 28 px strip; Settings › Terminal. W3-13 phase B owns and may move the region.
-- **Threat rows:** ADR 0003 T25-T28, "Shell PTYs" (proposed), added in d6d9d1a. The browser-pane rows take T29 onward. Measured: a 100 MB flood keeps the rAF p95 at 6.2 ms.
+- **Threat rows:** ADR 0003 T25-T28, "Shell PTYs" (proposed), added in d6d9d1a. The browser-pane rows take T33 onward, after W4-12's T29-T32. Measured: a 100 MB flood keeps the rAF p95 at 6.2 ms.
 
 Merged: W3-01a (22e0f1c), Activity: the line, the tab and per-task Stop (report: [reports/w3-01a.md](reports/w3-01a.md); contract: activity.md "The Activity view"). Gate green (12/12).
 - **Runtime:** `PER_TASK_STOP_AFFORDANCE = true`, so every structured `initialize` declares `perTaskStopAffordance` and Esc's interrupt ends only the turn; background agents and workflows keep running. There are no new event kinds and no new commands.
@@ -129,6 +137,9 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 - **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
+- **Language servers (W4-12):**
+  - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
+  - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -202,7 +213,7 @@ Also merged: W3-00 (early), webview hardening.
 - An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
 - `webview_env::check_secondary_environment()` guards any non-main WebView2 environment.
 - `asset.localhost` is gone from the CSP.
-- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T29+ (T25-T28 went to the shell PTYs at the W3-15 merge), so W4-08b's references need renumbering.
+- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T33+ (T25-T28 went to the shell PTYs at the W3-15 merge, T29-T32 to the language servers at the W4-12 merge), so W4-08b's references need renumbering.
 
 Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/12).
 - **Models:** picking Default sends `set_model` with no value while the chat runs; on resume it passes `--model default`.
@@ -316,7 +327,6 @@ Gate green (12/12) at c778747.
 Running (wave 3, plus W4-12 early):
 - **W3-02a (extensions loaded and MCP sign-in):** `w3-02a`.
 - **W3-13 (IDE shell, the tabbed layout):** phases A (9cc5183) and A2 (28bf0e4) merged; phase B (build) next.
-- **W4-12 (language-server manager: download, verify and host).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -383,6 +393,7 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
 - **Store:**
