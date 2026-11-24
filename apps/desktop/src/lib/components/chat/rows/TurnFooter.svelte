@@ -3,14 +3,18 @@
   // and Copy for the turn's answer. The cost, an API-equivalent estimate (brief 8.6), shows
   // only with its label and only with "Show cost estimates" on (W3-05, ux-audit P2-3). A
   // turn the CLI started itself says why, from its `origin` (W3-01a, G13): "After Agent
-  // Explore finished", "Started by a scheduled run", "From another session".
+  // Explore finished", "Started by a scheduled run", "From another session". A turn that
+  // changed files says how many, with "Review N" for the ones that wait (W4-03).
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
   import { formatCost, formatDuration, formatTokens } from '$lib/chat/format';
   import type { TurnItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, settings } from '$lib/stores';
+  import { review } from '$lib/workspace/files';
+  import { openReview } from '$lib/workspace/open';
   import { KIND_LABEL } from '../../activity/kinds';
+  import { chatPaths } from '../paths';
 
   let { item }: { item: TurnItem } = $props();
   const t = i18n.t;
@@ -19,6 +23,16 @@
   let input = $derived(item.usage.input + item.usage.cacheRead + item.usage.cacheWrite);
   let cost = $derived(settings.showCostEstimate ? formatCost(item.costUsd) : '');
   let duration = $derived(formatDuration(item.durationMs));
+
+  // What the turn changed, of this chat's own turns (a branch also shows its parents').
+  const chatId = chatPaths()?.chatId ?? null;
+  let changed = $derived.by(() => {
+    if (!chatId || !item.owner || sessions.get(chatId)?.timeline !== item.owner) return null;
+    return review.turns(chatId).find((x) => x.turn === item.turn) ?? null;
+  });
+  let waiting = $derived(
+    changed && chatId ? changed.files.reduce((n, f) => n + review.pendingOf(chatId, f.changes).length, 0) : 0,
+  );
 
   /** The task whose end started the turn (by its run), in whichever chat knows it. */
   function taskName(runId: string | null): string | null {
@@ -104,4 +118,30 @@
       <span title={t('turn.costTitle')} data-turn-cost>{t('usage.costEstimate', { cost })}</span>
     {/if}
   </span>
+  {#if changed && chatId}
+    <span
+      class="ml-2 flex shrink-0 items-center gap-1.5 tabular-nums"
+      data-turn-changes={changed.files.length}
+    >
+      <span aria-hidden="true">·</span>
+      <span class="text-muted-foreground">
+        {t(changed.files.length === 1 ? 'review.turnSummary.one' : 'review.turnSummary', {
+          count: changed.files.length,
+        })}
+      </span>
+      <span class="font-mono text-[11.5px]">
+        <span class="text-state-done">+{changed.added}</span>
+        <span class="text-state-error">−{changed.removed}</span>
+      </span>
+      <button
+        type="button"
+        class="h-6 rounded-md px-1.5 text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground"
+        title={t('review.openTitle')}
+        data-turn-review={waiting}
+        onclick={() => openReview(chatId, t('review.title'), { turn: item.turn })}
+      >
+        {waiting > 0 ? t('review.open', { count: waiting }) : t('review.done')}
+      </button>
+    </span>
+  {/if}
 </div>

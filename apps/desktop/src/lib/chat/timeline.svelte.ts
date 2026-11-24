@@ -147,6 +147,8 @@ export class ToolItem {
   readonly list: ChatItem[] = [];
   /** Tool calls inside it, nested ones included. */
   toolCount = $state(0);
+  /** The chat's turn it was called in, 0 for the first (W4-03's review queue). */
+  turn = 0;
   #diffs: EditDiff[] | null | undefined;
 
   constructor(
@@ -240,6 +242,10 @@ export class CardItem {
 export class TurnItem {
   readonly kind = 'turn';
   readonly key: string;
+  /** Which turn of its timeline it ends, 0 for the first (W4-03's review queue). */
+  turn = 0;
+  /** The timeline it belongs to: a branch also shows its parents' turns. */
+  owner: ChatTimeline | null = null;
   constructor(
     key: string,
     readonly durationMs: number | null,
@@ -416,6 +422,8 @@ export class ChatTimeline {
   #local = 0;
   /** Text items of the current turn, for the footer's Copy. */
   #turnText: TextItem[] = [];
+  /** Turns that ended so far. */
+  #turns = 0;
   /** The text shown last per notification key (a repeat is not shown again). */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   readonly #noticed = new Map<string, string>();
@@ -584,7 +592,9 @@ export class ChatTimeline {
   }
 
   /** The turn ended: messages that waited for it join the transcript (they come next). */
-  #endTurn(): void {
+  #endTurn(reported = false): void {
+    // A turn the CLI started itself opens without a user message: its report counts it.
+    if (reported || this.turnOpen) this.#turns += 1;
     this.turnOpen = false;
     this.turnStartedAt = null;
     if (this.#queued.length === 0) return;
@@ -768,6 +778,7 @@ export class ChatTimeline {
         this.#finishStreaming(null);
         this.#lastStep = e.ts;
         const tool = new ToolItem(e.toolUseId, e.name, e.kind, null, null, e.mcpServer, e.ts);
+        tool.turn = this.#turns;
         tool.provisional = true;
         tool.inputBytes = e.bytes;
         this.#append(null, tool);
@@ -809,6 +820,7 @@ export class ChatTimeline {
           break;
         }
         const tool = new ToolItem(e.toolUseId, e.name, e.kind, e.input, e.parent, e.mcpServer, e.ts);
+        tool.turn = this.#turns;
         this.#append(e.parent, tool);
         this.#countTool(e.parent);
         if (this.#waitingFor.delete(e.toolUseId)) tool.waiting = true;
@@ -924,19 +936,19 @@ export class ChatTimeline {
           .filter((t) => t.retracted === null)
           .map((t) => t.text)
           .join('\n\n');
-        this.#append(
-          null,
-          new TurnItem(
-            `turn:${e.seq || e.ts}`,
-            e.durationMs,
-            e.numTurns,
-            e.costUsd,
-            e.usage,
-            e.contextTokens,
-            answer,
-            e.origin,
-          ),
+        const turn = new TurnItem(
+          `turn:${e.seq || e.ts}`,
+          e.durationMs,
+          e.numTurns,
+          e.costUsd,
+          e.usage,
+          e.contextTokens,
+          answer,
+          e.origin,
         );
+        turn.turn = this.#turns;
+        turn.owner = this;
+        this.#append(null, turn);
         const u = this.usage;
         this.usage = {
           input: u.input + e.usage.input,
@@ -952,7 +964,7 @@ export class ChatTimeline {
         };
         this.#turnText = [];
         this.#lastStep = e.ts;
-        this.#endTurn();
+        this.#endTurn(true);
         // A queued message runs next: the chat keeps working (BT-09).
         if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
@@ -970,7 +982,7 @@ export class ChatTimeline {
         );
         this.#turnText = [];
         this.#lastStep = e.ts;
-        this.#endTurn();
+        this.#endTurn(true);
         if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
       }

@@ -141,6 +141,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "ws_search",
     "ws_search_cancel",
     "ws_replace",
+    // ---- Review (workspace/review.rs; W4-03) ----
+    "review_write",
+    "review_trash",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",

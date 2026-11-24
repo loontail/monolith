@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 
 pub mod fs;
 pub mod ops;
+pub mod review;
 pub mod search;
 
 /// The deny rules for this user and data root.
