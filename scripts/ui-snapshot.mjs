@@ -300,6 +300,17 @@ const SCENARIOS = {
     await page.locator('[data-subagent]').first().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
+  // A subagent launched in the background (W2-13, CU-05): running after its turn, then done.
+  'chat-bg-agent': mock('demo,bg-agent,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'chat-bg-agent-done': mock('demo,bg-agent,open:m1', async (page) => {
+    await pause(page, 9000);
+    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
   'chat-streaming': mock('working,open:m1', (page) => pause(page, 2600)),
   'chat-todos-collapsed': mock('working,open:m1', async (page) => {
     await pause(page, 1500);

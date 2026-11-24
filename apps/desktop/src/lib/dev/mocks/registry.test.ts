@@ -52,6 +52,7 @@ describe('dev mock registry (W2-00b)', () => {
       'cli-old',
       'cli-missing',
       'perf',
+      'bg-agent',
     ])
       expect(FLAGS, flag).toContain(flag);
   });
