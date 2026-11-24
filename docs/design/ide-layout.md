@@ -8,7 +8,7 @@ Inputs:
 - [ux-patterns.md](../research/discovery-2026-11-22/ux-patterns.md) §1.6, §2, §6, §7;
 - [roadmap.md](../research/discovery-2026-11-22/roadmap.md) §2.2;
 - [worktrees.md](worktrees.md): Dardanus worktrees, W2-11;
-- the code at `400f41e` (W3-01a merged): `AppShell.svelte`, `TitleBar.svelte`, `Sidebar.svelte`, `ChatView.svelte`, `chat/ChatHeader.svelte`, `chat/ChatPanel.svelte` with `chat/panel/tabs.ts`, `stores/ui.svelte.ts` (`PANEL_TABS`, `ViewEntry`), the slots in `components/*/slots.ts`, `chat/rows/ToolRow.svelte`, `lib/keys.ts`;
+- the code at `0e041e0` (W3-01a and W3-15 merged): `AppShell.svelte`, `TitleBar.svelte`, `Sidebar.svelte`, `ChatView.svelte`, `chat/ChatHeader.svelte`, `chat/ChatPanel.svelte` with `chat/panel/tabs.ts`, `stores/ui.svelte.ts` (`PANEL_TABS`, `ViewEntry`), the slots in `components/*/slots.ts`, `chat/rows/ToolRow.svelte`, `lib/keys.ts`;
 - Tauri 2.12.7's drag script (`tauri/src/window/scripts/drag.js`).
 
 The user's words, all from 2026-11-24:
@@ -313,7 +313,7 @@ As in A:
 - under the centre only;
 - never a chat.
 
-The strip is now 28 px (§3.2).
+The strip is now 28 px (§3.2). W3-15 has landed the real panel: `components/layout/BottomPanel.svelte`, `bottom-panels.ts` (heights 120 / 264 / at most 50%) and a 28 px terminal strip with 12 px labels, which already matches §3.2. Phase B keeps it and only places the region.
 
 ## 9. Agent edits
 
@@ -420,7 +420,7 @@ Recommended here, with the alternatives in the sections:
 |---|---|---|
 | `CENTER_TAB_KINDS` | `chat`, `file`, `preview`, `diff`, `review`, `repo`, `browser` | W3-13 (`chat`), W3-14, W3-06b, W4-03, W4-04, W4-08b |
 | `CONTEXT_VIEWS` (replaces `PANEL_TABS`; each entry gets `scope: 'chat' \| 'project'`) | chat: `activity`, `changes`, `todos`, `plan`, `usage`, `folders`, `extensions`; project: `files`, `git`, `search` | today's six (W3-01a's `activity` included), W3-02a, W3-14, W4-04, W4-05 |
-| `BOTTOM_PANELS` | `terminal`, `problems`, `output` | W3-15, W4-10, W4-11 |
+| `BOTTOM_PANELS` (landed with W3-15: `stores/ui.svelte.ts` plus `components/layout/bottom-panels.ts`) | `terminal` (merged), `problems`, `output` | W3-15, W4-10, W4-11 |
 | `HEADER_BADGES`, `HEADER_MENU_ITEMS` (names kept) | as today, rendered by the chat tab | W2-11, W3-03, W3-04, W3-08 |
 | `PALETTE_ACTIONS` (new) | layout commands first | W3-13, then the IDE packages |
 
@@ -432,7 +432,7 @@ Recommended here, with the alternatives in the sections:
 |---|---|
 | `AppShell.svelte` | `TitleBar`, then the sidebar (unchanged), the centre (`CenterArea` plus `BottomPanel`) and the context panel. |
 | `TitleBar.svelte` | The breadcrumb and the search pill go. `TabStrip` (compact), the drag spacer, the search icon, the badges, the panel toggle and the window controls. |
-| `components/layout/` (new) | `TabStrip`, `Tab`, `ChatTab`, `CenterArea` (one pane), `ContextPanel` (two sections, divider, width), `PanelTabs` (the slim underlined tabs, shared with `BottomPanel`), `BottomPanel`. |
+| `components/layout/` | New: `TabStrip`, `Tab`, `ChatTab`, `CenterArea` (one pane), `ContextPanel` (two sections, divider, width), `PanelTabs` (the slim underlined tabs). `BottomPanel` exists (W3-15); its strip already has the A2 sizes. |
 | `stores/layout.svelte.ts` (new) | Per project: tabs, the active tab, the preview tab, the most-recent order, the closed stack, the panel's folds, share and open views, and the bottom panel. The panel's width, once for the window. An `open({ kind, path, line, keep })` call that path links, Files, Git and search results all use. |
 | `lib/workspace/links.ts` (new; W3-06b fills in the rows) | Path detection and resolution (§7), through W3-06a's guard. |
 | `ChatView.svelte` | Loses `ChatHeader` and `ChatPanel`. Its Esc acts only while its tab is on screen. |
