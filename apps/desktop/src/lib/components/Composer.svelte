@@ -3,7 +3,8 @@
   // permission mode and effort chips (brief 8.3 options live here). Send starts the chat
   // (session_start) and sends the typed text as its first message: both are the result of
   // that one click or Enter (docs/design/chat-structured.md 5). Nothing is sent later on
-  // its own; a refused start keeps the text here.
+  // its own; a refused start keeps the text here. With the Worktree chip on (W2-11), Send
+  // opens the create dialog instead; its Create makes the worktree and starts the chat there.
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -16,7 +17,17 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { rowSignIn } from '$lib/accounts/model';
   import { DEFAULT_OPTIONS, type ChatOptions } from '$lib/runtime/types';
-  import { accounts, addAccount, app, policy, projects, sessions, settings, ui } from '$lib/stores';
+  import {
+    accounts,
+    addAccount,
+    app,
+    policy,
+    projects,
+    sessions,
+    settings,
+    ui,
+    worktrees,
+  } from '$lib/stores';
   import AccountSignIn from './accounts/AccountSignIn.svelte';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -58,19 +69,21 @@
     const text = draft;
     const sent = attachments;
     const projectId = project.id;
-    void sessions.start({
+    const request = {
       projectId,
       profileId: profile.id,
       options,
       text,
       attachments: sent,
       // Also after the trust gate, when the user's "Trust this folder" continued it.
-      onStarted: (id) => {
+      onStarted: (id: string) => {
         if (draft === text) draft = '';
         attachments = attachments.filter((a) => !sent.includes(a));
         ui.openChat(id, projectId);
       },
-    });
+    };
+    if (worktrees.wants(projectId)) void worktrees.begin(request);
+    else void sessions.start(request);
   }
 
   const chip =

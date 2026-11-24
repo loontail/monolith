@@ -18,6 +18,7 @@ import { settings } from './settings';
 import { sidebar } from './sidebar';
 import { trust } from './trust';
 import { usage } from './usage';
+import { worktrees } from './worktrees';
 
 export const EN_AREAS = {
   app,
@@ -33,6 +34,7 @@ export const EN_AREAS = {
   usage,
   trust,
   policy,
+  worktrees,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
