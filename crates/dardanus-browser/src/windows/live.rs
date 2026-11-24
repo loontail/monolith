@@ -216,7 +216,8 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
     let mut reader = BufReader::new(conn.try_clone()?);
     let mut line = String::new();
     reader.read_line(&mut line)?;
-    let target = line.split_whitespace().nth(1).unwrap_or("/").to_string();
+    // A connection that ends without a word counts too, as a hit without a path.
+    let target = line.split_whitespace().nth(1).unwrap_or("").to_string();
     let mut headers: BTreeMap<String, String> = BTreeMap::new();
     loop {
         let mut h = String::new();
@@ -1963,7 +1964,8 @@ fn choices_and_suspended_tabs() {
     let tab = open(Identity::Clean, true);
     live.wait("loaded", || server.at("localhost").contains(&"/b.png".to_string()).then_some(()));
     live.eval(tab, "fetch('/fetched').then(() => 1)");
-    let hits = lock(&server.hits).clone();
+    // Requests only: the first tab's browser may close a spare connection it never used.
+    let hits: Vec<Hit> = lock(&server.hits).iter().filter(|h| !h.path.is_empty()).cloned().collect();
     assert!(hits.len() >= 4 && hits.iter().all(|h| h.dnt), "{hits:?}");
     // The guard still stands with every request asked about.
     let mark = live.mark();
