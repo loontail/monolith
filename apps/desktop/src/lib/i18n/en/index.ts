@@ -16,6 +16,7 @@ import { composer } from './composer';
 import { home } from './home';
 import { layout } from './layout';
 import { lifecycle } from './lifecycle';
+import { lsp } from './lsp';
 import { panel } from './panel';
 import { policy } from './policy';
 import { session } from './session';
@@ -47,6 +48,7 @@ export const EN_AREAS = {
   lifecycle,
   terminal,
   layout,
+  lsp,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

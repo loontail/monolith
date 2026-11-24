@@ -284,6 +284,24 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::shells::shell_close,
             crate::shells::shell_attach,
             crate::shells::shells_list,
+            // ---- Language servers (lsp_manager.rs) ----
+            crate::lsp_manager::lsp_overview,
+            crate::lsp_manager::lsp_install,
+            crate::lsp_manager::lsp_install_update,
+            crate::lsp_manager::lsp_cancel_install,
+            crate::lsp_manager::lsp_remove,
+            crate::lsp_manager::lsp_check_updates,
+            crate::lsp_manager::lsp_set_check_on_start,
+            crate::lsp_manager::lsp_set_choice,
+            crate::lsp_manager::lsp_use_installed_node,
+            crate::lsp_manager::lsp_prompt,
+            crate::lsp_manager::lsp_prompt_answer,
+            crate::lsp_manager::lsp_launch_preview,
+            crate::lsp_manager::lsp_confirm_start,
+            crate::lsp_manager::lsp_start,
+            crate::lsp_manager::lsp_send,
+            crate::lsp_manager::lsp_stop,
+            crate::lsp_manager::lsp_output,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -434,6 +452,12 @@ mod tests {
             "shellClose",
             "shellAttach",
             "shellsList",
+            "lspOverview",
+            "lspInstall",
+            "lspCheckUpdates",
+            "lspPrompt",
+            "lspStart",
+            "lspSend",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

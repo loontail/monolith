@@ -11,6 +11,7 @@ import { cards } from './cards';
 import { lifecycle } from './lifecycle';
 import { chat } from './chat';
 import { composer } from './composer';
+import { lsp } from './lsp';
 import { notices } from './notices';
 import { policy } from './policy';
 import type { MockArea } from './registry';
@@ -51,6 +52,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lifecycle,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
+  // W4-12: the language-server manager (its own port, $lib/lsp/port).
+  lsp,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

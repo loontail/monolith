@@ -1169,6 +1169,19 @@ const SCENARIOS = {
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
+  // W4-12: Settings › Language servers, a download in progress, and the first-open prompt.
+  'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
+  'settings-lsp-download': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.getByRole('button', { name: 'Download clangd' }).click();
+    await pause(page, 700);
+  }),
+  'settings-lsp-notices': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.locator('[data-lsp-server="texlab"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
   'dev-tooltip': mock('demo', async (page) => {
     await page.getByRole('button', { name: 'DEV', exact: true }).hover();
     await pause(page, 700);
