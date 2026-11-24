@@ -4,11 +4,18 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 6dd1e22 (W4-08a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e131a35 (SEC-01 merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: SEC-01 (e131a35), the dev page CSP and the refused-folder messages (report: [reports/sec-01.md](reports/sec-01.md); notes in ADR 0003 T17, T22 and T23, ADR 0012 and ADR 0022). Gate green (12/12).
+- **Dev CSP:** Vite sends the shipped `csp` on every response, plus the HMR websocket and a hash per inline script, so dev and production cannot drift. `devCsp` is gone from `tauri.conf.json`. A test fails without the header.
+- **Refused folders:** Files, Git and Search say why a project's folder shows nothing (`ws_refused_roots`: `dataRoot`, `denied` or `unavailable`, no path).
+- **Git refuses what the guard refuses:** a repository gets an id only if its folder, its work tree and both git folders pass the guard, and every git command checks again.
+- **Fonts:** KaTeX fonts are files in the build, so the production CSP allows them all; the packaged build had lost one.
+- **Not verified, per the report:** the default port 1420, `denied` and `unavailable` on screen, the KaTeX font in a packaged build on screen, and objects borrowed through `objects/info/alternates`.
 
 Merged: W4-08a (6dd1e22), the browser pane's engine (report: [reports/w4-08a.md](reports/w4-08a.md); design: [design/browser.md](design/browser.md); ADR 0023, accepted; ADR 0003 T33-T45, proposed). Gate green (12/12) at 6dd1e22; two later commits change comments, one assertion message and ADRs (fast gate 8/8 at 612ab46).
 - **Crate `dardanus-browser`:** a `BrowserEngine` trait with capability flags, the URL policy, the request guard, identities and data folders; the Windows engine, and a refusing engine elsewhere. 8 commands in the app ACL. The only UI is a development pane, kept out of production builds.
@@ -310,7 +317,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
-- **Dev CSP (SEC-01):** the daily app runs a dev build, and `tauri dev` applies no page CSP. Vite must therefore send the `devCsp` from `tauri.conf.json` as a response header in dev, with the HMR websocket allowed. Until then W4-01's core navigation guard is the mitigation.
+- **Dev CSP (SEC-01):** done at e131a35. Vite sends the shipped `csp` in dev; `devCsp` is gone.
 - **Extension library (W4-06):** ADR 0021 is accepted; it records D5, which the lead adopted under the user's delegation. The all-or-nothing policy lock is acceptable for now.
 - **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
@@ -527,7 +534,6 @@ Gate green (12/12) at c778747.
 Running:
 - **W2-02F (V1 fix-forward, F1-F19):** `task/w2-02f`.
 - **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
-- **SEC-01 (dev CSP, refused-root messages).**
 - **W4-07 (MCP library).**
 - **W5-05 (office, notebooks, archives, fonts, data).**
 - **W5-04 (3D and CAD viewer).**
@@ -571,7 +577,8 @@ Next:
 
 Waiting for the user:
 - **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
-- **`E:\workspaceun.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
+- **`E:\workspace
+un.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
 
 Open follow-ups:
 - **Bridge:**
@@ -601,9 +608,11 @@ Open follow-ups:
 - **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
 - **Browser pane (W4-08a), for W4-08b:** why two of four first starts took about 5 s; registry overrides are covered by a fake reader only.
-- **SEC-01:** Vite sends the `devCsp` header in dev (decision above). A package starts after the merge queue.
 - **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
 - **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
+- **Docs (SEC-01):** brief §9.2 still says to use `devCsp` for the dev server; it is now the shipped `csp`, sent by Vite.
+- **Worktrees (SEC-01):** the worktree dialog (`worktrees.rs`) still works in a project whose folder is refused. Decide with the next worktree touch.
+- **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
@@ -616,7 +625,6 @@ Open follow-ups:
 - **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; for the rust-analyzer one, the lead reports: told the user before it ran, no explicit yes.
 - **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
-- **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
 - **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
