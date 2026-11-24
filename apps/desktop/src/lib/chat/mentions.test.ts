@@ -5,7 +5,7 @@ import type { Runtime } from '$lib/runtime/ports';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { draftKind, draftProblem, kindOf, MAX_DOCUMENT_BYTES, NotText, readDraft } from './drafts';
 import { appendMention, atQuery, mention, mentionPath, pickMention } from './mentions';
-import { chatMentions, listFolder, splitQuery } from './mentionSource';
+import { chatMentions, folderMatches, listFolder, projectMentions, splitQuery } from './mentionSource';
 
 describe('the @ picker (W3-06b)', () => {
   it('finds the query at the caret', () => {
@@ -41,6 +41,7 @@ describe('the @ picker (W3-06b)', () => {
       hidden: false,
     }) as FsEntry;
   const listed: string[] = [];
+  const queried: [string, boolean][] = [];
   const fake = {
     ...workspaceBindings,
     wsRoots: async () => ({ status: 'ok', data: [root] }),
@@ -52,15 +53,31 @@ describe('the @ picker (W3-06b)', () => {
           : [entry('src', true), entry('target', true), entry('README.md')];
       return { status: 'ok', data: { entries, truncated: false } };
     },
+    wsQuickOpen: async (_root: string, query: string, _limit: number, dirs: boolean) => {
+      queried.push([query, dirs]);
+      return {
+        status: 'ok',
+        data: {
+          items: [
+            { path: 'src/main.rs', isDir: false, positions: [] },
+            { path: 'src', isDir: true, positions: [] },
+          ],
+          indexed: 2,
+          complete: true,
+          truncated: false,
+        },
+      };
+    },
   } as unknown as WorkspaceApi;
 
   afterEach(() => {
     useWorkspace(workspaceBindings);
     useRuntime(notConnected);
     listed.length = 0;
+    queried.length = 0;
   });
 
-  it('lists the folder when the chat’s CLI cannot answer', async () => {
+  it('asks the index, and lists folders, when the chat’s CLI cannot answer', async () => {
     useWorkspace(fake);
     expect(splitQuery('src/ma')).toEqual({ folder: 'src', prefix: 'ma' });
     expect(splitQuery('../x')).toEqual({ folder: '', prefix: 'x' });
@@ -71,11 +88,36 @@ describe('the @ picker (W3-06b)', () => {
     expect((await listFolder({ kind: 'chat', id: 'c1' }, 'src/m')).map((m) => m.path)).toEqual([
       'src/main.rs',
     ]);
-    // The runtime is not connected: the folder.
-    expect((await chatMentions('c1').suggest('READ')).map((m) => [m.path, m.from])).toEqual([
+    listed.length = 0;
+    // The runtime is not connected: the index, fuzzy over files and folders (W4-05).
+    expect((await chatMentions('c1').suggest('mai')).map((m) => [m.path, m.from])).toEqual([
+      ['src/main.rs', 'index'],
+      ['src/', 'index'],
+    ]);
+    expect(await projectMentions('p1').suggest('./src')).toHaveLength(2);
+    expect(queried).toEqual([
+      ['mai', true],
+      ['src', true],
+    ]);
+    // The top level, and a picked folder's contents, come from a listing.
+    const scope = { kind: 'chat', id: 'c1' } as const;
+    expect((await folderMatches(scope, '')).map((m) => m.path)).toEqual(['src/', 'README.md']);
+    expect((await folderMatches(scope, 'src/')).map((m) => [m.path, m.from])).toEqual([
+      ['src/main.rs', 'folder'],
+      ['src/lib.rs', 'folder'],
+    ]);
+    expect(listed).toEqual(['', 'src']);
+    expect(queried).toHaveLength(2);
+  });
+
+  it('lists the folder when the index cannot answer', async () => {
+    useWorkspace({
+      ...fake,
+      wsQuickOpen: async () => ({ status: 'error', error: { kind: 'refused', code: 'denied', message: '' } }),
+    } as unknown as WorkspaceApi);
+    expect((await projectMentions('p1').suggest('READ')).map((m) => [m.path, m.from])).toEqual([
       ['README.md', 'folder'],
     ]);
-    expect(listed).toEqual(['', 'src', '']);
   });
 
   it('asks the chat’s CLI first, and lists nothing on tooSoon', async () => {

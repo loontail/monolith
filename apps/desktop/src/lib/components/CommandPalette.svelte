@@ -13,6 +13,7 @@
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+  import FileSearch from '@lucide/svelte/icons/file-search';
   import Search from '@lucide/svelte/icons/search';
   import Settings from '@lucide/svelte/icons/settings';
   import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -27,6 +28,7 @@
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/palette';
   import { addAccount, app, projects, settings, ui } from '$lib/stores';
   import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
+  import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
   import Shortcut from './Shortcut.svelte';
   import StateIcon from './StateIcon.svelte';
@@ -58,6 +60,11 @@
   let searching = $derived(isSearch(parsed));
   let filtering = $derived(parsed.filters.length > 0);
 
+  /** The project in view (quick open needs one). */
+  let projectInView = $derived(
+    (ui.chatId ? app.chat(ui.chatId)?.session.projectId : undefined) ?? ui.composerProjectId,
+  );
+
   let actions = $derived.by((): Action[] => [
     {
       id: 'new-chat',
@@ -66,6 +73,18 @@
       keys: SHORTCUT_KEYS.newChat,
       run: () => ui.newChat(),
     },
+    // W4-05: quick open over the project's folder.
+    ...(projectInView
+      ? [
+          {
+            id: 'quick-open',
+            label: t('quickOpen.action'),
+            icon: FileSearch,
+            keys: SHORTCUT_KEYS.quickOpen,
+            run: () => quickOpen.show(),
+          },
+        ]
+      : []),
     {
       id: 'add-project',
       label: t('cmd.addProject'),

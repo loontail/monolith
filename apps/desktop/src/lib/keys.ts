@@ -7,6 +7,7 @@
 // Ctrl+PageUp, Ctrl+PageDown, which shells do not use): Ctrl+K, Ctrl+B, Ctrl+W and Ctrl+,
 // belong to the program there (Claude Code's sign-in, the user's shell), so they only act
 // elsewhere. Ctrl+J stays the composer's newline; Ctrl+Shift+M is left for W6-02's mode menu.
+// Ctrl+P (quick open, W4-05) acts only outside a terminal: a shell's history keeps it.
 
 type TabDigit = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
@@ -20,6 +21,7 @@ export type Shortcut =
   | 'files'
   | 'git'
   | 'search'
+  | 'quickOpen'
   | 'closeTab'
   | 'save'
   | 'reopenTab'
@@ -46,6 +48,7 @@ export const SHORTCUT_KEYS: Readonly<
   files: ['Ctrl', 'Shift', 'E'],
   git: ['Ctrl', 'Shift', 'G'],
   search: ['Ctrl', 'Shift', 'F'],
+  quickOpen: ['Ctrl', 'P'],
   closeTab: ['Ctrl', 'W'],
   save: ['Ctrl', 'S'],
   reopenTab: ['Ctrl', 'Shift', 'T'],
@@ -83,6 +86,8 @@ export function shortcutFor(e: KeyLike, terminalFocused = false): Shortcut | nul
     if (e.code === 'PageUp') return 'prevTab';
     if (terminalFocused) return null;
     if (e.code === 'KeyK') return 'palette';
+    // W4-05: quick open (the browser's print dialog never opens).
+    if (e.code === 'KeyP') return 'quickOpen';
     if (e.code === 'Comma') return 'settings';
     if (e.code === 'KeyB') return 'sidebar';
     if (e.code === 'KeyW' || e.code === 'F4') return 'closeTab';

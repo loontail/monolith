@@ -7,6 +7,7 @@ import type { Component } from 'svelte';
 import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import type { ProjectView } from '$lib/stores/ui.svelte';
 import FileTree from '../workspace/FileTree.svelte';
+import SearchPanel from '../workspace/SearchPanel.svelte';
 import ProjectPlaceholder from './ProjectPlaceholder.svelte';
 
 export interface ProjectViewProps {
@@ -19,15 +20,14 @@ export const PROJECT_VIEW_VIEWS: Readonly<Record<ProjectView, Component<ProjectV
   // W3-14: the tree with file operations.
   files: FileTree,
   git: ProjectPlaceholder,
-  search: ProjectPlaceholder,
+  // W4-05: find and replace in files.
+  search: SearchPanel,
 };
 
 /** Views listed only while they work; the others are always listed. */
 export const PROJECT_VIEW_SHOWN: Readonly<Partial<Record<ProjectView, () => boolean>>> = {
   // W4-04: the project's repositories, each openable as a `gitRepo` tab.
   git: () => false,
-  // W4-05: find and replace in files.
-  search: () => false,
 };
 
 /** The project views the panel lists, in order. */

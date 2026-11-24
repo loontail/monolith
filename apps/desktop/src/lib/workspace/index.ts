@@ -5,6 +5,9 @@
 //
 // W3-06b: the previews' reads (ranges, line indexes, table pages, watching), the picked
 // file, `open_external`, and the `dardanus-fs` address of a root's file.
+//
+// W4-05: quick open over the root's file index, find in files streamed over a channel
+// (`searchRoot`), its cancel, and replace on the user's click.
 
 import { Channel } from '@tauri-apps/api/core';
 import {
@@ -14,6 +17,8 @@ import {
   type FsChangeBatch,
   type RootId,
   type RootInfo,
+  type SearchEvent_Serialize,
+  type SearchOptions,
   type TextMeta,
 } from '$lib/ipc/bindings';
 
@@ -39,9 +44,21 @@ export type WorkspaceApi = Pick<
   | 'fsRename'
   | 'fsCopy'
   | 'fsTrash'
+  | 'wsQuickOpen'
+  | 'wsSearchCancel'
+  | 'wsReplace'
 > & {
   /** `ws_watch` with its channel: `onBatch` hears the root's changes; the watch id, or null. */
   watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null>;
+  /**
+   * `ws_search` with its channel: `onEvent` hears the batches and then `done`. The search id,
+   * or the error code (`invalidPattern` for a bad pattern or glob).
+   */
+  searchRoot(
+    root: RootId,
+    options: SearchOptions,
+    onEvent: (event: SearchEvent_Serialize) => void,
+  ): Promise<{ id: number } | { error: string }>;
 };
 
 async function watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null> {
@@ -49,6 +66,17 @@ async function watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void):
   channel.onmessage = onBatch;
   const r = await commands.wsWatch(root, channel);
   return r.status === 'ok' ? r.data : null;
+}
+
+async function searchRoot(
+  root: RootId,
+  options: SearchOptions,
+  onEvent: (event: SearchEvent_Serialize) => void,
+): Promise<{ id: number } | { error: string }> {
+  const channel = new Channel<SearchEvent_Serialize>();
+  channel.onmessage = onEvent;
+  const r = await commands.wsSearch(root, options, channel as never);
+  return r.status === 'ok' ? { id: r.data } : { error: r.error.code ?? r.error.kind };
 }
 
 /** What `fs_open_text` returns: the editor's file in one raw body (W3-14). */
@@ -84,7 +112,7 @@ export function openedTextBody(file: OpenedText): ArrayBuffer {
 }
 
 /** The bindings themselves. */
-export const workspaceBindings: WorkspaceApi = { ...commands, watchRoot };
+export const workspaceBindings: WorkspaceApi = { ...commands, watchRoot, searchRoot };
 
 let target: WorkspaceApi = workspaceBindings;
 

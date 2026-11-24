@@ -61,6 +61,8 @@
     const b = buffer;
     if (!b) return;
     const key = `${tab.line ?? ''}|${tab.find ?? ''}`;
+    // No request: the next one shows its line, even the same line again (W4-05's results).
+    if (key === '|') revealed = '';
     if (key === '|' || key === revealed) return;
     revealed = key;
     const line = tab.line && tab.line > 0 ? tab.line : tab.find ? b.find(tab.find) : null;

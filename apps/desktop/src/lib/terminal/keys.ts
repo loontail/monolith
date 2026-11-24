@@ -1,7 +1,7 @@
 // What a key does while a terminal has focus (docs/design/ui-sessions.md 2, brief 8.7).
 // Every key belongs to the PTY except:
 //   - the reserved Ctrl+Shift chords of the app (palette, new chat; since W3-13 phase B also
-//     Files, reopen a tab and the previous tab), which go to the window;
+//     Files, reopen a tab and the previous tab; since W4-05 Search), which go to the window;
 //   - Ctrl+` (the terminal panel's toggle, W3-15) and the tab switchers Ctrl+Tab,
 //     Ctrl+PageUp and Ctrl+PageDown (W3-13), which go to the window;
 //   - Ctrl+C with a selection, Ctrl+Shift+C: copy (Ctrl+C without a selection sends ^C);
@@ -17,7 +17,7 @@ export type TerminalKeyLike = Pick<
 >;
 
 /** Ctrl+Shift chords the window keeps while a terminal has focus (brief 8.7). */
-const RESERVED_CTRL_SHIFT = new Set(['KeyP', 'KeyN', 'KeyE', 'KeyT', 'Tab']);
+const RESERVED_CTRL_SHIFT = new Set(['KeyP', 'KeyN', 'KeyE', 'KeyT', 'Tab', 'KeyF']);
 /** Ctrl chords the window keeps there: the panel's toggle and the tab switchers. */
 const RESERVED_CTRL = new Set(['Backquote', 'Tab', 'PageUp', 'PageDown']);
 
