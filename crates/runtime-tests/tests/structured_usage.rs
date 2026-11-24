@@ -1,0 +1,268 @@
+//! W3-05 end to end against fake-claude: the context ring's figures come from the turns
+//! (no request); an open view's reads (decision D1 (a), ADR 0009) are bounded, counted on
+//! the fake's stdin; `get_settings` keeps only the effort; `get_usage` goes out only on the
+//! "Check plan usage" click; the plan's rate limits; the `/context` and `/usage` reports.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use common::chat::*;
+use common::*;
+use dardanus_adapter_claude::adapter::error_code;
+use dardanus_adapter_claude::structured::{ControlSubtype, ViewOpen};
+use dardanus_core::{EventKind, SessionHandle};
+use serde_json::{Value, json};
+
+/// The control subtypes fake-claude received on stdin, in order.
+fn control_subtypes(h: &Harness) -> Vec<String> {
+    h.log_events("stdin")
+        .into_iter()
+        .filter(|l| l["type"] == "control_request")
+        .map(|l| l["subtype"].as_str().unwrap_or("").to_string())
+        .collect()
+}
+
+/// The user messages fake-claude received on stdin.
+fn user_lines(h: &Harness) -> usize {
+    h.log_events("stdin").into_iter().filter(|l| l["type"] == "user").count()
+}
+
+fn count(list: &[String], subtype: &str) -> usize {
+    list.iter().filter(|s| *s == subtype).count()
+}
+
+fn view() -> ViewOpen {
+    ViewOpen::opened("session_usage_view")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_ring_fills_from_the_turns_and_the_composer_alone_writes_no_reads() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    // The launch the user started: its handshake and its one settings readback.
+    let launch = control_subtypes(&h);
+    assert_eq!(launch, vec!["initialize", "get_settings"]);
+    // Five turns with only the composer on screen: the ring reads each turn's usage.
+    let mut last = 0;
+    for n in 1..=5 {
+        let from = rec.mark();
+        chat.send(text(&format!("hello {n}"))).await.unwrap();
+        let usage = rec.next_kind(from, EventKind::UsageUpdated).await;
+        let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+        let tokens = done.payload["contextTokens"].as_u64().unwrap();
+        assert!(tokens > 0, "turn {n}: {}", done.payload);
+        assert_eq!(usage.payload["contextTokens"].as_u64(), Some(tokens), "the last response's usage");
+        assert_eq!(done.payload["contextWindow"], 200_000, "measured against the main model's window");
+        last = tokens;
+        rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    }
+    assert!(last > 0);
+    // The stdin-write counter: five messages and no read-only request of any kind.
+    assert_eq!(user_lines(&h), 5);
+    assert_eq!(control_subtypes(&h), launch, "no get_context_usage or get_settings across five turns");
+    assert!(h.log_events("get_context_usage").is_empty());
+    assert_eq!(h.log_events("get_settings").len(), 1, "only the launch's readback");
+    assert!(!rec.seen.iter().any(|e| e.kind == EventKind::ContextUsageReported));
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_open_usage_view_reads_on_open_and_at_most_once_per_turn() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let before = control_subtypes(&h);
+
+    // The tab opens: one request of each kind.
+    let from = rec.mark();
+    assert_eq!(chat.view_reads(&view()).await, vec![ControlSubtype::GetContextUsage, ControlSubtype::GetSettings]);
+    let report = rec.next_kind(from, EventKind::ContextUsageReported).await;
+    rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
+    let after_open = control_subtypes(&h);
+    assert_eq!(after_open[before.len()..], ["get_context_usage", "get_settings"]);
+    // The breakdown, bounded: categories, instruction files with tokens, MCP tools,
+    // skills, agents; the display fields and the API usage are dropped.
+    let p = &report.payload;
+    assert_eq!(p["maxTokens"], 200_000);
+    assert_eq!(p["autoCompactThreshold"], 167_000);
+    assert!(p["totalTokens"].as_u64().unwrap() > 16_000);
+    let categories = p["categories"].as_array().unwrap();
+    assert!(categories.iter().any(|c| c["id"] == "messages" && c["kind"] == "used"));
+    assert!(categories.iter().any(|c| c["kind"] == "free"));
+    let files = p["memoryFiles"].as_array().unwrap();
+    assert!(files.iter().any(|f| f["path"].as_str().unwrap().ends_with("CLAUDE.md") && f["tokens"] == 612));
+    assert_eq!(p["mcpTools"][0]["serverName"], "issues");
+    assert_eq!(p["skills"]["included"], 2);
+    assert_eq!(p["skills"]["items"][1]["pluginName"], "issue-kit");
+    assert_eq!(p["agents"][0]["agentType"], "reviewer");
+    for dropped in ["gridRows", "color", "apiUsage", "messageBreakdown", "pluginId"] {
+        assert!(!p.to_string().contains(dropped), "{dropped}");
+    }
+
+    // The view stays open and calls again before a turn ends: nothing more is written.
+    for _ in 0..3 {
+        assert!(chat.view_reads(&view()).await.is_empty());
+    }
+    assert_eq!(control_subtypes(&h), after_open);
+
+    // A turn ends while it is open: at most one more of each.
+    for n in 0..2 {
+        let from = rec.mark();
+        chat.send(text(&format!("next {n}"))).await.unwrap();
+        rec.next_kind(from, EventKind::TurnCompleted).await;
+        let first = chat.view_reads(&view()).await;
+        let second = chat.view_reads(&view()).await;
+        assert_eq!(first.len(), 2, "one of each after the turn");
+        assert!(second.is_empty());
+    }
+    // Two turns with the view closed (no calls), then it opens again: one of each.
+    for n in 0..2 {
+        let from = rec.mark();
+        chat.send(text(&format!("closed {n}"))).await.unwrap();
+        rec.next_kind(from, EventKind::TurnCompleted).await;
+    }
+    assert_eq!(chat.view_reads(&view()).await.len(), 2);
+    assert!(chat.view_reads(&view()).await.is_empty());
+    let all = control_subtypes(&h);
+    let turns = 1 + 2 + 2;
+    assert_eq!(count(&all, "get_context_usage"), 4, "open, two turns, reopen: {all:?}");
+    assert!(count(&all, "get_context_usage") <= turns, "never more than one per turn");
+    // Every one in its `summary` detail: no token-count API calls.
+    let details: Vec<Value> = h.log_events("get_context_usage").into_iter().map(|l| l["detail"].clone()).collect();
+    assert_eq!(details, vec![json!("summary"); 4]);
+    assert_eq!(count(&all, "get_usage"), 0, "never from a view");
+
+    // No process: nothing to read, nothing written.
+    let from = rec.mark();
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    let stopped = control_subtypes(&h);
+    assert!(chat.view_reads(&view()).await.is_empty());
+    assert_eq!(control_subtypes(&h), stopped);
+    // A new process starts its own count: its first view read goes out again.
+    let from = rec.mark();
+    chat.send(text("again")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(chat.view_reads(&view()).await.len(), 2);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_effective_effort_keeps_only_the_applied_effort() {
+    // A cap (a model or policy limit): the CLI applies less than the chat asked for.
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_EFFORT_CAP", "high")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    chat.apply_settings(Some("max".into()), false).await.unwrap();
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let launch = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    assert_eq!(launch.payload, json!({ "effort": "high", "ultracode": false }), "capped at high");
+    assert_eq!(argv_after(h.chat_starts().last().unwrap(), "--effort").as_deref(), Some("max"));
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let from = rec.mark();
+    chat.view_reads(&view()).await;
+    let read = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
+    assert_eq!(read.payload, json!({ "effort": "high", "ultracode": false }), "only `applied.effort` (and Ultracode)");
+    // The reply carries env values (effective and per source): none reaches an event.
+    rec.drain().await;
+    for e in &rec.seen {
+        let text = e.payload.to_string();
+        assert!(!text.contains("fake-secret-value") && !text.contains("fake-token-value"), "{:?}: {text}", e.kind);
+    }
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plan_usage_is_asked_only_on_the_click_and_limits_come_from_the_stream() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    // No process: refused, nothing written.
+    let (idle, _idle_rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
+    let err = idle.check_plan_usage().await.unwrap_err();
+    assert_eq!(error_code(&err), Some("notRunning"));
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    // The plan's windows near a limit (`rate_limit_event`, passive).
+    let from = rec.mark();
+    chat.send(text("show limits")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let limits: Vec<Value> =
+        rec.seen[from..].iter().filter(|e| e.kind == EventKind::RateLimitUpdated).map(|e| e.payload.clone()).collect();
+    let weekly = limits.iter().find(|l| l["rateLimitType"] == "seven_day" && l["status"] == "allowed_warning").unwrap();
+    assert_eq!(weekly["utilization"], 0.91);
+    assert!(weekly["resetsAt"].as_i64().unwrap() > 1_700_000_000_000, "milliseconds");
+    assert!(limits.iter().any(|l| l["rateLimitType"] == "five_hour" && l["utilization"].is_null()));
+    // Turns and an open view never ask for plan usage.
+    chat.view_reads(&view()).await;
+    assert_eq!(count(&control_subtypes(&h), "get_usage"), 0);
+    assert!(h.log_events("get_usage").is_empty());
+
+    // The click: one `get_usage`, its windows only.
+    let from = rec.mark();
+    let usage = chat.check_plan_usage().await.unwrap();
+    assert_eq!(count(&control_subtypes(&h), "get_usage"), 1);
+    assert_eq!(h.log_events("get_usage")[0]["skip_behaviors"], true);
+    assert_eq!(usage["available"], true);
+    let windows = usage["windows"].as_array().unwrap();
+    assert_eq!(windows[0]["window"], "five_hour");
+    assert_eq!(windows[1]["utilization"], 91.0);
+    assert_eq!(windows[2]["label"], "Fable");
+    let reported = rec.wait_from(from, "planUsageReported", |e| is_other(e, "planUsageReported")).await;
+    assert_eq!(reported.payload, usage);
+    for dropped in ["subscription", "behaviors", "credits", "session"] {
+        assert!(!usage.to_string().contains(dropped), "{dropped}");
+    }
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn typed_context_and_usage_commands_carry_their_reports() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("/context")).await.unwrap();
+    let answer = rec.next_kind(from, EventKind::AgentText).await;
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(answer.payload["text"].as_str().unwrap().contains("| Category | Tokens |"));
+    let report = &answer.payload["contextReport"];
+    assert_eq!(report["maxTokens"], 200_000);
+    assert!(report["categories"].as_array().unwrap().len() >= 3);
+    let from = rec.mark();
+    chat.send(text("/usage")).await.unwrap();
+    let answer = rec.next_kind(from, EventKind::AgentText).await;
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let limits = answer.payload["usageReport"]["limits"].as_array().unwrap();
+    assert_eq!(limits.len(), 3);
+    assert_eq!(limits[1]["percent"], 91.0);
+    assert_eq!(limits[2]["scope"], "Fable");
+    // Typed commands are the user's own messages: Dardanus wrote no request for them.
+    assert_eq!(control_subtypes(&h), vec!["initialize", "get_settings"]);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_refused_context_read_is_reported_and_still_counts_for_the_turn() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_CONTEXT_USAGE", "refuse")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    assert_eq!(chat.view_reads(&view()).await.len(), 2);
+    let refused = rec
+        .wait_from(from, "refused", |e| {
+            is_other(e, "controlRequestRefused") && e.payload["subtype"] == "get_context_usage"
+        })
+        .await;
+    assert_eq!(refused.payload["reason"], "cliError");
+    assert!(chat.view_reads(&view()).await.is_empty(), "no retry: the next one waits for a finished turn");
+    assert_eq!(count(&control_subtypes(&h), "get_context_usage"), 1);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
