@@ -317,10 +317,10 @@ function chosen(
     pending,
     choices: st.choices as unknown as Value,
   });
-  const held =
-    applied === 'held'
-      ? { serversAdded: [], serversRemoved: ['plugin:issue-kit:tracker'], lspToolChange: null }
-      : null;
+  // Only issue-kit brings an MCP server: its reload names it.
+  const server =
+    change.kind === 'plugin' && change.id.startsWith('issue-kit@') ? ['plugin:issue-kit:tracker'] : [];
+  const held = applied === 'held' ? { serversAdded: [], serversRemoved: server, lspToolChange: null } : null;
   return { applied, choices: st.choices, pending, cacheImpact: held, skipped: [], mcp };
 }
 

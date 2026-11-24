@@ -201,6 +201,13 @@ const scrollToTop = async (page, selector) => {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await pause(page, 300);
 };
+/** Folds the context panel's project section, so the chat section has its height (W3-02b). */
+const foldProject = async (page) => {
+  await pause(page, 1400);
+  const fold = page.locator('[data-panel-section="project"] button[aria-expanded="true"]').first();
+  if ((await fold.count()) > 0) await fold.click();
+  await pause(page, 300);
+};
 const startFromHome = async (page, text, wait) => {
   await page.getByRole('textbox', { name: 'Task description' }).click();
   await page.keyboard.type(text);
@@ -897,6 +904,37 @@ const SCENARIOS = {
     await pause(page, 3000);
   }),
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  // W3-02b: per-chat choices (dev mocks): the switches with the installed list, choices that
+  // wait for the next start (the pending bar), the restart dialog, a held plugin reload, the
+  // organization's policy (no switches), and the chip counting the choices. The project
+  // section is folded so the Extensions tab has the panel's height.
+  'ext-choices': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-choices-pending': mock('demo,ext,ext-choices,open:m1,panel:extensions', (page) => foldProject(page)),
+  'ext-choices-lists': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="agents"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-restart': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 500);
+  }),
+  'ext-held': mock('demo,ext,ext-held,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 800);
+  }),
+  'ext-choices-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-chip-choices': mock('demo,ext,ext-noerrors,ext-choices,open:m1', (page) => pause(page, 900)),
   'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
     await pause(page, 900);
     await page.locator('[data-session-trigger]').click();
@@ -1600,6 +1638,75 @@ const SCENARIOS = {
     await pause(page, 2500);
     await page.locator('[data-server-action="turnOff"]').first().click();
     await pause(page, 1500);
+  },
+  // W3-02b live (fake-claude with FAKE_CLAUDE_EXTENSIONS=rich and FAKE_CLAUDE_MCP=mixed, passed
+  // through clean-env.ps1). Run once each, in this order, after live-start: each step starts
+  // from the chat's stored state (the choices replay from `extensionChoicesChanged`). The
+  // switches after a turn; a plugin turned off (Claude Code holds the reload); Reload, held
+  // again, then "Apply now"; a skill off and an agent off (the pending bar); the restart
+  // dialog; the restart and a turn after it.
+  'live-choices': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'hello');
+    await pause(page, 2500);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+  },
+  'live-choices-held': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 2500);
+  },
+  'live-choices-applied': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-reload="plugins"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-held-now]').click();
+    await pause(page, 2000);
+    await page.locator('[data-skill-select="triage"]').selectOption('off');
+    await pause(page, 1500);
+    await page.locator('[data-choice-switch="agent:reviewer"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  // After an app restart: a message starts the chat with its stored choices (issue-kit,
+  // triage and reviewer stay off), then an output style waits for the next start.
+  'live-choices-style': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'started again with my choices');
+    await pause(page, 3000);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-style-select]').selectOption('Explanatory');
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  'live-choices-restart': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 600);
+  },
+  'live-choices-restarted': async (page) => {
+    await SCENARIOS['live-choices-restart'](page);
+    await page.locator('[data-restart-now]').click();
+    await pause(page, 4000);
+    await typeInComposer(page, 'after the restart');
+    await pause(page, 3000);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
   },
   'live-ext-signin': async (page) => {
     await SCENARIOS['live-chat'](page);
