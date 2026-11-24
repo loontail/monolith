@@ -6,6 +6,8 @@ Last updated: 2026-11-24
 
 **Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at dbda4d1 (W2-02F merge).
 
+**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W5-04, W4-07, W5-05 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
@@ -573,12 +575,16 @@ The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `st
 
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
-Next:
+Paused: waits for the redesign (user decision of 2026-11-24; nothing here is started before the user says so):
 - **W3-09 (V2):** the next real-CLI run. V1's raw captures may be deleted now; the lead does that.
-- **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
+- **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and also waits for the user's yes.
+- **W4-02 (the rest of it), W5-01, W5-02, W5-03, W5-06, W5-07, wave 6.**
+- **W5-04b (3D and CAD, part two).**
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
+
+Still open from wave 2:
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
 
 Waiting for the user:
