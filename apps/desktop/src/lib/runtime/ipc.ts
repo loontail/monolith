@@ -380,7 +380,6 @@ export const ipcRuntime: Runtime = {
     remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
     exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
-    fileSuggestions: (sessionId, query) => run(() => commands.sessionFileSuggestions(sessionId, query)),
     terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
     branch: (sessionId, fromItem, onEvents) =>
       map(

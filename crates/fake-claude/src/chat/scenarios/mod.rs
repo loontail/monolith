@@ -39,7 +39,6 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
-pub(super) use previews::file_suggestions;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 

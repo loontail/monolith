@@ -722,6 +722,36 @@ mod tests {
         }
     }
 
+    /// F7 (spike-v1.md, c6-suggestions): the CLI's `file_suggestions` answers with absolute
+    /// paths of the account's synced skills, whose folder names are the organization's and the
+    /// account's ids. Dardanus does not ask for them (no such request exists), and such an
+    /// answer would reach no event and no signal.
+    #[test]
+    fn paths_with_account_ids_reach_no_event() {
+        use crate::structured::ControlSubtype;
+        assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != "file_suggestions"));
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/c6-suggestions.ndjson");
+        assert!(text.contains("synced"), "the fixture has the paths");
+        let mut m = mapper();
+        let mut answers = 0;
+        for l in text.lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] != "out" || !r["line"].is_object() {
+                continue;
+            }
+            let out = m.map(&r["line"], Timestamp(1));
+            for e in &out.events {
+                assert!(!e.payload.to_string().contains("synced"), "{:?}", e.kind);
+            }
+            assert!(!format!("{:?}", out.signals).contains("synced"));
+            if r["line"].to_string().contains("\"suggestions\"") {
+                answers += 1;
+                assert!(out.events.is_empty() && out.signals.is_empty());
+            }
+        }
+        assert!(answers > 1);
+    }
+
     #[test]
     fn control_messages_and_unknown_types() {
         let mut m = mapper();
