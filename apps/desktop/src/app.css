@@ -417,8 +417,8 @@
    refuses one, the source shows), and the checkerboard behind transparent images. */
 .md .md-image {
   display: inline-block;
-  max-width: 100%;
-  max-height: 480px;
+  max-width: min(100%, 560px);
+  max-height: 320px;
   border-radius: 8px;
   vertical-align: middle;
 }

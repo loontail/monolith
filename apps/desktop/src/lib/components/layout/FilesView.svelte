@@ -13,10 +13,10 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FsEntry, RootInfo, WsScope } from '$lib/ipc/bindings';
-  import { targetId } from '$lib/layout/tabs';
   import { layout, sessions, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
+  import { openTarget } from '$lib/workspace/open';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from './project-views';
 
@@ -107,13 +107,12 @@
     }
   }
 
-  function openFile(path: string, keep: boolean): void {
+  function openFile(path: string, keep: boolean, entry?: FsEntry): void {
     if (!root) return;
-    const target = { scope, base: root.path, path };
-    layout.open(
-      { id: targetId('file', target), kind: 'file', title: path.split('/').pop() ?? path, target },
-      { keep },
-    );
+    // W3-06b: images, media, data and large texts open in their preview viewer.
+    openTarget({ scope, base: root.path, path }, entry ? { kind: entry.kind, size: entry.size } : null, {
+      keep,
+    });
   }
 
   /** The files this chat changed (Edit, Write), relative to the shown folder. */
@@ -169,9 +168,9 @@
           style:padding-left="{8 + depth * 14}px"
           aria-expanded={entry.isDir ? open.has(child) : undefined}
           title={child}
-          onclick={() => (entry.isDir ? toggle(child) : openFile(child, false))}
+          onclick={() => (entry.isDir ? toggle(child) : openFile(child, false, entry))}
           ondblclick={() => {
-            if (!entry.isDir) openFile(child, true);
+            if (!entry.isDir) openFile(child, true, entry);
           }}
           data-file-row={child}
         >

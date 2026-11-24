@@ -73,7 +73,7 @@
       </span>{/if}
     <span class="shrink-0 font-mono tabular-nums">
       <span class="text-state-done">+{counts.added}</span>
-      <span class="text-state-error">−{counts.removed}</span>
+      {#if counts.removed > 0}<span class="text-state-error">−{counts.removed}</span>{/if}
     </span>
     {#if sessionId && /^[A-Za-z]:[\\/]/u.test(path)}
       <button

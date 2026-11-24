@@ -95,10 +95,14 @@
     data-lightbox
   >
     <Dialog.Title class="pr-10 text-[12.5px] font-normal text-muted-foreground">
-      {t(label, { index: index + 1 })}{#if images.length > 1}
-        · {index + 1}/{images.length}{/if}{#if natural}
-        · {natural.w} × {natural.h}{/if}{#if fallback}
-        · {t('toolCard.lightbox.thumb')}{/if}
+      {[
+        t(label, { index: index + 1 }),
+        images.length > 1 ? `${index + 1}/${images.length}` : null,
+        natural ? `${natural.w} × ${natural.h}` : null,
+        fallback ? t('toolCard.lightbox.thumb') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
     </Dialog.Title>
     <div class="preview-checker grid min-h-40 min-w-60 place-items-center overflow-auto rounded-md">
       {#if src}

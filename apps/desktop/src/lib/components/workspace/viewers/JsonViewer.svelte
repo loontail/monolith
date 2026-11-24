@@ -34,7 +34,8 @@
   let rootNode = $state<JsonNode | null>(null);
   /** Children per expanded node id, as loaded so far. */
   let kids = $state<Record<string, { items: (JsonNode & { step: string | number })[]; total: number }>>({});
-  let open = $state<Record<string, boolean>>({ '': true });
+  /** Open nodes by id; the root is always open. */
+  let open = $state<Record<string, boolean>>({ '[]': true });
   let client: JsonClient | null = null;
 
   const idOf = (path: JsonPath) => JSON.stringify(path);
@@ -124,6 +125,15 @@
     return out;
   });
 
+  function sizeText(node: JsonNode): string {
+    const one = node.size === 1;
+    if (node.type === 'array')
+      return t(one ? 'preview.json.item' : 'preview.json.items', { count: node.size });
+    if (node.type === 'object')
+      return t(one ? 'preview.json.key' : 'preview.json.keys', { count: node.size });
+    return t('preview.json.value');
+  }
+
   const COLORS: Record<string, string> = {
     string: 'text-[#ce9178]',
     number: 'text-[#b5cea8]',
@@ -173,7 +183,7 @@
             <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
             {#if node.size > 0}
               <span class="text-[11px] text-faint">
-                {t(node.type === 'array' ? 'preview.json.items' : 'preview.json.keys', { count: node.size })}
+                {sizeText(node)}
               </span>
             {/if}
           </div>
@@ -194,16 +204,7 @@
     class="flex h-7 shrink-0 items-center gap-1.5 border-t border-border px-3 text-[11.5px] text-faint tabular-nums"
   >
     {#if rootNode}
-      <span>
-        {t(
-          rootNode.type === 'array'
-            ? 'preview.json.items'
-            : rootNode.type === 'object'
-              ? 'preview.json.keys'
-              : 'preview.json.value',
-          { count: rootNode.size },
-        )}
-      </span>
+      <span>{sizeText(rootNode)}</span>
     {/if}
     <span class="flex-1"></span>
     <span>{formatBytes(stat.size)}</span>
