@@ -2,8 +2,9 @@
   // Model, permission mode and effort chips (docs/design/chat-structured.md 5). The model
   // list is the CLI's own catalog (`initialize.models`), never a fixed list; the effort
   // levels, Auto mode and Ultracode follow the chosen model. Modes are Manual, Accept
-  // edits, Plan and Auto; Bypass is shown disabled (brief 3.7: only in an isolated worktree
-  // chat, which does not exist yet). A change is the user's pick; the caller applies it
+  // edits, Plan and Auto; Auto is disabled with its reason where the model lacks it or
+  // policy turns it off (`disableAutoMode`, docs/design/policy.md). Bypass is shown disabled
+  // (brief 3.7: only in an isolated worktree chat, which does not exist yet). A change is the user's pick; the caller applies it
   // (live where the CLI supports it, else on the next start).
   import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
   import Bot from '@lucide/svelte/icons/bot';
@@ -31,6 +32,7 @@
     ultracodeBlock,
   } from '$lib/chat/models';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { modeOff } from '$lib/policy/model';
   import type {
     EffectiveSettings,
     Effort,
@@ -51,6 +53,7 @@
     tools = null,
     disabled = false,
     compact = false,
+    autoPolicy = false,
     onModel,
     onMode,
     onEffort,
@@ -72,6 +75,8 @@
     disabled?: boolean;
     /** Narrow: the chips show icons for mode and effort only. */
     compact?: boolean;
+    /** Policy turns Auto off for this chat's account and folder (`disableAutoMode`). */
+    autoPolicy?: boolean;
     onModel: (model: string | null) => void;
     onMode: (mode: PermissionMode) => void;
     onEffort: (settings: EffortSettings) => void;
@@ -224,18 +229,21 @@
       <DropdownMenu.GroupHeading>{t('mode.label')}</DropdownMenu.GroupHeading>
       {#each PERMISSION_MODES as m (m)}
         {@const Icon = modeIcon[m]}
-        {@const off = m === 'auto' && !autoOk}
+        {@const why = modeOff(m, { autoPolicy, autoSupported: autoOk })}
         <DropdownMenu.Item
           class="h-auto items-start py-2"
-          disabled={off}
+          disabled={why !== null}
           data-mode={m}
+          data-off={why ?? undefined}
           onSelect={() => onMode(m)}
         >
           <Icon class="mt-0.5" />
           <span class="flex min-w-0 flex-1 flex-col">
             <span>{t(MODE_LABEL[m])}</span>
             <span class="text-[11.5px] leading-4 text-muted-foreground">
-              {#if off}
+              {#if why === 'policy'}
+                {t('policy.mode.autoOff')}
+              {:else if why === 'model'}
                 {info ? t('mode.auto.unavailable', { model: modelTitle(info) }) : t('mode.auto.unknown')}
               {:else}
                 {t(MODE_HINT[m])}

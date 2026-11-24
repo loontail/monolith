@@ -8,6 +8,8 @@
   // answerable only while its request is open; then it turns read-only. Nothing here
   // answers on its own, and no shortcut answers a card that does not have focus. Its label,
   // icon and (optionally) body per kind come from the card-variant registry (./variants.ts).
+  // Where policy allows only managed permission rules, options that save rules are left out
+  // (docs/design/policy.md).
   import Braces from '@lucide/svelte/icons/braces';
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -41,7 +43,7 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { accounts, app, links, sessions } from '$lib/stores';
+  import { accounts, app, links, policy, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -66,7 +68,12 @@
   let request = $derived(entry.request);
   let kind = $derived(cardKind(request.kind));
   let variant = $derived(variants[kind]);
-  let groups = $derived(optionGroups(request));
+  let chatOf = $derived(app.chat(request.sessionId)?.session);
+  $effect(() => {
+    void policy.ensure(chatOf?.profileId ?? null, chatOf?.projectId ?? null);
+  });
+  let rulesOff = $derived(policy.rulesOff(chatOf?.profileId ?? null, chatOf?.projectId ?? null));
+  let groups = $derived(optionGroups(request, { rulesOff }));
   let unanswerable = $derived(cannotAnswer(request));
 
   let now = $state(Date.now());
@@ -400,6 +407,10 @@
         <p class="text-[12.5px] text-state-error select-text" role="alert">
           {t('card.error', { message: entry.error.message })}
         </p>
+      {/if}
+
+      {#if groups.hidden > 0 && !unanswerable && !readOnly}
+        <p class="text-[12px] leading-4 text-muted-foreground" data-rules-off>{t('policy.card.rulesOff')}</p>
       {/if}
 
       {#if groups.always.length > 0 && !unanswerable}

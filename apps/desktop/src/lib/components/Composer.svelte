@@ -16,7 +16,7 @@
   import type { DraftAttachment } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
   import { DEFAULT_OPTIONS, type ChatOptions } from '$lib/runtime/types';
-  import { accounts, addAccount, app, projects, sessions, settings, ui } from '$lib/stores';
+  import { accounts, addAccount, app, policy, projects, sessions, settings, ui } from '$lib/stores';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
   import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
@@ -41,6 +41,14 @@
     if (profile) void sessions.loadProfileModels(profile.id);
   });
   let canSend = $derived(ready && draft.trim() !== '' && !sessions.starting);
+  // Auto is off where policy says so for this account and folder (docs/design/policy.md).
+  $effect(() => {
+    void policy.ensure(profile?.id ?? null, project?.id ?? null);
+  });
+  let autoPolicy = $derived(policy.autoOff(profile?.id ?? null, project?.id ?? null));
+  let mode = $derived(
+    autoPolicy && options.permissionMode === 'auto' ? 'default' : (options.permissionMode ?? 'default'),
+  );
 
   /** The user's Send: start the chat, then its first message (one action). */
   function start(): void {
@@ -180,10 +188,11 @@
     <OptionChips
       model={options.model}
       {catalog}
-      mode={options.permissionMode ?? 'default'}
+      {mode}
       effort={options.effort}
       ultracode={options.ultracode === true}
       compact
+      {autoPolicy}
       onModel={(model) => (options = { ...options, model })}
       onMode={(permissionMode) => (options = { ...options, permissionMode })}
       onEffort={(s) => (options = { ...options, effort: s.effort, ultracode: s.ultracode })}
