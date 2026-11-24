@@ -26,6 +26,8 @@ export class SettingsStore {
   theme = $state<ThemeSetting>(DEFAULT_THEME);
   /** The profile new chats start with (an identity choice; brief 3.5). */
   defaultProfile = $state<string | null>(null);
+  /** "Show thinking summaries" (E1; default on): chats ask for them from their next start. */
+  thinkingSummaries = $state(true);
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
@@ -39,12 +41,15 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile] = await Promise.all([
+      const [theme, profile, thinking] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
+        this.#api.settingsGet('chat.thinkingSummaries'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
+      if (thinking.status === 'ok' && typeof thinking.data === 'boolean')
+        this.thinkingSummaries = thinking.data;
     } finally {
       this.loaded = true;
     }
@@ -60,8 +65,13 @@ export class SettingsStore {
     return this.#save('ui.defaultProfile', id);
   }
 
+  setThinkingSummaries(on: boolean): Promise<boolean> {
+    this.thinkingSummaries = on;
+    return this.#save('chat.thinkingSummaries', on);
+  }
+
   /** The new value stays applied for this run even when saving fails. */
-  async #save(key: SettingKey, value: string): Promise<boolean> {
+  async #save(key: SettingKey, value: Value): Promise<boolean> {
     try {
       const result = await this.#api.settingsSet(key, value);
       if (result.status === 'error') {

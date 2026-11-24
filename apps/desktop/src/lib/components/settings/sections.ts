@@ -4,6 +4,7 @@
 
 import FolderOpen from '@lucide/svelte/icons/folder-open';
 import Info from '@lucide/svelte/icons/info';
+import MessageSquare from '@lucide/svelte/icons/message-square';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import Users from '@lucide/svelte/icons/users';
@@ -12,6 +13,7 @@ import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { SettingsSection } from '$lib/stores/ui.svelte';
 import AccountsSection from '../accounts/AccountsSection.svelte';
 import AboutSection from './AboutSection.svelte';
+import ChatsSection from './ChatsSection.svelte';
 import CliSection from './CliSection.svelte';
 import GeneralSection from './GeneralSection.svelte';
 import ProjectsSection from './ProjectsSection.svelte';
@@ -25,6 +27,11 @@ export interface SettingsSectionView {
 
 export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSectionView>> = {
   general: { icon: SlidersHorizontal, heading: { title: 'settings.general' }, component: GeneralSection },
+  chats: {
+    icon: MessageSquare,
+    heading: { title: 'settings.chats', body: 'settings.chats.body' },
+    component: ChatsSection,
+  },
   accounts: {
     icon: Users,
     heading: { title: 'settings.accounts', body: 'settings.accounts.body' },

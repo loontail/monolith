@@ -7,6 +7,7 @@ describe('settings section registry (W2-00b)', () => {
   it('lists the sections in order, each with a label and a view', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'general',
+      'chats',
       'accounts',
       'projects',
       'commandLine',

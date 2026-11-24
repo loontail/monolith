@@ -8,6 +8,7 @@ import { app } from './app';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { notices } from './notices';
 import type { MockArea } from './registry';
 import { session } from './session';
 import { settings } from './settings';
@@ -23,6 +24,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   composer,
   chat,
   activity,
+  notices,
   cards,
   trust,
   settings,

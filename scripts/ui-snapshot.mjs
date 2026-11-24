@@ -414,6 +414,14 @@ const SCENARIOS = {
     await typeInComposer(page, 'Also add a test for the empty case.');
     await pause(page, 900);
   }),
+  // W2-04: the CLI-version notice, a notification, a refusal fallback, an interrupted
+  // partial with its mark, a message Stop cancelled; Settings › Chats.
+  'chat-notices': mock('notices,open:m1', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+  }),
+  'settings-chats': mock('demo', (page) => openSettings(page, 'Chats')),
+  'settings-chats-available': mock('demo,thinking-display', (page) => openSettings(page, 'Chats')),
   'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
   'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);

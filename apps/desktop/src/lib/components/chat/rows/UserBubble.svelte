@@ -2,6 +2,7 @@
   // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
   import Check from '@lucide/svelte/icons/check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import Copy from '@lucide/svelte/icons/copy';
   import ImageIcon from '@lucide/svelte/icons/image';
   import type { UserItem } from '$lib/chat/timeline.svelte';
@@ -69,6 +70,10 @@
   {#if item.notSent}
     <p class="mr-1 flex items-center gap-1.5 text-[12px] text-state-error" role="status">
       <CircleAlert class="size-3.5" />{t('user.notSent')}
+    </p>
+  {:else if item.cancelled}
+    <p class="mr-1 flex items-center gap-1.5 text-[12px] text-muted-foreground" role="status" data-cancelled>
+      <CircleSlash class="size-3.5" />{t('user.cancelled')}
     </p>
   {/if}
 </div>

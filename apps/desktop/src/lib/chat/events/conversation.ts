@@ -1,5 +1,6 @@
 // The conversation itself (chat-structured.md 2): the user's prompts, the assistant's text
-// and thinking (final blocks, live deltas and live counters), turn ends and compaction.
+// and thinking (final blocks, live deltas and live counters), turn ends and compaction, and
+// what the CLI tells the chat besides (notices, refusals, messages Stop cancelled).
 
 import type { Value } from '$lib/ipc/client';
 import { list, num, obj, str, text } from './read';
@@ -35,7 +36,15 @@ export type ConversationEvent =
       delta: string;
       parent: string | null;
     }
-  | { type: 'text'; messageId: string; blockIndex: number; text: string; parent: string | null }
+  | {
+      type: 'text';
+      messageId: string;
+      blockIndex: number;
+      text: string;
+      parent: string | null;
+      /** An interrupt cut the block: this is the text so far (`aborted`). */
+      interrupted: boolean;
+    }
   | {
       type: 'thinking';
       messageId: string;
@@ -54,8 +63,32 @@ export type ConversationEvent =
       totalCostUsd: number | null;
       usage: TokenUsage;
       contextTokens: number | null;
+      /** Messages that wait for turns of their own (BT-09): the chat goes on working. */
+      queuedTurns: number;
     }
-  | { type: 'turnFailed'; subtype: string; message: string; interrupted: boolean }
+  | { type: 'turnFailed'; subtype: string; message: string; interrupted: boolean; queuedTurns: number }
+  | {
+      /**
+       * A notice: the CLI's notification or informational text, or Dardanus's own
+       * (`source: "dardanus"`, e.g. the CLI-version notice, `code: "cliVersionChanged"`).
+       */
+      type: 'notice';
+      message: string;
+      level: 'info' | 'notice' | 'warning';
+      source: string;
+      key: string | null;
+      code: string | null;
+    }
+  | {
+      /** The model refused; with `fallback`, another model answered instead (P13). */
+      type: 'refusal';
+      fallback: boolean;
+      originalModel: string | null;
+      fallbackModel: string | null;
+      message: string;
+    }
+  /** Stop dropped these queued messages (their `userPrompt` item ids, BT-09). */
+  | { type: 'cancelled'; itemIds: string[] }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
   | {
       /** A thinking block began (`started`), or the CLI's running token estimate for it (live only). */
@@ -114,6 +147,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     blockIndex: num(p.blockIndex) ?? 0,
     text: text(p.text),
     parent,
+    interrupted: p.interrupted === true,
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -141,6 +175,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
         thinking: num(u.thinking) ?? 0,
       },
       contextTokens: num(p.contextTokens),
+      queuedTurns: num(p.queuedTurns) ?? 0,
     };
   },
   turnFailed: ({ p, base }) => ({
@@ -149,6 +184,35 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     subtype: text(p.subtype) || 'error',
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
+    queuedTurns: num(p.queuedTurns) ?? 0,
+  }),
+  notification: ({ p, base }) => {
+    const message = text(p.message).trim();
+    if (!message) return null;
+    const level =
+      p.level === 'warning' || p.level === 'error' ? 'warning' : p.level === 'notice' ? 'notice' : 'info';
+    return {
+      ...base,
+      type: 'notice',
+      message,
+      level,
+      source: text(p.source),
+      key: str(p.key),
+      code: str(p.code),
+    };
+  },
+  modelRefusal: ({ p, base }) => ({
+    ...base,
+    type: 'refusal',
+    fallback: p.fallback === true,
+    originalModel: str(p.originalModel),
+    fallbackModel: str(p.fallbackModel),
+    message: text(p.message),
+  }),
+  messagesCancelled: ({ p, base }) => ({
+    ...base,
+    type: 'cancelled',
+    itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
   }),
   compactionStarted: compaction,
   compactionFinished: compaction,
