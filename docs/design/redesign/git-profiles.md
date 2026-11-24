@@ -2,7 +2,7 @@
 
 Area: the Git profile store, Settings › Git profiles, hosts and their sign-ins, signing, the profile of each repository, what makes the app, the agent and the terminal commit and push as that profile, the cards "Git profile" and "New worktree" of Settings › Projects, the link to the browser's identities.
 Screens: `sgp shost gitm gitr sproj webp`.
-Written 2026-11-24 from branch `rebrand` at b6edab5 (831afb9 plus the rename), aligned on 2026-11-25 with the sibling specs of this folder (7.1). Reference: the UI reference folder outside the repo (`screens/`, `html/`, `mock.css`, `tokens.json`, `icons.json`, `prototype.html`). **Extension** marks something that is not drawn.
+Written 2026-11-24 from branch `rebrand` at b6edab5 (831afb9 plus the rename), aligned on 2026-11-25 with `plan.md` (R1, R2, R7, R7a, R8, R14, R15, R17, R23 to R25) and the sibling specs of this folder (7.1). Reference: the UI reference folder outside the repo (`screens/`, `html/`, `mock.css`, `tokens.json`, `icons.json`, `prototype.html`). **Extension** marks something that is not drawn.
 
 Token names are those of `tokens.json`, primitives those of `design-system.md` 2.10. Sizes are CSS px. Text is Geist 13.5 unless said. "Own mode", "machine profile" and the other terms are defined in section 0. Facts marked **[checked]** were run on 2026-11-24 with git 2.51.0.windows.1 and Git Credential Manager (GCM) 2.6.1, **[source]** were read in the program's public source (appendix A); **[verify]** marks what could not be run here.
 
@@ -12,14 +12,14 @@ Token names are those of `tokens.json`, primitives those of `design-system.md` 2
 
 | # | Decision | Why |
 |---|---|---|
-| P1 | The profile of a repository is stored by the app **and written to the repository's local git config on the click**, as plain keys, with the values that were there before kept for an exact undo. No include line, no global config write, no identity in the `GIT_CONFIG_*` variables of agents and terminals. | 0.1, 0.3 |
+| P1 | The profile of a repository is stored by the app **and written to the repository's local git config on the click**, as plain keys, with the values that were there before kept for an exact undo. No include line, no global config write, no `GIT_CONFIG_*` variables for agents and terminals. | 0.1 |
 | P2 | Git processes the app itself starts get the same identity again from the command scope and the environment; helpers and programs a repository's own settings name are pinned off, and what cannot be pinned is confirmed first (`git.md` 6.10). | The app must do what the chip says even when the config could not be written or was changed; a repository must not run a program or redirect a push on the user's click |
 | P3 | Every profile except one has its own credential namespace in GCM (`monolith-<id>`) and its own config folders for gh and glab. The imported first profile is the **machine profile**: namespace `git`, default gh and glab folders, the user's own `~/.ssh` setup. | GCM stores every GitLab OAuth sign-in under the one account name `oauth2` and looks it up by the requested user name, so `credential.<url>.username` cannot tell two GitLab accounts of one host apart and breaks the sign-in when it is set **[source]**. gh keeps tokens per host and login, so a folder per profile separates accounts; glab keeps one token per host whatever the folder **[source]** (6.9) |
 | P4 | No secret is ever in the database, a settings row, a log, an IPC result or a child's argv or environment. Secrets live in Windows Credential Manager through GCM (or gh, glab, ssh-agent, gpg-agent). The app sees a token only inside one Rust call. | Lead's ruling; C2 by analogy |
-| P5 | In own mode git never asks for an account: a missing or refused sign-in is a typed error, and the one place that signs in is the Connect dialog, after a click on "Sign in". Where git's own sign-ins are used, git asks as it would in a terminal (Credential Manager's window, the Prompt dialog of `git.md` 6.11), only for an operation the user started. Nothing asks in the background. | One action in one place. A profile's sign-in is checked and named; a window that opens in the middle of a push is neither |
+| P5 | HTTPS git of the app never prompts. A missing or refused sign-in is a typed error, and the one place that signs in is the Connect dialog, after a click on "Sign in". An SSH passphrase and an unknown host key are asked in the Prompt dialog (GT-3, `monolith-relay` as `SSH_ASKPASS`), only for an operation the user started. | `plan.md` R7a. One action in one place; a sign-in window that opens in the middle of a push is neither checked nor named |
 | P6 | What the chip shows is what is used. 0.2 says it for every state. | The chip reads "Commit and push as" |
 | P7 | First start: the user's own git identity becomes the first profile. Nothing is written anywhere. | Drawn screens always have a profile |
-| P8 | The agent and the terminal need nothing injected for the identity: the repository's config carries it. They get only `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` where a profile isolates them, and `safe.directory` pairs for a folder the user trusted (`git.md` 6.12). | A chat in one project works in several repositories with different profiles (`gitr`, `gits`) |
+| P8 | The agent and the terminal need nothing injected for the identity: the repository's config carries it. They get only `GH_CONFIG_DIR` and `GLAB_CONFIG_DIR` where a profile isolates them. | A chat in one project works in several repositories with different profiles (`gitr`, `gits`) |
 | P9 | Browser identities are keyed by `GitProfileId`; the contract is `browser.md` B2, B3, 6.1, 6.2. This area implements the list, the marks and the retirement. | User's choice `bid: gitp` |
 | P10 | Colours are given by the app (the first unused ring colour of `design-system.md` 2.3) and not chosen. | Not drawn; a good default exists |
 
@@ -37,7 +37,7 @@ Token names are those of `tokens.json`, primitives those of `design-system.md` 2
 | Editing a profile | rewrites its repositories on that click; failures are listed and retried on a click | nothing | one file, at once |
 | Visible with git's own tools | `git config --show-origin` | no | yes |
 
-B stays in use for the app's own git children, where the app owns the whole environment (P2).
+B stays in use for the app's own git children, where the app owns the whole environment (P2). `git.md` (G4, 6.3) and `providers-codex.md` (6.4.5) are written for this choice.
 
 ### 0.2 States of a repository and what is used
 
@@ -54,22 +54,7 @@ B stays in use for the app's own git children, where the app owns the whole envi
 | `own` (no profile has this e-mail) | neutral ring, initials and name from the config | as the config says | git's own sign-ins | the same |
 | `none` (no identity anywhere) | "Choose a Git profile" in `attentionText`; Commit is disabled | refused `noIdentity` | git's own sign-ins | git fails |
 
-Fetch and pull of an own-mode profile on an unconnected host are tried without a prompt and end in `notSignedIn`. A background fetch (`git.md` 6.14) never asks and never assigns.
-
-### 0.3 Where `git.md` decides otherwise (G4, 6.3, GT-3)
-
-`git.md` hands a generated router file (`map.gitconfig`, `repos/<hash>.gitconfig`, `profiles/<id>.gitconfig`) to the app's git, to agents and to terminals through `GIT_CONFIG_*` with `include.path`, writes nothing into repositories, keeps a profile "This computer", and gives a new repository a profile by itself (host and owner, else the one used last). For the app's own git both specs end at the same point (command scope, P2). They differ for agents, terminals and other tools.
-
-For G4: nothing in the user's repositories, so no undo, drift or retry and nothing left after an uninstall; an edit is live at once; an agent's `git config` cannot change what the app's children use.
-
-Against G4:
-1. Only the app's children have it. An editor, a terminal outside, WSL or a hook runner with a clean environment commits in the same repository as somebody else. `index.html`: "The Git profile belongs to the repository".
-2. An unreadable router file ends **every** git command of an agent **[checked]**, and its folder is meant to have a protected DACL, which gives Codex's sandbox users no right at all **[source]**.
-3. A shell filter that keeps the count and drops the keys does the same **[checked]**.
-4. The command scope silently beats a `user.email` the user set in that repository by hand. With automatic assignment a commit gets an author nobody picked.
-5. `providers-codex.md` (6.4.5, 7.1) is written for P1: per chat `set` and `unset` from `ToolEnv`, no `GIT_CONFIG_*` identity.
-
-**Ruling asked of the lead:** P1 for agents, terminals and other tools; no automatic assignment that changes an author (0.2); the first profile is the imported machine profile and `own` shows a repository's own identity, so no "This computer" entry exists. **If the lead keeps G4:** 6.3 loses `state`, `applied`, `previous`; 6.4 and 6.5 become the writer of those files; the dot, "Not written yet" and "Try again" go; `ToolEnv` (6.14) carries the three pairs; everything else here stays. Conditions then: the files lie outside the protected DACL (they hold names, e-mails, addresses and paths, no secret) and are replaced atomically; the pairs are appended to a count the user has; Codex gets them through the thread's `shell_environment_policy.set`; a repository with an identity of its own keeps it until a pick.
+Fetch and pull of an own-mode profile on an unconnected host are tried without a prompt and end in `authNeeded`. A background fetch (`git.md` 6.14) never asks and never assigns.
 
 ---
 
@@ -132,7 +117,7 @@ Built from the design system's `ProfileRing`, `HostBadge`, `MasterRow`, `CardLis
 
 Ring colours in the order new profiles take them (first unused): the profile list of `design-system.md` 2.3 (`#8457c9 #2f6fd0 #12877d #b03f8e #5a5fd0 #4a7193 #b4552d #6b7230`), one constant in `monolith-core` exported with the bindings. With all eight taken the list starts again.
 
-**`AuthorRing`** `{ name, email, size }` (the name `git.md` uses; one component for the graph, the commit, blame, Settings): the profile's ring when the e-mail (lower case) belongs to a profile (its e-mail, one of its hosts' commit e-mails, or a known no-reply address of one of its hosts), else the person's letters by `git.md` 2.0 (first letters of the first and last word; one word: its first two letters) and a colour by hash of the lower-case e-mail from `AUTHOR_RINGS` (`design-system.md` 2.3). Tooltip: name and e-mail.
+**`AuthorMark`** `{ name, email, size }` (one component for the graph, the commit, blame, Settings; `git.md`'s `AuthorRing` wraps it): the profile's ring when the e-mail (lower case) belongs to a profile (its e-mail, one of its hosts' commit e-mails, or a known no-reply address of one of its hosts), else the person's letters by `git.md` 2.0 (first letters of the first and last word; one word: its first two letters) and a colour by hash of the lower-case e-mail from `AUTHOR_RINGS` (`design-system.md` 2.3). Tooltip: name and e-mail.
 
 **Select button**: DS `Select` or `Menu kind="pick"` with the `Button outline sm` trigger: height 26, padding 0 9, gap 8, radius 8, border `lineStrong`, weight 400, ring 18, label with ellipsis (max 220), `down` 12.
 
@@ -152,7 +137,7 @@ The window, its menu and the two-column frame are `accounts-settings.md` 2.1 (AS
   - **Name**, **Email**: label `text`, value `textMuted` right-aligned, ellipsis at 60 %. The row is a button; on click the value becomes a field 250×28 (border `lineStrong`, radius 8, padding 0 10, text selected; the row keeps its height). Enter or blur saves, Esc restores. Invalid: border `errorText`, a 12.5 `errorText` line under the label ("Enter a name", "Enter an email"). While saving the value shows a 12 px spinner.
   - **Sign commits**: switch 34×20.
   - **Signing key** (**Extension**, only while the switch is on): select button with the key's name. Menu 322 wide: groups "SSH keys" and "GPG keys" (12.5 `textFaint`, padding 8 10 4), rows two lines (name; "Ed25519, SHA256:abc…" or "name, expires 2027-03-01"), `check` 16; last row "New SSH key" (`Menu.Add`). Left of the select, only with an SSH key chosen: ghost button 26 "Copy public key".
-- Only when something is pending, between the cards: one 12.5 line `attentionText` "Not written yet: infra, web" + ghost button 26 "Try again" (**Extension**; names of repositories, three and then "and 4 more"; tooltip per name gives the reason).
+- Only when something is pending, between the cards: one 12.5 line `attentionText` "Not written yet: infra, web" + ghost button 26 "Try again" (**Extension**; names of repositories, three and then "and more"; tooltip per name gives the reason).
 - Card "Hosts":
   - Host row 60 (59 + line; padding 11 14, gap 13): `HostBadge` 26 (radius 7, `selected`, 12/700: G GitHub, L GitLab, B Bitbucket, F Gitea and Forgejo, A Azure DevOps, S SSH); two lines, line height 1.4: name, then 12.5 `textMuted` "username, address" (only the address while the user name is unknown); `chev` 15 at the right, turned 90° while open (150 ms). Hover `hover`. A click opens the row and closes another.
   - Open row: block padding 2 14 14 53; lines 38 high, label `textMuted` (flex 1) and a select button: **Sign in with** (methods of 6.9 that exist on this computer), **Account** (only GitHub on the machine profile with several accounts in Credential Manager), **Commit email** (2.1.1), for SSH also **Key**. Opening a row checks the sign-in, at most every 5 minutes (6.11; no other check without a click). Then, padding-top 8: ghost button 26 "Sign in again" (SSH: "Check"; token: "Replace token"), spacer, outline button 26 `errorText` "Disconnect". With an SSH key also ghost "Copy public key" after "Check".
@@ -197,13 +182,13 @@ Dialog over the settings window (backdrop 55 % again): 520 wide, radius 14, bord
 | Which account | radio rows with the accounts, primary "Continue" |
 | New SSH host | rows "Host key" (mono 12.5 fingerprint, second line "Published by GitHub" when it is pinned in the app, else "New to this computer"), primary "Trust this key" |
 | Host key differs from the known one | `errorText` "The host key of {address} changed"; no primary button; Cancel |
-| A passphrase is asked | the Prompt dialog of `git.md` 6.11 over this one |
+| A passphrase is asked | the Prompt dialog over this one (before GT-3: git's own window, "Finish the sign-in in the window that opened") |
 | Checking | spinner + "Checking the sign-in" |
 | Another account than before (only "Sign in again") | "You signed in as {actual}. This host was {expected}.", buttons Cancel, "Use {actual}" |
 | Failed | 12.5 `errorText` above the foot (6.19); primary reads "Try again"; after a failed browser sign-in to GitHub also ghost "Use a code instead" |
 | Done | the dialog closes, the new host row gets the focus |
 
-"Sign in again" opens the same dialog without the grid: title "Sign in to {name}", address fixed. Esc cancels (a running sign-in is ended first); the settings window stays.
+"Sign in again" opens the same dialog without the grid: title "Sign in to {name}", address fixed. So does "Sign in" at a repository (`git.md` 2.12 and its pull-request row): over the app window, Settings stays closed; kind and address from its remote. An https host of unknown kind (`Https`, 6.9) shows **Sign in with** and, for a token, **User name** and **Token**. Opened because a sign-in cannot list requests (`hostScope`), it starts on Access token (GitLab CLI where it is free). Esc cancels (a running sign-in is ended first); the window behind stays.
 
 ### 2.3 `gitm` Git profile of a commit
 
@@ -223,20 +208,21 @@ A pick writes (6.4) and closes the menu. While it writes, the mark is at 50 %; a
 
 ### 2.4 `gitr` Another repository
 
-The chip shows the profile of the repository in view and follows the repository menu at once (identities are part of the repository list). Nothing else of this area is on the screen. The repository menu's second line in `errorText` ("Sign in to GitLab") comes from `RepoIdentity.sign_in` (6.2) and is drawn by the Git area; picking such a repository works like any other, and where the Git area shows the failure (its strip, `git.md` 2.12) the one action "Sign in" opens `shost` for the repository's profile with the kind and address filled in (machine profile included).
+The chip shows the profile of the repository in view and follows the repository menu at once (identities are part of the repository list). Nothing else of this area is on the screen. The repository menu's second line in `errorText` ("Sign in to GitLab") comes from `RepoIdentity.sign_in` (6.2) and is drawn by the Git area; picking such a repository works like any other, and where the Git area shows the failure (its strip, `git.md` 2.12) the one action "Sign in" opens `shost` for the repository's profile with the kind and address filled in (machine profile included; `hostKeyUnknown` offers "Connect" and starts at the host key).
 
 ### 2.5 `sproj` Settings › Projects
 
-The page (list, head with Open folder, Rename, Remove, missing folder, Folders card, Trust card) is built by AS-4 (`accounts-settings.md` 2.7). This area builds two cards and the rows inside them:
+The page (list, head with Open folder, Rename, Remove, missing folder, Folders card, Trust card) is built by AS-4 (`accounts-settings.md` 2.7). This area builds two cards and one kind of row:
 
 | Card | Rows |
 |---|---|
 | **Git profile** | One repository: row 48 "Commits" + select button (ring 18, label). Several: one row each: `git` 16 `textMuted`, name (second line the relative path only when two share a name), select button. Nested repositories and submodules are listed, worktrees are not (they share their repository's config). Menu: compact form, then a line, then "Git's own settings" (clears the assignment and puts the old values back). Same dot and red line rules as 2.3 |
 | **New worktree** (only when the project is in a repository) | Row 48 "Copy files", second line the patterns joined with ", " (`.env`) or "Nothing", ghost button 26 "Edit". Row 48 "Run", second line the command (mono 12.5) or "Nothing", "Edit" |
+| **Trust** (AS-4's card) | `ForeignFolderRow` per folder of `git_trusted_folders`: name, second line "Owned by another Windows user, trusted" `textMuted`, ghost button 26 "Remove" (`git_untrust_folder`, `git.md` 6.12) |
 
 **Edit copy files** (**Extension**): dialog 520, title "Copy files", a mono field of 5 lines, one `.gitignore` pattern per line, caption 12.5 `textFaint` ".worktreeinclude"; Cancel, Save (Ctrl+Enter). It edits that file at the checkout root (the CLI's own worktrees honour it too); the write is version-checked through the workspace service; an empty list deletes the file. Errors under the field: "Not a relative path", "Protected file name", more than 50 patterns. **Edit run**: dialog 520, title "Run", one mono line, placeholder "pnpm install"; Cancel, Save. Stored in the app only, never read from the repository.
 
-**What Run does.** The New worktree dialog (`git.md` 2.9) names the command under the copied files: "Then runs `pnpm install`". After the worktree exists **and has its own trust** (the trust dialog asks right after Create, as it otherwise does before the first chat; a worktree of somebody's branch may carry other scripts than the checkout), one terminal tab opens in the worktree's folder: the user's default shell started with the command as its argument, named "Setup, {project}" (`shellPanel.openSetup`, `shell.md` 2.8). The chat does not wait for it. A non-zero end leaves the tab with its "ended with code" bar. Once per worktree.
+**What Run does.** The New worktree dialog (`git.md` 2.9) shows the patterns ("Copies") and the command ("Runs"). The command runs with the worktree's first chat: after the worktree has **its own trust** (the first chat start asks for it unless its trust items are byte-identical to the trusted project's, `plan.md` R25) one terminal tab opens in the worktree's folder, the user's default shell started with the command as its argument, named "Setup, {project}" (`shellPanel.openSetup`, `shell.md` 2.8). The chat does not wait for it. A non-zero end leaves the tab with its "ended with code" bar. Once per worktree.
 
 | State | Shown |
 |---|---|
@@ -254,7 +240,7 @@ The face and the engine are `browser.md` 2.4, BR-1 and BR-3: chip 30 high (paddi
 
 ### 2.7 Other places a profile shows
 
-- Git tab: the "By" column (mark 20) and the commit's "Author" row (mark 20 + name) use `AuthorRing`.
+- Git tab: the "By" column (mark 20) and the commit's "Author" row (mark 20 + name) use `AuthorMark`.
 - Settings › Browser, "Stay signed in" and the site rows (`browser.md` 2.11).
 - Nowhere else. AI accounts keep their filled square avatars; a ring is always a Git profile or a commit author.
 
@@ -273,10 +259,10 @@ Methods: "Credential Manager", "GitHub CLI", "GitLab CLI", "SSH key", "Access to
 | What | Where | Proof or what must change |
 |---|---|---|
 | Dead note `settings.projects.rulesNote` and the whole old projects list | `components/settings/ProjectsSection.svelte` (76), `i18n/en/settings.ts:34,38` (`.body`, `.rulesNote`) | only used there (grep `rulesNote`: those two files); AS-1 and AS-4 remove the file |
-| `nameHue`, author hue marks | `git/model.ts:177`, `components/git/CommitGraph.svelte:24,218-221`, `git/model.test.ts` | replaced by `AuthorRing`; `initials` in `git/model.ts:169` goes with them (a second `initials` lives in `chats.ts:141` for AI accounts and stays) |
+| `nameHue`, author hue marks | `git/model.ts:177`, `components/git/CommitGraph.svelte:24,218-221`, `git/model.test.ts` | replaced by `AuthorMark`; `initials` in `git/model.ts:169` goes with them (a second `initials` lives in `chats.ts:141` for AI accounts and stays) |
 | `Identity::Account`, `acct-` folders, `keep_asked`, `IdentityChip.svelte`, `browser_delete_identity` | listed with grep proof in `browser.md` 3 | done by BR-1; this area supplies the list |
 | `RepoInfo` and `Project.repo` | `monolith-core/src/model.rs:71,77`; only `monolith-store/src/tests.rs:365` builds one, every writer passes `None` | optional: drop in the AI accounts migration, not here (many `Project { … }` literals) |
-| `MAX_REPOS` as a per-list cap for identities | – | not removed: `git_project_profiles` uses the same 32 |
+| `MAX_REPOS` as a per-list cap for identities | – | not removed: `git_project_identities` uses the same 32 |
 | Module docs "Monolith never fetches, pulls or pushes", "Never fetch…" | `monolith-git/src/lib.rs:17-18`, `write.rs:2-3`, `git.rs:15-17`, `git/store.svelte.ts` header | the Git area rewrites them with its network commands; this area's docs do not repeat them |
 
 No settings key, IPC command or event of this area exists to remove. AI-account kinds, folder rules, project default account and their commands (`account_rules_set`, `project_set_default_profile`, `profile_set_kind`) belong to the AI accounts area; nothing here reads them.
@@ -308,40 +294,40 @@ lib/git-profiles/
   signin.svelte.ts  HostFlow: the Connect dialog's state machine
   index.ts       export const gitProfiles
 lib/components/git-profiles/
-  GitProfileMark.svelte  { label, color, size }          AuthorRing.svelte { name, email, size }
+  GitProfileMark.svelte  { label, color, size }          AuthorMark.svelte { name, email, size }
   ProfileMenu.svelte     { form: 'rich'|'compact', rows, current, onpick, head?, foot? }
-  IdentityPicker.svelte  { projectId, repo, anchor? }     // chip + menu: gitm, gitr, Changes panel
-  ProfileSelect.svelte   { identity, onpick, own: true }  // sproj; also the clone and publish dialogs of git.md
+  IdentityPicker.svelte  { repo?, value?, onpick?, anchor? }  // chip + menu: gitm, gitr, Changes panel; with value: Clone
+  ProfileSelect.svelte   { identity, onpick, own: true }  // sproj
   GitProfilesPage.svelte  ProfileDetail.svelte  AuthorCard.svelte  SigningRow.svelte
   HostsCard.svelte  HostRow.svelte
   ConnectHostDialog.svelte  NewProfileDialog.svelte  RemoveProfileDialog.svelte  DisconnectDialog.svelte
-lib/components/settings/projects/          (folder of AS-4; these four are this area's)
-  ProjectGitCard.svelte  ProjectWorktreeCard.svelte  CopyFilesDialog.svelte  RunDialog.svelte
+lib/components/settings/projects/          (folder of AS-4; these are this area's)
+  ProjectGitCard.svelte  ProjectWorktreeCard.svelte  CopyFilesDialog.svelte  RunDialog.svelte  ForeignFolderRow.svelte
 lib/i18n/en/gitProfiles.ts     lib/dev/mocks/gitProfiles.ts     scripts/ui/git-profiles.mjs
 ```
 
-`git.md`'s `components/git/ProfileMenu.svelte { repo }` is `IdentityPicker`, its `AuthorRing` is this one: one implementation, imported by GT-2 (`CommitBlock`, graph, commit, blame) and by `browser.md`.
+`IdentityPicker` is mounted by GT-2's `CommitBlock` and GT-3's Clone dialog, `AuthorMark` by the graph, the commit and blame (`git.md` 5.2), `GitProfileMark` and the compact menu by BR-3.
 
 ### 5.2 Store
 
 ```ts
 export class GitProfilesStore {
   profiles: GitProfileView[]; tools: GitToolsView | null; importing: boolean; error: CommandError | null;
-  identities: Record<RepoId, RepoIdentity>;            // from git_repos / git_project_profiles / git_identity
+  identities: Record<RepoId, RepoIdentity>;            // from git_repos / git_project_identities / git_identity
   ensure(): Promise<void>; reload(): Promise<void>;     // also on the git-profiles-changed event
   view(id): GitProfileView | undefined;
   matchAuthor(name, email): { profile: GitProfileView } | { initials: string; color: string };
   profileOfProject(projectId): GitProfileId | null; profileOfHost(host): GitProfileId | null;
   create(draft), update(id, patch), remove(id, signOut), retry(id);
   setSigning(id, on, keyId?), signingKeys(id), createSshKey(...), copyPublicKey(keyId);
-  flow: HostFlow;                                        // connect(profileId, prefill?), again(hostId)
+  flow: HostFlow;                                        // connect(profileId, prefill?: Prefill), again(hostId)
   updateHost(id, patch), disconnect(id);
-  setIdentity(repoId, profileId | null): Promise<boolean>;  // optimistic, reverts on failure; null = Git's own settings
+  setIdentity(repoId, choice: IdentityChoice): Promise<boolean>;  // optimistic, reverts on failure
   openSettings(profileId?, dialog?: 'newGitProfile' | 'connectHost', prefill?);
 }
 ```
 
-`openSettings` is `ui.openSettings('gitProfiles', { gitProfile, dialog, prefill })`: the Settings area's `SettingsFocus.dialog` gains the two values. `GitStore` (Git area) calls `gitProfiles.take(repos)` after `git_repos` and re-reads `git_identity` for its repositories whenever a change event says `config` (`git.md` 5.3).
+`Prefill { kind?, address?, repo?, method?, step?: 'hostKey' }`. `ConnectHostDialog` is one entry of `APP_DIALOGS` (shell), so it opens over Settings and over the app window alike. `openSettings` is `ui.openSettings('gitProfiles', { gitProfile, dialog, prefill })`: the Settings area's `SettingsFocus.dialog` gains the two values. `GitStore` (Git area) calls `gitProfiles.take(repos)` after `git_repos` and re-reads `git_identity` for its repositories whenever a change event says `config` (`git.md` 5.3).
 
 ### 5.3 Mocks and pictures
 
@@ -355,15 +341,15 @@ export class GitProfilesStore {
 
 | Module | Holds |
 |---|---|
-| `monolith-core/src/git_profile.rs`, `ids.rs` | types of 6.2; `RING_COLORS`; `id_type!(GitProfileId)` with `is_valid()` (shared with `browser.md` 6.1), `GitHostId`; `trait GitProfiles`, `trait ToolEnv`, `safe_directory_pairs(base, dirs)` |
+| `monolith-core/src/git_profile.rs`, `ids.rs` | types of 6.2; `RING_COLORS`; `id_type!(GitProfileId)` with `is_valid()` (shared with `browser.md` 6.1), `GitHostId`; `trait ToolEnv` |
 | `monolith-store/src/git_profiles.rs`, `migrations/0005_git_profiles.sql` | 6.3 |
-| `monolith-git/src/config.rs` | scoped listing, local set/unset/restore, insteadOf |
-| `monolith-git/src/identity.rs` | `keys_for`, journal (`apply`, `release`), `ProcessIdentity`, `trait ProcessIdentities` with `NoIdentities` (what GT-1's runner calls until GP-1 is wired) |
+| `monolith-git/src/config.rs` | scoped listing, local set/unset/restore, `risky` |
+| `monolith-git/src/identity.rs` | `keys_for`, journal (`apply`, `release`), `ProcessIdentity` (with `none()`), `classify` |
 | `monolith-git/src/credential.rs` | `Secret`, `fill/approve/reject`, GCM commands, protected helper chain |
-| `monolith-git/src/{ssh,signing,tools}.rs` | keys, host keys, test; signing keys and probes; gh, glab, GCM, ssh, gpg lookup and versions (also About › Programs, `accounts-settings.md` 6.10) |
-| of the Git area, used here | the runner (`git.md` 6.2: spawn lock, job, cancel, limits; minimum git 2.38), `remote_url.rs`, `programs.rs` (6.10), askpass through `monolith-relay` (6.11), failure codes (6.17) |
-| `crates/monolith-forge` (`git.md` 6.13) | `client.rs` and `user.rs` (`current_user`, 6.11) come from GP-2; pull requests from GT-3 |
-| `src-tauri/src/git_profiles/{mod,assign,hosts,signin,keys,import,projects,tests}.rs` | `GitIdentities` (app state; implements `GitProfiles`, `ProcessIdentities`, `ToolEnv`, `BrowserProfiles`), IPC, flows |
+| `monolith-git/src/{ssh,signing,tools}.rs` | keys, host keys, test; signing keys and probes; gh, glab, GCM, ssh, gpg lookup and versions (also About › Programs, `accounts-settings.md` 6.10), remote addresses, `insteadOf`, host matching |
+| of the Git area, used here | `launch.rs`, `invocation.rs`, `run.rs` (`git.md` 6.1, 6.2: spawn lock, job, cancel, limits; minimum git 2.38), `programs.rs` (6.10), the busy class `config` per common folder |
+| `crates/monolith-hosts` (new) | HTTPS calls to Git hosts: `client.rs`, `user.rs` (`current_user`, 6.11) here; `pulls.rs`, `create.rs` are GT-3's (`git.md` 6.13) |
+| `src-tauri/src/git_profiles/{mod,assign,hosts,signin,keys,import,projects,tests}.rs` | `GitIdentities` (app state: `process`, `push_plan`, `api`, `note_failure`, `note_success`, `for_new_repo`; implements `ToolEnv`, `BrowserProfiles`), IPC, flows |
 | `crates/fake-git-tools` (tests and dev app) | `fake-gcm` (get, store, erase, `github list/login/logout`, `GCM_NAMESPACE`, a JSON file store), `fake-gh`, `fake-glab` (keyring rules of 6.9), and an HTTPS fixture for the hosts' APIs (`Fetcher::with_test_root` pattern) |
 
 Debug builds only: `MONOLITH_DEV_GIT_TOOLS=<dir>` puts these fakes in front (allowlisted in `clean-env.ps1` like `MONOLITH_DEV_CLAUDE_EXE`). No test or dev run touches the real Credential Manager, `~/.ssh` or `~/.gitconfig`.
@@ -376,7 +362,7 @@ pub struct GitProfile { id: GitProfileId, label: String, color: String, author_n
 pub struct Signing { on: bool, key: Option<SigningKey> }
 pub struct SigningKey { format: SigningFormat /* ssh|openpgp|x509 */, value: String, label: String }
 
-pub enum HostKind { Github, Gitlab, Bitbucket, Gitea, AzureDevops, Ssh }
+pub enum HostKind { Github, Gitlab, Bitbucket, Gitea, AzureDevops, Ssh, Https /* any other https server, 6.9 */ }
 pub enum SignInMethod { CredentialManager, GithubCli, GitlabCli, SshKey, Token }
 pub struct GitHost { id: GitHostId, profile_id: GitProfileId, kind: HostKind, flavour: Option<String> /* "Forgejo" */,
     address: String /* "github.com", "git.example.com:3000", "dev.azure.com/org" */, method: SignInMethod,
@@ -392,23 +378,15 @@ pub struct RepoIdentity { profile_id: Option<GitProfileId>, source: IdentitySour
     remote: Option<RepoRemote>, sign_in: Option<SignInNeed { host_name: String, address: String, kind: HostKind }> }
 pub struct RepoRemote { name: String, protocol: RemoteProtocol /* https|ssh|local|other */, host: Option<String>,
     push_host: Option<String>, rewritten: bool, host_id: Option<GitHostId> }
-pub struct RepoProfile { id: String, name: String, rel: String, kind: RepoKind, identity: Option<RepoIdentity>, error: Option<CommandError> }
+pub enum IdentityChoice { Profile(GitProfileId), Own }
+pub struct ProjectRepo { id: RepoId, name: String, rel: String, kind: RepoKind, identity: Option<RepoIdentity>, error: Option<CommandError> }
 
 pub struct ConnectRequest { kind: HostKind, address: String, method: SignInMethod,
-    account: Option<String> /* one of HostOptions.accounts */, token: Option<String>, email: Option<String> /* Bitbucket token */,
+    account: Option<String> /* one of HostOptions.accounts */, token: Option<String>, user: Option<String> /* kind Https; the e-mail of a Bitbucket token */,
     ssh_key_id: Option<String> }
-
-pub trait GitProfiles: Send + Sync {
-    fn list(&self) -> Result<Vec<GitProfile>, StoreError>;      // in position order
-    fn get(&self, id: &GitProfileId) -> Option<GitProfile>;
-    fn hosts(&self, id: &GitProfileId) -> Vec<GitHost>;
-    fn for_host(&self, host: &str, owner: Option<&str>) -> Option<GitProfileId>;   // only when exactly one fits
-}
 ```
 
 To the webview: `GitProfileView` = `GitProfile` + `initials`, `hosts: GitHostView[]`, `pending: PendingRepo[]`, `usedBy: u32`. Nothing here is secret. `credential_user` is the name a credential helper keys by (`oauth2`, a login), never a password. Limits: 20 profiles, 20 hosts each, label 1-40 characters (trimmed, unique without case), author name 1-100 without `<`, `>`, control or bidi characters and not empty after git's own crud removal, e-mail 3-254 matching `^[^\s<>]+@[^\s<>]+$`.
-
-For `git.md`'s sketch of these types (6.3 there): `name` = `label`; `author` is always set; `sign.{on, format, key}` = `signing.on`, `signing.key.{format, value}`; `GitHost.user` = `username`; `sign_in` = `method` (+ `ssh.key.path`); `email` = `commit_email`; id `system` does not exist.
 
 ### 6.3 Storage (`0005_git_profiles.sql`; the lead renumbers)
 
@@ -417,23 +395,23 @@ CREATE TABLE git_profiles (id TEXT PRIMARY KEY NOT NULL, label TEXT NOT NULL, la
   position INTEGER NOT NULL, created_at INTEGER NOT NULL, data TEXT NOT NULL) STRICT;
 CREATE TABLE git_hosts (id TEXT PRIMARY KEY NOT NULL, profile_id TEXT NOT NULL REFERENCES git_profiles(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, address TEXT NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE (profile_id, address, kind)) STRICT;
-CREATE TABLE git_repo_identities (repo_key TEXT PRIMARY KEY NOT NULL,   -- path_key of the git common folder, as git_repos.key
+CREATE TABLE git_repos (repo_key TEXT PRIMARY KEY NOT NULL,   -- path_key of the git common folder, as git_folders.key of git.md
   profile_id TEXT REFERENCES git_profiles(id) ON DELETE SET NULL,
   state TEXT NOT NULL,   -- seen | applied | pending | writing
   updated_at INTEGER NOT NULL, data TEXT NOT NULL) STRICT;     -- GitAssignment JSON
-CREATE INDEX git_repo_identities_profile ON git_repo_identities (profile_id);
+CREATE INDEX git_repos_profile ON git_repos (profile_id);
 ```
 
-`git_repos` of `git.md` 6.16 keeps `safe`, `programs`, `options` and drops `profile_id`, `profile_src` (this table holds them).
+The folder's trust, accepted programs and options are in `git_folders` (`git.md` 6.16); the profile of a repository is only here.
 
-`GitAssignment { common_dir, top_level, profile_id, source: user|superproject(key)|commit|clone, applied: [ {key, values[]} ], previous: [ {key, values[]} ], problem: Option<code> }`. `seen` rows (a matched repository the app listed) hold no keys; they let a profile edit reach it (6.6). Settings rows: `git.profiles.imported` (bool), `git.profiles.last` (id, for new repositories and clones), `project.worktree.<projectId>` (`{ run: Option<String> }`), `worktree.setup.<worktreeId>` (`started`). Store API: `git_profiles()`, `upsert_git_profile`, `delete_git_profile`, `git_hosts`, `upsert_git_host`, `delete_git_host`, `repo_identity(key)`, `repo_identities_of(profile)`, `upsert_repo_identity`, `delete_repo_identity`. Memory mode: reads fail with `StoreError::Invalid`, so the browser leaves folders alone.
+`GitAssignment { common_dir, top_level, profile_id, source: user|superproject(key)|commit|clone, applied: [ {key, values[]} ], previous: [ {key, values[]} ], problem: Option<code> }`. `seen` rows (a matched repository the app listed) hold no keys; they let a profile edit reach it (6.6). Settings rows: `git.profiles.imported` (bool), `git.profiles.last` (id, for new repositories and clones), `project.worktree.<projectId>` (`{ run: Option<String> }`), `worktree.setup.<worktreeId>` (`started`). Store API: `git_profiles()`, `upsert_git_profile`, `delete_git_profile`, `git_hosts`, `upsert_git_host`, `delete_git_host`, `git_repo(key)`, `git_repos_of(profile)`, `upsert_git_repo`, `delete_git_repo`. Memory mode: reads fail with `StoreError::Invalid`, so the browser leaves folders alone.
 
 `Paths::git()` = `<MONOLITH_HOME>\git`, `git_profile_dir(id)` = `git\<id>` (sub-folders `gh`, `glab`), in `protected_dirs()` (7, `paths.rs:109`) and in the agents' deny rules (`plugin.rs` list with `archive runtime db browser bin`).
 
 ### 6.4 The local config engine (`config.rs`, `identity.rs`)
 
 1. `local_entries(dir)` = `git config --local --null --list` (includes are off by default for one scope). `entries(dir)` = `git config --show-scope --null --list`: records `scope NUL key LF value NUL` **[checked]**.
-2. **apply(repo, desired):** under a lock per common folder (held for milliseconds, independent of GT-1's busy classes; a `config.lock` of another git: three tries in 500 ms, then `configLocked`). For every key in `desired ∪ applied`: remember `previous[key]` = the local values now, unless they are exactly what Monolith wrote before. Store the row as `writing` (a crash is then repaired by the next click), write key by key with `config --local --replace-all <key> <value>` (a second value of one key with `--add`; removed keys: restore), read back, store `applied`. On a failure restore what was written and store `pending` with the code.
+2. **apply(repo, desired):** in the busy class `config` of the common folder (`git.md` 6.2; a `config.lock` of another git: three tries in 500 ms, then `configLocked`). For every key in `desired ∪ applied`: remember `previous[key]` = the local values now, unless they are exactly what Monolith wrote before. Store the row as `writing` (a crash is then repaired by the next click), write key by key with `config --local --replace-all <key> <value>` (a second value of one key with `--add`; removed keys: restore), read back, store `applied`. On a failure restore what was written and store `pending` with the code.
 3. **restore(key):** 0 previous values → `--unset-all` (exit 5 means absent, fine); 1 → `--replace-all`; n → `--unset-all` and `--add` each. Single values give back a byte-identical file, sections Monolith made disappear with their last key, comments stay; several values of one key keep their order but move to the section's end **[checked]**.
 4. **release(repo)** ("Git's own settings", removing a profile): for each applied key restore only when its local values are still exactly what was written; others stay and are reported (`kept`). The row is deleted.
 5. Switching profile A → B keeps the first `previous`.
@@ -473,42 +451,33 @@ Hosts are matched by `host[:port]` without case, Azure by organization too; an S
 - **Worktrees** (Monolith's, the CLI's, others) share the common config: one row, one write.
 - **Moved folder:** the row's key no longer fits; the keys in the config still match by e-mail, so the chip stays right; the undo information is gone. Copied repository: the same.
 - **Editing a profile** re-applies every `applied`, `pending` and `seen` repository of it on that click (four at a time); what fails is `pending` and listed in `sgp`. The global config is never written, for the machine profile either.
-- **Create repository, clone, publish** (Git area): the dialog shows a `ProfileSelect`, prefilled with the profile whose hosts contain the address's host, if it is the only one; else the profile of the project's other repositories; else `git.profiles.last`; else the first.
+- **Create repository, clone** (Git area): `for_new_repo(project, host?)` = the profile whose hosts contain the address's host, if it is the only one; else the profile of the project's other repositories; else `git.profiles.last`; else the first. Clone shows it in its dialog (`IdentityPicker`), the keys are written after the clone; Create assigns it at once.
 
 ### 6.7 ProcessIdentity: the app's own git runs
 
-`ProcessIdentities::process(&self, repo, use_: ProcessUse) -> Result<ProcessIdentity { env, unset, config, profile }, IdentityRefusal>`, called by GT-1's runner for every write and network run (`IdentityRefusal`: `noIdentity`, `hostNotConnected`); `ProcessUse::{Write, Network, Background, SignIn}`. One `config --show-scope --null --list` per call. `git.md` 6.3 stays the owner of the rest of the environment (locale, editors, pager, limits); this is what changes there:
+`GitIdentities::process(&self, rt, entry, use_: ProcessUse) -> Result<ProcessIdentity { env, unset, config, profile }, IdentityRefusal>` (`noIdentity`, `hostNotConnected`), taken by `Git::invocation` (`git.md` 6.1, 6.3) for every write and network run; reads use `ProcessIdentity::none()`. `ProcessUse::{Write, Network, Background, SignIn}`. One `config --show-scope --null --list` per call. A `matched` own-mode repository is assigned here first (0.2; not for `Background`).
 
-Removed from the user's block, beside what `git.md` 6.3 removes: always `GIT_CONFIG`, `GIT_CURL_VERBOSE`, `GCM_TRACE*`; when a profile is used also `GIT_CONFIG_COUNT` and its pairs, `GIT_CONFIG_PARAMETERS`, `GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_SSH_VARIANT` (kept aside as the protected SSH program), `GIT_PROXY_COMMAND`, `GCM_NAMESPACE` (it would beat every config). In `own` and `none` they stay: they are part of git's own answer, and the pins below are appended to the user's count.
+Environment: the user's default block minus `REPOSITORY_VARIABLES` and `SCRUBBED_VARIABLES`. Always scrubbed: `GIT_CONFIG`, `GIT_ASKPASS`, `GIT_PROXY_COMMAND`, `GIT_EXTERNAL_DIFF`, `GIT_EDITOR`, `GIT_SEQUENCE_EDITOR`, `GIT_TRACE*`, `GIT_CURL_VERBOSE`, `GCM_TRACE*`. When a profile is used also: `GIT_CONFIG_COUNT` with its pairs, `GIT_CONFIG_PARAMETERS`, `GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_SSH_VARIANT` (kept aside as the protected SSH program), `GCM_NAMESPACE` (it would beat every config). In `own` and `none` those stay (they are part of git's own answer) and the pins below are appended to the user's count. Added: `LC_ALL=C.UTF-8`, `LANGUAGE=en` (stable messages); for a profile `GIT_AUTHOR_NAME/EMAIL`, `GIT_COMMITTER_NAME/EMAIL` (they beat every config **[checked]**; an amend and a cherry-pick keep the commit's own author by git's rule), `GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`; for network use `GCM_INTERACTIVE=never` and `SSH_ASKPASS=<MONOLITH_HOME>\bin\monolith-relay.exe` with the operation's token and `SSH_ASKPASS_REQUIRE=force` (Prompt dialog, `plan.md` R7a, built by GT-3). Until GT-3 lands: git's own `mingw64\bin\git-askpass.exe` in its place and the pinned SSH command with `-o StrictHostKeyChecking=yes`, so an unknown key is `hostKeyUnknown` and never a question in a foreign window. `Background`: no askpass, the pinned SSH command with `-o BatchMode=yes`.
 
-Added for a profile: `GIT_AUTHOR_NAME/EMAIL`, `GIT_COMMITTER_NAME/EMAIL` (they beat every config **[checked]**; an amend and a cherry-pick keep the commit's own author by git's rule), `GH_CONFIG_DIR`, `GLAB_CONFIG_DIR`. The namespace travels as config pairs, per URL, so a fetch of several remotes uses each host's own. For network use:
-
-| | own mode | git's own sign-ins | `Background` |
-|---|---|---|---|
-| GCM | `GCM_INTERACTIVE=never` | its window, `GCM_MODAL_PARENTHWND=<main window>` **[verify]** | `GCM_INTERACTIVE=never` |
-| user name, password | `credential.interactive=false`, `core.askPass=` (empty): typed error | Prompt dialog (`git.md` 6.11) | none |
-| SSH passphrase, unknown host key | Prompt dialog | Prompt dialog | `BatchMode=yes` |
-
-Until `git.md` 6.11 exists, `SSH_ASKPASS=<git root>\mingw64\bin\git-askpass.exe` with `SSH_ASKPASS_REQUIRE=force` (git's own window, after the user's click) stands in.
-
-Config pairs (`GIT_CONFIG_COUNT`, safe here): `credential.helper=` (empty: resets every earlier helper, URL ones included **[checked]**), then in own mode only the helper of each remote's host under its URL (GCM; the profile's gh or glab; for a token without GCM the storing helper), with git's own sign-ins the protected chain (system and global entries, in order, with their URLs); `core.sshCommand`, `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program` and `gpg.ssh.defaultKeyCommand` from the protected scopes, else git's defaults; `commit.gpgsign`, `gpg.format`, `user.signingkey` and the credential keys of 6.5; `safe.directory` as `git.md` 6.12 says. A value of the repository's own that `git.md` 6.10 allowed (trust or the remembered Allow) is not pinned away.
+Config pairs (`GIT_CONFIG_COUNT`, safe here): `credential.helper=` (empty: resets every earlier helper, URL ones included **[checked]**), then in own mode only the helper of each remote's host under its URL (GCM; the profile's gh or glab; for a token without GCM the storing helper), with git's own sign-ins the protected chain (system and global entries, in order, with their URLs); `credential.interactive=false`; `core.askPass=`; `core.sshCommand`, `gpg.program`, `gpg.openpgp.program`, `gpg.x509.program`, `gpg.ssh.program`, `gpg.ssh.defaultKeyCommand` from the protected scopes, else git's defaults; `commit.gpgsign`, `gpg.format`, `user.signingkey` and the credential keys of 6.5 (the namespace per URL, so a fetch of several remotes uses each host's own). An entry of the repository's own config that the user accepted (`git.md` 6.10) is not pinned away.
 
 Why the chain is pinned: after a successful push git sends the user name and the token to **every** configured helper (`store`), also to one in the repository's own config **[checked]**.
 
 ### 6.8 The repository's own programs and addresses
 
-The gate is `git.md` 6.10 (`programs.rs`: list, fingerprint, remembered once per change, dialog "This repository runs programs"). This area adds entries to its list; local- and worktree-scope entries only, included files count, Monolith's own applied keys (6.4) do not:
+`config::risky(entries, use_)` lists local- and worktree-scope entries (included files count) that are not Monolith's own applied keys (6.4):
 
-| For | Keys besides those of `git.md` 6.10 |
+| For | Keys |
 |---|---|
-| network | `credential.*` (all: an endpoint key would send refresh tokens elsewhere, a namespace or user name would pick another account), `ssh.variant`, `http.proxy`, `http.*.proxy`, `http.sslVerify`, `http.*.sslVerify`, `http.sslCAInfo`, `http.sslCAPath`, `http.extraHeader`, `http.cookieFile`, `remote.*.proxy`, `protocol.*.allow`, `url.*.insteadOf`, `url.*.pushInsteadOf` |
-| commit, amend | `gpg.ssh.defaultKeyCommand`, `gpg.ssh.allowedSignersFile` |
+| network | `credential.*` (all: an endpoint key would send refresh tokens elsewhere, a namespace or user name would pick another account), `core.sshCommand`, `core.askPass`, `core.gitProxy`, `ssh.variant`, `http.proxy`, `http.*.proxy`, `http.sslVerify`, `http.*.sslVerify`, `http.sslCAInfo`, `http.sslCAPath`, `http.extraHeader`, `http.cookieFile`, `remote.*.proxy`, `remote.*.uploadpack`, `remote.*.receivepack`, `remote.*.vcs`, `protocol.*.allow`, `url.*.insteadOf`, `url.*.pushInsteadOf` |
+| commit, amend | `gpg.program`, `gpg.*.program`, `gpg.ssh.defaultKeyCommand`, `filter.*.clean`, `filter.*.process` |
+| stage, switch, pull, merge, revert, cherry-pick, stash | `filter.*.{clean,smudge,process}`, `merge.*.driver` |
 
-While they are not allowed: what has a pin stays pinned (helpers, SSH and GPG programs); what has none (URL rewriting, TLS, proxies, headers, filters) makes the operation answer `need programs`. Reads (`status`, `diff`) blank local `filter.*` with `-c filter.<name>.clean= … required=false` (today they can run them, section 9 row 3).
+They are the config part of `git.md` 6.10 (`programs.rs`: hooks and these, shown once per new or changed item, remembered in `git_folders.programs`). Until accepted: what has a pin stays pinned (helpers, SSH and GPG programs); what has none (URL rewriting, TLS, proxies, headers, filters) makes the operation answer the need `programs`. Reads blank local `filter.*` with `-c filter.<name>.clean= … required=false` (`git.md` 6.5).
 
-**Effective address.** `insteadOf` and `pushInsteadOf` are applied by the app's own longest-prefix rule in `remote_url.rs` (tested against `git remote get-url [--push]`). `push_plan(repo) -> PushPlan { remote, url_without_user, host, fetch_host, rewritten, connected }`: a push whose host differs from the fetch host, or that a repository-level rule moved, answers the new need `pushAddress { address, host, fetchHost, rewritten }` (dialog "Push to {host}?", the address mono, Cancel, **Push**; remembered per repository and address). Verified that a local `pushInsteadOf` sends `push` to another host while `fetch` stays **[checked]**. User names and passwords in a remote URL are never shown or logged.
+**Effective address.** `insteadOf` and `pushInsteadOf` are applied by the app's own longest-prefix rule (tested against `git remote get-url [--push]`). `push_plan(repo) -> PushPlan { remote, url_without_user, host, fetch_host, rewritten, connected }`: a push whose host differs from the fetch host (`pushHostDiffers`), or that a repository-level rewrite moved (`remoteRewritten`), is the need `pushHost` of `git.md` 6.15 (remembered per repository and host): verified that a local `pushInsteadOf` sends `push` to another host while `fetch` stays **[checked]**. `connected == false` in own mode is `hostNotConnected` before git starts. User names and passwords in a remote URL are never shown or logged.
 
-**Failures** are classified by `git.md` 6.17. Additions asked for there: `unable to get password from user`, `Cannot prompt because user interactivity has been disabled` → `notSignedIn`; `Permission to .* denied`, `not allowed to push` → `authFailed`; code `hostNotConnected` ("{address} is not connected to {label}.", action "Sign in"), set before an own-mode push or publish runs; `could not lock config file` → `configLocked`. `notSignedIn` and `authFailed` (also `Permission denied (publickey)`) call `note_failure`: the host becomes `signedOut` and `RepoIdentity.sign_in` is filled; a success clears it.
+**Classifier** (`identity::classify(stderr)`, English messages; `git.md` 6.17 calls it first): `authNeeded` (Authentication failed, could not read Username/Password, unable to get password from user, interactivity has been disabled, 401), `authDenied` (403, Permission to … denied, not allowed to push), `repoNotFound`, `sshDenied` (Permission denied (publickey)), `hostKeyUnknown`, `hostKeyChanged`, `hostUnreachable`, `tlsFailed`, `signFailed` (gpg failed to sign, Load key, No private key found, agent refused operation), `noIdentity`, `configLocked`, `notTrusted` (dubious ownership). `authNeeded`, `authDenied` and `sshDenied` (through `note_failure`) set the host to `signedOut` and fill `RepoIdentity.sign_in`; `note_success` clears it.
 
 ### 6.9 Host kinds
 
@@ -520,8 +489,9 @@ While they are not allowed: what has a pin stays pinned (helpers, SSH and GPG pr
 | Gitea, Forgejo | F | empty, `git.example.com` | Credential Manager (OAuth built in), SSH key, Access token | `/user/settings/applications` |
 | Azure DevOps | A | `dev.azure.com/`, `dev.azure.com/organization` | Credential Manager, SSH key, Access token | `/<org>/_usersSettings/tokens` |
 | Other, over SSH | S | empty, `git@git.example.com` | SSH key | – |
+| Any other https server (**Extension**; not in the grid, only from "Sign in" at a repository whose remote is on an unknown https host) | H | the remote's host | Credential Manager (its own window for user name and password), Access token (user name and token) | – |
 
-A method is offered only when it exists: GCM (`git credential-manager --version`), gh ≥ 2.40, glab, an SSH program, any storing helper for tokens. Address: `https://` and paths are cut off, host lower case, port kept, user only for SSH; refused: `http://` (`httpsOnly`), a name starting with `-`, control or bidi characters, spaces, `banned_host`. Known hosts preselect the kind: github.com, `github.*`, gitlab.com, `gitlab.*`, bitbucket.org, dev.azure.com, `*.visualstudio.com`, `ssh.dev.azure.com`, codeberg.org, gitea.com, `gitea.*`, `forgejo.*`. A plain https server of another kind has no tile: git's own sign-ins (machine or author-only profile) serve it.
+A method is offered only when it exists: GCM (`git credential-manager --version`), gh ≥ 2.40, glab, an SSH program, any storing helper for tokens. Address: `https://` and paths are cut off, host lower case, port kept, user only for SSH; refused: `http://` (`httpsOnly`), a name starting with `-`, control or bidi characters, spaces, `banned_host`. Known hosts preselect the kind: github.com, `github.*`, gitlab.com, `gitlab.*`, bitbucket.org, dev.azure.com, `*.visualstudio.com`, `ssh.dev.azure.com`, codeberg.org, gitea.com, `gitea.*`, `forgejo.*`.
 
 gh and glab are looked up like git (absolute PATH entries, then their usual install folders and the WinGet link folder). Neither is installed here: their flows are **[verify]** and ship behind the lookup. What their keyring entries are keyed by **[source]**:
 
@@ -530,23 +500,23 @@ gh and glab are looked up like git (absolute PATH entries, then their usual inst
 
 ### 6.10 Sign-in flows
 
-One flow at a time (`signInRunning`), ten minutes at most, every process a direct child in its own kill-on-close job with `silent_breakaway` (the browser it opens must outlive it and a Cancel), started under `monolith_pty::spawn_lock`, cwd `<MONOLITH_HOME>\git` (no repository config applies), environment of 6.7 without `GCM_INTERACTIVE`, with `GCM_MODAL_PARENTHWND`. GCM is started by its absolute path, not through `git credential`, so that Cancel ends GCM itself.
+One flow at a time (`signInRunning`), ten minutes at most, every process a direct child in its own kill-on-close job with `silent_breakaway` (the browser it opens must outlive it and a Cancel), started under `monolith_pty::spawn_lock`, cwd `<MONOLITH_HOME>\git` (no repository config applies), environment of 6.7 without `GCM_INTERACTIVE`, with `GCM_MODAL_PARENTHWND=<main window>` **[verify]**. GCM is started by its absolute path, not through `git credential`, so that Cancel ends GCM itself.
 
 | Method | Steps |
 |---|---|
 | Credential Manager, GitHub | accounts before: `github list [--url https://host]` in the profile's namespace; `github login [--url …] --browser` (again: `--force --username <known>`; code: `--device`, GCM shows the code in its own window on a desktop **[source]**); accounts after; exactly one new → it; none new and one known → it; else `chooseAccount`; then verify |
 | An account already signed in on this computer (GitHub) | no process: `machine_sign_in = true`, verify |
 | Credential Manager, others | GCM 2.6.1 has **no** `gitlab` or `bitbucket` command **[checked]**: `git-credential-manager get` with `protocol=https`, `host`, Azure also `path=<org>`, Gitea also `wwwauth[]=Basic realm="Gitea"` (passes through git too **[checked]**), `GCM_PROVIDER` set; the answer is kept in a `Secret`; verify; then `store` with the same fields (GitLab OAuth is stored by GCM before that; PAT and basic are not). **Again:** `get` would give the stored credential back without asking **[source]**, so: read it without a prompt into a `Secret`, `erase`, `get`; on Cancel or failure `store` the old one (GitLab: its refresh token is gone with `erase` **[source]**, so it then lasts at most two hours) |
-| Access token | verify with the typed token, then `git credential approve` through the pinned chain (namespace in the environment), then a non-interactive `fill` proves it was kept (`noHelper`). User name sent: GitHub, GitLab, Gitea: the login; Bitbucket Cloud: the static API-token user; Azure: any |
+| Access token | verify with the typed token, then `git credential approve` through the pinned chain (namespace in the environment), then a non-interactive `fill` proves it was kept (`noHelper`). User name sent: GitHub, GitLab, Gitea: the login; Bitbucket Cloud: the static API-token user; Azure: any. Kind `Https`: no API, checked with `git ls-remote` of that remote (`api: none`, name = the address) |
 | GitHub CLI | `gh auth login --hostname H --git-protocol https --web --skip-ssh-key` with the profile's `GH_CONFIG_DIR`, `GH_PROMPT_DISABLED=1`, no token variables; without a terminal gh prints the one-time code and the page and polls: they are read from its output (`code` event); then `gh auth status` for the login; "saved in plain text" in its output → `gh auth logout`, `noKeyring` **[verify]** |
 | GitLab CLI | `glab auth login --hostname H --web` (keyring is its default; code: `--device`, GitLab 17.9 and newer) with `GLAB_CONFIG_DIR`, never `--insecure-storage`, never `--setup-git-credential-helper` **[verify]** |
 | SSH key | host key (6.12), then the test; nothing is stored but the key's path and fingerprint |
 
 Sign out: own namespace: GitHub `github logout <account>`; others `git credential reject` (GitLab: GCM also removes the refresh token; Bitbucket's refresh token stays, so removing a profile deletes every entry whose target starts with `monolith-<id>:` through the Win32 credential API in `platform/windows.rs`, names only, that prefix only). gh: `gh auth logout` only when no other folder (the machine's, another profile's: `gh auth status` of each) has that login, since they share the entry; else only the profile's folder goes. glab: `glab auth logout --hostname H`. Machine sign-in and SSH: forgotten, never erased.
 
-### 6.11 Verification and the API (`monolith-forge`)
+### 6.11 Verification and the API (`monolith-hosts`)
 
-`client.rs`: the rules of `git.md` 6.13 (`ureq` over SChannel with the system roots, HTTPS only, at most 3 redirects and only to the same host, no cookies, 4 MiB, 15 s, user agent `Monolith/<version>`, `banned_host` refused), plus the user's `http.proxy` (protected scopes) or the proxy variables. The `Authorization` header is built from the `Secret` and never logged; errors carry a status and a code, never a body.
+`ureq` with native-tls and the system roots, HTTPS only, at most 3 redirects and only to the same host, no cookies, 4 MiB, 20 s, user agent `Monolith/<version>`, `banned_host` refused, the user's `http.proxy` (protected scopes) or the proxy variables. The `Authorization` header is built from the `Secret` and never logged; errors carry a status and a code, never a body.
 
 | Kind | Base | User | Auth | What GCM's credential may do |
 |---|---|---|---|---|
@@ -558,11 +528,11 @@ Sign out: own namespace: GitHub `github logout <account>`; others `git credentia
 
 Shown user name = what the host answered, cleaned (no control or bidi characters, 100 characters). No-reply e-mails: GitHub `<id>+<login>@users.noreply.<github.com or host>`, GitLab `<id>-<login>@users.noreply.<host>`, Gitea/Forgejo `<login>@noreply.<host>` only when the API's own address has that form.
 
-**Token for pull requests (GT-3).** `GitIdentities::api(host_id, |api| …)` is the only way: it runs `git credential fill` without any prompt (pinned chain, the profile's namespace, `GCM_INTERACTIVE=never`; about 0.3 s, exit 128 "Cannot prompt because user interactivity has been disabled" when there is none **[checked]**), or uses `gh api`/`glab api` as the user's own program for those methods, hands the closure an authorised client, and zeroes the buffer when it returns. Nothing is cached. `gitOnly` and SSH-only hosts: `hostScope` ("This sign-in cannot list pull requests"), one action "Sign in" → Settings › Git profiles at that host.
+**Token for pull requests and "create on the host" (GT-3).** `GitIdentities::api(host_id, |api| …)` is the only way: it runs `git credential fill` without any prompt (pinned chain, the profile's namespace, `GCM_INTERACTIVE=never`; about 0.3 s, exit 128 "Cannot prompt because user interactivity has been disabled" when there is none **[checked]**), or uses `gh api`/`glab api` as the user's own program for those methods, hands the closure an authorised client, and zeroes the buffer when it returns. Nothing is cached. `gitOnly` and SSH-only hosts: `hostScope` ("This sign-in cannot list pull requests"), one action "Sign in" → the Connect dialog for that host with Access token chosen (2.2).
 
 ### 6.12 SSH
 
-Programs as git runs them: `<git root>\usr\bin\sh.exe -c '<core.sshCommand or ssh> …'`, `ssh-keygen` and `ssh-keyscan` from the same folder (git root = three levels above `git --exec-path`). Keys: `~/.ssh/*.pub` (public halves only; a private half is checked for existence, never opened) and `ssh-add -l`; `ssh-keygen -lf <pub>` gives type and SHA-256. New key: `ssh-keygen -t ed25519 -f ~/.ssh/<name> -C <label>`, name `[A-Za-z0-9._-]{1,60}`, never over a file (`keyExists`); the passphrase is asked by ssh-keygen itself through askpass (Prompt dialog; it may be left empty).
+Programs as git runs them: `<git root>\usr\bin\sh.exe -c '<core.sshCommand or ssh> …'`, `ssh-keygen` and `ssh-keyscan` from the same folder (git root = three levels above `git --exec-path`). Keys: `~/.ssh/*.pub` (public halves only; a private half is checked for existence, never opened) and `ssh-add -l`; `ssh-keygen -lf <pub>` gives type and SHA-256. New key: `ssh-keygen -t ed25519 -f ~/.ssh/<name> -C <label>`, name `[A-Za-z0-9._-]{1,60}`, never over a file (`keyExists`); the passphrase is asked by ssh-keygen itself through `SSH_ASKPASS` (Prompt dialog, before GT-3 git's own window; it may be left empty).
 
 Host key: `ssh-keygen -F <host>`; unknown → `ssh-keyscan -T 10 [-p port] <host>` + `ssh-keygen -lf -`; published SHA-256 fingerprints of github.com, gitlab.com, bitbucket.org, ssh.dev.azure.com and codeberg.org are pinned in the app and marked; on "Trust this key" exactly the shown line is appended to `~/.ssh/known_hosts`. A different known key is `hostKeyChanged` and never accepted here. Test: `-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 [-i key -o IdentitiesOnly=yes] user@host`; exit 255 = refused; the greeting gives the user name where one exists ("Hi name!", "Welcome to GitLab, @name!", "Hi there, name!", "authenticated via ssh key"). Arguments after `--`; hosts and users are validated (no leading `-`).
 
@@ -573,16 +543,16 @@ Candidates: SSH keys as above; GPG `gpg --list-secret-keys --with-colons` (prote
 ### 6.14 Agent and terminal
 
 ```rust
-pub struct ToolEnvChange { pub set: Vec<(String, String)>, pub unset: Vec<String>, pub safe_dirs: Vec<String> }
+pub struct ToolEnvChange { pub set: Vec<(String, String)>, pub unset: Vec<String> }
 pub trait ToolEnv: Send + Sync { fn for_folder(&self, cwd: &Path) -> ToolEnvChange; }
 pub const TOOL_ENV_SET: &[&str] = &["GH_CONFIG_DIR", "GLAB_CONFIG_DIR"];
 pub const TOOL_ENV_UNSET: &[&str] = &["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"];
 ```
 
-`GitIdentities` implements it for the repository that holds `cwd` (the chat's folder or worktree); it reads the stored row and starts no process. `set`: in an assigned or inherited repository, own-mode profiles without a machine sign-in for that kind get `<MONOLITH_HOME>\git\<id>\gh` (and `glab`; made with the profile), so `gh` is "not logged in" rather than somebody else (the user's own gh aliases are not there); machine and author-only profiles, and hosts with `machine_sign_in`, set nothing. `unset`: only for an assigned repository. `safe_dirs`: `git_repos.safe` of the chat's repository and of the project's other listed ones, only what the user trusted on `gite`; `safe_directory_pairs` turns them into `GIT_CONFIG_*` pairs appended to a count the user's block has. Those are the only `GIT_CONFIG_*` that ever reach an agent or a terminal. Never a token variable, never a proxy.
+`GitIdentities` implements it for the repository that holds `cwd` (the chat's folder or worktree); it reads the stored row and starts no process. `set`: in an assigned or inherited repository, own-mode profiles without a machine sign-in for that kind get `<MONOLITH_HOME>\git\<id>\gh` (and `glab`; made with the profile), so `gh` is "not logged in" rather than somebody else (the user's own gh aliases are not there); machine and author-only profiles, and hosts with `machine_sign_in`, set nothing. `unset`: only for an assigned repository. Never `GIT_CONFIG_*`, never a token variable, never a proxy.
 
-- **Claude**: called at every launch and resume; the env builder takes it as its own checked list (`env::build` refuses other names, and a pair whose key is not `safe.directory`), not through `additions`.
-- **Codex** (`providers-codex.md` 6.4.5; one server process for many chats): at every `thread/start` and `thread/resume` through the thread's `config`: `set` → `shell_environment_policy.set.<NAME>`, `unset` → `exclude`, the pairs of `safe_dirs` → `set` as well (an explicit `set` survives a KEY filter). The sandbox keeps `.git` read-only, so a commit asks and runs outside as the user: the repository's config applies **[verify]**.
+- **Claude**: called at every launch and resume; the env builder takes it as its own checked list (`env::build` refuses other names), not through `additions`.
+- **Codex** (`providers-codex.md` 6.4.5; one server process for many chats): at every `thread/start` and `thread/resume` through the thread's `config`: `set` → `shell_environment_policy.set.<NAME>`, `unset` → `exclude` (an explicit `set` survives the CLI's filters). The sandbox keeps `.git` read-only, so a commit asks and runs outside as the user: the repository's config applies **[verify]**.
 - **"Open in terminal"** (`chat.md`, `resume_command`): the same list on top of the user's block.
 - **Terminals**: `ShellHostConfig.tool_env: Box<dyn Fn(&Path) -> Vec<(String, String)>>` (a closure: `shells/` may not name profiles, and the word `ProfileId` inside `GitProfileId` trips its source check); `unset` is not applied to the user's own terminals. Appendix B.3, `shells/env.rs` docs and the poisoned-parent test change accordingly.
 
@@ -594,9 +564,9 @@ A changed profile that changes these variables closes idle chat processes of tha
 
 ### 6.16 Projects
 
-`git_project_profiles(project)` runs the Git view's discovery without statuses and registers the ids. `project_worktree_get` / `project_worktree_set`: patterns = the lines of `.worktreeinclude` (comments kept and not shown) with the file's version, written through `workspace` (`fs_write_text` rules, guard, version check; relative patterns only, protected names refused, at most 50); run = 1-500 characters without control characters, in the settings row.
+`git_project_identities(project)` answers from the Git view's list without statuses (it starts the walk when there is none) and registers the ids. `project_worktree_get` / `project_worktree_set`: patterns = the lines of `.worktreeinclude` (comments kept and not shown) with the file's version, written through `workspace` (`fs_write_text` rules, guard, version check; relative patterns only, protected names refused, at most 50); run = 1-500 characters without control characters, in the settings row.
 
-`worktree_create` gains nothing. `shell_open_setup(worktreeId, cols, rows, …)` [click], called by the New worktree dialog (`git.md` 2.9) through `shellPanel.openSetup`: `require_trusted_in` for the worktree (with two providers the trust of either; else `trustRequired`: the trust dialog opens on the worktree for the provider the new chat will use and repeats the call), once per worktree (`worktree.setup.<id>`, else `setupStarted`), `noCommand` without a stored command; then the default shell in `chat_dir` with the command as argument: PowerShell `-NoLogo -NoExit -Command`, cmd `/d /k` (its own unquoting needs a raw command-line tail in `PtyConfig`; quotes and `&&` are tested per shell), Git Bash `-lc '…; exec bash -i'`, WSL `--exec sh -lc '…; exec "$SHELL" -l'` **[verify]** (a shell that fails the quoting tests gives way to the first other one found). The worktree's `PORT` range as for chats. The command text never comes from the webview. ADR 0013 is amended: a program started by the user's click, never bytes typed into a shell.
+`worktree_create` gains nothing. `session_start` for a worktree chat, after the trust gate of the chat's provider, answers `SessionStarted.setup: Option<WorktreeId>` when the project has a command and `worktree.setup.<id>` is not set; the UI then calls `shellPanel.openSetup`. `shell_open_setup(worktreeId, cols, rows, …)` sets `worktree.setup.<id>` (a second call: `setupStarted`), refuses `trustRequired` (the worktree's trust of either provider, checked again) and `noCommand`, and starts the default shell in `chat_dir` with the command as argument: PowerShell `-NoLogo -NoExit -Command`, cmd `/d /k` (its own unquoting needs a raw command-line tail in `PtyConfig`; quotes and `&&` are tested per shell), Git Bash `-lc '…; exec bash -i'`, WSL `--exec sh -lc '…; exec "$SHELL" -l'` **[verify]** (a shell that fails the quoting tests gives way to the first other one found). The worktree's `PORT` range as for chats. The command text never comes from the webview. ADR 0013 is amended: a program started by the user's click, never bytes typed into a shell.
 
 Removing a project changes nothing in its repositories; its `seen` rows go, its `applied` rows stay (the keys are still in the configs, and the project may come back).
 
@@ -612,17 +582,17 @@ Removing a project changes nothing in its repositories; its `seen` rows go, its 
 | `git_signing_keys` / `git_signing_set` | `id → SigningKeyView[]` / `id, on, keyId? → ProfileSaved` |
 | `git_ssh_keys` / `git_ssh_key_create` / `git_ssh_public_key` | `() → SshKeyView[]` / `name → SshKeyView` / `keyId → string` |
 | `git_host_options` | `profileId, kind, address → HostOptions { methods, accounts, defaultMethod, tokenUrl?, keysUrl? }` |
-| `git_host_connect` / `git_host_again` (the `git_host_sign_in` of `git.md` 6.15) | `profileId, request: ConnectRequest, onEvent → flowId` / `hostId, onEvent → flowId` |
+| `git_host_connect` / `git_host_again` | `profileId, request: ConnectRequest, onEvent → flowId` / `hostId, onEvent → flowId` |
 | `git_host_flow_answer` / `git_host_flow_cancel` | `flowId, answer` / `flowId` |
 | `git_host_update` / `git_host_check` / `git_host_disconnect` | `hostId, { method?, commitEmail?, keyId? } → ProfileSaved` / `hostId → GitHostView` / `hostId → ProfileSaved` |
-| `git_project_profiles` | `projectId → RepoProfile[]` |
-| `git_identity` / `git_profile_set` | `repoId → RepoIdentity` / `repoId, profileId \| null → IdentityChanged { identity, also: repoId[], kept: string[] }` (null = Git's own settings) |
+| `git_project_identities` | `projectId → ProjectRepo[]` |
+| `git_identity` / `git_identity_set` | `repoId → RepoIdentity` / `repoId, choice: IdentityChoice → IdentityChanged { identity, also: repoId[], kept: string[] }` (`own` = Git's own settings) |
 | `project_worktree_get` / `project_worktree_set` | `projectId → { patterns, version?, run? }` / `projectId, { patterns?, version?, run? } → same` |
 | `shell_open_setup` | `worktreeId, cols, rows, onOutput, onEvents → ShellInfo` |
 
-Changed elsewhere: `RepoBrief.identity` and `RepoDetail.profile` of `git.md` 6.15 are `RepoIdentity`; its graph authors and rows carry the e-mail; `OpNeed.pushAddress`; `Provider::set_tool_env` (`providers-codex.md` 6.2).
+Used by `git.md` 6.15: `RepoView.identity`, `RepoDetail.identity`, `HostKind` and `GitHostId` in `RemoteView`. New elsewhere: `SessionStarted.setup`, `Provider::set_tool_env` (`providers-codex.md` 6.2).
 
-`SignInEvent`: `browser`, `window`, `code { code, url }`, `chooseAccount { accounts }`, `hostKey { algorithm, fingerprint, published }`, `ask { text }` (askpass), `checking`, `otherAccount { expected, actual }`, `done { host }`, `failed { code, message }`. A token typed in the dialog crosses IPC once, inside `request`, and is moved into a `Secret` at the edge.
+`SignInEvent`: `browser`, `window`, `code { code, url }`, `chooseAccount { accounts }`, `hostKey { algorithm, fingerprint, published }`, `checking`, `otherAccount { expected, actual }`, `done { host }`, `failed { code, message }`. A token typed in the dialog crosses IPC once, inside `request`, and is moved into a `Secret` at the edge.
 
 ### 6.18 Events
 
@@ -630,14 +600,14 @@ Changed elsewhere: `RepoBrief.identity` and `RepoDetail.profile` of `git.md` 6.1
 
 ### 6.19 Error codes and words
 
-`gitMissing` "Git is not installed" · `labelTaken` "There is already a profile with this name" · `labelInvalid` · `nameInvalid` "Enter a name" · `emailInvalid` "Enter an email" · `tooManyProfiles` · `tooManyHosts` · `hostExists` "{address} is already connected" · `addressInvalid` "Not an address" · `httpsOnly` "Only https addresses, or SSH" · `bannedHost` "Monolith does not connect to this host" · `noCredentialManager` "Git Credential Manager is not installed" (action: "Use an access token") · `noHelper` "Git has no place to keep the token" · `noKeyring` "GitHub CLI could not keep the sign-in safely" · `glabTaken` "GitLab CLI keeps one account per host, and it is in use" (action: "Use an access token") · `signInRunning` · `signInTimeout` "The sign-in took too long" · `signInRefused` "{address} refused the sign-in" · `tokenRefused` "{address} refused this token" · `hostUnreachable` "{address} could not be reached" · `tlsFailed` "The certificate of {address} is not trusted" · `otherAccount` · `hostScope` "This sign-in cannot list pull requests" · `sshDenied` "{address} did not accept the key" · `hostKeyChanged` · `keyExists` "There is already a key with this name" · `signProbeFailed` "Signing with this key failed" · `configLocked` "Another program is changing the repository's settings" · `configReadOnly` "The repository's settings cannot be written" · `noIdentity` "Choose a Git profile" · `badPattern` "Not a relative path" · `protectedName` "Protected file name" · `fileChanged` "The file was changed" · `noCommand` · `setupStarted` · `trustRequired` · `repoUnknown`, `repoRefused`, `gitBusy` (as today). Failures of git operations have the words of `git.md` 2.12 (`hostNotConnected` added). A cancelled sign-in shows nothing.
+`gitMissing` "Git is not installed" · `labelTaken` "There is already a profile with this name" · `labelInvalid` · `nameInvalid` "Enter a name" · `emailInvalid` "Enter an email" · `tooManyProfiles` · `tooManyHosts` · `hostExists` "{address} is already connected" · `addressInvalid` "Not an address" · `httpsOnly` "Only https addresses, or SSH" · `bannedHost` "Monolith does not connect to this host" · `noCredentialManager` "Git Credential Manager is not installed" (action: "Use an access token") · `noHelper` "Git has no place to keep the token" · `noKeyring` "GitHub CLI could not keep the sign-in safely" · `glabTaken` "GitLab CLI keeps one account per host, and it is in use" (action: "Use an access token") · `signInRunning` · `signInTimeout` "The sign-in took too long" · `signInRefused` "{address} refused the sign-in" · `tokenRefused` "{address} refused this token" · `hostUnreachable` "{address} could not be reached" · `tlsFailed` "The certificate of {address} is not trusted" · `otherAccount` · `hostScope` "This sign-in cannot list pull requests" · `sshDenied` "{address} did not accept the key" · `hostKeyChanged` · `keyExists` "There is already a key with this name" · `signProbeFailed` "Signing with this key failed" · `configLocked` "Another program is changing the repository's settings" · `configReadOnly` "The repository's settings cannot be written" · `noIdentity` "Choose a Git profile" · `badPattern` "Not a relative path" · `protectedName` "Protected file name" · `fileChanged` "The file was changed" · `noCommand` · `setupStarted` · `trustRequired` · `repoUnknown`, `repoRefused`, `gitBusy` (as today). Failures of git operations (`authNeeded`, `authDenied`, `hostNotConnected`, `sshDenied`, `hostKeyUnknown`, …) have the words of `git.md` 2.12. A cancelled sign-in shows nothing.
 
 ### 6.20 Threats (new rows for ADR 0003) and the answers
 
 | Threat | Answer | Left over |
 |---|---|---|
-| A planted repository setting (by an agent's file write) gets the token or runs a program on the user's click | pinned helper chain, SSH and GPG programs; the list of 6.8 behind trust or the remembered Allow | an agent with a shell runs as the same Windows user and can call git and GCM itself; the CLI's own permission prompts are the only brake there |
-| A push is redirected (`pushurl`, `insteadOf`) | effective address computed and shown, refused until confirmed when a repository rule moved it | an address the user confirms |
+| A planted repository setting (by an agent's file write) gets the token or runs a program on the user's click | pinned helper chain, SSH and GPG programs; the list of 6.8 behind the remembered Allow (`git.md` 6.10) | an agent with a shell runs as the same Windows user and can call git and GCM itself; the CLI's own permission prompts are the only brake there |
+| A push is redirected (`pushurl`, `insteadOf`) | effective address computed and shown (`pushHost`), refused until confirmed when a repository rule moved it | an address the user confirms |
 | Prompt injection makes the agent commit or push as another profile | identity is the repository's config, shown at the chip with drift; the app's own writes ignore the change; own namespaces ask instead of answering for a host that is not connected | `git -c user.email=…`, an explicit user in a URL, another namespace, a new remote host: possible for a same-user process; nothing that arrives on a bridge can assign, sign in or confirm (no agent IPC) |
 | Another account answers quietly (gh's or a storing helper in the global config) | own mode resets the helper chain of every https host its remotes name (6.5) and in the app's own runs (6.7) | a host no remote names |
 | Token exposure | `Secret` (zeroed, no `Clone`, no `Serialize`, `Debug` shows a length); never argv, env, IPC result, DB, log; `GIT_TRACE*`, `GCM_TRACE*` removed; git's stderr and remote URLs pass `redact` (new: `basic …`, `scheme://user:…@`, the known host-token prefixes) before they are shown or logged; crash dumps stay local (W4-07) | WebView2 holds a typed token until its memory is reused |
@@ -646,85 +616,82 @@ Changed elsewhere: `RepoBrief.identity` and `RepoDetail.profile` of `git.md` 6.1
 | Injection through addresses and names | no newline, control, bidi or leading `-` in any credential attribute, host, user, path or label; git refuses a newline in a URL host **[checked]**; keys are single argv entries; helper lines written to a config quote paths in single quotes and refuse a path with one | – |
 | Tool planting | gh, glab, GCM, ssh, gpg found by absolute path or inside git's own folder; a repository folder is never searched | a tool the user installed |
 | Host key and TLS | no `accept-new`, published keys pinned, changed keys refused; system roots; a repository's `sslVerify=false` needs the confirmation | – |
-| A setup command runs somebody's scripts | only after the worktree's own trust, named in the dialog, started by the click, text from the app's storage only | what the user trusted |
+| A setup command runs somebody's scripts | only after the worktree's trust, named in the New worktree dialog, with the chat the user starts, text from the app's storage only | the scripts of the branch the user picked: trust items do not include them (R25) |
 | Own namespaces outlive the app | the keys stay useful to git without Monolith; "Remove" signs out | an uninstall leaves entries in Credential Manager and keys in configs (section 9 row 23) |
 | Other programs of the user read Credential Manager | the same as for every git client on this computer | – |
 
 ### 6.21 Tests
 
-- `monolith-git`: `config` (listing format, set/restore byte identity, several values, empty sections, locked and read-only file, worktree scope, subsection case), `identity::keys_for` (golden table per kind and method; machine writes nothing when equal), apply → switch → release round trip on temp repositories including a submodule and a worktree, crash between keys (`writing` row repaired), `insteadOf` against git, the extra keys of 6.8, protected chain against a planted local helper: `fill` and `approve` never call it and it sees no secret; own mode with a global `!gh auth git-credential` (fake-gh with a slot of another login): never called, in the app's runs and for a plain `git push --dry-run` in the assigned repository.
+- `monolith-git`: `config` (listing format, set/restore byte identity, several values, empty sections, locked and read-only file, worktree scope, subsection case), `identity::keys_for` (golden table per kind and method; machine writes nothing when equal), apply → switch → release round trip on temp repositories including a submodule and a worktree, crash between keys (`writing` row repaired), `insteadOf` against git, `risky`, `classify` over real git, GCM, gh and ssh messages, protected chain against a planted local helper: `fill` and `approve` never call it and it sees no secret; own mode with a global `!gh auth git-credential` (fake-gh with a slot of another login): never called, in the app's runs and for a plain `git push --dry-run` in the assigned repository.
 - `credential` with `fake-gcm`: namespaces apart, GitLab OAuth never gets a user name, non-interactive miss, approve then fill, Gitea attributes, "again" restores the old one on Cancel, cancel kills the process and leaves the browser child. `fake-gh`, `fake-glab`: same login in two folders survives a sign-out of one, `glabTaken`.
 - `ssh`, `signing`: fingerprints, names, published keys, a generated temp key signs and verifies, wrong key fails the probe.
-- `monolith-forge` (`client`, `user`): each kind against the HTTPS fixture (200, 401, 403 with scope, 404, redirect to another host refused, huge body, timeout), no header in any error or log line.
-- Desktop: import (isolated global config, includeIf, none, half), edit reaches applied, pending and seen repositories, removal restores and keeps foreign changes, an app commit under another author's environment and config gives the profile's author, committer and signature switch, own mode refuses a push to an unconnected host, matched own mode assigns on the first commit, one lock for two worktrees of a repository, setup refused before the worktree's trust and a second time, ACL list, source scan: secrets are constructed only in `credential.rs`, no `tracing` call there takes one.
-- Adapter: exact child environment with and without `ToolEnv`, refused names and pair keys, pairs appended to a user's count, idle close on a changed `GH_CONFIG_DIR` (`runtime-tests`, fake-claude start log); Codex: the thread `config` (fake-codex, `providers-codex.md`).
+- `monolith-hosts` (`client`, `user`): each kind against the HTTPS fixture (200, 401, 403 with scope, 404, redirect to another host refused, huge body, timeout), no header in any error or log line.
+- Desktop: import (isolated global config, includeIf, none, half), edit reaches applied, pending and seen repositories, removal restores and keeps foreign changes, an app commit under another author's environment and config gives the profile's author, committer and signature switch, own mode refuses a push to an unconnected host, matched own mode assigns on the first commit, one lock for two worktrees of a repository, setup due only with the first trusted chat of a worktree and never twice, ACL list, source scan: secrets are constructed only in `credential.rs`, no `tracing` call there takes one.
+- Adapter: exact child environment with and without `ToolEnv`, refused names, idle close on a changed `GH_CONFIG_DIR` (`runtime-tests`, fake-claude start log); Codex: the thread `config` (fake-codex, `providers-codex.md`).
 - TS: letters, author matching, menu rows and states, flow machine (every event order, cancel, retry), optimistic pick and revert, address rules, words for every code; `c5.test` stays green (no account is offered on an error).
 
 ---
 
 ## 7. Shared files, interfaces, order
 
-### 7.1 Where the sibling specs touch this one, and the ruling used here
+### 7.1 Where the sibling specs touch this one
 
 | Point | There | Ruling |
 |---|---|---|
-| How agents, terminals and other tools get the identity; automatic assignment; "This computer" | `git.md` G4, 2.8, 6.3 | 0.3 (asked of the lead) |
-| Scope of GT-3 | `git.md` 8 | Identity, sign-in, agent and terminal environment, the commit menu: GP-1, GP-2, GP-3. GT-3 keeps prompts (6.11), pull requests (6.13), background fetch (6.14), `AskDialog`, `RefTile` |
-| `GitProfile`, `GitHost`, `GitProfiles` | `git.md` 6.3 | 6.2, with the mapping there; `for_host` prefills Clone and Publish, it assigns nothing |
-| `git_profile_set`, `git_project_profiles`, `git_host_sign_in` | `git.md` 6.15 | first two names taken from there, registered by GP-1; the third is `git_host_connect` and `git_host_again` |
-| `git_repos.profile_id`, `profile_src` | `git.md` 6.16 | `git_repo_identities` (6.3); `git_repos` keeps the rest |
-| Programs gate, failure codes, prompts, runner, minimum git | `git.md` 6.2, 6.10, 6.11, 6.17, G1 | theirs; additions of 6.8; own mode never prompts for an account (P5) |
-| `safe.directory` for agents | `git.md` 6.12 (generated file), `providers-codex.md` 7.1 "never `GIT_CONFIG_*`" | the pairs of 6.14, the one exception; `ToolEnvChange.safe_dirs` |
-| `set`, `unset` per thread | `providers-codex.md` 6.4.5 | adopted (6.14). Its line "the default filter drops names with KEY": off when unset in the current source (appendix A); nothing here depends on it, `set` is explicit |
-| Environment of "Open in terminal" | `chat.md` `resume_command`: "`git.md` 6.3" | 6.14 |
-| `sproj` | `accounts-settings.md` 2.7, 7.1 | page, Folders, Trust, removal: AS-4; cards Git profile and New worktree, setup run: GP-4 |
-| Copy files, Run | `git.md` 6.16 `{ copy, run }` | `.worktreeinclude` and `project.worktree.<id>` `{ run }` (`accounts-settings.md` A22) |
+| How a commit gets its identity | `git.md` G4, G5, 6.3, 7.4; `providers-codex.md` 6.4.5 | P1, P2 here. `shell.md` 7.1, `chat.md` (`resume_command`) and `browser.md` 7 still name `git.md` 6.3 and a profile `system` from an earlier draft: the variables are 6.14, no `system` profile exists |
+| Runner, invocation, programs gate, words of failures, storage of trust and accepted programs | `git.md` 6.1, 6.2, 6.10, 2.12, 6.16 | theirs; `config::risky`, `identity::classify`, `push_plan`, `redact` from here |
+| Askpass | `git.md` G13, 6.11: git's own window; `plan.md` R7a: Prompt dialog through `monolith-relay` | R7a; 6.7 says what stands in until GT-3 |
+| Trust of a new worktree | `plan.md` R25 | inherited when its items are byte-identical (2.5, 6.16) |
+| `AuthorRing` | `git.md` 5.2 | wraps `AuthorMark` (2.0) |
+| Bottom edge of the commit menu | `git.md` 2.8: 14 above the row | measured again: 6 above the line over the foot cell (2.3) |
+| People's letters and colours | `git.md` 2.0, `design-system.md` 2.3 | as there (`AUTHOR_RINGS`) |
+| `GitProfileMark` | `browser.md`, `design-system.md` | 2.0, over `ProfileRing` |
+| `sproj` | `accounts-settings.md` 2.7, 7.1 | page, Folders, Trust, removal: AS-4; cards Git profile and New worktree, setup run, `ForeignFolderRow`: GP-4 |
+| Copy files, Run | `accounts-settings.md` A22, `git.md` 7.4 | `.worktreeinclude` and `project.worktree.<id>` `{ run }` |
+| Setup tab | `shell.md` 2.8, 7.1 | the tab there, `shell_open_setup` and its arguments here |
 | Programs rows in About | `accounts-settings.md` 6.10 | finder in `tools.rs` here |
-| Setup tab | `shell.md` 2.8, 7.1 | the tab there, `shell_open_setup` here |
-| Letters and colours of people | `git.md` 2.0, `design-system.md` 2.3 | letters as in `git.md`, colours `AUTHOR_RINGS` |
-| Bottom edge of the commit menu | `git.md` 2.8: 5 px above the foot cell | measured: 6 px above the line over the foot row |
-| `GitProfileMark`, `AuthorRing` | `browser.md`, `design-system.md`, `git.md` | 2.0: both here, over `ProfileRing` |
-| Palette entries | shell's Search | no palette exists: `COMMANDS` and `SETTINGS_INDEX` |
+| `set`, `unset` per thread | `providers-codex.md` 6.4.5 | adopted (6.14). Its line "the CLI's own default filter drops names with KEY": off when unset in the current source (appendix A); nothing here depends on it |
 | `SettingsFocus.dialog` | `accounts-settings.md` 2.1 | gains `newGitProfile`, `connectHost` |
+| A foreign-owned folder the user trusted | `git.md` 6.12: Monolith's git only | adopted: agents and terminals get no `GIT_CONFIG_*` |
 
 ### 7.2 Hot spots
 
 | File or interface | Also touched by | What this area needs or gives |
 |---|---|---|
-| `monolith-git/src/lib.rs`, `porcelain.rs` (config listing), `remote_url.rs`, `programs.rs` | GT-1 (heavily) | new modules beside; GT-1's runner calls `ProcessIdentities` |
-| `src-tauri/git/{state,ops}.rs` (today `git.rs`) | GT-1 | `process(...)` before every write and network run, `push_plan` before push and publish, `note_failure`, `note_success` |
-| `IdentityPicker`, `AuthorRing`, `GitProfileMark`, `ProfileSelect`, `gitProfiles` | GT-2 (`CommitBlock`, graph, dialogs), BR-3 | 5.1 |
-| `monolith-forge` (new member) | GT-3 | whoever lands first creates it; `client.rs`, `user.rs` here |
+| `monolith-git/src/{lib,invocation,run,errors,programs}.rs`, `src-tauri/git/{registry,views,ops}.rs` | GT-1 (owner), GT-3 | `ProcessIdentity` filled, `SCRUBBED_VARIABLES`, `identity` in `RepoView` and `RepoDetail`, busy class `config` |
+| `IdentityPicker`, `AuthorMark`, `GitProfileMark`, `gitProfiles`, `gitProfiles.flow.connect(profileId, prefill)` | GT-2 (`CommitBlock`, graph), GT-3 (Clone, "Sign in"), BR-3 | 5.1, 5.2 |
+| `GitIdentities::{process, push_plan, api, note_failure, note_success, for_new_repo}` | GT-1, GT-3 | 6.6-6.11 |
+| `crates/monolith-hosts` | GT-3 (`pulls.rs`, `create.rs`) | `client.rs`, `user.rs`, fixtures |
 | `monolith-core/src/ids.rs` `GitProfileId`; `BrowserProfiles`, `retire` | BR-1 | whoever lands first adds the id |
-| `ToolEnv` in `monolith-core`; `env.rs`, `plugin.rs` deny list, `set_tool_env` | Codex area (kit extraction), chat | 6.14; after PC-1's move the builder is `monolith_agent::env` |
-| `shells/{mod,env}.rs`, `shells/tests.rs`, `monolith-pty` `PtyConfig` | SH-4 | `tool_env` closure, `shell_open_setup`, raw command-line tail |
+| `ToolEnv` in `monolith-core`; `env.rs`, `plugin.rs` deny list, `set_tool_env` | Codex area (kit extraction), chat (`resume_command`) | 6.14; after PC-1's move the builder is `monolith_agent::env` |
+| `shells/{mod,env}.rs`, `shells/tests.rs`, `monolith-pty` `PtyConfig` | SH-4 | `tool_env` closure, `shell_open_setup`, raw command-line tail for cmd |
 | `Paths`, `protected_dirs` count, store migrations (number), `redact.rs` | every Rust area | 6.3, 6.20 |
 | `stores/ui.svelte.ts`, `components/settings/sections.ts`, `lib/settings/index.ts`, `MasterDetail`, `DetailHead` | AS-1 | section `gitProfiles` (one line), focus values |
-| `components/settings/projects/*` | AS-4 | slots for two cards |
-| `worktrees.rs`, `.worktreeinclude` (`includes.rs`), trust dialog | GT-1, GT-2, AS-4 | 6.16 |
+| `components/settings/projects/*` | AS-4 | slots for two cards and `ForeignFolderRow` |
+| `worktrees.rs`, `sessions/lifecycle.rs` (`SessionStarted.setup`), `includes.rs` | GT-1, chat, AS-3 | 6.16 |
 | `ipc.rs`, `ipc/acl_commands.rs`, `bindings.ts`, `lib.rs`, `runtime.rs`, root `Cargo.toml`/`Cargo.lock`, `deny.toml` | every Rust area | new blocks at their own place; bindings regenerated by the integrator |
-| `i18n/en/index.ts`, `dev/mocks/areas.ts`, `scripts/ui/*`, `docs/adr`, `docs/brief.md`, `docs/design/portability.md` | all | new ADR "Git profiles: one identity per repository" (next free number); amendments: Appendix B.3 (two variables, `safe.directory` pairs, four removals), C2 (host tokens: in memory for one call), C12 (git hosts on a click), ADR 0013 (setup tab), ADR 0003 rows; portability: the Win32 credential call in `platform/windows.rs` |
+| `i18n/en/index.ts`, `dev/mocks/areas.ts`, `scripts/ui/*`, `docs/adr`, `docs/brief.md`, `docs/design/portability.md` | all | ADR 0029 "Git profiles: one identity per repository" (`plan.md` R23); amendments: Appendix B.3 (two variables, four removals), C2 (host tokens: in memory for one call), C12 (git hosts on a click), ADR 0013 (setup tab), ADR 0003 rows; portability: the Win32 credential call in `platform/windows.rs` |
 
-Order: **contract commit** of GP-1 (types, traits, `NoIdentities`, ids, IPC names with a fake behind the port) → GP-1's engine and GT-1's runner side by side → GP-1's wiring → **GP-2**; **GP-3** on mocks from the contract commit, after DS-3 and AS-1, live after GP-2 → **GP-4** after AS-4 and SH-4. BR-1 needs only the id.
+Order (`plan.md` R8 and section 2): gt-1a → **gp-1** → gt-1b and **gp-2** → gt-3; **gp-3** after gp-1, as-1, gt-2 (live host rows after gp-2); **gp-4** after gp-1, as-4, sh-4; br-4 after gp-3. Whoever of br-1 and gp-1 lands first adds `GitProfileId`.
 
 ---
 
 ## 8. Work packages
 
-**GP-1 Identity core (L, Rust).** 6.1-6.8, 6.14, 6.15, 6.18, migration, import, `git_profiles_list/create/update/retry/remove*`, `git_identity`, `git_profile_set`, `git_project_profiles`, ADR and document amendments, `fake-gcm` skeleton. Files: `monolith-core/src/{git_profile,ids,paths,redact}.rs`, `monolith-store`, `monolith-git/src/{config,identity,tools}.rs`, `src-tauri/git_profiles/{mod,assign,import}.rs`, adapter `env.rs`, `plugin.rs`, `shells/*`, `lib.rs`, `ipc*`; last commit: GT-1's `ops.rs`, `state.rs`.
-Accept: picking a profile writes exactly the keys of 6.5 and "Git's own settings" gives back the same file bytes (temp repository with the user's own comments and values); two worktrees and a submodule follow; a commit from the app carries the profile's author and committer even when the local config and `GIT_AUTHOR_EMAIL` say otherwise; a commit by `git.exe` started without the app in the same repository carries it too; a planted local `credential.helper`, `gpg.program` or `core.sshCommand` never runs before Allow; with a global `!gh auth git-credential` an own-mode repository never reaches it; a first start with an isolated global config creates one profile and writes nothing (file hashes before and after); locked and read-only configs give the typed error and a pending row; a fake-claude chat and a shell show exactly the variables of 6.14; gate green.
-Depends: – for the contract, engine, store, import, environment; GT-1's runner (`git.md` 6.2, 6.3) for the wiring commit.
+**GP-1 Identity core (L, Rust).** 6.1-6.8, 6.14, 6.15, 6.18, migration, import, `git_profiles_list/create/update/retry/remove*`, `git_identity*`, `git_project_identities`, `RepoView.identity`, event, ADR and document amendments, `fake-gcm` skeleton. Files: `monolith-core/src/{git_profile,ids,paths,redact}.rs`, `monolith-store`, `monolith-git/src/{config,identity,tools}.rs`, `src-tauri/git_profiles/{mod,assign,import}.rs`, adapter `env.rs`, `plugin.rs`, `shells/*`, `lib.rs`, `ipc*`; last commit: `invocation.rs`, `src-tauri/git/views.rs`.
+Accept: picking a profile writes exactly the keys of 6.5 and "Git's own settings" gives back the same file bytes (temp repository with the user's own comments and values); two worktrees and a submodule follow; a commit from the app carries the profile's author and committer even when the local config and `GIT_AUTHOR_EMAIL` say otherwise; a commit by `git.exe` started without the app in the same repository carries it too; a planted local `credential.helper`, `gpg.program` or `core.sshCommand` never runs before it was accepted; with a global `!gh auth git-credential` an own-mode repository never reaches it; a first start with an isolated global config creates one profile and writes nothing (file hashes before and after); locked and read-only configs give the typed error and a pending row; a fake-claude chat and a shell show exactly the variables of 6.14; gate green.
+Depends: gt-1a.
 
-**GP-2 Hosts, sign-ins, keys (XL, Rust).** 6.9-6.13, 6.17 host and key commands, `monolith-forge` `client` and `user`, `Secret`, protected chain, sign-out, `crates/fake-git-tools`, redaction. Files: `monolith-git/src/{credential,ssh,signing,tools}.rs`, `crates/monolith-forge/src/{client,user}.rs`, `crates/fake-git-tools`, `src-tauri/git_profiles/{hosts,signin,keys}.rs`, `platform/windows.rs`.
+**GP-2 Hosts, sign-ins, keys (XL, Rust).** 6.9-6.13, 6.17 host and key commands, `monolith-hosts` (`client`, `user`), `Secret`, protected chain, sign-out, `crates/fake-git-tools`, redaction. Files: `monolith-git/src/{credential,ssh,signing,tools}.rs`, `crates/monolith-hosts`, `crates/fake-git-tools`, `src-tauri/git_profiles/{hosts,signin,keys}.rs`, `platform/windows.rs`.
 Accept: with the fakes every row of 6.10 and 6.11 passes, two profiles keep separate sign-ins for one host, a sign-out never ends another folder's or the machine's sign-in, a cancelled sign-in leaves no process but the browser and keeps the old one, a wrong account is named, no secret in any log, event, DB file or dump of IPC (scan); one live check per host kind by the user with a throwaway account (GitHub browser and code, GitLab.com, a Forgejo server, Bitbucket, Azure DevOps, SSH) recorded in the report; gh and glab checked live once they are installed, else marked unverified.
-Depends: GP-1. GT-3's Prompt dialog for passphrases (until then git's askpass window).
+Depends: gp-1.
 
 **GP-3 Faces: Settings › Git profiles and the commit picker (L).** 2.0-2.4, 2.6-2.9, 5.1-5.3 without the projects cards. Accept: `sgp`, `shost`, `gitm`, `gitr` match the pictures (measured: list 224, rows 48, card 530, dialog 520 and 364 high in the drawn state, tiles 48, menu 322, rows 57, chip 26, ring sizes) in both themes; every state of the tables is a scene; the whole page and dialog work by keyboard; nothing under 12 px; a pick shows at once and reverts on failure; Search finds "Git profiles", each profile and "Add a Git profile"; `svelte-check`, lint, vitest green.
-Depends: GP-1 contract (mocks), DS-3, AS-1; GP-2 for live host rows; GT-2 hosts `IdentityPicker` in `CommitBlock`.
+Depends: gp-1, as-1, gt-2 (it hides the profile button until `IdentityPicker` is there); gp-2 for live host rows, mocks before.
 
-**GP-4 Projects cards and setup run (M, Rust).** 2.5, 6.16: `ProjectGitCard`, `ProjectWorktreeCard`, two dialogs, `project_worktree_get/set`, `shell_open_setup`. Files: `components/settings/projects/{ProjectGitCard,ProjectWorktreeCard,CopyFilesDialog,RunDialog}.svelte`, `src-tauri/git_profiles/projects.rs`, `worktrees.rs`, `shells/mod.rs`, `monolith-pty` (command-line tail).
-Accept: `ref:sproj` (with AS-4) and the several-repositories form match; a profile picked here and at the commit button is the same state; `.worktreeinclude` edits survive a conflicting outside change (version check) and the CLI's own worktree copies the same files; a new worktree of a project with "Run" opens one setup tab after its trust, never before, and never twice; quotes, `&&` and a path with spaces work in PowerShell, cmd and Git Bash; the command cannot be set from anything but the dialog (source scan).
-Depends: GP-1, AS-4 (page), SH-4 (terminal panel); GT-2 adds the line to the New worktree dialog.
+**GP-4 Projects cards and setup run (M, Rust).** 2.5, 6.16: `ProjectGitCard`, `ProjectWorktreeCard`, two dialogs, `ForeignFolderRow`, `project_worktree_get/set`, `SessionStarted.setup`, `shell_open_setup`. Files: `components/settings/projects/{ProjectGitCard,ProjectWorktreeCard,CopyFilesDialog,RunDialog,ForeignFolderRow}.svelte`, `src-tauri/git_profiles/projects.rs`, `sessions/lifecycle.rs`, `shells/mod.rs`, `monolith-pty` (command-line tail).
+Accept: `ref:sproj` (with AS-4) and the several-repositories form match; a profile picked here and at the commit button is the same state; `.worktreeinclude` edits survive a conflicting outside change (version check) and the CLI's own worktree copies the same files; the first chat of a new worktree of a project with "Run" opens one setup tab after the trust, never before, and never twice; quotes, `&&` and a path with spaces work in PowerShell, cmd and Git Bash; the command cannot be set from anything but the dialog (source scan); Remove of a trusted folder makes git refuse it again.
+Depends: gp-1, as-4 (page), sh-4 (terminal panel), gt-1b (`git_trusted_folders`); gt-2 shows "Copies" and "Runs" in the New worktree dialog.
 
 ---
 
@@ -732,33 +699,32 @@ Depends: GP-1, AS-4 (page), SH-4 (terminal panel); GT-2 adds the line to the New
 
 | # | Where | What | Fix in |
 |---|---|---|---|
-| 1 | `monolith-git/src/run.rs:23-35` | `REPOSITORY_VARIABLES` leaves `GIT_AUTHOR_*`, `GIT_CONFIG_*`, `GIT_SSH*`, `GIT_ASKPASS`, `GIT_TRACE*`, `GCM_TRACE*` from the user's block: identity and programs can come from there, and a trace puts headers into stderr, which `GitError::Failed` shows and logs | GT-1 (list), GP-1 |
+| 1 | `monolith-git/src/run.rs:23-35` | `REPOSITORY_VARIABLES` leaves `GIT_AUTHOR_*`, `GIT_CONFIG_*`, `GIT_SSH*`, `GIT_ASKPASS`, `GIT_TRACE*`, `GCM_TRACE*` from the user's block: identity and programs can come from there, and a trace puts headers into stderr, which `GitError::Failed` shows and logs | GP-1 |
 | 2 | `run.rs:236` | only `core.fsmonitor` is pinned; `credential.helper`, `core.sshCommand`, `gpg.program` of the repository's own config would run on a future push or signed commit | GP-1 |
-| 3 | `write.rs:37-63`, `git.rs:1057`, `history.rs` (`status`, `diff`) | hooks are gated, but `filter.*.clean/smudge/process` named in the repository's config run on `add`, `switch` and even `status`, contrary to "Reads never run configured programs" | GT-1 (`programs.rs`), GP-1 (blanking on reads) |
-| 4 | `repo.rs:26-35` | any `rev-parse` failure is "no repository", so "dubious ownership" is invisible (`gite`) | GT-1 |
+| 3 | `write.rs:37-63`, `git.rs:1057`, `history.rs` (`status`, `diff`) | hooks are gated, but `filter.*.clean/smudge/process` named in the repository's config run on `add`, `switch` and even `status`, contrary to "Reads never run configured programs" | GP-1 (list), GT-1 (gate, blanking; its N11) |
+| 4 | `repo.rs:26-35` | any `rev-parse` failure is "no repository", so "dubious ownership" is invisible (`gite`) | GT-1 (N1) |
 | 5 | `porcelain.rs:255`, `git.rs:626` | the log has no author e-mail, so "By" cannot show a profile | GT-1 |
 | 6 | `redact.rs:69` | no rule for `Basic …`, `scheme://user:secret@host` or the hosts' token prefixes; git prints remote URLs | GP-1 |
-| 7 | `git.rs:140` | the busy key is per folder: two worktrees of one repository can write the shared config and refs at once | GP-1 (lock per common folder), GT-1 |
-| 8 | `write.rs:160` | the commit message file stays in the temp folder when the app dies during a commit | GT-1 (`-F -`) |
-| 9 | `run.rs:252`, `run.rs:255-285` | git is spawned without `monolith_pty::spawn_lock`, so a handle of another child can leak into it and keep a pipe open; output over the cap blocks the child (`git.md` N2, N3) | GT-1 |
-| 10 | `browser/data.rs:213` | a folder whose name is no identity is skipped for ever: without BR-1's migration old `acct-*` cookies would never be wiped | BR-1 |
-| 11 | `settings/ProjectsSection.svelte:76` (audit: dead items) | confirmed: the note says rules will come although they exist | AS-1 (the file goes) |
-| 12 | `git/store.svelte.ts:150-165`, `project-views.ts:33-35` (audit: Git stays silent) | confirmed; not this area, but `gits`' red line and the picker need the list to load by itself | GT-2, SH-2 |
-| 13 | audit: "A personal account follows into a work project" | `accounts-settings.md` A9; with this spec the commit's author no longer depends on the AI account | – |
-| 14 | risk | a global `credential.<url>.helper = !gh auth git-credential` (after `gh auth setup-git`) answers for a profile's empty gh folder with the login used last on this computer **[source]** | GP-1: 6.5, 6.7 resets; test |
-| 15 | risk | glab keeps one account per host **[source]**: profiles of one GitLab host cannot all use it | GP-2: offered to one, words |
-| 16 | risk | GCM windows started by a console-less GUI program, and `GCM_MODAL_PARENTHWND` (in its source, not in its documentation): not run here. Fallback: "Use a code instead", or a sign-in in the terminal panel | GP-2 live check |
-| 17 | risk | gh and glab are not installed here; their flags are from documentation and source | GP-2 |
-| 18 | risk | GCM versions differ: `azreposCredentialType` defaults to `pat` in 2.6.1 and may be `oauth` in later builds (then GCM writes organization bindings into the global config by itself on sign-in) | GP-2: the local binding key is always written; document |
-| 19 | risk | Forgejo instances with another realm or the built-in OAuth apps turned off end in GCM's own password window: the token method works there | GP-2 |
-| 20 | risk | GitLab.com and Bitbucket through the browser sign-in cannot list merge or pull requests of private projects (6.11, the same in `git.md` 6.3) | open question |
-| 21 | risk | a signed commit by a sandboxed agent fails by design; the agent may suggest turning signing off in the config: that shows as drift | – |
+| 7 | `git.rs:140` | the busy key is per folder: two worktrees of one repository can write the shared config and refs at once | GP-1 (`config` per common folder), GT-1 (N18) |
+| 8 | `write.rs:160` | the commit message file stays in the temp folder when the app dies during a commit | GT-1 (N13) |
+| 9 | `browser/data.rs:213` | a folder whose name is no identity is skipped for ever: without BR-1's migration old `acct-*` cookies would never be wiped | BR-1 |
+| 10 | `settings/ProjectsSection.svelte:76` (audit: dead items) | confirmed: the note says rules will come although they exist | AS-1 (the file goes) |
+| 11 | `git/store.svelte.ts:150-165`, `project-views.ts:33-35` (audit: Git stays silent) | confirmed; not this area, but `gits`' red line and the picker need the list to load by itself | GT-2, SH-2 |
+| 12 | audit: "A personal account follows into a work project" | `accounts-settings.md` A9; with this spec the commit's author no longer depends on the AI account | – |
+| 13 | risk | GCM windows started by a console-less GUI program, and `GCM_MODAL_PARENTHWND` (in its source, not in its documentation): not run here. Fallback: "Use a code instead", or a sign-in in the terminal panel | GP-2 live check |
+| 14 | risk | gh and glab are not installed here; their flags are from documentation and source | GP-2 |
+| 15 | risk | GCM versions differ: `azreposCredentialType` defaults to `pat` in 2.6.1 and may be `oauth` in later builds (then GCM writes organization bindings into the global config by itself on sign-in) | GP-2: the local binding key is always written; document |
+| 16 | risk | Forgejo instances with another realm or the built-in OAuth apps turned off end in GCM's own password window: the token method works there | GP-2 |
+| 17 | risk | GitLab.com and Bitbucket through the browser sign-in cannot list merge or pull requests of private projects (6.11) | open question |
+| 18 | risk | a signed commit by a sandboxed agent fails by design; the agent may suggest turning signing off in the config: that shows as drift | – |
+| 19 | risk | `.worktreeinclude` is a file of the repository: editing it from Settings shows as a change to commit | accepted (`sproj` draws the list) |
+| 20 | risk | Windows OpenSSH against git's own ssh: agents differ; the app uses what git uses and never switches | – |
+| 21 | risk | the literal client id of GCM's Gitea app looks like a key to gitleaks: keep it as one named constant and check the gate | GP-1 |
 | 22 | risk | WSL reads the same `.git/config`: name and e-mail fit, but a Windows path in `user.signingkey` makes a signed commit there fail, `core.sshCommand` with a key outside `~/.ssh` and a `manager` or `gh.exe` helper line do not work either (git reports it, nothing falls back to another account) | keys in `~/.ssh` are written as `~/.ssh/<file>`; documented |
 | 23 | risk | after an uninstall the keys stay (namespace, helper lines with paths of this PC): git then asks for a sign-in in a namespace nobody fills | "Remove" of a profile and "Git's own settings" put the old values back; the uninstall note of the installer says so |
-| 24 | risk | `.worktreeinclude` is a file of the repository: editing it from Settings shows as a change to commit | accepted (`sproj` draws the list) |
-| 25 | risk | Windows OpenSSH against git's own ssh: agents differ; the app uses what git uses and never switches | – |
-| 26 | risk | the literal client id of GCM's Gitea app looks like a key to gitleaks: keep it as one named constant and check the gate | GP-1 |
-| 27 | risk | this spec and `git.md` describe two mechanisms (0.3): both must not be built | lead's ruling before GP-1's engine |
+| 24 | risk | a global `credential.<url>.helper = !gh auth git-credential` (after `gh auth setup-git`) answers for a profile's empty gh folder with the login used last on this computer **[source]** | GP-1: the resets of 6.5 and 6.7; test |
+| 25 | risk | glab keeps one account per host **[source]**: profiles of one GitLab host cannot all use it | GP-2: offered to one, words |
+| 26 | risk | an agent's own git still refuses a folder of another Windows user after "Trust this folder" (`git.md` 6.12) | accepted |
 
 ---
 
