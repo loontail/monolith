@@ -1,5 +1,5 @@
 //! One-shot commands: `--version`, `--help`, `auth status`, `auth login`, `mcp login`,
-//! `agents --json`, `--bg`.
+//! `agents --json`, `plugin list [--json]`, `--bg`.
 
 use std::io::Write;
 
@@ -30,7 +30,7 @@ Simulated options: --plugin-dir, --settings, --session-id, -r/--resume, --fork-s
   --permission-prompt-tool, --max-turns, --max-budget-usd, --bg, --ide, -v/--version
 Fake-only: --flood <MB/s|max>, --fake-hook-sink <file> (must come first)
 Commands: auth status [--json|--text], auth login, mcp login [--no-browser] <name>,
-  agents --json [--all] [--cwd <path>]
+  agents --json [--all] [--cwd <path>], plugin list [--json]
 See crates/fake-claude/README.md for behaviours and FAKE_CLAUDE_* variables.",
         session::version()
     );
@@ -189,6 +189,78 @@ pub fn agents(p: &Parsed) -> i32 {
     0
 }
 
+/// What `FAKE_CLAUDE_PLUGIN_LIST` asks of `plugin list`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PluginListMode {
+    /// The installs (the default).
+    Answer,
+    /// Exit 1 with an error on stderr, nothing on stdout.
+    Refuse,
+    /// Text that is not JSON, exit 0.
+    Garbage,
+}
+
+impl PluginListMode {
+    fn parse(v: Option<&str>) -> PluginListMode {
+        match v.map(str::trim) {
+            None | Some("") => PluginListMode::Answer,
+            Some("refuse") => PluginListMode::Refuse,
+            Some("garbage") => PluginListMode::Garbage,
+            Some(other) => {
+                log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_PLUGIN_LIST", "value": other }));
+                PluginListMode::Answer
+            }
+        }
+    }
+}
+
+/// What `plugin list [--json]` prints on stdout, or `Err` (stderr, exit 1). The JSON
+/// array holds the fake secret of `issue-kit`'s MCP server: the caller logs only counts.
+// shape: the refusal and garbage texts and the human-readable list are the fake's.
+fn plugin_list_output(mode: PluginListMode, json_out: bool, list: &Value) -> Result<String, String> {
+    match mode {
+        PluginListMode::Refuse => Err("Error: failed to read the installed plugins".into()),
+        PluginListMode::Garbage => Ok("Installed plugins: (loading...)\n<<not json>>\n".into()),
+        PluginListMode::Answer if json_out => {
+            Ok(format!("{}\n", serde_json::to_string_pretty(list).unwrap_or_else(|_| "[]".into())))
+        }
+        PluginListMode::Answer => {
+            let rows = list.as_array().map(Vec::as_slice).unwrap_or_default();
+            if rows.is_empty() {
+                return Ok("No plugins installed.\n".into());
+            }
+            Ok(rows.iter().filter_map(|r| r["id"].as_str()).map(|id| format!("{id}\n")).collect())
+        }
+    }
+}
+
+/// `claude plugin list [--json]` (also `plugins list`): the installs of
+/// `crate::plugins` (`FAKE_CLAUDE_EXTENSIONS=rich`: four; else none) as a JSON array, or
+/// one id per line without `--json`. `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1, `garbage`
+/// prints text that is not JSON. Logged as `plugin_list` (`count`, `json`; no paths, no
+/// values).
+pub fn plugin_list(p: &Parsed) -> i32 {
+    let json_out = p.flag("json");
+    let mode = PluginListMode::parse(std::env::var("FAKE_CLAUDE_PLUGIN_LIST").ok().as_deref());
+    let installs = crate::plugins::installs(crate::chat::mcp::rich_extensions());
+    let (config, _) = paths::config_dir();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let list = crate::plugins::list_json(installs, &config, &cwd);
+    log("plugin_list", json!({ "count": installs.len(), "json": json_out }));
+    match plugin_list_output(mode, json_out, &list) {
+        Ok(text) => {
+            let mut o = std::io::stdout().lock();
+            let _ = o.write_all(text.as_bytes());
+            let _ = o.flush();
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
 /// `--bg`: prints a short id and returns, like the real CLI; no supervisor is simulated,
 /// so `agents --json` does not list it.
 pub fn bg() -> i32 {
@@ -197,4 +269,48 @@ pub fn bg() -> i32 {
     log("bg", json!({ "id": id }));
     println!("{id}");
     0
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::path::Path;
+
+    use serde_json::{Value, json};
+
+    use super::{PluginListMode, plugin_list_output};
+    use crate::plugins::{PLUGIN_SECRET, installs, list_json};
+
+    #[test]
+    fn plugin_list_answers_refuses_or_prints_garbage() {
+        let rich = list_json(installs(true), Path::new(r"C:\cfg"), Path::new(r"C:\proj"));
+        let text = plugin_list_output(PluginListMode::Answer, true, &rich).unwrap();
+        assert!(text.lines().count() > 4, "pretty-printed over several lines");
+        let parsed: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed, rich);
+        assert_eq!(parsed.as_array().unwrap().len(), 4);
+        assert!(text.contains(PLUGIN_SECRET), "the fake secret is in the output");
+
+        let plain = list_json(installs(false), Path::new("c"), Path::new("p"));
+        let text = plugin_list_output(PluginListMode::Answer, true, &plain).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap(), json!([]));
+
+        let human = plugin_list_output(PluginListMode::Answer, false, &rich).unwrap();
+        assert_eq!(human, "issue-kit@market\nship@market\nlint-kit@market\nbroken-kit@market\n");
+        assert!(!human.contains(PLUGIN_SECRET));
+        assert_eq!(plugin_list_output(PluginListMode::Answer, false, &plain).unwrap(), "No plugins installed.\n");
+
+        assert!(plugin_list_output(PluginListMode::Refuse, true, &rich).is_err());
+        let garbage = plugin_list_output(PluginListMode::Garbage, true, &rich).unwrap();
+        assert!(serde_json::from_str::<Value>(&garbage).is_err(), "{garbage}");
+    }
+
+    #[test]
+    fn plugin_list_knob_values_parse() {
+        assert_eq!(PluginListMode::parse(None), PluginListMode::Answer);
+        assert_eq!(PluginListMode::parse(Some(" refuse ")), PluginListMode::Refuse);
+        assert_eq!(PluginListMode::parse(Some("garbage")), PluginListMode::Garbage);
+        assert_eq!(PluginListMode::parse(Some("later")), PluginListMode::Answer);
+    }
 }

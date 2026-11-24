@@ -83,6 +83,8 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --sidebar-w: 264px;
   --titlebar-h: 44px;
+  /* The status bar (W3-11): slim, under everything. */
+  --statusbar-h: 22px;
 }
 
 /* Black: the default. */

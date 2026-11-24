@@ -45,6 +45,14 @@ export class SettingsStore {
   showCostEstimate = $state(false);
   /** The shell new terminals start (W3-15; 'auto': PowerShell 7, Windows PowerShell, cmd). */
   defaultShell = $state<ShellSetting>('auto');
+  /** Settings › Notifications (W3-11; each on by default): when a chat needs you. */
+  notifyNeedsYou = $state(true);
+  /** When a chat finishes (no background task left). */
+  notifyFinished = $state(true);
+  /** The waiting cards' count on the taskbar button. */
+  notifyBadge = $state(true);
+  /** The Claude Code version whose "updated: re-verify" note was dismissed (W3-11). */
+  cliVersionSeen = $state<string | null>(null);
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
   saveError = $state<IpcError | null>(null);
   loaded = $state(false);
@@ -58,12 +66,16 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile, thinking, cost, shell] = await Promise.all([
+      const [theme, profile, thinking, cost, shell, needsYou, finished, badge, seen] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
         this.#api.settingsGet('chat.thinkingSummaries'),
         this.#api.settingsGet('chat.showCostEstimate'),
         this.#api.settingsGet('terminal.defaultShell'),
+        this.#api.settingsGet('notifications.needsYou'),
+        this.#api.settingsGet('notifications.finished'),
+        this.#api.settingsGet('notifications.badge'),
+        this.#api.settingsGet('attention.cliVersionSeen'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
@@ -71,6 +83,10 @@ export class SettingsStore {
         this.thinkingSummaries = thinking.data;
       if (cost.status === 'ok' && typeof cost.data === 'boolean') this.showCostEstimate = cost.data;
       if (shell.status === 'ok') this.defaultShell = parseShell(shell.data) ?? 'auto';
+      if (needsYou.status === 'ok' && typeof needsYou.data === 'boolean') this.notifyNeedsYou = needsYou.data;
+      if (finished.status === 'ok' && typeof finished.data === 'boolean') this.notifyFinished = finished.data;
+      if (badge.status === 'ok' && typeof badge.data === 'boolean') this.notifyBadge = badge.data;
+      if (seen.status === 'ok' && typeof seen.data === 'string') this.cliVersionSeen = seen.data;
     } finally {
       this.loaded = true;
     }
@@ -99,6 +115,27 @@ export class SettingsStore {
   setDefaultShell(value: ShellSetting): Promise<boolean> {
     this.defaultShell = value;
     return this.#save('terminal.defaultShell', value);
+  }
+
+  setNotifyNeedsYou(on: boolean): Promise<boolean> {
+    this.notifyNeedsYou = on;
+    return this.#save('notifications.needsYou', on);
+  }
+
+  setNotifyFinished(on: boolean): Promise<boolean> {
+    this.notifyFinished = on;
+    return this.#save('notifications.finished', on);
+  }
+
+  setNotifyBadge(on: boolean): Promise<boolean> {
+    this.notifyBadge = on;
+    return this.#save('notifications.badge', on);
+  }
+
+  /** "Got it" on the status bar's "Claude Code updated" note: it does not show again for it. */
+  setCliVersionSeen(version: string): Promise<boolean> {
+    this.cliVersionSeen = version;
+    return this.#save('attention.cliVersionSeen', version);
   }
 
   /** The new value stays applied for this run even when saving fails. */

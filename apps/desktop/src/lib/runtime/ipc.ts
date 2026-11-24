@@ -11,20 +11,28 @@
 import { Channel } from '@tauri-apps/api/core';
 import { commands, events } from '$lib/ipc/bindings';
 import type {
+  CacheImpactView_Serialize,
+  ChoiceView_Serialize,
   Event_Deserialize,
+  ExtensionChange_Deserialize,
   SendResult_Serialize,
   SettingsResult_Serialize,
   TerminalEvent_Deserialize,
   TrustStatus_Serialize,
 } from '$lib/ipc/bindings';
+import { choicesOf } from '$lib/chat/events/extensions';
 import { optionsOf } from '$lib/chat/events/lifecycle';
 import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type {
+  CacheImpact,
+  ChoiceAnswer,
   EventsHandler,
   IdentityConfirm,
+  InstalledPlugin,
   McpRead,
+  ReloadAnswer,
   McpSignInEvent,
   Runtime,
   SignInHandle,
@@ -231,6 +239,26 @@ const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => 
   nextInMs: typeof r.nextInMs === 'number' && r.nextInMs >= 0 ? r.nextInMs : null,
 });
 
+/** A held reload's impact (W3-02b). */
+const impactOf = (c: CacheImpactView_Serialize | null | undefined): CacheImpact | null =>
+  c
+    ? {
+        serversAdded: [...(c.serversAdded ?? [])],
+        serversRemoved: [...(c.serversRemoved ?? [])],
+        lspToolChange: c.lspToolChange ?? null,
+      }
+    : null;
+
+/** What a choice did (W3-02b). */
+const choiceOf = (r: ChoiceView_Serialize): ChoiceAnswer => ({
+  applied: r.applied === 'now' || r.applied === 'held' ? r.applied : 'nextStart',
+  choices: choicesOf(r.choices as unknown as Value),
+  pending: r.pending,
+  cacheImpact: impactOf(r.cacheImpact),
+  skipped: [...r.skipped],
+  mcp: r.mcp ? mcpReadOf(r.mcp) : null,
+});
+
 /** An MCP sign-in's terminal events (`started` is implied). */
 export function mcpSignInEventOf(event: TerminalEvent): McpSignInEvent | null {
   if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
@@ -407,7 +435,7 @@ export const ipcRuntime: Runtime = {
   extensions: {
     view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),
     toggle: (sessionId, server, enabled) =>
-      map(() => commands.sessionMcpToggle(sessionId, server, enabled), mcpReadOf),
+      map(() => commands.sessionMcpToggle(sessionId, server, enabled), choiceOf),
     reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
     signIn: (sessionId, server, onEvent) => {
       // A browser sign-in: no output is read (it is drained and dropped by the runtime).
@@ -438,6 +466,31 @@ export const ipcRuntime: Runtime = {
       if (result.status === 'error') return result;
       return { status: 'ok', data: terminal.ready(result.data) };
     },
+    choose: (sessionId, change) =>
+      map(() => commands.sessionExtensionsChoose(sessionId, change as ExtensionChange_Deserialize), choiceOf),
+    plugins: (sessionId) =>
+      map(
+        () => commands.sessionExtensionsPlugins(sessionId),
+        (list): InstalledPlugin[] =>
+          list.map((p) => ({
+            id: p.id,
+            name: p.name,
+            scope: p.scope ?? null,
+            version: p.version ?? null,
+            enabled: p.enabled,
+            errors: p.errors,
+          })),
+      ),
+    reload: (sessionId, what, hold) =>
+      map(
+        () => commands.sessionExtensionsReload(sessionId, what, hold),
+        (r): ReloadAnswer => ({
+          held: r.held,
+          cacheImpact: impactOf(r.cacheImpact),
+          errorCount: r.errorCount,
+        }),
+      ),
+    restart: (sessionId) => run(() => commands.sessionExtensionsRestart(sessionId)),
   },
   usage: {
     view: (sessionId) =>
@@ -459,5 +512,24 @@ export const ipcRuntime: Runtime = {
   // W3-07: read-only; the call of an open Permissions view (on open and its Refresh click).
   permissions: {
     rules: (sessionId) => run(() => commands.sessionPermissionRules(sessionId)),
+  },
+  // W3-11: notifications and the taskbar count; a click only opens the chat or the card.
+  attention: {
+    notify: (kind, sessionId, requestId) => run(() => commands.attentionNotify(kind, sessionId, requestId)),
+    badge: (count) => run(() => commands.attentionBadge(count)),
+    onActivated: (handler) => {
+      let stop: (() => void) | null = null;
+      let stopped = false;
+      events.attentionActivated
+        .listen((event) =>
+          handler({ sessionId: event.payload.sessionId, requestId: event.payload.requestId ?? null }),
+        )
+        .then((unlisten) => (stopped ? unlisten() : (stop = unlisten)))
+        .catch(() => {});
+      return () => {
+        stopped = true;
+        stop?.();
+      };
+    },
   },
 };

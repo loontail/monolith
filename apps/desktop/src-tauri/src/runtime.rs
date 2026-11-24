@@ -41,6 +41,10 @@ const DEV_CLI_OVERRIDE: &str = "DARDANUS_DEV_CLAUDE_EXE";
 /// in the dev app before then.
 #[cfg(debug_assertions)]
 const DEV_ELICITATION_HOOK: &str = "DARDANUS_DEV_ELICITATION_HOOK";
+/// Debug builds only: the prefix of fake-claude's knobs (crates/fake-claude), passed on to
+/// sessions only with the fake-claude override (`scripts\clean-env.ps1` sets them).
+#[cfg(any(debug_assertions, test))]
+const DEV_FAKE_KNOB_PREFIX: &str = "FAKE_CLAUDE_";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -151,7 +155,7 @@ impl From<AdapterError> for CommandError {
 pub struct RuntimeWarning {
     /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
     /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-    /// "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+    /// "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
     /// "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
@@ -249,6 +253,24 @@ impl Runtime {
                 warn(&mut warnings, "devCliOverride", Some(exe.display().to_string()));
                 config.exe_override = Some(exe);
                 config.min_exe_bytes = 0;
+                // Sessions take the user's default block, not this process's environment, so
+                // fake-claude's knobs (passed by scripts\clean-env.ps1 next to the override)
+                // are added to a snapshot of it; the user's own FAKE_CLAUDE_* names are dropped
+                // (env::build keeps the first of two equal names).
+                let own = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+                let knobs = fake_cli_knobs(own);
+                if !knobs.is_empty() {
+                    let names = knobs.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ");
+                    match dardanus_adapter_claude::env::user_default_environment() {
+                        Ok(mut base) => {
+                            base.retain(|(k, _)| !has_fake_knob_prefix(k));
+                            base.extend(knobs);
+                            config.base_env = dardanus_adapter_claude::adapter::BaseEnv::Fixed(base);
+                            warn(&mut warnings, "devFakeKnobs", Some(names));
+                        }
+                        Err(e) => warn(&mut warnings, "devFakeKnobs", Some(format!("{names} not passed: {e}"))),
+                    }
+                }
             } else {
                 // Only the workspace-built fake-claude (scripts/clean-env.ps1 checks the
                 // same); never a way to script a real CLI.
@@ -362,6 +384,27 @@ impl Runtime {
 /// The dev override names fake-claude (`fake-claude.exe`), not a real CLI.
 pub fn is_fake_cli(exe: &Path) -> bool {
     exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fake-claude.exe"))
+}
+
+/// The name starts with `FAKE_CLAUDE_` (any case).
+#[cfg(any(debug_assertions, test))]
+fn has_fake_knob_prefix(name: &str) -> bool {
+    name.get(..DEV_FAKE_KNOB_PREFIX.len()).is_some_and(|p| p.eq_ignore_ascii_case(DEV_FAKE_KNOB_PREFIX))
+}
+
+/// fake-claude's knobs among `vars`, in order: names `FAKE_CLAUDE_[A-Z0-9_]+` (any case,
+/// as `scripts\clean-env.ps1` accepts them). Other names, empty ones and names with `=`
+/// are skipped.
+#[cfg(any(debug_assertions, test))]
+fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
+    vars.into_iter()
+        .filter(|(name, _)| {
+            has_fake_knob_prefix(name)
+                && name.get(DEV_FAKE_KNOB_PREFIX.len()..).is_some_and(|rest| {
+                    !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                })
+        })
+        .collect()
 }
 
 fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
@@ -542,6 +585,9 @@ pub struct CliInfo {
     /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
     /// this Claude Code version".
     pub thinking_display: bool,
+    /// The Claude Code version Dardanus was verified with: another `version` shows the
+    /// status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+    pub verified_version: String,
 }
 
 /// The installed CLI: every candidate, the one launched, its version and the gate.
@@ -558,6 +604,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         candidates: s.installation.candidates,
         override_active: s.override_active,
         thinking_display: dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
+        verified_version: dardanus_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
     })
 }
 
@@ -630,6 +677,30 @@ mod tests {
             assert_eq!(rt.check_cdp().is_ok(), ok, "{exe}");
             assert_eq!(is_fake_cli(Path::new(exe)), ok);
         }
+    }
+
+    /// Only fake-claude's knobs reach the dev override's sessions; names as given.
+    #[test]
+    fn only_fake_claude_knobs_are_passed_on() {
+        let vars = [
+            ("FAKE_CLAUDE_MCP", "mixed"),
+            ("RUST_LOG", "debug"),
+            ("fake_claude_extensions", "rich"),
+            ("FAKE_CLAUDE_", "empty rest"),
+            ("FAKE_CLAUDEX", "lookalike"),
+            ("XFAKE_CLAUDE_MCP", "prefixed"),
+            ("FAKE_CLAUDE_A=B", "equals"),
+            ("FAKE_CLAUDE_A-B", "dash"),
+            ("FAKE_CLAUDE_\u{c9}", "non-ascii"),
+            ("", "empty"),
+            ("FAKE", "short"),
+            ("FAKE_CLAUDE_LOGIN_MS", ""),
+        ];
+        let knobs = fake_cli_knobs(vars.map(|(k, v)| (k.to_string(), v.to_string())));
+        let names: Vec<&str> = knobs.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(names, ["FAKE_CLAUDE_MCP", "fake_claude_extensions", "FAKE_CLAUDE_LOGIN_MS"]);
+        assert_eq!(knobs[0].1, "mixed");
+        assert!(has_fake_knob_prefix("fake_claude_x") && !has_fake_knob_prefix("FAKE_CLAUD"));
     }
 
     /// Review finding 7: the salt is created only when none is stored; a read error or an

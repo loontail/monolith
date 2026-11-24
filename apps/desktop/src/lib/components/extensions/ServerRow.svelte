@@ -3,7 +3,9 @@
   // count, the error, and the actions a click may take (Sign in, Reconnect, Turn off / on,
   // Open account settings). Details list the tools with their marks and what the server runs
   // as names only: env and header values are never shown or kept (C2). Every action is a
-  // click; nothing here acts on its own (C4).
+  // click; nothing here acts on its own (C4). W3-02b: Turn off / on is the server's switch for
+  // this chat (its next starts; live too while MCP_TOGGLE_LIVE), and a server the chat turned
+  // off reads "Off in this chat" whatever Claude Code reports.
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import KeyRound from '@lucide/svelte/icons/key-round';
@@ -13,6 +15,7 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import {
     CONNECTOR_SETTINGS_URL,
+    MCP_TOGGLE_LIVE,
     rowActions,
     policyLocked,
     serverTone,
@@ -32,6 +35,7 @@
     uses,
     marks,
     onAnswer,
+    isNew = false,
   }: {
     session: LiveSession;
     row: ServerRow;
@@ -39,12 +43,17 @@
     marks: PolicyMarks;
     /** A click's answer (the open view's next read follows it). */
     onAnswer: (answer: import('$lib/runtime').McpRead | null) => void;
+    /** Appeared while this chat ran (rule 11). */
+    isNew?: boolean;
   } = $props();
   const t = i18n.t;
   let open = $state(false);
 
   let part = $derived(session.parts.extensions);
-  let tone = $derived(serverTone(row.status));
+  let tone = $derived(row.offInChat ? 'off' : serverTone(row.status));
+  let toggleHint = $derived(
+    MCP_TOGGLE_LIVE ? t('extensions.action.toggleHintChat') : t('extensions.action.toggleHintNext'),
+  );
   let actions = $derived(rowActions(row, marks, session.running));
   let locked = $derived(policyLocked(row, marks));
   let busy = $derived(part.busy.has(row.name));
@@ -94,7 +103,12 @@
   </button>
 {/snippet}
 
-<li class="py-2" data-server={row.name} data-status={row.status}>
+<li
+  class="py-2"
+  data-server={row.name}
+  data-status={row.status}
+  data-off-in-chat={row.offInChat ? '' : undefined}
+>
   <div class="flex items-start gap-2">
     <span
       class={cn('mt-1.5 size-1.5 shrink-0 rounded-full', DOT[tone], tone === 'pending' && 'animate-pulse')}
@@ -114,8 +128,15 @@
           )}
           data-server-status
         >
-          {status ? t(status) : row.status}
+          {row.offInChat ? t('extensions.offInChat') : status ? t(status) : row.status}
         </span>
+        {#if isNew}<span
+            class="shrink-0 rounded border border-state-attention/40 px-1 text-[10.5px] text-state-attention"
+            title={t('extensions.new.title')}
+            data-new
+          >
+            {t('extensions.new')}
+          </span>{/if}
       </div>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-faint">
         {#if source}<span class="rounded border border-border px-1 text-muted-foreground" data-server-source>
@@ -170,7 +191,7 @@
               Power,
               () => void toggle(false),
               'turnOff',
-              t('extensions.action.toggleHint'),
+              toggleHint,
             )}
           {/if}
           {#if actions.turnOn}
@@ -179,7 +200,7 @@
               Power,
               () => void toggle(true),
               'turnOn',
-              t('extensions.action.toggleHint'),
+              toggleHint,
             )}
           {/if}
         </div>

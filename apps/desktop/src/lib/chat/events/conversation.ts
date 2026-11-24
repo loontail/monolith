@@ -87,6 +87,8 @@ export type ConversationEvent =
       queuedTurns: number;
       /** What started it; null when the CLI did not say (W3-01a labels the others). */
       origin: TurnOrigin | null;
+      /** The login's latest expected end, when the result said (W3-11, B2 CLN-13). */
+      credentialExpiresAt: number | null;
     }
   | {
       type: 'turnFailed';
@@ -95,6 +97,7 @@ export type ConversationEvent =
       interrupted: boolean;
       queuedTurns: number;
       origin: TurnOrigin | null;
+      credentialExpiresAt: number | null;
     }
   | {
       /**
@@ -223,6 +226,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
       contextWindow: num(p.contextWindow),
       queuedTurns: num(p.queuedTurns) ?? 0,
       origin: originOf(p.origin),
+      credentialExpiresAt: num(p.credentialExpiresAt),
     };
   },
   turnFailed: ({ p, base }) => ({
@@ -233,6 +237,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     interrupted: p.interrupted === true,
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),
+    credentialExpiresAt: num(p.credentialExpiresAt),
   }),
   notification: ({ p, base }) => {
     const message = text(p.message).trim();

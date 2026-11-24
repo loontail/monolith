@@ -370,10 +370,14 @@ export const commands = {
 	 */
 	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
 	/**
-	 *  Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
-	 *  `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 *  An MCP server off or on for this chat, the user's click (W3-02b): kept in the chat's
+	 *  choices for every later launch (`deniedMcpServers`, and `disabledMcpjsonServers` for a
+	 *  project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
+	 *  writes `.claude.json`), the same click turns it off or on in the running CLI
+	 *  (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
+	 *  `unknownServer`, `policyLocked`, `controlRequestRefused`.
 	 */
-	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
+	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
 	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
 	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
 	/**
@@ -393,6 +397,36 @@ export const commands = {
 	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  One change of the chat's extension choices, the user's click (W3-02b; module docs):
+	 *  a plugin off or on (on only when installed), a skill's state, every account connector
+	 *  off, an agent off, the output style. Kept for every later launch; plugins (with the held
+	 *  reload) and skills go to the running process now. Refused without a write: `invalid`,
+	 *  `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+	 */
+	sessionExtensionsChoose: (sessionId: SessionId, change: ExtensionChange_Deserialize, options?: InvokeOptions) => typedError<ChoiceView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_choose", { sessionId, change }, options)),
+	/**
+	 *  The plugins the chat's account has installed, as its CLI lists them in the chat's
+	 *  folder (an open Extensions view's read, once per open; `claude plugin list --json` with
+	 *  the profile's environment, under its CLI lock). Only ids, scopes, versions, the enabled
+	 *  flag and error counts come back; the plugins' server definitions are dropped unread.
+	 *  Refused: `trustRequired` (the folder is not trusted now), `authStillRunning`.
+	 */
+	sessionExtensionsPlugins: (sessionId: SessionId, options?: InvokeOptions) => typedError<InstalledPluginView_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("session_extensions_plugins", { sessionId }, options)),
+	/**
+	 *  Reload plugins, skills or output styles, the user's click (the Extensions tab's Reload,
+	 *  or "Apply now" in the held-reload dialog: plugins with `hold: false`, which re-reads the
+	 *  conversation without its cache). Refused: `notRunning`, `controlRequestRefused`.
+	 */
+	sessionExtensionsReload: (sessionId: SessionId, what: ExtensionReload, hold: boolean, options?: InvokeOptions) => typedError<ReloadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_reload", { sessionId, what, hold }, options)),
+	/**
+	 *  "Apply now" for choices only a launch applies (agents, the output style, account
+	 *  connectors), the user's click in the restart dialog, which says approvals given in this
+	 *  chat will be asked again: the process ends and a new one resumes the conversation with
+	 *  the chat's choices. Refused without a write: `notRunning`, `chatBusy` (a turn, a card or
+	 *  background work), and the launch's own refusals.
+	 */
+	sessionExtensionsRestart: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_restart", { sessionId }, options)),
 	/**
 	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
 	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
@@ -643,10 +677,55 @@ export const commands = {
 	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
 	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
+	/**
+	 *  A notification that a chat needs the user (`requestId`: its open card) or finished.
+	 *  Shown only with the kind's switch on and while the main window is not focused; the
+	 *  text names only the chat and the tool (module docs). A read of the store; nothing
+	 *  reaches a CLI.
+	 */
+	attentionNotify: (kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null, options?: InvokeOptions) => typedError<NotifyOutcome, CommandError_Serialize>(__TAURI_INVOKE("attention_notify", { kind, sessionId, requestId }, options)),
+	/**
+	 *  The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
+	 *  "Count on the taskbar button" is off. Nothing else changes.
+	 */
+	attentionBadge: (count: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_badge", { count }, options)),
+	/**  The repositories of a project's folder with their status (reads only; no network). */
+	gitRepos: (project: ProjectId, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repos", { project }, options)),
+	/**  One listed repository's status (branch, ahead/behind from local refs, changed files). */
+	gitStatus: (repo: string, options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_status", { repo }, options)),
+	/**
+	 *  The repository's history for the graph: up to `max` commits from the scope's refs, and
+	 *  every branch, remote-tracking branch and tag.
+	 */
+	gitLog: (repo: string, scope: GitLogScope, max: number, options?: InvokeOptions) => typedError<GitLog_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_log", { repo, scope, max }, options)),
+	/**  A commit's message, people, dates and changed files (against its first parent). */
+	gitCommitDetails: (repo: string, commit: string, options?: InvokeOptions) => typedError<CommitDetailsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit_details", { repo, commit }, options)),
+	/**  One file's diff: of a commit, the index, the work tree, or an untracked file. */
+	gitDiff: (repo: string, source: DiffSource_Deserialize, options?: InvokeOptions) => typedError<FileDiff, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source }, options)),
+	/**
+	 *  The hooks each write may run here and the folder's trust (reads only). The write
+	 *  commands take back the names the user confirmed.
+	 */
+	gitHooks: (repo: string, options?: InvokeOptions) => typedError<HookPlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_hooks", { repo }, options)),
+	/**  Stages files (the user's click). */
+	gitStage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_stage", { repo, paths, hooks }, options)),
+	/**  Unstages files (the user's click); the work tree is never touched. */
+	gitUnstage: (repo: string, paths: string[], hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_unstage", { repo, paths, hooks }, options)),
+	/**
+	 *  Commits the staged changes with the user's message, or amends HEAD (the user's click).
+	 *  The repository's commit hooks run only as `git_hooks` named them and after the
+	 *  folder's trust.
+	 */
+	gitCommit: (repo: string, message: string, amend: boolean, hooks: string[], options?: InvokeOptions) => typedError<CommitDone_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_commit", { repo, message, amend, hooks }, options)),
+	/**  Switches to a local branch (the user's click, after a confirm when the tree is dirty). */
+	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
+	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
+	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
 };
 
 /** Events */
 export const events = {
+	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -808,6 +887,30 @@ export type ApplyResult_Serialize = {
 	options: ChatOptions_Serialize,
 };
 
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated = AttentionActivated_Serialize | AttentionActivated_Deserialize;
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Deserialize = {
+	sessionId: SessionId,
+	requestId?: RequestId | null,
+};
+
+/**
+ *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
+ *  opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+ */
+export type AttentionActivated_Serialize = {
+	sessionId: SessionId,
+	requestId: RequestId | null,
+};
+
 /**  What `session_background` moved. */
 export type BackgroundResult = {
 	/**  The tool use ids of the calls that run in the background now. */
@@ -870,6 +973,25 @@ export type BypassResult = {
 	permissionMode: string,
 };
 
+/**  What a held plugin reload would change. */
+export type CacheImpactView = CacheImpactView_Serialize | CacheImpactView_Deserialize;
+
+/**  What a held plugin reload would change. */
+export type CacheImpactView_Deserialize = {
+	serversAdded: string[],
+	serversRemoved: string[],
+	/**  `adds`, `may-add`, `removes` or `may-remove`. */
+	lspToolChange?: string | null,
+};
+
+/**  What a held plugin reload would change. */
+export type CacheImpactView_Serialize = {
+	serversAdded: string[],
+	serversRemoved: string[],
+	/**  `adds`, `may-add`, `removes` or `may-remove`. */
+	lspToolChange: string | null,
+};
+
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
 export type ChatOptions = ChatOptions_Serialize | ChatOptions_Deserialize;
 
@@ -888,6 +1010,12 @@ export type ChatOptions_Deserialize = {
 	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
 	 */
 	addDirs?: string[] | null,
+	/**
+	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
+	 *  written into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 */
+	extensions?: ExtensionChoices_Deserialize | null,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -905,6 +1033,12 @@ export type ChatOptions_Serialize = {
 	 *  `foldersChanged` event) and shrinks through `session_remove_folder`.
 	 */
 	addDirs: string[] | null,
+	/**
+	 *  The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
+	 *  written into every launch's generated settings; changed only through
+	 *  `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+	 */
+	extensions: ExtensionChoices_Serialize | null,
 };
 
 /**  The effort settings of a chat, always both (spec §4 `session_apply_settings`). */
@@ -943,6 +1077,47 @@ export type Choice =
 /**  A program and arguments the user entered. */
 { kind: "custom"; program: string; args: string[] };
 
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView = ChoiceView_Serialize | ChoiceView_Deserialize;
+
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView_Deserialize = {
+	/**
+	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
+	 *  held: the user picks "Apply now" or "At the next start").
+	 */
+	applied: string,
+	/**  The chat's choices after the change. */
+	choices: ExtensionChoices_Deserialize,
+	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	pending: boolean,
+	/**  A held plugin reload's impact. */
+	cacheImpact?: CacheImpactView_Deserialize | null,
+	/**  Plugins turned on that the account does not have installed (not sent). */
+	skipped: string[],
+	/**  An MCP switch's live toggle: when the open view may read again. */
+	mcp?: McpViewReadView_Deserialize | null,
+};
+
+/**  What a choice did (`session_extensions_choose`, `session_mcp_toggle`). */
+export type ChoiceView_Serialize = {
+	/**
+	 *  `now` (the running process took it), `nextStart`, or `held` (a plugin reload the CLI
+	 *  held: the user picks "Apply now" or "At the next start").
+	 */
+	applied: string,
+	/**  The chat's choices after the change. */
+	choices: ExtensionChoices_Serialize,
+	/**  The running process lacks some of the choices: "Apply now" restarts it. */
+	pending: boolean,
+	/**  A held plugin reload's impact. */
+	cacheImpact: CacheImpactView_Serialize | null,
+	/**  Plugins turned on that the account does not have installed (not sent). */
+	skipped: string[],
+	/**  An MCP switch's live toggle: when the open view may read again. */
+	mcp: McpViewReadView_Serialize | null,
+};
+
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
 export type CliInfo_Deserialize = {
@@ -964,6 +1139,11 @@ export type CliInfo_Deserialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 export type CliInfo_Serialize = {
@@ -985,6 +1165,11 @@ export type CliInfo_Serialize = {
 	 *  this Claude Code version".
 	 */
 	thinkingDisplay: boolean,
+	/**
+	 *  The Claude Code version Dardanus was verified with: another `version` shows the
+	 *  status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
+	 */
+	verifiedVersion: string,
 };
 
 /**
@@ -1024,6 +1209,81 @@ export type CommandError_Serialize = {
 	message: string,
 };
 
+export type CommitDetailsView = CommitDetailsView_Serialize | CommitDetailsView_Deserialize;
+
+export type CommitDetailsView_Deserialize = {
+	id: string,
+	parents: string[],
+	author: string,
+	authorEmail: string,
+	authorTime: number,
+	committer: string,
+	committerEmail: string,
+	committerTime: number,
+	message: string,
+	files: CommitFileView_Deserialize[],
+	filesTruncated: boolean,
+};
+
+export type CommitDetailsView_Serialize = {
+	id: string,
+	parents: string[],
+	author: string,
+	authorEmail: string,
+	authorTime: number,
+	committer: string,
+	committerEmail: string,
+	committerTime: number,
+	message: string,
+	files: CommitFileView_Serialize[],
+	filesTruncated: boolean,
+};
+
+export type CommitDone = CommitDone_Serialize | CommitDone_Deserialize;
+
+export type CommitDone_Deserialize = {
+	/**  The new HEAD. */
+	commit: string,
+	status: RepoStatus_Deserialize,
+};
+
+export type CommitDone_Serialize = {
+	/**  The new HEAD. */
+	commit: string,
+	status: RepoStatus_Serialize,
+};
+
+export type CommitFileView = CommitFileView_Serialize | CommitFileView_Deserialize;
+
+export type CommitFileView_Deserialize = {
+	path: string,
+	from?: string | null,
+	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
+	status: string,
+	/**  Null for a binary file. */
+	added?: number | null,
+	removed?: number | null,
+};
+
+export type CommitFileView_Serialize = {
+	path: string,
+	from: string | null,
+	/**  `A`, `M`, `D`, `R`, `C`, `T` or `U`. */
+	status: string,
+	/**  Null for a binary file. */
+	added: number | null,
+	removed: number | null,
+};
+
+export type CommitRow = {
+	id: string,
+	parents: string[],
+	author: string,
+	/**  Author time, seconds since 1970. */
+	time: number,
+	subject: string,
+};
+
 /**  The user's existing login as found by detection (nothing is stored). */
 export type DefaultLoginView = DefaultLoginView_Serialize | DefaultLoginView_Deserialize;
 
@@ -1054,6 +1314,31 @@ export type DefaultLoginView_Serialize = {
 	configDirectory: string | null,
 	alreadyAdopted: boolean,
 };
+
+/**  Which diff of a file. */
+export type DiffSource = DiffSource_Serialize | DiffSource_Deserialize;
+
+/**  Which diff of a file. */
+export type DiffSource_Deserialize = 
+/**  A commit's change to the file, against its first parent. */
+{ kind: "commit"; commit: string; path: string; from?: string | null } | 
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from?: string | null } | 
+/**  The work tree against the index. */
+{ kind: "unstaged"; path: string; from?: string | null } | 
+/**  A file git does not track yet: its text as added lines. */
+{ kind: "untracked"; path: string };
+
+/**  Which diff of a file. */
+export type DiffSource_Serialize = 
+/**  A commit's change to the file, against its first parent. */
+{ kind: "commit"; commit: string; path: string; from: string | null } | 
+/**  The index against HEAD. */
+{ kind: "staged"; path: string; from: string | null } | 
+/**  The work tree against the index. */
+{ kind: "unstaged"; path: string; from: string | null } | 
+/**  A file git does not track yet: its text as added lines. */
+{ kind: "untracked"; path: string };
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
@@ -1185,6 +1470,95 @@ export type Event_Serialize = {
 	raw: Value | null,
 };
 
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange = ExtensionChange_Serialize | ExtensionChange_Deserialize;
+
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange_Deserialize = 
+/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
+{ kind: "plugin"; id: string; on?: boolean | null } | 
+/**  `state: None` drops the chat's entry. */
+{ kind: "skill"; name: string; state?: SkillState | null } | 
+/**  An MCP server off for this chat, or on again. */
+{ kind: "server"; name: string; off: boolean } | 
+/**  Every account connector off for this chat, or back to the account's. */
+{ kind: "connectors"; off: boolean } | 
+/**  An agent off for this chat, or on again. */
+{ kind: "agent"; name: string; off: boolean } | 
+/**  The output style; `None` drops the chat's choice. */
+{ kind: "outputStyle"; style?: string | null };
+
+/**  One change of a chat's choices (a click in the Extensions views). */
+export type ExtensionChange_Serialize = 
+/**  `on: None` drops the chat's entry (the plugin follows the settings files again). */
+{ kind: "plugin"; id: string; on: boolean | null } | 
+/**  `state: None` drops the chat's entry. */
+{ kind: "skill"; name: string; state: SkillState | null } | 
+/**  An MCP server off for this chat, or on again. */
+{ kind: "server"; name: string; off: boolean } | 
+/**  Every account connector off for this chat, or back to the account's. */
+{ kind: "connectors"; off: boolean } | 
+/**  An agent off for this chat, or on again. */
+{ kind: "agent"; name: string; off: boolean } | 
+/**  The output style; `None` drops the chat's choice. */
+{ kind: "outputStyle"; style: string | null };
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices = ExtensionChoices_Serialize | ExtensionChoices_Deserialize;
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices_Deserialize = {
+	/**
+	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
+	 *  plugin with no entry follows the account's and the project's settings.
+	 */
+	plugins?: { [key in string]: boolean },
+	/**
+	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
+	 *  plugin).
+	 */
+	skills?: { [key in string]: SkillState },
+	/**
+	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
+	 *  the project's `.mcp.json`.
+	 */
+	serversOff?: { [key in string]: boolean },
+	/**  Every account connector off for this chat. */
+	connectorsOff?: boolean,
+	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
+	agentsOff?: string[],
+	/**  The chat's output style; `None` leaves the account's or the project's. */
+	outputStyle?: string | null,
+};
+
+/**  One chat's choices (stored with the chat's options; an empty value changes nothing). */
+export type ExtensionChoices_Serialize = {
+	/**
+	 *  Plugins off (`false`) or on (`true`) for this chat, by id (`name@marketplace`). A
+	 *  plugin with no entry follows the account's and the project's settings.
+	 */
+	plugins: { [key in string]: boolean },
+	/**
+	 *  Skill states for this chat, by skill name (not plugin skills: they follow their
+	 *  plugin).
+	 */
+	skills: { [key in string]: SkillState },
+	/**
+	 *  MCP servers off for this chat, by the name the CLI reported; `true` for a server of
+	 *  the project's `.mcp.json`.
+	 */
+	serversOff: { [key in string]: boolean },
+	/**  Every account connector off for this chat. */
+	connectorsOff: boolean,
+	/**  Agents off for this chat (a deny rule for the agent tool with that agent's name). */
+	agentsOff: string[],
+	/**  The chat's output style; `None` leaves the account's or the project's. */
+	outputStyle: string | null,
+};
+
+/**  What `session_extensions_reload` reloads. */
+export type ExtensionReload = "plugins" | "skills" | "outputStyles";
+
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
 
@@ -1206,6 +1580,15 @@ export type FileAccess =
  *  links, so it opens read-only.
  */
 "linked";
+
+export type FileDiff = {
+	/**  A unified diff (`diff --git` headers and hunks). */
+	text: string,
+	/**  The text stops early (4 MiB of diff, 1 MiB of an untracked file). */
+	truncated: boolean,
+	/**  Not text: no lines to show. */
+	binary: boolean,
+};
 
 /**
  *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
@@ -1524,6 +1907,64 @@ export type FsStat_Serialize = {
 	version: FileVersion_Serialize,
 };
 
+export type GitHookView = {
+	name: string,
+	/**  The file git runs (`core.hooksPath` resolved). */
+	path: string,
+};
+
+export type GitLog = GitLog_Serialize | GitLog_Deserialize;
+
+export type GitLogScope = "all" | "local" | "head";
+
+export type GitLog_Deserialize = {
+	/**  Newest first in date order; a parent always after its children. */
+	commits: CommitRow[],
+	refs: RefView_Deserialize[],
+	/**  HEAD's commit and branch. */
+	head?: string | null,
+	branch?: string | null,
+	/**  More commits than asked for. */
+	more: boolean,
+};
+
+export type GitLog_Serialize = {
+	/**  Newest first in date order; a parent always after its children. */
+	commits: CommitRow[],
+	refs: RefView_Serialize[],
+	/**  HEAD's commit and branch. */
+	head: string | null,
+	branch: string | null,
+	/**  More commits than asked for. */
+	more: boolean,
+};
+
+export type GitRefKind = "branch" | "remote" | "tag";
+
+export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
+
+export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
+
+export type HookPlan_Deserialize = {
+	hooksDir: string,
+	trustScope: TrustScope,
+	/**  The folder's Dardanus trust is recorded for what it runs now. */
+	trusted: boolean,
+	/**  The worktree whose trust applies (`trustScope` worktree). */
+	worktreeId?: WorktreeId | null,
+	writes: WriteHooks[],
+};
+
+export type HookPlan_Serialize = {
+	hooksDir: string,
+	trustScope: TrustScope,
+	/**  The folder's Dardanus trust is recorded for what it runs now. */
+	trusted: boolean,
+	/**  The worktree whose trust applies (`trustScope` worktree). */
+	worktreeId: WorktreeId | null,
+	writes: WriteHooks[],
+};
+
 /**  A hook `git worktree add` will run. */
 export type HookView = {
 	/**  `reference-transaction` or `post-checkout`. */
@@ -1639,6 +2080,35 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
+};
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView = InstalledPluginView_Serialize | InstalledPluginView_Deserialize;
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView_Deserialize = {
+	/**  `name@marketplace`. */
+	id: string,
+	/**  The name part (what the chat's init lists). */
+	name: string,
+	scope?: string | null,
+	version?: string | null,
+	/**  On in the account's and the project's settings. */
+	enabled: boolean,
+	errors: number,
+};
+
+/**  One plugin the chat's account has installed (`plugin list --json`, reduced). */
+export type InstalledPluginView_Serialize = {
+	/**  `name@marketplace`. */
+	id: string,
+	/**  The name part (what the chat's init lists). */
+	name: string,
+	scope: string | null,
+	version: string | null,
+	/**  On in the account's and the project's settings. */
+	enabled: boolean,
+	errors: number,
 };
 
 /**  An installed version, as the UI shows it. */
@@ -1976,6 +2446,26 @@ export type ModelInfo_Serialize = {
 	supportsFastMode: boolean,
 	supportsAutoMode: boolean,
 };
+
+/**  What a notification is about. */
+export type NotifyKind = 
+/**  A card opened (a permission, a question, a plan, an elicitation). */
+"needsYou" | 
+/**  A turn ended and no background task is left. */
+"finished";
+
+/**  What [`attention_notify`] did. */
+export type NotifyOutcome = "shown" | 
+/**  The main window is focused: the user is looking. */
+"focused" | 
+/**  The kind's switch is off. */
+"off" | 
+/**  The card is not open any more. */
+"notOpen" | 
+/**  No notifications on this platform. */
+"unsupported" | 
+/**  Windows refused it (logged). */
+"failed";
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
@@ -2622,6 +3112,63 @@ export type QuitRequested = {
 	sessions: RunningSession[],
 };
 
+export type RefView = RefView_Serialize | RefView_Deserialize;
+
+export type RefView_Deserialize = {
+	/**  `refs/heads/main`. */
+	name: string,
+	/**  `main`, `origin/main`, `v1.0`. */
+	short: string,
+	kind: GitRefKind,
+	commit: string,
+	/**  The branch checked out in this repository's folder. */
+	head: boolean,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	gone: boolean,
+	/**  The worktree folder this branch is checked out in. */
+	worktree?: string | null,
+};
+
+export type RefView_Serialize = {
+	/**  `refs/heads/main`. */
+	name: string,
+	/**  `main`, `origin/main`, `v1.0`. */
+	short: string,
+	kind: GitRefKind,
+	commit: string,
+	/**  The branch checked out in this repository's folder. */
+	head: boolean,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	gone: boolean,
+	/**  The worktree folder this branch is checked out in. */
+	worktree: string | null,
+};
+
+/**  What a reload did. */
+export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
+
+/**  What a reload did. */
+export type ReloadView_Deserialize = {
+	/**  A plugin reload the CLI held (the dialog asks again). */
+	held: boolean,
+	cacheImpact?: CacheImpactView_Deserialize | null,
+	/**  Plugin load errors the CLI counted. */
+	errorCount: number,
+};
+
+/**  What a reload did. */
+export type ReloadView_Serialize = {
+	/**  A plugin reload the CLI held (the dialog asks again). */
+	held: boolean,
+	cacheImpact: CacheImpactView_Serialize | null,
+	/**  Plugin load errors the CLI counted. */
+	errorCount: number,
+};
+
 export type RemovalCheck = RemovalCheck_Serialize | RemovalCheck_Deserialize;
 
 export type RemovalCheck_Deserialize = {
@@ -2728,6 +3275,119 @@ export type ReplaceOutcome_Serialize = {
 	error: FsErrorCode | null,
 	/**  The version now on disk, after a write. */
 	version: FileVersion_Serialize | null,
+};
+
+export type RepoChat = {
+	id: SessionId,
+	title: string,
+};
+
+export type RepoKind = 
+/**  The repository the project folder is in. */
+"root" | "nested" | "submodule" | 
+/**  A worktree of another listed repository (`parent`). */
+"worktree";
+
+export type RepoList = RepoList_Serialize | RepoList_Deserialize;
+
+export type RepoList_Deserialize = {
+	/**  The project folder. */
+	folder: string,
+	repos: RepoView_Deserialize[],
+	/**  Repositories found past the first 32. */
+	more: number,
+	/**  The folder walk stopped early (a huge tree). */
+	partial: boolean,
+	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
+	problem?: string | null,
+	problemDetail?: string | null,
+};
+
+export type RepoList_Serialize = {
+	/**  The project folder. */
+	folder: string,
+	repos: RepoView_Serialize[],
+	/**  Repositories found past the first 32. */
+	more: number,
+	/**  The folder walk stopped early (a huge tree). */
+	partial: boolean,
+	/**  Why nothing could be listed: `projectMissing`, `gitMissing`, `gitTooOld`, … */
+	problem: string | null,
+	problemDetail: string | null,
+};
+
+export type RepoStatus = RepoStatus_Serialize | RepoStatus_Deserialize;
+
+export type RepoStatus_Deserialize = {
+	/**  The branch checked out; null when HEAD is detached. */
+	branch?: string | null,
+	/**  HEAD's commit; null before the first commit. */
+	head?: string | null,
+	upstream?: string | null,
+	ahead: number,
+	behind: number,
+	files: StatusFile_Deserialize[],
+	/**  All changed files (`files` stops at 5000). */
+	total: number,
+	staged: number,
+	unstaged: number,
+	untracked: number,
+	conflicted: number,
+};
+
+export type RepoStatus_Serialize = {
+	/**  The branch checked out; null when HEAD is detached. */
+	branch: string | null,
+	/**  HEAD's commit; null before the first commit. */
+	head: string | null,
+	upstream: string | null,
+	ahead: number,
+	behind: number,
+	files: StatusFile_Serialize[],
+	/**  All changed files (`files` stops at 5000). */
+	total: number,
+	staged: number,
+	unstaged: number,
+	untracked: number,
+	conflicted: number,
+};
+
+export type RepoView = RepoView_Serialize | RepoView_Deserialize;
+
+export type RepoView_Deserialize = {
+	id: string,
+	/**  The repository's folder (its work tree). */
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	rel: string,
+	kind: RepoKind,
+	/**  The repository a worktree belongs to. */
+	parent?: string | null,
+	worktree?: WorktreeFacts_Deserialize | null,
+	status?: RepoStatus_Deserialize | null,
+	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
+	error?: string | null,
+	errorDetail?: string | null,
+};
+
+export type RepoView_Serialize = {
+	id: string,
+	/**  The repository's folder (its work tree). */
+	path: string,
+	/**  The folder's name. */
+	name: string,
+	/**  Relative to the project folder ("" for the root); the full path when outside it. */
+	rel: string,
+	kind: RepoKind,
+	/**  The repository a worktree belongs to. */
+	parent: string | null,
+	worktree: WorktreeFacts_Serialize | null,
+	status: RepoStatus_Serialize | null,
+	/**  Why the status could not be read (a code; the detail is in `error_detail`). */
+	error: string | null,
+	errorDetail: string | null,
 };
 
 /**  An open interaction request (approval, question, plan, elicitation). */
@@ -2880,7 +3540,7 @@ export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
 	 *  "identityUnavailable".
 	 */
 	code: string,
@@ -2893,7 +3553,7 @@ export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "devCliOverrideRefused", "devFakeKnobs", "devElicitationHookOff", "databaseUnavailable",
 	 *  "identityUnavailable".
 	 */
 	code: string,
@@ -3353,7 +4013,29 @@ export type SettingKey =
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
-"terminal.defaultShell";
+"terminal.defaultShell" | 
+/**
+ *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
+ *  `false`. A Windows notification when a card opens while the window is not focused.
+ */
+"notifications.needsYou" | 
+/**
+ *  "When a chat finishes" (W3-11): `true` (the default) or `false`. A Windows
+ *  notification when a turn ends with no background task left, while the window is
+ *  not focused.
+ */
+"notifications.finished" | 
+/**
+ *  "Count on the taskbar button" (W3-11): `true` (the default) or `false`. The number of
+ *  cards that wait for the user, as an overlay on the taskbar button.
+ */
+"notifications.badge" | 
+/**
+ *  The Claude Code version whose "updated: re-verify" note the user dismissed in the
+ *  status bar (W3-11): a version string (`A-Z a-z 0-9 . _ -`, at most 100). The note
+ *  shows once per version.
+ */
+"attention.cliVersionSeen";
 
 /**  A settings file the CLI skipped (its rules are not in effect and not listed). */
 export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;
@@ -3494,6 +4176,34 @@ export type SignInState =
 "mismatch" | 
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
+
+/**  How a skill is offered (the four states of the CLI's `skillOverrides`). */
+export type SkillState = 
+/**  Listed to the model and in the `/` menu (the default). */
+"on" | 
+/**  Listed by name only (its description left out of the listing). */
+"name-only" | 
+/**  Only the user can invoke it; the model does not see it. */
+"user-invocable-only" | 
+/**  Not offered at all. */
+"off";
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile = StatusFile_Serialize | StatusFile_Deserialize;
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile_Deserialize = {
+	path: string,
+	from?: string | null,
+	code: string,
+};
+
+/**  One changed file: git's two-letter `XY` code (index, work tree), `??` when untracked. */
+export type StatusFile_Serialize = {
+	path: string,
+	from: string | null,
+	code: string,
+};
 
 /**  What "Stop idle chats of <account>" did. */
 export type StopIdleResult = {
@@ -3796,6 +4506,14 @@ export type TrustItemView_Serialize = {
 	flags: string[],
 };
 
+export type TrustScope = 
+/**  The project folder's trust covers the repository. */
+"project" | 
+/**  A Dardanus worktree's own trust. */
+"worktree" | 
+/**  Outside the project: no Dardanus trust can cover its hooks. */
+"outside";
+
 /**  The trust state of a project folder (and a chat's session mods). */
 export type TrustStatus = TrustStatus_Serialize | TrustStatus_Deserialize;
 
@@ -3968,7 +4686,35 @@ export type WorktreeCreated_Serialize = {
 	warning: string | null,
 };
 
+export type WorktreeFacts = WorktreeFacts_Serialize | WorktreeFacts_Deserialize;
+
+export type WorktreeFacts_Deserialize = {
+	origin: WorktreeOrigin,
+	/**  The Dardanus worktree's row. */
+	worktreeId?: WorktreeId | null,
+	/**  Its chats (Dardanus worktrees). */
+	chats: RepoChat[],
+	locked: boolean,
+};
+
+export type WorktreeFacts_Serialize = {
+	origin: WorktreeOrigin,
+	/**  The Dardanus worktree's row. */
+	worktreeId: WorktreeId | null,
+	/**  Its chats (Dardanus worktrees). */
+	chats: RepoChat[],
+	locked: boolean,
+};
+
 export type WorktreeId = string;
+
+export type WorktreeOrigin = 
+/**  Made by Dardanus for chats (W2-11). */
+"dardanus" | 
+/**  Made by the CLI (`.claude\worktrees\*`). */
+"cli" | 
+/**  Made by someone else. */
+"external";
 
 /**  What "New chat in a worktree" would do in a project (reads only). */
 export type WorktreePlan = WorktreePlan_Serialize | WorktreePlan_Deserialize;
@@ -4117,6 +4863,11 @@ export type Worktree_Serialize = {
 	createdAt: Timestamp,
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt: Timestamp | null,
+};
+
+export type WriteHooks = {
+	write: GitWrite,
+	hooks: GitHookView[],
 };
 
 /**  Whose roots: a chat's or a project's. */

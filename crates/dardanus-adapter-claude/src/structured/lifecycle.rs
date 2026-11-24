@@ -283,6 +283,7 @@ impl ClaudeAdapter {
                 ultracode: req.ultracode,
                 bypass_opt_in: req.bypass_opt_in,
                 add_dirs: merge_folders(&[], &req.add_dirs),
+                extensions: req.extensions,
                 status: "exited",
                 reason: None,
                 pending: HashMap::new(),
@@ -323,7 +324,7 @@ impl ClaudeAdapter {
 
 impl ChatShared {
     /// Starts a process if none runs (the caller holds `launch_lock`).
-    async fn ensure_running(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
+    pub(super) async fn ensure_running(self: &Arc<Self>) -> Result<Arc<Proc>, CoreError> {
         if let Some(p) = self.current() {
             let ending = *p.exited.borrow()
                 || lock(&p.stdin).is_none()
@@ -396,7 +397,7 @@ impl ChatShared {
             Some(_) => None,
             None => lock(&self.state).start.session.pending_fork().map(|f| f.parent_vendor_session.clone()),
         };
-        let (req, trusted, ultracode) = {
+        let (req, trusted, ultracode, choices) = {
             let mut st = lock(&self.state);
             st.launching = true;
             st.hold_error = false;
@@ -407,9 +408,9 @@ impl ChatShared {
             let st = lock(&self.state);
             let mut start = st.start.clone();
             start.permission_mode = Some(st.mode.clone());
-            (LaunchRequest { start, resume, fork }, st.trusted.clone(), st.ultracode)
+            (LaunchRequest { start, resume, fork }, st.trusted.clone(), st.ultracode, st.extensions.clone())
         };
-        let result = self.spawn(req, trusted, ultracode).await;
+        let result = self.spawn(req, trusted, ultracode, choices).await;
         let mut out = Vec::new();
         let mut st = lock(&self.state);
         st.launching = false;
@@ -437,6 +438,7 @@ impl ChatShared {
         req: LaunchRequest,
         trusted: Option<String>,
         ultracode: bool,
+        choices: dardanus_core::ExtensionChoices,
     ) -> Result<Arc<Proc>, AdapterError> {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
         // trusted. Checked on every launch, resumes included; a resume also covers the mods
@@ -475,7 +477,7 @@ impl ChatShared {
         extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
-        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
+        let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode, Some(&choices)).await?;
         // The mode, model and bypass opt-in as the user wants them now: a change made while
         // `prepare` ran (seconds: detection, `auth status`) is not lost (BT-04). Then the
         // policy may turn Auto into Manual, and Bypass needs the opt-in's flag (ADR 0011).
@@ -580,6 +582,7 @@ impl ChatShared {
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
             hook_route,
+            choices: Mutex::new(choices.clone()),
             fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
             fork_checked: AtomicBool::new(false),
         });
@@ -634,6 +637,8 @@ impl ChatShared {
                 "bypass": bypass.payload(),
                 // W3-07: the plugin's Elicitation hook was registered (else no plugin).
                 "elicitationHook": hook_route,
+                // W3-02b: how many extension choices this launch wrote.
+                "extensionChoices": choices.count(),
                 // W3-12: a branch's first launch forks the parent's conversation into its own.
                 "fork": fork.as_ref().map(|source| json!({ "source": source })),
             }),

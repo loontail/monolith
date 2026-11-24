@@ -1,0 +1,176 @@
+//! Finding the repositories in a project's folder (W4-04; docs/design/ide-layout.md §6.1),
+//! with no network and no git process: a walk of the folder for `.git` entries.
+//!
+//! - Up to [`MAX_DEPTH`] levels below the folder, every folder with a `.git` (a directory,
+//!   or a file for worktrees and submodules) is a repository.
+//! - The walk skips hidden folders, the heavy ones ([`SKIPPED`]) and what `.gitignore`,
+//!   `.git/info/exclude` and the parents' ignore files exclude. It never follows links,
+//!   never opens a file but `.gitmodules`, and stops after [`MAX_VISITS`] folders.
+//! - A repository listed in its parent's `.gitmodules` is a submodule; any other is nested.
+//!
+//! The repository the folder itself is in (`.git` above it) comes from `git rev-parse`
+//! ([`crate::Git::repo_roots`]), by the caller.
+
+use std::path::{Path, PathBuf};
+
+/// Levels below the project folder searched.
+pub const MAX_DEPTH: usize = 4;
+/// Folders visited at most (a huge tree stops early; the list says so).
+pub const MAX_VISITS: usize = 20_000;
+/// Folders never entered, at any depth.
+pub const SKIPPED: &[&str] = &["node_modules", "target", ".venv", "venv", "__pycache__", "bower_components"];
+
+/// How a found repository sits in its folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoundKind {
+    /// Listed in its parent repository's `.gitmodules`.
+    Submodule,
+    /// Any other repository below the folder.
+    Nested,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoundRepo {
+    /// The repository's folder (its work tree).
+    pub path: PathBuf,
+    pub kind: FoundKind,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Found {
+    /// In walk order (shallow first).
+    pub repos: Vec<FoundRepo>,
+    /// The walk stopped at [`MAX_VISITS`] before seeing everything.
+    pub partial: bool,
+}
+
+/// True when `dir` holds a `.git` folder or file (never followed).
+pub fn has_git(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
+}
+
+/// The submodule paths `.gitmodules` of `repo` lists (relative, forward slashes).
+pub fn submodule_paths(repo: &Path) -> Vec<String> {
+    let file = repo.join(".gitmodules");
+    let Ok(meta) = std::fs::symlink_metadata(&file) else { return Vec::new() };
+    if !meta.is_file() || meta.len() > 256 << 10 {
+        return Vec::new();
+    }
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let (key, value) = line.trim().split_once('=')?;
+            (key.trim() == "path").then(|| value.trim().trim_matches('"').replace('\\', "/"))
+        })
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+/// The repositories below `folder` (not `folder` itself), up to [`MAX_DEPTH`] levels deep.
+pub fn find_repos(folder: &Path) -> Found {
+    let mut walker = ignore::WalkBuilder::new(folder);
+    walker
+        .max_depth(Some(MAX_DEPTH))
+        .hidden(true)
+        .ignore(false)
+        .git_global(false)
+        .git_ignore(true)
+        .git_exclude(true)
+        .require_git(false)
+        .parents(true)
+        .follow_links(false)
+        .filter_entry(|e| {
+            e.file_type().is_some_and(|t| t.is_dir())
+                && !SKIPPED.iter().any(|s| e.file_name().to_string_lossy().eq_ignore_ascii_case(s))
+        });
+    let mut found = Found::default();
+    let mut visits = 0usize;
+    // Submodule paths of each repository seen so far (absolute, lowercased on Windows).
+    let mut submodules: Vec<String> = submodule_paths(folder)
+        .into_iter()
+        .map(|p| key(&folder.join(p.replace('/', std::path::MAIN_SEPARATOR_STR))))
+        .collect();
+    for entry in walker.build() {
+        let Ok(entry) = entry else { continue };
+        if entry.depth() == 0 {
+            continue;
+        }
+        visits += 1;
+        if visits > MAX_VISITS {
+            found.partial = true;
+            break;
+        }
+        let dir = entry.path();
+        if !has_git(dir) {
+            continue;
+        }
+        let kind = if submodules.contains(&key(dir)) { FoundKind::Submodule } else { FoundKind::Nested };
+        submodules.extend(
+            submodule_paths(dir).into_iter().map(|p| key(&dir.join(p.replace('/', std::path::MAIN_SEPARATOR_STR)))),
+        );
+        found.repos.push(FoundRepo { path: dir.to_path_buf(), kind });
+    }
+    found
+}
+
+fn key(path: &Path) -> String {
+    let s = path.to_string_lossy().replace('/', "\\");
+    let s = s.trim_end_matches('\\');
+    if cfg!(windows) { s.to_lowercase() } else { s.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    fn repo(dir: &Path) {
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+    }
+
+    #[test]
+    fn finds_nested_repositories_and_submodules_and_skips_heavy_and_ignored_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("proj");
+        repo(&root);
+        std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
+        std::fs::write(root.join(".gitmodules"), "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = ../lib\n").unwrap();
+        // A submodule's .git is a file.
+        std::fs::create_dir_all(root.join("vendor").join("lib")).unwrap();
+        std::fs::write(root.join("vendor").join("lib").join(".git"), "gitdir: ../../.git/modules/lib\n").unwrap();
+        repo(&root.join("tools").join("helper"));
+        repo(&root.join("a").join("b").join("c").join("deep"));
+        repo(&root.join("a").join("b").join("c").join("d").join("too-deep"));
+        repo(&root.join("node_modules").join("pkg"));
+        repo(&root.join("crates").join("x").join("target").join("y"));
+        repo(&root.join("build").join("gen"));
+        repo(&root.join(".cache").join("hidden"));
+
+        let found = find_repos(&root);
+        let mut names: Vec<(String, FoundKind)> = found
+            .repos
+            .iter()
+            .map(|r| (r.path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/"), r.kind))
+            .collect();
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            names,
+            [
+                ("a/b/c/deep".to_string(), FoundKind::Nested),
+                ("tools/helper".to_string(), FoundKind::Nested),
+                ("vendor/lib".to_string(), FoundKind::Submodule),
+            ]
+        );
+        assert!(!found.partial);
+        assert_eq!(submodule_paths(&root), ["vendor/lib"]);
+        assert!(has_git(&root) && !has_git(&root.join("tools")));
+    }
+
+    #[test]
+    fn a_folder_without_repositories_finds_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("x").join("y")).unwrap();
+        assert_eq!(find_repos(tmp.path()), Found::default());
+    }
+}

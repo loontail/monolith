@@ -1,5 +1,6 @@
 // English UI strings for what a chat loaded (W3-02a; docs/design/extensions.md): the
-// Extensions tab, the Session popover's section, the composer chip and the MCP sign-in.
+// Extensions tab, the Session popover's section, the composer chip and the MCP sign-in;
+// W3-02b's per-chat choices and their dialogs.
 // Neutral words for sources (C6); nothing offers another account (C5).
 
 import { area } from './area';
@@ -101,6 +102,59 @@ export const extensions = area(['extensions.'], {
   'extensions.signIn.close': 'Close',
   'extensions.signIn.project': 'Runs in this chat’s folder, which you trusted.',
   'extensions.signIn.profile': 'Runs in a folder Dardanus keeps for this account.',
+  // W3-02b: per-chat choices (docs/design/extensions.md "Per-chat choices").
+  'extensions.action.toggleHintChat':
+    'Off in this chat: Claude Code leaves it out when this chat starts. It also turns off now; Claude Code may remember that for the project.',
+  'extensions.action.toggleHintNext': 'Off in this chat from its next start.',
+  'extensions.offInChat': 'Off in this chat',
+  'extensions.onInChat': 'On in this chat',
+  'extensions.offInSettings': 'Off in your settings',
+  'extensions.new': 'new',
+  'extensions.new.title': 'Appeared while this chat ran (Claude Code may have changed it).',
+  'extensions.choice.switch': '{name} in this chat',
+  'extensions.choice.failed': '{message}',
+  'extensions.choice.skipped': '{name} is not installed in this account, so it stays off.',
+  'extensions.choice.held': 'Reload pending',
+  'extensions.choice.noId': 'Claude Code did not list this plugin as installed, so it has no switch.',
+  'extensions.choices.pending': 'Some choices apply when this chat starts next.',
+  'extensions.choices.applyNow': 'Apply now…',
+  'extensions.choices.count': '{count} choices for this chat',
+  'extensions.choices.count.one': '1 choice for this chat',
+  'extensions.reload': 'Reload',
+  'extensions.reload.plugins': 'Reload plugins',
+  'extensions.reload.skills': 'Reload skills',
+  'extensions.reload.styles': 'Reload output styles',
+  'extensions.plugins.installed': 'Installed, not on in this chat',
+  'extensions.plugins.loading': 'Reading installed plugins…',
+  'extensions.plugins.notRead': 'Installed plugins could not be read: {message}',
+  'extensions.skill.state': 'How {name} is offered in this chat',
+  'extensions.skill.state.on': 'On',
+  'extensions.skill.state.name-only': 'Name only',
+  'extensions.skill.state.user-invocable-only': 'You only',
+  'extensions.skill.state.off': 'Off',
+  'extensions.skills.pluginHint': 'Plugin and account skills follow their plugin.',
+  'extensions.agents.policy': 'Your organization applies only its own permission rules, so agents stay on.',
+  'extensions.outputStyle.pick': 'Output style for this chat',
+  'extensions.outputStyle.account': 'As in your settings',
+  'extensions.outputStyle.nextStart': 'Applies when this chat starts next.',
+  'extensions.connectors': 'Account connectors in this chat',
+  'extensions.connectors.hint': 'Off: none of the account’s connectors load when this chat starts next.',
+  'extensions.held.title': 'Reload plugins now?',
+  'extensions.held.body':
+    'Claude Code would re-read this conversation without its cache to load the plugin change, which uses more of your plan.',
+  'extensions.held.removed': 'Stops: {names}',
+  'extensions.held.added': 'Starts: {names}',
+  'extensions.held.lsp': 'Language tools change too.',
+  'extensions.held.now': 'Apply now: the next message re-reads the conversation without cache',
+  'extensions.held.later': 'At the next start',
+  'extensions.restart.title': 'Restart this chat now?',
+  'extensions.restart.body':
+    'Agents, the output style and account connectors change only when Claude Code starts. Dardanus restarts this chat and continues the same conversation.',
+  'extensions.restart.approvals': 'Approvals you gave in this chat will be asked again.',
+  'extensions.restart.now': 'Restart now',
+  'extensions.restart.later': 'At the next start',
+  'extensions.restart.busy':
+    'This chat is working. Restart it when it is idle, or let the choices apply at its next start.',
   // W3-02c: the `/` menu's groups and the timeline's source chips.
   'extensions.menu.recent': 'Recent',
   'extensions.menu.custom': 'Yours and this project’s',

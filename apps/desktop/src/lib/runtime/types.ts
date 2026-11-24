@@ -50,6 +50,8 @@ export type {
   IdleChat,
   InteractionKind,
   LineageLink,
+  NotifyKind,
+  NotifyOutcome,
   OptionKind,
   PolicyEffect,
   PolicyKey,

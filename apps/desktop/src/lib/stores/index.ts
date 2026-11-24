@@ -7,6 +7,7 @@ import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
+import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
@@ -40,6 +41,28 @@ export const sessions = new SessionsStore(runtime, {
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/**
+ * Notifications, the taskbar count and what a notification click opens (W3-11): it reads
+ * every chat's live events after the session store's own readers. A click only opens.
+ */
+export const attention = new AttentionStore({
+  rt: runtime,
+  focused: () => win.focused && win.visible,
+  enabled: (kind) => (kind === 'needsYou' ? settings.notifyNeedsYou : settings.notifyFinished),
+  running: (id) => sessions.activity.backgroundOf(id).running,
+  openChat: (id) => {
+    const chat = app.chat(id);
+    if (chat) ui.openChat(id, chat.session.projectId);
+  },
+  showCard: (requestId) => sessions.requestFocus(requestId),
+  expiryReported: (id, at) => {
+    const profile = app.chat(id)?.session.profileId;
+    const view = profile ? accounts.view(profile) : undefined;
+    if (view && view.loginExpiresAt !== at) void accounts.loadViews();
+  },
+  cliChanged: () => void cli.load(),
+});
+sessions.observe(attention);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);

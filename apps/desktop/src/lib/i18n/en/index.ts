@@ -8,6 +8,7 @@
 import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
+import { attention } from './attention';
 import { attachments } from './attachments';
 import { branch } from './branch';
 import { bypass } from './bypass';
@@ -16,6 +17,7 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { editor } from './editor';
 import { extensions } from './extensions';
+import { git } from './git';
 import { home } from './home';
 import { layout } from './layout';
 import { lifecycle } from './lifecycle';
@@ -60,6 +62,8 @@ export const EN_AREAS = {
   lsp,
   previews,
   permissions,
+  attention,
+  git,
   search,
 };
 

@@ -2,6 +2,7 @@
   // Inbox in the title bar (R3): a badge with the number of waiting interactions and a
   // popover whose rows only open the card in its chat (brief 8.4: no decisions from here).
   import Inbox from '@lucide/svelte/icons/inbox';
+  import { needsYouCount } from '$lib/attention/model';
   import { cardHeadline, cardKind, permissionPayload, toolSummary, type CardKind } from '$lib/cards/model';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
@@ -27,7 +28,8 @@
   let waiting = $derived(
     app.sessions.filter((s) => !s.session.archived && s.openInteractions > 0 && !withCards.has(s.session.id)),
   );
-  let count = $derived(cards.length + waiting.reduce((n, s) => n + s.openInteractions, 0));
+  // The same count as the taskbar's (W3-11).
+  let count = $derived(needsYouCount(cards, app.sessions));
 
   function line(entry: CardEntry): string {
     const kind = cardKind(entry.request.kind);

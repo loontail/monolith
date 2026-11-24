@@ -23,6 +23,7 @@
     providerVariablesIgnored: 'warning.runtime.providerVariablesIgnored',
     parentSessionMarkers: 'warning.runtime.parentSessionMarkers',
     devCliOverride: 'warning.runtime.devCliOverride',
+    devFakeKnobs: 'warning.runtime.devFakeKnobs',
     devElicitationHookOff: 'warning.runtime.devElicitationHookOff',
     databaseUnavailable: 'warning.runtime.databaseUnavailable',
   };

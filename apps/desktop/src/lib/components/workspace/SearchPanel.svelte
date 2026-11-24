@@ -223,12 +223,14 @@
   }
 
   async function replace(plan: ReplacePlan): Promise<void> {
-    const ran = s.ran;
+    // The view may show another project when the core answers: this one's search stays meant.
+    const session = s;
+    const ran = session.ran;
     confirming = null;
     if (!ran || plan.files.length === 0 || replacing) return;
     replacing = true;
     try {
-      const r = await workspace.wsReplace(ran.root.id, ran.options, s.replacement, plan.files);
+      const r = await workspace.wsReplace(ran.root.id, ran.options, session.replacement, plan.files);
       if (r.status !== 'ok') {
         notices.push('error', t('search.failed'));
         return;
@@ -252,7 +254,7 @@
       replacing = false;
     }
     // The results were of the old text: search again.
-    void s.run(ran.root);
+    void session.run(ran.root);
   }
 
   function replaceOnly(path: string, line?: number): void {
