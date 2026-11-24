@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e71ded2 (W4-12 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 6da033d (W3-02a merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-02a (6da033d), what a chat loaded and MCP sign-in (report: [reports/w3-02a.md](reports/w3-02a.md); contract: [design/extensions.md](design/extensions.md); ADR 0009 updated, D1 built for the Extensions views). Gate green (12/12).
+- **What a chat loaded:** init and `initialize` keep MCP servers with their source, loaded plugins (the bridge marked `own`, its path dropped), plugin errors, skills, agents, command origins and the session catalog (`sessionCatalogChanged`). Tools map to their server, including plugin servers.
+- **MCP status (D1):** `mcp_status` goes out only from an open Extensions view, on open and then at 2, 5 and 15 s while a server is pending, never after 20 s. `McpServerView` never carries `config`; error texts are scrubbed of config values.
+- **Clicks:** Turn off / Turn on (`mcp_toggle`) and Reconnect, each followed by one status read. Both are refused before any write for an unknown or policy-locked server.
+- **MCP sign-in:** `claude mcp login <name>` in browser mode or the console fallback. A project or local server signs in only in its trusted folder, any other server in the profile's `login` folder. The reconnect afterwards uses the same click. The account's CLI lock is not held during the browser wait.
+- **IPC and UI:** `session_extensions_view`, `session_mcp_toggle`, `session_mcp_reconnect` and `session_mcp_sign_in`, all in the ACL list. An Extensions tab, a Session popover section, a composer chip that sends nothing, and policy marks (C8).
+- **Tests:** `runtime-tests/tests/structured_extensions.rs` (10 tests, stdin counted; config values reach no event, file or log), `lib/extensions/extensions.test.ts`. V2 checks the `mcp_status` shapes, `mcp_toggle` persistence and `claude mcp login`'s exit codes.
 
 Merged: W4-12 (e71ded2), the language-server manager, per the user's decision U2 (report: [reports/w4-12.md](reports/w4-12.md); contract: [design/lsp.md](design/lsp.md); ADR 0014, accepted). Gate green (12/12).
 - **New crate `dardanus-lsp-manager`:** an embedded, reviewed catalog of 17 entries with pinned versions, sizes, SHA-256 or npm integrity, licences and per-entry host allowlists. Node.js is the only runtime it downloads; Java comes only from the user's install.
@@ -140,6 +148,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. The missing half is an Open follow-up for W3-02b.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -324,9 +333,10 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3, plus W4-12 early):
-- **W3-02a (extensions loaded and MCP sign-in):** `w3-02a`.
-- **W3-13 (IDE shell, the tabbed layout):** phases A (9cc5183) and A2 (28bf0e4) merged; phase B (build) next.
+Running (wave 3):
+- **W3-01c (workflows, schedules and the checklist; the per-profile TODO switch, D7 (3)):** `w3-01c`.
+- **W3-12 (branch a chat in the same account):** `w3-12`.
+- **W3-13 phase B (building the approved layout):** `task/w3-13c`. Phases A (9cc5183) and A2 (28bf0e4) are merged.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -393,6 +403,9 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **MCP sign-in (W3-02a → W3-02b):**
+  - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
+  - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
