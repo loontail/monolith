@@ -1,7 +1,8 @@
 <script lang="ts">
   // JSON and JSONC as a tree (W3-06b; ide-program §2.2): parsed in a worker (up to 50 MB)
   // that keeps the value; each expanded node asks for its children, 200 at a time. A parse
-  // error names its line and column, with the source one click away ("Open as text").
+  // error names its line and column, with the source one click away ("Open as text"). YAML,
+  // TOML and XML (`tree`, W5-05) come as JSON from the core and use the same tree.
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -10,9 +11,10 @@
   import { JsonClient } from '$lib/workspace/jsonClient';
   import { CHILD_PAGE, MAX_JSON_BYTES, type JsonNode, type JsonPath } from '$lib/workspace/jsonTree';
   import { extensionOf } from '$lib/workspace/preview';
+  import { problemKey } from '$lib/workspace/previewData';
   import type { ViewerProps } from './types';
 
-  let { root, target, stat }: ViewerProps = $props();
+  let { root, target, stat, viewer }: ViewerProps = $props();
   const t = i18n.t;
 
   interface Row {
@@ -57,6 +59,18 @@
     if (next && !kids[id]) void expand(path);
   }
 
+  async function jsonText(id: string, path: string): Promise<string | null> {
+    const r = await workspace.fsReadText(id, path, null);
+    return r.status === 'ok' ? r.data.text : null;
+  }
+
+  async function treeText(id: string, path: string): Promise<string | null> {
+    const r = await workspace.previewTree(id, path);
+    if (r.status === 'ok') return r.data;
+    message = t(problemKey(r.error.code), { size: formatBytes(stat.size) });
+    return null;
+  }
+
   $effect(() => {
     const id = root.id;
     const path = target.path;
@@ -72,14 +86,14 @@
     client = c;
     let alive = true;
     void (async () => {
-      const r = await workspace.fsReadText(id, path, null);
+      const text = viewer === 'tree' ? await treeText(id, path) : await jsonText(id, path);
       if (!alive) return;
-      if (r.status !== 'ok') {
+      if (text === null) {
         status = 'failed';
-        message = t('layout.viewer.failed');
+        message ||= t('layout.viewer.failed');
         return;
       }
-      const parsed = await c.parse(r.data.text, jsonc);
+      const parsed = await c.parse(text, jsonc);
       if (!alive) return;
       if (!parsed.ok) {
         status = 'failed';

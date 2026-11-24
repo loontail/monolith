@@ -35,10 +35,18 @@
   import ViewerFrame from '../ViewerFrame.svelte';
   import type { ViewerProps } from './types';
 
-  let { root, target, stat }: ViewerProps = $props();
+  let {
+    root,
+    target,
+    stat,
+    owner: tab,
+  }: ViewerProps & {
+    /** The tab, when the PDF is not the tab's own file (a converted office file, W5-05). */
+    owner?: string;
+  } = $props();
   const t = i18n.t;
 
-  let owner = $derived(targetId('preview', target));
+  let owner = $derived(tab ?? targetId('preview', target));
   let key = $derived(`${root.id}|${target.path}|${stat.version.tag}`);
   let available = $state<ViewerStatus | null>(null);
   let view = $state({ page: 0, pages: 0, percent: 100, scale: 'auto', thumbs: false });

@@ -20,8 +20,9 @@ describe('which view opens a file (W3-06b)', () => {
     expect(viewerOf('blob', { kind: 'pdf', size: 10 })).toBe('pdf');
     expect(hasSource('html')).toBe(true);
     expect(hasSource('pdf')).toBe(false);
-    // Office files and the rest open with their own app: never rendered in the webview.
-    for (const name of ['b.docx', 'c.xlsx', 'd.zip', 'e.tiff']) expect(viewerOf(name), name).toBe('external');
+    // Office files, archives and the like are parsed in Rust (W5-05; previewData.test.ts); what
+    // has no reader opens with its own app.
+    for (const name of ['b.heic', 'c.7z', 'd.rar', 'e.stl']) expect(viewerOf(name), name).toBe('external');
     // Code and text: the file tab.
     expect(viewerOf('src/main.rs')).toBeNull();
     expect(viewerOf('notes.txt')).toBeNull();

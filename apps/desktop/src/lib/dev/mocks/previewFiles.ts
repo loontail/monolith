@@ -96,11 +96,25 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/files.csv': CSV,
   'docs/previews/server.log': LOG,
   'docs/previews/tool.bin': BINARY,
+  // W5-05: the core's answers for these are in previewDocs.ts; the text is never shown.
+  'docs/previews/budget.xlsx': 'PK budget',
+  'docs/previews/people.sqlite': 'SQLite format 3 people',
+  'docs/previews/events.parquet': 'PAR1 events',
+  'docs/previews/source.zip': 'PK source',
+  'docs/previews/plan.docx': 'PK plan',
+  'docs/previews/review.pptx': 'PK review',
+  'docs/previews/old.doc': 'old document',
+  'docs/previews/locked.docx': 'locked',
+  'docs/previews/book.epub': 'PK book',
+  'docs/previews/weekly.ipynb': '{"cells":[]}',
+  'docs/previews/sans.ttf': 'font',
+  'docs/previews/scan.tiff': CHART,
+  'docs/previews/ci.yaml': 'name: ci\n',
 };
 
 /** `data:` addresses for the mock images (the real app serves them through `dardanus-fs`). */
 export function mockImageUrl(path: string): string | null {
   const text = PREVIEW_FILES[path];
-  if (typeof text !== 'string' || !/\.(png|svg)$/u.test(path)) return null;
+  if (typeof text !== 'string' || !/\.(png|svg|tiff)$/u.test(path)) return null;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 }
