@@ -88,6 +88,11 @@ export interface ChatOptions {
   effort: Effort | null;
   /** Ultracode on (null and false: off). */
   ultracode: boolean | null;
+  /**
+   * The chat's Folders: passed as `--add-dir` on every start (W2-06); added only from the
+   * user's answer on an "Add this folder to the chat" card, removed only by the user.
+   */
+  addDirs?: string[] | null;
 }
 
 export const DEFAULT_OPTIONS: Readonly<ChatOptions> = Object.freeze({

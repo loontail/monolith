@@ -53,6 +53,7 @@ describe('event parser registry (W2-00b)', () => {
         'permissionModeChanged',
         'modelsChanged',
         'settingsReported',
+        'foldersChanged',
         'effortChanged',
         'commandsChanged',
       ].sort(),

@@ -290,6 +290,7 @@ export const ipcRuntime: Runtime = {
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
+    removeFolder: (sessionId, folder) => run(() => commands.sessionRemoveFolder(sessionId, folder)),
   },
   trust: {
     status: (projectId, sessionId) =>

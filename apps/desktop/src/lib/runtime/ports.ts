@@ -157,6 +157,11 @@ export interface SessionPort {
   attachEvents(sessionId: SessionId, afterSeq: number, onEvents: EventsHandler): Promise<Result<boolean>>;
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
+  /**
+   * -> `session_remove_folder(sessionId, folder)`: the user removes one of the chat's Folders;
+   * the next start no longer passes it. Returns the folders left.
+   */
+  removeFolder(sessionId: SessionId, folder: string): Promise<Result<string[]>>;
 }
 
 export interface TrustPort {
