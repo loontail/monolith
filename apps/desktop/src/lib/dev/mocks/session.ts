@@ -68,26 +68,31 @@ function initPayload(id: string): Record<string, Value> {
   };
 }
 
-/** The richer list the CLI reports for the `/` menu (`commandsChanged`). */
-const COMMANDS: Value = [
-  {
-    name: 'compact',
-    description: 'Clear the conversation but keep a summary in context',
-    argumentHint: '[instructions]',
-  },
-  { name: 'review', description: 'Review a pull request', argumentHint: null },
-  { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: null },
-  { name: 'context', description: 'Show what fills the context window', argumentHint: null },
-  { name: 'cost', description: 'Show the cost of this conversation', argumentHint: null },
-  { name: 'memory', description: 'Edit the memory files', argumentHint: null },
-  { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: null },
-  {
-    name: 'security-review',
-    description: 'Review the pending changes for security issues',
-    argumentHint: null,
-  },
-  { name: 'todos', description: 'Show the todo list', argumentHint: null },
-];
+/**
+ * The richer list the CLI reports for the `/` menu (`commandsChanged`), with the origin the
+ * runtime adds (W3-02a): all Claude Code's own here.
+ */
+const COMMANDS: Value = (
+  [
+    {
+      name: 'compact',
+      description: 'Clear the conversation but keep a summary in context',
+      argumentHint: '[instructions]',
+    },
+    { name: 'review', description: 'Review a pull request', argumentHint: null },
+    { name: 'init', description: 'Write a CLAUDE.md for this folder', argumentHint: null },
+    { name: 'context', description: 'Show what fills the context window', argumentHint: null },
+    { name: 'cost', description: 'Show the cost of this conversation', argumentHint: null },
+    { name: 'memory', description: 'Edit the memory files', argumentHint: null },
+    { name: 'pr-comments', description: 'Show the comments of a pull request', argumentHint: null },
+    {
+      name: 'security-review',
+      description: 'Review the pending changes for security issues',
+      argumentHint: null,
+    },
+    { name: 'todos', description: 'Show the todo list', argumentHint: null },
+  ] as Record<string, Value>[]
+).map((c) => ({ ...c, builtin: true, origin: 'builtin' }));
 
 export function initScript(id: string, catalog = true): Script {
   const s = new Script(`${id}-init`)

@@ -1,6 +1,6 @@
 # Extensions: what a chat loaded, per-chat choices and the library
 
-Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02b, W3-02c, W4-06 and W4-07 add their parts.
+Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b, W4-06 and W4-07 add their parts.
 
 Owned by W3-02a, W3-02b and W3-02c (`docs/research/discovery-2026-11-22/roadmap.md` §4) and by W4-06 and W4-07 (roadmap §5); W3-02a and W4-06 name this file. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/extensions.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -39,7 +39,7 @@ Added to the init payload (chat-structured.md §2):
 
 ### `commandsChanged` (extended)
 
-Each command gains `aliases[]` (at most 10), `builtin` (bool) and `origin`: `builtin` (the CLI's own), `mcpPrompt` (`mcp__…`), `account` (`anthropic-skills:…`, synced from the account), `plugin` (`<plugin>:<name>`), `custom` (a skill or command file of the user or the project). The `/` menu's grouping is W3-02c's.
+Each command gains `aliases[]` (at most 10), `builtin` (bool) and `origin`: `builtin` (the CLI's own), `mcpPrompt` (`mcp__…`), `account` (`anthropic-skills:…`, synced from the account), `plugin` (`<plugin>:<name>`), `custom` (a skill or command file of the user or the project). The `/` menu groups by it (below, W3-02c).
 
 ### `sessionCatalogChanged`
 
@@ -114,6 +114,25 @@ The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, 
 - **Composer chip** (`components/extensions/ExtensionsChip.svelte`, slot `extensions`): shown only when a server failed or needs sign-in, or a plugin failed to load, from data already received (init and earlier answers); it sends nothing and opens the tab.
 - **Policy marks** (C8, read-only): with `mcpRestricted`, the MCP section says "Your organization restricts MCP servers" and servers of the `managed` or `enterprise` source have no Turn off; with `extensionsReadOnly`, plugins and skills say "Managed by your organization", and plugin servers have no Turn off.
 
+## The `/` menu (W3-02c)
+
+On W2-07a's ARIA 1.2 combobox (`components/composer/PromptBox.svelte` keeps the keys, the active row and the pick; `components/composer/SlashMenu.svelte` renders; the model is `slashMenu` in `lib/chat/composer.ts`). Nothing new from the runtime: it reads `commandsChanged` (or init's names until that came), init's `terminalSlashCommands` and `skills`.
+
+- **Groups**, in this order: Recent, Yours and this project's (`custom`), Plugins (`plugin`), From your account (`account`), MCP prompts (`mcpPrompt`), Built-in (`builtin`), Other commands (a bare name of init's list that is not one of init's skills: init gives names only). A command without `origin` (init's names) gets the runtime's rules: `builtin`, then `mcp__…`, `anthropic-skills:`, a `x:` prefix, else `custom` when init lists it as a skill. ARIA: `listbox` > `group` (labelled by its header) > `option`; the option ids run across the groups, so `aria-activedescendant` names any row, and the active row scrolls into view.
+- **Rows:** the name as typed, its namespace faint (`issue-kit:`, `mcp__issues__`), the argument hint, up to three aliases ("also /reset, /new", or "as /reset" when the query matched an alias), the description. A pick inserts the command's own name and only fills the draft (C4).
+- **Matching** (the typed word, one word, case-insensitive): the exact name or an alias, then a prefix of the name, of its own part (after the namespace) or of an alias, then a name part (after `-`, `_`, `:`, `.`) or a substring, then a fuzzy match of its own part (two characters or more, in order, the first where a word starts: "gtst" finds `gen-tests`), then a description word that starts with it (two or more). A query orders each group by score and puts the group with the best row first, so Enter picks the best match.
+- **Recent:** the commands the user sent (a message starting with `/<name or alias>` of a command the chat offers), the latest first; at most five lead the menu, each listed once (not again in its group); under a query, the recent ones the query names by name or alias still come first. Recorded only on the user's send (`PromptBox`'s Enter or Send). Kept per window in `localStorage` (`dardanus.composer.recentCommands`, at most 20 names; `lib/chat/recentCommands.svelte.ts`), like the sidebar's expanded projects: a convenience, not a setting, and lost without storage.
+- **Hidden:** init's `terminalSlashCommands` never show, also when typed in full (the user can still send them; the CLI answers).
+- **Size:** at most 200 rows across the groups with "N more, keep typing" (CU-10). That bounds the DOM, so many skills need no virtual list.
+
+## Timeline chips (W3-02c)
+
+The chat view provides its rows with the chat's server rows (`serverRows`: init, then `mcp_status`) and its latest context breakdown (`get_context_usage`, read only when a Usage view opened, D1) through a Svelte context (`components/chat/rows/sources.ts`); the helpers are `lib/extensions/chips.ts`. A source nothing reported is left out, never guessed.
+
+- **MCP tool rows:** a chip with the server and its source instead of "on <server>": a plugin's server by its own name with "Plugin <plugin>" (`plugin:issue-kit:tracker` reads "tracker · Plugin issue-kit", also outside a chat view), any other with its source's neutral word (This project (shared), This project (yours), Your settings, Account connector, Organization, This chat), or its name alone. The chip's title names the full server name.
+- **Skill rows:** "Used skill <name> (<plugin>)": a `<plugin>:<name>` skill by its prefix, an `anthropic-skills:<name>` skill "(your account)", a plain name by the breakdown's source ("(this project)", "(yours)", "(your organization)", or a plugin's name), else nothing.
+- **Subagent blocks:** a chip after the agent's name: a `<plugin>:<name>` agent "Plugin <plugin>" (its own name shown); otherwise the breakdown's source (This project, Yours, Organization, This chat); the breakdown lists custom agents only, so an agent it does not list is "Built-in"; without a breakdown, no chip.
+
 ## fake-claude
 
 Knobs (`crates/fake-claude/src/chat/mcp.rs`, README "MCP servers"):
@@ -125,13 +144,15 @@ Knobs (`crates/fake-claude/src/chat/mcp.rs`, README "MCP servers"):
 | `FAKE_CLAUDE_MCP_SETTLE` | `connected`, `failed` | `connected` | what a pending stdio server settles to |
 | `FAKE_CLAUDE_MCP_STATUS` | `refuse` | answers | `mcp_status` gets an error reply |
 | `FAKE_CLAUDE_MCP_LOGIN_EXIT` | `<code>` | `0` | exit code of `mcp login` |
-| `FAKE_CLAUDE_EXTENSIONS` | `rich` | plain | init and `initialize` list skills, plugins, a plugin load error, plugin agents, plugin and MCP-prompt commands, terminal-only commands and a plugin output style |
+| `FAKE_CLAUDE_EXTENSIONS` | `rich` | plain | init and `initialize` list skills, plugins, a plugin load error, plugin agents, plugin and MCP-prompt commands, terminal-only commands and a plugin output style; the `skill` prompt uses the plugin's `issue-kit:triage-plus` and the `agent` prompt the plugin's `issue-kit:triager` (W3-02c) |
 
 Also: servers of the launch folder's `.mcp.json` join the set (project source; stdio pending then connected, HTTP pending then needs-auth); project skills (`.claude/skills/<name>/SKILL.md`) join init's `skills`; `mcp_toggle` and `mcp_reconnect` are answered and logged; `claude mcp login <name>` waits `FAKE_CLAUDE_LOGIN_MS`, prints a fake code the host must drop, and records the sign-in in `<CLAUDE_CONFIG_DIR>\fake-mcp-auth\` (never a token) so that a reconnect connects; the `mcpcall` prompt calls `mcp__plugin_issue-kit_tracker__search`. `FAKE_CLAUDE_LOGIN=tty` makes `mcp login` need a console. The fake's log never holds a config value, an error text or the code. Runtime tests: `crates/runtime-tests/tests/structured_extensions.rs`.
 
 ## Dev mocks
 
 `apps/desktop/src/lib/dev/mocks/extensions.ts`: `ext` (m1's plugins with a load error, skills, agents, the catalog and five servers in several states), `ext-pending` (pending for 4 s after the view opens), `ext-policy` (an organization server; `managedMcpServers` and `strictPluginOnlyCustomization` in the policy mock), `ext-signin-fail`, `ext-off`, `ext-noerrors`, `ext-status`. Snapshot scenarios `ext-tab`, `ext-tab-pending`, `ext-tab-connected`, `ext-tab-policy`, `ext-tab-details`, `ext-tab-lists`, `ext-signin`, `ext-signin-done`, `ext-signin-failed`, `ext-signin-console`, `ext-chip`, `ext-popover`.
+
+W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (the `/` menu's test fixture: 36 built-ins, 10 of the user's and the project's, 30 of eleven plugins, 12 of the account, 8 MCP prompts, plus the four terminal-only built-ins) and rows with a plugin server's tool, a plugin's and the account's skills and a plugin's agent. Scenarios `slash-grouped`, `slash-search`, `slash-fuzzy`, `slash-alias`, `slash-recent`, `ext-chips`; live (fake-claude) `live-chips`, `live-chips-usage`, `live-slash`, `live-slash-recent`.
 
 ## Decisions taken here
 
@@ -141,6 +162,10 @@ Also: servers of the launch folder's `.mcp.json` join the set (project source; s
 - **The reserved kind keeps its name** `sessionCatalogChanged` (the roadmap says `sessionCatalog`).
 - **Hooks read from files** (roadmap "In") are not built: the trust gate already lists a folder's hooks before a launch; the tab can list them with W3-02b.
 - **Instructions** (memory files) stay in the Usage tab (W3-05), which has them with tokens.
+- **W3-02c: recents are per window, recorded on send.** `localStorage`, not the settings store: a convenience like the sidebar's expansions; a pick that is not sent does not count.
+- **W3-02c: the 200-row cap stands in for a virtual list** (the roadmap's risk "virtualize above 200 rows"): the menu never renders more than 200 rows.
+- **W3-02c: the 96-command fixture is synthetic.** No scrubbed capture of a real command list is in the repository; the fixture follows the real chat's composition (extensions research §0) and the runtime's `commandsChanged` shape, and a runtime test covers that shape against fake-claude.
+- **W3-02c: the rows read their chat's sources through a Svelte context** set by `ChatView` (one line), so nested rows (subagents, forked skills) get them too and another chat view gets its own.
 
 ## Open questions
 
