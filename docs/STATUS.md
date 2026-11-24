@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e20e00c (W3-12 merge and an lsp fix; run from PowerShell).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 8f5face (W3-13 phase B merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-13 phase B (8f5face), the IDE layout built: title-bar tabs, the context panel and the bottom panel (report: [reports/w3-13b.md](reports/w3-13b.md); ide-layout.md "Phase B, as built"). Gate green (12/12). W3-13 is done.
+- **Title bar = tab strip:** the chat tab comes first, with state, title and a chevron for the chat menu. The project's file and diff tabs follow at 28 px with 12 px text, then "+" for a new chat and a search icon. The chat header row is gone; its items, plus the new Session details, live in the chat tab's menu.
+- **Tabs per project:** switching project swaps the whole strip and coming back restores it. "Open in a new tab" or a middle click keeps a second chat as a tab.
+- **Context panel** (Ctrl+Alt+B): a chat section (Activity, Changes, Todos, Usage, Extensions, plus Plan and Folders when present) above a project section (Files). Both fold and resize, and the panel floats under 1100 px. Files uses W3-06a's commands. Paths in tool rows and code spans open as tabs, with an Edit opening at its first added line.
+- **Bottom panel:** W3-15's terminals under the centre only, with the height kept per project and a Maximize button. Esc interrupts only from the chat on screen.
+- **Registries for later WPs:** `CENTER_TAB_VIEWS` (W3-14 swaps `file`, W4-03 `diff`) and `PROJECT_VIEW_VIEWS` / `PROJECT_VIEW_SHOWN` (W4-04 `git` and `gitRepo`, W4-05 Search). `ide-program.md` rows now say "context panel" instead of "sidebar view".
+- **Limits:** the file view is read-only and capped at 5,000 lines until W3-14. A tool row's path link is mouse-only. Ctrl+Shift+G and Ctrl+Shift+F stay inactive until W4-04 and W4-05.
 
 Merged: W3-12 (7ca84da), branch a chat in the same account (report: [reports/w3-12.md](reports/w3-12.md); contract: chat-structured.md §20). Gate green (12/12) at e20e00c.
 - **Entry points:** "Branch chat" in the chat menu (`HEADER_MENU_ITEMS` `branch`), "Branch from here" on the latest user message, and "Branch chat" in a terminal-era chat's footer. Each opens `BranchDialog.svelte`, which names the chat's own account as text with nothing to pick (C5) and carries the approvals sentence. Nothing runs before its button.
@@ -343,7 +351,7 @@ Gate green (12/12) at c778747.
 
 Running (wave 3):
 - **W3-01c (workflows, schedules and the checklist; the per-profile TODO switch, D7 (3)):** `w3-01c`.
-- **W3-13 phase B (building the approved layout):** `task/w3-13c`. Phases A (9cc5183) and A2 (28bf0e4) are merged.
+- **W3-13 (IDE layout):** done. Phases A (9cc5183), A2 (28bf0e4) and B (8f5face) are merged.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -413,6 +421,7 @@ Open follow-ups:
 - **MCP sign-in (W3-02a → W3-02b):**
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
