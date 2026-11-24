@@ -5,6 +5,9 @@
   // hover. A preview tab is italic until kept (a double click). Tabs that do not fit go into
   // "+N". Drag a tab to move it; a middle click closes it; a right click opens its menu.
   // Every tab is role="tab": Tauri's drag script never starts a window drag on one.
+  // W3-14: a file tab with unsaved edits shows a 6 px dot in place of its × (the × comes
+  // back on hover), and a file a chat edited carries the bot mark.
+  import Bot from '@lucide/svelte/icons/bot';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import FileCode from '@lucide/svelte/icons/file-code';
   import GitCompare from '@lucide/svelte/icons/git-compare';
@@ -17,6 +20,8 @@
   import { closable, type TabKind, type TabRef } from '$lib/layout/tabs';
   import { app, layout, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { joinPath, normPath } from '$lib/workspace/agents';
+  import { files } from '$lib/workspace/files';
   import ChatTab from './ChatTab.svelte';
 
   const t = i18n.t;
@@ -28,6 +33,12 @@
   };
 
   let set = $derived(layout.set);
+  /** The files of this project a chat edited (the bot mark). */
+  let edited = $derived(files.edited(layout.key));
+  const editedOf = (tab: TabRef) =>
+    tab.kind === 'file' && tab.target
+      ? edited.get(normPath(joinPath(tab.target.base, tab.target.path)))
+      : undefined;
   let strip: HTMLElement | undefined = $state();
   /** Tabs not fully in view (they are listed in "+N"). */
   let hidden = $state<string[]>([]);
@@ -160,6 +171,8 @@
       />
     {:else}
       {@const Icon = ICONS[tab.kind]}
+      {@const dirty = files.isDirty(tab.id)}
+      {@const by = editedOf(tab)}
       <div
         role="tab"
         tabindex={active ? 0 : -1}
@@ -199,25 +212,40 @@
         {onpointerup}
         onpointercancel={onpointerup}
       >
-        <Icon class="size-3 shrink-0 text-faint" />
+        {#if by}
+          <span class="shrink-0" title={t('editor.editedBy', { chat: by.title })} data-tab-edited>
+            <Bot class="size-3 text-muted-foreground" />
+          </span>
+        {:else}
+          <Icon class="size-3 shrink-0 text-faint" />
+        {/if}
         <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{tab.title}</span>
         {#if tab.kind === 'diff'}
           <span class="shrink-0 text-[11px] text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {/if}
         <button
           type="button"
-          aria-label={t('layout.tab.closeNamed', { name: tab.title })}
+          aria-label={dirty
+            ? `${t('layout.tab.closeNamed', { name: tab.title })} (${t('layout.tab.unsaved')})`
+            : t('layout.tab.closeNamed', { name: tab.title })}
           class={cn(
-            'grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
-            !active && 'opacity-0 group-hover/tab:opacity-100',
+            'group/close relative grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
+            !active && !dirty && 'opacity-0 group-hover/tab:opacity-100',
           )}
+          data-tab-dirty={dirty || undefined}
           onpointerdown={(e) => e.stopPropagation()}
           onclick={(e) => {
             e.stopPropagation();
             layout.close(tab.id);
           }}
         >
-          <X class="size-3" />
+          {#if dirty}
+            <span class="size-1.5 rounded-full bg-foreground/80 group-hover/tab:hidden" aria-hidden="true"
+            ></span>
+            <X class="hidden size-3 group-hover/tab:block" />
+          {:else}
+            <X class="size-3" />
+          {/if}
         </button>
       </div>
     {/if}
@@ -267,6 +295,10 @@
       {#if tab.target}
         <DropdownMenu.Separator />
         <DropdownMenu.Item onSelect={() => void copyPath(tab)}>{t('layout.tab.copyPath')}</DropdownMenu.Item>
+      {/if}
+      {#if files.dirtyDocs().length > 0}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item onSelect={() => void files.saveAll()}>{t('editor.saveAll')}</DropdownMenu.Item>
       {/if}
     {/if}
   </DropdownMenu.Content>

@@ -5,9 +5,9 @@
 
 import type { Component } from 'svelte';
 import type { TabKind, TabRef } from '$lib/layout/tabs';
+import EditorTab from '../workspace/EditorTab.svelte';
 import ChatTabView from './ChatTabView.svelte';
 import DiffTabView from './DiffTabView.svelte';
-import FileTabView from './FileTabView.svelte';
 import PlaceholderTabView from './PlaceholderTabView.svelte';
 
 export interface TabViewProps {
@@ -18,7 +18,8 @@ export interface TabViewProps {
 
 export const CENTER_TAB_VIEWS: Readonly<Record<TabKind, Component<TabViewProps>>> = {
   chat: ChatTabView,
-  file: FileTabView,
+  // W3-14: the editor (CodeMirror, in its own chunk).
+  file: EditorTab,
   diff: DiffTabView,
   // W4-04: a repository's history (its commit graph) and changes. Nothing opens it yet.
   gitRepo: PlaceholderTabView,

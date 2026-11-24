@@ -19,6 +19,7 @@
   import Notices from './Notices.svelte';
   import QuitDialog from './QuitDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
+  import UnsavedDialog from './workspace/UnsavedDialog.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
@@ -199,6 +200,8 @@
   <CommandPalette />
   <SettingsDialog />
   <RemoveProjectDialog />
+  <!-- W3-14: closing a file tab with unsaved edits. -->
+  <UnsavedDialog />
   <AddAccountDialog />
   <LinkDialog />
   <QuitDialog />

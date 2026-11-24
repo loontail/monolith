@@ -204,6 +204,24 @@ export function moveTab(set: TabSet, id: string, index: number): TabSet {
   return { ...set, tabs: [...rest.slice(0, at), tab, ...rest.slice(at)] };
 }
 
+/**
+ * Points tab `id` at another file (a rename or move, W3-14): it takes `next`'s id, title and
+ * target, keeps its place, and the recent and closed lists follow.
+ */
+export function retargetTab(set: TabSet, id: string, next: TabRef): TabSet {
+  if (!set.tabs.some((t) => t.id === id) || (next.id !== id && set.tabs.some((t) => t.id === next.id)))
+    return set;
+  const swap = (x: string) => (x === id ? next.id : x);
+  return {
+    ...set,
+    tabs: set.tabs.map((t) =>
+      t.id === id ? { ...t, id: next.id, title: next.title, target: next.target } : t,
+    ),
+    active: swap(set.active),
+    recent: set.recent.map(swap),
+  };
+}
+
 /** Updates a tab's title or line (a renamed file, a link to another line). */
 export function patchTab(set: TabSet, id: string, patch: Partial<Pick<TabRef, 'title' | 'line'>>): TabSet {
   return { ...set, tabs: set.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
