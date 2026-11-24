@@ -18,6 +18,7 @@ import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
 import { states } from './states';
+import { terminal } from './terminal';
 import { trust } from './trust';
 import { worktrees } from './worktrees';
 
@@ -36,6 +37,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   trust,
   settings,
   policy,
+  terminal,
   // After trust: a worktree's own folder is trusted apart from its project.
   worktrees,
   // After worktrees: its seeded bypass chat is the worktree chat.

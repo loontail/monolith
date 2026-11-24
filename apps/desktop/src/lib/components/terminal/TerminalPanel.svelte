@@ -1,0 +1,279 @@
+<script lang="ts">
+  // The terminal panel (W3-15; decision U3; ADR 0012): the user's own shells, as tabs of
+  // one or more side-by-side terminals, in the bottom panel. It is hidden at start and
+  // lazy: the first open starts the default shell in the open chat's folder. New, split,
+  // rename, find, clear and kill are the user's clicks; the panel never types into a
+  // shell. It is never a chat view: chats keep no terminal (ADR 0008).
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
+  import Eraser from '@lucide/svelte/icons/eraser';
+  import Info from '@lucide/svelte/icons/info';
+  import Plus from '@lucide/svelte/icons/plus';
+  import Search from '@lucide/svelte/icons/search';
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import X from '@lucide/svelte/icons/x';
+  import { Button } from '$lib/components/ui/button/index.js';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { SHORTCUT_KEYS } from '$lib/keys';
+  import { ui } from '$lib/stores';
+  import { shellPanel as panel } from '$lib/terminal';
+  import type { TerminalController } from '$lib/terminal/controller';
+  import { MAX_PANES, type ShellTab } from '$lib/terminal/panel.svelte';
+  import { shellNameKey, tabLabel } from '$lib/terminal/names';
+  import type { ShellKind } from '$lib/terminal/shells';
+  import { sizeFor } from '$lib/terminal/theme';
+  import { cn } from '$lib/utils';
+  import IconButton from '../IconButton.svelte';
+  import FindBar from './FindBar.svelte';
+  import ShellView from './ShellView.svelte';
+
+  let { visible }: { visible: boolean } = $props();
+  const t = i18n.t;
+
+  let bodyWidth = $state(0);
+  let bodyHeight = $state(0);
+  let finding = $state(false);
+  let renaming = $state<string | null>(null);
+  let draft = $state('');
+  // The mounted views by pane: the toolbar's clear and find act on the active one (read on
+  // a click, so not reactive).
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const views = new Map<string, TerminalController>();
+
+  const nameOf = (kind: ShellKind | null) => t(shellNameKey(kind));
+  let active = $derived(panel.active);
+  let activePane = $derived(active?.panes.find((p) => p.id === active.activePane));
+  let shells = $derived(panel.detected?.shells ?? []);
+
+  /** Columns and rows a terminal of `share` of the body's width starts with. */
+  function sizeOf(share = 1) {
+    return sizeFor(Math.max(320, (bodyWidth || 960) * share), Math.max(120, bodyHeight || 240));
+  }
+
+  // The first time the user opens the panel the default shell starts (nothing ran before).
+  $effect(() => {
+    if (visible) void panel.opened(sizeOf());
+  });
+
+  // Showing the panel, or another tab or pane, puts the keyboard in its terminal.
+  $effect(() => {
+    const id = activePane?.id;
+    const shellId = activePane?.shellId;
+    if (!visible || !id || !shellId) return;
+    queueMicrotask(() => views.get(id)?.focus());
+  });
+
+  function register(paneId: string, view: TerminalController | null): void {
+    if (view) views.set(paneId, view);
+    else views.delete(paneId);
+  }
+
+  function newTerminal(kind: ShellKind | null = null): void {
+    void panel.newTerminal(kind, sizeOf());
+  }
+
+  function split(): void {
+    const panes = active?.panes.length ?? 0;
+    void panel.split(sizeOf(1 / (panes + 1)));
+  }
+
+  function startRename(tab: ShellTab): void {
+    renaming = tab.id;
+    draft = tab.name ?? tabLabel(tab, nameOf);
+  }
+
+  function commitRename(): void {
+    if (renaming) panel.rename(renaming, draft);
+    renaming = null;
+  }
+
+  function onRenameKey(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitRename();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      renaming = null;
+    }
+  }
+
+  function focusInput(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+</script>
+
+<div class="flex h-full min-h-0 flex-col bg-background">
+  <div class="flex h-9 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-3">
+    <span class="eyebrow mr-2 flex shrink-0 items-center gap-1.5 text-muted-foreground">
+      <SquareTerminal class="size-3.5" />{t('terminal.panel')}
+    </span>
+    <div
+      role="tablist"
+      aria-label={t('terminal.tabs')}
+      class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+    >
+      {#each panel.tabs as tab (tab.id)}
+        {@const label = tabLabel(tab, nameOf)}
+        {@const current = tab.id === panel.activeTab}
+        <div
+          class={cn(
+            'group flex h-7 max-w-56 shrink-0 items-center rounded-md text-[12.5px]',
+            current ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-hover',
+          )}
+        >
+          {#if renaming === tab.id}
+            <input
+              use:focusInput
+              bind:value={draft}
+              onkeydown={onRenameKey}
+              onblur={commitRename}
+              aria-label={t('terminal.renameLabel')}
+              maxlength="80"
+              class="h-6 w-36 rounded-sm bg-background px-1.5 text-foreground ring-1 ring-ring outline-none"
+            />
+          {:else}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={current}
+              title={activePane && current ? (activePane.startedIn ?? undefined) : undefined}
+              class="flex h-full min-w-0 items-center gap-1.5 pr-1 pl-2.5"
+              onclick={() => panel.select(tab.id)}
+              ondblclick={() => startRename(tab)}
+            >
+              <span class="truncate">{label}</span>
+              {#if tab.panes.length > 1}<span class="text-faint">{tab.panes.length}</span>{/if}
+              {#if tab.panes.some((p) => p.state === 'exited' || p.state === 'failed')}
+                <span class="size-1.5 shrink-0 rounded-full bg-faint" aria-hidden="true"></span>
+              {/if}
+            </button>
+            <button
+              type="button"
+              aria-label={t('terminal.closeTab', { name: label })}
+              class="mr-1 grid size-5 place-items-center rounded-sm text-faint opacity-0 group-hover:opacity-100 hover:bg-selected hover:text-foreground focus-visible:opacity-100"
+              onclick={() => panel.closeTab(tab.id)}
+            >
+              <X class="size-3" />
+            </button>
+          {/if}
+        </div>
+      {/each}
+    </div>
+
+    <div class="flex shrink-0 items-center">
+      <IconButton label={t('terminal.new')} onclick={() => newTerminal()} disabled={!panel.started}>
+        <Plus />
+      </IconButton>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} label={t('terminal.shells')} size="icon-xs" disabled={shells.length === 0}>
+              <ChevronDown />
+            </IconButton>
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end" class="w-60">
+          {#each shells as option (option.kind)}
+            <DropdownMenu.Item onSelect={() => newTerminal(option.kind)}>
+              <SquareTerminal />{t('terminal.newShell', { shell: nameOf(option.kind) })}
+            </DropdownMenu.Item>
+          {/each}
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+      <IconButton
+        label={t('terminal.split')}
+        onclick={split}
+        disabled={!active || active.panes.length >= MAX_PANES}
+      >
+        <Columns2 />
+      </IconButton>
+      <IconButton
+        label={t('terminal.find')}
+        aria-pressed={finding}
+        onclick={() => (finding = !finding)}
+        disabled={!activePane?.shellId}
+      >
+        <Search />
+      </IconButton>
+      <IconButton
+        label={t('terminal.clear')}
+        onclick={() => activePane && views.get(activePane.id)?.clear()}
+        disabled={!activePane?.shellId}
+      >
+        <Eraser />
+      </IconButton>
+      <IconButton
+        label={t('terminal.kill')}
+        onclick={() => activePane && panel.kill(activePane.id)}
+        disabled={!activePane}
+      >
+        <Trash2 />
+      </IconButton>
+      <span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
+      <IconButton
+        label={t('terminal.hide')}
+        keys={SHORTCUT_KEYS.terminal}
+        onclick={() => ui.toggleBottom('terminal')}
+      >
+        <X />
+      </IconButton>
+    </div>
+  </div>
+
+  {#if panel.started && !panel.tipSeen}
+    <div
+      class="flex shrink-0 items-start gap-2 border-b border-border bg-sidebar px-3 py-2 text-[12.5px] text-muted-foreground"
+    >
+      <Info class="mt-0.5 size-3.5 shrink-0" />
+      <p class="min-w-0 flex-1 leading-[1.5]">{t('terminal.tip')}</p>
+      <Button size="sm" variant="ghost" onclick={() => panel.dismissTip()}>{t('terminal.tipDismiss')}</Button>
+    </div>
+  {/if}
+
+  <div class="relative min-h-0 flex-1 bg-black" bind:clientWidth={bodyWidth} bind:clientHeight={bodyHeight}>
+    {#each panel.tabs as tab (tab.id)}
+      <div class={cn('absolute inset-0 flex', tab.id !== panel.activeTab && 'hidden')}>
+        {#each tab.panes as pane, i (pane.id)}
+          {#if i > 0}<div class="w-px shrink-0 bg-white/12" aria-hidden="true"></div>{/if}
+          <ShellView
+            {pane}
+            label={tabLabel(tab, nameOf)}
+            active={tab.panes.length > 1 && pane.id === tab.activePane}
+            {register}
+            onrestart={(id) => void panel.restart(id, sizeOf(1 / tab.panes.length))}
+          />
+        {/each}
+      </div>
+    {/each}
+    {#if panel.tabs.length === 0 && panel.started}
+      <div class="absolute inset-0 grid place-items-center p-6 text-center text-[13px] text-[#a3a3a3]">
+        <div class="flex flex-col items-center gap-3">
+          {#if panel.problem}
+            <p>{t('terminal.problem', { message: panel.problem })}</p>
+          {:else if panel.detected && panel.detected.shells.length === 0}
+            <p>{t('terminal.noShell')}</p>
+          {/if}
+          {#if shells.length > 0}
+            <Button size="sm" variant="secondary" onclick={() => newTerminal()}>
+              <Plus />{t('terminal.new')}
+            </Button>
+          {/if}
+        </div>
+      </div>
+    {/if}
+    {#if finding && activePane?.shellId}
+      <FindBar
+        find={(query, backwards) => views.get(activePane.id)?.find(query, backwards) ?? false}
+        onclose={() => {
+          finding = false;
+          views.get(activePane.id)?.clearFind();
+          views.get(activePane.id)?.focus();
+        }}
+      />
+    {/if}
+  </div>
+</div>

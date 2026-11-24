@@ -1,6 +1,7 @@
 // What a key does while a terminal has focus (docs/design/ui-sessions.md 2, brief 8.7).
 // Every key belongs to the PTY except:
 //   - the reserved Ctrl+Shift chords of the app (palette, new chat), which go to the window;
+//   - Ctrl+` (the terminal panel's toggle, W3-15), which goes to the window;
 //   - Ctrl+C with a selection, Ctrl+Shift+C: copy (Ctrl+C without a selection sends ^C);
 //   - Ctrl+V, Ctrl+Shift+V, Shift+Insert: paste (the browser's paste event, which xterm.js
 //     turns into a bracketed paste when the program asked for it).
@@ -18,6 +19,7 @@ const RESERVED_CTRL_SHIFT = new Set(['KeyP', 'KeyN']);
 
 export function terminalKeyAction(e: TerminalKeyLike, hasSelection: boolean): TerminalKeyAction {
   if (e.metaKey || e.altKey) return 'pty';
+  if (e.ctrlKey && !e.shiftKey && e.code === 'Backquote') return 'app';
   if (e.ctrlKey && e.shiftKey) {
     if (RESERVED_CTRL_SHIFT.has(e.code)) return 'app';
     if (e.code === 'KeyC') return 'copy';

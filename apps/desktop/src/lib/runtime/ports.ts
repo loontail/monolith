@@ -9,6 +9,7 @@
 // action in the window: a key in the composer or the focused login console, a click (hard
 // constraint 4).
 
+import type { InputCause } from '$lib/ipc/bindings';
 import type {
   ApplyOutcome,
   BackgroundResult,
@@ -65,8 +66,11 @@ export interface TerminalSize {
 export interface TerminalSource {
   /** The runtime's terminal id, once known. */
   readonly id: string | null;
-  /** The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. */
-  write(data: string): void;
+  /**
+   * The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. A shell terminal
+   * passes the user event behind it (lib/terminal/input.ts) -> `shell_write`.
+   */
+  write(data: string, cause?: InputCause): void;
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
   /**
