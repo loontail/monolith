@@ -967,8 +967,8 @@ const SCENARIOS = {
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
   // W3-02b: per-chat choices (dev mocks): the switches with the installed list, choices that
   // wait for the next start (the pending bar), the restart dialog, a held plugin reload, the
-  // organization's policy (no switches), and the chip counting the choices. The project
-  // section is folded so the Extensions tab has the panel's height.
+  // organization's policy (no switches). The project section is folded so the Extensions
+  // tab has the panel's height.
   'ext-choices': mock('demo,ext,open:m1,panel:extensions', async (page) => {
     await foldProject(page);
     await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
@@ -995,7 +995,6 @@ const SCENARIOS = {
     await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
-  'ext-chip-choices': mock('demo,ext,ext-noerrors,ext-choices,open:m1', (page) => pause(page, 900)),
   'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
     await pause(page, 900);
     await page.locator('[data-session-trigger]').click();
