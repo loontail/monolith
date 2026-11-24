@@ -30,6 +30,7 @@
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import IconButton from '../IconButton.svelte';
   import type { TabViewProps } from '../layout/tab-kinds';
+  import RefusedFolder from '../workspace/RefusedFolder.svelte';
   import ChangeList from './ChangeList.svelte';
   import CommitBox from './CommitBox.svelte';
   import CommitDetails from './CommitDetails.svelte';
@@ -55,6 +56,7 @@
   });
   let projectState = $derived(projectId ? git.state(projectId) : undefined);
   let repo = $derived(projectId ? git.repo(projectId, base) : null);
+  let refused = $derived(projectId && !repo ? git.refusal(projectId, base) : null);
   let status = $derived(repo?.status ?? null);
 
   // ---- The log ----
@@ -83,7 +85,10 @@
         if (r.status === 'ok') {
           log = r.data;
           logError = null;
-        } else logError = r.error.message;
+        } else {
+          logError = r.error.message;
+          git.staleOn(projectId, r.error.code);
+        }
         loadMs = Math.round(performance.now() - started);
       })
       .catch((e: unknown) => {
@@ -220,6 +225,10 @@
         <span class="flex items-center gap-2">
           <LoaderCircle class="size-4 animate-spin" />{t('git.tab.loading')}
         </span>
+      {:else if refused}
+        <div class="w-full max-w-[560px] min-w-0">
+          <RefusedFolder reason={refused.reason} repository={refused.repository ? base : undefined} />
+        </div>
       {:else}
         {t('git.tab.gone', { path: base })}
       {/if}

@@ -13,7 +13,7 @@
 // - Never fetch, pull or push (hard constraint 12): no command for them exists.
 
 import { Channel } from '@tauri-apps/api/core';
-import type { FsChangeBatch, ProjectId, WorktreeId } from '$lib/ipc/bindings';
+import type { FsChangeBatch, ProjectId, RootRefusal, WorktreeId } from '$lib/ipc/bindings';
 import {
   gitApi,
   type GitApi,
@@ -152,8 +152,9 @@ export class GitStore {
   }
 
   /**
-   * True while the project's folder holds a repository (the panel lists Git only then). The
-   * first ask starts the listing.
+   * True while the project's folder holds a repository, or the workspace guard refuses it or a
+   * repository in it (the panel lists Git only then, to show it or say why not). The first
+   * ask starts the listing.
    */
   hasRepos(projectId: string | null | undefined): boolean {
     if (!projectId) return false;
@@ -162,7 +163,24 @@ export class GitStore {
       queueMicrotask(() => void this.ensure(projectId));
       return false;
     }
-    return (p.list?.repos.length ?? 0) > 0;
+    return !!p.list && (p.list.repos.length > 0 || !!p.list.refused || p.list.refusedRepos.length > 0);
+  }
+
+  /**
+   * Why the repository at `path` is not listed: the workspace guard refuses the project's
+   * folder (`repository` false) or that repository.
+   */
+  refusal(projectId: string, path: string): { reason: RootRefusal; repository: boolean } | null {
+    const list = this.list(projectId);
+    if (list?.refused) return { reason: list.refused, repository: false };
+    const key = path.toLowerCase();
+    const entry = list?.refusedRepos.find((r) => r.path.toLowerCase() === key);
+    return entry ? { reason: entry.reason, repository: true } : null;
+  }
+
+  /** A command's refusal that says the list is out of date: it is read again. */
+  staleOn(projectId: string, code: string | null | undefined): void {
+    if (code === 'repoUnknown' || code === 'repoRefused') void this.refresh(projectId);
   }
 
   /** Changed files across the project's repositories (the panel tab's count). */
@@ -221,7 +239,7 @@ export class GitStore {
     try {
       const r = await this.#deps.api.gitStatus(repoId);
       if (r.status === 'ok') this.#setStatus(projectId, repoId, r.data);
-      else if (r.error.code === 'repoUnknown') void this.refresh(projectId);
+      else this.staleOn(projectId, r.error.code);
     } catch {
       // The next change or the refresh button reads it again.
     }
@@ -354,7 +372,7 @@ export class GitStore {
             ? () => this.write(projectId, repo, write, action, call, statusOf)
             : null;
         this.failures[repo.id] = { error: r.error, retry };
-        if (r.error.code === 'repoUnknown') void this.refresh(projectId);
+        this.staleOn(projectId, r.error.code);
         return false;
       } catch (e) {
         this.failures[repo.id] = { error: errorOf(e), retry: null };

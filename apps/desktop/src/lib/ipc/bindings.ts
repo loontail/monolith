@@ -531,6 +531,11 @@ export const commands = {
 	 */
 	wsRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RootInfo[], CommandError_Serialize>(__TAURI_INVOKE("ws_roots", { scope }, options)),
 	/**
+	 *  The folders of a chat or a project that are not among its roots, and why, so that the
+	 *  views can say it instead of showing nothing.
+	 */
+	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
+	/**
 	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
 	 *  cancels.
 	 */
@@ -4073,6 +4078,20 @@ export type RefView_Serialize = {
 /**  What a page asked for and did not get. */
 export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
 
+/**  A repository that is not listed because the guard refuses it. */
+export type RefusedRepo = {
+	path: string,
+	/**  As [`RepoView::rel`]. */
+	rel: string,
+	reason: RootRefusal,
+};
+
+/**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
+export type RefusedRoot = {
+	kind: RootKind,
+	reason: RootRefusal,
+};
+
 /**  What a reload did. */
 export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
 
@@ -4218,6 +4237,10 @@ export type RepoList = RepoList_Serialize | RepoList_Deserialize;
 export type RepoList_Deserialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused?: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Deserialize[],
 	/**  Repositories found past the first 32. */
 	more: number,
@@ -4231,6 +4254,10 @@ export type RepoList_Deserialize = {
 export type RepoList_Serialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Serialize[],
 	/**  Repositories found past the first 32. */
 	more: number,
@@ -4366,6 +4393,18 @@ export type RootPath = {
 	path: string,
 	isDir: boolean,
 };
+
+/**  Why a folder is not a root (what the UI says in place of its files). */
+export type RootRefusal = 
+/**  The folder is in Dardanus's data folder (worktrees and attachments aside). */
+"dataRoot" | 
+/**
+ *  Refused otherwise: a protected place, a device path, or a folder Windows does not let
+ *  this user open.
+ */
+"denied" | 
+/**  The folder is gone, is not a folder, or could not be read. */
+"unavailable";
 
 /**  What a rule does with a matching tool call. */
 export type RuleBehavior = "allow" | "ask" | "deny";

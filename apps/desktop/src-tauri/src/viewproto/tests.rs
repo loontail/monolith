@@ -300,14 +300,14 @@ fn the_embedded_build_holds_only_reviewed_files() {
 #[test]
 fn the_main_csp_frames_the_view_origin_only() {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
-    for key in ["csp", "devCsp"] {
-        let csp = conf["app"]["security"][key].as_str().unwrap();
-        let d = directives(csp);
-        assert_eq!(d["frame-src"], [ORIGIN], "{key}");
-        assert!(!d["script-src"].iter().any(|s| s.contains("wasm")), "{key}: 'wasm-unsafe-eval' only in viewer pages");
-        assert!(!d["connect-src"].iter().any(|s| s.contains("dardanus-view")), "{key}: bytes go over IPC");
-        assert!(!d.get("child-src").is_some_and(|v| v.iter().any(|s| s != "'none'")), "{key}");
-    }
+    let d = directives(conf["app"]["security"]["csp"].as_str().unwrap());
+    assert_eq!(d["frame-src"], [ORIGIN]);
+    assert!(!d["script-src"].iter().any(|s| s.contains("wasm")), "'wasm-unsafe-eval' only in viewer pages");
+    assert!(!d["connect-src"].iter().any(|s| s.contains("dardanus-view")), "bytes go over IPC");
+    assert!(!d.get("child-src").is_some_and(|v| v.iter().any(|s| s != "'none'")));
+    // The dev page has the same policy: Vite sends it (scripts/lib/dev-csp.mjs). Tauri would
+    // not send a `devCsp` on desktop.
+    assert!(conf["app"]["security"]["devCsp"].is_null(), "one policy, in `csp`");
 }
 
 /// The live frame probe (`node scripts/frame-probe.mjs`) ran against this Tauri stack and
@@ -328,7 +328,7 @@ fn the_frame_probe_ran_on_this_tauri_stack() {
     }
     assert_eq!(
         record["app"], "embedded assets, the shipped CSP",
-        "run the probe on a debug build with embedded assets (`tauri build --debug --no-bundle`): `tauri dev` loads \n         the Vite server directly, without the app's CSP"
+        "run the probe on a debug build with embedded assets (`tauri build --debug --no-bundle`): `tauri dev` loads \n         the Vite server's page, not the embedded one"
     );
     let checks = record["checks"].as_array().unwrap();
     for check in checks {

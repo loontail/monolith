@@ -292,6 +292,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
+            crate::workspace::ws_refused_roots,
             crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
@@ -510,6 +511,7 @@ mod tests {
             "profileSetKind",
             "sessionTerminalCommand",
             "wsRoots",
+            "wsRefusedRoots",
             "wsPickFile",
             "wsWatch",
             "wsUnwatch",

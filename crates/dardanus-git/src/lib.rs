@@ -73,6 +73,8 @@ pub struct HookFile {
 pub struct RepoRoots {
     /// `--show-toplevel`: the checkout the folder is in (backslashes).
     pub top_level: PathBuf,
+    /// `--git-dir`, absolute: this checkout's own git folder (HEAD, the index).
+    pub git_dir: PathBuf,
     /// `--git-common-dir`, absolute: shared by every worktree of the repository.
     pub common_dir: PathBuf,
 }
