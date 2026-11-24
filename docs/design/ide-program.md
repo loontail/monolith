@@ -823,6 +823,18 @@ Each package follows the roadmap's format.
   - LibreOffice starts only on a click, and only when it is installed (a spawn counter).
 - **Constraints.** Brief §9.2; C10 (LibreOffice macros: run it headless on a temp copy with macros off; the flags are the WP's, guess); C12.
 
+#### W4-03b Agent-aware editing, part two · M
+- **Goal.** The part of W4-03 that its merge left (lead decision, 2026-11-24).
+- **In.**
+  - Attribution of disk changes as "outside Dardanus" and "chat X (command)".
+  - "Open proposed edit" from a card, and the card's warning for a dirty file.
+  - Follow the agent.
+  - No "Add selection" or "Add file" chip for files the Read deny rules match.
+  - Shell-made changes in the review queue. W4-03's queue reads the edit tools' patches only; W4-04b's per-turn snapshots can feed its `buildTurns`.
+- **Areas.** `lib/workspace/*` (review, attribution), `components/workspace/*`, `components/cards/*` (through the registry), the composer chips.
+- **Depends on.** W4-03; W4-04b for the shell-made changes.
+- **Constraints.** C4 (drafts only; the decision stays in the card, and tool input is never edited); C9; C11.
+
 #### W4-04b Git, part two · L
 - **Goal.** The part of W4-04 that its merge left (lead decision, 2026-11-24).
 - **In.**
@@ -910,7 +922,7 @@ Each package follows the roadmap's format.
 |---|---|
 | **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes, and registers the `preview` tab kind. Depends on W3-13 phase B in addition; W3-14 is soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
 | **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
-| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. W4-03 keeps attribution ("chat X", "chat X (command)", "outside Dardanus"), changed-line marks, "Revert agent change", the proposed-edit view, the review queue, line comments, chips and Follow the agent, and registers the `diff` and `review` tab kinds. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
+| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. **Merged** (e7201a3): "Edited by <chat>" marks, changed-line marks, Revert per hunk and file, the review queue, line comments and range chips, and the `diff` and `review` tab kinds. Moved to W4-03b: attribution as "chat X (command)" and "outside Dardanus", the proposed-edit view and the dirty-file card warning, Follow the agent, chips withheld for Read-denied files, and shell-made changes in the queue. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
 | **W4-04** | Depends on W3-14 instead of W4-02. **No `gix`** (lead decision at the merge, 2026-11-24): the user's own `git.exe`, through `dardanus-git`, stays the only git engine. It is fast enough: 10k commits show rows after about 850 ms, and normal scrolling has a frame p95 of 6.2 ms. **Merged** (e101c54). What it left moved to W4-04b. Adds branch create (rename and delete are in W4-04b), and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
 | **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search view in the context panel's project section (`PROJECT_VIEWS`, one line each in `PROJECT_VIEW_VIEWS` and `PROJECT_VIEW_SHOWN`). Workspace symbols come from W4-10. |
 | **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
@@ -1022,7 +1034,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 1. W3-06a; W3-13 phase B; W3-14.
 2. W3-15 and W4-12, each whenever it is done (W3-15 after W3-13 phase B).
 3. W3-06b, after W3-01a as planned.
-4. W4-05, W4-04, W4-03; then W4-04b; then W4-12 if it is not in yet, then W4-10.
+4. W4-05, W4-04, W4-03; then W4-04b and W4-03b; then W4-12 if it is not in yet, then W4-10.
 5. W4-02, W4-11, W4-01, W5-05a.
 6. W5-04, then W5-05b, then W5-09.
 7. W5-08.
