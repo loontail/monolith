@@ -294,17 +294,29 @@ mod tests {
     /// options that say so, in the app and in the browser pane's engine.
     #[test]
     fn every_environment_keeps_its_crash_reports() {
+        /// Test modules in files of their own (their needles are not calls).
+        const TESTS: [&str; 3] = ["tests.rs", "live.rs", "acl.rs"];
         fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
             for entry in std::fs::read_dir(dir).unwrap().flatten() {
                 let path = entry.path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
                 if path.is_dir() {
                     walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs")
-                    && path.file_name().is_some_and(|n| n != "tests.rs")
-                {
-                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-                    let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap().to_owned();
-                    out.push((path.file_name().unwrap().to_string_lossy().into_owned(), code));
+                } else if name.ends_with(".rs") && !TESTS.contains(&name.as_str()) {
+                    let text = std::fs::read_to_string(&path).unwrap().replace(
+                        "
+", "
+",
+                    );
+                    let code = text
+                        .split(
+                            "#[cfg(test)]
+mod tests {",
+                        )
+                        .next()
+                        .unwrap()
+                        .to_owned();
+                    out.push((name, code));
                 }
             }
         }
@@ -324,10 +336,7 @@ mod tests {
             assert_eq!(calls(".set_is_custom_crash_reporting_enabled(false)"), 0, "{file}");
             // A window without it would get an environment wry makes.
             let windows = calls("WebviewWindowBuilder::from_config(") + calls("WebviewWindowBuilder::new(");
-            // ipc/acl.rs is a test module of the mock runtime.
-            if file != "acl.rs" {
-                assert_eq!(windows, calls(".with_environment("), "{file}");
-            }
+            assert_eq!(windows, calls(".with_environment("), "{file}");
             if options > 0 {
                 made.push(file.as_str());
             }
