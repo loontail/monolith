@@ -252,6 +252,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_mcp_toggle,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
+            // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
+            crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,

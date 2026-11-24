@@ -38,8 +38,11 @@
 //!   `get_task_output` and `cancel_async_message` (`control.rs`,
 //!   `scenarios/{background,work}.rs`), the MCP requests `mcp_status`, `mcp_toggle` and
 //!   `mcp_reconnect` (`mcp.rs`: the server presets of `FAKE_CLAUDE_MCP`, the launch
-//!   folder's `.mcp.json`, pending servers that settle, the `mcp login` marker); any other
-//!   subtype gets an error response.
+//!   folder's `.mcp.json`, pending servers that settle, the `mcp login` marker),
+//!   `list_permission_rules` (`rules.rs`: the command line's rules, the host's grants and
+//!   `FAKE_CLAUDE_PERMISSION_RULES`); any other subtype gets an error response. MCP
+//!   elicitations go to the Elicitation hook first, then, with the stdio host, as
+//!   `elicitation` control requests (`scenarios/elicit.rs`).
 //! - **Extensions in init.** `mcp_servers` (`{name, status, source}` from the current MCP
 //!   state), `skills` (with the launch folder's `.claude/skills/<name>/SKILL.md` names),
 //!   `terminal_slash_commands`; `FAKE_CLAUDE_EXTENSIONS=rich` adds skills, plugins, a
@@ -107,6 +110,7 @@
 mod control;
 mod init;
 pub(crate) mod mcp;
+mod rules;
 mod scenarios;
 mod turn;
 
@@ -137,7 +141,7 @@ const KNOBS: &[Knob] = &[
 
 /// Every knob of the structured mode, for the registry.
 pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(mcp::KNOBS).chain(scenarios::knobs())
+    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(mcp::KNOBS).chain(rules::KNOBS).chain(scenarios::knobs())
 }
 
 /// When `system/init` is sent (`FAKE_CLAUDE_STREAM_INIT`).
@@ -324,6 +328,11 @@ struct Chat {
     goal: Option<String>,
     /// The texts of this process's last user messages (`/recap`), at most 50.
     prompts: Vec<String>,
+    /// `--add-dir` folders (`list_permission_rules`' workspace folders).
+    add_dirs: Vec<String>,
+    /// The rules and folders the host granted on `can_use_tool` answers (`rules.rs`).
+    granted: Vec<Value>,
+    granted_dirs: Vec<Value>,
 }
 
 fn emit(v: &Value) {
@@ -429,6 +438,9 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         },
         goal: None,
         prompts: Vec::new(),
+        add_dirs: p.values("add-dir").iter().map(|d| d.to_string()).collect(),
+        granted: Vec::new(),
+        granted_dirs: Vec::new(),
         s,
     };
     if let Some(tool) = p.value("permission-prompt-tool")

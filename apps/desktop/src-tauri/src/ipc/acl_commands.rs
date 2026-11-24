@@ -88,6 +88,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_mcp_toggle",
     "session_mcp_reconnect",
     "session_mcp_sign_in",
+    // ---- Permissions (sessions/permissions.rs; W3-07) ----
+    "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",

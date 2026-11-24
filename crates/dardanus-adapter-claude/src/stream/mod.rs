@@ -30,6 +30,7 @@ mod assistant;
 mod checklist;
 pub mod extensions;
 mod init;
+pub mod permissions;
 mod result;
 pub mod results;
 mod schedule;

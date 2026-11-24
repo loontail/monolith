@@ -504,6 +504,9 @@ pub enum ReadRequest {
     /// The MCP servers with their status, tools and errors (W3-02a): an open Extensions
     /// view on its schedule (`McpWatch`), or a click's follow-up read.
     McpStatus,
+    /// The rules the session applies, with their sources, its workspace folders, managed-only
+    /// and the settings files it skipped (W3-07): an open Permissions view, on open only.
+    ListPermissionRules,
 }
 
 impl ReadRequest {
@@ -514,6 +517,7 @@ impl ReadRequest {
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
+            ReadRequest::ListPermissionRules => ControlSubtype::ListPermissionRules,
         }
     }
 
@@ -537,6 +541,8 @@ impl ReadRequest {
             ReadRequest::GetTaskOutput { task_id } => json!({ "subtype": "get_task_output", "task_id": task_id }),
             // shape: the Python SDK's `mcp_status` (no `liveReply`; its meaning is unverified).
             ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
+            // shape: sdk.d.ts:5125-5127, no fields.
+            ReadRequest::ListPermissionRules => json!({ "subtype": "list_permission_rules" }),
         }
     }
 }
@@ -1241,6 +1247,7 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
+            ReadRequest::ListPermissionRules,
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1417,6 +1424,12 @@ mod tests {
             wire("r1", UserRequest::McpToggle { server: "docs".into(), enabled: false }.body()),
             "{\"request\":{\"enabled\":false,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-07: the rules of an open Permissions view (no fields).
+        assert_eq!(
+            wire("r1", ReadRequest::ListPermissionRules.body()),
+            "{\"request\":{\"subtype\":\"list_permission_rules\"},\"request_id\":\"r1\",\"type\":\"control_request\"}
+"
+        );
         assert_eq!(
             wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
             "{\"request\":{\"serverName\":\"plugin:issue-kit:tracker\",\"subtype\":\"mcp_reconnect\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
@@ -1450,6 +1463,7 @@ mod tests {
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
+            ReadRequest::ListPermissionRules,
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [
