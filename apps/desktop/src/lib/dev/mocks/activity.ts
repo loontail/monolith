@@ -3,12 +3,23 @@
 // after its turn ended, then ends with its task (`taskEnded`) and the CLI's
 // task-notification turn (W2-13, CU-05); W2-10's controls (Stop on its block, the Esc and
 // Stop confirm, the "finishing background work" refusal) and notes (a chat held open past
-// its idle time, a chat closed to make room). W3-01a adds the Activity tab here. Paths use
+// its idle time, a chat closed to make room). W3-01a: the Activity view's scenarios
+// (`act`, `act-turn`, `act-perf`, built in ./activityView.ts) and their controls. Paths use
 // placeholders.
 
 import type { Value } from '$lib/ipc/client';
 import type { TaskOutputView } from '$lib/runtime/types';
 import { fail, later, ok, type MockArea } from './registry';
+import {
+  moveToBackground,
+  playActivity,
+  playForeground,
+  playMany,
+  seedActivity,
+  shellOutput,
+  startProgress,
+  stopTask as stopActivityTask,
+} from './activityView';
 import { p, Script } from './script';
 import type { MockSession } from './world';
 
@@ -65,12 +76,17 @@ export const activity: MockArea = {
     'bg-held': 'with bg-agent: a wakeup is pending and the chat was held open past its idle time (the note)',
     'bg-evicted': 'm2 was closed to make room for another chat of its account (the note)',
     'bg-refusal': 'sends are refused: Claude Code is finishing background work (backgroundWork, with Stop)',
+    act: 'W3-01a: m1 has a background agent and the agent it started (both report progress), a background dev server, a pending wakeup and a finished agent',
+    'act-turn':
+      'with act: a new turn runs `cargo test` in the foreground when m1 opens (the activity line; Run in background after 2 s)',
+    'act-perf': 'm1 has 20 background tasks that report progress every 50 ms (the frame budget)',
   },
   gate: (world) =>
     world.flags.has('bg-refusal')
       ? fail('backgroundWork', 'Claude Code is finishing background work in this chat; stop it to continue')
       : null,
   seed: (world) => {
+    if (world.flags.has('act')) seedActivity(world.session(world.chat('m1')));
     if (!world.flags.has('bg-agent')) return;
     const s = new Script('m1-bg');
     s.user('Map the session runtime in the background while I look at the PR.');
@@ -172,6 +188,16 @@ export const activity: MockArea = {
       e.status('exited', 10);
       s.play(e);
     }
+    if (
+      (world.flags.has('act') || world.flags.has('act-perf')) &&
+      s.chat.id === 'm1' &&
+      s.handlers.length === 1
+    ) {
+      if (world.flags.has('act')) playActivity(world, s);
+      if (world.flags.has('act-perf')) playMany(world, s);
+      startProgress(world, s, world.flags.has('act-perf') ? 50 : 1_200);
+      if (world.flags.has('act-turn')) playForeground(s);
+    }
     if (!world.flags.has('bg-agent') || s.chat.id !== 'm1' || s.handlers.length !== 1) return;
     if (world.flags.has('bg-turn')) {
       // A new turn while the agent runs: Esc now asks first (W2-10).
@@ -236,14 +262,22 @@ export const activity: MockArea = {
       // Stop on a background task: it ends `stopped` (the CLI's notification), no turn.
       stopTask: async (sessionId, taskId) => {
         const s = world.sessions.get(sessionId);
+        if (s?.running && stopActivityTask(world, s, taskId)) return ok(null);
         if (!s?.running || taskId !== TASK_ID || !world.flags.has('bg-agent'))
           return fail('unknownTask', 'no running task has that id');
         later(350, () => endAgent(s, 'stopped'));
         return ok(null);
       },
-      background: async () => fail('noTurnRunning', 'nothing runs in the foreground'),
-      taskOutput: async (_sessionId, taskId) =>
-        taskId === 'bash_1'
+      background: async (sessionId, toolUseId) => {
+        const s = world.sessions.get(sessionId);
+        if (s?.running && toolUseId && moveToBackground(world, s, toolUseId))
+          return ok({ backgrounded: [toolUseId] });
+        return fail('noTurnRunning', 'nothing runs in the foreground');
+      },
+      taskOutput: async (_sessionId, taskId) => {
+        const view = shellOutput(world, taskId);
+        if (view && (world.flags.has('act') || world.flags.has('act-perf'))) return ok(view);
+        return taskId === 'bash_1'
           ? ok<TaskOutputView>({
               text: '> dev\n> vite --port 5173\n\n  VITE ready in 312 ms\n  ➜  Local: http://localhost:5173/\n',
               totalBytes: 92,
@@ -251,7 +285,8 @@ export const activity: MockArea = {
               source: 'file',
               cached: false,
             })
-          : fail('unknownTask', 'no task has that id'),
+          : fail('unknownTask', 'no task has that id');
+      },
       cancelQueued: async () => fail('notQueued', 'that message is not waiting any more'),
     },
   }),

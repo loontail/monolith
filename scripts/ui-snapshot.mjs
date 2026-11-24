@@ -360,10 +360,51 @@ const SCENARIOS = {
     await page.locator('[data-subagent] [data-task-stop]').last().hover();
     await pause(page, 300);
   }),
-  // Esc while a turn runs beside a background agent: the confirm lists what ends.
+  // Esc while a turn runs beside a background agent: since W3-01a's perTaskStopAffordance
+  // the interrupt spares it, and the note says what keeps running (W2-10's confirm is gone).
   'chat-bg-confirm': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
     await pause(page, 1800);
     await page.keyboard.press('Escape');
+    await pause(page, 500);
+  }),
+  // W3-01a (docs/design/activity.md): the activity line while things run (a foreground
+  // `cargo test`, "Run in background", the background counts).
+  'activity-line': mock('demo,act,act-turn,open:m1', (page) => pause(page, 5600)),
+  // The Activity tab: a nested agent tree, a background shell, a scheduled wakeup, the
+  // finished agent; then the shell's output tail (read on the click, refreshed while open).
+  'activity-tab': mock('demo,act,open:m1,panel:activity', (page) => pause(page, 1500)),
+  'activity-output': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await pause(page, 4500);
+  }),
+  // Per-item Stop: the agent's row asks first (it names the agent it started), then it ends.
+  // Writes activity-stop-1-ask.png on the way.
+  'activity-stop': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-task-row="a7d03c9e5f21b8640"] [data-task-stop]').first().click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'activity-stop-1-ask.png') });
+    await page.locator('[data-task-confirm-stop]').click();
+    await pause(page, 1200);
+  }),
+  // Stop all in the tab: the confirm lists every background task; nothing is written yet.
+  'activity-stop-all': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-activity-stop-all]').click();
+    await pause(page, 500);
+  }),
+  // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
+  'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {
+    await pause(page, 3000);
+    await page.keyboard.press('Escape');
+    await pause(page, 700);
+  }),
+  // Stop chat while background work runs: what ends, with End process.
+  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
+    await pause(page, 900);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
     await pause(page, 500);
   }),
   // The chat menu's Stop with a background agent and a pending wakeup.
@@ -937,6 +978,12 @@ const SCENARIOS = {
     const p95 = await framesP95(page, 300);
     console.log(`ui-snapshot: streaming rAF p95 ${p95.toFixed(1)} ms`);
   }),
+  // W3-01a Accept: 20 tasks reporting progress keep rAF p95 under 16 ms (Activity tab open).
+  'perf-activity': mock('demo,act-perf,open:m1,panel:activity', async (page) => {
+    await pause(page, 1500);
+    const p95 = await framesP95(page, 300);
+    console.log(`ui-snapshot: activity rAF p95 ${p95.toFixed(1)} ms`);
+  }),
   'perf-scroll': mock('long,open:m1', async (page) => {
     await pause(page, 800);
     const scroller = page.getByRole('log', { name: 'Conversation' });
@@ -1315,23 +1362,46 @@ const SCENARIOS = {
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Esc opens
-  // the confirm (nothing written), Cancel closes it, then the agent's own Stop ends it.
-  // Writes live-bg-1-confirm.png and live-bg-2-cancelled.png on the way.
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
+  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the note says the agent
+  // keeps running; then the agent's own Stop ends it. Writes live-bg-1-esc.png on the way.
   'live-bg': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
     await page.keyboard.press('Escape');
-    await pause(page, 500);
-    await page.screenshot({ path: join(outDir, 'live-bg-1-confirm.png') });
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await pause(page, 500);
-    await page.screenshot({ path: join(outDir, 'live-bg-2-cancelled.png') });
+    await pause(page, 900);
+    await page.screenshot({ path: join(outDir, 'live-bg-1-esc.png') });
     await page.locator('[data-subagent] [data-task-stop]').last().click();
     await pause(page, 1500);
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
+  },
+  // W3-01a live (fake-claude): background agents with a child, a dev server and a wakeup;
+  // the Activity tab, the shell's output, the agent's Stop (it asks), Esc on a long reply.
+  // Writes live-activity-1-tab.png, -2-output.png, -3-ask.png and -4-esc.png on the way.
+  'live-activity': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'background nested bgshell wakeup: map the crates and start the dev server');
+    await pause(page, 2500);
+    if (!(await page.locator('[data-activity-tab]').isVisible().catch(() => false))) {
+      await page.locator('[data-activity-counts]').click();
+      await pause(page, 600);
+    }
+    await page.screenshot({ path: join(outDir, 'live-activity-1-tab.png') });
+    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await pause(page, 4500);
+    await page.screenshot({ path: join(outDir, 'live-activity-2-output.png') });
+    await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'live-activity-3-ask.png') });
+    await page.locator('[data-task-confirm-stop]').click();
+    await pause(page, 1500);
+    await typeInComposer(page, 'lengthy reply please');
+    await pause(page, 2000);
+    await page.keyboard.press('Escape');
+    await pause(page, 1200);
+    await page.screenshot({ path: join(outDir, 'live-activity-4-esc.png') });
   },
 };
 
