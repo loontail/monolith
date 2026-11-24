@@ -1,49 +1,46 @@
 <script lang="ts">
-  // DEV ONLY (W3-13 phase A). The Files view (W3-14 registers the real one in SIDEBAR_VIEWS):
-  // the root switcher (the chat's folder, the project, its worktrees), a lazy tree with
-  // "changed by a chat" and git marks, ignored entries dimmed, and the same account footer as
-  // the Chats view. Static.
+  // DEV ONLY (W3-13 phase A2). The context panel's Files view (project scope; W3-14 builds the
+  // real one): a root row (the project's folder, or the chat's worktree when the chat runs in
+  // one), a lazy tree with "changed by a chat" and git marks, ignored entries dimmed and a
+  // nested repository badged. Static.
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FileCode from '@lucide/svelte/icons/file-code';
   import FilePlus from '@lucide/svelte/icons/file-plus';
   import FileText from '@lucide/svelte/icons/file-text';
-  import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import GitBranch from '@lucide/svelte/icons/git-branch';
   import ListCollapse from '@lucide/svelte/icons/list-collapse';
-  import AccountMenu from '$lib/components/AccountMenu.svelte';
   import { cn } from '$lib/utils';
   import { TREE } from './fixtures';
 </script>
 
-<aside
-  aria-label="Files"
-  class="flex w-[var(--sidebar-w)] shrink-0 flex-col border-r border-border bg-sidebar"
->
-  <header class="flex h-9 shrink-0 items-center gap-1 pr-2 pl-2">
-    <div class="flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] font-medium text-foreground">
-      <Folder class="size-4 shrink-0 text-muted-foreground" />
-      <span class="truncate">dardanus</span>
-      <ChevronDown class="size-3.5 shrink-0 text-faint" />
-    </div>
+<div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex h-8 shrink-0 items-center gap-1 pr-2 pl-3 text-[12px]">
+    <span class="flex min-w-0 items-center gap-1 text-muted-foreground" title="Root: the project's folder">
+      <span class="truncate">C:\src\dardanus</span>
+      <ChevronDown class="size-3 shrink-0 text-faint" />
+    </span>
     <span class="ml-auto flex items-center text-faint">
-      <span class="grid size-6 place-items-center" title="New file"><FilePlus class="size-3.5" /></span>
-      <span class="grid size-6 place-items-center" title="New folder"><FolderPlus class="size-3.5" /></span>
+      <span class="grid size-6 place-items-center" title="New file"><FilePlus class="size-[13px]" /></span>
+      <span class="grid size-6 place-items-center" title="New folder">
+        <FolderPlus class="size-[13px]" />
+      </span>
       <span class="grid size-6 place-items-center" title="Collapse all">
-        <ListCollapse class="size-3.5" />
+        <ListCollapse class="size-[13px]" />
       </span>
     </span>
-  </header>
+  </div>
 
-  <ul class="min-h-0 flex-1 overflow-hidden px-2 pt-0.5 pb-3 text-[12.5px]" role="tree">
+  <ul class="min-h-0 flex-1 overflow-hidden px-2 pb-3 text-[12.5px]" role="tree">
     {#each TREE as node, i (i)}
       <li
         role="treeitem"
         aria-selected={node.selected ?? false}
         aria-expanded={node.dir ? (node.open ?? false) : undefined}
         class={cn(
-          'relative flex h-[26px] items-center gap-1.5 rounded-md pr-2 text-body',
+          'relative flex h-6 items-center gap-1.5 rounded-md pr-2 text-body',
           node.selected && 'bg-selected text-foreground',
           node.ignored && 'opacity-45',
         )}
@@ -65,6 +62,14 @@
           <FileText class="size-3.5 shrink-0 text-faint" />
         {/if}
         <span class={cn('min-w-0 flex-1 truncate', node.agent && 'text-foreground')}>{node.name}</span>
+        {#if node.repo}
+          <span
+            class="flex items-center gap-1 text-[11px] text-faint"
+            title="A repository of its own (see Git)"
+          >
+            <GitBranch class="size-3" />repo
+          </span>
+        {/if}
         {#if node.agent}
           <span title="Changed by a chat, not reviewed"><Bot class="size-3 text-muted-foreground" /></span>
         {/if}
@@ -74,6 +79,4 @@
       </li>
     {/each}
   </ul>
-
-  <AccountMenu />
-</aside>
+</div>
