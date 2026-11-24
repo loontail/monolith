@@ -1,12 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
 decision-makers: lead agent (docs/design/ide-program.md W4-10; L16); W4-10 (the client's rules below)
 ---
 
 # Language-server trust, lifecycle and edits in the editor
 
-The number 0020 is the next free one on `main` at 04b01e0; it may change at merge. It completes [ADR 0014](0014-language-servers-download-and-hosting.md), which owns downloads and the process.
+It completes [ADR 0014](0014-language-servers-download-and-hosting.md), which owns downloads and the process.
 
 ## Context and Problem Statement
 
