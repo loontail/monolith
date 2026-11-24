@@ -12,6 +12,7 @@ mod instance;
 mod ipc;
 mod links;
 mod logging;
+mod lsp_manager;
 mod navigation;
 mod ops;
 mod paths;
@@ -121,11 +122,16 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
+    // The language-server manager (W4-12): local only here; the opt-in update check, off by
+    // default, is the only request it may make without a click.
+    let lsp = Arc::new(lsp_manager::LspState::open(&paths));
+    lsp.startup();
     let state = AppState { paths, store, warnings };
 
     let app = tauri::Builder::default()
         .manage(state)
         .manage(Arc::clone(&runtime))
+        .manage(Arc::clone(&lsp))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);
@@ -148,7 +154,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
             api.prevent_exit();
         }
-        tauri::RunEvent::Exit => runtime.shutdown_blocking(),
+        tauri::RunEvent::Exit => {
+            lsp.shutdown();
+            runtime.shutdown_blocking();
+        }
         _ => {}
     });
     tracing::info!(code, "Dardanus exiting");

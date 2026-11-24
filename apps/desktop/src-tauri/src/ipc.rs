@@ -244,6 +244,24 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::worktrees::worktree_removal_check,
             crate::worktrees::worktree_remove,
             crate::worktrees::worktree_open_folder,
+            // ---- Language servers (lsp_manager.rs) ----
+            crate::lsp_manager::lsp_overview,
+            crate::lsp_manager::lsp_install,
+            crate::lsp_manager::lsp_install_update,
+            crate::lsp_manager::lsp_cancel_install,
+            crate::lsp_manager::lsp_remove,
+            crate::lsp_manager::lsp_check_updates,
+            crate::lsp_manager::lsp_set_check_on_start,
+            crate::lsp_manager::lsp_set_choice,
+            crate::lsp_manager::lsp_use_installed_node,
+            crate::lsp_manager::lsp_prompt,
+            crate::lsp_manager::lsp_prompt_answer,
+            crate::lsp_manager::lsp_launch_preview,
+            crate::lsp_manager::lsp_confirm_start,
+            crate::lsp_manager::lsp_start,
+            crate::lsp_manager::lsp_send,
+            crate::lsp_manager::lsp_stop,
+            crate::lsp_manager::lsp_output,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -363,6 +381,12 @@ mod tests {
             "worktreeRemovalCheck",
             "worktreeRemove",
             "worktreeOpenFolder",
+            "lspOverview",
+            "lspInstall",
+            "lspCheckUpdates",
+            "lspPrompt",
+            "lspStart",
+            "lspSend",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

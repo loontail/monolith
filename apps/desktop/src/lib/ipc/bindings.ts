@@ -315,6 +315,79 @@ export const commands = {
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
 	/**  Opens Explorer on the worktree's folder. */
 	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
+	/**
+	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  detection found, the choices. Local only: opening Settings makes no request.
+	 */
+	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
+	/**
+	 *  "Download" / "Reinstall" (a click): downloads the catalog's version from its official
+	 *  source, verifies it and installs it. Progress arrives on `on_progress`.
+	 */
+	lspInstall: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { serverId, onProgress }, options)),
+	/**
+	 *  "Install <version>" after a check found a newer version with its publisher's digest (a
+	 *  click). The digests come from that check, never from the webview.
+	 */
+	lspInstallUpdate: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install_update", { serverId, onProgress }, options)),
+	/**  "Cancel" during a download (a click). Returns whether an install was running. */
+	lspCancelInstall: (serverId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { serverId }, options)),
+	/**
+	 *  "Remove" (a click): stops the server's running instances, then deletes every installed
+	 *  version. Returns the bytes freed.
+	 */
+	lspRemove: (serverId: string, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { serverId }, options)),
+	/**
+	 *  "Check for updates" (a click): asks each entry's update source (all entries, or
+	 *  `server_ids`). Installing a newer version is a separate click.
+	 */
+	lspCheckUpdates: (serverIds: string[] | null, options?: InvokeOptions) => typedError<UpdateItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("lsp_check_updates", { serverIds }, options)),
+	/**  "Check for language-server updates when Dardanus starts" (a click; off by default). */
+	lspSetCheckOnStart: (enabled: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_check_on_start", { enabled }, options)),
+	/**
+	 *  Which server runs for a language (a click): Managed, an Installed path detection found, a
+	 *  Custom `.exe` with arguments, or none.
+	 */
+	lspSetChoice: (language: string, choice: Choice | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_choice", { language, choice }, options)),
+	/**
+	 *  "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
+	 *  the version it printed; `None` returns to Dardanus's own Node.js.
+	 */
+	lspUseInstalledNode: (path: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("lsp_use_installed_node", { path }, options)),
+	/**
+	 *  Whether to ask "Install the <language> language server …?" now, with what it would
+	 *  install. Local only.
+	 */
+	lspPrompt: (language: string, options?: InvokeOptions) => typedError<PromptView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt", { language }, options)),
+	/**
+	 *  The user's answer (a click). "Download and use" records the choice; the UI's next call,
+	 *  from the same click, is `lsp_install`. "Never" sticks across restarts.
+	 */
+	lspPromptAnswer: (language: string, answer: PromptAnswer, installedPath: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt_answer", { language, answer, installedPath }, options)),
+	/**
+	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
+	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+	 *  executable's hash before its first start in this run.
+	 */
+	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
+	/**
+	 *  The user's first-start confirmation (a click, L16) for exactly the launch the dialog
+	 *  showed. Refused with `launchChanged` when the launch changed since, and with
+	 *  `trustRequired` while the folder is not trusted.
+	 */
+	lspConfirmStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, fingerprint: string, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_confirm_start", { language, projectId, worktreeId, fingerprint }, options)),
+	/**
+	 *  Starts `language`'s server in the project (or worktree) folder, or attaches to the one
+	 *  running there. Refused with `trustRequired` until the folder is trusted and with
+	 *  `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+	 */
+	lspStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent_Deserialize>, options?: InvokeOptions) => typedError<HostInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_start", { language, projectId, worktreeId, onMessage, onEvent }, options)),
+	/**  One message to the server (the client's `send`). */
+	lspSend: (hostId: string, message: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_send", { hostId, message }, options)),
+	/**  Ends a server (its input closes; the job ends it after a short grace). */
+	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
+	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
+	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 };
 
 /** Events */
@@ -513,6 +586,15 @@ export type CheckState =
 "warns" | 
 /**  The check could not run: the user confirms it before removal. */
 "unknown";
+
+/**  Which server runs for a language. */
+export type Choice = 
+/**  The catalog server Dardanus downloaded. */
+{ kind: "managed"; server: string } | 
+/**  A catalog server installed outside Dardanus, at a path detection found. */
+{ kind: "installed"; server: string; path: string } | 
+/**  A program and arguments the user entered. */
+{ kind: "custom"; program: string; args: string[] };
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
@@ -754,12 +836,56 @@ export type ForeignWorktree_Serialize = {
 	locked: boolean,
 };
 
+/**  One install found. */
+export type Found = {
+	server: string,
+	/**  The program (or, for `npmGlobal`, the script Node runs). */
+	path: string,
+	via: Via,
+};
+
 /**  A hook `git worktree add` will run. */
 export type HookView = {
 	/**  `reference-transaction` or `post-checkout`. */
 	name: string,
 	/**  The file git runs (resolved through `core.hooksPath`). */
 	path: string,
+};
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent = HostEvent_Serialize | HostEvent_Deserialize;
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Deserialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code?: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Serialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  A running server, as the client sees it. */
+export type HostInfo = HostInfo_Serialize | HostInfo_Deserialize;
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Deserialize = {
+	hostId: string,
+	launch: ServerLaunch_Deserialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
+};
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Serialize = {
+	hostId: string,
+	launch: ServerLaunch_Serialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
 };
 
 /**  What a profile's login looked like when it was added (brief 5.3). */
@@ -808,6 +934,18 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
+};
+
+/**  An installed version, as the UI shows it. */
+export type InstalledView = {
+	version: string,
+	/**  `catalog` or `update`. */
+	origin: string,
+	installedAt: number,
+	diskSize: number,
+	path: string,
+	/**  The publisher checks that passed at install time. */
+	checks: string[],
 };
 
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
@@ -931,6 +1069,63 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 
 export type ItemId = string;
 
+/**  One language and its choice. */
+export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
+
+/**  One language and its choice. */
+export type LanguageView_Deserialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice?: Choice | null,
+	prompt?: PromptAnswer | null,
+};
+
+/**  One language and its choice. */
+export type LanguageView_Serialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice: Choice | null,
+	prompt: PromptAnswer | null,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview = LaunchPreview_Serialize | LaunchPreview_Deserialize;
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Deserialize = {
+	launch: ServerLaunch_Deserialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Serialize = {
+	launch: ServerLaunch_Serialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  Where a launch comes from. */
+export type LaunchSource = 
+/**  Downloaded and verified by Dardanus (`lsp\<id>\<version>\`). */
+"managed" | 
+/**  Installed outside Dardanus, found by detection, picked by the user. */
+"installed" | 
+/**  A program and arguments the user entered. */
+"custom";
+
 /**  How a sign-in runs. */
 export type LoginMode = 
 /**
@@ -990,6 +1185,38 @@ export type ModelInfo_Serialize = {
 };
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview = Overview_Serialize | Overview_Deserialize;
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Deserialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Deserialize[],
+	languages: LanguageView_Deserialize[],
+	checkOnStart: boolean,
+	lastCheck?: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Serialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Serialize[],
+	languages: LanguageView_Serialize[],
+	checkOnStart: boolean,
+	lastCheck: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Where an install is. */
+export type Phase = "downloading" | "verifying" | "extracting" | 
+/**  `npm ci` from the shipped lockfile. */
+"installing" | "done";
 
 /**  Emitted (event name `policy-changed`) when a watched view changed. */
 export type PolicyChanged = PolicyChanged_Serialize | PolicyChanged_Deserialize;
@@ -1322,6 +1549,12 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type Progress = {
+	phase: Phase,
+	received: number,
+	total: number,
+};
+
 export type ProjectId = string;
 
 /**  One project as the UI sees it. */
@@ -1333,6 +1566,44 @@ export type ProjectItem = {
 	path: string,
 	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
 	missing: boolean,
+};
+
+/**  The answer to "Install the <language> language server …?". */
+export type PromptAnswer = 
+/**  "Download and use": the managed server is chosen (the download is its own click). */
+"download" | 
+/**  "Use installed …": an installed server is chosen. */
+"useInstalled" | 
+/**  "Not now": no prompt again; Settings and the editor's passive offer stay. */
+"notNow" | 
+/**  "Never for <language>": no prompt and no offer again. */
+"never";
+
+/**  The first-open prompt for one language. */
+export type PromptView = PromptView_Serialize | PromptView_Deserialize;
+
+/**  The first-open prompt for one language. */
+export type PromptView_Deserialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server?: ServerView_Deserialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer?: PromptAnswer | null,
+};
+
+/**  The first-open prompt for one language. */
+export type PromptView_Serialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server: ServerView_Serialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer: PromptAnswer | null,
 };
 
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
@@ -1438,6 +1709,29 @@ export type RuntimeStatus_Serialize = {
 	warnings: RuntimeWarning_Serialize[],
 };
 
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView = RuntimeView_Serialize | RuntimeView_Deserialize;
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Deserialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready?: string | null,
+};
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Serialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready: string | null,
+};
+
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
@@ -1530,6 +1824,112 @@ export type SendResult_Serialize = {
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
 	 */
 	itemId: string | null,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Deserialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version?: string | null,
+	source: LaunchSource,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Serialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version: string | null,
+	source: LaunchSource,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView = ServerView_Serialize | ServerView_Deserialize;
+
+/**  One catalog entry with its state. */
+export type ServerView_Deserialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released?: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote?: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note?: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime?: RuntimeView_Deserialize | null,
+	installed?: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update?: UpdateStatus_Deserialize | null,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView_Serialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime: RuntimeView_Serialize | null,
+	installed: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update: UpdateStatus_Serialize | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -1900,6 +2300,42 @@ export type TrustStatus_Serialize = {
 
 export type TurnId = string;
 
+/**  One server's answer from "Check for updates". */
+export type UpdateItem = UpdateItem_Serialize | UpdateItem_Deserialize;
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Deserialize = {
+	server: string,
+	status: UpdateStatus_Deserialize,
+};
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Serialize = {
+	server: string,
+	status: UpdateStatus_Serialize,
+};
+
+/**  A check's answer for one server. */
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Deserialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason?: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Serialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /**
@@ -1927,6 +2363,9 @@ export type VendorSessionRef_Serialize = {
 	transcriptPath: string | null,
 	startedAt: Timestamp,
 };
+
+/**  How an install was found. */
+export type Via = "path" | "folder" | "rustup" | "npmGlobal";
 
 export type WarningCode = 
 /**  The database is not enabled yet; settings are kept for this run only. */

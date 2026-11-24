@@ -710,6 +710,7 @@ dependencies = [
  "dardanus-adapter-claude",
  "dardanus-core",
  "dardanus-git",
+ "dardanus-lsp-manager",
  "dardanus-pty",
  "dardanus-store",
  "futures-util",
