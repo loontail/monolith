@@ -39,7 +39,7 @@ impl Chat {
                         json!("User has approved your plan. You can now start coding."),
                         false,
                         None,
-                        Value::Null,
+                        super::results::exit_plan(input["plan"].as_str().unwrap_or("")),
                     );
                     notes.push(format!("The plan was approved; mode {mode}."));
                 }

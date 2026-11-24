@@ -164,7 +164,8 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   - An ask rule in `--settings` `permissions.ask` (`Tool`, `Tool(content)`, `Tool(prefix:*)`) makes the Bash or Read call it matches ask, with `decision_reason_type: "rule"` and `matched_ask_rule {source: "flagSettings", tool_name, rule_content}`. This covers the subagent's Read, which then carries `agent_id`.
   - AskUserQuestion carries `requires_user_interaction: true`. It and ask-rule calls ask in bypass and auto mode too.
   - Without the flag, AskUserQuestion and ExitPlanMode are unavailable and approvals go to a PermissionRequest hook or are denied.
-- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `screenshot` (an MCP browser screenshot: a PNG image block and `resourceLinks`), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Tool results carry `tool_use_result` in the documented shape of their tool (Read, Bash, Agent, Grep, TodoWrite, ExitPlanMode, AskUserQuestion, MCP; W2-09), unless `FAKE_CLAUDE_TOOL_USE_RESULT` says `none` or `unknown`.
 - Knobs, all listed in `fake-claude --help`:
 
   | Knob | Effect |
@@ -173,6 +174,9 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_API_KEY_SOURCE` | Overrides `apiKeySource` in init and `initialize`. |
   | `FAKE_CLAUDE_STREAM_INIT` | `per-message` (default), `start` or `first-message`. |
   | `FAKE_CLAUDE_THINKING_DISPLAY` | `omitted` (default) or `summarized`. |
+  | `FAKE_CLAUDE_TOOL_USE_RESULT` | `full` (default: the documented shape per tool), `none`, or `unknown` (an unknown shape for every tool). |
+  | `FAKE_CLAUDE_READ` | `text` (default: the README) or `image` (a PNG: an image block and the image `tool_use_result`). |
+  | `FAKE_CLAUDE_SCREENSHOT_PX` | `<w>x<h>` of the `screenshot` and `FAKE_CLAUDE_READ=image` PNGs (default 1280x800). |
   | `FAKE_CLAUDE_CAPABILITIES` | A comma-separated list that replaces init's `capabilities` (unset: the 22 of 2.1.330; empty: `[]`; items trimmed, empty items dropped). The interrupt receipt, `cancel_queued` and `command_lifecycle` follow the list. |
   | `FAKE_CLAUDE_PLAN` | `account.subscriptionType` (default `max`; empty: none). |
   | `FAKE_CLAUDE_HEARTBEAT_MS` | The heartbeat interval (default 30000; `0`: none). |

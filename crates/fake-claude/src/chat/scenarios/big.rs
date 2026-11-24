@@ -1,6 +1,6 @@
 //! `big`: a Grep call with a 100 KB tool result.
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
@@ -15,7 +15,8 @@ impl Chat {
             "tool_use",
             1,
         )?;
-        self.tool_result(&id, json!("x".repeat(100_000)), false, None, Value::Null);
+        let text = "x".repeat(100_000);
+        self.tool_result(&id, json!(text), false, None, super::results::grep_content(&text));
         notes.push("The search found many lines.".into());
         Ok(())
     }

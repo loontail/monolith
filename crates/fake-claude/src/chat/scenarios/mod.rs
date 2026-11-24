@@ -12,6 +12,7 @@ mod big;
 mod elicit;
 mod plan;
 mod read;
+mod results;
 mod thinking;
 mod todo;
 
@@ -22,10 +23,11 @@ use super::{Chat, Stop};
 use crate::knobs::Knob;
 
 pub(super) use background::Background;
+pub(super) use results::shaped;
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, results::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -63,6 +65,9 @@ impl Chat {
         }
         if lower.contains("elicit") {
             self.elicit(notes);
+        }
+        if lower.contains("screenshot") {
+            self.screenshot(acc, notes)?;
         }
         Ok(())
     }
