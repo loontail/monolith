@@ -1,7 +1,7 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
-//! `get_settings`; any other subtype gets an error response) and the `can_use_tool`
-//! requests it sends to the permission host.
+//! `get_settings`, `get_context_usage`, `get_usage`; any other subtype gets an error
+//! response) and the `can_use_tool` requests it sends to the permission host.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -242,9 +242,19 @@ impl Chat {
                 log("get_settings", json!({}));
                 ok(json!({
                     "effective": { "env": { "FAKE_CLAUDE_SECRET": "fake-secret-value" }, "model": self.s.model },
-                    "sources": [{ "source": "flagSettings" }, { "source": "userSettings" }],
-                    "applied": { "effort": self.effective_effort(), "ultracode": self.ultracode, "model": self.s.model }
+                    "sources": [{ "source": "flagSettings", "settings": { "env": { "PROJECT_API_TOKEN": "fake-token-value" } } }, { "source": "userSettings" }],
+                    "applied": { "effort": super::scenarios::capped(self.effective_effort()), "ultracode": self.ultracode, "model": self.s.model }
                 }));
+            }
+            Some("get_context_usage") => match self.context_usage_reply(&req) {
+                Ok(reply) => ok(reply),
+                Err(error) => emit(
+                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": error } }),
+                ),
+            },
+            Some("get_usage") => {
+                let reply = self.usage_reply(&req);
+                ok(reply);
             }
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();

@@ -323,6 +323,7 @@ impl Chat {
             }
         }
         let call_output = output_tokens + (acc.thinking - thinking_before);
+        self.last_context = input_tokens + CACHE_READ + call_output;
         // shape: the API's `message_delta.usage` (protocol.md §1.5): the real output count of
         // the call, with the input and cache counts beside it.
         let delta_usage = if legacy {
@@ -449,6 +450,17 @@ impl Chat {
         self.s.record_user(&prompt);
         if prompt.trim() == "/clear" {
             self.clear_conversation(&acc, started);
+            return None;
+        }
+        if let Some(text) = self.local_report(&prompt) {
+            self.in_turn = false;
+            let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
+            emit(&r);
+            self.answering = None;
+            (self.echo_stream, self.echo_assistant) = (false, false);
+            if self.queue.is_empty() {
+                self.session_state("idle");
+            }
             return None;
         }
         self.s.fire("UserPromptSubmit", json!({ "prompt": prompt }));

@@ -18,10 +18,12 @@ mod results;
 mod settings;
 mod thinking;
 mod todo;
+mod usage;
 mod vanish;
 mod work;
 
 pub(super) use thinking::thinking_omitted;
+pub(super) use usage::capped;
 
 use super::turn::Acc;
 use super::{Chat, Stop};
@@ -32,7 +34,7 @@ pub(super) use results::shaped;
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS, usage::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -100,6 +102,9 @@ impl Chat {
         }
         if lower.contains("diskfull") {
             self.disk_full(acc);
+        }
+        if lower.contains("limits") {
+            self.plan_limits(notes);
         }
         Ok(())
     }
