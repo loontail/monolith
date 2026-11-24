@@ -174,7 +174,7 @@
             <X class="size-3.5" />
           </button>
         </div>
-        <div class="min-h-0 flex-1 surface-paper">
+        <div class="min-h-0 flex-1 bg-paper">
           <ViewerFrame
             page="html"
             {owner}

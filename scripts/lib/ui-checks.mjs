@@ -100,7 +100,9 @@ export function lowContrast(page) {
       if (!box || box.width < 2 || box.height < 2) continue;
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden') continue;
-      if (el.closest(`${content}, [disabled], [aria-disabled="true"], [data-disabled], [inert], .shimmer, .sr-only`)) continue;
+      // xterm.js keeps its own contrast; box drawings and dim text have their own rules there.
+      const skip = `${content}, .xterm, [disabled], [aria-disabled="true"], [data-disabled], [inert], .shimmer, .sr-only`;
+      if (el.closest(skip)) continue;
       const ground = behind(el);
       if (!ground) continue;
       const shownAs = opacity(el);

@@ -232,7 +232,7 @@
       >
         {#snippet row(r)}
           {#if r.kind === 'queued'}
-            <div style:padding-top="{spacePx(r.space)}px" class="opacity-75" data-queued>
+            <div style:padding-top="{spacePx(r.space)}px" data-queued>
               {#if r.first}
                 <p
                   class="mb-1.5 flex items-center justify-end gap-1.5 text-caption text-faint"
@@ -291,7 +291,7 @@
           {#if waiting.length > 0 && !atEnd}
             <button
               type="button"
-              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention shadow-pop transition-colors hover:bg-hover"
+              class="flex h-8 items-center gap-1.5 rounded-full border border-attention-fill/40 surface-card px-3 text-label text-attention transition-colors hover:bg-hover"
               onclick={jumpToCard}
             >
               <CircleAlert class="size-3.5" />
@@ -301,7 +301,7 @@
           {#if !atEnd}
             <button
               type="button"
-              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted shadow-pop transition-colors hover:text-fg"
+              class="grid size-8 place-items-center rounded-full border border-line-strong surface-card text-muted transition-colors hover:text-fg"
               aria-label={t('chat.jumpToLatest')}
               title={t('chat.jumpToLatest')}
               onclick={() => list?.scrollToBottom()}

@@ -2978,9 +2978,12 @@ const SCENARIOS = {
     await page
       .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
+    // The mock's language server asks at every Rust file, and covers the tree at this size.
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/tests/resize.rs"]')
       .dblclick();
+    await page.getByRole("button", { name: "Not now" }).click();
     await page
       .locator('[data-file-row="crates/monolith-pty/src/lib.rs"]')
       .dblclick();

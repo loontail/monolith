@@ -109,7 +109,7 @@
       </div>
     </div>
   {:else}
-    <div class="relative min-h-0 flex-1 surface-paper">
+    <div class="relative min-h-0 flex-1 bg-paper">
       {#if available}
         <ViewerFrame
           page="html"

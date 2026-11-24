@@ -95,7 +95,7 @@
                 role="gridcell"
               >
                 {#if cell !== null && cell !== undefined}{cell}{:else if columns[c]?.hint !== undefined}<span
-                    class="text-faint/60 italic"
+                    class="text-faint italic"
                   >
                     {t('preview.data.null')}
                   </span>{/if}

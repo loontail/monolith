@@ -144,7 +144,7 @@
           </button>
         {/each}
       </nav>
-      <div class="relative min-w-0 flex-1 surface-paper">
+      <div class="relative min-w-0 flex-1 bg-paper">
         {#if book && available?.available}
           <ViewerFrame
             page="html"
