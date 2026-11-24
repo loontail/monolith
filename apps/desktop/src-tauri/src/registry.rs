@@ -569,6 +569,54 @@ mod tests {
         );
     }
 
+    /// The whole way of an entry: off at startup, asked once on a click, added from the page
+    /// that was loaded, and from nowhere else.
+    #[test]
+    fn an_entry_is_added_only_from_a_loaded_page_of_a_registry_that_is_on() {
+        use dardanus_core::library::LibraryScope;
+        use dardanus_core::mcp_library::{McpAddRequest, McpInputs, McpServerDef};
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let registries = Registries::default();
+        // A new installation: nothing is on, nothing was asked.
+        assert!(list(&load(&rt)).iter().all(|r| !r.on));
+        assert_eq!(turned_on(&rt, "official").unwrap_err().code.as_deref(), Some("registryOff"));
+        let server = Server::start();
+        let mut saved = load(&rt);
+        add_custom(&mut saved, "Local", &server.base()).unwrap();
+        save(&rt, &saved).unwrap();
+        let request = |version: &str| McpAddRequest::Registry {
+            name: "weather".into(),
+            scope: LibraryScope::User,
+            registry_id: "custom-1".into(),
+            entry: "io.example/weather".into(),
+            version: version.into(),
+            option: "package:0".into(),
+            inputs: McpInputs([("env:WEATHER_API_KEY".to_string(), "fake-key".to_string())].into()),
+        };
+        let draft = |version: &str| crate::mcp_library::draft(&rt, &registries, request(version));
+        let code = |version: &str| draft(version).unwrap_err().code.unwrap();
+        assert_eq!(code("1.4.2"), "registryOff");
+        saved.custom[0].on = true;
+        save(&rt, &saved).unwrap();
+        assert_eq!(code("1.4.2"), "entryExpired", "no page was loaded");
+        assert_eq!((registries.fetcher.requests(), server.asked().len()), (0, 0));
+        let registry = turned_on(&rt, "custom-1").unwrap();
+        search(&registries, &registry, "", Instant::now()).unwrap();
+        let d = draft("1.4.2").unwrap();
+        assert_eq!(d.server.command_line().unwrap(), ["npx", "-y", "@example/weather-mcp@1.4.2", "--units", "metric"]);
+        assert!(matches!(d.server, McpServerDef::Local { .. }));
+        // Another version than the listed one, or the registry turned off since.
+        assert_eq!(code("9.9.9"), "entryExpired");
+        saved.custom[0].on = false;
+        save(&rt, &saved).unwrap();
+        assert_eq!(code("1.4.2"), "registryOff");
+        assert_eq!(server.asked().len(), 1, "adding asks nothing more");
+        // What was typed is nowhere in the store.
+        assert!(!format!("{:?}", rt.store.setting_get(SETTING).unwrap()).contains("fake-key"));
+    }
+
     /// Cached for an hour; another search, another page and Refresh ask again.
     #[test]
     fn answers_are_cached_for_an_hour() {

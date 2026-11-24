@@ -285,6 +285,11 @@ const ERROR: Readonly<Record<string, MessageKey>> = {
   signInRunning: 'mcp.error.signInRunning',
 };
 
+/** The runtime's message as a sentence. */
+export function sentence(message: string): string {
+  return message.charAt(0).toUpperCase() + message.slice(1);
+}
+
 /** A refusal in the app's own words, or null (its message is shown). */
 export function errorKey(code: string | null | undefined): MessageKey | null {
   return (code && ERROR[code]) || null;

@@ -11,7 +11,7 @@
   import { isRemote, ownScope, serverActions, type KnownServer } from '$lib/library/mcpModel';
   import type { LibraryScope } from '$lib/library/port';
   import type { ProjectId } from '$lib/runtime/types';
-  import { app, library, sessions } from '$lib/stores';
+  import { app, library, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import AddDialog from './mcp/AddDialog.svelte';
   import LoginDialog from './mcp/LoginDialog.svelte';
@@ -21,6 +21,8 @@
   let { locked = false }: { locked?: boolean } = $props();
   const t = i18n.t;
   const mcp = library.mcp;
+  /** Offered for the project scopes when the view shows the account alone. */
+  let openProject = $derived(app.chat(ui.chatId ?? '')?.session.projectId ?? null);
   const clock = (ms: number) =>
     new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -126,12 +128,17 @@
 {/snippet}
 
 {#if mcp.view === 'browse'}
-  <RegistryBrowser {locked} />
+  <RegistryBrowser {locked} {openProject} />
 {:else}
   {#if mcp.available}
     <div class="mb-3 flex items-center gap-2">
       {#if !locked}
-        <Button variant="outline" size="sm" onclick={() => mcp.startAdd()} data-mcp-add-by-hand>
+        <Button
+          variant="outline"
+          size="sm"
+          onclick={() => mcp.startAdd(null, openProject)}
+          data-mcp-add-by-hand
+        >
           {t('mcp.addByHand')}
         </Button>
       {/if}

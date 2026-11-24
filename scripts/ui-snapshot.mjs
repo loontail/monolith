@@ -109,7 +109,8 @@ const fillEntry = async (page, account) => {
 const reviewEntry = async (page, account) => {
   await fillEntry(page, account);
   await page.locator('[data-mcp-review]').click();
-  await pause(page, 500);
+  // Longer than the store's READ_MS: a click sooner runs nothing.
+  await pause(page, 800);
 };
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
@@ -1759,7 +1760,7 @@ const SCENARIOS = {
     await page.locator('[data-mcp-probe]').click();
     await pause(page, 500);
     await page.locator('[data-server-remove="docs"]').click();
-    await pause(page, 400);
+    await pause(page, 800);
   }),
   'mcp-remove-sign-out-failed': mock('demo,library,mcplib,mcplib-signout', async (page) => {
     await SCENARIOS['mcp-remove'].run(page);

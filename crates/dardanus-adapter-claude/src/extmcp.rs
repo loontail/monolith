@@ -360,7 +360,7 @@ impl ClaudeAdapter {
         };
         let plan = McpPlan {
             commands: vec![McpPlanCommand { program: "claude".into(), args: run.command.args()? }],
-            stdin: Some(serde_json::to_string_pretty(&draft.server.masked_config()).unwrap_or_default()),
+            stdin: Some(draft.server.masked_text()),
             child_env: secret.map(|_| CLIENT_SECRET_ENV.to_string()).into_iter().collect(),
             folder: kind.into(),
             folder_path: path,

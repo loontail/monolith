@@ -9,7 +9,14 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
-  import { clashes, errorKey, missingInputs, stateKey, type KnownServer } from '$lib/library/mcpModel';
+  import {
+    clashes,
+    errorKey,
+    missingInputs,
+    sentence,
+    stateKey,
+    type KnownServer,
+  } from '$lib/library/mcpModel';
   import type { LibraryScope } from '$lib/library/port';
   import { app, library, links } from '$lib/stores';
   import EntryInputs from './EntryInputs.svelte';
@@ -63,7 +70,7 @@
   }
   const message = (code: string | null | undefined, text: string) => {
     const key = errorKey(code);
-    return key ? t(key) : text;
+    return key ? t(key) : sentence(text);
   };
 </script>
 
@@ -261,8 +268,16 @@
                 {r.reconnected + r.nextStart + r.failed === 0
                   ? t('mcp.done.noChats')
                   : [
-                      r.reconnected ? t('mcp.done.reconnected', { count: r.reconnected }) : '',
-                      r.nextStart ? t('mcp.done.later', { count: r.nextStart }) : '',
+                      r.reconnected === 1
+                        ? t('mcp.done.reconnected.one')
+                        : r.reconnected
+                          ? t('mcp.done.reconnected', { count: r.reconnected })
+                          : '',
+                      r.nextStart === 1
+                        ? t('mcp.done.later.one')
+                        : r.nextStart
+                          ? t('mcp.done.later', { count: r.nextStart })
+                          : '',
                       r.failed ? t('mcp.done.notReconnected', { count: r.failed }) : '',
                     ]
                       .filter(Boolean)
@@ -271,30 +286,30 @@
             {:else}<p class="text-muted-foreground">{t('mcp.done.nextStart')}</p>{/if}
           </div>
         {/if}
-
-        {#if flow.phase === 'failed' || flow.error}
-          <div
-            class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error"
-            role="alert"
-            data-outcome="failed"
-            data-mcp-error={flow.error?.code ?? flow.outcome?.state}
-          >
-            <CircleAlert class="mt-0.5 size-3.5 shrink-0" />
-            <div class="min-w-0 select-text">
-              {#if flow.outcome && !flow.outcome.ok}
-                {@const key = stateKey(flow.outcome.state)}
-                {#if key}<p>{t(key)}</p>{/if}
-                <p class="break-words whitespace-pre-wrap">{flow.outcome.message}</p>
-              {:else if flow.error}
-                <p class="break-words whitespace-pre-wrap">{message(flow.error.code, flow.error.message)}</p>
-              {/if}
-              {#if flow.phase === 'failed'}
-                <p class="text-[11.5px] text-muted-foreground">{t('mcp.failed.values')}</p>
-              {/if}
-            </div>
-          </div>
-        {/if}
       </div>
+
+      {#if flow.phase === 'failed' || flow.error}
+        <div
+          class="flex items-start gap-1.5 text-[12.5px] leading-5 text-state-error"
+          role="alert"
+          data-outcome="failed"
+          data-mcp-error={flow.error?.code ?? flow.outcome?.state}
+        >
+          <CircleAlert class="mt-0.5 size-3.5 shrink-0" />
+          <div class="min-w-0 select-text">
+            {#if flow.outcome && !flow.outcome.ok}
+              {@const key = stateKey(flow.outcome.state)}
+              {#if key}<p>{t(key)}</p>{/if}
+              <p class="break-words whitespace-pre-wrap">{flow.outcome.message}</p>
+            {:else if flow.error}
+              <p class="break-words whitespace-pre-wrap">{message(flow.error.code, flow.error.message)}</p>
+            {/if}
+            {#if flow.phase === 'failed'}
+              <p class="text-[11.5px] text-muted-foreground">{t('mcp.failed.values')}</p>
+            {/if}
+          </div>
+        </div>
+      {/if}
 
       <Dialog.Footer>
         {#if flow.phase === 'done'}

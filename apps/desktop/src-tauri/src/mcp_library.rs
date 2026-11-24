@@ -46,7 +46,7 @@ fn scoped(scope: LibraryScope, project_id: Option<ProjectId>) -> Option<ProjectI
 }
 
 /// The server a request names (blocking).
-fn draft(rt: &Runtime, registries: &Registries, request: McpAddRequest) -> Result<McpDraft, CommandError> {
+pub(crate) fn draft(rt: &Runtime, registries: &Registries, request: McpAddRequest) -> Result<McpDraft, CommandError> {
     match request {
         McpAddRequest::Manual { name, scope, server } => Ok(McpDraft { name, scope, server }),
         McpAddRequest::Registry { name, scope, registry_id, entry, version, option, inputs } => {
@@ -345,9 +345,10 @@ mod tests {
         for file in ["mcp_library.rs", "registry.rs"] {
             let text = std::fs::read_to_string(dir.join(file)).unwrap().replace("\r\n", "\n");
             let code = text.split("#[cfg(test)]").next().unwrap();
-            for line in code.lines().filter(|l| l.contains("tracing::")) {
+            for call in code.split("tracing::").skip(1) {
+                let call = call.split(");").next().unwrap_or("");
                 for word in ["request", "draft", "inputs", "query", "url", "value", "removal"] {
-                    assert!(!line.contains(word), "{file}: {line}");
+                    assert!(!call.contains(word), "{file}: {call}");
                 }
             }
             if file == "mcp_library.rs" {

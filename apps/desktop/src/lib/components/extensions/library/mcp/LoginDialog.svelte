@@ -105,7 +105,9 @@
               <span class="text-body">
                 {t('mcp.login.done')}
                 {#if flow.result?.reconnected}
-                  {t('mcp.login.reconnected', { count: flow.result.reconnected })}
+                  {flow.result.reconnected === 1
+                    ? t('mcp.login.reconnected.one')
+                    : t('mcp.login.reconnected', { count: flow.result.reconnected })}
                 {/if}
               </span>
             {:else if flow.phase === 'failed'}

@@ -620,6 +620,15 @@ impl McpServerDef {
         self.json(mask_arg, |f| if f.is_secret() { masked(&f.value) } else { f.value.clone() }, mask_url)
     }
 
+    /// The masked JSON as text: one key per line, in the order Claude Code's docs use.
+    pub fn masked_text(&self) -> String {
+        let config = self.masked_config();
+        let order = ["type", "command", "args", "env", "url", "headers", "oauth"];
+        let lines: Vec<String> =
+            order.iter().filter_map(|k| config.get(*k).map(|v| format!("  \"{k}\": {}", spaced(v)))).collect();
+        format!("{{\n{}\n}}", lines.join(",\n"))
+    }
+
     fn json(
         &self,
         arg: impl Fn(&McpArg, bool) -> String,
@@ -833,6 +842,20 @@ impl McpServerDef {
             }
         }
         out
+    }
+}
+
+/// JSON on one line, with a space after each `,` and `:` outside texts.
+fn spaced(v: &Value) -> String {
+    match v {
+        Value::Array(a) => format!("[{}]", a.iter().map(spaced).collect::<Vec<_>>().join(", ")),
+        Value::Object(o) if o.is_empty() => "{}".into(),
+        Value::Object(o) => {
+            let pairs: Vec<String> =
+                o.iter().map(|(k, v)| format!("{}: {}", Value::String(k.clone()), spaced(v))).collect();
+            format!("{{ {} }}", pairs.join(", "))
+        }
+        other => other.to_string(),
     }
 }
 
@@ -1310,6 +1333,12 @@ mod tests {
         );
         assert_eq!(def.masked_config()["env"], json!({ "API_KEY": MASK, "LOG_LEVEL": "info", "REGION": MASK }));
         assert!(def.notes().contains(&"secretInArgs"));
+        // What is shown is that JSON, nothing left out.
+        let shown: Value = serde_json::from_str(&def.masked_text()).unwrap();
+        assert_eq!(shown, def.masked_config());
+        assert!(
+            def.masked_text().starts_with("{\n  \"type\": \"stdio\",\n  \"command\": \"npx\",\n  \"args\": [\"-y\", ")
+        );
         let def = remote(
             &format!("https://mcp.example.invalid/v1?region=eu&api_key={SECRET}"),
             vec![field("Authorization", &format!("Bearer {SECRET}"), false), field("X-Team", "core", false)],

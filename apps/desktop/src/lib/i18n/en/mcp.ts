@@ -116,6 +116,8 @@ export const mcp = area(['mcp.'], {
   'mcp.scope.project': 'Everyone who uses {project}',
   'mcp.scope.projectNote':
     'Written to .mcp.json in the repository. Takes no literal secrets: use ${VAR} references, or sign in afterwards.',
+  'mcp.scope.aProject': 'one project',
+  'mcp.scope.pickProject': 'Pick a project at the top first.',
   'mcp.scope.share': 'Share it: this changes a file of the repository, and the folder asks for trust again.',
 
   'mcp.review.title': 'Add {name}?',
@@ -170,7 +172,9 @@ export const mcp = area(['mcp.'], {
   'mcp.done.reconnect': 'Reconnect in open chats',
   'mcp.done.nextStart': 'Chats get it at their next start.',
   'mcp.done.reconnected': 'Reconnected in {count} chats.',
+  'mcp.done.reconnected.one': 'Reconnected in 1 chat.',
   'mcp.done.later': '{count} get it at their next start.',
+  'mcp.done.later.one': '1 gets it at its next start.',
   'mcp.done.notReconnected': '{count} could not reconnect now.',
   'mcp.done.noChats': 'No open chat of this account runs now.',
   'mcp.failed.edit': 'Edit and try again',
@@ -190,6 +194,7 @@ export const mcp = area(['mcp.'], {
   'mcp.login.run': 'Sign in',
   'mcp.login.done': 'Signed in.',
   'mcp.login.reconnected': 'Reconnected in {count} open chats.',
+  'mcp.login.reconnected.one': 'Reconnected in 1 open chat.',
 
   'mcp.error.needsProject': 'Pick a project first.',
   'mcp.error.entryExpired': 'This entry was read too long ago. Search for it again.',

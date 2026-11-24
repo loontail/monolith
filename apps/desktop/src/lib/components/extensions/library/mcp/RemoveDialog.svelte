@@ -7,7 +7,7 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { errorKey, stateKey } from '$lib/library/mcpModel';
+  import { errorKey, sentence, stateKey } from '$lib/library/mcpModel';
   import { app, library } from '$lib/stores';
   import PlanView from './PlanView.svelte';
   import ScopePicker from './ScopePicker.svelte';
@@ -27,7 +27,7 @@
   let needsShare = $derived(flow?.scope === 'project' && !flow.share);
   const message = (code: string | null | undefined, text: string) => {
     const key = errorKey(code);
-    return key ? t(key) : text;
+    return key ? t(key) : sentence(text);
   };
 </script>
 

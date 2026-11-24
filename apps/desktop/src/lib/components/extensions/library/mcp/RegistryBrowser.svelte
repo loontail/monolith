@@ -11,11 +11,12 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorKey, firstOption, kindKey, reasonKey } from '$lib/library/mcpModel';
   import type { McpRegistry, RegistryEntry } from '$lib/library/mcpPort';
+  import type { ProjectId } from '$lib/runtime/types';
   import { library, links } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../../../IconButton.svelte';
 
-  let { locked }: { locked: boolean } = $props();
+  let { locked, openProject = null }: { locked: boolean; openProject?: ProjectId | null } = $props();
   const t = i18n.t;
   const mcp = library.mcp;
   let name = $state('');
@@ -212,7 +213,7 @@
 
     {#if last}
       <div class="mb-1 flex items-center gap-2 text-[11.5px] text-faint">
-        <span class="min-w-0 flex-1 truncate" data-mcp-as-of>
+        <span class="min-w-0 flex-1" data-mcp-as-of>
           {t('mcp.registry.asOf', { count: entries.length, time: clock(last.asOf) })}
           {#if last.cached}· {t('mcp.registry.cached')}{/if}
           {#if skipped > 0}· {t('mcp.registry.skipped', { count: skipped })}{/if}
@@ -294,7 +295,7 @@
                   size="sm"
                   class="h-6 px-2 text-[12px]"
                   aria-label={t('mcp.entry.addName', { name: e.title ?? e.name })}
-                  onclick={() => mcp.startAdd(e)}
+                  onclick={() => mcp.startAdd(e, openProject)}
                   data-mcp-entry-add={e.name}
                 >
                   {t('mcp.entry.add')}

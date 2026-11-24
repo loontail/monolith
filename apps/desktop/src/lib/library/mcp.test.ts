@@ -13,7 +13,7 @@ import { en } from '$lib/i18n/en';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { library } from '$lib/stores';
 import type { Component } from 'svelte';
-import { McpLibrary } from './mcp.svelte';
+import { McpLibrary, READ_MS } from './mcp.svelte';
 import {
   blockKey,
   clashes,
@@ -190,18 +190,29 @@ function fakePort(over: { on?: boolean; plan?: Partial<McpPlan>; outcome?: Parti
 }
 type Fake = ReturnType<typeof fakePort>;
 
-function store(port: Fake, at: { project?: string | null; own?: boolean } = {}) {
+/** A clock on which every look is a second later: each button was there to be read. */
+function slow(): () => number {
+  let t = 0;
+  return () => (t += 1_000);
+}
+
+function store(port: Fake, at: { project?: string | null; own?: boolean } = {}, now = slow()) {
   return new McpLibrary({
     port: () => port,
     at: () => ({ profileId: 'work', projectId: at.project ?? null, ownSetup: at.own ?? false }),
+    now,
   });
 }
 /** Every call that runs the CLI. */
 const cliCalls = (p: Fake) =>
   [p.add, p.remove, p.reconnect, p.signIn, p.signInConsole].reduce((n, f) => n + f.mock.calls.length, 0);
 
-async function reviewed(port: Fake, at: { project?: string | null; own?: boolean } = {}) {
-  const s = store(port, at);
+async function reviewed(
+  port: Fake,
+  at: { project?: string | null; own?: boolean } = {},
+  now: () => number = slow(),
+) {
+  const s = store(port, at, now);
   s.startAdd();
   const flow = present(s.add);
   flow.name = 'weather';
@@ -425,6 +436,50 @@ describe('adding a server', () => {
     const shown = html(PlanView, { plan: plan({ blocked: { code: 'denied', organization: true } }) });
     expect(shown).toContain('data-mcp-blocked="denied"');
     expect(shown).toContain(en['mcp.blocked.denied']);
+  });
+
+  it('a double-click on Review or Run does not run what nobody read', async () => {
+    let now = 5_000;
+    const port = fakePort({ plan: { ownSetup: true } });
+    const { s, flow } = await reviewed(port, { own: true }, () => now);
+    expect(flow.phase).toBe('review');
+    now += READ_MS - 1;
+    await s.runAdd(user);
+    expect(flow.phase).toBe('review');
+    now += 1;
+    await s.runAdd(user);
+    expect(flow.phase).toBe('ownSetup');
+    // The second half of that double-click lands on "Change it".
+    await s.runAdd(user);
+    expect(port.add).not.toHaveBeenCalled();
+    now += READ_MS;
+    await s.runAdd(user);
+    expect(port.add).toHaveBeenCalledTimes(1);
+    await s.startRemove({ name: 'weather', scope: 'user', remote: false }, null);
+    await s.runRemove(user);
+    expect(present(s.remove).phase).toBe('review');
+    s.startSignIn({ server: 'docs', scope: 'user', projectId: null });
+    await s.runSignIn(user);
+    expect(present(s.signIn).phase).toBe('confirm');
+    expect(port.remove).not.toHaveBeenCalled();
+    expect(port.signIn).not.toHaveBeenCalled();
+  });
+
+  it('a server with its own Authorization header has nothing to sign in to', async () => {
+    for (const [name, remote] of [
+      ['Authorization', false],
+      ['X-Team', true],
+    ] as const) {
+      const port = fakePort({
+        plan: {
+          runs: { kind: 'url', words: [], url: 'https://x.invalid/mcp', downloads: null },
+          fields: [{ place: 'header', name, secret: true, reference: false }],
+        },
+      });
+      const { s } = await reviewed(port);
+      await s.runAdd(user);
+      expect(s.added.get('work')?.[0]?.remote).toBe(remote);
+    }
   });
 
   it('adds an entry by naming it, with the values it asks for', async () => {

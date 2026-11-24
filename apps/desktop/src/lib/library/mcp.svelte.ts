@@ -42,6 +42,12 @@ import type {
 } from './mcpPort';
 import type { LibraryScope } from './port';
 
+/**
+ * A button that runs something takes a click only this long after it appeared: it stands where
+ * the one before it stood, so the second half of a double-click must not run what nobody read.
+ */
+export const READ_MS = 400;
+
 export type RunPhase = 'form' | 'planning' | 'review' | 'ownSetup' | 'running' | 'done' | 'failed';
 
 /** The dialog that adds a server. */
@@ -61,17 +67,17 @@ export class AddFlow {
   reconnected = $state.raw<McpReconnectView | null>(null);
   /** What the plan on screen is for. Holds typed values: dropped with them. */
   request: McpAddRequest | null = null;
+  /** When the phase on screen appeared. */
+  since = 0;
   #rows = 0;
 
   constructor(
-    /** The project on screen (for the project and local scopes). */
+    /** The project the project and local scopes are for. */
     readonly projectId: ProjectId | null,
     /** A registry entry, or null for a server described by hand. */
     readonly entry: RegistryEntry | null = null,
     readonly registry: McpRegistry | null = null,
   ) {
-    // This account, this project is the CLI's own default.
-    this.scope = projectId ? 'local' : 'user';
     if (entry) {
       this.name = entry.suggestedName;
       this.pick(firstOption(entry));
@@ -143,6 +149,8 @@ export class RemoveFlow {
   error = $state.raw<CommandError | null>(null);
   /** What the plan on screen is for. */
   removal: McpRemoval | null = null;
+  /** When the phase on screen appeared. */
+  since = 0;
 
   constructor(
     readonly projectId: ProjectId | null,
@@ -174,13 +182,19 @@ export class SignInFlow {
   /** Told when any attempt ended. */
   exited: (() => void) | null = null;
 
-  constructor(readonly target: McpSignInTarget) {}
+  constructor(
+    readonly target: McpSignInTarget,
+    /** When the phase on screen appeared. */
+    public since: number,
+  ) {}
 }
 
 export interface McpDeps {
   port: () => McpPort;
   /** The account (and project) the library shows. */
   at: () => { profileId: ProfileId | null; projectId: ProjectId | null; ownSetup: boolean };
+  /** A clock in ms (tests pass their own). */
+  now?: () => number;
 }
 
 export class McpLibrary {
@@ -212,6 +226,15 @@ export class McpLibrary {
 
   get available(): boolean {
     return this.#deps.port().available;
+  }
+
+  #now(): number {
+    return this.#deps.now?.() ?? performance.now();
+  }
+
+  /** The user's click on a button that was there to be read (`READ_MS`). */
+  #meant(event: UserEvent, flow: { since: number }): boolean {
+    return clicked(event) && this.#now() - flow.since >= READ_MS;
   }
 
   /** Leaves the part: nothing typed stays. */
@@ -322,11 +345,18 @@ export class McpLibrary {
 
   // -- adding -----------------------------------------------------------------------------
 
-  /** The dialog for a server described by hand, or for an entry. Nothing runs. */
-  startAdd(entry: RegistryEntry | null = null): void {
+  /**
+   * The dialog for a server described by hand, or for an entry. Nothing runs. Without a project
+   * in the view, `openProject` (the open chat's) can still be picked.
+   */
+  startAdd(entry: RegistryEntry | null = null, openProject: ProjectId | null = null): void {
     if (this.add?.phase === 'running') return;
     this.add?.wipe();
-    this.add = new AddFlow(this.#deps.at().projectId, entry, entry ? this.registry : null);
+    const { projectId } = this.#deps.at();
+    const flow = new AddFlow(projectId ?? openProject, entry, entry ? this.registry : null);
+    // This account, this project is the CLI's own default; the user picks another one.
+    flow.scope = projectId ? 'local' : 'user';
+    this.add = flow;
   }
 
   /** Review (a click): exactly what would run, from the form as it is now. */
@@ -345,6 +375,7 @@ export class McpLibrary {
       flow.request = request;
       flow.plan = result.data;
       flow.share = false;
+      flow.since = this.#now();
       flow.phase = 'review';
     } else {
       flow.error = result.error;
@@ -368,12 +399,13 @@ export class McpLibrary {
   async runAdd(event: UserEvent): Promise<void> {
     const flow = this.add;
     const { profileId } = this.#deps.at();
-    if (!clicked(event) || !flow || !profileId) return;
+    if (!flow || !profileId || !this.#meant(event, flow)) return;
     if (flow.phase !== 'review' && flow.phase !== 'ownSetup') return;
     const { plan, request } = flow;
     if (!plan || !request || plan.blocked) return;
     if (request.scope === 'project' && !flow.share) return;
     if (plan.ownSetup && flow.phase === 'review') {
+      flow.since = this.#now();
       flow.phase = 'ownSetup';
       return;
     }
@@ -381,7 +413,9 @@ export class McpLibrary {
     const project = request.scope === 'user' ? null : flow.projectId;
     const result = await this.#deps.port().add(profileId, project, request, flow.share, plan.ownSetup);
     // Whatever it said, nothing typed stays.
-    const remote = plan.runs?.kind === 'url';
+    // A server with its own Authorization header has no sign-in of its own.
+    const remote =
+      plan.runs?.kind === 'url' && !plan.fields.some((f) => f.name.toLowerCase() === 'authorization');
     flow.wipe(result.status === 'ok' && result.data.ok);
     if (result.status !== 'ok') {
       flow.error = result.error;
@@ -443,6 +477,7 @@ export class McpLibrary {
     if (result.status === 'ok') {
       flow.removal = removal;
       flow.plan = result.data;
+      flow.since = this.#now();
       flow.phase = 'review';
     } else {
       flow.error = result.error;
@@ -462,12 +497,13 @@ export class McpLibrary {
   async runRemove(event: UserEvent): Promise<void> {
     const flow = this.remove;
     const { profileId } = this.#deps.at();
-    if (!clicked(event) || !flow || !profileId) return;
+    if (!flow || !profileId || !this.#meant(event, flow)) return;
     if (flow.phase !== 'review' && flow.phase !== 'ownSetup') return;
     const { plan, removal } = flow;
     if (!plan || !removal || plan.blocked) return;
     if (removal.scope === 'project' && !flow.share) return;
     if (plan.ownSetup && flow.phase === 'review') {
+      flow.since = this.#now();
       flow.phase = 'ownSetup';
       return;
     }
@@ -499,15 +535,16 @@ export class McpLibrary {
   /** The dialog of a sign-in: what will run, before its own click. */
   startSignIn(target: McpSignInTarget): void {
     this.signIn?.cancel?.();
-    this.signIn = new SignInFlow(target);
+    this.signIn = new SignInFlow(target, this.#now());
   }
 
   /** "Sign in" (a click): `claude mcp login <server>`; the CLI opens the browser. */
   async runSignIn(event: UserEvent): Promise<void> {
     const flow = this.signIn;
     const { profileId, ownSetup } = this.#deps.at();
-    if (!clicked(event) || !flow || !profileId) return;
+    if (!flow || !profileId || !this.#meant(event, flow)) return;
     if (flow.phase === 'confirm' && ownSetup) {
+      flow.since = this.#now();
       flow.phase = 'ownSetup';
       return;
     }
