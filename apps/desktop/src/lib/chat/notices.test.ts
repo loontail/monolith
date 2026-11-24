@@ -54,7 +54,7 @@ const delta = (text: string) =>
 const interruptedText = (text: string) =>
   ev('agentText', { messageId: 'm1', blockIndex: 0, text, interrupted: true }, { itemId: 'm1:0' });
 const failed = () =>
-  ev('turnFailed', { subtype: 'error_during_execution', message: 'Request was aborted.', interrupted: true });
+  ev('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
 const completed = (queuedTurns = 0) =>
   ev('turnCompleted', { durationMs: 10, numTurns: 1, usage: {}, lastAssistantMessage: '', queuedTurns });
 

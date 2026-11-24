@@ -521,7 +521,7 @@ impl Chat {
                 return Some(3);
             }
             Err(Stop::Interrupted) => {
-                let errors = vec!["Request was aborted.".into()];
+                let errors = vec![interrupted_error(aborted)];
                 let r = self.result(&acc, "error_during_execution", true, "", errors, started, aborted);
                 emit(&r);
                 self.end_lifecycle("cancelled");
@@ -627,6 +627,13 @@ impl Chat {
     pub(super) fn tool_id(&mut self) -> String {
         format!("toolu_fake_{}", self.s.rng.hex(20))
     }
+}
+
+/// The internal text an interrupted turn's `errors` holds (V1, b1-main:158); a host must not
+/// show it.
+pub(super) fn interrupted_error(terminal_reason: &str) -> String {
+    let stop = if terminal_reason == "aborted_tools" { "tool_use" } else { "null" };
+    format!("[ede_diagnostic] result_type=user last_content_type=n/a stop_reason={stop}")
 }
 
 enum Ending {

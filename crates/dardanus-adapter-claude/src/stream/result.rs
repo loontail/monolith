@@ -6,7 +6,8 @@
 //! The overage fields are dropped.
 //!
 //! Both turn events carry what the result says about the turn beyond its outcome:
-//! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …),
+//! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …; an `aborted_*`
+//! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
 //! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
 //! stays working while it is above 0, BT-09) and `userMessageIds` (the uuids of the
 //! messages the turn answered, which are the `userPrompt` item ids). `turnCompleted` adds
@@ -25,6 +26,10 @@ use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
 
 use super::{MAX_RESULT_BYTES, Mapped, Signal, StreamMapper, clean_text, s, truncate, u, usage};
+
+/// What starts an internal diagnostic the CLI puts into `errors` (V1, spike-v1.md F5); it is
+/// never shown, stored or logged.
+const DIAGNOSTIC: &str = "[ede_diagnostic]";
 
 /// Models listed in `modelUsage` at most.
 const MAX_MODEL_ROWS: usize = 20;
@@ -136,15 +141,20 @@ impl StreamMapper {
         // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt` (V1 records it).
         let credential_expires = v.get("credential_expires_at").and_then(crate::auth::parse_timestamp);
         if failed {
+            // `terminal_reason` says whether it was interrupted, never the text.
+            let aborted = terminal.as_deref().is_some_and(|r| r.starts_with("aborted_"));
             let errors: Vec<String> = v
                 .get("errors")
                 .and_then(Value::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(Value::as_str)
+                .filter(|e| !aborted && !e.trim_start().starts_with(DIAGNOSTIC))
                 .map(clean_text)
                 .collect();
-            let message = if errors.is_empty() {
+            let message = if aborted {
+                String::new()
+            } else if errors.is_empty() {
                 s(v, "result").map(|r| clean_text(truncate(r, MAX_RESULT_BYTES).0)).unwrap_or_default()
             } else {
                 errors.join("; ")
@@ -156,6 +166,9 @@ impl StreamMapper {
             }
             if let Some(status) = v.get("api_error_status").filter(|x| !x.is_null()) {
                 p["apiErrorStatus"] = status.clone();
+            }
+            if aborted {
+                p["interrupted"] = Value::Bool(true);
             }
             p["terminalReason"] = json!(terminal);
             p["queuedTurns"] = json!(queued);
@@ -306,6 +319,8 @@ mod tests {
             "type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["Request was aborted."],
             "terminal_reason": "aborted_streaming", "queued_turn_count": 1, "user_message_uuid": "u-2"
         }), Timestamp(2));
+        assert_eq!(cut.events[0].payload["interrupted"], true, "the reason says so, not the text");
+        assert_eq!(cut.events[0].payload["message"], "");
         assert_eq!(cut.events[0].payload["terminalReason"], "aborted_streaming");
         assert_eq!(cut.events[0].payload["queuedTurns"], 1);
         assert_eq!(cut.events[0].payload["userMessageIds"], json!(["u-2"]));
@@ -350,6 +365,44 @@ mod tests {
         }
         let none = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(4));
         assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
+    }
+
+    /// F5 (spike-v1.md, b1-main:158, b3-background:110): an interrupted turn's `errors` hold an
+    /// internal diagnostic. It never reaches an event; `terminal_reason` decides.
+    #[test]
+    fn an_interrupted_turn_shows_no_diagnostic_text() {
+        let mut seen = 0;
+        for text in [
+            include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"),
+            include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"),
+        ] {
+            let mut m = mapper();
+            for l in text.lines() {
+                let r: Value = serde_json::from_str(l).unwrap();
+                if r["dir"] != "out" || !r["line"].is_object() {
+                    continue;
+                }
+                for e in m.map(&r["line"], Timestamp(1)).events {
+                    assert!(!e.payload.to_string().contains("ede_diagnostic"), "{:?}", e.kind);
+                    if e.kind == EventKind::TurnFailed {
+                        seen += 1;
+                        assert_eq!(e.payload["interrupted"], true);
+                        assert_eq!(e.payload["terminalReason"], "aborted_tools");
+                        assert_eq!(e.payload["message"], "");
+                    }
+                }
+            }
+        }
+        assert_eq!(seen, 2);
+        // Without an aborted reason: not interrupted, and still no diagnostic.
+        let mut m = mapper();
+        let other = m.map(
+            &json!({ "type": "result", "subtype": "error_during_execution", "is_error": true,
+                "errors": ["[ede_diagnostic] result_type=user stop_reason=x", "Disk full"], "terminal_reason": "error" }),
+            Timestamp(2),
+        );
+        assert_eq!(other.events[0].payload["message"], "Disk full");
+        assert!(other.events[0].payload.get("interrupted").is_none());
     }
 
     /// F4 (spike-v1.md, b1-main:21): the plan's windows with their use come only in

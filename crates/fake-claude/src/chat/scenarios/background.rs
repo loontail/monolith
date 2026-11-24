@@ -395,7 +395,7 @@ impl Chat {
                 "error_during_execution",
                 true,
                 "",
-                vec!["Request was aborted.".into()],
+                vec![crate::chat::turn::interrupted_error("aborted_streaming")],
                 started,
                 "aborted_streaming",
             ),

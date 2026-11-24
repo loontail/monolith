@@ -60,7 +60,7 @@ export const notices: MockArea = {
     s.add('messagesCancelled', { itemIds: ['m1-notices-queued'] }, 500);
     s.add('turnFailed', {
       subtype: 'error_during_execution',
-      message: 'Request was aborted.',
+      message: '',
       interrupted: true,
       terminalReason: 'aborted_streaming',
       queuedTurns: 0,
