@@ -31,5 +31,7 @@ export const VIEWERS: Readonly<Record<ViewerKind, () => Promise<ViewerModule>>> 
   hex: () => import('./HexViewer.svelte'),
   pdf: () => import('./PdfViewer.svelte'),
   html: () => import('./HtmlViewer.svelte'),
+  model: () => import('./ModelViewer.svelte'),
+  cad: () => import('./CadViewer.svelte'),
   external: () => import('./ExternalViewer.svelte'),
 };

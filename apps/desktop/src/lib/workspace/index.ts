@@ -51,6 +51,8 @@ export type WorkspaceApi = Pick<
   | 'fsCapabilityUrl'
   | 'fsCapabilityRevoke'
   | 'viewerStatus'
+  // W5-04: whether the user has FreeCAD (STEP, IGES, BREP).
+  | 'cadStatus'
   | 'reviewWrite'
   | 'reviewTrash'
 > & {
