@@ -106,7 +106,7 @@
   }
 </script>
 
-<div class="flex h-full min-h-0 flex-col bg-background">
+<div data-terminal-panel class="flex h-full min-h-0 flex-col bg-background">
   <!-- A compact strip (28 px, 12 px labels): the active tab is marked by a hairline under
        it, not a pill; a tab's close button shows on hover and on the active tab. -->
   <div class="flex h-7 shrink-0 items-stretch gap-1 border-b border-border pr-1 pl-2.5">
@@ -130,7 +130,7 @@
           )}
         >
           {#if current}
-            <span class="absolute inset-x-1.5 -bottom-px h-px bg-foreground/70" aria-hidden="true"></span>
+            <span class="absolute inset-x-1.5 bottom-0 h-px bg-foreground/80" aria-hidden="true"></span>
           {/if}
           {#if renaming === tab.id}
             <input

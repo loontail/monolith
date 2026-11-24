@@ -60,9 +60,24 @@
       { gate: panel.gate(paneId), search: true, webLinks: true, osc52: true },
     );
     view.host.dataset.shell = shellId;
-    view.mount(el);
     register(paneId, view);
+    // xterm.js measures its cells when it opens: a view whose tab is hidden (a shell
+    // re-attached after a UI reload) opens only once its container has a size. Output
+    // that arrives before is kept in the terminal's buffer.
+    const shown = () => el.clientWidth > 0 && el.clientHeight > 0;
+    const sizer = new ResizeObserver(() => {
+      if (!shown()) return;
+      sizer.disconnect();
+      view.mount(el);
+      // The user just showed it (a click on its tab): the keyboard goes to it, as the
+      // panel does for views that were already open.
+      const focused = document.activeElement;
+      if (focused === document.body || el.closest('[data-terminal-panel]')?.contains(focused)) view.focus();
+    });
+    if (shown()) view.mount(el);
+    else sizer.observe(el);
     return () => {
+      sizer.disconnect();
       register(paneId, null);
       if (focused) ui.terminalFocused = false;
       view.dispose();

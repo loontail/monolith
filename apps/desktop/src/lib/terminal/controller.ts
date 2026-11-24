@@ -64,7 +64,7 @@ export class TerminalController {
   #observer: ResizeObserver | null = null;
   #resizeTimer: ReturnType<typeof setTimeout> | null = null;
   #batcher: OutputBatcher;
-  #detach: () => void;
+  #detach: () => void = () => {};
   #disposables: IDisposable[] = [];
   #disposed = false;
   /** Replayed scrollback still being parsed: xterm.js answers to queries in it are dropped. */
@@ -140,7 +140,15 @@ export class TerminalController {
       (data) => this.term.write(data),
       (run) => requestAnimationFrame(run),
     );
-    this.#detach = source.attach(
+  }
+
+  /**
+   * Starts taking the source's output, once the terminal has opened: rows xterm.js parses
+   * before it is opened render with the wrong spacing in the DOM renderer. The source keeps
+   * what arrives until then (a shell's replay after a UI reload, an early prompt).
+   */
+  #attachSource(): void {
+    this.#detach = this.source.attach(
       (chunk, replay) => (replay ? this.#writeReplay(chunk) : this.#batcher.push(chunk)),
       (event) => this.#hooks.onEvent?.(event),
     );
@@ -165,6 +173,7 @@ export class TerminalController {
       }
       // Capture listeners on the host see each user event before xterm.js handles it.
       if (this.#gate) this.#unlisten = this.#gate.listen(this.host, document);
+      this.#attachSource();
       // Measured again once the bundled fonts are in (the first measure may use a fallback).
       void document.fonts?.ready.then(() => {
         if (this.#disposed) return;

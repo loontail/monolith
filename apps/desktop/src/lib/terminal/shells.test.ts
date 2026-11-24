@@ -542,6 +542,12 @@ describe('no code path connects a chat to a shell', () => {
     expect(ipc).toContain(
       'if (cause) this.#when((id) => void run(() => commands.shellWrite(id, data, cause)));',
     );
+    // Output reaches xterm.js only after it opened (rows parsed before render misspaced).
+    expect(controller.match(/this\.source\.attach\(/gu)).toHaveLength(1);
+    const mount = controller.slice(controller.indexOf('  mount(container: HTMLElement): void {'));
+    const opened = mount.indexOf('this.term.open(this.host);');
+    expect(opened).toBeGreaterThan(0);
+    expect(mount.indexOf('this.#attachSource();')).toBeGreaterThan(opened);
     // The panel store never writes to a source.
     expect(TERMINAL_SOURCES['./panel.svelte.ts']).not.toMatch(/\.write\(/u);
   });
