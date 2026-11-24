@@ -31,6 +31,8 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
 
 /** The chat panel's tabs, in order (components/chat/panel/tabs.ts). */
 export const PANEL_TABS = [
+  // W3-01a: what runs in the chat, with a Stop on each (components/activity/ActivityTab).
+  { id: 'activity', label: 'activity.tab' },
   { id: 'changes', label: 'panel.changes' },
   { id: 'todos', label: 'panel.todos' },
   { id: 'usage', label: 'panel.usage' },

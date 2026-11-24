@@ -4,9 +4,24 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 9cc5183 (W3-13 phase A merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 22e0f1c (W3-01a merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-01a (22e0f1c), Activity: the line, the tab and per-task Stop (report: [reports/w3-01a.md](reports/w3-01a.md); contract: activity.md "The Activity view"). Gate green (12/12).
+- **Runtime:** `PER_TASK_STOP_AFFORDANCE = true`, so every structured `initialize` declares `perTaskStopAffordance` and Esc's interrupt ends only the turn; background agents and workflows keep running. There are no new event kinds and no new commands.
+- **Activity line** above the composer, which replaces the Working tail row: waiting, running command, agent, thinking, writing, compacting, retrying and queued states, with "Run in background" after 2 s and background counts that open the tab.
+- **Activity tab** (first in `PANEL_TABS`; the panel still opens on Changes): Now, a Running tree by `parentTaskId`, Scheduled (display only), Finished (last 50). Each row has Stop (an agent asks first and names its children), Output (a tail, refreshed only while visible) and Show in chat. Stop all is behind a confirm.
+- **After Esc:** a "N background tasks keep running" note with Stop all replaces W2-10's Esc confirm; a process without the flag still gets the confirm. The chat menu's Stop confirm offers End process. Footers of CLI-started turns say why they ran.
+- **Tests:** `lib/activity/activity.test.ts` (14 tests); runtime `esc_leaves_background_agents_running_with_per_task_stop`; `perf-activity` (20 tasks) rAF p95 6.2 ms.
+- **Merge:** two mechanical conflicts. `dev/mocks/activity.ts` keeps W3-01a's `taskOutput` and drops `cancelQueued`, which W3-08 moved to `mocks/lifecycle.ts`. In `chat-structured.md`, W3-08 keeps §18 and W3-01a's section becomes §19. V1 still has to confirm what the interrupt does to background shells with the flag.
+
+Merged: W3-08 (0e3094a), chat lifecycle and session actions (report: [reports/w3-08.md](reports/w3-08.md)). Gate green (12/12) at 7631ea4, after a test fix.
+- **Chat menu (`lifecycle` slot):** Compact now… (sends exactly `/compact [focus]`), Recap, Copy session id, Export as Markdown…, Archive / Unarchive, and Delete…. The delete dialog says Claude Code keeps its transcript until its own cleanup. Chat rows get hover Archive and a ⋯ menu, and an Archived section. A typed `/goal` shows a goal chip.
+- **IPC** (all in the ACL list): `chat_rename` now sends `rename_session` to a running CLI and stores `chatRenamed` (closes the "no event carries the stored title" follow-up). New: `session_archive`, `session_delete` (stops a running chat first; removes the row, events, cards, search text, attachments and options; never the CLI transcript), `session_export_markdown` (the system save dialog; hidden characters as ⟨U+…⟩ tokens; capped at 8 MiB) and `session_send_now`.
+- **Queue:** Take back is W2-10's `session_cancel_queued`. Take back and Send now both write through one path, `ChatShared::withdraw_queued`. `messagesCancelled` gains `reason: "takenBack" | "sendNow"`. Send now resends with `priority: "now"`.
+- **ControlClient:** `rename_session` and `cancel_async_message` are `UserAction` requests with their own requirement arms, since no init capability names them. V2 confirms the receipts.
+- **Test fix (7631ea4):** W2-10's `a_process_that_outlives_its_input_is_finishing_background_work` failed in the gate and in 1 of 3 solo runs. It called `close_idle` before the CLI's `session_state_changed idle`, which may follow the result. It now waits for that frame and keeps every assertion; 8 of 8 solo runs and 3 of 3 runs of its file passed.
 
 Merged: W3-13 phase A (9cc5183), the IDE layout proposal (report: [reports/w3-13a.md](reports/w3-13a.md)). Gate green (12/12). No product code.
 - **Note:** [design/ide-layout.md](design/ide-layout.md) with six mock screenshots in `docs/design/ide-layout/` (chat, files, split, terminal, narrow, git).
@@ -285,9 +300,8 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus W4-12 early):
-- **W3-01a (Activity line, tab and Stop):** `w3-01a`, started on top of W2-10.
-- **W3-08 (chat menu, archive, export, compact, queue Take back / Send now):** `w3-08`.
-- **W3-13 (IDE shell, the tabbed layout):** phase A merged (9cc5183); phase B waits for the user's answers on the layout.
+- **W3-02a (extensions loaded and MCP sign-in):** `w3-02a`.
+- **W3-13 (IDE shell, the tabbed layout):** phase A merged (9cc5183). Phase A2, a redesign around projects after the user's review, runs on `task/w3-13b`.
 - **W3-15 (terminal panel).**
 - **W4-12 (language-server manager: download, verify and host).**
 
@@ -336,7 +350,7 @@ Open follow-ups:
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
-- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; no event carries the stored title; images only as attachments; Stop has no "End process".
+- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; images only as attachments; Stop has no "End process".
 - **Structured:** managed-policy detection (`denyInsteadOfPrompting`, SDK-56); session mods on a `-p` resume in the trust list (SDK-30); billing label for usage-credit models (CLN-23); idle ceiling 15 min and card expiry 60 min to confirm; chats stay registered for the app run; stored PTY sessions cannot continue as chats.
 - **Runtime:**
   - archive pass (§5.6);
@@ -417,6 +431,11 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Language servers: Dardanus downloads and hosts them itself, on a click or after a one-time prompt per language. Downloads come only from official sources, with checksum verification and no automatic update checks. New WP W4-12. |
 | 2026-11-24 | Terminal panel: a shell panel on Ctrl+`, hidden at start and never used for Claude chats. This does not revert "no terminal chat view". |
 | 2026-11-24 | Layout: tabs. The agent chat is the default pinned tab; files, previews, diffs, git and the browser open as tabs beside it, like VS Code. Owned by W3-13; the user reviews a design note and mocks first. |
+| 2026-11-24 | Layout (after reviewing W3-13 phase A): no chat header row. |
+| 2026-11-24 | Layout: no splits for now, tabs only. |
+| 2026-11-24 | Layout: paths Claude writes open as tabs. |
+| 2026-11-24 | Layout: Files and Git belong to the project, in a redesigned right panel, not in a global sidebar switch. |
+| 2026-11-24 | Layout: Git must handle several repos per project. |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
