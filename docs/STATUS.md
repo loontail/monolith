@@ -4,13 +4,19 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ebf4d30 (W5-04 and the gate fix), from a deleted `dist/`.
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 23f21e7 (W5-05 merge).
 
-**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W4-07, W5-05 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W4-07 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
+
+Merged: W5-05 (23f21e7), office documents, notebooks, archives, fonts, images and data files (report: [reports/w5-05.md](reports/w5-05.md); ADR 0012 and ADR 0022 updated, no new ADR). Gate green (12/12). Bindings regenerated, unchanged.
+- **Readers:** a portable `dardanus-preview` crate with no IO and capped sizes, opened through the ADR 0012 guard. Spreadsheets, SQLite, Parquet, Word/PowerPoint/OpenDocument outlines, EPUB, notebooks, archives, fonts and more pictures; nothing is extracted to disk, and credential files in archives are neither listed nor unpacked.
+- **Old office and page views:** the user's LibreOffice on a click, when installed. It was not installed here, so the real converter is untested.
+- **Own readers replaced most candidates:** `ttf-parser` was refused by `cargo deny` (RUSTSEC-2026-0192), and `docx-preview`, `zip` and `tar` were not used for previews. `image` gained tiff, tga, dds, qoi, pnm, hdr and exr; `calamine`, `ruzstd`, `snap` and `lzma-rust2` are new. No npm package.
+- **Not verified, per the report:** files made by real Office or Photoshop, JPEG XL (one sample did not show), other Parquet writers, a release build and the light theme.
 
 Merged: W5-04 (632d477), the 3D and CAD viewer (report: [reports/w5-04.md](reports/w5-04.md); ADR 0022 "3D models"). Gate green (12/12) at 1f19cf2, on the third run.
 - **Formats:** glTF, GLB and VRM, OBJ, STL, PLY, FBX and 3MF, drawn in one worker per file (three 0.187.0, fflate 0.8.3). STEP, IGES and BREP say they need a CAD program; "Open in FreeCAD" opens the file.
@@ -337,6 +343,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **`@` picker (W4-05, V1 F7):** done in W2-02F. The picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **`apiKeySource` (W2-02F):** 2.1.331 sends none in `initialize`, so a wrong source is refused only at the first init, after the first message. The lead takes that as enough for ADR 0008 (note there, open to the user's override): the pre-spawn `claude auth status` check, the stripped environment and the refused project `apiKeyHelper` stand before it.
+- **Previews (W5-05):** OpenEXR stays; its 7 crates are on the allow list. No 7z, JPEG XL, HEIC, RAW or RAR for now: they need a newer `rust-version`, `jxl-oxide` or LGPL decoders.
 - **3D viewer (W5-04):** "Open in FreeCAD" stays as built (it opens the file); the §2.8 wording "converts" changed to match U5. The rest becomes W5-04b.
 - **Browser pane engine (W4-08a):**
   - One WebView2 environment per browser identity, as built and per brief §9.6, not a shared `wv2` folder with profiles. Cost per identity: about 180 MB private and 21 MB on disk.
@@ -551,7 +558,6 @@ Gate green (12/12) at c778747.
 Running:
 - **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
 - **W4-07 (MCP library).**
-- **W5-05 (office, notebooks, archives, fonts, data).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -632,6 +638,8 @@ Open follow-ups:
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
 - **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
+- **Previews (W5-05), after the redesign:** 7z, JPEG XL, HEIC, RAW and RAR.
+- **Threat model (W5-05):** ADR 0003 rows for the new parsers (office files and archives read in the core, and LibreOffice on a click) are still to be written.
 - **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. W4-08b investigates it (lead), including an assertion that the first browser is alive before the second opens.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
