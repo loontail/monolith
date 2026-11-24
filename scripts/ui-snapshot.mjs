@@ -2052,7 +2052,7 @@ const SCENARIOS = {
     const project = page.getByRole('button', { name: first, exact: true });
     if ((await project.getAttribute('aria-expanded')) === 'true') await project.click();
     // Away from the row: its hover actions take the counts' place.
-    await page.mouse.move(1000, 700);
+    await page.mouse.move(500, 500);
     await pause(page, 600);
     await page.screenshot({ path: join(outDir, 'live-running-4-collapsed.png') });
     await page.locator('[data-running-trigger]').click();
