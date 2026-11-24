@@ -62,7 +62,7 @@ impl StreamMapper {
         let id = s(block, "id").unwrap_or("").to_string();
         let name = s(block, "name").unwrap_or("").to_string();
         let input = block.get("input").cloned().unwrap_or_else(|| json!({}));
-        let (kind, server) = tool_kind(&name);
+        let (kind, _) = tool_kind(&name);
         let (stored, input_truncated) = stored_input(&input);
         let mut p = json!({ "toolUseId": id, "name": clean_text(&name), "kind": kind, "input": stored });
         if input_truncated {
@@ -71,9 +71,7 @@ impl StreamMapper {
         if let Some(pid) = parent {
             p["parentToolUseId"] = Value::String(pid.to_string());
         }
-        if let Some(server) = &server {
-            p["mcpServer"] = Value::String(clean_text(server));
-        }
+        super::extensions::set_server(&mut p, &self.mcp, &name);
         if has_hidden(&input) {
             p["hiddenCharacters"] = Value::Bool(true);
         }

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The window: title bar on top, then the sidebar and the home screen or an open chat
-  // (docs/design/ui-v2.md 2). No status bar and no dock (R5, R6).
+  // (docs/design/ui-v2.md 2), with the bottom panel (the user's terminals, W3-15) under it,
+  // hidden until Ctrl+`. No status bar and no dock (R5, R6).
   import { onMount, type Component } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor } from '$lib/keys';
@@ -19,6 +20,7 @@
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
+  import BottomPanel from './layout/BottomPanel.svelte';
   import CompactDialog from './chat/CompactDialog.svelte';
   import DeleteChatDialog from './chat/lifecycle/DeleteChatDialog.svelte';
   import BranchDialog from './chat/branch/BranchDialog.svelte';
@@ -84,6 +86,7 @@
     if (shortcut === 'palette') ui.togglePalette();
     else if (shortcut === 'settings') ui.openSettings();
     else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
+    else if (shortcut === 'terminal') ui.toggleBottom('terminal');
     else if (shortcut === 'newChat') {
       ui.paletteOpen = false;
       ui.newChat();
@@ -104,17 +107,20 @@
         {#if ui.sidebarOpen}
           <Sidebar />
         {/if}
-        <main class="min-w-0 flex-1">
-          {#if chat}
-            <!-- One view per chat: its scroll position, measured rows and composer state
+        <div class="flex min-w-0 flex-1 flex-col">
+          <main class="min-h-0 min-w-0 flex-1">
+            {#if chat}
+              <!-- One view per chat: its scroll position, measured rows and composer state
                  start fresh on a switch (CU-11). -->
-            {#key chat.session.id}
-              <ChatView {chat} />
-            {/key}
-          {:else}
-            <Home />
-          {/if}
-        </main>
+              {#key chat.session.id}
+                <ChatView {chat} />
+              {/key}
+            {:else}
+              <Home />
+            {/if}
+          </main>
+          <BottomPanel />
+        </div>
       </div>
     {/if}
   </div>

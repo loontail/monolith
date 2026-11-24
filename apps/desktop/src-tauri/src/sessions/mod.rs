@@ -422,6 +422,9 @@ mod tests {
             ".chat.task_output(",
             ".chat.cancel_queued(",
             ".chat.set_bypass_opt_in(",
+            ".chat.mcp_view(",
+            ".chat.mcp_toggle(",
+            ".chat.mcp_reconnect(",
         ];
         let sources = production_sources();
         let mut seen = 0;

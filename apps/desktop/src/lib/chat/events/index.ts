@@ -26,7 +26,18 @@ export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachm
 export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
 export type { ConversationEvent, MessageAttachment, TokenUsage, TurnOrigin } from './conversation';
-export type { ExtensionsEvent, McpServer, SlashCommand } from './extensions';
+export type {
+  CatalogAgent,
+  ExtensionsEvent,
+  LoadedInit,
+  LoadedPlugin,
+  McpServer,
+  McpServerView,
+  McpTool,
+  PluginError,
+  SessionCatalog,
+  SlashCommand,
+} from './extensions';
 export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';

@@ -17,6 +17,7 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.chats.applies': 'Changes apply from the next start of a chat.',
   'settings.accounts': 'Accounts',
   'settings.projects': 'Projects',
+  'settings.terminal': 'Terminal',
   'settings.commandLine': 'Command line',
   'settings.about': 'About',
   'settings.theme': 'Theme',

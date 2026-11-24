@@ -1,0 +1,9 @@
+{
+  "name": "dardanus-lsp-bash-language-server",
+  "private": true,
+  "description": "Installs bash-language-server 5.8.1 for Dardanus's language-server manager (npm ci --ignore-scripts).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bash-language-server": "5.8.1"
+  }
+}

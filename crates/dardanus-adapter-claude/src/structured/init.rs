@@ -308,6 +308,15 @@ impl ChatShared {
                         json!({ "commands": commands }),
                     ));
                 }
+                // What the chat can use beside its commands: agents and output styles
+                // (W3-02a, docs/design/extensions.md; bugs-reported E9).
+                out.push(Event::new(
+                    self.id.clone(),
+                    now(),
+                    EventKind::SessionCatalogChanged,
+                    EventSource::Stream,
+                    stream::extensions::catalog(r),
+                ));
                 // The model catalog of this CLI and account (Fable, effort levels, Auto).
                 let models = stream::models(r.get("models"));
                 if !models.is_empty() {

@@ -353,6 +353,38 @@ export const commands = {
 	 *  plan usage"); empty when none did. A read; nothing reaches a CLI.
 	 */
 	profilePlanLimits: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_plan_limits", { profileId }, options)),
+	/**
+	 *  The read of an Extensions view (the Extensions tab, the Session popover) that the user
+	 *  opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
+	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the
+	 *  answer arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks
+	 *  for nothing.
+	 */
+	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
+	/**
+	 *  Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
+	 *  `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 */
+	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
+	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
+	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
+	/**
+	 *  "Sign in" for an MCP server the chat's latest status reports `needs-auth` (the user's
+	 *  click): `claude mcp login <server>` with the profile's environment.
+	 * 
+	 *  - `mode: browser`: on pipes, no console; the CLI opens the system browser. `onEvents`
+	 *    gets `started`, then `exited`; `onOutput` stays silent (the output is dropped, never
+	 *    parsed or stored).
+	 *  - `mode: console` (the fallback): the same command in the embedded console of `cols` x
+	 *    `rows`, which the user drives.
+	 * 
+	 *  When it ends with 0, the chat reconnects the server and reads its status, as part of
+	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
+	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
+	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+	 */
+	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
 	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
 	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
@@ -449,6 +481,103 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The shells installed for the user, and the default one (reads only). */
+	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
+	/**
+	 *  Starts one of the user's shells (the user opened the panel or clicked New terminal):
+	 *  `kind` (the default when null) in `cwd` (the chat's, worktree's or project's folder;
+	 *  the home folder when null or gone).
+	 */
+	shellOpen: (kind: ShellKind | null, cwd: string | null, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open", { kind, cwd, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  Writes what the user caused in the focused shell terminal: typing, a paste, a pointer
+	 *  report, or the emulator's reply to a query the program printed (`cause`).
+	 */
+	shellWrite: (shellId: string, data: string, cause: InputCause, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_write", { shellId, data, cause }, options)),
+	/**  Resizes a shell to its view (columns and rows). */
+	shellResize: (shellId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_resize", { shellId, cols, rows }, options)),
+	/**  Ends a shell and its process tree (the user's Kill or the tab's close button). */
+	shellClose: (shellId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_close", { shellId }, options)),
+	/**
+	 *  Re-attaches a view to a shell after a UI reload: its kept output (without the terminal
+	 *  queries in it), then live output and events.
+	 */
+	shellAttach: (shellId: string, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_attach", { shellId, onOutput, onEvents }, options)),
+	/**  Every shell the core runs (to re-attach after a UI reload). */
+	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
+	/**
+	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  detection found, the choices. Local only: opening Settings makes no request.
+	 */
+	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
+	/**
+	 *  "Download" / "Reinstall" (a click): downloads the catalog's version from its official
+	 *  source, verifies it and installs it. Progress arrives on `on_progress`.
+	 */
+	lspInstall: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { serverId, onProgress }, options)),
+	/**
+	 *  "Install <version>" after a check found a newer version with its publisher's digest (a
+	 *  click). The digests come from that check, never from the webview.
+	 */
+	lspInstallUpdate: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install_update", { serverId, onProgress }, options)),
+	/**  "Cancel" during a download (a click). Returns whether an install was running. */
+	lspCancelInstall: (serverId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { serverId }, options)),
+	/**
+	 *  "Remove" (a click): stops the server's running instances, then deletes every installed
+	 *  version. Returns the bytes freed.
+	 */
+	lspRemove: (serverId: string, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { serverId }, options)),
+	/**
+	 *  "Check for updates" (a click): asks each entry's update source (all entries, or
+	 *  `server_ids`). Installing a newer version is a separate click.
+	 */
+	lspCheckUpdates: (serverIds: string[] | null, options?: InvokeOptions) => typedError<UpdateItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("lsp_check_updates", { serverIds }, options)),
+	/**  "Check for language-server updates when Dardanus starts" (a click; off by default). */
+	lspSetCheckOnStart: (enabled: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_check_on_start", { enabled }, options)),
+	/**
+	 *  Which server runs for a language (a click): Managed, an Installed path detection found, a
+	 *  Custom `.exe` with arguments, or none.
+	 */
+	lspSetChoice: (language: string, choice: Choice | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_choice", { language, choice }, options)),
+	/**
+	 *  "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
+	 *  the version it printed; `None` returns to Dardanus's own Node.js.
+	 */
+	lspUseInstalledNode: (path: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("lsp_use_installed_node", { path }, options)),
+	/**
+	 *  Whether to ask "Install the <language> language server …?" now, with what it would
+	 *  install. Local only.
+	 */
+	lspPrompt: (language: string, options?: InvokeOptions) => typedError<PromptView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt", { language }, options)),
+	/**
+	 *  The user's answer (a click). "Download and use" records the choice; the UI's next call,
+	 *  from the same click, is `lsp_install`. "Never" sticks across restarts.
+	 */
+	lspPromptAnswer: (language: string, answer: PromptAnswer, installedPath: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt_answer", { language, answer, installedPath }, options)),
+	/**
+	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
+	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+	 *  executable's hash before its first start in this run.
+	 */
+	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
+	/**
+	 *  The user's first-start confirmation (a click, L16) for exactly the launch the dialog
+	 *  showed. Refused with `launchChanged` when the launch changed since, and with
+	 *  `trustRequired` while the folder is not trusted.
+	 */
+	lspConfirmStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, fingerprint: string, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_confirm_start", { language, projectId, worktreeId, fingerprint }, options)),
+	/**
+	 *  Starts `language`'s server in the project (or worktree) folder, or attaches to the one
+	 *  running there. Refused with `trustRequired` until the folder is trusted and with
+	 *  `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+	 */
+	lspStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent_Deserialize>, options?: InvokeOptions) => typedError<HostInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_start", { language, projectId, worktreeId, onMessage, onEvent }, options)),
+	/**  One message to the server (the client's `send`). */
+	lspSend: (hostId: string, message: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_send", { hostId, message }, options)),
+	/**  Ends a server (its input closes; the job ends it after a short grace). */
+	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
+	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
+	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 };
 
 /** Events */
@@ -739,6 +868,15 @@ export type CheckState =
 "warns" | 
 /**  The check could not run: the user confirms it before removal. */
 "unknown";
+
+/**  Which server runs for a language. */
+export type Choice = 
+/**  The catalog server Dardanus downloaded. */
+{ kind: "managed"; server: string } | 
+/**  A catalog server installed outside Dardanus, at a path detection found. */
+{ kind: "installed"; server: string; path: string } | 
+/**  A program and arguments the user entered. */
+{ kind: "custom"; program: string; args: string[] };
 
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
@@ -1134,6 +1272,14 @@ export type ForkOrigin_Serialize = {
 	failed: boolean,
 };
 
+/**  One install found. */
+export type Found = {
+	server: string,
+	/**  The program (or, for `npmGlobal`, the script Node runs). */
+	path: string,
+	via: Via,
+};
+
 export type FsChange = {
 	path: string,
 	kind: FsChangeKind,
@@ -1289,6 +1435,42 @@ export type HookView = {
 	path: string,
 };
 
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent = HostEvent_Serialize | HostEvent_Deserialize;
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Deserialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code?: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Serialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  A running server, as the client sees it. */
+export type HostInfo = HostInfo_Serialize | HostInfo_Deserialize;
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Deserialize = {
+	hostId: string,
+	launch: ServerLaunch_Deserialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
+};
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Serialize = {
+	hostId: string,
+	launch: ServerLaunch_Serialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
+};
+
 /**  What a profile's login looked like when it was added (brief 5.3). */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
 
@@ -1318,6 +1500,31 @@ export type IdleChat = {
 	title: string,
 };
 
+/**  The user event behind a write. */
+export type InputCause = 
+/**  A key the user pressed in the focused terminal (or IME text). */
+"key" | 
+/**  The user's paste (Ctrl+V, Shift+Insert, right-click). */
+"paste" | 
+/**
+ *  The user's click, drag or wheel, reported because the program enabled mouse
+ *  reporting (or the wheel in a full-screen program).
+ */
+"pointer" | 
+/**  The emulator's fixed answer to a query in the program's own output. */
+"reply";
+
+/**  The write counter of one shell. */
+export type InputCounts = {
+	key: number,
+	paste: number,
+	pointer: number,
+	reply: number,
+	/**  Writes refused (a "reply" that is not one). */
+	refused: number,
+	resize: number,
+};
+
 /**  One vendor CLI install found on the machine (brief A.12). */
 export type InstallCandidate = InstallCandidate_Serialize | InstallCandidate_Deserialize;
 
@@ -1335,6 +1542,18 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
+};
+
+/**  An installed version, as the UI shows it. */
+export type InstalledView = {
+	version: string,
+	/**  `catalog` or `update`. */
+	origin: string,
+	installedAt: number,
+	diskSize: number,
+	path: string,
+	/**  The publisher checks that passed at install time. */
+	checks: string[],
 };
 
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
@@ -1458,6 +1677,63 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 
 export type ItemId = string;
 
+/**  One language and its choice. */
+export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
+
+/**  One language and its choice. */
+export type LanguageView_Deserialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice?: Choice | null,
+	prompt?: PromptAnswer | null,
+};
+
+/**  One language and its choice. */
+export type LanguageView_Serialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice: Choice | null,
+	prompt: PromptAnswer | null,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview = LaunchPreview_Serialize | LaunchPreview_Deserialize;
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Deserialize = {
+	launch: ServerLaunch_Deserialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Serialize = {
+	launch: ServerLaunch_Serialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  Where a launch comes from. */
+export type LaunchSource = 
+/**  Downloaded and verified by Dardanus (`lsp\<id>\<version>\`). */
+"managed" | 
+/**  Installed outside Dardanus, found by detection, picked by the user. */
+"installed" | 
+/**  A program and arguments the user entered. */
+"custom";
+
 /**  What a large-text index found (the log viewer reads lines by number afterwards). */
 export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
 
@@ -1531,6 +1807,25 @@ export type LoginMode =
 /**  The CLI's own sign-in in an embedded console (the fallback). */
 "console";
 
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
+
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView_Deserialize = {
+	/**  `mcp_status` was written now. */
+	asked: boolean,
+	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
+	nextInMs?: number | null,
+};
+
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView_Serialize = {
+	/**  `mcp_status` was written now. */
+	asked: boolean,
+	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
+	nextInMs: number | null,
+};
+
 /**  A profile's model catalog as its CLI last reported it. */
 export type ModelCatalog = ModelCatalog_Serialize | ModelCatalog_Deserialize;
 
@@ -1580,6 +1875,38 @@ export type ModelInfo_Serialize = {
 };
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview = Overview_Serialize | Overview_Deserialize;
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Deserialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Deserialize[],
+	languages: LanguageView_Deserialize[],
+	checkOnStart: boolean,
+	lastCheck?: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Serialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Serialize[],
+	languages: LanguageView_Serialize[],
+	checkOnStart: boolean,
+	lastCheck: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Where an install is. */
+export type Phase = "downloading" | "verifying" | "extracting" | 
+/**  `npm ci` from the shipped lockfile. */
+"installing" | "done";
 
 /**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
@@ -1976,6 +2303,12 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type Progress = {
+	phase: Phase,
+	received: number,
+	total: number,
+};
+
 /**  A project's own default account for new chats. */
 export type ProjectDefault = {
 	projectId: ProjectId,
@@ -1993,6 +2326,44 @@ export type ProjectItem = {
 	path: string,
 	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
 	missing: boolean,
+};
+
+/**  The answer to "Install the <language> language server …?". */
+export type PromptAnswer = 
+/**  "Download and use": the managed server is chosen (the download is its own click). */
+"download" | 
+/**  "Use installed …": an installed server is chosen. */
+"useInstalled" | 
+/**  "Not now": no prompt again; Settings and the editor's passive offer stay. */
+"notNow" | 
+/**  "Never for <language>": no prompt and no offer again. */
+"never";
+
+/**  The first-open prompt for one language. */
+export type PromptView = PromptView_Serialize | PromptView_Deserialize;
+
+/**  The first-open prompt for one language. */
+export type PromptView_Deserialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server?: ServerView_Deserialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer?: PromptAnswer | null,
+};
+
+/**  The first-open prompt for one language. */
+export type PromptView_Serialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server: ServerView_Serialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer: PromptAnswer | null,
 };
 
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
@@ -2147,6 +2518,29 @@ export type RuntimeStatus_Serialize = {
 	warnings: RuntimeWarning_Serialize[],
 };
 
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView = RuntimeView_Serialize | RuntimeView_Deserialize;
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Deserialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready?: string | null,
+};
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Serialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready: string | null,
+};
+
 /**  A runtime problem for the status bar; the UI words it from `code`. */
 export type RuntimeWarning = RuntimeWarning_Serialize | RuntimeWarning_Deserialize;
 
@@ -2239,6 +2633,116 @@ export type SendResult_Serialize = {
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
 	 */
 	itemId: string | null,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Deserialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version?: string | null,
+	source: LaunchSource,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Serialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version: string | null,
+	source: LaunchSource,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView = ServerView_Serialize | ServerView_Deserialize;
+
+/**  One catalog entry with its state. */
+export type ServerView_Deserialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released?: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote?: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note?: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime?: RuntimeView_Deserialize | null,
+	installed?: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update?: UpdateStatus_Deserialize | null,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView_Serialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime: RuntimeView_Serialize | null,
+	installed: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update: UpdateStatus_Serialize | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -2374,7 +2878,12 @@ export type SettingKey =
  *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
  *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
  */
-"chat.showCostEstimate";
+"chat.showCostEstimate" | 
+/**
+ *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+ *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+ */
+"terminal.defaultShell";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -2407,6 +2916,84 @@ export type Shell = "powershell" | "cmd" |
 export type ShellCommand = {
 	shell: Shell,
 	line: string,
+};
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent = ShellEvent_Serialize | ShellEvent_Deserialize;
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Deserialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode?: number | null };
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Serialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode: number | null };
+
+/**  A shell as the panel lists it. */
+export type ShellInfo = ShellInfo_Serialize | ShellInfo_Deserialize;
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Deserialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode?: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Serialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell Dardanus can start in the panel. */
+export type ShellKind = 
+/**  PowerShell 7 (`pwsh.exe`). */
+"pwsh" | 
+/**  Windows PowerShell 5.1 (`powershell.exe`). */
+"windowsPowerShell" | 
+/**  Command Prompt (`cmd.exe`). */
+"cmd" | 
+/**  Git Bash (`bash.exe` of Git for Windows). */
+"gitBash" | 
+/**  The default WSL distribution (`wsl.exe`). */
+"wsl";
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption = {
+	kind: ShellKind,
+	/**  The absolute program (shown in Settings). */
+	program: string,
+};
+
+export type ShellsView = ShellsView_Serialize | ShellsView_Deserialize;
+
+export type ShellsView_Deserialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default?: ShellKind | null,
+};
+
+export type ShellsView_Serialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default: ShellKind | null,
 };
 
 export type SignInState = 
@@ -2549,7 +3136,12 @@ export type TerminalEvent_Deserialize =
 /**  The process ended. */
 { type: "exited"; exitCode?: number | null } | 
 /**  The sign-in check that runs after the process ended. */
-{ type: "signIn"; profile: ProfileView_Deserialize };
+{ type: "signIn"; profile: ProfileView_Deserialize } | 
+/**
+ *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ */
+{ type: "mcpReconnected"; status?: string | null };
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
@@ -2565,7 +3157,12 @@ export type TerminalEvent_Serialize =
 /**  The process ended. */
 { type: "exited"; exitCode: number | null } | 
 /**  The sign-in check that runs after the process ended. */
-{ type: "signIn"; profile: ProfileView_Serialize };
+{ type: "signIn"; profile: ProfileView_Serialize } | 
+/**
+ *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ */
+{ type: "mcpReconnected"; status: string | null };
 
 export type TerminalInfo = {
 	terminalId: string,
@@ -2579,7 +3176,9 @@ export type TerminalKind =
  *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
  *  session UI knows stays valid until that UI is replaced.
  */
-{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode };
+{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
+/**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
+{ type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode };
 
 /**  A text file, decoded. */
 export type TextFile = TextFile_Serialize | TextFile_Deserialize;
@@ -2753,6 +3352,42 @@ export type TrustStatus_Serialize = {
 
 export type TurnId = string;
 
+/**  One server's answer from "Check for updates". */
+export type UpdateItem = UpdateItem_Serialize | UpdateItem_Deserialize;
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Deserialize = {
+	server: string,
+	status: UpdateStatus_Deserialize,
+};
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Serialize = {
+	server: string,
+	status: UpdateStatus_Serialize,
+};
+
+/**  A check's answer for one server. */
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Deserialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason?: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Serialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
 /**
  *  What an open view's call asked for (the read-only kinds written now; empty when the
  *  runtime's bound or a stopped chat left nothing to ask).
@@ -2788,6 +3423,9 @@ export type VendorSessionRef_Serialize = {
 	transcriptPath: string | null,
 	startedAt: Timestamp,
 };
+
+/**  How an install was found. */
+export type Via = "path" | "folder" | "rustup" | "npmGlobal";
 
 export type WarningCode = 
 /**  The database is not enabled yet; settings are kept for this run only. */

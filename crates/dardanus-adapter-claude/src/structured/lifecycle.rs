@@ -315,6 +315,7 @@ impl ClaudeAdapter {
             progress: Mutex::new(stream::ProgressFrames::default()),
             outputs: Mutex::new(HashMap::new()),
             read_rates: Mutex::new(HashMap::new()),
+            mcp_last: Mutex::new(None),
         });
         Ok(ChatSession { id, profile, shared })
     }
@@ -572,6 +573,7 @@ impl ChatShared {
             initialize_id: self.next_id("init"),
             launch_readback: AtomicBool::new(false),
             view_reads: Mutex::new(Default::default()),
+            mcp_watch: Mutex::new(Default::default()),
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,

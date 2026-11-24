@@ -46,6 +46,17 @@ function fixture(
         key('permissions.disableBypassPermissionsMode', 'userSettings', WORK_SETTINGS, 'bypassUnavailable'),
       );
   }
+  // W3-02a (mocks/extensions.ts `ext-policy`): managed MCP servers and plugin-only customization.
+  if (world.flags.has('ext-policy'))
+    keys.push(
+      key('managedMcpServers', 'managedFile', `${MANAGED}\\managed-settings.json`, 'mcpRestricted'),
+      key(
+        'strictPluginOnlyCustomization',
+        'managedFile',
+        `${MANAGED}\\managed-settings.json`,
+        'extensionsReadOnly',
+      ),
+    );
   if (world.flags.has('policy-unknown')) {
     keys.push(key('policyHelper', 'managedFile', `${MANAGED}\\managed-settings.json`, 'unknownManaged'));
     notes.push({

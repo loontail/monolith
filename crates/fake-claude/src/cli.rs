@@ -120,6 +120,11 @@ const AUTH_LOGIN: &[Spec] = &[
     flag(&["-h", "--help"], "help"),
 ];
 
+/// Options of `claude mcp login`.
+// shape: `--no-browser` as the task names it; 2.1.330's `mcp login --help` is not recorded
+// (extensions.md §8 item 8, V2).
+const MCP_LOGIN: &[Spec] = &[flag(&["--no-browser"], "no-browser"), flag(&["-h", "--help"], "help")];
+
 /// Options of `claude auth status`.
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
 
@@ -170,7 +175,8 @@ const REAL_UNSIMULATED: &[&str] = &[
     "--worktree",
 ];
 
-/// Real subcommands. `auth` and `agents` are simulated; the rest exit 1 with a notice.
+/// Real subcommands. `auth`, `agents` and `mcp login` are simulated; the rest exit 1 with
+/// a notice.
 const SUBCOMMANDS: &[&str] = &[
     "agents",
     "attach",
@@ -233,6 +239,11 @@ pub enum Invocation {
     AuthLogin {
         parsed: Parsed,
     },
+    /// `mcp login [--no-browser] <name>` (`name` is empty with `--help`).
+    McpLogin {
+        name: String,
+        parsed: Parsed,
+    },
     /// A real subcommand (or `auth` action) that fake-claude does not simulate.
     NotSimulated(String),
 }
@@ -287,6 +298,27 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
             Some(action @ "logout") => Ok(Invocation::NotSimulated(format!("auth {action}"))),
             Some(other) if !other.starts_with('-') => Err(CliError(format!("error: unknown command '{other}'"))),
             _ => Ok(Invocation::NotSimulated("auth".into())),
+        },
+        "mcp" => match rest.first().map(String::as_str) {
+            Some("login") => {
+                // shape: like `agents` (CLI-H6), an option placed before `mcp` is refused.
+                if let Some(first) = root.typed.first() {
+                    return Err(unknown(first));
+                }
+                let (parsed, _) = parse_opts(&rest[1..], MCP_LOGIN, false)?;
+                if parsed.flag("help") {
+                    return Ok(Invocation::McpLogin { name: String::new(), parsed });
+                }
+                match parsed.positionals.len() {
+                    0 => Err(CliError("error: missing required argument 'name'".into())),
+                    1 => Ok(Invocation::McpLogin { name: parsed.positionals[0].clone(), parsed }),
+                    n => Err(CliError(format!(
+                        "error: too many arguments for 'login'. Expected 1 argument but got {n}."
+                    ))),
+                }
+            }
+            Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("mcp {action}"))),
+            _ => Ok(Invocation::NotSimulated("mcp".into())),
         },
         other => Ok(Invocation::NotSimulated(other.to_string())),
     }
@@ -519,6 +551,36 @@ mod tests {
             Invocation::AuthStatus { text: true, .. }
         ));
         assert!(matches!(parse(&args(&["install"])).unwrap(), Invocation::NotSimulated(_)));
+    }
+
+    #[test]
+    fn mcp_login_is_the_only_simulated_mcp_command() {
+        let Invocation::McpLogin { name, parsed } = parse(&args(&["mcp", "login", "docs"])).unwrap() else {
+            panic!("not mcp login")
+        };
+        assert_eq!(name, "docs");
+        assert!(!parsed.flag("no-browser"));
+        let Invocation::McpLogin { name, parsed } =
+            parse(&args(&["mcp", "login", "--no-browser", "claude.ai Calendar"])).unwrap()
+        else {
+            panic!("not mcp login")
+        };
+        assert_eq!(name, "claude.ai Calendar");
+        assert!(parsed.flag("no-browser"));
+        assert!(matches!(
+            parse(&args(&["mcp", "login", "--help"])).unwrap(),
+            Invocation::McpLogin { name, .. } if name.is_empty()
+        ));
+        assert_eq!(parse(&args(&["mcp", "login"])).unwrap_err().0, "error: missing required argument 'name'");
+        assert!(parse(&args(&["mcp", "login", "a", "b"])).unwrap_err().0.contains("too many arguments"));
+        assert_eq!(parse(&args(&["mcp", "login", "--x", "a"])).unwrap_err().0, "error: unknown option '--x'");
+        assert_eq!(
+            parse(&args(&["--settings", "{}", "mcp", "login", "docs"])).unwrap_err().0,
+            "error: unknown option '--settings'"
+        );
+        for other in [&["mcp", "list"][..], &["mcp", "logout", "docs"], &["mcp"], &["mcp", "--help"]] {
+            assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
+        }
     }
 
     #[test]
