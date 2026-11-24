@@ -330,6 +330,35 @@ fn a_refused_root_says_why() {
 }
 
 #[test]
+fn the_rules_below_a_folder_cover_names_places_links_and_folders_that_hold_them() {
+    let c = corpus();
+    // The user's home as a repository: its own config folder, the vendor's folder, names.
+    let home = c.ws.below(&c.user);
+    for rel in [".claude/backups/b.json", ".claude.json", "AppData/Roaming/Anthropic/x.json", "a/.Credentials.json"] {
+        assert!(home.denies(rel) && home.touches_denied(rel), "{rel}");
+    }
+    for rel in [".claude/settings.json", "AppData/Roaming/Other/y.txt", "gone.txt"] {
+        assert!(!home.denies(rel) && !home.touches_denied(rel), "{rel}");
+    }
+    // A folder that holds a protected place is not denied itself, but nothing takes it whole.
+    for rel in ["AppData", ".claude", "AppData/Roaming"] {
+        assert!(!home.denies(rel) && home.touches_denied(rel), "{rel}");
+    }
+    // The data folder, through a folder above it and through a junction.
+    let base = c.ws.below(&c.base);
+    assert!(base.denies("home/db/dardanus.sqlite") && !base.denies("home/worktrees/w1/src/a.rs"));
+    let proj = c.ws.below(&c.proj);
+    mklink_j(&c.proj.join("link"), &c.home.join("db"));
+    assert!(!proj.denies("link/dardanus.sqlite") && proj.touches_denied("link/dardanus.sqlite"));
+    assert!(!proj.touches_denied("src/main.rs") && !proj.touches_denied("src"));
+    // The folder itself given through a junction.
+    mklink_j(&c.base.join("alias"), &c.user);
+    assert!(c.ws.below(&c.base.join("alias")).denies(".claude/backups/b.json"));
+    assert_eq!(c.ws.folder_refusal(&c.home.join("db")), Some(RootRefusal::DataRoot));
+    assert_eq!(c.ws.folder_refusal(&c.proj), None);
+}
+
+#[test]
 fn config_folders_keep_skills_and_hide_credentials() {
     let c = corpus();
     let home = c

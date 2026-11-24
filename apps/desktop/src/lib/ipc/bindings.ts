@@ -4057,6 +4057,14 @@ export type RefView_Serialize = {
 /**  What a page asked for and did not get. */
 export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
 
+/**  A repository that is not listed because the guard refuses it. */
+export type RefusedRepo = {
+	path: string,
+	/**  As [`RepoView::rel`]. */
+	rel: string,
+	reason: RootRefusal,
+};
+
 /**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
 export type RefusedRoot = {
 	kind: RootKind,
@@ -4208,6 +4216,10 @@ export type RepoList = RepoList_Serialize | RepoList_Deserialize;
 export type RepoList_Deserialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused?: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Deserialize[],
 	/**  Repositories found past the first 32. */
 	more: number,
@@ -4221,6 +4233,10 @@ export type RepoList_Deserialize = {
 export type RepoList_Serialize = {
 	/**  The project folder. */
 	folder: string,
+	/**  Why nothing of the project folder is listed: the guard refuses it. */
+	refused: RootRefusal | null,
+	/**  The repositories the guard refuses in a folder it allows. */
+	refusedRepos: RefusedRepo[],
 	repos: RepoView_Serialize[],
 	/**  Repositories found past the first 32. */
 	more: number,

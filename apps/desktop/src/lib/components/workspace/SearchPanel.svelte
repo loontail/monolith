@@ -466,7 +466,7 @@
     </span>
   </div>
 
-  <RefusedFolder {projectId} />
+  <RefusedFolder reason={refusals.of(projectId)} />
   {#if roots && !root}
     {#if !refusals.of(projectId)}
       <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('search.noFolder')}</p>

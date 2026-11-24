@@ -8,7 +8,6 @@ import type { ProjectId, SessionListItem } from '$lib/ipc/client';
 import { git } from '$lib/git';
 import { layout } from '$lib/stores';
 import type { ProjectView } from '$lib/stores/ui.svelte';
-import { refusals } from '$lib/workspace/refused.svelte';
 import GitPanel from '../git/GitPanel.svelte';
 import FileTree from '../workspace/FileTree.svelte';
 import SearchPanel from '../workspace/SearchPanel.svelte';
@@ -31,8 +30,8 @@ export const PROJECT_VIEW_VIEWS: Readonly<Record<ProjectView, Component<ProjectV
 /** Views listed only while they work; the others are always listed. */
 export const PROJECT_VIEW_SHOWN: Readonly<Partial<Record<ProjectView, () => boolean>>> = {
   // W4-04: while the project's folder holds a repository (the first ask lists them), or
-  // was refused (SEC-01: the view says why there is nothing).
-  git: () => git.hasRepos(layout.key) || refusals.of(layout.key) !== null,
+  // the guard refuses it (SEC-01: the view says why there is nothing).
+  git: () => git.hasRepos(layout.key),
 };
 
 /** A count beside a view's name (Git: the changed files of the project's repositories). */

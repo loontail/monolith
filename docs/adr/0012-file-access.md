@@ -94,6 +94,10 @@ Option C (our own `WebResourceRequested` handler, as W4-01 does for viewer pages
 
 The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src`; `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
 
+### Repositories (W4-04, SEC-01)
+
+The Git view runs `git.exe`, not the guard, so the guard decides before git does. A repository is listed, and answers by its id, only while the guard would let Dardanus show the folder, the work tree git resolves for it (`core.worktree`, a repository above the folder), its git folder (a `.git` file) and its common git folder (a worktree's main repository). A refused project folder lists nothing; a refused repository is named with its reason (`dataRoot`, `denied`, `unavailable`) and has no id. Every command checks again, because the folder may have become a link. The walk for nested repositories does not enter a denied place. Inside an allowed repository, files in a denied place, through a link to one, or a folder that holds one, are never diffed, staged or committed from here; their names may show in a list, as for credential files. Not covered: objects borrowed through `objects/info/alternates`, and the worktree dialog (`worktrees.rs`), which reads a project's branch names.
+
 ### External apps
 
 `open_external` runs only from a click: VS Code, Cursor and Zed through their URL handlers (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW` after checking the handler is registered, the path percent-encoded so no quote reaches the handler's command line, never `code.cmd` or `cmd.exe` (I14); Show in Explorer with `SHOpenFolderAndSelectItems`; the default app only for types outside a block list of executables and scripts (ide §5.6 plus script interpreters) and `AssocIsDangerous`, otherwise `executable` and the UI offers Explorer (I9). The list also holds remote-session, installer, sandbox and Java Web Start files, disk images (they mount and drop the Mark of the Web) and Office files with macros. The path is the guard's final path.

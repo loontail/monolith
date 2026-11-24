@@ -15,7 +15,6 @@
   import { orderRepos } from '$lib/git/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, worktrees } from '$lib/stores';
-  import { refusals } from '$lib/workspace/refused.svelte';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
   import RefusedFolder from '../workspace/RefusedFolder.svelte';
@@ -25,7 +24,6 @@
   const t = i18n.t;
 
   $effect(() => {
-    void refusals.check(projectId);
     void git.ensure(projectId);
   });
   // While this shows, the project's folders are watched (one refresh per burst).
@@ -33,9 +31,8 @@
 
   let pstate = $derived(git.state(projectId));
   let list = $derived(pstate?.list ?? null);
-  // A refused project folder, when there is no repository to list: the reason says why. Git
-  // itself still lists a repository there.
-  let refused = $derived(refusals.of(projectId) !== null && (list?.repos.length ?? 0) === 0);
+  // What the workspace guard refuses is not listed, and the panel says why.
+  let refusedRepos = $derived(pstate?.error ? [] : (list?.refusedRepos ?? []));
   let live = $derived(chat ? sessions.get(chat.session.id) : undefined);
   let chatFolder = $derived(
     chat
@@ -98,25 +95,24 @@
       label={t('git.panel.refresh')}
       size="icon-xs"
       disabled={pstate?.loading}
-      onclick={() => {
-        void refusals.check(projectId);
-        void git.refresh(projectId);
-      }}
+      onclick={() => void git.refresh(projectId)}
     >
       {#if pstate?.loading}<LoaderCircle class="animate-spin" />{:else}<RefreshCw />{/if}
     </IconButton>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto pb-2">
-    {#if refused}
-      <RefusedFolder {projectId} />
-    {:else if pstate?.error}
+    {#if pstate?.error}
       <p class="px-2.5 py-1 text-[12px] text-state-error select-text" role="alert">{pstate.error.message}</p>
     {:else if list?.problem}
       <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">
         {list.problemDetail ?? list.problem}
       </p>
+    {:else if list?.refused}
+      <RefusedFolder reason={list.refused} />
     {:else if list && list.repos.length === 0}
-      <p class="px-2.5 py-1 text-[12px] text-faint">{t('git.panel.none')}</p>
+      {#if refusedRepos.length === 0}
+        <p class="px-2.5 py-1 text-[12px] text-faint">{t('git.panel.none')}</p>
+      {/if}
     {:else if single}
       <RepoRow
         {projectId}
@@ -166,5 +162,8 @@
         <p class="px-2.5 py-1 text-[11.5px] text-faint">{t('git.panel.more', { count: list.more })}</p>
       {/if}
     {/if}
+    {#each refusedRepos as entry (entry.path)}
+      <RefusedFolder reason={entry.reason} repository={entry.rel || entry.path} />
+    {/each}
   </div>
 </div>

@@ -721,7 +721,7 @@
     </span>
   </div>
 
-  <RefusedFolder {projectId} />
+  <RefusedFolder reason={refusals.of(projectId)} />
   {#if failed}
     <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.failed')}</p>
   {:else if roots && !root}

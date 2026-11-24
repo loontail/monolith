@@ -103,10 +103,16 @@ impl WsScope {
     }
 }
 
+/// Brings the deny rules up to date with the stored profiles.
+pub(crate) fn refresh_rules(rt: &Runtime, ws: &Workspace, paths: &Paths) -> Result<(), CommandError> {
+    ws.set_rules(&deny_spec(paths, &rt.db()?.list_profiles()?));
+    Ok(())
+}
+
 /// The folders of a scope that may become roots, with the deny rules brought up to date.
 fn root_specs(rt: &Runtime, ws: &Workspace, paths: &Paths, scope: &WsScope) -> Result<Vec<RootSpec>, CommandError> {
+    refresh_rules(rt, ws, paths)?;
     let db = rt.db()?;
-    ws.set_rules(&deny_spec(paths, &db.list_profiles()?));
     let mut specs: Vec<(RootKind, PathBuf, bool)> = Vec::new();
     match scope {
         WsScope::Chat(id) => {
