@@ -253,6 +253,29 @@ describe('a document in a viewer frame', () => {
     expect(frames.leases).not.toContain(f.lease);
   });
 
+  it('counts again when a tab shows whose document was still loading', async () => {
+    const f = makeFrame('t11');
+    const make = () =>
+      new FrameDocument({
+        key: () => 'k',
+        on: () => {},
+        limit: () => 60_000,
+        open: () => Promise.reject(new Error('opened twice')),
+      });
+    f.lease.ready = true;
+    f.lease.begin(7);
+    f.lease.loaded = 'k';
+    f.say({ v: 1, type: 'status', doc: 7, status: 'loading', error: null });
+    const again = make();
+    f.lease.handler = (m) => again.message(m);
+    again.attach(f.lease);
+    expect(again.status).toBe('loading');
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(again.status).toBe('failed');
+    expect(again.error).toBe('timeout');
+    expect(frames.leases).not.toContain(f.lease);
+  });
+
   it('stops counting once the document shows or fails', async () => {
     const f = makeFrame('t10');
     const { d } = makeDocument('k');

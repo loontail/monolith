@@ -50,6 +50,8 @@ export class FrameDocument {
     }
     if (lease.loaded === this.#o.key()) {
       for (const m of lease.recall()) this.message(m);
+      // It was still loading when its tab hid: the limit starts again.
+      if (this.status === 'loading' && this.#o.limit) this.#watch(this.#o.limit(), 'timeout');
       return;
     }
     void this.#start();
