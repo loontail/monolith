@@ -55,6 +55,7 @@ use crate::session::{EventBus, FILES_CHECK_MS, SessionOptions, now, remove_runti
 use crate::stream::{self, ControlIn, Signal, StreamMapper};
 use crate::{trust, vendor};
 
+mod actions;
 mod control;
 mod init;
 mod interactions;
@@ -416,6 +417,8 @@ struct Proc {
     capabilities: Mutex<Option<Vec<String>>>,
     /// Debug builds with `DARDANUS_DEV_CAPTURE=1`: the raw stream-json lines ([`crate::capture`]).
     capture: Option<Capture>,
+    /// The messages written while a turn ran, for Send now (W3-08, [`actions`]).
+    queued: Mutex<actions::Queued>,
 }
 
 struct ChatState {
@@ -459,6 +462,8 @@ struct ChatState {
     hold_error: bool,
     /// The conversation started in this app run: its first result's total is its cost.
     cost_known: bool,
+    /// Take back and Send now (W3-08, [`actions`]).
+    queue: actions::QueueState,
 }
 
 pub(crate) struct ChatShared {

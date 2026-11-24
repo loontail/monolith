@@ -172,6 +172,11 @@ impl ControlSubtype {
             ControlSubtype::McpReadResource => {
                 Requirement { capability: Some("mcp_read_resource_v1"), min_version: None }
             }
+            // W3-08: both are in the public typings of 2.1.330 (protocol.md §1.8; `rename_session`
+            // at sdk.d.ts:5506), the oldest CLI the gate admits, and no init capability names
+            // them (§1.9): every gated CLI offers them. V2 checks the receipts.
+            ControlSubtype::RenameSession => NONE,
+            ControlSubtype::CancelAsyncMessage => NONE,
             ControlSubtype::Initialize
             | ControlSubtype::Interrupt
             | ControlSubtype::SetPermissionMode
@@ -189,11 +194,9 @@ impl ControlSubtype {
             | ControlSubtype::ReloadPlugins
             | ControlSubtype::ReloadSkills
             | ControlSubtype::ReloadOutputStyles
-            | ControlSubtype::RenameSession
             | ControlSubtype::StopTask
             | ControlSubtype::BackgroundTasks
             | ControlSubtype::GetTaskOutput
-            | ControlSubtype::CancelAsyncMessage
             | ControlSubtype::RewindFiles => NONE,
         }
     }
@@ -307,6 +310,16 @@ pub enum UserRequest {
         mode: String,
     },
     ApplyFlagSettings(FlagSettings),
+    /// The CLI's own title of the conversation (`/resume`, `claude --resume <name>`), from
+    /// the user's rename (W3-08; protocol.md §1.8).
+    RenameSession {
+        title: String,
+    },
+    /// "Take back" on a queued message (W3-08): the CLI withdraws it if it has not read it
+    /// yet; the receipt says `{cancelled}`.
+    CancelAsyncMessage {
+        message_uuid: String,
+    },
 }
 
 impl UserRequest {
@@ -316,6 +329,8 @@ impl UserRequest {
             UserRequest::SetModel { .. } => ControlSubtype::SetModel,
             UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
             UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
+            UserRequest::RenameSession { .. } => ControlSubtype::RenameSession,
+            UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
         }
     }
 
@@ -329,6 +344,12 @@ impl UserRequest {
             UserRequest::SetPermissionMode { mode } => json!({ "subtype": "set_permission_mode", "mode": mode }),
             UserRequest::ApplyFlagSettings(FlagSettings(settings)) => {
                 json!({ "subtype": "apply_flag_settings", "settings": settings })
+            }
+            UserRequest::RenameSession { title } => {
+                json!({ "subtype": "rename_session", "title": title, "source": "host" })
+            }
+            UserRequest::CancelAsyncMessage { message_uuid } => {
+                json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
         }
     }
@@ -574,7 +595,7 @@ impl ChatShared {
     /// The process a model, mode or effort change goes to (BT-04): after a launch that
     /// runs now, and once the process is ready (at most `chat_ready_wait`); `None` when no
     /// process runs, it ended or it was refused (the change applies at the next start).
-    async fn settled(&self) -> Option<Arc<Proc>> {
+    pub(super) async fn settled(&self) -> Option<Arc<Proc>> {
         if lock(&self.state).launching {
             // The launch holds the lock until its process exists (a send, also until its
             // message is written); it reads the requested values again just before it
@@ -890,6 +911,8 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::RenameSession { title: "Release notes".into() },
+            UserRequest::CancelAsyncMessage { message_uuid: "u-1".into() },
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
@@ -952,6 +975,11 @@ mod tests {
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
         }
         assert_eq!(ControlSubtype::McpReadResource.requirement().capability, Some("mcp_read_resource_v1"));
+        // W3-08: their own rows, offered by every CLI the gate admits (2.1.330's typings).
+        for s in [ControlSubtype::RenameSession, ControlSubtype::CancelAsyncMessage] {
+            assert_eq!(s.class(), ControlClass::UserAction, "{s:?}");
+            assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
+        }
         assert_eq!(
             ControlError::NotOffered("mcp_read_resource_v1".into()).to_string(),
             "this Claude Code does not offer it (mcp_read_resource_v1)"
@@ -1037,6 +1065,15 @@ mod tests {
             wire("r1", UserRequest::Interrupt { cancel_queued: true }.body()),
             "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-08: a rename names the host as its source; a take back names the message.
+        assert_eq!(
+            wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
+            "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::CancelAsyncMessage { message_uuid: "u-7".into() }.body()),
+            "{\"request\":{\"message_uuid\":\"u-7\",\"subtype\":\"cancel_async_message\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
     }
 
     /// The thinking display has no control request (ADR 0009: D1 part (b) is declined; the
@@ -1054,6 +1091,8 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::RenameSession { title: "t".into() },
+            UserRequest::CancelAsyncMessage { message_uuid: "u".into() },
         ];
         assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         // A `UserRequest` goes out only through `ControlClient::user`, which takes the proof.
@@ -1109,7 +1148,16 @@ mod tests {
         let rules: &[(&str, &[&str])] = &[
             (
                 "UserAction::clicked(",
-                &["set_model", "set_permission_mode", "apply_settings", "interrupt_turn", "stop_process"],
+                &[
+                    "set_model",
+                    "set_permission_mode",
+                    "apply_settings",
+                    "interrupt_turn",
+                    "stop_process",
+                    "rename",
+                    "take_back",
+                    "send_now",
+                ],
             ),
             (".send_initialize(", &["spawn"]),
             ("ReadGrant::launch(", &["on_initialized"]),

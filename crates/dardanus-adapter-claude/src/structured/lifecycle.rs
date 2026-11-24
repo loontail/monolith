@@ -244,6 +244,7 @@ impl ClaudeAdapter {
                 faulted: false,
                 hold_error: false,
                 cost_known: !req.resume,
+                queue: Default::default(),
             }),
             mapper: Mutex::new(StreamMapper::new(id.clone())),
             launch_lock: tokio::sync::Mutex::new(()),
@@ -478,6 +479,7 @@ impl ChatShared {
             launch_readback: AtomicBool::new(false),
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
+            queued: Mutex::new(Default::default()),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -589,6 +591,8 @@ impl ChatShared {
             for sig in &mapped.signals {
                 match sig {
                     Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {
+                        // A turn starts: nothing waits for a turn of its own any more.
+                        st.queue.waiting = 0;
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                         // What this process offers, and the profile's record (gating, the
                         // CLI-version notice).
@@ -605,6 +609,7 @@ impl ChatShared {
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                     }
                     Signal::Activity => {
+                        st.queue.waiting = 0;
                         if !st.turn_running {
                             st.turn_running = true;
                         }
@@ -622,6 +627,8 @@ impl ChatShared {
                         if let Some(t) = total_cost_usd {
                             st.last_total_cost = Some(*t);
                         }
+                        // The messages it answered no longer wait (W3-08).
+                        self.queue_on_result(proc, &mut st, *failed, *queued, &mut events);
                         for e in events.iter_mut() {
                             match e.kind {
                                 EventKind::TurnCompleted => {
@@ -1070,6 +1077,15 @@ impl ChatSession {
             let st = lock(&self.shared.state);
             st.turn_running || !st.pending.is_empty()
         };
+        if queued {
+            // For Send now (W3-08): written again with `priority: "now"` on that click.
+            let kept = super::actions::QueuedMessage {
+                text: msg.text.clone(),
+                blocks: blocks.clone(),
+                listed: attachments.clone(),
+            };
+            lock(&proc.queued).keep(&uuid, kept);
+        }
         // The prompt is published before the line is written, so it precedes everything
         // the CLI answers with on the timeline.
         let mut prompt = app_event(
@@ -1087,6 +1103,7 @@ impl ChatSession {
         }
         self.shared.publish(out);
         if let Err(e) = self.shared.write(&proc, &stream::user_message(&uuid, blocks)).await {
+            lock(&proc.queued).forget(&uuid);
             let mut out = vec![app_event(
                 &self.id,
                 EventKind::Warning,
