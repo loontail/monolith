@@ -19,8 +19,9 @@
 //! - `stale` (with `wakeup`): the wakeup's time lies 298 s in the past and it never fires;
 //! - `peer`: a turn another session injected (`isReplay`, `origin.kind: "peer"`).
 //!
-//! `FAKE_CLAUDE_EOF_LINGER_MS` keeps the process alive that long after the end of input, as
-//! a CLI that finishes background work does (BT-14).
+//! A background shell that still runs keeps the process alive after the end of input, silent
+//! (V1, d2-stdin-closed: 22 minutes and more; here at most 60 s), and
+//! `FAKE_CLAUDE_EOF_LINGER_MS` does so without one (BT-14).
 //!
 //! shape: `background_tasks_changed` carries the full live set,
 //! `tasks: [{task_id, task_type, description, subagent_type?, ambient?}]` (TS:5876-5909);
@@ -39,13 +40,14 @@ use crate::log::log;
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_WAKEUP_S", "<seconds>", "600", "structured mode: the `wakeup` delay (the prompt word `soon`: 3 s)"),
     knob("FAKE_CLAUDE_TASK_OUTPUT", "file|cli", "file", "structured mode: a `bgshell` task writes its output file (file) or only answers get_task_output (cli)"),
-    knob("FAKE_CLAUDE_EOF_LINGER_MS", "<ms> (at most 60000)", "0", "structured mode: after the end of input the process stays this long before it exits (a CLI finishing background work)"),
+    knob("FAKE_CLAUDE_EOF_LINGER_MS", "<ms> (at most 60000)", "60000 while a background shell runs, else 0", "structured mode: after the end of input the process stays this long before it exits (a CLI finishing background work, V1)"),
 ];
 
-/// `FAKE_CLAUDE_EOF_LINGER_MS`: how long the process outlives its input.
-pub(in crate::chat) fn eof_linger() -> Duration {
-    let ms: u64 = std::env::var("FAKE_CLAUDE_EOF_LINGER_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
-    Duration::from_millis(ms.min(60_000))
+/// How long the process outlives its input: `FAKE_CLAUDE_EOF_LINGER_MS`, else 60 s while one
+/// of its background shells runs.
+pub(in crate::chat) fn eof_linger(shells: usize) -> Duration {
+    let ms: Option<u64> = std::env::var("FAKE_CLAUDE_EOF_LINGER_MS").ok().and_then(|v| v.trim().parse().ok());
+    Duration::from_millis(ms.unwrap_or(if shells > 0 { 60_000 } else { 0 }).min(60_000))
 }
 
 /// The lines a background shell prints.

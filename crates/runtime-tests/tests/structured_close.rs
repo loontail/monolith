@@ -198,3 +198,74 @@ async fn app_exit_ends_three_live_chats_within_3_s_without_a_job_kill() {
     assert_eq!(rec.next_kind(from, EventKind::ProcessExited).await.payload["exitCode"], 0);
     assert_eq!(h.log_events("stdin").len(), stdin, "nothing written");
 }
+
+/// F19 (V1 Part D): a process whose input closed may live on for as long as a background
+/// shell runs. The idle ceiling, "Stop idle chats" and eviction end it through the job after
+/// the grace, and the exit counts as theirs. Closing the input writes nothing (C4).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_process_that_outlives_its_closed_input_ends_through_the_job() {
+    let options = Options {
+        chat_idle_exit: Some(Duration::from_millis(600)),
+        stop_grace: Some(Duration::from_millis(1500)),
+        ..Options::default()
+    };
+    let h = Harness::new(options.knob("FAKE_CLAUDE_EOF_LINGER_MS", "60000")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = idle_chat(&h, &profile, "hello").await;
+    let from = rec.mark();
+    rec.wait_from(0, "the idle ceiling", |e| e.kind == EventKind::Other("idleExit".into())).await;
+    let stdin = h.log_events("stdin").len();
+    let started = Instant::now();
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(6), "the job ended it after the grace, not {took:?}");
+    assert_eq!((&exit.payload["idleExit"], &exit.payload["stopRequested"]), (&true.into(), &false.into()));
+    assert!(exit.payload["error"].is_null(), "an idle exit is no failure: {}", exit.payload);
+    rec.wait_from(from, "exited", |e| state(e, "exited")).await;
+    assert_eq!(h.log_events("stdin").len(), stdin, "closing the input writes nothing");
+
+    // "Stop idle chats" and eviction (the same close).
+    let options = Options { stop_grace: Some(Duration::from_millis(1500)), ..Options::default() };
+    let h = Harness::new(options.knob("FAKE_CLAUDE_EOF_LINGER_MS", "60000")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = idle_chat(&h, &profile, "hello").await;
+    rec.wait_from(0, "the CLI's idle state", |e| {
+        e.kind == EventKind::SessionStateChanged && e.payload["state"] == "idle"
+    })
+    .await;
+    let stdin = h.log_events("stdin").len();
+    let from = rec.mark();
+    assert!(chat.close_idle(&UserAction::clicked("profile_stop_idle_chats")).await);
+    assert!(chat.wait_stopped(Duration::from_secs(6)).await, "within the grace and the job's end");
+    assert_eq!(rec.next_kind(from, EventKind::ProcessExited).await.payload["stopRequested"], true);
+    assert_eq!(h.log_events("stdin").len(), stdin);
+}
+
+/// F19: Stop and quit with a running background shell. The CLI stays up, silent, after its
+/// input ends (V1, d2-stdin-closed); the job ends it and every chat's wait is one grace.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stop_and_quit_never_wait_for_a_background_shell() {
+    let h = Harness::new(Options { stop_grace: Some(Duration::from_millis(1500)), ..Options::default() }).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = idle_chat(&h, &profile, "bgshell please").await;
+    let from = rec.mark();
+    let started = Instant::now();
+    chat.stop().await.unwrap();
+    assert!(started.elapsed() < Duration::from_secs(6), "Stop took {:?}", started.elapsed());
+    assert!(!chat.is_running());
+    assert_eq!(rec.next_kind(from, EventKind::ProcessExited).await.payload["stopRequested"], true);
+    assert_eq!(h.log_events("eof_linger").len(), 1, "the CLI outlived its input");
+
+    let mut chats = Vec::new();
+    for _ in 0..3 {
+        let (chat, _rec) = idle_chat(&h, &profile, "bgshell please").await;
+        chats.push(Arc::new(chat));
+    }
+    let stdin = h.log_events("stdin").len();
+    let started = Instant::now();
+    let killed = end_all(&chats, None, EXIT_GRACE).await;
+    let took = started.elapsed();
+    assert!(took < EXIT_GRACE + Duration::from_secs(2), "one grace for all, not {took:?}");
+    assert!(killed <= 3 && chats.iter().all(|c| !c.is_running()));
+    assert_eq!(h.log_events("stdin").len(), stdin, "nothing written");
+}

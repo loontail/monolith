@@ -216,7 +216,7 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_TASK_PROGRESS_MS` | A running `background` agent or `workflow` run sends `system/task_progress` this often (default 0: none). |
   | `FAKE_CLAUDE_WAKEUP_S` | The `wakeup` delay in seconds (default 600). |
   | `FAKE_CLAUDE_TASK_OUTPUT` | `file` (default: a `bgshell` task writes its output file) or `cli` (only `get_task_output` has it). |
-  | `FAKE_CLAUDE_EOF_LINGER_MS` | After the end of input the process stays this long before it exits, as a CLI finishing background work (at most 60000). |
+  | `FAKE_CLAUDE_EOF_LINGER_MS` | After the end of input the process stays this long before it exits, as a CLI finishing background work (at most 60000; unset: 60000 while a background shell runs, V1, else 0). |
   | `FAKE_CLAUDE_MCP`, `FAKE_CLAUDE_MCP_CONNECT_MS`, `FAKE_CLAUDE_MCP_SETTLE`, `FAKE_CLAUDE_MCP_STATUS`, `FAKE_CLAUDE_MCP_LOGIN_EXIT`, `FAKE_CLAUDE_EXTENSIONS` | The MCP server set, when pending servers settle and to what, a refused `mcp_status`, the exit code of `mcp login`, and the richer init lists; see [MCP servers](#mcp-servers). |
 
 - Log events:

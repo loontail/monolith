@@ -558,10 +558,12 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
             },
         }
     }
-    // A CLI finishing background work outlives its input (`FAKE_CLAUDE_EOF_LINGER_MS`).
-    let linger = scenarios::eof_linger();
+    // A CLI finishing background work outlives its input: for as long as a background shell
+    // runs (V1, d2-stdin-closed), and `FAKE_CLAUDE_EOF_LINGER_MS`.
+    let shells = c.live_tasks.iter().filter(|t| t["task_type"] == "local_bash").count();
+    let linger = scenarios::eof_linger(shells);
     if !linger.is_zero() {
-        log("eof_linger", json!({ "ms": linger.as_millis() as u64 }));
+        log("eof_linger", json!({ "ms": linger.as_millis() as u64, "shells": shells }));
         std::thread::sleep(linger);
     }
     c.s.end("other");

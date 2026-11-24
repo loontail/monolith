@@ -260,13 +260,7 @@ impl ChatShared {
         self.publish(out);
         proc.stop_requested.store(true, Ordering::Release);
         if graceful {
-            drop(lock(&proc.stdin).take());
-            let child = Arc::clone(&proc.child);
-            tokio::task::spawn_blocking(move || {
-                if child.wait(Some(REFUSAL_GRACE)).is_none() {
-                    child.terminate();
-                }
-            });
+            self.close_input(proc, REFUSAL_GRACE);
         } else {
             proc.child.terminate();
         }
