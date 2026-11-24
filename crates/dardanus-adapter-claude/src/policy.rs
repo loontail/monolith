@@ -33,6 +33,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use dardanus_core::mcp_library::McpBlock;
 use dardanus_core::{
     PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView, ProfileId,
     ProjectId,
@@ -518,10 +519,20 @@ fn path_text(path: &Path) -> String {
     path.display().to_string()
 }
 
-/// The managed documents in force, lowest precedence first (the last one that sets a key
-/// wins it). Both admin tiers are read (for `managedSourcesBehavior` and their notes);
-/// HKCU only when neither is present.
-fn managed_docs(config: &PolicyConfig, reader: &mut Reader) -> Vec<Doc> {
+/// The managed documents: those in force, and the admin documents that are not (a few keys
+/// are read from every admin source, pages/managed-settings.md).
+struct Managed {
+    /// Lowest precedence first (the last one that sets a key wins it).
+    applied: Vec<Doc>,
+    /// Admin documents below the selected one, lowest precedence first.
+    other: Vec<Doc>,
+    /// `managedSourcesBehavior: "merge"` (lists union).
+    merged: bool,
+}
+
+/// Reads the managed documents. Both admin tiers are read (for `managedSourcesBehavior`, the
+/// cross-source keys and their notes); HKCU only when neither is present.
+fn managed_docs(config: &PolicyConfig, reader: &mut Reader) -> Managed {
     let machine = reader.registry(config.registry.as_ref(), RegistryHive::LocalMachine);
     let files = match &config.managed_dir {
         Some(dir) => reader.files(dir),
@@ -536,35 +547,21 @@ fn managed_docs(config: &PolicyConfig, reader: &mut Reader) -> Vec<Doc> {
         tracing::debug!("managed sources merged (managedSourcesBehavior)");
         let mut docs = files.docs;
         docs.extend(machine.docs);
-        return docs;
+        return Managed { applied: docs, other: Vec::new(), merged: true };
     }
     if machine.present {
-        return machine.docs;
+        return Managed { applied: machine.docs, other: files.docs, merged: false };
     }
     if files.present {
-        return files.docs;
+        return Managed { applied: files.docs, other: Vec::new(), merged: false };
     }
     // HKCU only when no admin document is present above it.
     let user = reader.registry(config.registry.as_ref(), RegistryHive::CurrentUser);
-    user.docs
+    Managed { applied: user.docs, other: Vec::new(), merged: false }
 }
 
-/// The effect of the version-range keys for the CLI in use: blocked when it is outside the
-/// range, or when the range excludes Dardanus's version gate (amendments §A.10 CLO-22).
-fn version_effect(min: Option<Version>, max: Option<Version>, cli: Option<Version>) -> PolicyEffect {
-    let gate = Version::gate();
-    let empty = matches!((min, max), (Some(a), Some(b)) if a > b);
-    let below_gate = max.is_some_and(|m| m < gate);
-    let outside = cli.is_some_and(|v| min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m));
-    if empty || below_gate || outside { PolicyEffect::VersionBlocked } else { PolicyEffect::VersionRestricted }
-}
-
-/// Reads the policy for `inputs` (blocking: a few small files and two registry values).
-pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView {
-    let mut reader = Reader { notes: Vec::new(), unknown: false };
-    let managed = managed_docs(config, &mut reader);
-    let admin_kinds = [PolicySourceKind::MachineRegistry, PolicySourceKind::ManagedFile];
-
+/// The profile's and the project's own settings files.
+fn own_docs(inputs: &PolicyInputs<'_>, reader: &mut Reader) -> (Option<Doc>, Vec<Doc>) {
     let user = inputs.config_dir.and_then(|dir| {
         let path = dir.join("settings.json");
         reader.settings_file(PolicySourceKind::UserSettings, &path, path_text(&path))
@@ -581,6 +578,31 @@ pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView
             }
         }
     }
+    (user, project)
+}
+
+/// Whether `managed-mcp.json` is deployed.
+fn managed_mcp_file(config: &PolicyConfig) -> Option<PathBuf> {
+    let path = config.managed_dir.as_ref()?.join(MANAGED_MCP);
+    std::fs::metadata(&path).is_ok_and(|m| m.is_file()).then_some(path)
+}
+
+/// The effect of the version-range keys for the CLI in use: blocked when it is outside the
+/// range, or when the range excludes Dardanus's version gate (amendments §A.10 CLO-22).
+fn version_effect(min: Option<Version>, max: Option<Version>, cli: Option<Version>) -> PolicyEffect {
+    let gate = Version::gate();
+    let empty = matches!((min, max), (Some(a), Some(b)) if a > b);
+    let below_gate = max.is_some_and(|m| m < gate);
+    let outside = cli.is_some_and(|v| min.is_some_and(|m| v < m) || max.is_some_and(|m| v > m));
+    if empty || below_gate || outside { PolicyEffect::VersionBlocked } else { PolicyEffect::VersionRestricted }
+}
+
+/// Reads the policy for `inputs` (blocking: a few small files and two registry values).
+pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader).applied;
+    let admin_kinds = [PolicySourceKind::MachineRegistry, PolicySourceKind::ManagedFile];
+    let (user, project) = own_docs(inputs, &mut reader);
 
     let mut keys: Vec<PolicyKey> = Vec::new();
     let mut versions: (Option<Version>, Option<Version>) = (None, None);
@@ -621,12 +643,9 @@ pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView
     for k in keys.iter_mut().filter(|k| k.effect == PolicyEffect::VersionRestricted) {
         k.effect = version;
     }
-    if let Some(dir) = &config.managed_dir {
-        let path = dir.join(MANAGED_MCP);
-        if std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
-            let source = PolicySource { kind: PolicySourceKind::ManagedMcp, location: path_text(&path) };
-            keys.push(PolicyKey { key: MANAGED_MCP.to_string(), source, effect: PolicyEffect::McpRestricted });
-        }
+    if let Some(path) = managed_mcp_file(config) {
+        let source = PolicySource { kind: PolicySourceKind::ManagedMcp, location: path_text(&path) };
+        keys.push(PolicyKey { key: MANAGED_MCP.to_string(), source, effect: PolicyEffect::McpRestricted });
     }
     // Highest-ranked source first; the table order within a source.
     keys.sort_by_key(|k| k.source.kind);
@@ -647,6 +666,238 @@ pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView
         "policy view read"
     );
     view
+}
+
+// ---------------------------------------------------------------------------------------
+// MCP servers (W4-07): would the policy let this server be added?
+
+/// A server as the MCP lists compare it (pages/managed-mcp.md "How a server is evaluated").
+/// Its command can hold secrets: compared in memory and dropped, so no `Debug`.
+#[derive(Clone, Copy)]
+pub struct McpCandidate<'a> {
+    pub name: &'a str,
+    /// The command and its arguments (a local server).
+    pub command: Option<&'a [String]>,
+    pub url: Option<&'a str>,
+}
+
+/// What the policy says about one server.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct McpVerdict {
+    /// The server may not be added.
+    pub block: Option<McpBlock>,
+    /// The organization provides a server of this name (`managedMcpServers`): it is not
+    /// removed from here, and it wins over one the user adds.
+    pub managed_name: bool,
+    /// A policy may apply that Dardanus cannot read.
+    pub unknown: bool,
+}
+
+fn entries<'d>(doc: &'d Doc, key: &str) -> Option<&'d Vec<Value>> {
+    doc.value.get(key)?.as_array()
+}
+
+/// The policy's answer for one server, read like [`read_view`] (the same sources, the same
+/// ranking; values stay in memory and are dropped). In order, as the CLI checks them:
+///
+/// - `managed-mcp.json` has exclusive control (`exclusive`);
+/// - `strictPluginOnlyCustomization` `true` or with `"mcp"`: plugin servers only
+///   (`pluginsOnly`);
+/// - `deniedMcpServers` of every source (`denied`);
+/// - `allowedMcpServers` (`notAllowed`): the managed list, plus the user's and the project's
+///   own unless `allowManagedMcpServersOnly` is on in any admin source.
+///
+/// A `${VAR}` in a policy entry is not expanded here: a deny entry with one matches anything
+/// in its place and an allow entry with one matches nothing, so Dardanus never lets through
+/// what the CLI may block.
+pub fn mcp_verdict(config: &PolicyConfig, inputs: &PolicyInputs<'_>, server: &McpCandidate<'_>) -> McpVerdict {
+    let mut reader = Reader { notes: Vec::new(), unknown: false };
+    let managed = managed_docs(config, &mut reader);
+    let (user, project) = own_docs(inputs, &mut reader);
+    let own: Vec<&Doc> = user.iter().chain(&project).collect();
+    let top = |key: &str| managed.applied.iter().rev().find_map(|d| d.value.get(key));
+    // Every admin source, the highest-ranked first.
+    let admin: Vec<&Doc> = managed.applied.iter().rev().chain(managed.other.iter().rev()).collect();
+
+    let managed_name =
+        top("managedMcpServers").and_then(Value::as_object).is_some_and(|servers| servers.contains_key(server.name));
+    let plugins_only = top("strictPluginOnlyCustomization").is_some_and(|v| {
+        v.as_bool() == Some(true) || v.as_array().is_some_and(|a| a.iter().any(|s| s.as_str() == Some("mcp")))
+    });
+    let denied = |d: &&&Doc| entries(d, "deniedMcpServers").is_some_and(|l| l.iter().any(|e| denies(e, server)));
+    let locked = admin.iter().any(|d| d.value.get("allowManagedMcpServersOnly").and_then(Value::as_bool) == Some(true));
+
+    // The allowlists that count; none set anywhere allows everything.
+    let lists = |d: &&Doc| entries(d, "allowedMcpServers").is_some();
+    let managed_lists: Vec<&Doc> = if managed.merged {
+        managed.applied.iter().filter(lists).collect()
+    } else if locked {
+        admin.iter().copied().find(lists).into_iter().collect()
+    } else {
+        managed.applied.iter().rev().find(lists).into_iter().collect()
+    };
+    let own_lists: Vec<&Doc> = if locked { Vec::new() } else { own.iter().copied().filter(lists).collect() };
+    let allow: Vec<&Value> =
+        managed_lists.iter().chain(&own_lists).filter_map(|d| entries(d, "allowedMcpServers")).flatten().collect();
+    let listed = !managed_lists.is_empty() || !own_lists.is_empty();
+
+    let (code, organization) = if managed_mcp_file(config).is_some() {
+        ("exclusive", true)
+    } else if plugins_only {
+        ("pluginsOnly", true)
+    } else if admin.iter().any(|d| denied(&d)) {
+        ("denied", true)
+    } else if own.iter().any(|d| denied(&d)) {
+        ("denied", false)
+    } else if listed && !allowed(&allow, server) {
+        ("notAllowed", !managed_lists.is_empty())
+    } else {
+        ("", false)
+    };
+    let block = (!code.is_empty()).then(|| McpBlock { code: code.into(), organization });
+    let unknown = reader.unknown || top("policyHelper").is_some_and(|v| !v.is_null());
+    tracing::debug!(profile = %inputs.profile_id, block = code, unknown, "mcp policy read");
+    McpVerdict { block, managed_name, unknown }
+}
+
+/// `${...}` in a policy text, as one character no URL or argument holds.
+const VAR: char = '\u{1}';
+
+fn with_vars(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("${") {
+        let Some(end) = rest[i..].find('}') else { break };
+        out.push_str(&rest[..i]);
+        out.push(VAR);
+        rest = &rest[i + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `*` (and a variable) matches any run of characters.
+fn glob(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let wild = |c: &char| *c == '*' || *c == VAR;
+    let (mut i, mut j) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while j < t.len() {
+        if p.get(i).is_some_and(wild) {
+            star = Some((i, j));
+            i += 1;
+        } else if p.get(i) == t.get(j) {
+            i += 1;
+            j += 1;
+        } else if let Some((si, sj)) = star {
+            i = si + 1;
+            j = sj + 1;
+            star = Some((si, sj + 1));
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(wild)
+}
+
+struct PolicyUrl {
+    scheme: String,
+    host: String,
+    port: Option<String>,
+    path: Option<String>,
+}
+
+fn policy_url(text: &str) -> Option<PolicyUrl> {
+    let (scheme, rest) = text.split_once("://")?;
+    let rest = rest.split('#').next().unwrap_or(rest);
+    let (authority, path) = match rest.find(['/', '?']) {
+        Some(i) => (&rest[..i], Some(rest[i..].to_string())),
+        None => (rest, None),
+    };
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(v6) => {
+            let (h, after) = v6.split_once(']')?;
+            (format!("[{h}]"), after.strip_prefix(':').map(str::to_string))
+        }
+        None => match authority.rsplit_once(':') {
+            Some((h, p)) => (h.to_string(), Some(p.to_string())),
+            None => (authority.to_string(), None),
+        },
+    };
+    Some(PolicyUrl {
+        scheme: scheme.to_ascii_lowercase(),
+        host: host.trim_end_matches('.').to_ascii_lowercase(),
+        port,
+        path,
+    })
+}
+
+/// A `serverUrl` entry against a server's URL (pages/managed-mcp.md "How serverUrl entries
+/// match"): `*` anywhere, the host without case, a pattern without a path matches any path, a
+/// pattern without a port the scheme's default one (every port when its host has a `*`).
+fn url_matches(pattern: &str, url: &str, deny: bool) -> bool {
+    let pattern = with_vars(pattern);
+    // What a variable (the entry's or the server's own) expands to is not known here.
+    if (pattern.contains(VAR) || url.contains("${")) && !deny {
+        return false;
+    }
+    if url.contains("${") {
+        return true;
+    }
+    let (Some(p), Some(u)) = (policy_url(&pattern), policy_url(url)) else {
+        // A deny entry that is one variable could be any URL.
+        return pattern.contains(VAR);
+    };
+    let default = if u.scheme == "https" || u.scheme == "wss" { "443" } else { "80" };
+    let port = u.port.as_deref().filter(|p| !p.is_empty()).unwrap_or(default);
+    let port_ok = match p.port.as_deref() {
+        Some(want) => glob(want, port),
+        None => p.host.contains(['*', VAR]) || port == default,
+    };
+    let path = u.path.as_deref().filter(|p| !p.is_empty()).unwrap_or("/");
+    let path_ok = match p.path.as_deref() {
+        None => true,
+        // A deny entry also matches the path alone, whatever the query says.
+        Some(want) => glob(want, path) || (deny && glob(want, path.split('?').next().unwrap_or(path))),
+    };
+    glob(&p.scheme, &u.scheme) && glob(&p.host, &u.host) && port_ok && path_ok
+}
+
+/// A `serverCommand` entry: the command and every argument, in order.
+fn command_matches(entry: &[Value], command: &[String], deny: bool) -> bool {
+    entry.len() == command.len()
+        && entry.iter().zip(command).all(|(want, have)| {
+            let Some(want) = want.as_str() else { return false };
+            let want = with_vars(want);
+            if have.contains("${") {
+                return deny;
+            }
+            if want.contains(VAR) { deny && glob(&want, have) } else { want == *have }
+        })
+}
+
+fn denies(entry: &Value, server: &McpCandidate<'_>) -> bool {
+    let name = entry.get("serverName").and_then(Value::as_str);
+    let command = entry.get("serverCommand").and_then(Value::as_array);
+    let url = entry.get("serverUrl").and_then(Value::as_str);
+    name.is_some_and(|n| n.trim() == server.name)
+        || command.zip(server.command).is_some_and(|(want, have)| command_matches(want, have, true))
+        || url.zip(server.url).is_some_and(|(want, have)| url_matches(want, have, true))
+}
+
+/// The allowlist: a `serverName` counts only when no entry of the server's own kind exists.
+fn allowed(list: &[&Value], server: &McpCandidate<'_>) -> bool {
+    let name = || list.iter().any(|e| e.get("serverName").and_then(Value::as_str) == Some(server.name));
+    if let Some(url) = server.url {
+        let urls: Vec<&str> = list.iter().filter_map(|e| e.get("serverUrl").and_then(Value::as_str)).collect();
+        return if urls.is_empty() { name() } else { urls.iter().any(|p| url_matches(p, url, false)) };
+    }
+    let Some(command) = server.command else { return name() };
+    let commands: Vec<&Vec<Value>> =
+        list.iter().filter_map(|e| e.get("serverCommand").and_then(Value::as_array)).collect();
+    if commands.is_empty() { name() } else { commands.iter().any(|c| command_matches(c, command, false)) }
 }
 
 #[cfg(test)]
@@ -1288,5 +1539,173 @@ mod tests {
         ] {
             assert!(names.contains(&key), "{key}");
         }
+    }
+
+    // W4-07: the MCP lists, per server.
+
+    fn verdict(m: &Machine, registry: FakeRegistry, server: McpCandidate<'_>) -> McpVerdict {
+        let config = PolicyConfig::new(Some(m.managed()), Arc::new(registry));
+        let (id, project_id) = (ProfileId::new("ab12cd34"), ProjectId::new("p1"));
+        let (cfg, dir) = (m.config(), m.project());
+        let inputs = PolicyInputs {
+            profile_id: &id,
+            project_id: Some(&project_id),
+            config_dir: Some(&cfg),
+            project_dir: Some(&dir),
+            cli_version: None,
+        };
+        mcp_verdict(&config, &inputs, &server)
+    }
+
+    fn url_server<'a>(name: &'a str, url: &'a str) -> McpCandidate<'a> {
+        McpCandidate { name, command: None, url: Some(url) }
+    }
+
+    fn code(v: &McpVerdict) -> Option<(&str, bool)> {
+        v.block.as_ref().map(|b| (b.code.as_str(), b.organization))
+    }
+
+    /// Accept (W4-07): a server a policy blocks cannot be added. Every key of the MCP policy.
+    #[test]
+    fn each_mcp_policy_key_blocks_what_it_says() {
+        let npx = ["npx".to_string(), "-y".to_string(), "@acme/w@1.0.0".to_string()];
+        let local = McpCandidate { name: "w", command: Some(&npx), url: None };
+        let docs = url_server("docs", "https://mcp.example.invalid/v1");
+        let clear = Machine::new();
+        assert_eq!(verdict(&clear, FakeRegistry::default(), docs), McpVerdict::default());
+
+        let m = Machine::new();
+        m.write(m.managed().join(MANAGED_MCP), r#"{ "mcpServers": {} }"#);
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), docs)), Some(("exclusive", true)));
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), local)), Some(("exclusive", true)));
+
+        for (text, want) in [
+            (r#"{ "strictPluginOnlyCustomization": true }"#, Some(("pluginsOnly", true))),
+            (r#"{ "strictPluginOnlyCustomization": ["mcp"] }"#, Some(("pluginsOnly", true))),
+            (r#"{ "strictPluginOnlyCustomization": ["skills", "hooks"] }"#, None),
+            (r#"{ "deniedMcpServers": [{ "serverName": "docs" }] }"#, Some(("denied", true))),
+            (r#"{ "deniedMcpServers": [{ "serverUrl": "https://*.example.invalid/*" }] }"#, Some(("denied", true))),
+            (r#"{ "deniedMcpServers": [{ "serverUrl": "${CORP}/*" }] }"#, Some(("denied", true))),
+            (r#"{ "deniedMcpServers": [{ "serverUrl": "https://other.invalid/*" }] }"#, None),
+            (r#"{ "allowedMcpServers": [] }"#, Some(("notAllowed", true))),
+            (r#"{ "allowedMcpServers": [{ "serverUrl": "https://mcp.example.invalid/*" }] }"#, None),
+            (r#"{ "allowedMcpServers": [{ "serverUrl": "https://${H}/*" }] }"#, Some(("notAllowed", true))),
+            (r#"{ "allowedMcpServers": [{ "serverName": "docs" }] }"#, None),
+            // A name does not count once a URL entry exists.
+            (
+                r#"{ "allowedMcpServers": [{ "serverName": "docs" }, { "serverUrl": "https://other.invalid" }] }"#,
+                Some(("notAllowed", true)),
+            ),
+            // Denied wins over allowed.
+            (
+                r#"{ "allowedMcpServers": [{ "serverName": "docs" }], "deniedMcpServers": [{ "serverName": "docs" }] }"#,
+                Some(("denied", true)),
+            ),
+            (r#"{ "managedMcpServers": { "docs": { "type": "http", "url": "https://x.invalid" } } }"#, None),
+        ] {
+            let m = Machine::new();
+            m.managed_file(text);
+            let v = verdict(&m, FakeRegistry::default(), docs);
+            assert_eq!(code(&v), want, "{text}");
+            assert_eq!(v.managed_name, text.contains("managedMcpServers"), "{text}");
+            assert!(!v.unknown);
+            // The same key in the registry.
+            let m = Machine::new();
+            assert_eq!(code(&verdict(&m, FakeRegistry::machine(text), docs)), want, "{text}");
+        }
+        for (text, want) in [
+            (r#"{ "allowedMcpServers": [{ "serverCommand": ["npx", "-y", "@acme/w@1.0.0"] }] }"#, None),
+            (r#"{ "allowedMcpServers": [{ "serverCommand": ["npx", "-y"] }] }"#, Some(("notAllowed", true))),
+            (
+                r#"{ "allowedMcpServers": [{ "serverName": "w" }, { "serverCommand": ["node", "x"] }] }"#,
+                Some(("notAllowed", true)),
+            ),
+            (r#"{ "allowedMcpServers": [{ "serverName": "w" }] }"#, None),
+            (
+                r#"{ "deniedMcpServers": [{ "serverCommand": ["npx", "-y", "@acme/w@1.0.0"] }] }"#,
+                Some(("denied", true)),
+            ),
+            (r#"{ "deniedMcpServers": [{ "serverCommand": ["npx", "-y", "@acme/${P}"] }] }"#, Some(("denied", true))),
+            (r#"{ "deniedMcpServers": [{ "serverCommand": ["npx", "-y", "@acme/w@1.0.0", "--x"] }] }"#, None),
+        ] {
+            let m = Machine::new();
+            m.managed_file(text);
+            assert_eq!(code(&verdict(&m, FakeRegistry::default(), local)), want, "{text}");
+        }
+    }
+
+    /// Which sources the lists come from (pages/managed-settings.md "Keys read from every
+    /// admin source").
+    #[test]
+    fn mcp_lists_merge_across_scopes_and_the_lock_keeps_the_managed_one() {
+        let docs = url_server("docs", "https://mcp.example.invalid/v1");
+        let allow_docs = r#"{ "allowedMcpServers": [{ "serverUrl": "https://mcp.example.invalid" }] }"#;
+        let allow_other = r#"{ "allowedMcpServers": [{ "serverUrl": "https://other.invalid" }] }"#;
+        // The user's own list broadens an unlocked managed one.
+        let m = Machine::new();
+        m.managed_file(allow_other).write(m.config().join("settings.json"), allow_docs);
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), docs)), None);
+        // Locked: only the managed list counts.
+        m.managed_file(
+            r#"{ "allowManagedMcpServersOnly": true, "allowedMcpServers": [{ "serverUrl": "https://other.invalid" }] }"#,
+        );
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), docs)), Some(("notAllowed", true)));
+        // The lock in a lower admin source still holds, and its list is used.
+        let m = Machine::new();
+        m.managed_file(
+            r#"{ "allowManagedMcpServersOnly": true, "allowedMcpServers": [{ "serverUrl": "https://other.invalid" }] }"#,
+        );
+        let higher = || FakeRegistry::machine(r#"{ "disableAutoMode": "disable" }"#);
+        assert_eq!(code(&verdict(&m, higher(), docs)), Some(("notAllowed", true)));
+        // Without the lock, a lower admin source's allowlist is not read; its denylist is.
+        let m = Machine::new();
+        m.managed_file(allow_other);
+        assert_eq!(code(&verdict(&m, higher(), docs)), None);
+        m.managed_file(r#"{ "deniedMcpServers": [{ "serverName": "docs" }] }"#);
+        assert_eq!(code(&verdict(&m, higher(), docs)), Some(("denied", true)));
+        // Own lists block too, and are named as the user's own.
+        let m = Machine::new();
+        m.write(m.config().join("settings.json"), r#"{ "deniedMcpServers": [{ "serverName": "docs" }] }"#);
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), docs)), Some(("denied", false)));
+        let m = Machine::new();
+        m.write(m.project().join(".claude").join("settings.json"), allow_other);
+        assert_eq!(code(&verdict(&m, FakeRegistry::default(), docs)), Some(("notAllowed", false)));
+        // An admin document that cannot be read: unknown, the CLI decides.
+        let m = Machine::new();
+        m.managed_file("{ not json");
+        let v = verdict(&m, FakeRegistry::default(), docs);
+        assert!(v.unknown && v.block.is_none());
+    }
+
+    #[test]
+    fn mcp_url_patterns_match_as_documented() {
+        for (pattern, url, want) in [
+            ("https://mcp.example.com/*", "https://mcp.example.com/api", true),
+            ("https://Mcp.Example.com./*", "https://mcp.example.com/api", true),
+            ("https://mcp.example.com/*", "https://mcp.example.com:8443/api", false),
+            ("https://mcp.example.com/*", "https://mcp.example.com:443/api", true),
+            ("https://mcp.example.com", "https://mcp.example.com/any/path?q=1", true),
+            ("https://mcp.example.com:8443/*", "https://mcp.example.com:8443/x", true),
+            ("https://mcp.example.com:*/*", "https://mcp.example.com/x", true),
+            ("https://*.example.com/*", "https://a.b.example.com:9000/x", true),
+            ("https://*.example.com/*", "https://example.com/x", false),
+            ("http://localhost:*/*", "http://localhost:3000/mcp", true),
+            ("*://mcp.example.com/*", "http://mcp.example.com/mcp", true),
+            ("*://mcp.example.com/*", "http://mcp.example.com:8080/mcp", false),
+            ("https://mcp.example.com/API/*", "https://mcp.example.com/api/x", false),
+            ("https://mcp.example.com/mcp", "https://mcp.example.com/mcp", true),
+            ("https://mcp.example.com/mcp", "https://evil.com/?https://mcp.example.com/mcp", false),
+            ("https://mcp.example.com/*", "https://user:p@mcp.example.com/x", true),
+            ("https://mcp.example.com/*", "https://mcp.example.com.evil.com/x", false),
+        ] {
+            assert_eq!(url_matches(pattern, url, false), want, "{pattern} {url}");
+            assert_eq!(url_matches(pattern, url, true), want, "{pattern} {url} (deny)");
+        }
+        // The query never hides a denied path; an allow entry must match it.
+        assert!(url_matches("https://a.invalid/mcp", "https://a.invalid/mcp?x=1", true));
+        assert!(!url_matches("https://a.invalid/mcp", "https://a.invalid/mcp?x=1", false));
+        // A server whose own URL has a variable: denied by any URL entry, allowed by none.
+        assert!(url_matches("https://a.invalid/*", "${BASE}/mcp", true));
+        assert!(!url_matches("https://a.invalid/*", "https://a.invalid/${X}", false));
     }
 }
