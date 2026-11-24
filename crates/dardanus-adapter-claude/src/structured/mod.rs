@@ -34,8 +34,9 @@ use std::time::Duration;
 use dardanus_bridge::BridgeMessage;
 use dardanus_core::{
     BlockKind, CoreError, Event, EventKind, EventSource, EventStream, InteractionAnswer, InteractionKind,
-    InteractionRequest, OptionKind, Profile, ProfileId, Project, PtyHandle, RequestId, SendOutcome, SessionHandle,
-    SessionId, SessionStatus, StartSession, Timestamp, TransportKind, UserInput, VendorSessionRef,
+    InteractionRequest, OptionKind, PolicyEffect, PolicyView, Profile, ProfileId, Project, PtyHandle, RequestId,
+    SendOutcome, SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, UserInput,
+    VendorSessionRef,
 };
 use dardanus_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
@@ -383,6 +384,8 @@ pub(crate) struct ChatShared {
     cli_version: Mutex<String>,
     /// How often the timer woke the chat's task (tests: a past deadline must not spin).
     timer_wakeups: AtomicU64,
+    /// The managed policy read at the latest launch (W2-12, docs/design/policy.md).
+    policy: Mutex<Option<PolicyView>>,
 }
 
 /// A chat on the structured transport.

@@ -128,7 +128,7 @@ impl ChatShared {
             map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
             request: &request,
             expires_at,
-            managed_rules_only: self.options.managed_rules_only,
+            managed_rules_only: self.rules_only(),
             bypass_available: false,
             // The user picks where an "allow" rule is saved (docs/design/chat-structured.md §3).
             choose_scope: true,
@@ -211,7 +211,7 @@ impl ChatShared {
                     map: MapContext { session: &self.id, ts, cli_version: Some(&version) },
                     request: &request,
                     expires_at,
-                    managed_rules_only: self.options.managed_rules_only,
+                    managed_rules_only: self.rules_only(),
                     bypass_available: false,
                     choose_scope: false,
                 };
