@@ -4,13 +4,19 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at dbda4d1 (W2-02F merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ebf4d30 (W5-04 and the gate fix), from a deleted `dist/`.
 
-**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W5-04, W4-07, W5-05 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W4-07, W5-05 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
+
+Merged: W5-04 (632d477), the 3D and CAD viewer (report: [reports/w5-04.md](reports/w5-04.md); ADR 0022 "3D models"). Gate green (12/12) at 1f19cf2, on the third run.
+- **Formats:** glTF, GLB and VRM, OBJ, STL, PLY, FBX and 3MF, drawn in one worker per file (three 0.187.0, fflate 0.8.3). STEP, IGES and BREP say they need a CAD program; "Open in FreeCAD" opens the file.
+- **Guards:** caps on file size, triangles, textures and inflation; remote and unused files are listed, not loaded; no network request from the frame.
+- **Gate runs:** the first failed because `cargo-test` read a `dist/` built before the new page existed. Fixed in ebf4d30: `cargo-test` builds the viewer pages first, proven by a full gate from a deleted `dist/`. The second failed once in W4-08a's `windows::live::identities_are_apart_and_wiped_at_exit`: a second engine on a folder in use opened instead of being refused. That test passed 33 of 33 runs afterwards, alone, under load and with its whole suite, so the cause is unknown and nothing was relaxed. The third run passed.
+- **Not verified, per the report:** FreeCAD was never started (not installed here); other graphics cards and memory were not measured; the page was not opened under `tauri dev` since SEC-01.
 
 Merged: W2-02F (dbda4d1), the V1 fix-forward (report: [reports/w2-02f.md](reports/w2-02f.md); ADR 0009 and ADR 0015 updated; a note in ADR 0008). Gate green (12/12). All 19 rows F1-F19 are done; no real `claude` was run.
 - **Flips (F1):** `THINKING_DISPLAY_FLAG_VERIFIED` and `QUESTION_FREE_TEXT_VERIFIED` are true, `VERIFIED_CLI_VERSION` is 2.1.331.
@@ -331,6 +337,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **`@` picker (W4-05, V1 F7):** done in W2-02F. The picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **`apiKeySource` (W2-02F):** 2.1.331 sends none in `initialize`, so a wrong source is refused only at the first init, after the first message. The lead takes that as enough for ADR 0008 (note there, open to the user's override): the pre-spawn `claude auth status` check, the stripped environment and the refused project `apiKeyHelper` stand before it.
+- **3D viewer (W5-04):** "Open in FreeCAD" stays as built (it opens the file); the §2.8 wording "converts" changed to match U5. The rest becomes W5-04b.
 - **Browser pane engine (W4-08a):**
   - One WebView2 environment per browser identity, as built and per brief §9.6, not a shared `wv2` folder with profiles. Cost per identity: about 180 MB private and 21 MB on disk.
   - Vendor hosts (Anthropic, OpenAI) are blocked as subresources in the pane too, so a user's page cannot call them from there (C12, D4).
@@ -545,7 +552,6 @@ Running:
 - **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
 - **W4-07 (MCP library).**
 - **W5-05 (office, notebooks, archives, fonts, data).**
-- **W5-04 (3D and CAD viewer).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -579,7 +585,7 @@ Paused: waits for the redesign (user decision of 2026-11-24; nothing here is sta
 - **W3-09 (V2):** the next real-CLI run. V1's raw captures may be deleted now; the lead does that.
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and also waits for the user's yes.
 - **W4-02 (the rest of it), W5-01, W5-02, W5-03, W5-06, W5-07, wave 6.**
-- **W5-04b (3D and CAD, part two).**
+- **W5-04b (3D and CAD, part two; ide-program.md §3.1):** COLLADA, USD, `.3dm`, IFC, DXF, the scene tree, animation, a normals view and a screenshot, plus the FreeCAD and `tauri dev` checks.
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
@@ -626,6 +632,7 @@ Open follow-ups:
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
 - **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
+- **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. W4-08b investigates it (lead), including an assertion that the first browser is alive before the second opens.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
