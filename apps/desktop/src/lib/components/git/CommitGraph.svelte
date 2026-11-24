@@ -218,6 +218,7 @@
                   class="grid size-4.5 shrink-0 place-items-center rounded-full text-caption leading-none font-semibold text-fg"
                   style:box-shadow="inset 0 0 0 2px {ringColor(c.author)}"
                   aria-hidden="true"
+                  data-identity
                 >
                   {initials(c.author)[0]}
                 </span>

@@ -275,8 +275,22 @@ html[data-pane-live] [data-overlay='popover'] {
   }
 }
 
-/* Forced colours: the focus ring, the selected row and the colours that are the meaning stay. */
+/* Forced colours: the focus ring, the selected row and the colours that are the meaning stay. The
+   neutral colours among them are the system's, so a mark shows in every palette. */
 @media (forced-colors: active) {
+  [data-theme] {
+    --ground: Canvas;
+    --side: Canvas;
+    --card: Canvas;
+    --line: CanvasText;
+    --line-strong: CanvasText;
+    --fg: CanvasText;
+    --fg-nav: CanvasText;
+    --fg-muted: CanvasText;
+    --fg-faint: CanvasText;
+    --primary: CanvasText;
+    --on-primary: Canvas;
+  }
   :focus-visible {
     outline: 2px solid CanvasText !important;
   }
@@ -289,8 +303,11 @@ html[data-pane-live] [data-overlay='popover'] {
   [data-state-mark],
   [data-account-avatar],
   [data-identity],
+  [role='switch'],
   [role='meter'] *,
-  .git-graph svg {
+  .git-graph svg,
+  /* A dot, a switch's knob, a bar's fill. */
+  .rounded-full:empty {
     forced-color-adjust: none;
   }
 }

@@ -23,6 +23,7 @@
   style:background
   style:color={inkOn(background)}
   aria-hidden="true"
+  data-identity
 >
   {letters}
 </span>
