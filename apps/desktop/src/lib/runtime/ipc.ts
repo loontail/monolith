@@ -267,9 +267,10 @@ export const ipcRuntime: Runtime = {
       ),
   },
   sessions: {
-    start: (projectId, profileId, options, onEvents) =>
+    start: (projectId, profileId, options, onEvents, worktreeId) =>
       map(
-        () => commands.sessionStart(projectId, profileId, options, eventsChannel(onEvents)),
+        () =>
+          commands.sessionStart(projectId, profileId, options, worktreeId ?? null, eventsChannel(onEvents)),
         (started) => ({ sessionId: started.sessionId }),
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
@@ -292,10 +293,13 @@ export const ipcRuntime: Runtime = {
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
   },
   trust: {
-    status: (projectId, sessionId) =>
-      map(() => commands.projectTrustStatus(projectId, sessionId ?? null), trustStatusOf),
-    accept: (projectId, fingerprint, sessionId) =>
-      map(() => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null), trustStatusOf),
+    status: (projectId, sessionId, worktreeId) =>
+      map(() => commands.projectTrustStatus(projectId, sessionId ?? null, worktreeId ?? null), trustStatusOf),
+    accept: (projectId, fingerprint, sessionId, worktreeId) =>
+      map(
+        () => commands.projectTrustAccept(projectId, fingerprint, sessionId ?? null, worktreeId ?? null),
+        trustStatusOf,
+      ),
   },
   interactions: {
     open: (sessionId) => run(() => commands.interactionsOpen(sessionId)),
@@ -320,5 +324,13 @@ export const ipcRuntime: Runtime = {
         stop?.();
       };
     },
+  },
+  worktrees: {
+    plan: (projectId) => run(() => commands.worktreePlan(projectId)),
+    create: (projectId, base, name) => run(() => commands.worktreeCreate(projectId, base, name)),
+    list: (projectId) => run(() => commands.worktreeList(projectId)),
+    removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
+    remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
+    openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
   },
 };

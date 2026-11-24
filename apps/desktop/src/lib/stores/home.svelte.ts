@@ -4,7 +4,14 @@
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { call } from '$lib/runtime';
-import type { ChatOptions, CommandError, ProfileId, ProjectId, SessionId } from '$lib/runtime/types';
+import type {
+  ChatOptions,
+  CommandError,
+  ProfileId,
+  ProjectId,
+  SessionId,
+  WorktreeId,
+} from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
 import type { SessionsContext } from './sessionParts';
 
@@ -14,6 +21,8 @@ export interface StartRequest {
   options: ChatOptions;
   text: string;
   attachments: DraftAttachment[];
+  /** Start in this Dardanus worktree (W2-11): its folder asks for its own trust. */
+  worktreeId?: WorktreeId | null;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
 }
@@ -39,17 +48,19 @@ export class HomeStore {
     if (this.starting || request.text.trim() === '') return null;
     this.starting = true;
     this.startError = null;
+    const worktreeId = request.worktreeId ?? null;
     try {
+      const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
+      const sessions = this.#ctx.rt().sessions;
       const result = await call(() =>
-        this.#ctx
-          .rt()
-          .sessions.start(request.projectId, request.profileId, request.options, (batch) =>
-            this.#ctx.onEvents(batch),
-          ),
+        worktreeId
+          ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
+          : sessions.start(request.projectId, request.profileId, request.options, onEvents),
       );
       if (result.status === 'error') {
+        // A worktree's own folder asks for its own trust (W2-11).
         if (needsTrust(result.error))
-          this.#ctx.askTrust(request.projectId, 'start', () => this.start(request));
+          this.#ctx.askTrust(request.projectId, 'start', () => this.start(request), null, worktreeId);
         else this.startError = result.error;
         return null;
       }
