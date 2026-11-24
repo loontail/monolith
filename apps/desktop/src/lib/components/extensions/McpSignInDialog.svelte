@@ -3,7 +3,8 @@
   // <server>`, started by the row's Sign in click. The CLI opens the browser and keeps the
   // token; Dardanus never sees it (C2). "Use a console instead" runs the same sign-in in an
   // embedded console the user drives. When it ends with 0, the chat reconnects the server
-  // (part of the same click) and the dialog shows its status.
+  // (part of the same click) and the dialog shows its status. A chat on the adopted default login
+  // asks once more before anything starts (D5).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Globe from '@lucide/svelte/icons/globe';
@@ -13,6 +14,7 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { needsProjectFolder, statusKey } from '$lib/extensions/model';
   import type { McpReads } from '$lib/extensions/reads';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { call, runtime, type TerminalSource } from '$lib/runtime';
   import type { CommandError, TerminalEvent } from '$lib/runtime/types';
@@ -42,11 +44,12 @@
   async function useConsole(): Promise<void> {
     if (!signIn) return;
     // The browser sign-in ends; the console runs the same sign-in.
+    const confirmed = signIn.confirmed;
     sessions.extensions.cancelSignIn(session);
-    part.signIn = { server, phase: 'browser', exitCode: null, status: null, error: null };
+    part.signIn = { ...signIn, phase: 'browser', exitCode: null, status: null, error: null };
     const rect = box?.getBoundingClientRect();
     const size = sizeFor(rect?.width || 720, 360);
-    const result = await call(() => runtime().extensions.signInConsole(session.id, server, size));
+    const result = await call(() => runtime().extensions.signInConsole(session.id, server, confirmed, size));
     if (result.status === 'error') consoleError = result.error;
     else consoleSource = result.data;
   }
@@ -84,14 +87,34 @@
     if (!next) close();
   }}
 >
-  <Dialog.Content class={consoleSource ? 'sm:max-w-[760px]' : 'sm:max-w-[480px]'} data-mcp-sign-in>
+  <Dialog.Content
+    class={consoleSource ? 'sm:max-w-[760px]' : 'sm:max-w-[480px]'}
+    data-mcp-sign-in
+    onInteractOutside={(e) => {
+      // The second half of a double-click on the row's Sign in must not close the question.
+      if (signIn?.phase === 'ownSetup' || signIn?.phase === 'starting') e.preventDefault();
+    }}
+  >
     <Dialog.Header>
-      <Dialog.Title>{t('extensions.signIn.title', { server })}</Dialog.Title>
-      <Dialog.Description>{t('extensions.signIn.body')}</Dialog.Description>
+      {#if signIn?.phase === 'ownSetup'}
+        <Dialog.Title>{t('library.own.title')}</Dialog.Title>
+        <Dialog.Description>{t('library.own.body')} {t('library.own.detail')}</Dialog.Description>
+      {:else}
+        <Dialog.Title>{t('extensions.signIn.title', { server })}</Dialog.Title>
+        <Dialog.Description>{t('extensions.signIn.body')}</Dialog.Description>
+      {/if}
     </Dialog.Header>
     <p class="text-[12px] leading-4 text-muted-foreground" data-mcp-sign-in-folder>
       {project ? t('extensions.signIn.project') : t('extensions.signIn.profile')}
     </p>
+    {#if signIn?.phase === 'ownSetup'}
+      <div class="flex flex-col gap-1">
+        <p class="text-[12px] text-muted-foreground">{t('library.review.runs')}:</p>
+        <pre
+          class="rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+          data-command-line>claude mcp login {server}</pre>
+      </div>
+    {/if}
     <div bind:this={box}>
       {#if consoleSource}
         <div class="flex h-[360px] min-h-0 flex-col">
@@ -105,7 +128,7 @@
           {/await}
         </div>
       {/if}
-      {#if signIn}
+      {#if signIn && signIn.phase !== 'ownSetup'}
         <p
           class="mt-2 flex items-start gap-2 text-[13px] leading-5"
           role="status"
@@ -161,11 +184,24 @@
           <SquareTerminal class="size-3.5" />{t('extensions.signIn.console')}
         </Button>
       {/if}
-      <Button variant="outline" size="sm" onclick={close} data-mcp-sign-in-close>
-        {signIn?.phase === 'reconnected' || signIn?.phase === 'failed'
-          ? t('extensions.signIn.close')
-          : t('extensions.signIn.cancel')}
-      </Button>
+      <div class="contents" use:safeFocus={signIn?.phase ?? ''}>
+        <Button variant="outline" size="sm" onclick={close} data-mcp-sign-in-close data-safe>
+          {signIn?.phase === 'reconnected' || signIn?.phase === 'failed'
+            ? t('extensions.signIn.close')
+            : t('extensions.signIn.cancel')}
+        </Button>
+        {#if signIn?.phase === 'ownSetup'}
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={!signIn.gate.armed}
+            onclick={(e) => void sessions.extensions.confirmSignIn(session, e)}
+            data-own-setup-run
+          >
+            {t('library.own.run')}
+          </Button>
+        {/if}
+      </div>
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

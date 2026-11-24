@@ -437,7 +437,7 @@ export const ipcRuntime: Runtime = {
     toggle: (sessionId, server, enabled) =>
       map(() => commands.sessionMcpToggle(sessionId, server, enabled), choiceOf),
     reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
-    signIn: (sessionId, server, onEvent) => {
+    signIn: (sessionId, server, ownSetupConfirmed, onEvent) => {
       // A browser sign-in: no output is read (it is drained and dropped by the runtime).
       const output = new Channel<ArrayBuffer>();
       const events = new Channel<TerminalEvent_Deserialize>();
@@ -446,16 +446,18 @@ export const ipcRuntime: Runtime = {
         if (event) onEvent(event);
       };
       return map(
-        () => commands.sessionMcpSignIn(sessionId, server, 'browser', 80, 24, output, events),
+        () =>
+          commands.sessionMcpSignIn(sessionId, server, ownSetupConfirmed, 'browser', 80, 24, output, events),
         handleOf,
       );
     },
-    signInConsole: async (sessionId, server, size) => {
+    signInConsole: async (sessionId, server, ownSetupConfirmed, size) => {
       const terminal = new ChannelTerminal(false);
       const result = await run(() =>
         commands.sessionMcpSignIn(
           sessionId,
           server,
+          ownSetupConfirmed,
           'console',
           size.cols,
           size.rows,

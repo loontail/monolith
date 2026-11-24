@@ -394,9 +394,11 @@ export const commands = {
 	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
 	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
-	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+	 *  `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
+	 *  "This changes your own Claude Code setup outside Dardanus"; D5). Returns the terminal id
+	 *  (`terminal_close` cancels it).
 	 */
-	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
+	sessionMcpSignIn: (sessionId: SessionId, server: string, ownSetupConfirmed: boolean, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, ownSetupConfirmed, mode, cols, rows, onOutput, onEvents }, options)),
 	/**
 	 *  One change of the chat's extension choices, the user's click (W3-02b; module docs):
 	 *  a plugin off or on (on only when installed), a skill's state, every account connector

@@ -361,6 +361,18 @@ fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<M
     Ok(McpLoginFolder::Project { folder, trusted_fingerprint: Some(fingerprint) })
 }
 
+/// The adopted default login asks once more before a sign-in: the CLI keeps the token in the
+/// user's own setup (D5).
+pub(crate) fn check_own_setup(profile: &Profile, confirmed: bool) -> Result<(), CommandError> {
+    if dardanus_adapter_claude::extcli::is_own_setup(profile) && !confirmed {
+        return Err(CommandError::refused(
+            "ownSetupConfirm",
+            "this changes your own Claude Code setup outside Dardanus; confirm it first",
+        ));
+    }
+    Ok(())
+}
+
 /// Checks a sign-in may start for `server` of the chat; returns the profile and the folder.
 fn sign_in_plan(
     rt: &Runtime,
@@ -368,6 +380,7 @@ fn sign_in_plan(
     profile_id: &ProfileId,
     servers: Option<Vec<Value>>,
     server: &str,
+    own_setup_confirmed: bool,
 ) -> Result<(dardanus_core::Profile, McpLoginFolder), CommandError> {
     let row = server_row(servers, server)
         .ok_or_else(|| CommandError::refused("unknownServer", "this chat reported no MCP server of that name"))?;
@@ -389,6 +402,7 @@ fn sign_in_plan(
         return Err(CommandError::refused("mcpSignInRunning", "an MCP sign-in of this account is running"));
     }
     let profile = get_profile(rt, profile_id)?;
+    check_own_setup(&profile, own_setup_confirmed)?;
     let folder = sign_in_folder(rt, session_id, &row)?;
     Ok((profile, folder))
 }
@@ -406,7 +420,9 @@ fn sign_in_plan(
 /// this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
 /// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 /// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
-/// `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+/// `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
+/// "This changes your own Claude Code setup outside Dardanus"; D5). Returns the terminal id
+/// (`terminal_close` cancels it).
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -414,6 +430,7 @@ pub async fn session_mcp_sign_in(
     rt: State<'_, Arc<Runtime>>,
     session_id: SessionId,
     server: String,
+    own_setup_confirmed: bool,
     mode: LoginMode,
     cols: u16,
     rows: u16,
@@ -429,7 +446,7 @@ pub async fn session_mcp_sign_in(
     let servers = live.chat.mcp_servers();
     let (profile, folder) = {
         let (rt, id, p, s) = (Arc::clone(&rt), session_id.clone(), profile_id.clone(), server.clone());
-        tauri::async_runtime::spawn_blocking(move || sign_in_plan(&rt, &id, &p, servers, &s))
+        tauri::async_runtime::spawn_blocking(move || sign_in_plan(&rt, &id, &p, servers, &s, own_setup_confirmed))
             .await
             .map_err(CommandError::join)??
     };
@@ -562,6 +579,42 @@ mod tests {
         assert_eq!(server_row(servers.clone(), "docs").unwrap()["status"], "needs-auth");
         assert!(server_row(servers, "nope").is_none());
         assert!(server_row(None, "docs").is_none());
+    }
+
+    /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
+    /// a Dardanus account does not.
+    #[test]
+    fn a_sign_in_on_the_default_login_asks_once_more() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let add = |id: &str, home: Option<&str>| {
+            let p = Profile {
+                id: ProfileId::new(id),
+                provider_id: dardanus_core::ProviderId::new("claude"),
+                label: id.to_string(),
+                color: "#5b8def".into(),
+                home_dir: home.map(std::path::PathBuf::from),
+                env_allowlist: vec![],
+                identity_pin: None,
+                policy_flags: Default::default(),
+                created_at: dardanus_core::Timestamp(1),
+            };
+            rt.db().unwrap().upsert_profile(&p).unwrap();
+            p.id
+        };
+        let rows = || Some(vec![json!({ "name": "docs", "status": "needs-auth", "source": "user", "scope": "user" })]);
+        let plan =
+            |id: &ProfileId, confirmed: bool| sign_in_plan(&rt, &SessionId::new("s1"), id, rows(), "docs", confirmed);
+        let own = add("default", None);
+        let e = plan(&own, false).unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
+        assert_eq!(plan(&own, true).unwrap().1, McpLoginFolder::Profile);
+        let work = add("ab12cd34", Some(r"C:\dh\profiles\ab12cd34\claude"));
+        assert!(plan(&work, false).is_ok());
+        // The other refusals come first: the question is asked only for a sign-in that can start.
+        let e = sign_in_plan(&rt, &SessionId::new("s1"), &own, rows(), "nope", false).unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("unknownServer"));
     }
 
     /// W3-02b: the UI's `MCP_TOGGLE_LIVE` (whether a server's switch also goes live) mirrors

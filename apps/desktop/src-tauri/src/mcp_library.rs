@@ -16,7 +16,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use dardanus_adapter_claude::extcli::{self, ExtFolder};
+use dardanus_adapter_claude::extcli::ExtFolder;
 use dardanus_adapter_claude::mcp_login::{McpLoginFolder, check_server_name};
 use dardanus_adapter_claude::structured::UserAction;
 use dardanus_core::library::LibraryScope;
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::extensions::{server_row, start_sign_in};
+use crate::extensions::{check_own_setup, server_row, start_sign_in};
 use crate::library::{account, folder};
 use crate::ops::ProfileOp;
 use crate::registry::Registries;
@@ -214,12 +214,7 @@ fn sign_in_plan(
     own_setup_confirmed: bool,
 ) -> Result<(Profile, McpLoginFolder), CommandError> {
     let profile = account(rt, profile_id)?;
-    if extcli::is_own_setup(&profile) && !own_setup_confirmed {
-        return Err(CommandError::refused(
-            "ownSetupConfirm",
-            "this changes your own Claude Code setup outside Dardanus; confirm it first",
-        ));
-    }
+    check_own_setup(&profile, own_setup_confirmed)?;
     if rt.terminals.login_of(profile_id).is_some() {
         return Err(CommandError::refused("signInRunning", "the account's own sign-in is running"));
     }

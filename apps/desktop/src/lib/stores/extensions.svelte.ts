@@ -20,6 +20,7 @@ import {
   type SessionCatalog,
 } from '$lib/chat/events';
 import { loadedNames, type LoadedNames } from '$lib/extensions/model';
+import { Gate, type UserEvent } from '$lib/gate.svelte';
 import { call } from '$lib/runtime';
 import type {
   CacheImpact,
@@ -39,11 +40,16 @@ import type { LiveSession } from './sessions.svelte';
 /** One chat's MCP sign-in, as its dialog shows it. */
 export interface McpSignIn {
   server: string;
-  phase: 'starting' | 'browser' | 'ended' | 'reconnected' | 'failed';
+  /** `ownSetup`: the adopted default login asks once more before anything starts (D5). */
+  phase: 'starting' | 'ownSetup' | 'browser' | 'ended' | 'reconnected' | 'failed';
   exitCode: number | null;
   /** The server's status after the reconnect. */
   status: string | null;
   error: CommandError | null;
+  /** The user confirmed that it changes their own setup. */
+  confirmed: boolean;
+  /** The question's button: a double-click never answers it. */
+  gate: Gate;
 }
 
 /** One chat's extension state (`session.parts.extensions`). */
@@ -103,9 +109,12 @@ export class ExtensionsStore implements SessionPart {
   /** Cancels the running browser sign-in per chat. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not shown
   readonly #cancel = new Map<SessionId, () => void>();
+  readonly #now: (() => number) | undefined;
 
-  constructor(ctx: SessionsContext) {
+  /** `now`: a clock in ms (tests pass their own). */
+  constructor(ctx: SessionsContext, now?: () => number) {
     this.#ctx = ctx;
+    this.#now = now;
   }
 
   /**
@@ -249,15 +258,37 @@ export class ExtensionsStore implements SessionPart {
     return result.data;
   }
 
-  /** "Sign in" (the user's click): the CLI's own `claude mcp login` in the browser. */
-  async signIn(session: LiveSession, server: string): Promise<boolean> {
+  /**
+   * "Sign in" (the user's click): the CLI's own `claude mcp login` in the browser. On the adopted
+   * default login the core refuses it until the user confirmed it (`confirmSignIn`).
+   */
+  signIn(session: LiveSession, server: string): Promise<boolean> {
+    return this.#signIn(session, server, false);
+  }
+
+  /** "This changes your own Claude Code setup outside Dardanus": yes (its own click). */
+  async confirmSignIn(session: LiveSession, event: UserEvent): Promise<boolean> {
+    const current = session.parts.extensions.signIn;
+    if (current?.phase !== 'ownSetup' || !current.gate.takes(event)) return false;
+    return this.#signIn(session, current.server, true);
+  }
+
+  async #signIn(session: LiveSession, server: string, confirmed: boolean): Promise<boolean> {
     const part = session.parts.extensions;
     this.#cancel.get(session.id)?.();
-    part.signIn = { server, phase: 'starting', exitCode: null, status: null, error: null };
+    const gate = new Gate(this.#now);
+    const fresh = { server, exitCode: null, status: null, error: null, confirmed, gate };
+    part.signIn = { ...fresh, phase: 'starting' };
     const onEvent = (event: McpSignInEvent): void => this.onSignInEvent(session, server, event);
-    const result = await call(() => this.#ctx.rt().extensions.signIn(session.id, server, onEvent));
+    const result = await call(() => this.#ctx.rt().extensions.signIn(session.id, server, confirmed, onEvent));
     if (result.status === 'error') {
-      part.signIn = { server, phase: 'failed', exitCode: null, status: null, error: result.error };
+      // The dialog was closed meanwhile: nothing to ask.
+      if (part.signIn?.gate !== gate) return false;
+      const asks = !confirmed && result.error.code === 'ownSetupConfirm';
+      if (asks) gate.show();
+      part.signIn = asks
+        ? { ...fresh, phase: 'ownSetup' }
+        : { ...fresh, phase: 'failed', error: result.error };
       return false;
     }
     this.#cancel.set(session.id, () => result.data.cancel());

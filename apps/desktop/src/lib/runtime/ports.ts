@@ -519,15 +519,22 @@ export interface ExtensionsPort {
   reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
   /**
    * -> `session_mcp_sign_in(…, 'browser', …)`: `claude mcp login <server>`; the CLI opens the
-   * browser. Nothing reads or relays codes or tokens.
+   * browser. Nothing reads or relays codes or tokens. On the adopted default login it is refused
+   * (`ownSetupConfirm`) until the user confirmed that it changes their own setup (D5).
    */
   signIn(
     sessionId: SessionId,
     server: string,
+    ownSetupConfirmed: boolean,
     onEvent: (event: McpSignInEvent) => void,
   ): Promise<Result<SignInHandle>>;
   /** The fallback: the same sign-in in an embedded console (`session_mcp_sign_in(…, 'console', …)`). */
-  signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
+  signInConsole(
+    sessionId: SessionId,
+    server: string,
+    ownSetupConfirmed: boolean,
+    size: TerminalSize,
+  ): Promise<Result<TerminalSource>>;
   /** -> `session_extensions_choose(sessionId, change)`: one per-chat choice, a click (W3-02b). */
   choose(sessionId: SessionId, change: ExtensionChange): Promise<Result<ChoiceAnswer>>;
   /**
