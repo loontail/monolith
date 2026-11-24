@@ -1089,13 +1089,13 @@ pub async fn git_branch_create(
     repo: String,
     name: String,
     start: String,
-    switch: bool,
+    and_switch: bool,
     hooks: Vec<String>,
 ) -> Result<RepoStatus, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         write_blocking(&rt, &view, &repo, WriteOp::BranchCreate, &hooks, |git, dir, c| {
-            git.create_branch(dir, &name, &start, switch, c).map_err(git_error)
+            git.create_branch(dir, &name, &start, and_switch, c).map_err(git_error)
         })
         .map(|(_, s)| s)
     })
