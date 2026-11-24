@@ -373,11 +373,21 @@ mod tests {
         let bomb = gz(&vec![0u8; 64 << 20]);
         let (_, body, more) = read(&mut Cursor::new(&bomb), "x.gz", 0, u64::MAX).unwrap();
         assert_eq!((body.len() as u64, more), (ENTRY_CAP, true));
-        // xz and zstd (made by `xz -9` and `zstd`, "hello preview\n").
+        // xz (by liblzma) and zstd.
+        let x = list(&mut Cursor::new(&XZ[..]), "a.txt.xz").unwrap();
+        assert_eq!(x.format, ArchiveFormat::Xz);
+        assert_eq!(read(&mut Cursor::new(&XZ[..]), "a.txt.xz", 0, 100).unwrap().1, b"hello preview\n");
         let z = list(&mut Cursor::new(&ZST[..]), "a.txt.zst").unwrap();
         assert_eq!(z.format, ArchiveFormat::Zst);
         assert_eq!(read(&mut Cursor::new(&ZST[..]), "a.txt.zst", 0, 100).unwrap().1, b"hello preview\n");
     }
+
+    const XZ: [u8; 72] = [
+        0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x00, 0x04, 0xE6, 0xD6, 0xB4, 0x46, 0x02, 0x00, 0x21, 0x01, 0x16, 0x00,
+        0x00, 0x00, 0x74, 0x2F, 0xE5, 0xA3, 0x01, 0x00, 0x0D, 0x68, 0x65, 0x6C, 0x6C, 0x6F, 0x20, 0x70, 0x72, 0x65,
+        0x76, 0x69, 0x65, 0x77, 0x0A, 0x00, 0x00, 0x00, 0x5A, 0xBF, 0x45, 0x59, 0x98, 0xE4, 0x17, 0x7C, 0x00, 0x01,
+        0x26, 0x0E, 0x08, 0x1B, 0xE0, 0x04, 0x1F, 0xB6, 0xF3, 0x7D, 0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x59, 0x5A,
+    ];
 
     /// A zstd frame with one raw block.
     const ZST: [u8; 23] = [
@@ -419,7 +429,7 @@ mod tests {
     #[test]
     fn broken_archives_never_panic() {
         let t = tars::archive(&[tars::entry("a", b'0', b"hello", None)]);
-        for base in [build(&[Part::new("a", "hello"), Part::new("b/", "")]), gz(&t), ZST.to_vec()] {
+        for base in [build(&[Part::new("a", "hello"), Part::new("b/", "")]), gz(&t), ZST.to_vec(), XZ.to_vec()] {
             for i in 0..base.len() {
                 for v in [0u8, 0xFF, base[i] ^ 0x40] {
                     let mut bad = base.clone();
