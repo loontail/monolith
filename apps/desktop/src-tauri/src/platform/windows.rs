@@ -1,7 +1,8 @@
 //! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, opening
-//! an http(s) URL with the user's default handler, the native folder picker and save
-//! dialog, opening a folder in Explorer, and the read-only registry and AppUserModelID lookups of the
-//! WebView2 guard (webview_env.rs).
+//! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
+//! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
+//! AppUserModelID lookups of the WebView2 guard (webview_env.rs), and the two registry values that
+//! start an app with Windows (autostart.rs), the only ones Monolith ever writes.
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -10,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, HANDLE, HLOCAL, HWND,
-    LocalFree, RPC_E_CHANGED_MODE,
+    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
+    ERROR_UNSUPPORTED_TYPE, HANDLE, HLOCAL, HWND, LocalFree, RPC_E_CHANGED_MODE, WIN32_ERROR,
 };
 use windows::Win32::Security::Authorization::{
     EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, NO_MULTIPLE_TRUSTEE, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW,
@@ -28,7 +29,10 @@ use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize,
 };
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW};
+use windows::Win32::System::Registry::{
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_ROUTINE_FLAGS, REG_SZ, REG_VALUE_TYPE, RRF_NOEXPAND, RRF_RT_ANY,
+    RRF_RT_REG_BINARY, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
@@ -37,8 +41,10 @@ use windows::Win32::UI::Shell::{
     IFileSaveDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
     SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON, SW_SHOWNORMAL};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
+
+use super::{SettingsPage, StartupKey};
 
 /// `ACCESS_ALLOWED_ACE_TYPE` (Win32_System_SystemServices, not enabled for one constant).
 const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
@@ -242,7 +248,20 @@ pub fn local_app_data() -> Option<PathBuf> {
 /// Hands an already validated http(s) URL to the user's default handler (the system
 /// browser) with ShellExecuteW. Blocking: call it off the UI thread.
 pub fn open_url(url: &str) -> io::Result<()> {
-    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    shell_open(url)
+}
+
+/// Opens a page of Windows' Settings app: one of the fixed addresses, never a given one.
+/// Blocking: call it off the UI thread.
+pub fn open_settings_page(page: SettingsPage) -> io::Result<()> {
+    shell_open(match page {
+        SettingsPage::Notifications => "ms-settings:notifications",
+        SettingsPage::StartupApps => "ms-settings:startupapps",
+    })
+}
+
+fn shell_open(target: &str) -> io::Result<()> {
+    let target: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
     // ShellExecuteW wants COM.
     let _com = ComApartment::enter()?;
     // SAFETY: `target` is NUL-terminated and outlives the call.
@@ -396,6 +415,115 @@ pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bo
     }
 }
 
+/// The registry path of a startup key, under HKEY_CURRENT_USER.
+fn startup_path(key: StartupKey) -> PCWSTR {
+    match key {
+        StartupKey::Run => w!(r"Software\Microsoft\Windows\CurrentVersion\Run"),
+        StartupKey::Approved => w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"),
+    }
+}
+
+fn registry_result(status: WIN32_ERROR) -> io::Result<()> {
+    match status {
+        ERROR_SUCCESS => Ok(()),
+        error => Err(io::Error::from_raw_os_error(error.0 as i32)),
+    }
+}
+
+/// The startup values under `root`: HKEY_CURRENT_USER, or a hive of the tests' own.
+#[derive(Clone, Copy)]
+struct StartupValues(HKEY);
+
+impl StartupValues {
+    /// The data of a value of the wanted type; `None` without one (or with another type).
+    fn read(self, key: StartupKey, name: &str, flags: REG_ROUTINE_FLAGS) -> io::Result<Option<Vec<u8>>> {
+        let name = HSTRING::from(name);
+        let mut size = 0u32;
+        loop {
+            let mut data = vec![0u8; size as usize];
+            let out: Option<*mut c_void> = (size > 0).then(|| data.as_mut_ptr().cast());
+            // SAFETY: NUL-terminated strings that outlive the call; `data` is writable for `size`.
+            let status = unsafe { RegGetValueW(self.0, startup_path(key), &name, flags, None, out, Some(&mut size)) };
+            match status {
+                ERROR_SUCCESS if out.is_some() || size == 0 => {
+                    data.truncate(size as usize);
+                    return Ok(Some(data));
+                }
+                // The first call asked for the size; a value that grew meanwhile is read again.
+                ERROR_SUCCESS | ERROR_MORE_DATA => {}
+                ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND | ERROR_UNSUPPORTED_TYPE => return Ok(None),
+                error => return Err(io::Error::from_raw_os_error(error.0 as i32)),
+            }
+        }
+    }
+
+    fn string(self, key: StartupKey, name: &str) -> io::Result<Option<String>> {
+        Ok(self.read(key, name, RRF_RT_REG_SZ)?.map(|data| {
+            let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
+            String::from_utf16_lossy(&units[..end])
+        }))
+    }
+
+    fn binary(self, key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.read(key, name, RRF_RT_REG_BINARY)
+    }
+
+    fn set_string(self, key: StartupKey, name: &str, value: &str) -> io::Result<()> {
+        let data: Vec<u8> = value.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        self.set(key, name, REG_SZ, &data)
+    }
+
+    fn set(self, key: StartupKey, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) -> io::Result<()> {
+        let name = HSTRING::from(name);
+        let bytes = u32::try_from(data.len()).map_err(io::Error::other)?;
+        // SAFETY: NUL-terminated strings that outlive the call; `data` is `bytes` long.
+        registry_result(unsafe {
+            RegSetKeyValueW(self.0, startup_path(key), &name, kind.0, Some(data.as_ptr().cast::<c_void>()), bytes)
+        })
+    }
+
+    fn delete(self, key: StartupKey, name: &str) -> io::Result<()> {
+        let name = HSTRING::from(name);
+        // SAFETY: NUL-terminated strings that outlive the call.
+        match unsafe { RegDeleteKeyValueW(self.0, startup_path(key), &name) } {
+            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(()),
+            status => registry_result(status),
+        }
+    }
+}
+
+const THIS_USER: StartupValues = StartupValues(HKEY_CURRENT_USER);
+
+/// A string value (REG_SZ, or REG_EXPAND_SZ expanded) of a startup key.
+pub fn registry_string(key: StartupKey, name: &str) -> io::Result<Option<String>> {
+    THIS_USER.string(key, name)
+}
+
+/// A binary value of a startup key.
+pub fn registry_binary(key: StartupKey, name: &str) -> io::Result<Option<Vec<u8>>> {
+    THIS_USER.binary(key, name)
+}
+
+/// Writes a string value of a startup key (the key is made when it is missing).
+pub fn set_registry_string(key: StartupKey, name: &str, value: &str) -> io::Result<()> {
+    THIS_USER.set_string(key, name, value)
+}
+
+/// Deletes a value of a startup key; one that is not there is fine.
+pub fn delete_registry_value(key: StartupKey, name: &str) -> io::Result<()> {
+    THIS_USER.delete(key, name)
+}
+
+/// The size of the icons in the notification area, in pixels.
+pub fn small_icon_size() -> io::Result<u32> {
+    // SAFETY: reads a system metric (0 on failure).
+    match u32::try_from(unsafe { GetSystemMetrics(SM_CXSMICON) }) {
+        Ok(size) if size > 0 => Ok(size),
+        _ => Err(io::Error::other("Windows gave no small icon size")),
+    }
+}
+
 /// The AppUserModelID this process set for itself, if any (Monolith sets none today; a
 /// later version or a host could).
 pub fn explicit_app_user_model_id() -> Option<String> {
@@ -433,6 +561,84 @@ mod tests {
         std::fs::write(&file, b"MZ").unwrap();
         assert!(open_folder(&file).is_err());
         assert!(open_folder(&dir.path().join("missing")).is_err());
+    }
+
+    /// Reads only: no test writes the user's registry.
+    #[test]
+    fn a_startup_value_that_is_not_there_reads_as_none() {
+        for key in [StartupKey::Run, StartupKey::Approved] {
+            assert_eq!(registry_string(key, "Monolith test value that does not exist").unwrap(), None);
+            assert_eq!(registry_binary(key, "Monolith test value that does not exist").unwrap(), None);
+        }
+    }
+
+    /// A registry hive of this test's own: a file nobody else sees (`RegLoadAppKeyW`), gone with it.
+    struct TestHive(HKEY);
+
+    impl TestHive {
+        fn load(file: &Path) -> TestHive {
+            use windows::Win32::System::Registry::{KEY_ALL_ACCESS, REG_PROCESS_APPKEY, RegLoadAppKeyW};
+            let file = wide(file);
+            let mut key = HKEY::default();
+            // SAFETY: `file` is NUL-terminated; `key` receives a key that is closed in Drop.
+            let status =
+                unsafe { RegLoadAppKeyW(PCWSTR(file.as_ptr()), &mut key, KEY_ALL_ACCESS.0, REG_PROCESS_APPKEY, None) };
+            registry_result(status).unwrap();
+            TestHive(key)
+        }
+    }
+
+    impl Drop for TestHive {
+        fn drop(&mut self) {
+            // SAFETY: the key was opened by `load` and is closed once (which unloads the hive).
+            let _ = unsafe { windows::Win32::System::Registry::RegCloseKey(self.0) };
+        }
+    }
+
+    #[test]
+    fn startup_values_are_written_read_and_deleted() {
+        use windows::Win32::System::Registry::{REG_BINARY, REG_DWORD, REG_EXPAND_SZ};
+        let dir = tempfile::tempdir().unwrap();
+        let hive = TestHive::load(&dir.path().join("hive.dat"));
+        let values = StartupValues(hive.0);
+        let (run, approved) = (StartupKey::Run, StartupKey::Approved);
+        assert_eq!(values.string(run, "Monolith").unwrap(), None, "no key yet");
+        values.delete(run, "Monolith").unwrap();
+        let command = r#""C:\Users\Zoë 日本\Programs\Monolith\monolith.exe""#;
+        values.set_string(run, "Monolith", command).unwrap();
+        assert_eq!(values.string(run, "Monolith").unwrap().as_deref(), Some(command));
+        assert_eq!(values.string(approved, "Monolith").unwrap(), None, "the other key is its own");
+        // Written again, it is replaced.
+        values.set_string(run, "Monolith", "x").unwrap();
+        assert_eq!(values.string(run, "Monolith").unwrap().as_deref(), Some("x"));
+        let mark = [3u8, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        values.set(approved, "Monolith", REG_BINARY, &mark).unwrap();
+        assert_eq!(values.binary(approved, "Monolith").unwrap().as_deref(), Some(mark.as_slice()));
+        // Another type is not the value that is meant; an empty one is empty.
+        assert_eq!(values.binary(run, "Monolith").unwrap(), None);
+        assert_eq!(values.string(approved, "Monolith").unwrap(), None);
+        values.set(run, "number", REG_DWORD, &[1, 0, 0, 0]).unwrap();
+        assert_eq!(values.string(run, "number").unwrap(), None);
+        values.set(approved, "empty", REG_BINARY, &[]).unwrap();
+        assert_eq!(values.binary(approved, "empty").unwrap(), Some(vec![]));
+        // Someone else's entry with variables in it reads expanded.
+        let expand: Vec<u8> = "%SystemRoot%\\x.exe\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        values.set(run, "expand", REG_EXPAND_SZ, &expand).unwrap();
+        let expanded = values.string(run, "expand").unwrap().unwrap();
+        assert!(expanded.ends_with(r"\x.exe") && !expanded.contains('%'), "{expanded}");
+        for (key, name) in [(run, "Monolith"), (approved, "Monolith")] {
+            values.delete(key, name).unwrap();
+            values.delete(key, name).unwrap();
+        }
+        assert_eq!(values.string(run, "Monolith").unwrap(), None);
+        assert_eq!(values.binary(approved, "Monolith").unwrap(), None);
+        // The user's own keys were never asked.
+        assert_eq!(registry_string(run, "number").unwrap(), None);
+    }
+
+    #[test]
+    fn the_small_icon_size_is_known() {
+        assert!((8..=256).contains(&small_icon_size().unwrap()));
     }
 
     #[test]
