@@ -16,7 +16,7 @@ import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runt
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type {
-  Applied,
+  ApplyOutcome,
   ChatSendResult,
   InteractionRequest,
   Result,
@@ -161,16 +161,20 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
 
 describe('IPC shapes, read tolerantly', () => {
   it('reads send results, apply results and trust status', () => {
-    expect(sendResultOf({ outcome: 'queued', written: true, reason: null })).toEqual({
+    expect(sendResultOf({ outcome: 'queued', written: true, reason: null, itemId: 'u1' })).toEqual({
       queued: true,
       held: false,
       reason: null,
+      itemId: 'u1',
     });
-    expect(sendResultOf({ outcome: 'held', written: false, reason: 'internalError' })).toEqual({
+    expect(sendResultOf({ outcome: 'held', written: false, reason: 'internalError', itemId: 'x' })).toEqual({
       queued: false,
       held: true,
       reason: 'internalError',
+      itemId: null,
     });
+    // A runtime without item ids (before W2-07a): the bubble is matched by text.
+    expect(sendResultOf({ outcome: 'sent', written: true, reason: null }).itemId).toBeNull();
     expect(appliedOf({ applied: 'now' })).toBe('now');
     expect(appliedOf({ applied: 'whatever' })).toBe('nextStart');
     const status = trustStatusOf({
@@ -345,7 +349,7 @@ const trust = (trusted: boolean): TrustStatus => ({
 function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Runtime['trust']> = {}) {
   let handler: EventsHandler = () => {};
   const send = vi.fn(async (): Promise<Result<ChatSendResult>> =>
-    ok({ queued: false, held: false, reason: null }),
+    ok({ queued: false, held: false, reason: null, itemId: null }),
   );
   const answer = vi.fn(async () => ok(null));
   const rt: Runtime = {
@@ -360,8 +364,10 @@ function runtime(over: Partial<Runtime['sessions']> = {}, trustOver: Partial<Run
       send,
       interrupt: vi.fn(async () => ok(null)),
       stop: vi.fn(async () => ok({ exited: true })),
-      setModel: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
-      setPermissionMode: vi.fn(async (): Promise<Result<Applied>> => ok('now')),
+      setModel: vi.fn(async (): Promise<Result<ApplyOutcome>> => ok({ applied: 'now', options: null })),
+      setPermissionMode: vi.fn(async (): Promise<Result<ApplyOutcome>> =>
+        ok({ applied: 'now', options: null }),
+      ),
       rename: vi.fn(async () => ok(null)),
       attachEvents: vi.fn(async (_id, _after, onEvents) => {
         handler = onEvents;
@@ -504,7 +510,7 @@ describe('SessionsStore', () => {
 
   it('marks a chat as running again when a send resumed it', async () => {
     const { rt, send } = runtime({ attachEvents: vi.fn(async () => ok(false)) });
-    send.mockResolvedValueOnce(ok({ queued: false, held: false, reason: null }));
+    send.mockResolvedValueOnce(ok({ queued: false, held: false, reason: null, itemId: null }));
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     expect(store.get('s1')?.running).toBe(false);
@@ -643,7 +649,7 @@ describe('SessionsStore', () => {
 
   it('puts a held send back into the draft with the reason', async () => {
     const { rt, send } = runtime();
-    send.mockResolvedValueOnce(ok({ queued: false, held: true, reason: 'internalError' }));
+    send.mockResolvedValueOnce(ok({ queued: false, held: true, reason: 'internalError', itemId: null }));
     const store = new SessionsStore(() => rt, hooks(), noFrames);
     await store.open('s1');
     store.editDraft('s1', 'hi');

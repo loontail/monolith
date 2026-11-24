@@ -130,6 +130,8 @@ export interface EffortSettings {
 export interface SettingsApplied {
   applied: Applied;
   effective: EffectiveSettings | null;
+  /** The chat's stored options after the call (null from a runtime that does not say). */
+  options: ChatOptions | null;
 }
 
 /** One attachment of a message the user sends (images go as content blocks). */
@@ -151,10 +153,22 @@ export interface ChatSendResult {
   /** Not written (`held`, an internal error): the text goes back to the draft. */
   held: boolean;
   reason: string | null;
+  /** The item id of the message's `userPrompt`: the bubble is confirmed by it (W2-07a). */
+  itemId: string | null;
 }
 
 /** When a model or mode change applies: the running process took it, or the next start. */
 export type Applied = 'now' | 'nextStart';
+
+/**
+ * What a model or mode change did: where it applies, and the chat's stored options after it
+ * (the runtime stores a change only where it runs now or applies at the next start; null
+ * from a runtime that does not say).
+ */
+export interface ApplyOutcome {
+  applied: Applied;
+  options: ChatOptions | null;
+}
 
 /** One thing a folder runs or loads (the trust gate, chat-structured.md 1). */
 export type TrustItemKind =

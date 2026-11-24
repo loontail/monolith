@@ -48,6 +48,12 @@ export interface SessionsContext {
   setState(session: LiveSession, state: ChatState, reason: string | null, ts?: number): void;
   /** Runs one control action (one at a time per chat); a failure lands in `actionError`. */
   action(session: LiveSession, action: SessionAction, run: () => Promise<Result<unknown>>): Promise<boolean>;
+  /** The same, with the runtime's answer; null when another action of the chat is pending. */
+  control<T>(
+    session: LiveSession,
+    action: SessionAction,
+    run: () => Promise<Result<T>>,
+  ): Promise<Result<T> | null>;
   /** Sends a message from the user's Enter or click (a refused one goes back to the draft). */
   send(session: LiveSession, text: string, attachments: DraftAttachment[]): Promise<boolean>;
   /**
