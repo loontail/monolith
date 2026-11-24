@@ -159,6 +159,23 @@ fn structured_cards_let_the_user_pick_where_an_allow_rule_is_saved() {
     assert_eq!(o("always-0").scopes, vec!["localSettings", "session", "projectSettings", "userSettings"]);
     assert!(o("always-2").scopes.is_empty(), "setMode keeps its own scope");
     assert!(o("always-4").scopes.is_empty(), "directories keep their own scope");
+    // A chat keeps an added folder in its Folders list (W2-06, cli-features B10).
+    assert_eq!(o("always-4").label, "Allow, and add this folder to the chat");
+    assert_eq!(o("always-4").kind, OptionKind::AllowSession);
+    let two = json!({ "hook_event_name": "PermissionRequest", "tool_name": "Read", "tool_input": { "file_path": "C:\\a\\x" },
+        "permission_suggestions": [{ "type": "addDirectories", "directories": ["C:\\a", "C:\\b"], "destination": "session" },
+            { "type": "addDirectories", "directories": ["C:\\a"], "destination": "localSettings" }] });
+    let dirs = map_decision("PermissionRequest", &two, &c.chat_decision()).unwrap();
+    let labels: Vec<&str> = dirs.request.options.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        vec![
+            "Allow once",
+            "Allow, and add these folders to the chat",
+            "Allow, and add C:\\a in this project (for you)",
+            "Deny"
+        ]
+    );
 
     let suggestion = load("PermissionRequest-bash")["permission_suggestions"][0].clone();
     let with = |dest: Option<&str>| InteractionAnswer { destination: dest.map(str::to_string), ..pick("always-0") };
