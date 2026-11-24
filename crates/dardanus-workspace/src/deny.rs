@@ -149,6 +149,11 @@ impl DenyRules {
         self.names_anywhere.iter().any(|n| up.starts_with(n.as_str()))
     }
 
+    /// A path inside an archive names a credential or account file (W5-05).
+    pub fn is_protected_entry(&self, path: &str) -> bool {
+        path.split(['/', '\\']).any(|c| self.is_protected_name(c))
+    }
+
     /// Whether `path` (from [`paths::comps`]) is denied. `exempt`: the attachments roots of
     /// the asking chat, which may lie inside the data root. `original` is the same path in
     /// its original case (for the skip list, which compares case-insensitively itself).
