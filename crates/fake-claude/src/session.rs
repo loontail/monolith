@@ -76,6 +76,10 @@ pub struct Session {
     pub source: &'static str,
     /// Hook-facing mode: `manual` arrives as `default`.
     pub permission_mode: String,
+    /// Bypass may be entered: `--allow-dangerously-skip-permissions`, or a launch that
+    /// starts in it (`--dangerously-skip-permissions`, `--permission-mode
+    /// bypassPermissions`); `set_permission_mode bypassPermissions` needs it.
+    pub bypass_allowed: bool,
     pub model: String,
     pub effort: Option<String>,
     pub name: Option<String>,
@@ -92,6 +96,26 @@ pub struct Session {
     session_end_budget: Duration,
     session_end_default: Duration,
 }
+
+/// `FAKE_CLAUDE_BYPASS_DISABLED`: bypass is off by a policy the host cannot read.
+pub fn bypass_disabled() -> bool {
+    std::env::var("FAKE_CLAUDE_BYPASS_DISABLED").is_ok_and(|v| !v.trim().is_empty() && v.trim() != "0")
+}
+
+/// What a start in bypass prints before exiting 1 under `FAKE_CLAUDE_BYPASS_DISABLED`.
+// shape: the CLI's own text is undocumented (settings.md SET-58 (b): "whether the CLI exits
+// on a rejected flag is undocumented"); W3-09 (V2) records the real one.
+pub const BYPASS_DISABLED_START: &str =
+    "Error: bypassPermissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)";
+
+/// `set_permission_mode bypassPermissions` refused under `FAKE_CLAUDE_BYPASS_DISABLED`.
+// shape: modelled on the documented auto refusal ("Cannot set permission mode to auto: …").
+pub const BYPASS_DISABLED_SET: &str = "Cannot set permission mode to bypassPermissions: bypass permissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)";
+
+/// `set_permission_mode bypassPermissions` in a session started without an enabling flag
+/// (docs: bypass "can't be entered from a session started without it enabled").
+// shape: modelled on the documented auto refusal; the real text is V2's (W3-09).
+pub const BYPASS_NOT_ENABLED: &str = "Cannot set permission mode to bypassPermissions: bypass permissions mode was not enabled when this session started (--allow-dangerously-skip-permissions)";
 
 /// The model without `--model` (or with `--model default`): `FAKE_CLAUDE_MODEL`, else
 /// `fake-model`.
@@ -117,6 +141,11 @@ impl Session {
                 Some(m) => m.to_string(),
             }
         };
+        let bypass_allowed = p.flag("allow-dangerously-skip-permissions") || permission_mode == "bypassPermissions";
+        // `FAKE_CLAUDE_BYPASS_DISABLED`: a policy the host cannot read turns bypass off.
+        if permission_mode == "bypassPermissions" && bypass_disabled() {
+            return Err(BYPASS_DISABLED_START.into());
+        }
         // `--model default` is the alias of the account's default model (MC:26-60).
         let model = p.value("model").filter(|m| *m != "default").map(str::to_string).unwrap_or_else(default_model);
 
@@ -216,6 +245,7 @@ impl Session {
             transcript,
             source,
             permission_mode,
+            bypass_allowed,
             model,
             effort: p.value("effort").map(str::to_string),
             name: p.value("name").map(str::to_string),

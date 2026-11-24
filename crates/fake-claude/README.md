@@ -57,7 +57,7 @@ Real 2.1.330 options that fake-claude deliberately does not simulate also exit 1
 Effects:
 
 - `--permission-mode manual` arrives in hooks as `default`.
-- `--dangerously-skip-permissions` sets `bypassPermissions`.
+- `--dangerously-skip-permissions` sets `bypassPermissions`. `--allow-dangerously-skip-permissions` makes it selectable: structured mode takes `set_permission_mode bypassPermissions` only after one of these (or `--permission-mode bypassPermissions`), else it answers an error (`// shape:` text, W3-09 records the real one). `FAKE_CLAUDE_BYPASS_DISABLED=1` acts as a policy the host cannot read: a start in bypass exits 1 with its message, and the switch is refused.
 - `--model` sets the model shown in hooks and the init message (default `fake-model`, or `FAKE_CLAUDE_MODEL`); `--model default` is that default.
 - `--thinking-display summarized` streams thinking text in structured mode (it wins over `FAKE_CLAUDE_THINKING_DISPLAY`).
 - `--effort` adds `effort: {"level": ...}` to tool and Stop hooks, and `CLAUDE_EFFORT` to hook processes.
@@ -314,6 +314,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |
 | `FAKE_CLAUDE_SEED` | Seed (a number or any string) for session ids, message ids, tool ids and reply and flood text. Timestamps stay wall-clock. The same seed gives the same session id, so use a fresh `CLAUDE_CONFIG_DIR` per run, or pass `--session-id`. |
 | `FAKE_CLAUDE_MODEL` | Default model name (`fake-model`). |
+| `FAKE_CLAUDE_BYPASS_DISABLED` | `1`: bypass is off as by a policy the host cannot read (server-managed, `--restricted`). A start in `bypassPermissions` exits 1 with a message, and `set_permission_mode bypassPermissions` gets an error (`// shape:` texts). |
 | `FAKE_CLAUDE_STEP_MS` | Delay between turn steps in the TUI (default 30; tests use 0). |
 | `FAKE_CLAUDE_PROBE_MS` | Wait for the OSC 7501 reply (default 300). |
 | `FAKE_CLAUDE_NOTIFY_DELAY_MS` | Idle time before the `permission_prompt` notification (default 6000). |
