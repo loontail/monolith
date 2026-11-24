@@ -57,6 +57,50 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-11 (772d974), isolated worktree chats. ADR 0010.
+- New crate `dardanus-git`. It finds the user's `git.exe` once, from absolute `PATH` entries and the usual install folders. Output is porcelain only; it never fetches, commits or pushes.
+- Location `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>` (`LOCATION` flips to in-repo after S3), branch `dardanus/<name>`.
+- Create needs project trust before any hook runs. The dialog names the `post-checkout` hook, and the worktree folder asks for its own trust.
+- Copies `.worktreeinclude` files, never the §3.2 names.
+- `PORT` / `DARDANUS_PORT_RANGE` per worktree (C3 rationale in ADR 0010).
+- Main-checkout Edit/Write deny rules go into `--settings` and `--disallowedTools`.
+- Removal follows the BG-56 checks. Links go first: git 2.51 `worktree remove --force` follows junctions.
+- Migration 0004.
+
+Also merged: W2-06 (merge at c91661a^), cards and approvals.
+- Cards carry the CLI's reasons: `matchedAskRule`, `mcpServer`, `requiresUserInteraction`, `agentId`.
+- Hidden and zero-width characters show as ⟨U+…⟩ tokens, and the card opens on Deny. The set is shared with Rust (`fixtures/unicode/hidden-chars.json`).
+- Deny with a note; Deny and stop (`interrupt: true`).
+- Big diffs: LCS in a worker, 400 rows then "Show all", no long tasks.
+- Plan approval with a mode choice, and a Plan tab.
+- The chat Folders list as `--add-dir` (`session_remove_folder`, `foldersChanged`).
+- `QUESTION_FREE_TEXT_VERIFIED = false` until V1.
+
+Also merged: W3-00 (early), webview hardening.
+- An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
+- `webview_env::check_secondary_environment()` guards any non-main WebView2 environment.
+- `asset.localhost` is gone from the CSP.
+- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T25+, so W4-08b's references need renumbering.
+
+Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/12).
+- **Models:** picking Default sends `set_model` with no value while the chat runs; on resume it passes `--model default`.
+- **Changes during a launch:** a model, mode or effort change waits for ready inside the same call, and the spawn re-reads mode and model.
+- **Init:** an identical init is a transient `sessionInfo`; only a changed init is stored.
+- **Counts:** `usageUpdated` carries the real output count per response.
+- **Turn ends:**
+  - turns carry `terminalReason`, `queuedTurns` and `modelUsage`;
+  - a queued message keeps the chat `working`;
+  - Stop sends `cancel_queued`, and the cancelled bubbles are marked;
+  - an interrupted partial is kept as final text, marked `interrupted`.
+- **Notices:**
+  - notifications carry the CLI's text;
+  - model-refusal fallback and retracted messages;
+  - `session_writes_lost` and `settings_not_in_effect`, which stop the chat;
+  - `cliVersionChanged`, once per profile and version.
+- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED = false` until V1.
+- **Capabilities:** each profile's last capabilities per CLI version gate requests before the first init.
+- **Answers:** user messages carry `priority: "next"`; answers carry `toolUseID` and `decisionClassification`.
+
 Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
 - **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. Every shape comes from the cached SDK typings, pending V1.
 - **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
@@ -147,13 +191,23 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
-- W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
-- W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
-- W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
-- W3-00, started early because it is independent: webview hardening, an app ACL manifest, a guard for non-main WebView2 environments, the CSP, and ADR 0003 T16-T24.
+**Resumed after the PC restart (2026-11-24).** The four agents continue from their worktree state:
+- **W2-05 (timeline and tool rows):** `E:\workspace\dardanus-wt\w2-05`, `task/w2-05`. 4 commits, some changes uncommitted. Port 1475/9275.
+- **W2-07a (composer, chips, Fable confirmation, Session popover):** `E:\workspace\dardanus-wt\w2-07a`. 1 commit, about 30 files changed but not committed. Port 1477/9277.
+- **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
+- **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
 
-The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
+Rules each resumed agent must get:
+- never use `git stash`;
+- add new commands to `ipc/acl_commands.rs`;
+- merge `main` into its branch before reporting;
+- use its own ports and data root (CLAUDE.md dev loop).
+
+Merge order: W2-05, W2-07a, then W2-10 and W3-03. After that wave 2 ends: tell the user and fast-forward `stable`.
+
+Remaining in wave 2:
+- W2-10 (background work), after W2-05.
+- W2-02 (V1 real-CLI spike), which needs the user to sign in to `spike-a` and `spike-b`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 

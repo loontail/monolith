@@ -4,7 +4,8 @@
   // running resumes when the user sends (the runtime does that, on this send). Model, mode,
   // effort and Ultracode apply live where the CLI takes them, else from the next start.
   // Further chips come from the composer chip slot (../composer/slots.ts). Auto is off where
-  // policy says so (docs/design/policy.md); such a chat runs in Manual.
+  // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
+  // worktree was removed can only be read: it offers no resume (W2-11).
   //
   // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
   // pick for the next start says so under the box; the first Fable pick asks once (L18);
@@ -12,7 +13,7 @@
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { app, policy, sessions } from '$lib/stores';
+  import { app, policy, sessions, worktrees } from '$lib/stores';
   import { chipView, type NextStart } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import FableConfirm from '../composer/FableConfirm.svelte';
@@ -29,17 +30,20 @@
   }: { session: LiveSession; compact?: boolean; chips?: Slot<ChatChipProps> } = $props();
   const t = i18n.t;
 
+  let removed = $derived(!session.running && worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
   let canSend = $derived(
-    sessions.available && (session.draft.trim() !== '' || session.attachments.length > 0),
+    sessions.available && !removed && (session.draft.trim() !== '' || session.attachments.length > 0),
   );
   let placeholder = $derived(
-    session.running && session.state === 'needsYou'
-      ? t('composer.placeholderNeedsYou')
-      : session.working
-        ? t('composer.placeholderWorking')
-        : session.running
-          ? t('composer.placeholder')
-          : t('composer.placeholderResume'),
+    removed
+      ? t('worktree.chat.removed')
+      : session.running && session.state === 'needsYou'
+        ? t('composer.placeholderNeedsYou')
+        : session.working
+          ? t('composer.placeholderWorking')
+          : session.running
+            ? t('composer.placeholder')
+            : t('composer.placeholderResume'),
   );
   let profileId = $derived(app.chat(session.id)?.session.profileId ?? null);
   let projectId = $derived(app.chat(session.id)?.session.projectId ?? null);
@@ -100,7 +104,7 @@
   commands={session.init?.commands ?? []}
   {placeholder}
   label={t('composer.label')}
-  disabled={!sessions.available}
+  disabled={!sessions.available || removed}
   working={session.working}
   {canSend}
   busy={session.sending}
@@ -123,7 +127,7 @@
       ultracode={view.ultracode}
       effective={session.effective}
       tools={session.init ? session.init.tools : null}
-      disabled={!sessions.available || busy}
+      disabled={!sessions.available || busy || removed}
       pending={view.pending}
       {compact}
       {autoPolicy}

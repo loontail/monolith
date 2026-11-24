@@ -124,7 +124,13 @@ describe('card drafts (CU-08)', () => {
 
     // A failed answer keeps it for another try; a sent one drops it.
     answer.mockResolvedValueOnce(refused('notRunning'));
-    const choice = { optionId: 'keep', formValues: null, message: again.message, destination: null };
+    const choice = {
+      optionId: 'keep',
+      formValues: null,
+      message: again.message,
+      destination: null,
+      interrupt: false,
+    };
     expect(await store.answer('r-plan', choice)).toBe(false);
     expect(store.cards.draft(plan, () => ({})).message).toBe('Keep the old parser behind a flag.');
     expect(await store.answer('r-plan', choice)).toBe(true);

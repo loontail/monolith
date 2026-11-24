@@ -616,6 +616,7 @@ dependencies = [
  "anyhow",
  "dardanus-adapter-claude",
  "dardanus-core",
+ "dardanus-git",
  "dardanus-pty",
  "dardanus-store",
  "futures-util",
@@ -636,6 +637,18 @@ dependencies = [
  "uuid",
  "webview2-com",
  "windows",
+]
+
+[[package]]
+name = "dardanus-git"
+version = "0.1.0"
+dependencies = [
+ "dardanus-core",
+ "getrandom 0.4.3",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

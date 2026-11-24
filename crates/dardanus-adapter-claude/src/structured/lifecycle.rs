@@ -230,6 +230,7 @@ impl ClaudeAdapter {
                 generation: 0,
                 launching: false,
                 ultracode: req.ultracode,
+                add_dirs: merge_folders(&[], &req.add_dirs),
                 status: "exited",
                 reason: None,
                 pending: HashMap::new(),
@@ -354,7 +355,11 @@ impl ChatShared {
         // Dardanus's trust gate (spec §1): what the folder runs, against what the user
         // trusted. Checked on every launch, resumes included; a resume also covers the mods
         // in the conversation's own mods folder, which load without asking (SDK-30).
-        let cwd_source = req.start.worktree.as_ref().map_or(&req.start.project.path, |w| &w.path).clone();
+        let cwd_source = req
+            .start
+            .worktree
+            .as_ref()
+            .map_or_else(|| req.start.project.path.clone(), dardanus_core::Worktree::chat_dir);
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
         let mods = req
             .resume
@@ -377,8 +382,9 @@ impl ChatShared {
             return Err(AdapterError::TrustRequired);
         }
 
-        let extra: Vec<(String, String)> =
+        let mut extra: Vec<(String, String)> =
             STREAM_ENV.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect();
+        extra.extend(crate::env::worktree_port_env(req.start.worktree.as_ref()));
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
@@ -395,6 +401,15 @@ impl ChatShared {
         let (mode, policy_events) = self.launch_policy(&prepared.policy, &mode);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
+        // The chat's Folders, on every launch (resumes too); `--add-dir` is variadic, so a
+        // flag follows it.
+        let (folders, skipped) = crate::adapter::add_dir_args(&lock(&self.state).add_dirs);
+        if !skipped.is_empty() {
+            tracing::warn!(session = %self.id, skipped = skipped.len(), "chat folders left out of the launch");
+        }
+        let passed: Vec<&String> = folders.iter().skip(1).step_by(2).collect();
+        let passed = json!(passed);
+        args.extend(folders);
         args.extend(["--permission-mode".to_string(), mode.clone()]);
         args.extend(crate::adapter::model_args(model.as_deref(), prepared.resumed));
         args.extend(effort_args(req.start.effort.as_deref(), ultracode));
@@ -505,6 +520,7 @@ impl ChatShared {
                 "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
+                "addDirs": passed,
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));

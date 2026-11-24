@@ -35,6 +35,12 @@ import type {
   StopIdleResult,
   TerminalEvent,
   TrustStatus,
+  RemovalCheck,
+  RemovalDone,
+  Worktree,
+  WorktreeCreated,
+  WorktreeId,
+  WorktreePlan,
 } from './types';
 
 /** The user confirmed that a profile now signs in to another account than its pin. */
@@ -124,14 +130,16 @@ export interface ProfilePort {
 
 export interface SessionPort {
   /**
-   * -> `session_start(projectId, profileId, options, onEvents)`. Refused with code
-   * `trustRequired` while the folder is not trusted (TrustPort).
+   * -> `session_start(projectId, profileId, options, worktreeId, onEvents)`. Refused with
+   * code `trustRequired` while the folder is not trusted (TrustPort); with `worktreeId`
+   * the chat runs in that Dardanus worktree, whose folder asks for its own trust.
    */
   start(
     projectId: ProjectId,
     profileId: ProfileId,
     options: ChatOptions,
     onEvents: EventsHandler,
+    worktreeId?: WorktreeId | null,
   ): Promise<Result<{ sessionId: SessionId }>>;
   /**
    * -> `session_send(sessionId, message)`: the user's message. Sent while a turn runs, the
@@ -168,6 +176,11 @@ export interface SessionPort {
   /** -> `chat_rename(sessionId, title)` */
   rename(sessionId: SessionId, title: string): Promise<Result<null>>;
   /**
+   * -> `session_remove_folder(sessionId, folder)`: the user removes one of the chat's Folders;
+   * the next start no longer passes it. Returns the folders left.
+   */
+  removeFolder(sessionId: SessionId, folder: string): Promise<Result<string[]>>;
+  /**
    * -> `profile_idle_chats(profileId)`: the account's running chats that may be closed now
    * (no turn, card, pending request or background work); the cap refusal lists them. A read.
    */
@@ -187,15 +200,53 @@ export interface SessionPort {
 
 export interface TrustPort {
   /**
-   * -> `project_trust_status(projectId, sessionId)`: what the folder will run, and its
-   * fingerprint; with a chat, also the mods its resume loads from its own mods folder.
+   * -> `project_trust_status(projectId, sessionId, worktreeId)`: what the folder will run,
+   * and its fingerprint; with a chat, also the mods its resume loads from its own mods
+   * folder. A worktree chat (the chat's own, or `worktreeId` for a new one) looks at the
+   * worktree's folder, which has its own trust.
    */
-  status(projectId: ProjectId, sessionId?: SessionId): Promise<Result<TrustStatus>>;
+  status(
+    projectId: ProjectId,
+    sessionId?: SessionId | null,
+    worktreeId?: WorktreeId | null,
+  ): Promise<Result<TrustStatus>>;
   /**
-   * -> `project_trust_accept(projectId, fingerprint, sessionId)`: only on "Trust this
-   * folder"; refused with `trustChanged` when the folder changed since it was shown.
+   * -> `project_trust_accept(projectId, fingerprint, sessionId, worktreeId)`: only on "Trust
+   * this folder"; refused with `trustChanged` when the folder changed since it was shown.
    */
-  accept(projectId: ProjectId, fingerprint: string, sessionId?: SessionId): Promise<Result<TrustStatus>>;
+  accept(
+    projectId: ProjectId,
+    fingerprint: string,
+    sessionId?: SessionId | null,
+    worktreeId?: WorktreeId | null,
+  ): Promise<Result<TrustStatus>>;
+}
+
+/**
+ * Dardanus worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
+ * `create`, `remove` and `openFolder` run only on the user's click (C4). Dardanus never
+ * fetches, commits or pushes.
+ */
+export interface WorktreePort {
+  /** -> `worktree_plan(projectId)`: the branch, folder, hooks and copies a create would make. */
+  plan(projectId: ProjectId): Promise<Result<WorktreePlan>>;
+  /**
+   * -> `worktree_create(projectId, base, name)`: refused with `trustRequired` until the
+   * project folder is trusted (git runs the repository's hooks), `worktreeExists` when the
+   * name is taken.
+   */
+  create(projectId: ProjectId, base: string, name: string): Promise<Result<WorktreeCreated>>;
+  /** -> `worktree_list(projectId | null)`: removed ones included. */
+  list(projectId: ProjectId | null): Promise<Result<Worktree[]>>;
+  /** -> `worktree_removal_check(worktreeId)`: the BG-56 checks. */
+  removalCheck(worktreeId: WorktreeId): Promise<Result<RemovalCheck>>;
+  /**
+   * -> `worktree_remove(worktreeId, confirmed)`: the checks run again; refused with
+   * `worktreeNotClean` or `confirmationNeeded`. The branch stays.
+   */
+  remove(worktreeId: WorktreeId, confirmed: string[]): Promise<Result<RemovalDone>>;
+  /** -> `worktree_open_folder(worktreeId)`: Explorer on the worktree. */
+  openFolder(worktreeId: WorktreeId): Promise<Result<null>>;
 }
 
 export interface InteractionPort {
@@ -241,4 +292,5 @@ export interface Runtime {
   readonly interactions: InteractionPort;
   readonly cli: CliPort;
   readonly policy: PolicyPort;
+  readonly worktrees: WorktreePort;
 }

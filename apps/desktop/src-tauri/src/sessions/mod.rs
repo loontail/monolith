@@ -21,7 +21,7 @@ use dardanus_adapter_claude::vendor;
 use dardanus_core::{
     Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
     ProviderId, RateLimit, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
-    TransportKind, VendorSessionRef,
+    TransportKind, VendorSessionRef, Worktree, WorktreeId,
 };
 use dardanus_store::InteractionState;
 use futures_util::StreamExt;
@@ -155,6 +155,15 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             tracing::warn!(error = %err, "cannot keep the model catalog");
         }
     }
+    if e.kind == EventKind::Other("foldersChanged".into())
+        && let Ok(folders) = serde_json::from_value::<Vec<String>>(e.payload["folders"].clone())
+    {
+        // The Folders list every later launch passes as `--add-dir` (from the user's answer
+        // on an `addDirectories` option, or a removal).
+        let mut o = load_options(rt, &live.id);
+        o.add_dirs = (!folders.is_empty()).then_some(folders);
+        save_options(rt, &live.id, &o);
+    }
     let Ok(db) = rt.db() else { return e };
     if let Err(err) = db.append_event(&mut e) {
         tracing::warn!(error = %err, "cannot append an event");
@@ -176,13 +185,10 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
                     && let Some(mut s) = db.get_session(&live.id)?
                 {
-                    let current = s.current_vendor_session().and_then(|v| vendor::session_id(&v.vendor_session_id));
-                    if current.as_deref() != Some(vid.as_str()) {
-                        s.vendor_sessions.push(VendorSessionRef {
-                            vendor_session_id: vid,
-                            transcript_path: None,
-                            started_at: e.ts,
-                        });
+                    // Every transcript path is kept and the latest wins (A.11, BG-02); the
+                    // adapter checked it against the profile's own `projects\` folder.
+                    let path = e.payload["transcriptPath"].as_str().map(std::path::PathBuf::from);
+                    if s.record_vendor_session(&vid, path, e.ts) {
                         db.upsert_session(&s)?;
                     }
                 }

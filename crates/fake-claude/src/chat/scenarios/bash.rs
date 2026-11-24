@@ -1,6 +1,7 @@
 //! `tool`: a Bash call (`echo fake-claude`, no approval, unless an ask rule of `--settings`
 //! matches it). `perm`: the same call needs approval (the permission card). `hidden`: it
-//! needs approval and its input carries a bidi control.
+//! needs approval and its input carries a bidi control. `interact`: it needs approval with
+//! `requires_user_interaction: true` (no mode answers it).
 
 use serde_json::{Value, json};
 
@@ -23,10 +24,11 @@ impl Chat {
             "tool_use",
             2,
         )?;
-        let asks = if lower.contains("perm") || lower.contains("hidden") {
+        let asks = if lower.contains("perm") || lower.contains("hidden") || lower.contains("interact") {
             Some(Ask {
                 decision_reason: Some("This command requires approval".into()),
                 decision_reason_type: Some("other"),
+                requires_user_interaction: lower.contains("interact"),
                 ..Ask::default()
             })
         } else {

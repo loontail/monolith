@@ -571,6 +571,7 @@ describe('SessionsStore', () => {
         formValues: null,
         message: null,
         destination: null,
+        interrupt: false,
       }),
     ).toBe(true);
     expect(store.card('r1')).toMatchObject({ status: 'answered', answeredWith: 'allow-once' });
@@ -580,6 +581,7 @@ describe('SessionsStore', () => {
         formValues: null,
         message: null,
         destination: null,
+        interrupt: false,
       }),
     ).toBe(false);
     emit([

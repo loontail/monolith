@@ -285,9 +285,24 @@ export class OptionsStore implements SessionPart {
     return result;
   }
 
+  /**
+   * The user removes one of the chat's Folders (the Folders tab): the next start no longer
+   * passes it as `--add-dir`. Nothing reaches a running CLI.
+   */
+  async removeFolder(id: SessionId, folder: string): Promise<boolean> {
+    const session = this.#ctx.ensure(id);
+    const result = await call(() => this.#ctx.rt().sessions.removeFolder(id, folder));
+    if (result.status !== 'ok') return false;
+    session.options = { ...session.options, addDirs: result.data };
+    return true;
+  }
+
   onEvent(session: LiveSession, event: ChatEvent): void {
     const part = session.parts.options;
     switch (event.type) {
+      case 'folders':
+        session.options = { ...session.options, addDirs: event.folders };
+        break;
       case 'models': {
         if (event.models.length === 0) break;
         session.models = event.models;

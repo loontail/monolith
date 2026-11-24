@@ -35,6 +35,7 @@ import {
   type SessionId,
   type SessionStatus,
   type TrustStatus,
+  type WorktreeId,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
 import { ActivityStore, SessionActivity } from './activity.svelte';
@@ -163,11 +164,16 @@ export interface TrustPrompt {
   projectId: ProjectId;
   /** The chat a send or retry continues: its resume may load session mods (SDK-30). */
   sessionId: SessionId | null;
+  /** A new chat in this Dardanus worktree: the gate looks at the worktree's own folder. */
+  worktreeId: WorktreeId | null;
   status: TrustStatus | null;
   error: CommandError | null;
   busy: boolean;
-  /** What the user was doing; it continues after "Trust this folder" (the same click). */
-  then: 'start' | 'send' | 'retry';
+  /**
+   * What the user was doing; it continues after "Trust this folder" (the same click).
+   * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
+   */
+  then: 'start' | 'send' | 'retry' | 'worktree';
 }
 
 export interface SessionHooks {
@@ -229,7 +235,8 @@ export class SessionsStore {
       action: (session, action, run) => this.#action(session, action, run),
       control: (session, action, run) => this.#control(session, action, run),
       send: (session, text, attachments) => this.#send(session, text, attachments),
-      askTrust: (projectId, then, resume, sessionId) => this.#askTrust(projectId, then, resume, sessionId),
+      askTrust: (projectId, then, resume, sessionId, worktreeId) =>
+        this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
     };
     this.options = new OptionsStore(ctx);
@@ -323,8 +330,16 @@ export class SessionsStore {
     return this.options.applySettings(id, settings);
   }
 
+  removeFolder(id: SessionId, folder: string): Promise<boolean> {
+    return this.options.removeFolder(id, folder);
+  }
+
   card(requestId: string): CardEntry | undefined {
     return this.cards.card(requestId);
+  }
+
+  cardForTool(toolUseId: string): CardEntry | undefined {
+    return this.cards.forTool(toolUseId);
   }
 
   answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {
@@ -617,15 +632,30 @@ export class SessionsStore {
   // -------------------------------------------------------------------------------------
   // The trust gate
 
+  /**
+   * Opens the trust gate from a user action outside a start or send (the worktree dialog's
+   * "Review folder…", W2-11); `resume` runs only on "Trust this folder".
+   */
+  askTrust(
+    projectId: ProjectId,
+    then: TrustPrompt['then'],
+    resume: () => Promise<unknown>,
+    sessionId: SessionId | null = null,
+    worktreeId: WorktreeId | null = null,
+  ): void {
+    this.#askTrust(projectId, then, resume, sessionId, worktreeId);
+  }
+
   #askTrust(
     projectId: ProjectId,
     then: TrustPrompt['then'],
     resume: () => Promise<unknown>,
     sessionId: SessionId | null = null,
+    worktreeId: WorktreeId | null = null,
   ): void {
     this.#afterTrust = resume;
-    this.trust = { projectId, sessionId, status: null, error: null, busy: true, then };
-    void call(() => this.#trustStatus(projectId, sessionId)).then((result) => {
+    this.trust = { projectId, sessionId, worktreeId, status: null, error: null, busy: true, then };
+    void call(() => this.#trustStatus(projectId, sessionId, worktreeId)).then((result) => {
       if (this.trust?.projectId !== projectId) return;
       this.trust =
         result.status === 'ok'
@@ -634,7 +664,8 @@ export class SessionsStore {
     });
   }
 
-  #trustStatus(projectId: ProjectId, sessionId: SessionId | null) {
+  #trustStatus(projectId: ProjectId, sessionId: SessionId | null, worktreeId: WorktreeId | null) {
+    if (worktreeId) return this.#rt().trust.status(projectId, sessionId, worktreeId);
     return sessionId ? this.#rt().trust.status(projectId, sessionId) : this.#rt().trust.status(projectId);
   }
 
@@ -648,15 +679,17 @@ export class SessionsStore {
     this.trust = { ...prompt, busy: true, error: null };
     const fingerprint = prompt.status.fingerprint;
     const result = await call(() =>
-      prompt.sessionId
-        ? this.#rt().trust.accept(prompt.projectId, fingerprint, prompt.sessionId)
-        : this.#rt().trust.accept(prompt.projectId, fingerprint),
+      prompt.worktreeId
+        ? this.#rt().trust.accept(prompt.projectId, fingerprint, prompt.sessionId, prompt.worktreeId)
+        : prompt.sessionId
+          ? this.#rt().trust.accept(prompt.projectId, fingerprint, prompt.sessionId)
+          : this.#rt().trust.accept(prompt.projectId, fingerprint),
     );
     if (result.status === 'error') {
       // The folder changed while the dialog was open: show what it runs now, ask again.
       const fresh =
         result.error.code === 'trustChanged'
-          ? await call(() => this.#trustStatus(prompt.projectId, prompt.sessionId))
+          ? await call(() => this.#trustStatus(prompt.projectId, prompt.sessionId, prompt.worktreeId))
           : null;
       this.trust = {
         ...prompt,

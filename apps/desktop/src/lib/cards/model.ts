@@ -7,6 +7,7 @@
 
 import type { Value } from '$lib/ipc/client';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { valueHasHidden } from './visibleText';
 import type {
   InteractionAnswer,
   InteractionKind,
@@ -131,6 +132,11 @@ export function savesRules(option: Pick<InteractionOption, 'kind' | 'detail'>): 
 export interface OptionPolicy {
   /** `allowManagedPermissionRulesOnly`: leave out the options that save rules. */
   rulesOff?: boolean;
+  /**
+   * `requires_user_interaction` on a permission card: no session or always option (the
+   * runtime already leaves them out; this is the view's own check).
+   */
+  onlyOnce?: boolean;
 }
 
 export function optionGroups(
@@ -147,10 +153,13 @@ export function optionGroups(
       hidden += 1;
       continue;
     }
+    if (policy.onlyOnce && (option.kind === 'allowSession' || option.kind === 'allowAlways')) continue;
     const isAllow =
       option.kind === 'allowOnce' || option.kind === 'allowSession' || option.kind === 'allowAlways';
     let tone: OptionTone;
-    if (option.kind === 'deny') tone = 'danger';
+    // "Keep planning" refuses nothing dangerous: a neutral button (ux-audit P1-6).
+    if (option.kind === 'deny' && option.id === 'keep-planning') tone = 'outline';
+    else if (option.kind === 'deny') tone = 'danger';
     else if (option.kind === 'cancel') tone = 'ghost';
     else if (option.kind === 'allowOnce' && !primaryTaken) {
       tone = 'primary';
@@ -198,6 +207,7 @@ export function answerFor(
   formValues: Value | null,
   message: string,
   destination: string | null = null,
+  interrupt = false,
 ): InteractionAnswer {
   const text = message.trim();
   const picked =
@@ -209,6 +219,8 @@ export function answerFor(
     formValues: view.carriesForm ? formValues : null,
     message: view.carriesMessage && text !== '' ? text : null,
     destination: picked,
+    // "Deny and stop": only a deny ends the turn with it (the runtime refuses it elsewhere).
+    interrupt: interrupt && view.option.kind === 'deny',
   };
 }
 
@@ -220,25 +232,286 @@ const asObj = (v: Value | undefined): Obj | null =>
   v !== null && v !== undefined && typeof v === 'object' && !Array.isArray(v) ? v : null;
 const asStr = (v: Value | undefined): string | null => (typeof v === 'string' ? v : null);
 
+export interface AskRule {
+  /** Where the rule is set (`localSettings`, `policySettings`, ...). */
+  source: string;
+  toolName: string;
+  ruleContent: string | null;
+}
+
 export interface PermissionPayload {
   tool: string;
   input: Value;
   /** The MCP server of an MCP tool. */
   server: string | null;
+  /** Where that server is configured (trust this, not its name). */
+  serverSource: string | null;
   cwd: string | null;
   agentType: string | null;
+  /** The subagent the request comes from (its task id). */
+  agentId: string | null;
+  toolUseId: string | null;
+  parentToolUseId: string | null;
+  /** The CLI's own copy for the request (`title`, `display_name`, `description`). */
+  displayTitle: string | null;
+  displayName: string | null;
+  description: string | null;
+  /** Why the CLI asks, and the class of that reason (`rule`, `mode`, `workingDir`, ...). */
+  decisionReason: string | null;
+  decisionReasonType: string | null;
+  blockedPath: string | null;
+  matchedAskRule: AskRule | null;
+  /** The card is the place to answer: no session or always option, no key approves. */
+  requiresUserInteraction: boolean;
+  /** The CLI's `default_to_no` (also set for hidden characters): the card opens on Deny. */
+  defaultToNo: boolean;
+  /** The input holds hidden or zero-width characters (shown as tokens). */
+  hiddenCharacters: boolean;
+  /** `canUseTool` for the stdio permission host (chats); null for hook requests. */
+  route: string | null;
 }
+
+const clean = (v: Value | undefined): string | null => {
+  const s = asStr(v)?.trim();
+  return s ? s : null;
+};
 
 export function permissionPayload(request: Pick<InteractionRequest, 'payload' | 'title'>): PermissionPayload {
   const p = asObj(request.payload) ?? {};
   const server = asObj(p.mcpServer);
+  const rule = asObj(p.matchedAskRule);
+  const input = p.toolInput ?? null;
   return {
     tool: asStr(p.toolName) ?? request.title,
-    input: p.toolInput ?? null,
+    input,
     server: asStr(server?.name) ?? null,
+    serverSource: clean(server?.source),
     cwd: asStr(p.cwd),
     agentType: asStr(p.agentType),
+    agentId: clean(p.agentId),
+    toolUseId: clean(p.toolUseId),
+    parentToolUseId: clean(p.parentToolUseId),
+    displayTitle: clean(p.displayTitle),
+    displayName: clean(p.displayName),
+    description: clean(p.description),
+    decisionReason: clean(p.decisionReason),
+    decisionReasonType: clean(p.decisionReasonType),
+    blockedPath: clean(p.blockedPath),
+    matchedAskRule:
+      rule && clean(rule.toolName)
+        ? {
+            source: clean(rule.source) ?? '',
+            toolName: clean(rule.toolName) ?? '',
+            ruleContent: clean(rule.ruleContent),
+          }
+        : null,
+    requiresUserInteraction: p.requiresUserInteraction === true,
+    defaultToNo: p.defaultToNo === true,
+    // The runtime's flag, and the view's own check of the input it shows.
+    hiddenCharacters: p.hiddenCharacters === true || valueHasHidden(input),
+    route: asStr(p.route),
   };
+}
+
+/** Where an ask rule is set, as the end of "Asked because of a rule …". */
+export const RULE_SOURCE: Readonly<Record<string, MessageKey>> = {
+  localSettings: 'card.ruleSource.localSettings',
+  projectSettings: 'card.ruleSource.projectSettings',
+  userSettings: 'card.ruleSource.userSettings',
+  policySettings: 'card.ruleSource.policySettings',
+  flagSettings: 'card.ruleSource.flagSettings',
+  cliArg: 'card.ruleSource.cliArg',
+  session: 'card.ruleSource.session',
+  command: 'card.ruleSource.command',
+};
+
+/** Why the card asks, in one line: the ask rule that matched, else the CLI's reason. */
+export type AskedBecause =
+  | { kind: 'rule'; source: string; sourceKey: MessageKey | null; rule: string }
+  | { kind: 'reason'; reason: string }
+  | null;
+
+export function askedBecause(p: PermissionPayload): AskedBecause {
+  const r = p.matchedAskRule;
+  if (r) {
+    const rule = r.ruleContent ? `${r.toolName}(${r.ruleContent})` : r.toolName;
+    return { kind: 'rule', source: r.source, sourceKey: RULE_SOURCE[r.source] ?? null, rule };
+  }
+  return p.decisionReason ? { kind: 'reason', reason: p.decisionReason } : null;
+}
+
+/**
+ * How carefully a card takes its answer. A permission card that needs the user's own
+ * interaction, holds hidden characters or came with `default_to_no` opens on Deny (Deny is
+ * its default button) and no key approves it; `requires_user_interaction` also turns off
+ * key approval on the other kinds.
+ */
+export interface CardGuard {
+  /** Enter and the number keys may approve. */
+  keyApprove: boolean;
+  /** Deny is the default action: styled first, focused when the card is. */
+  denyFirst: boolean;
+  /** Why (for the card's note). */
+  why: 'interaction' | 'hidden' | 'defaultToNo' | null;
+}
+
+export function cardGuard(request: Pick<InteractionRequest, 'kind' | 'payload' | 'title'>): CardGuard {
+  const p = permissionPayload(request);
+  const permission = cardKind(request.kind) === 'permission';
+  const why = p.requiresUserInteraction
+    ? 'interaction'
+    : permission && p.hiddenCharacters
+      ? 'hidden'
+      : permission && p.defaultToNo
+        ? 'defaultToNo'
+        : null;
+  const careful = permission && why !== null;
+  return { keyApprove: !careful && !p.requiresUserInteraction, denyFirst: careful, why };
+}
+
+/**
+ * The option a key answers on a focused card (ux-audit P0-4), or null: Enter is the first
+ * allow-once, Esc the first deny, 1-4 the approve options in the order shown (allow once,
+ * then the session and always ones). Without key approval only Esc answers.
+ */
+export function keyOption(
+  key: string,
+  groups: Pick<OptionGroups, 'main' | 'always'>,
+  guard: Pick<CardGuard, 'keyApprove'>,
+  numbers = true,
+): OptionView | null {
+  if (key === 'Escape') return groups.main.find((v) => v.option.kind === 'deny') ?? null;
+  if (!guard.keyApprove) return null;
+  if (key === 'Enter') return groups.main.find((v) => v.option.kind === 'allowOnce') ?? null;
+  if (numbers && /^[1-4]$/u.test(key)) return keyedOptions(groups)[Number(key) - 1] ?? null;
+  return null;
+}
+
+/** The options the number keys 1-4 answer, in order. */
+export function keyedOptions(groups: Pick<OptionGroups, 'main' | 'always'>): OptionView[] {
+  return [...groups.main.filter((v) => v.option.kind === 'allowOnce'), ...groups.always].slice(0, 4);
+}
+
+/** The countdown shows only in the last 10 minutes before the request is denied. */
+export const COUNTDOWN_FROM_MS = 10 * 60_000;
+
+/** "m:ss" left before the request is denied, in its last 10 minutes; null before. */
+export function countdown(expiresAt: number | null, now: number): string | null {
+  if (expiresAt === null) return null;
+  const ms = expiresAt - now;
+  if (ms > COUNTDOWN_FROM_MS) return null;
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The folders an `addDirectories` suggestion adds ("Add this folder to the chat"), or null. */
+export function folderSuggestion(option: Pick<InteractionOption, 'detail'>): string[] | null {
+  if (!option.detail) return null;
+  try {
+    const sugg = JSON.parse(option.detail) as { type?: unknown; directories?: unknown };
+    if (sugg.type !== 'addDirectories' || !Array.isArray(sugg.directories)) return null;
+    const dirs = sugg.directories.filter((d): d is string => typeof d === 'string' && d !== '');
+    return dirs.length > 0 ? dirs : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The mode a `setMode` suggestion switches to, or null. */
+export function suggestedMode(option: Pick<InteractionOption, 'detail'>): string | null {
+  if (!option.detail) return null;
+  try {
+    const sugg = JSON.parse(option.detail) as { type?: unknown; mode?: unknown };
+    return sugg.type === 'setMode' && typeof sugg.mode === 'string' ? sugg.mode : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The modes a plan can continue in after Approve (ux-audit P1-6). */
+export type PlanMode = 'default' | 'acceptEdits' | 'auto';
+export const PLAN_MODES: readonly PlanMode[] = ['default', 'acceptEdits', 'auto'];
+
+export interface PlanApproval {
+  /** The card's option the answer uses. */
+  optionId: string;
+  /** A `set_permission_mode` sent right after that answer, on the same click; null: none. */
+  thenMode: PlanMode | null;
+}
+
+/**
+ * How "Approve" continues in `mode`: the CLI's own option for that mode when it offered one
+ * (its `setMode` suggestion), else the plain approve and a mode change on the same click.
+ */
+export function planApproval(
+  request: Pick<InteractionRequest, 'options'>,
+  mode: PlanMode,
+): PlanApproval | null {
+  const approve = request.options.find((o) => o.id === 'approve');
+  const own = request.options.find((o) => o.kind === 'allowSession' && suggestedMode(o) === mode);
+  if (own) return { optionId: own.id, thenMode: null };
+  return approve ? { optionId: approve.id, thenMode: mode } : null;
+}
+
+/**
+ * Free text after a question's "Other…" (ux-audit P1-6) goes as the answer only once V1 shows
+ * that the CLI accepts an answer outside the offered labels (roadmap W2-06, V1). Until then
+ * the card keeps wave 1's way: the user's own words go with Decline.
+ */
+export const QUESTION_FREE_TEXT_VERIFIED = false;
+
+/**
+ * The form values with each question's "Other…" text in place of a choice (only with
+ * QUESTION_FREE_TEXT_VERIFIED); a question without its own text keeps its choice.
+ */
+export function withOtherAnswers(
+  values: Readonly<Record<string, Value>>,
+  other: Readonly<Record<string, string>>,
+  verified = QUESTION_FREE_TEXT_VERIFIED,
+): Record<string, Value> {
+  if (!verified) return { ...values };
+  const out: Record<string, Value> = { ...values };
+  for (const [key, text] of Object.entries(other)) if (text.trim() !== '') out[key] = text.trim();
+  return out;
+}
+
+/** A long text cut for a view: at most `lines` lines and `chars` characters until "Show all". */
+export const CODE_LINE_CAP = 400;
+export const CODE_CHAR_CAP = 20_000;
+
+export function capText(
+  text: string,
+  lines = CODE_LINE_CAP,
+  chars = CODE_CHAR_CAP,
+): { text: string; more: boolean; lines: number } {
+  let count = 1;
+  let cut = -1;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) !== 10) continue;
+    if (count === lines && cut < 0) cut = i;
+    count++;
+  }
+  let end = cut < 0 ? text.length : cut;
+  if (end > chars) end = chars;
+  return { text: end < text.length ? text.slice(0, end) : text, more: end < text.length, lines: count };
+}
+
+/** The command or target a permission card shows in full above its input. */
+export function commandText(tool: string, input: Value): string {
+  const f = asObj(input);
+  if ((tool === 'Bash' || tool === 'PowerShell') && f) {
+    const command = asStr(f.command);
+    if (command) return command;
+  }
+  return toolSummary(tool, input);
+}
+
+/**
+ * Bash and Read show their whole request in their command line: their full input starts
+ * closed. Edits start open (a big diff starts collapsed inside, with its size).
+ */
+export function inputStartsOpen(tool: string): boolean {
+  return !['Bash', 'PowerShell', 'Read'].includes(tool);
 }
 
 const firstLine = (text: string): string => {
@@ -341,12 +614,24 @@ export function cardHeadline(
   request: Pick<InteractionRequest, 'kind' | 'title' | 'payload' | 'form'>,
 ): string {
   switch (cardKind(request.kind)) {
-    case 'permission':
-      return permissionPayload(request).tool;
+    case 'permission': {
+      // The CLI's own sentence ("Claude wants to read foo.txt", B13), else the tool.
+      const p = permissionPayload(request);
+      return p.displayTitle ?? p.tool;
+    }
     case 'question': {
+      // Not the first question itself: the form shows it right below (ux-audit P1-6).
       const props = asObj(asObj(request.form ?? null)?.properties);
-      const first = props ? asObj(Object.values(props)[0]) : null;
-      return asStr(first?.title) ?? request.title;
+      const fields = props ? Object.values(props).map((v) => asObj(v)) : [];
+      const first = fields[0] ?? null;
+      const shared = permissionPayload(request).displayTitle;
+      if (shared) return shared;
+      if (fields.length === 1) return asStr(first?.description) ?? asStr(first?.title) ?? request.title;
+      const joined = fields
+        .map((f) => asStr(f?.description) ?? asStr(f?.title) ?? '')
+        .filter((s) => s !== '')
+        .join(' · ');
+      return joined || request.title;
     }
     case 'plan': {
       const line = planText(request)

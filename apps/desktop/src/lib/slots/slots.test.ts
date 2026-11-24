@@ -46,7 +46,16 @@ describe('slots (W2-00b)', () => {
     ])
       expect(duplicateIds(slot)).toEqual([]);
     expect(duplicateIds([{ id: 'a' }, { id: 'b' }, { id: 'a' }])).toEqual(['a']);
-    expect(HEADER_MENU_ITEMS.map((e) => e.id)).toEqual(['rename', 'stop']);
+    expect(HEADER_MENU_ITEMS.map((e) => e.id)).toEqual([
+      'rename',
+      'stop',
+      'worktreeOpenFolder',
+      'worktreeRemove',
+    ]);
+    // W2-11 registers its parts through the slots only.
+    expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);
+    expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch']);
+    expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree']);
     expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['policy', 'inbox', 'warnings']);
     expect(ACCOUNT_ROW_BADGES.map((e) => e.id)).toEqual(['policy']);
     expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed']);

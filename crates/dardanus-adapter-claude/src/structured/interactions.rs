@@ -155,32 +155,16 @@ impl ChatShared {
         if suppress_always {
             pending.request.options.retain(|o| o.kind != OptionKind::AllowAlways);
         }
+        let fields = card_fields(req, &input);
+        // The card is the interaction surface (protocol.md §1.7): no "for this chat" or
+        // "always" option on a permission, so nothing answers the next one for the user.
+        if fields.get("requiresUserInteraction") == Some(&Value::Bool(true))
+            && pending.request.kind == InteractionKind::Permission
+        {
+            pending.request.options.retain(|o| !matches!(o.kind, OptionKind::AllowSession | OptionKind::AllowAlways));
+        }
         if let Some(p) = pending.request.payload.as_object_mut() {
-            p.insert("route".into(), json!("canUseTool"));
-            p.insert("defaultToNo".into(), json!(flag("defaultToNo", "default_to_no")));
-            for (key, out) in [
-                ("tool_use_id", "toolUseId"),
-                ("blocked_path", "blockedPath"),
-                ("decision_reason", "decisionReason"),
-                ("decision_reason_type", "decisionReasonType"),
-                ("title", "displayTitle"),
-                ("display_name", "displayName"),
-                ("description", "description"),
-                ("agent_id", "agentId"),
-                ("parent_tool_use_id", "parentToolUseId"),
-            ] {
-                if let Some(v) = req.get(key).filter(|v| !v.is_null()) {
-                    let v = match v {
-                        Value::String(s) => Value::String(stream::clean_text(s)),
-                        other => other.clone(),
-                    };
-                    p.insert(out.into(), v);
-                }
-            }
-            if stream::has_hidden(&input) {
-                p.insert("hiddenCharacters".into(), json!(true));
-            }
-            p.insert("deniedWhenUnanswered".into(), json!(true));
+            p.extend(fields);
         }
         let opened = pending.opened_event(&MapContext { session: &self.id, ts, cli_version: Some(&version) });
         let mut out = vec![opened];
@@ -304,6 +288,9 @@ impl ChatSession {
         if lock(&self.shared.state).faulted {
             return Err(policy("internalError", "this chat hit an internal error"));
         }
+        if answer.interrupt && matches!(card.route, Route::Hook) {
+            return Err(policy("invalidAnswer", "Deny and stop is only for Claude Code's own requests"));
+        }
         let result = match &card.route {
             Route::Control { control_id, input } => {
                 let decision = structured_decision(&card.pending, &answer, input)?;
@@ -361,11 +348,170 @@ impl ChatSession {
         }
         let mut st = lock(&self.shared.state);
         st.last_activity = now();
+        if result.is_ok() {
+            self.shared.answered(&mut st, &card.pending, &answer, &mut out);
+        }
         self.shared.refresh(&mut st, &mut out);
         drop(st);
         self.shared.publish(out);
         result
     }
+}
+
+impl ChatShared {
+    /// What a written answer changes in the chat: "Deny and stop" ends the turn as an
+    /// interrupt does (its `turnFailed` says `interrupted`), and an `addDirectories` option
+    /// adds its folders to the chat's Folders list, passed as `--add-dir` from the next
+    /// launch on (a `foldersChanged` event; the user's click is the only way in).
+    fn answered(
+        &self,
+        st: &mut ChatState,
+        pending: &PendingInteraction,
+        answer: &InteractionAnswer,
+        out: &mut Vec<Event>,
+    ) {
+        if answer.interrupt {
+            st.interrupt_sent = true;
+        }
+        let added = added_folders(pending, answer);
+        if !added.is_empty() {
+            let folders = merge_folders(&st.add_dirs, &added);
+            if folders != st.add_dirs {
+                st.add_dirs.clone_from(&folders);
+                out.push(folders_changed(&self.id, &folders));
+            }
+        }
+    }
+}
+
+/// The folders an answer adds: the `directories` of the chosen option's `addDirectories`
+/// suggestion (any destination; the CLI applies the destination itself).
+pub(super) fn added_folders(pending: &PendingInteraction, answer: &InteractionAnswer) -> Vec<String> {
+    let Some(id) = answer.option_id.as_deref() else { return Vec::new() };
+    let Some(detail) = pending.request.options.iter().find(|o| o.id == id).and_then(|o| o.detail.as_deref()) else {
+        return Vec::new();
+    };
+    let Ok(sugg) = serde_json::from_str::<Value>(detail) else { return Vec::new() };
+    if sugg.get("type").and_then(Value::as_str) != Some("addDirectories") {
+        return Vec::new();
+    }
+    sugg.get("directories")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_string)
+        .collect()
+}
+
+/// Caps (bytes, cut at a character boundary) of the CLI's strings copied into a card.
+const CAP_TITLE: usize = 300;
+const CAP_TEXT: usize = 2000;
+const CAP_PATH: usize = 4096;
+const CAP_RULE: usize = 1000;
+const CAP_SOURCE: usize = 200;
+const CAP_ID: usize = 200;
+
+/// Removes ANSI escape sequences (`decision_reason` may carry them, protocol.md §1.7):
+/// CSI (`ESC [ ... final`), OSC (`ESC ] ... BEL` or `ESC \`) and two-character escapes.
+fn strip_ansi(s: &str) -> String {
+    if !s.contains('\u{1b}') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' || (c == '\u{1b}' && chars.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A string of the CLI's, cleaned (ANSI, controls) and capped for a card.
+fn text(v: Option<&Value>, max: usize) -> Option<Value> {
+    let s = v?.as_str()?;
+    let cleaned = stream::clean_text(&strip_ansi(s));
+    Some(Value::String(stream::truncate(cleaned.trim(), max).0.to_string()))
+}
+
+/// The card payload fields a `can_use_tool` request adds (spec §3, protocol.md §1.7): the
+/// CLI's own wording and reason, cleaned and capped; the tool name and the full input stay
+/// the card's primary content (mapper). `defaultToNo` also holds for an input with hidden
+/// characters (BT-06).
+pub(super) fn card_fields(req: &Value, input: &Value) -> serde_json::Map<String, Value> {
+    let mut p = serde_json::Map::new();
+    let flag = |a: &str, b: &str| req.get(a).or_else(|| req.get(b)).and_then(Value::as_bool);
+    p.insert("route".into(), json!("canUseTool"));
+    for (key, out, max) in [
+        ("tool_use_id", "toolUseId", CAP_ID),
+        ("blocked_path", "blockedPath", CAP_PATH),
+        ("decision_reason", "decisionReason", CAP_TEXT),
+        ("decision_reason_type", "decisionReasonType", CAP_SOURCE),
+        ("title", "displayTitle", CAP_TITLE),
+        ("display_name", "displayName", CAP_TITLE),
+        ("description", "description", CAP_TEXT),
+        ("agent_id", "agentId", CAP_ID),
+        ("parent_tool_use_id", "parentToolUseId", CAP_ID),
+    ] {
+        if let Some(v) = text(req.get(key), max) {
+            p.insert(out.into(), v);
+        }
+    }
+    if let Some(rule) = req.get("matched_ask_rule").filter(|v| v.is_object()) {
+        let mut m = serde_json::Map::new();
+        for (key, out, max) in [
+            ("source", "source", CAP_SOURCE),
+            ("tool_name", "toolName", CAP_RULE),
+            ("rule_content", "ruleContent", CAP_RULE),
+        ] {
+            if let Some(v) = text(rule.get(key), max) {
+                m.insert(out.into(), v);
+            }
+        }
+        p.insert("matchedAskRule".into(), Value::Object(m));
+    }
+    if let Some(server) = req.get("mcp_server").filter(|v| v.is_object()) {
+        let mut m = serde_json::Map::new();
+        for (key, max) in [("name", CAP_SOURCE), ("source", CAP_SOURCE)] {
+            if let Some(v) = text(server.get(key), max) {
+                m.insert(key.into(), v);
+            }
+        }
+        p.insert("mcpServer".into(), Value::Object(m));
+    }
+    if let Some(b) = req.get("classifier_approvable").and_then(Value::as_bool) {
+        p.insert("classifierApprovable".into(), json!(b));
+    }
+    p.insert(
+        "requiresUserInteraction".into(),
+        json!(flag("requiresUserInteraction", "requires_user_interaction").unwrap_or(false)),
+    );
+    let hidden = stream::has_hidden(input);
+    if hidden {
+        p.insert("hiddenCharacters".into(), json!(true));
+    }
+    p.insert("defaultToNo".into(), json!(flag("defaultToNo", "default_to_no").unwrap_or(false) || hidden));
+    p.insert("deniedWhenUnanswered".into(), json!(true));
+    p
 }
 
 /// `notOpen`: the card is not open any more (answered, closed, or its process ended).
@@ -401,6 +547,14 @@ fn structured_decision(
     }
     let mut decision = body["hookSpecificOutput"]["decision"].clone();
     let allow = decision.get("behavior").and_then(Value::as_str) == Some("allow");
+    if answer.interrupt {
+        // "Deny and stop": the deny also ends the turn (protocol.md §1.7). Set after the
+        // body check, which keeps every hook answer at `interrupt: false`.
+        if decision.get("behavior").and_then(Value::as_str) != Some("deny") {
+            return Err(policy("invalidAnswer", "Deny and stop goes only with a deny"));
+        }
+        decision["interrupt"] = Value::Bool(true);
+    }
     if allow && decision.get("updatedInput").is_none() {
         decision["updatedInput"] = input.clone();
     }
@@ -453,6 +607,7 @@ mod tests {
                 form_values: None,
                 message: None,
                 destination: None,
+                interrupt: false,
             },
             &input,
         )
@@ -477,11 +632,10 @@ mod tests {
     }
 
     fn pick_once() -> InteractionAnswer {
-        InteractionAnswer { option_id: Some("allow-once".into()), form_values: None, message: None, destination: None }
+        InteractionAnswer { option_id: Some("allow-once".into()), ..Default::default() }
     }
 
-    #[test]
-    fn an_allow_that_saves_a_rule_is_permanent_and_a_session_grant_temporary() {
+    fn chat_card(body: Value) -> PendingInteraction {
         let sid = SessionId::new("s1");
         let rid = RequestId::new("r1");
         let ctx = DecisionContext {
@@ -492,11 +646,16 @@ mod tests {
             bypass_available: false,
             choose_scope: true,
         };
+        mapper::map_decision("PermissionRequest", &body, &ctx).unwrap()
+    }
+
+    #[test]
+    fn an_allow_that_saves_a_rule_is_permanent_and_a_session_grant_temporary() {
         let input = json!({ "command": "npm test" });
         let classify = |destination: &str| {
             let sugg = json!([{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": destination }]);
             let body = json!({ "tool_name": "Bash", "tool_input": input, "permission_suggestions": sugg });
-            let p = mapper::map_decision("PermissionRequest", &body, &ctx).unwrap();
+            let p = chat_card(body);
             let always = p
                 .request
                 .options
@@ -505,11 +664,101 @@ mod tests {
                 .unwrap()
                 .id
                 .clone();
-            let answer =
-                InteractionAnswer { option_id: Some(always), form_values: None, message: None, destination: None };
+            let answer = InteractionAnswer { option_id: Some(always), ..Default::default() };
             structured_decision(&p, &answer, &input).unwrap()["decisionClassification"].clone()
         };
         assert_eq!(classify("localSettings"), "user_permanent");
         assert_eq!(classify("session"), "user_temporary");
+    }
+
+    #[test]
+    fn deny_and_stop_goes_only_with_a_deny() {
+        let input = json!({ "command": "ls" });
+        let p = chat_card(json!({ "tool_name": "Bash", "tool_input": input }));
+        let stop = |id: Option<&str>| InteractionAnswer {
+            option_id: id.map(str::to_string),
+            message: Some("not now".into()),
+            interrupt: true,
+            ..Default::default()
+        };
+        let deny = structured_decision(&p, &stop(Some("deny")), &input).unwrap();
+        assert_eq!(
+            deny,
+            json!({ "behavior": "deny", "message": "not now", "interrupt": true, "decisionClassification": "user_reject" })
+        );
+        let back = structured_decision(&p, &stop(None), &input).unwrap();
+        assert_eq!(back["interrupt"], true, "a deny without an option stops too");
+        let plain = structured_decision(
+            &p,
+            &InteractionAnswer { option_id: Some("deny".into()), ..Default::default() },
+            &input,
+        );
+        assert_eq!(plain.unwrap()["interrupt"], false);
+        let err = structured_decision(&p, &stop(Some("allow-once")), &input).unwrap_err().to_string();
+        assert!(err.contains("invalidAnswer"), "{err}");
+    }
+
+    #[test]
+    fn card_fields_are_cleaned_capped_and_flag_hidden_input() {
+        let long = "x".repeat(5000);
+        let req = json!({
+            "tool_use_id": "toolu_1",
+            "decision_reason": "\u{1b}[31mRule\u{1b}[0m 'Bash(rm:*)' asks\u{202e}",
+            "decision_reason_type": "rule",
+            "title": long,
+            "display_name": "Bash command",
+            "description": "  Print a line  ",
+            "blocked_path": "C:\\outside\\a.txt",
+            "agent_id": "a1",
+            "matched_ask_rule": { "source": "projectSettings", "tool_name": "Bash", "rule_content": "rm:*", "extra": 1 },
+            "mcp_server": { "name": "tracker\u{7}", "source": "plugin", "command": "secret" },
+            "classifier_approvable": false,
+            "requires_user_interaction": true,
+            "default_to_no": false,
+        });
+        let f = card_fields(&req, &json!({ "command": "ls" }));
+        assert_eq!(f["route"], "canUseTool");
+        assert_eq!(f["decisionReason"], "Rule 'Bash(rm:*)' asks");
+        assert_eq!(f["displayTitle"].as_str().unwrap().len(), CAP_TITLE);
+        assert_eq!(f["description"], "Print a line");
+        assert_eq!(f["blockedPath"], "C:\\outside\\a.txt");
+        assert_eq!(f["agentId"], "a1");
+        assert_eq!(
+            f["matchedAskRule"],
+            json!({ "source": "projectSettings", "toolName": "Bash", "ruleContent": "rm:*" })
+        );
+        assert_eq!(f["mcpServer"], json!({ "name": "tracker", "source": "plugin" }), "only name and source");
+        assert_eq!(f["classifierApprovable"], false);
+        assert_eq!(f["requiresUserInteraction"], true);
+        assert_eq!(f["defaultToNo"], false);
+        assert!(f.get("hiddenCharacters").is_none());
+        assert!(f.get("parentToolUseId").is_none(), "absent stays absent");
+
+        let bare = card_fields(&json!({}), &json!({ "command": "echo a\u{202e}b" }));
+        assert_eq!(bare["hiddenCharacters"], true);
+        assert_eq!(bare["defaultToNo"], true, "hidden characters open the card on Deny (BT-06)");
+        assert_eq!(bare["requiresUserInteraction"], false);
+        assert!(bare.get("matchedAskRule").is_none() && bare.get("mcpServer").is_none());
+        assert_eq!(strip_ansi("a\u{1b}]0;title\u{7}b\u{1b}]8;;x\u{1b}\\c\u{1b}Md"), "abcd");
+    }
+
+    #[test]
+    fn an_add_directories_option_adds_its_folders() {
+        let p = chat_card(json!({ "tool_name": "Read", "tool_input": { "file_path": "C:\\notes\\a.md" },
+            "permission_suggestions": [
+                { "type": "addRules", "rules": [{ "toolName": "Read", "ruleContent": "//c/notes/**" }], "behavior": "allow", "destination": "session" },
+                { "type": "addDirectories", "directories": ["C:\\notes"], "destination": "session" }
+            ] }));
+        let pick = |id: &str| InteractionAnswer { option_id: Some(id.into()), ..Default::default() };
+        assert_eq!(added_folders(&p, &pick("always-1")), vec!["C:\\notes"]);
+        assert!(added_folders(&p, &pick("always-0")).is_empty());
+        assert!(added_folders(&p, &pick("allow-once")).is_empty());
+        assert!(added_folders(&p, &InteractionAnswer::hand_back()).is_empty());
+        assert_eq!(
+            merge_folders(&["C:\\notes".into()], &["c:\\NOTES".into(), " C:\\b ".into(), "".into(), "a\u{7}".into()]),
+            vec!["C:\\notes", "C:\\b"]
+        );
+        let many: Vec<String> = (0..40).map(|i| format!("C:\\d{i}")).collect();
+        assert_eq!(merge_folders(&[], &many).len(), MAX_FOLDERS);
     }
 }

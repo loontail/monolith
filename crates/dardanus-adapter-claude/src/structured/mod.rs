@@ -147,6 +147,10 @@ pub struct ChatRequest {
     pub resume: bool,
     /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
     pub ultracode: bool,
+    /// The chat's Folders list: each one goes to every launch as `--add-dir`
+    /// ([`crate::adapter::add_dir_args`]). It grows only from the user's answer on an
+    /// `addDirectories` card option and shrinks only from the user's removal.
+    pub add_dirs: Vec<String>,
 }
 
 /// One file the user attached (base64 as the UI sends it).
@@ -228,6 +232,34 @@ pub fn effort_args(effort: Option<&str>, ultracode: bool) -> Vec<String> {
         (None, true) => vec!["--effort".into(), "ultracode".into()],
         (None, false) => vec![],
     }
+}
+
+/// Most folders a chat's Folders list keeps.
+pub const MAX_FOLDERS: usize = 32;
+
+/// `base` with the folders of `added` appended that it does not hold yet (compared without
+/// case, as Windows paths are), empty and control-character entries dropped, at most
+/// [`MAX_FOLDERS`].
+pub fn merge_folders(base: &[String], added: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for f in base.iter().chain(added) {
+        let f = f.trim();
+        if f.is_empty() || f.chars().any(char::is_control) || f.len() > 4096 {
+            continue;
+        }
+        if out.len() >= MAX_FOLDERS {
+            break;
+        }
+        if !out.iter().any(|o| o.to_lowercase() == f.to_lowercase()) {
+            out.push(f.to_string());
+        }
+    }
+    out
+}
+
+/// The `foldersChanged` event: the chat's whole Folders list after a change.
+fn folders_changed(session: &SessionId, folders: &[String]) -> Event {
+    app_event(session, EventKind::Other("foldersChanged".into()), json!({ "folders": folders }))
 }
 
 const IMAGE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -402,6 +434,8 @@ struct ChatState {
     mode_pending: u32,
     /// The chat's Ultracode switch (the next launch's, and the last one sent).
     ultracode: bool,
+    /// The Folders list, passed as `--add-dir` on every launch ([`ChatRequest::add_dirs`]).
+    add_dirs: Vec<String>,
     proc: Option<Arc<Proc>>,
     generation: u64,
     launching: bool,
@@ -602,6 +636,19 @@ impl ChatSession {
     /// The permission mode the next launch passes.
     pub fn permission_mode(&self) -> String {
         lock(&self.shared.state).mode.clone()
+    }
+
+    /// The Folders list the next launch passes as `--add-dir`.
+    pub fn folders(&self) -> Vec<String> {
+        lock(&self.shared.state).add_dirs.clone()
+    }
+
+    /// The user replaced the Folders list (a removal in the chat's Folders view): it
+    /// applies from the next launch; a `foldersChanged` event carries the new list.
+    pub fn set_folders(&self, folders: Vec<String>) {
+        let folders = merge_folders(&[], &folders);
+        lock(&self.shared.state).add_dirs.clone_from(&folders);
+        self.shared.publish(vec![folders_changed(&self.id, &folders)]);
     }
 
     pub fn open_interactions(&self) -> Vec<InteractionRequest> {

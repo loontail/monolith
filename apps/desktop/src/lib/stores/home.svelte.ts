@@ -17,6 +17,7 @@ import {
   type ProfileId,
   type ProjectId,
   type SessionId,
+  type WorktreeId,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
 import type { SessionsContext } from './sessionParts';
@@ -27,6 +28,8 @@ export interface StartRequest {
   options: ChatOptions;
   text: string;
   attachments: DraftAttachment[];
+  /** Start in this Dardanus worktree (W2-11): its folder asks for its own trust. */
+  worktreeId?: WorktreeId | null;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
 }
@@ -107,19 +110,20 @@ export class HomeStore {
   }
 
   /**
-   * The home composer's Send for the draft: starts the chat in `projectId` under
-   * `profileId` with the draft's options and sends its text and images. The sent text and
-   * images leave the draft once the chat started; a later edit stays.
+   * The home composer's Send for the draft: the start request for `projectId` under
+   * `profileId` with the draft's options, text and images (run by `start`, or by the
+   * worktree dialog, W2-11). The sent text and images leave the draft once the chat started;
+   * a later edit stays.
    */
-  async startDraft(
+  draftRequest(
     projectId: ProjectId,
     profileId: ProfileId,
     onStarted?: (id: SessionId) => void,
-  ): Promise<SessionId | null> {
+  ): StartRequest {
     const text = this.draft;
     const sent = this.attachments;
     const confirmed = this.fableConfirmed;
-    return this.start({
+    return {
       projectId,
       profileId,
       options: this.options,
@@ -136,7 +140,16 @@ export class HomeStore {
         this.fableAsk = null;
         onStarted?.(id);
       },
-    });
+    };
+  }
+
+  /** Starts the draft's chat (`draftRequest`, then `start`). */
+  startDraft(
+    projectId: ProjectId,
+    profileId: ProfileId,
+    onStarted?: (id: SessionId) => void,
+  ): Promise<SessionId | null> {
+    return this.start(this.draftRequest(projectId, profileId, onStarted));
   }
 
   // -------------------------------------------------------------------------------------
@@ -152,17 +165,19 @@ export class HomeStore {
     this.starting = true;
     this.startError = null;
     this.refused = null;
+    const worktreeId = request.worktreeId ?? null;
     try {
+      const onEvents = (batch: Parameters<SessionsContext['onEvents']>[0]) => this.#ctx.onEvents(batch);
+      const sessions = this.#ctx.rt().sessions;
       const result = await call(() =>
-        this.#ctx
-          .rt()
-          .sessions.start(request.projectId, request.profileId, request.options, (batch) =>
-            this.#ctx.onEvents(batch),
-          ),
+        worktreeId
+          ? sessions.start(request.projectId, request.profileId, request.options, onEvents, worktreeId)
+          : sessions.start(request.projectId, request.profileId, request.options, onEvents),
       );
       if (result.status === 'error') {
+        // A worktree's own folder asks for its own trust (W2-11).
         if (needsTrust(result.error))
-          this.#ctx.askTrust(request.projectId, 'start', () => this.start(request));
+          this.#ctx.askTrust(request.projectId, 'start', () => this.start(request), null, worktreeId);
         else {
           this.startError = result.error;
           this.refused = request;

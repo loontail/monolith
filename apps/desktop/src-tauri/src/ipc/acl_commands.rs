@@ -1,0 +1,80 @@
+// Every Dardanus app command, in the blocks and order of `collect_commands!` (src/ipc.rs).
+//
+// build.rs puts this list into the app ACL manifest (`tauri_build::AppManifest::commands`), so
+// Tauri checks app commands against the capabilities, from local pages too, and generates the
+// `app-commands` permission set that capabilities/default.json grants to the `main` webview
+// only (ipc/acl.rs, ADR 0003 T16). A command missing here is refused even from `main`; the
+// tests in ipc/acl.rs fail when this list and `collect_commands!` differ.
+//
+// Plain items only, no inner doc comments: build.rs and ipc/acl.rs both `include!` this file.
+
+pub const APP_COMMANDS: &[&str] = &[
+    // ---- App shell (ipc/app.rs) ----
+    "app_info",
+    "settings_get",
+    "settings_set",
+    "list_profiles",
+    "list_sessions",
+    "open_external_url",
+    // ---- Projects (projects.rs) ----
+    "projects_list",
+    "project_add",
+    "project_rename",
+    "project_remove",
+    "project_reveal",
+    // ---- Folders and dialogs (ipc/folders.rs) ----
+    "open_logs_folder",
+    "pick_folder",
+    // ---- Runtime (runtime.rs) ----
+    "cli_status",
+    "runtime_status",
+    // ---- Profiles and sign-in (profiles.rs) ----
+    "profiles_list",
+    "profile_create",
+    "profile_login_start",
+    "profile_check_sign_in",
+    "profile_adopt_default_detect",
+    "profile_adopt_default",
+    "profile_update",
+    "profile_logout",
+    "profile_remove",
+    // ---- Terminals (terminals.rs) ----
+    "terminal_write",
+    "terminal_resize",
+    "terminal_close",
+    "terminal_attach",
+    "terminals_list",
+    // ---- Sessions (sessions/: lifecycle, attach, options, interactions; tasks from W2-10) ----
+    "session_start",
+    "session_send",
+    "session_attach_events",
+    "session_interrupt",
+    "session_stop",
+    "session_set_model",
+    "session_set_permission_mode",
+    "session_apply_settings",
+    "session_remove_folder",
+    "profile_models",
+    "session_options",
+    "chat_rename",
+    "interactions_open",
+    "interaction_answer",
+    "profile_idle_chats",
+    "profile_stop_idle_chats",
+    // ---- Attachments (attachments.rs) ----
+    "attachment_thumbnail",
+    // ---- Trust (trust.rs) ----
+    "project_trust_status",
+    "project_trust_accept",
+    // ---- Quit (quit.rs) ----
+    "app_quit",
+    // ---- Policy (policy.rs) ----
+    "policy_view",
+    // ---- Worktrees (worktrees.rs) ----
+    "worktree_plan",
+    "worktree_create",
+    "worktree_list",
+    "worktree_removal_check",
+    "worktree_remove",
+    "worktree_open_folder",
+];

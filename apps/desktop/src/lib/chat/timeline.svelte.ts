@@ -243,6 +243,23 @@ export type ChatItem =
   | FailedItem
   | NoticeItem;
 
+/** The latest ExitPlanMode plan of a chat (the Plan tab, brief 8.1). */
+export interface PlanDoc {
+  text: string;
+  ts: number;
+  /** The ExitPlanMode call, when the plan came with one. */
+  toolUseId: string | null;
+  /** The plan card, when the plan came with one. */
+  requestId: string | null;
+}
+
+/** The plan text of an ExitPlanMode input, or null. */
+function planOf(input: Value | undefined): string | null {
+  const f = input !== null && typeof input === 'object' && !Array.isArray(input) ? input : null;
+  const text = f && typeof f.plan === 'string' ? f.plan : null;
+  return text && text.trim() !== '' ? text : null;
+}
+
 export interface UsageTotals {
   input: number;
   output: number;
@@ -277,6 +294,8 @@ export class ChatTimeline {
   rateLimits = $state.raw<{ limits: RateLimit[]; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
   edits = $state.raw<ToolItem[]>([]);
+  /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
+  plan = $state.raw<PlanDoc | null>(null);
   /** A turn is in progress since the last user message (for the Working row). */
   turnOpen = $state(false);
   /** When the open turn began (its user message), for the Working row's timer. */
@@ -414,6 +433,30 @@ export class ChatTimeline {
 
   get(key: string): ChatItem | undefined {
     return this.#byKey.get(key);
+  }
+
+  /**
+   * The subagent a card's call runs in (orchestration G12): the call's own row, else the
+   * subagent of `parentToolUseId`, else the background subagent with that agent (task) id.
+   */
+  subagentOf(
+    toolUseId: string | null,
+    parentToolUseId: string | null,
+    agentId: string | null,
+  ): SubagentItem | null {
+    const call = toolUseId ? this.#byKey.get(toolUseId) : undefined;
+    const parent = call && 'parent' in call ? call.parent : null;
+    for (const key of [parent, parentToolUseId]) {
+      const sub = key ? this.#byKey.get(key) : undefined;
+      if (sub instanceof SubagentItem) return sub;
+    }
+    if (agentId) {
+      const byTask = this.#byTask.get(agentId);
+      if (byTask) return byTask;
+      for (const item of this.#byKey.values())
+        if (item instanceof SubagentItem && item.taskId === agentId) return item;
+    }
+    return null;
   }
 
   /** The user's last message (Retry sends its text again, on the click). */
@@ -599,6 +642,11 @@ export class ChatTimeline {
         const tool = new ToolItem(e.toolUseId, e.name, e.kind, e.input, e.parent, e.mcpServer, e.ts);
         this.#append(e.parent, tool);
         this.#countTool(e.parent);
+        if (e.kind === 'plan') {
+          const text = planOf(e.input);
+          if (text)
+            this.plan = { text, ts: e.ts, toolUseId: e.toolUseId, requestId: this.plan?.requestId ?? null };
+        }
         if (e.kind === 'todo') {
           const todos = todosOf((e.input as Record<string, Value> | null)?.todos);
           if (todos.length > 0) this.todos = todos;
@@ -665,6 +713,13 @@ export class ChatTimeline {
       case 'cardOpened': {
         const key = `card:${e.request.id}`;
         if (!this.#byKey.has(key)) this.#append(null, new CardItem(e.request.id, e.ts));
+        if (e.request.kind.type === 'planApproval') {
+          const payload = e.request.payload as Record<string, Value> | null;
+          const text =
+            planOf(payload?.toolInput) ?? (typeof payload?.plan === 'string' ? payload.plan : null);
+          const toolUseId = typeof payload?.toolUseId === 'string' ? payload.toolUseId : null;
+          if (text) this.plan = { text, ts: e.ts, toolUseId, requestId: e.request.id };
+        }
         break;
       }
       case 'turnCompleted': {
@@ -977,9 +1032,13 @@ const compact = (row: { kind: string; item?: ChatItem }): boolean =>
   (row.item !== undefined &&
     (row.item.kind === 'tool' || row.item.kind === 'thinking' || row.item.kind === 'subagent'));
 
-export function chatRows(items: readonly ChatItem[]): ChatRow[] {
+/**
+ * The rows of a list of items. `folded` leaves out more items: an answered card that its
+ * tool row stands for (ux-audit P0-4).
+ */
+export function chatRows(items: readonly ChatItem[], folded?: (item: ChatItem) => boolean): ChatRow[] {
   const replaced = replacedTodos(items);
-  const visible = items.filter((item) => !hidden(item) && !replaced.has(item));
+  const visible = items.filter((item) => !hidden(item) && !replaced.has(item) && !folded?.(item));
   const rows: ChatRow[] = [];
   let prev: ChatRow | null = null;
   const space = (kind: 'item' | 'group', item?: ChatItem): RowSpace => {

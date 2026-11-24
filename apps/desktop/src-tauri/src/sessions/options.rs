@@ -66,6 +66,11 @@ pub struct ChatOptions {
     /// Ultracode on (`None` and `false`: off).
     #[serde(default)]
     pub ultracode: Option<bool>,
+    /// The chat's Folders list, each passed as `--add-dir` on every launch (`None`: none).
+    /// It grows from the user's answer on an `addDirectories` card option (the adapter's
+    /// `foldersChanged` event) and shrinks through `session_remove_folder`.
+    #[serde(default)]
+    pub add_dirs: Option<Vec<String>>,
 }
 
 /// The effort settings of a chat, always both (spec §4 `session_apply_settings`).
@@ -245,6 +250,31 @@ pub async fn session_apply_settings(
     })
 }
 
+/// Removes one folder from the chat's Folders list (exact match): a user action in the
+/// chat's Folders view. It applies from the next start (the running process keeps the
+/// folders it was given). Returns the folders that stay.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_remove_folder(
+    rt: State<'_, Arc<Runtime>>,
+    session_id: SessionId,
+    folder: String,
+) -> Result<Vec<String>, CommandError> {
+    let rt = Arc::clone(&rt);
+    let mut o = load_options(&rt, &session_id);
+    let mut folders = o.add_dirs.clone().unwrap_or_default();
+    let Some(at) = folders.iter().position(|f| *f == folder) else {
+        return Err(CommandError::invalid("the folder is not in this chat's list"));
+    };
+    folders.remove(at);
+    o.add_dirs = (!folders.is_empty()).then(|| folders.clone());
+    save_options(&rt, &session_id, &o);
+    if let Some(live) = rt.sessions.find(&session_id) {
+        live.chat.set_folders(folders.clone());
+    }
+    Ok(folders)
+}
+
 /// The model catalog a profile's CLI last reported (kept from each chat start), for the
 /// home composer before a chat runs. Empty when no chat of the profile has run yet.
 #[tauri::command]
@@ -261,16 +291,23 @@ mod tests {
 
     #[test]
     fn chat_options_serialize_camel_case() {
-        let o = ChatOptions { model: None, permission_mode: Some("plan".into()), effort: None, ultracode: Some(true) };
+        let o = ChatOptions {
+            model: None,
+            permission_mode: Some("plan".into()),
+            effort: None,
+            ultracode: Some(true),
+            add_dirs: Some(vec![r"C:\notes".into()]),
+        };
         assert_eq!(
             serde_json::to_value(&o).unwrap(),
-            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true })
+            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true, "addDirs": [r"C:\notes"] })
         );
         // Options stored before Ultracode existed still read.
         let old: ChatOptions =
             serde_json::from_value(serde_json::json!({ "model": "opus", "permissionMode": null, "effort": "high" }))
                 .unwrap();
         assert_eq!(old.ultracode, None);
+        assert_eq!(old.add_dirs, None, "options stored before Folders existed still read");
         let m: SendMessage = serde_json::from_value(serde_json::json!({ "text": "hi" })).unwrap();
         assert!(m.attachments.is_empty());
     }
@@ -353,7 +390,8 @@ mod tests {
                 model: Some("opus".into()),
                 permission_mode: None,
                 effort: Some("high".into()),
-                ultracode: None
+                ultracode: None,
+                add_dirs: None
             }
         );
         assert_eq!(serde_json::to_value(&stored).unwrap()["model"], "opus");

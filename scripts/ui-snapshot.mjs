@@ -529,7 +529,7 @@ const SCENARIOS = {
   'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
   'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
-    await page.getByRole('button', { name: 'Add a reason' }).click();
+    await page.getByRole('button', { name: 'Deny with a note' }).click();
     await page
       .getByRole('textbox')
       .filter({ hasNot: page.locator('[aria-label="Message to Claude Code"]') })
@@ -572,6 +572,47 @@ const SCENARIOS = {
     await page.getByRole('button').filter({ hasText: 'issue-tracker' }).first().click();
     await pause(page, 1200);
   }),
+  // W2-06: cards that say why they ask, show hidden characters, never stall on a big diff.
+  'card-rule': mock('card-rule,open:m2', (page) => pause(page, 600)),
+  'card-interaction': mock('card-interaction,open:m2', (page) => pause(page, 600)),
+  'card-hidden': mock('card-hidden,open:m2', async (page) => {
+    // Opened from the Inbox: the focus lands on Deny.
+    await pause(page, 300);
+    await page.getByRole('button', { name: /^Inbox/ }).click();
+    await pause(page);
+    await page.locator('[data-slot="popover-content"] button').first().click();
+    await pause(page, 1000);
+  }),
+  'card-write-big': mock('card-write-big,open:m2', async (page) => {
+    await page.locator('[data-diff-open]').first().click();
+    await pause(page, 500);
+    await scrollToTop(page, '[data-card-kind="permission"]');
+  }),
+  'card-edit-huge': mock('card-edit-huge,open:m2', async (page) => {
+    // The long-task check (CU-21): nothing on the main thread runs 50 ms or more while the
+    // 5000 × 5000 card renders, opens its diff and shows all 10,000 rows.
+    await page.evaluate(() => {
+      window.__longTasks = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) window.__longTasks.push(Math.round(e.duration));
+      }).observe({ type: 'longtask' });
+    });
+    await page.locator('[data-diff-open]').first().click();
+    await pause(page, 400);
+    await page.locator('[data-diff-show-all]').first().click();
+    await pause(page, 2500);
+    const tasks = await page.evaluate(() => window.__longTasks);
+    const shown = await page.locator('section[data-diff-rows]').first().getAttribute('data-diff-shown');
+    console.log(`card-edit-huge: rows shown ${shown}; long tasks (ms) ${JSON.stringify(tasks)}`);
+  }),
+  'card-plan-mode': mock('card-plan,open:m2', async (page) => {
+    await page.locator('[data-plan-mode="acceptEdits"]').click();
+    await pause(page, 300);
+  }),
+  'plan-tab': mock('plan-approved,open:m2,panel:plan', (page) => pause(page, 900)),
+  'card-folder': mock('card-folder,open:m2', (page) => pause(page, 600)),
+  'folders-tab': mock('folders,open:m2,panel:folders', (page) => pause(page, 700)),
+  'card-subagent': mock('card-subagent,open:m2', (page) => pause(page, 600)),
 
   // Trust gate (spec 1)
   'trust-dialog': mock('trust', (page) => startFromHome(page, 'Add a Usage pane', 900)),
@@ -719,6 +760,46 @@ const SCENARIOS = {
   }),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
 
+  // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
+  // its base branch, the create dialog naming the hook it will run (and refusing before the
+  // project's trust), a worktree chat in the sidebar and the header, and the removal dialog
+  // refusing with the changed files listed.
+  'worktree-home': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await page.locator('[data-worktree-base]').click();
+    await pause(page);
+  }),
+  'worktree-create': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+  }),
+  'worktree-create-untrusted': mock('worktree,worktree-untrusted,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+  }),
+  // After Create: the new worktree's folder asks for its own trust, then the chat starts.
+  'worktree-trust': mock('worktree,demo', async (page) => {
+    await pause(page, 400);
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 500);
+    await startFromHome(page, 'Pin the bridge port in its own worktree', 900);
+    await page.getByRole('button', { name: 'Create and start' }).click();
+    await pause(page, 1200);
+  }),
+  'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
+  'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
+    await pause(page, 500);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
+    await pause(page, 800);
+  }),
+
   // Command line (ui-sessions.md 5)
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
@@ -820,6 +901,39 @@ const SCENARIOS = {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
+  },
+  // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
+  // repository (a git repository with a commit), then its removal. Trust is asked twice:
+  // for the project folder (git runs its hooks) and for the new worktree's own folder.
+  'live-worktree': async (page) => {
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 1500);
+    await startFromHome(page, 'Hello from a worktree', 1500);
+    const review = page.getByRole('button', { name: /^Review folder/ });
+    if (await review.isVisible()) {
+      await review.click();
+      await pause(page, 1200);
+      await page.getByRole('button', { name: 'Trust this folder' }).click();
+      await pause(page, 1500);
+    }
+    await page.getByRole('button', { name: 'Create and start' }).click();
+    await pause(page, 4000);
+    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await pause(page, 5000);
+  },
+  'live-worktree-remove': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    // A running chat blocks the removal: stop it first (the user's click).
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 2500);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
+    await pause(page, 1500);
+    await page.getByRole('checkbox', { name: /Checked/ }).click();
+    await pause(page);
+    await page.getByRole('button', { name: 'Remove worktree' }).click();
+    await pause(page, 2500);
   },
   // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
   // thinking row, and the Working row after an approval.

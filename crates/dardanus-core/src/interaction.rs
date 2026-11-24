@@ -82,6 +82,11 @@ pub struct InteractionAnswer {
     /// keeps the option's own `scope`.
     #[serde(default)]
     pub destination: Option<String>,
+    /// "Deny and stop": a deny that also ends the turn (`interrupt: true` on the
+    /// control-protocol deny). Only for a deny on a chat's `can_use_tool` card; any other
+    /// answer with it is refused.
+    #[serde(default)]
+    pub interrupt: bool,
 }
 
 impl InteractionAnswer {

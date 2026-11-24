@@ -19,6 +19,8 @@ export type OptionsEvent =
     }
   | { type: 'models'; models: ModelInfo[] }
   | { type: 'settingsReported'; effective: EffectiveSettings }
+  /** The chat's Folders changed (the whole list; W2-06). */
+  | { type: 'folders'; folders: string[] }
   | {
       type: 'effortChanged';
       effort: Effort | null;
@@ -45,6 +47,11 @@ export const optionParsers: EventParsers<OptionsEvent> = {
     requested: p.requested === true,
   }),
   modelsChanged: ({ p, base }) => ({ ...base, type: 'models', models: modelsOf(p.models) }),
+  foldersChanged: ({ p, base }) => ({
+    ...base,
+    type: 'folders',
+    folders: Array.isArray(p.folders) ? p.folders.filter((d): d is string => typeof d === 'string') : [],
+  }),
   settingsReported: ({ p, base }) => {
     const effective = effectiveOf(p);
     return effective ? { ...base, type: 'settingsReported', effective } : null;

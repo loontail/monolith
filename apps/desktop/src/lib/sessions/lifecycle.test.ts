@@ -120,7 +120,13 @@ const hooks = () => ({
 });
 const noFrames = (run: () => void) => void run;
 const settle = () => new Promise((r) => setTimeout(r, 0));
-const ALLOW = { optionId: 'allow-once', formValues: null, message: null, destination: null };
+const ALLOW = {
+  optionId: 'allow-once',
+  formValues: null,
+  message: null,
+  destination: null,
+  interrupt: false,
+};
 /** The chat of the tests (it exists once the store opened it). */
 function chat(store: SessionsStore): LiveSession {
   const session = store.get('s1');
