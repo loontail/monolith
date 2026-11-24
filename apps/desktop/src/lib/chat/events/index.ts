@@ -9,6 +9,7 @@
 // is one import and one line in AREAS below; ChatEvent follows from the parsers' types.
 
 import type { SessionEvent } from '$lib/runtime/types';
+import { bypassParsers } from './bypass';
 import { cardParsers } from './cards';
 import { conversationParsers } from './conversation';
 import { extensionParsers } from './extensions';
@@ -22,6 +23,7 @@ import { usageParsers } from './usage';
 
 export type { ImageRef, StructuredResult } from './attachments';
 export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachments';
+export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
 export type { ConversationEvent, MessageAttachment, TokenUsage } from './conversation';
 export type { ExtensionsEvent, McpServer, SlashCommand } from './extensions';
@@ -29,9 +31,27 @@ export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';
 export { kindName } from './read';
-export type { TaskEndStatus, TaskEvent } from './tasks';
-export type { BackgroundLaunch, Todo, TodoStatus, ToolEvent, ToolKind, ToolResult } from './tools';
-export { todosOf } from './tools';
+export type {
+  LiveTask,
+  ScheduledJob,
+  TaskEndStatus,
+  TaskEvent,
+  TaskKind,
+  TaskState,
+  TaskUsage,
+} from './tasks';
+export { taskKindOf } from './tasks';
+export type {
+  BackgroundLaunch,
+  Denial,
+  DenialBy,
+  Todo,
+  TodoStatus,
+  ToolEvent,
+  ToolKind,
+  ToolResult,
+} from './tools';
+export { denialBy, todosOf } from './tools';
 export type { RateLimit, UsageEvent } from './usage';
 
 /** Every area's parsers (a kind belongs to exactly one area). */
@@ -44,6 +64,7 @@ const AREAS = {
   usage: usageParsers,
   options: optionParsers,
   extensions: extensionParsers,
+  bypass: bypassParsers,
 };
 
 /** The event variants an area's parsers produce. */

@@ -2,7 +2,11 @@
   // Quiet marks in the stream: compaction, an interrupt, a turn that stopped with an error,
   // and what the CLI tells the chat besides: its notifications and Dardanus's own notices
   // (the CLI-version notice), and a refused answer (with the model that answered instead).
+  // W2-05: a runtime warning, one row per code and process with its repeats counted
+  // (BT-05), and auto mode's classifier-charges notice, once per chat. None of them offers
+  // an action (C5).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import Gauge from '@lucide/svelte/icons/gauge';
   import Info from '@lucide/svelte/icons/info';
   import ShieldAlert from '@lucide/svelte/icons/shield-alert';
   import Square from '@lucide/svelte/icons/square';
@@ -21,7 +25,40 @@
 </script>
 
 {#if item.kind === 'notice'}
-  {#if item.notice === 'notification' || item.notice === 'refusal'}
+  {#if item.notice === 'warning'}
+    <p
+      class="flex items-start gap-2 text-[12.5px] leading-5 text-muted-foreground select-text [overflow-wrap:anywhere]"
+      role="note"
+      data-notice="warning"
+      data-code={item.code}
+    >
+      {#if item.level === 'warning'}
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-state-attention" />
+      {:else}
+        <Info class="mt-0.5 size-3.5 shrink-0" />
+      {/if}
+      <span class="min-w-0">
+        {item.text || t('notice.warning.other', { code: item.code ?? '' })}
+        {#if item.count > 1}
+          <span class="ml-1 text-faint tabular-nums" data-repeats={item.count}>
+            {t('notice.warning.repeats', { count: item.count })}
+          </span>
+        {/if}
+      </span>
+    </p>
+  {:else if item.notice === 'classifier'}
+    <div
+      class="flex items-start gap-2 text-[12.5px] leading-5 text-muted-foreground select-text [overflow-wrap:anywhere]"
+      role="note"
+      data-notice="classifier"
+    >
+      <Gauge class="mt-0.5 size-3.5 shrink-0" />
+      <p class="min-w-0">
+        {item.text}
+        <span class="block text-faint">{t('notice.classifier.hint')}</span>
+      </p>
+    </div>
+  {:else if item.notice === 'notification' || item.notice === 'refusal'}
     <p
       class={[
         'flex items-start gap-2 text-[12.5px] leading-5 select-text [overflow-wrap:anywhere]',

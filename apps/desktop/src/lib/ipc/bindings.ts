@@ -168,9 +168,12 @@ export const commands = {
 	 */
 	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
-	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
-	 *  while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
-	 *  running CLI does not take it (`auto` on a model without it).
+	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
+	 *  `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+	 *  process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
+	 *  the running CLI does not take it (`auto` on a model without it, bypass under a policy
+	 *  Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
+	 *  where the place or the policy blocks bypass (`bypassUnavailable`).
 	 */
 	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
 	/**
@@ -218,6 +221,43 @@ export const commands = {
 	 *  in those chats are asked again when they resume (the dialog says so, L21).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
+	/**
+	 *  Stops one background task (shell, monitor, agent, workflow) of a running chat: the
+	 *  user's click on its Stop. Refused with `unknownTask` for a task the chat does not know
+	 *  runs, `notRunning` without a process, `notAvailable` when the CLI does not take it.
+	 */
+	sessionStopTask: (sessionId: SessionId, taskId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_stop_task", { sessionId, taskId }, options)),
+	/**
+	 *  Moves the foreground Bash and Agent calls of the running turn (or the one named) to the
+	 *  background (Ctrl+B parity): the user's click. Refused with `noTurnRunning`, `unknownTask`
+	 *  for a call that is not running in the foreground, or `notAvailable`.
+	 */
+	sessionBackground: (sessionId: SessionId, toolUseId: string | null, options?: InvokeOptions) => typedError<BackgroundResult, CommandError_Serialize>(__TAURI_INVOKE("session_background", { sessionId, toolUseId }, options)),
+	/**
+	 *  A shell's or monitor's latest output: on the user's click (`visible: false`), or as the
+	 *  refresh of the output expander the user opened while it shows (`visible: true`, D1 (a)).
+	 *  The CLI's output file is tailed where it can be (no stdin write); otherwise
+	 *  `get_task_output`, at most every 2 s per task (sooner, the last read comes back
+	 *  `cached`). Refused with `unknownTask`, `notAvailable` (an agent, or the CLI does not
+	 *  answer) or `tooSoon`.
+	 */
+	sessionTaskOutput: (sessionId: SessionId, taskId: string, visible: boolean, options?: InvokeOptions) => typedError<TaskOutputView, CommandError_Serialize>(__TAURI_INVOKE("session_task_output", { sessionId, taskId, visible }, options)),
+	/**
+	 *  Drops a message that waits for its turn (`itemId` of its `userPrompt`): the user's
+	 *  click. Refused with `notQueued` for one that does not wait any more, or `notAvailable`.
+	 *  The message is then marked (`messagesCancelled`).
+	 */
+	sessionCancelQueued: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_cancel_queued", { sessionId, itemId }, options)),
+	/**
+	 *  Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
+	 *  confirmation dialog, which the UI shows each time, or "Turn off". On is refused
+	 *  (`bypassUnavailable`, with the reason) unless the chat runs in a Dardanus worktree that
+	 *  was not removed and the policy read now allows bypass; a chat of a removed worktree is
+	 *  refused with `worktreeRemoved` like any option change. Nothing is written to the CLI for
+	 *  "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
+	 *  the other setting restarts at the next message.
+	 */
+	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -463,6 +503,12 @@ export type ApplyResult_Serialize = {
 	options: ChatOptions_Serialize,
 };
 
+/**  What `session_background` moved. */
+export type BackgroundResult = {
+	/**  The tool use ids of the calls that run in the background now. */
+	backgrounded: string[],
+};
+
 /**  One base the user can start from. */
 export type BaseOption = BaseOption_Serialize | BaseOption_Deserialize;
 
@@ -504,6 +550,19 @@ export type BuildInfo_Serialize = {
 	tauriVersion: string,
 	/**  The WebView2 runtime version, when it can be read. */
 	webviewVersion: string | null,
+};
+
+/**  What `session_set_bypass_opt_in` did. */
+export type BypassResult = {
+	/**  The chat's opt-in now. */
+	optIn: boolean,
+	/**
+	 *  A process runs that was launched with the other setting: it restarts at the next
+	 *  message sent while it is idle (approvals given in it will be asked again).
+	 */
+	restartAtNextMessage: boolean,
+	/**  The chat's permission mode now (turning the opt-in off leaves Bypass for Manual). */
+	permissionMode: string,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -1655,6 +1714,11 @@ export type SessionListItem_Deserialize = {
 	runningSubagents: number,
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
+	/**
+	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions. The sidebar marks it.
+	 */
+	bypass: boolean,
 };
 
 /**  One sidebar row (mirrors `dardanus_store::SessionRow`, which has no specta derive). */
@@ -1668,6 +1732,11 @@ export type SessionListItem_Serialize = {
 	runningSubagents: number,
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
+	/**
+	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions. The sidebar marks it.
+	 */
+	bypass: boolean,
 };
 
 /**  What `session_start` returns. */
@@ -1808,6 +1877,19 @@ export type StorageMode =
 "database" | 
 /**  Settings last until the app exits (the database is not available). */
 "memory";
+
+/**  A task's latest output (`session_task_output`). */
+export type TaskOutputView = {
+	/**  The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup). */
+	text: string,
+	totalBytes: number,
+	/**  `text` is only the end of the output. */
+	truncated: boolean,
+	/**  `file` (a passive tail of the CLI's output file) or `cli` (`get_task_output`). */
+	source: string,
+	/**  The previous read again: the rate does not allow a new one yet. */
+	cached: boolean,
+};
 
 /**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
 export type TerminalCommand = TerminalCommand_Serialize | TerminalCommand_Deserialize;

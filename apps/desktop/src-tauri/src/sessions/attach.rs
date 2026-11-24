@@ -7,14 +7,21 @@ use super::*;
 const REPLAY_LIMIT: u32 = 100_000;
 
 /// The end of a replay on the timeline channel (spec §4 `session_attach_events`): what
-/// the view applies only once the stored events are in. Never stored.
-pub(super) fn replay_done(id: &SessionId, last_seq: u64, running: bool, options: &ChatOptions) -> Event {
+/// the view applies only once the stored events are in, with the chat's bypass opt-in
+/// (W3-03; never part of the options). Never stored.
+pub(super) fn replay_done(
+    id: &SessionId,
+    last_seq: u64,
+    running: bool,
+    options: &ChatOptions,
+    bypass_opt_in: bool,
+) -> Event {
     Event::new(
         id.clone(),
         now(),
         EventKind::Other("replayDone".into()),
         dardanus_core::EventSource::App,
-        serde_json::json!({ "lastSeq": last_seq, "running": running, "options": options }),
+        serde_json::json!({ "lastSeq": last_seq, "running": running, "options": options, "bypassOptIn": bypass_opt_in }),
     )
 }
 
@@ -50,6 +57,7 @@ pub async fn session_attach_events(
     let id = session_id.clone();
     let running = tauri::async_runtime::spawn_blocking(move || -> Result<bool, CommandError> {
         let options = load_options(&rt, &id);
+        let bypass = super::bypass::load_bypass(&rt.store, &id);
         // Phase 1: the history so far, outside the lock.
         let bulk = rt.db()?.events_after(&id, after_seq, REPLAY_LIMIT)?;
         let last = send_stored(&on_events, &bulk, after_seq);
@@ -60,7 +68,7 @@ pub async fn session_attach_events(
             let rest = rt.db()?.events_after(&id, last, REPLAY_LIMIT)?;
             let last = send_stored(&on_events, &rest, last);
             let running = live.chat.is_running();
-            let _ = on_events.send(vec![replay_done(&id, last, running, &options)]);
+            let _ = on_events.send(vec![replay_done(&id, last, running, &options, bypass)]);
             *timeline = Some(on_events.clone());
             Ok(running)
         };
@@ -75,7 +83,7 @@ pub async fn session_attach_events(
             drop(waiting);
             return catch_up(&live);
         }
-        let _ = on_events.send(vec![replay_done(&id, last, false, &options)]);
+        let _ = on_events.send(vec![replay_done(&id, last, false, &options, bypass)]);
         waiting.insert(id.clone(), on_events.clone());
         Ok(false)
     })

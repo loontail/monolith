@@ -9,6 +9,7 @@ mod ask;
 mod background;
 mod bash;
 mod big;
+mod denials;
 mod elicit;
 mod notices;
 mod outside;
@@ -16,6 +17,7 @@ mod plan;
 mod read;
 mod results;
 mod settings;
+mod skill;
 mod thinking;
 mod todo;
 mod vanish;
@@ -29,10 +31,11 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use results::shaped;
+pub(super) use work::{Wakeup, eof_linger};
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -60,7 +63,7 @@ impl Chat {
             self.subagent(acc, notes)?;
         }
         if lower.contains("background") {
-            self.background_agent(acc, notes)?;
+            self.background_agent(acc, notes, lower.contains("nested"))?;
         }
         if lower.contains("todo") {
             self.todos(acc, notes)?;
@@ -81,7 +84,13 @@ impl Chat {
             self.ambient_watcher(notes);
         }
         if lower.contains("wakeup") {
-            self.schedule_wakeup(acc, notes)?;
+            self.schedule_wakeup(lower, acc, notes)?;
+        }
+        if lower.contains("cron") {
+            self.schedule_cron(acc, notes)?;
+        }
+        if lower.contains("peer") {
+            self.peer_message();
         }
         if lower.contains("vanish") {
             self.vanish(acc)?;
@@ -100,6 +109,18 @@ impl Chat {
         }
         if lower.contains("diskfull") {
             self.disk_full(acc);
+        }
+        if lower.contains("skill") {
+            self.skill(acc, notes)?;
+        }
+        if lower.contains("autodeny") {
+            self.auto_deny(acc, notes)?;
+        }
+        if lower.contains("ruledeny") {
+            self.rule_deny(acc, notes)?;
+        }
+        if lower.contains("classifier") {
+            self.classifier_notice();
         }
         Ok(())
     }

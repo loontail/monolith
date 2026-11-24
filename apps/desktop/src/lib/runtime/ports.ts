@@ -4,9 +4,10 @@
 // swap in the dev mocks ($lib/dev). Components never call the core for these directly.
 //
 // Every method that reaches a CLI process (SessionPort.send, interrupt, stop, setModel,
-// setPermissionMode, applySettings, InteractionPort.answer, TrustPort.accept, the sign-in
-// starts, TerminalSource.write) is called only from a user action in the window: a key in
-// the composer or the focused login console, a click (hard constraint 4).
+// setPermissionMode, setBypassOptIn, applySettings, InteractionPort.answer,
+// TrustPort.accept, the sign-in starts, TerminalSource.write) is called only from a user
+// action in the window: a key in the composer or the focused login console, a click (hard
+// constraint 4).
 
 import type {
   AccountKind,
@@ -14,6 +15,7 @@ import type {
   FolderRule,
   TerminalCommand,
   ApplyOutcome,
+  BackgroundResult,
   ChatOptions,
   ChatSendResult,
   CliInfo,
@@ -22,9 +24,10 @@ import type {
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
+  BypassResult,
+  ChatMode,
   ModelInfo,
   OutgoingMessage,
-  PermissionMode,
   PolicyView,
   ProfileId,
   ProfileView,
@@ -37,6 +40,7 @@ import type {
   SettingsApplied,
   SignInEvent,
   StopIdleResult,
+  TaskOutputView,
   TerminalEvent,
   TrustStatus,
   RemovalCheck,
@@ -171,20 +175,34 @@ export interface SessionPort {
   send(sessionId: SessionId, message: OutgoingMessage): Promise<Result<ChatSendResult>>;
   /** -> `session_interrupt(sessionId)`: only while a turn runs. */
   interrupt(sessionId: SessionId): Promise<Result<null>>;
-  /** -> `session_stop(sessionId, false)`: the process ends; the next message resumes the chat. */
-  stop(sessionId: SessionId): Promise<Result<{ exited: boolean }>>;
+  /**
+   * -> `session_stop(sessionId, force)`: the process ends; the next message resumes the
+   * chat. `force` (the `backgroundWork` refusal's Stop, whose input is closed already) ends
+   * it through the job at once.
+   */
+  stop(sessionId: SessionId, force?: boolean): Promise<Result<{ exited: boolean }>>;
   /**
    * -> `session_set_model`: now while the process runs, otherwise at the next start; with the
    * chat's stored options after it.
    */
   setModel(sessionId: SessionId, model: string | null): Promise<Result<ApplyOutcome>>;
-  /** -> `session_set_permission_mode`: as `setModel`. */
-  setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_set_permission_mode`: as `setModel`. Bypass only after the chat's opt-in
+   * (`bypassNotOptedIn`), where the runtime allows it (`bypassUnavailable`); a process
+   * started before the opt-in takes it at its restart.
+   */
+  setPermissionMode(sessionId: SessionId, mode: ChatMode): Promise<Result<ApplyOutcome>>;
   /**
    * -> `session_options(sessionId)`: the chat's stored options, what its next start or resume
    * uses (CU-15). A read; nothing reaches a CLI.
    */
   options(sessionId: SessionId): Promise<Result<ChatOptions>>;
+  /**
+   * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
+   * which shows each time, or "Turn off" (W3-03). Refused with `bypassUnavailable` outside a
+   * Dardanus worktree or under policy. A running process restarts at the next message.
+   */
+  setBypassOptIn(sessionId: SessionId, on: boolean): Promise<Result<BypassResult>>;
   /**
    * -> `session_apply_settings(sessionId, {effort, ultracode})`: always both. Now while the
    * process runs (then what the CLI applies), otherwise at the next start.
@@ -213,6 +231,26 @@ export interface SessionPort {
    * call waits for them to end; the caller then retries its launch once, on the same click.
    */
   stopIdle(profileId: ProfileId, sessionIds: SessionId[]): Promise<Result<StopIdleResult>>;
+  /**
+   * -> `session_stop_task(sessionId, taskId)`: the user's Stop on one background task (a
+   * background agent's block, "Stop all"). Refused with `unknownTask` (it does not run),
+   * `notAvailable` (the CLI does not take it); nothing is written then (W2-10).
+   */
+  stopTask(sessionId: SessionId, taskId: string): Promise<Result<null>>;
+  /**
+   * -> `session_background(sessionId, toolUseId)`: Run in background (Ctrl+B) on the click;
+   * `noTurnRunning`, `unknownTask`, `notAvailable`.
+   */
+  background(sessionId: SessionId, toolUseId: string | null): Promise<Result<BackgroundResult>>;
+  /**
+   * -> `session_task_output(sessionId, taskId, visible)`: a shell's or monitor's output, on
+   * the click (`visible` false) or as the refresh of the output expander the user opened
+   * while it shows (D1 (a): at most every 2 s; sooner, the last read comes back `cached`).
+   * Never from a chip, a hidden chat or a timer of its own.
+   */
+  taskOutput(sessionId: SessionId, taskId: string, visible: boolean): Promise<Result<TaskOutputView>>;
+  /** -> `session_cancel_queued(sessionId, itemId)`: take back a queued message on the click. */
+  cancelQueued(sessionId: SessionId, itemId: string): Promise<Result<null>>;
   /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).

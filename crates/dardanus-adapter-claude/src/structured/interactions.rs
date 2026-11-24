@@ -57,6 +57,10 @@ impl ChatShared {
             }),
         )]);
         self.deny_all(proc, "runtimeFilesChanged", "Denied: Dardanus's files for this session changed.").await;
+        // In bypass almost nothing reaches a card: the job ends such a chat (ADR 0011).
+        if proc.bypass.flag {
+            self.end_bypass_chat(proc);
+        }
         true
     }
 
@@ -137,7 +141,7 @@ impl ChatShared {
             request: &request,
             expires_at,
             managed_rules_only: self.rules_only(),
-            bypass_available: false,
+            bypass_available: self.bypass_live(proc),
             // The user picks where an "allow" rule is saved (docs/design/chat-structured.md §3).
             choose_scope: true,
         };
@@ -204,7 +208,7 @@ impl ChatShared {
                     request: &request,
                     expires_at,
                     managed_rules_only: self.rules_only(),
-                    bypass_available: false,
+                    bypass_available: self.bypass_live(proc),
                     choose_scope: false,
                 };
                 match mapper::map_decision("Elicitation", &body, &ctx) {

@@ -6,6 +6,7 @@
   // account and offers nothing (T10; W3-04 wording).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import Square from '@lucide/svelte/icons/square';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import UserCheck from '@lucide/svelte/icons/user-check';
   import X from '@lucide/svelte/icons/x';
@@ -116,7 +117,7 @@
         <dd class="font-mono text-foreground select-text">{t('cli.atLeast', { version: cli.info.gate })}</dd>
       </dl>
     {/if}
-    {#if refusal.detail && refusal.kind !== 'runtimeMissing' && refusal.kind !== 'cap'}
+    {#if refusal.detail && refusal.kind !== 'runtimeMissing' && refusal.kind !== 'cap' && refusal.kind !== 'backgroundWork'}
       <p
         class="mt-2 rounded-md border border-border bg-background px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] break-words text-body select-text"
       >
@@ -136,6 +137,16 @@
         {:else if refusal.action === 'openCli' && onOpenCli}
           <Button size="sm" variant="outline" onclick={onOpenCli}>
             <SquareTerminal />{t('refusal.action.openCli')}
+          </Button>
+        {:else if refusal.action === 'stop' && chat}
+          <!-- BT-14: the confirm lists what ends, then the process ends (W2-10). -->
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onclick={() => sessions.endBackgroundWork(chat)}
+          >
+            <Square />{t('refusal.action.stop')}
           </Button>
         {/if}
       </div>

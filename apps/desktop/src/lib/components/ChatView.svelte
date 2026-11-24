@@ -19,6 +19,7 @@
   import ChatHeader from './chat/ChatHeader.svelte';
   import ChatPanel from './chat/ChatPanel.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
   import TodoCard from './chat/TodoCard.svelte';
@@ -58,6 +59,7 @@
       last: items.at(-1),
       empty: items.length === 0,
       readOnly,
+      attachFailed: live.attachError !== null,
     });
     const withTail = tail ? [...base, tail] : base;
     // Messages that wait for the running turn come last (CU-06).
@@ -76,6 +78,8 @@
       !todos.every((x) => x.status === 'completed'),
   );
   let waiting = $derived(live?.openCards ?? []);
+  // The polite live region (CU-22): a live finished turn or a new card, never a replay.
+  let announcement = $derived(live?.parts.activity.announcement ?? null);
 
   // The Inbox asked for a card of this chat: bring its row into view (the card focuses).
   $effect(() => {
@@ -149,6 +153,7 @@
                   onResend={() => void sessions.send(id)}
                   onSignIn={signIn}
                   onOpenCli={() => ui.openSettings('commandLine')}
+                  onReload={() => void sessions.reload(id)}
                 />
               </div>
             {/if}
@@ -196,6 +201,9 @@
           </div>
         {/if}
 
+        <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
+        <StopConfirm session={live} />
+
         {#if live.actionError}
           <div
             class="mb-2 flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 text-[12.5px] text-body"
@@ -236,6 +244,17 @@
         {/if}
       </div>
     {/if}
+    <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>
+      {#if announcement}
+        {#key announcement.n}
+          <p>
+            {announcement.kind === 'finished'
+              ? t('chat.announce.finished')
+              : t('chat.announce.card', { tool: announcement.tool })}
+          </p>
+        {/key}
+      {/if}
+    </div>
   </section>
 
   {#if ui.panelOpen}

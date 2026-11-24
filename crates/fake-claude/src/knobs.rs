@@ -29,6 +29,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_VERSION", "<x.y.z>", "2.1.330", "version for --version, init, initialize and the statusline"),
     knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>", "claude.ai", "signed-in state (never read from credential files)"),
     knob("FAKE_CLAUDE_MODEL", "<model>", "fake-model", "model when --model is absent"),
+    knob("FAKE_CLAUDE_BYPASS_DISABLED", "1", "off", "bypass is turned off as by a policy the host cannot read (server-managed, --restricted): starting in bypassPermissions exits 1, set_permission_mode bypassPermissions is refused"),
     // One-shot commands (commands.rs).
     knob("FAKE_CLAUDE_AUTH_DELAY_MS", "<ms> (at most 120000)", "no delay", "`auth status` sleeps this long before it answers"),
     knob("FAKE_CLAUDE_AGENTS", "<file>", "prints []", "file that `agents --json` echoes verbatim"),

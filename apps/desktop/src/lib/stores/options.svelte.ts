@@ -15,9 +15,11 @@ import type { ChatEvent } from '$lib/chat/events';
 import { isFable } from '$lib/chat/models';
 import { call } from '$lib/runtime';
 import {
+  BYPASS_MODE,
   DEFAULT_OPTIONS,
   PERMISSION_MODES,
   type ApplyOutcome,
+  type ChatMode,
   type ChatOptions,
   type EffectiveSettings,
   type Effort,
@@ -44,7 +46,7 @@ export type OptionKind = 'model' | 'mode' | 'effort';
 /** Picks that apply when the chat resumes, by chip (the note under the composer). */
 export interface NextStart {
   model?: string | null;
-  mode?: PermissionMode;
+  mode?: ChatMode;
   effort?: EffortSettings;
 }
 
@@ -237,8 +239,11 @@ export class OptionsStore implements SessionPart {
     await this.#change(id, 'model', { model }, () => this.#ctx.rt().sessions.setModel(id, model));
   }
 
-  /** The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept. */
-  async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+  /**
+   * The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept, nor is
+   * Bypass the runtime refuses (no opt-in, policy; the CLI's own text when it refuses).
+   */
+  async setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
     await this.#change(id, 'mode', { permissionMode: mode }, () =>
       this.#ctx.rt().sessions.setPermissionMode(id, mode),
     );
@@ -342,9 +347,15 @@ export class OptionsStore implements SessionPart {
         if (event.applied === 'nextStart') break;
         session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
         // The CLI changed the mode on its own (e.g. "Approve and accept edits"): the next
-        // resume uses it too (the runtime keeps it), and the chip shows it.
-        if (!event.requested && PERMISSION_MODES.includes(event.permissionMode as PermissionMode))
-          part.options = { ...part.options, permissionMode: event.permissionMode as PermissionMode };
+        // resume uses it too (the runtime keeps it), and the chip shows it. Bypass only while
+        // the chat is opted in (W3-03); a launch that could not use it reports Manual, which
+        // replaces the pick.
+        if (
+          !event.requested &&
+          (PERMISSION_MODES.includes(event.permissionMode as PermissionMode) ||
+            (event.permissionMode === BYPASS_MODE && session.parts.bypass.optIn))
+        )
+          part.options = { ...part.options, permissionMode: event.permissionMode as ChatMode };
         break;
       default:
         break;

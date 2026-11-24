@@ -66,6 +66,7 @@ export type RefusalKind =
   | 'apiKey'
   | 'terminalSession'
   | 'policy'
+  | 'backgroundWork'
   | 'other';
 
 export interface Refusal {
@@ -74,7 +75,7 @@ export interface Refusal {
   body: MessageKey;
   /** The runtime's own words (exact reason), shown as selectable detail text. */
   detail: string;
-  action: 'signIn' | 'retry' | 'openCli' | null;
+  action: 'signIn' | 'retry' | 'openCli' | 'stop' | null;
 }
 
 const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
@@ -102,6 +103,8 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   apiKeyInUse: 'apiKey',
   terminalSession: 'terminalSession',
   policyVersionBlocked: 'policy',
+  // The chat's process outlives its input, finishing background work (BT-14).
+  backgroundWork: 'backgroundWork',
 };
 
 const COPY: Readonly<
@@ -131,6 +134,12 @@ const COPY: Readonly<
     action: null,
   },
   policy: { title: 'policy.refusal.title', body: 'policy.refusal.body', action: null },
+  // Its Stop confirms what ends first (W2-10), then ends the process.
+  backgroundWork: {
+    title: 'refusal.backgroundWork.title',
+    body: 'refusal.backgroundWork.body',
+    action: 'stop',
+  },
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };
 

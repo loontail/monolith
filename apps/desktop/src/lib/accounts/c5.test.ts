@@ -71,7 +71,14 @@ describe('C5: refusals and limit notices offer no account', () => {
         expect(markup, code).not.toMatch(OTHER_ACCOUNTS);
         for (const b of buttons(markup))
           expect(
-            ['Sign in', 'Try again', 'Open Command line settings', 'Stop idle chats of Work'],
+            [
+              'Sign in',
+              'Try again',
+              'Open Command line settings',
+              'Stop idle chats of Work',
+              // W2-10: a chat held by its background work stops itself, nothing else.
+              'Stop',
+            ],
             `${code}: ${b}`,
           ).toContain(b);
       }

@@ -363,6 +363,9 @@ function respond(s: MockSession, text: string, slow = false): void {
   s.play(reply(s.chat.id, ++s.replies, text, { slow }));
 }
 
+/** Worlds whose m1 attach already failed once (`attach-failed`): Reload then works. */
+const failedOnce = new WeakSet<object>();
+
 export const chat: MockArea = {
   flags: {
     demo: 'm1 has a long, rich history (every kind of row)',
@@ -372,6 +375,7 @@ export const chat: MockArea = {
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
+    'attach-failed': "m1's events cannot be read the first time (CU-20: the tail offers Reload)",
   },
   seed: (world) => {
     const f = world.flags;
@@ -571,6 +575,10 @@ export const chat: MockArea = {
       attachEvents: async (sessionId, afterSeq, onEvents) => {
         const s = world.sessions.get(sessionId);
         if (!s) return ok(false);
+        if (world.flags.has('attach-failed') && sessionId === 'm1' && !failedOnce.has(world)) {
+          failedOnce.add(world);
+          return fail('storage', 'database is locked', 'storage');
+        }
         const replay = s.events.filter((e) => e.seq > afterSeq);
         onEvents(replay);
         // The end of the replay, as the runtime marks it (chat-structured.md 4).
@@ -586,6 +594,7 @@ export const chat: MockArea = {
               lastSeq: replay.at(-1)?.seq ?? afterSeq,
               running: s.running,
               options: s.options as unknown as Value,
+              bypassOptIn: s.bypassOptIn,
             },
             source: 'app',
             raw: null,
