@@ -24,7 +24,7 @@
 //!   the process env; logged as `task_tools`), init's `tools` add TaskCreate, TaskGet,
 //!   TaskList and TaskUpdate.
 //! - **Control protocol.** `initialize` (commands, agents, output styles, the model catalog
-//!   `models` with effort levels and Auto support, an `account` with `apiKeySource` and
+//!   `models` with effort levels and Auto support, an `account` with `apiProvider` and
 //!   `subscriptionType`, `fast_mode_state`; the wrapper's `pending_*` arrays), `interrupt`
 //!   (the receipt; `cancel_queued` drops the queued messages; a cut block arrives as an
 //!   `aborted` assistant message; the turn ends with `error_during_execution`; an open
@@ -149,7 +149,7 @@ use crate::session::Session;
 const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_STREAM_DELAY_MS", "<ms>", "2", "structured mode: pause between streamed pieces (`slow` at least 40, `ponder` 80)"),
     knob("FAKE_CLAUDE_STREAM_INIT", "per-message|start|first-message", "per-message", "structured mode: system/init after every user message (2.1.330), once at start, or once before the first turn"),
-    knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
+    knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init (and in initialize with FAKE_CLAUDE_LEGACY=initialize)"),
     knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
     knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "other", "structured mode: after `/clear`, later messages carry an id other than conversation_reset's new_conversation_id (other, as 2.1.331) or that one (same)"),
@@ -201,9 +201,11 @@ impl InitMode {
 /// `FAKE_CLAUDE_CAPABILITIES`; `command_lifecycle` follows `msg_lifecycle_v1`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Legacy {
-    /// `initialize`: `agents: []`, one output style, no `pending_*` wrapper arrays.
+    /// `initialize`: `agents: []`, one output style, no `pending_*` wrapper arrays, an
+    /// `account.apiKeySource` and the plan's word; no `commands_changed` after it.
     initialize: bool,
-    /// `can_use_tool` with `decision_reason` only.
+    /// `can_use_tool` with `decision_reason` only, and the earlier suggestions (a plan's
+    /// `setMode`, a workflow's and a Bash call's session rule).
     permission: bool,
     /// `interrupt`: `{still_queued: []}` whatever is queued, `cancel_queued` ignored, no
     /// `aborted` partial.
@@ -270,6 +272,7 @@ enum Input {
 /// Why a turn stopped early.
 enum Stop {
     Interrupted,
+    /// The input ended while an elicitation waited.
     Eof,
 }
 
@@ -326,11 +329,15 @@ struct Chat {
     tasks_created: u64,
     /// The `uuid` of the user message the running turn answers.
     answering: Option<String>,
+    /// Its `origin.kind` (the result repeats it); `None` for a turn the CLI started.
+    answering_origin: Option<String>,
     /// The turn's first non-ping stream event and first assistant message still have to
     /// echo `user_message_uuid(s)`.
     echo_stream: bool,
     echo_assistant: bool,
     rate_limit_sent: bool,
+    /// The message id of the call that streams now (`api_message_id`).
+    stream_message: String,
     /// The last main-thread model call's input, cache read and output tokens (what
     /// `get_context_usage {detail:"summary"}` answers from).
     last_context: u64,
@@ -473,9 +480,11 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         model_usage: BTreeMap::new(),
         api_key_source,
         answering: None,
+        answering_origin: None,
         echo_stream: false,
         echo_assistant: false,
         rate_limit_sent: false,
+        stream_message: String::new(),
         last_context: 0,
         conversation: turn::CACHE_START,
         open_request: None,

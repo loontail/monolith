@@ -9,18 +9,19 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
+use super::control::supports_ultracode;
 use super::{Chat, emit};
 use crate::knobs::{Knob, knob};
 
 #[rustfmt::skip]
 pub(super) const KNOBS: &[Knob] = &[
-    knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 22 of 2.1.330", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
+    knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 23 of 2.1.331", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
     knob("FAKE_CLAUDE_PLAN", "<plan word> (empty: none)", "max", "structured mode: the plan of initialize's `account.subscriptionType`, sent as its display name (max: `Claude Max`; claude.ai sign-in only)"),
     knob("FAKE_CLAUDE_COMMANDS_CHANGED", "same|grow|none", "same", "structured mode: the three system/commands_changed after initialize (2.1.331, as the account's skills load): the same list (same), each with one more account skill (grow), or none"),
     knob("FAKE_CLAUDE_INITIALIZE_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering `initialize` (a slow start; at most 30 s)"),
 ];
 
-/// The `capabilities` 2.1.330 reported in REAL's init (protocol.md §1.9).
+/// The `capabilities` of 2.1.331's init (V1, b1-main:7).
 const DEFAULT_CAPABILITIES: &[&str] = &[
     "interrupt_receipt_v1",
     "interrupt_cancel_queued_v1",
@@ -36,6 +37,7 @@ const DEFAULT_CAPABILITIES: &[&str] = &[
     "mcp_tool_ui_meta_v1",
     "ui_surface_v1",
     "mcp_call_result_not_for_model_v1",
+    "mcp_call_soft_error_result_v1",
     "mcp_call_check_permissions_v1",
     "voice_call_talk_line_v1",
     "withdrawn_files_note_v2",
@@ -46,7 +48,20 @@ const DEFAULT_CAPABILITIES: &[&str] = &[
     "silent_resend_files_v1",
 ];
 
-/// The built-in tools of REAL's init (protocol.md §1.2; MCP tools omitted): no `TodoWrite`
+/// The `capabilities` of 2.1.331's `initialize` response (V1, a1-control:2): only these, so a
+/// host still needs the profile's last init list before the first init.
+const INITIALIZE_CAPABILITIES: &[&str] = &[
+    "ui_surface_v1",
+    "mcp_call_result_not_for_model_v1",
+    "mcp_call_soft_error_result_v1",
+    "mcp_call_check_permissions_v1",
+    "voice_call_talk_line_v1",
+    "ui_pane_widget_v1",
+    "reload_plugins_refuse_if_busy_v1",
+    "get_usage_detached_v1",
+];
+
+/// The built-in tools of 2.1.331's init (V1, b1-main:7; MCP tools omitted): no `TodoWrite`
 /// or Task* tools on Opus 5.5 by default (TD:13-30), and the subagent tool is listed as
 /// `Task` (its `tool_use` blocks name it `Agent`). AskUserQuestion and ExitPlanMode only
 /// with the stdio permission host (the fake's rule; REAL ran with it).
@@ -66,6 +81,7 @@ const TOOLS: &[&str] = &[
     "Glob",
     "Grep",
     "ListAgents",
+    "McpTaskCheck",
     "Monitor",
     "NotebookEdit",
     "PowerShell",
@@ -428,8 +444,25 @@ impl Chat {
             "plugins": self.init_plugins(),
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
-            "capabilities": self.capabilities
+            "capabilities": self.capabilities,
+            // 2.1.331 (V1, b1-main:7).
+            "additional_directories": self.add_dirs,
+            "analytics_disabled": false,
+            "memory_paths": { "auto": self.s.config_dir.join("projects").to_string_lossy() },
+            "original_cwd": self.s.cwd.to_string_lossy(),
+            "per_turn_effort_active": supports_ultracode(&self.s.model),
+            "powershell_path": null,
+            "product_feedback_disabled": false,
+            "sandbox_enabled": false,
+            "served_by_anthropic": true,
+            "ultrathink_available": false,
+            "ultrathink_typed_raises": false,
+            "view_mode": "default"
         });
+        // The messages the turn answers (none for a turn the CLI started itself).
+        if let Some(uuid) = &self.answering {
+            init["user_message_uuids"] = json!([uuid]);
+        }
         // shape: without a failed plugin the key is absent: whether 2.1.330 then sends `[]`
         // is unverified.
         if !plugin_errors.is_empty() {
@@ -446,8 +479,12 @@ impl Chat {
         let mut account = json!({
             "email": "someone@example.invalid",
             "organization": "Example Org (fake)",
-            "apiKeySource": self.api_key_source
+            "apiProvider": "firstParty"
         });
+        // V1 (a1-control:2): no `apiKeySource` here; init has it. The earlier shape keeps it.
+        if legacy {
+            account["apiKeySource"] = json!(self.api_key_source);
+        }
         let plan = if legacy { Some("max".into()) } else { plan(std::env::var("FAKE_CLAUDE_PLAN").ok().as_deref()) };
         if let Some(plan) = plan.filter(|_| legacy || self.s.auth.subscription()) {
             account["subscriptionType"] = json!(plan);
@@ -462,7 +499,23 @@ impl Chat {
             "account": account,
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
-            "claude_code_version": self.s.version
+            "claude_code_version": self.s.version,
+            // 2.1.331 (V1, a1-control:2).
+            "user_output_styles_dir": self.s.config_dir.join("output-styles").to_string_lossy(),
+            "current_permission_mode": self.s.permission_mode,
+            "hook_on_failure_supported": true,
+            "hooks_when_unanswered_kept": 0,
+            "other_hook_ask_outranks_host": true,
+            "feedback_mode": { "kind": "post" },
+            "analytics_disabled": false,
+            "sandbox_enabled": false,
+            "remote_control_auto_enable": false,
+            "remote_control_auto_connect_default": false,
+            "remote_control_available": true,
+            "remote_control_auto_on_by_default": false,
+            "ide_rc_auto_enable_gate": true,
+            "session_state": "idle",
+            "capabilities": INITIALIZE_CAPABILITIES
         })
     }
 
@@ -556,7 +609,7 @@ mod tests {
 
     #[test]
     fn capabilities_knob_replaces_the_init_list() {
-        assert_eq!(capabilities(None).len(), 22);
+        assert_eq!(capabilities(None).len(), 23);
         assert!(capabilities(Some("")).is_empty());
         assert!(capabilities(Some(" , ,")).is_empty());
         assert_eq!(capabilities(Some("mcp_resources_v1")), ["mcp_resources_v1"]);
@@ -566,22 +619,23 @@ mod tests {
         );
     }
 
-    /// F4: the 22 capabilities of REAL, with the two the fake's behaviour follows.
+    /// F4: the 23 capabilities of 2.1.331 (V1), with the two the fake's behaviour follows.
     #[test]
-    fn f4_default_capabilities_are_the_22_of_2_1_330() {
+    fn f4_default_capabilities_are_the_23_of_2_1_331() {
         let caps = capabilities(None);
-        assert_eq!(caps.len(), 22);
+        assert_eq!(caps.len(), 23);
         let unique: std::collections::BTreeSet<&String> = caps.iter().collect();
-        assert_eq!(unique.len(), 22, "no duplicates");
+        assert_eq!(unique.len(), 23, "no duplicates");
         for c in ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "msg_lifecycle_v1", "mcp_read_resource_v1"] {
             assert!(DEFAULT_CAPABILITIES.contains(&c), "{c}");
         }
     }
 
-    /// F11: REAL's 32 built-in tools, no TodoWrite or Task* tools, the subagent tool `Task`.
+    /// F11: the 33 built-in tools of 2.1.331 (V1), no TodoWrite or Task* tools, the subagent
+    /// tool `Task`.
     #[test]
-    fn f11_tools_are_those_of_2_1_330() {
-        assert_eq!(TOOLS.len(), 32);
+    fn f11_tools_are_those_of_2_1_331() {
+        assert_eq!(TOOLS.len(), 33);
         assert!(TOOLS.contains(&"Task") && !TOOLS.contains(&"Agent"));
         for gone in ["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"] {
             assert!(!TOOLS.contains(&gone), "{gone}");

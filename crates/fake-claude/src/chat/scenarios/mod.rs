@@ -105,6 +105,9 @@ impl Chat {
         if lower.contains("todo") {
             self.todos(acc, notes)?;
         }
+        if lower.contains("touchfile") || lower.contains("touchbeside") {
+            self.touch_file(lower.contains("touchbeside"), acc, notes)?;
+        }
         if lower.contains("ask") {
             self.ask_question(acc, notes)?;
         }

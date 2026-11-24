@@ -464,11 +464,11 @@ fn chat_capabilities_knob_and_an_unknown_control_subtype() {
         let init = lines.iter().find(|l| l["type"] == "system" && l["subtype"] == "init").unwrap();
         init["capabilities"].clone()
     };
-    // Init comes with a user message (2.1.330), and lists REAL's 22 capabilities.
+    // Init comes with a user message (2.1.330), and lists the 23 capabilities of 2.1.331 (V1).
     let hello =
         concat!(r#"{"type":"user","message":{"role":"user","content":"hello"},"parent_tool_use_id":null}"#, "\n");
     let default = init_capabilities(&f.run(&args, &[], hello));
-    assert_eq!(default.as_array().unwrap().len(), 22, "{default}");
+    assert_eq!(default.as_array().unwrap().len(), 23, "{default}");
     for cap in ["interrupt_receipt_v1", "interrupt_cancel_queued_v1", "msg_lifecycle_v1"] {
         assert!(default.as_array().unwrap().iter().any(|c| c == cap), "{cap}");
     }

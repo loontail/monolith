@@ -228,8 +228,14 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
-    // The send after the refusal starts the process again with `--resume` (BT-07).
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
+    // The send after the refusal starts the process again with `--resume` (BT-07). A CLI that
+    // reports it in `initialize` (2.1.331 does not, V1; the next test).
+    let h = Harness::new(
+        Options::default()
+            .knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")
+            .knob("FAKE_CLAUDE_LEGACY", "initialize"),
+    )
+    .await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
     chat.launch().await.unwrap();
@@ -247,6 +253,23 @@ async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
     let err = error_code(&err).unwrap_or_default().to_string();
     assert_eq!(err, "apiKeySource");
     assert!(h.log_events("user_message").is_empty(), "no message ever reached the CLI");
+}
+
+/// F17 (V1, a1-control:2): 2.1.331's `initialize` has no `apiKeySource`; the first init, after
+/// the first message, does. The job ends that turn's process at once and the chat is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_api_key_source_in_the_first_init_stops_the_chat_at_once() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow story")).await.unwrap();
+    rec.wait_from(from, "the warning", |e| e.kind == EventKind::Warning && e.payload["code"] == "apiKeySource").await;
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["refused"], "apiKeySource");
+    assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::TurnCompleted), "the turn never ran to its end");
+    assert_eq!(chat.state(), "error");
+    assert_eq!(h.log_events("user_message").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -257,7 +257,7 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     assert_eq!(notices(&rec), 0);
     let record = h.adapter.cli_report(&profile.id).expect("recorded at the init");
     assert_eq!(record.cli_version, "2.1.331");
-    assert_eq!(record.capabilities.len(), 22);
+    assert_eq!(record.capabilities.len(), 23, "2.1.331 (V1)");
     stop_and_check(&h, &chat, &mut rec).await;
 
     // Claude Code updated: one notice for the profile, whatever its chats and turns.

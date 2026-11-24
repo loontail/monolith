@@ -87,12 +87,35 @@ impl Chat {
             return;
         }
         let ping = event.get("type").and_then(Value::as_str) == Some("ping");
+        let start = event.get("type").and_then(Value::as_str) == Some("message_start");
+        if start && let Some(id) = event.pointer("/message/id").and_then(Value::as_str) {
+            self.stream_message = id.to_string();
+        }
         let mut v = json!({ "type": "stream_event", "event": event, "parent_tool_use_id": null, "uuid": self.s.uuid(), "session_id": self.s.session_id });
+        // 2.1.331 (V1, b1-main:9-19).
+        if !ping {
+            v["api_message_id"] = json!(self.stream_message);
+        }
+        if start {
+            v["ttft_ms"] = json!(1);
+            v["owed_rows"] = json!([]);
+        }
+        // The thinking display of the call, on its start and its thinking frames.
+        let kind = |p: &str| v["event"].pointer(p).and_then(Value::as_str) == Some("thinking");
+        let delta = v["event"].pointer("/delta/type").and_then(Value::as_str) == Some("thinking_delta");
+        if start || delta || kind("/content_block/type") {
+            v["thinking_display"] = json!(self.thinking_display());
+        }
         if self.echo_stream && !ping {
             self.echo_stream = false;
             self.echo(&mut v);
         }
         emit(&v);
+    }
+
+    /// `thinking_display` of a call: `updates` (no text) or `summarized`.
+    fn thinking_display(&self) -> &'static str {
+        if self.thinking_omitted { "updates" } else { "summarized" }
     }
 
     /// `user_message_uuid` and `user_message_uuids` of the message the turn answers
@@ -106,7 +129,19 @@ impl Chat {
 
     /// A main-thread `assistant` message (the turn's first one echoes the message uuid).
     fn assistant(&mut self, message: Value, aborted: bool) {
-        let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid() });
+        let mut v = json!({ "type": "assistant", "message": message, "parent_tool_use_id": null, "session_id": self.s.session_id, "uuid": self.s.uuid(), "timestamp": crate::time::now_iso() });
+        // 2.1.331 (V1, b1-main:22): the API request, and a thinking block's display and time.
+        v["request_id"] = json!(format!("req_{}", self.stream_message));
+        let block = v["message"]["content"][0].clone();
+        if block["type"] == "thinking" {
+            v["thinking_display"] = json!(self.thinking_display());
+            v["thinking_duration_ms"] = json!(1);
+        }
+        if block["type"] == "tool_use"
+            && let Some(id) = block["id"].as_str()
+        {
+            v["wire_tool_inputs"] = json!({ id: block["input"] });
+        }
         if aborted {
             v["aborted"] = json!(true);
         }
@@ -280,11 +315,12 @@ impl Chat {
         acc.calls += 1;
         let legacy = self.legacy.assistant;
         if !self.legacy.requesting {
-            // shape: protocol.md §1.4 (DTS: `status: "compacting" | "requesting" | null`). Q10
-            // asks whether every status carries `permissionMode`; this one does not.
-            emit(
-                &json!({ "type": "system", "subtype": "status", "status": "requesting", "uuid": self.s.uuid(), "session_id": self.s.session_id }),
-            );
+            // V1 (b1-main:8): without `permissionMode`, with the messages the turn answers.
+            let mut frame = json!({ "type": "system", "subtype": "status", "status": "requesting", "uuid": self.s.uuid(), "session_id": self.s.session_id });
+            if let Some(uuid) = &self.answering {
+                frame["user_message_uuids"] = json!([uuid]);
+            }
+            emit(&frame);
         }
         let text_len: usize = content.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).map(str::len).sum();
         let input_tokens = 100 + acc.input / 2;
@@ -391,7 +427,9 @@ impl Chat {
             "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": tool_use_id, "content": content, "is_error": is_error }] },
             "parent_tool_use_id": parent,
             "session_id": self.s.session_id,
-            "uuid": self.s.uuid()
+            "uuid": self.s.uuid(),
+            "timestamp": crate::time::now_iso(),
+            "tool_result_meta": [{ "id": tool_use_id }]
         });
         let structured = super::scenarios::shaped(structured);
         if !is_error && !structured.is_null() {
@@ -430,6 +468,22 @@ impl Chat {
             "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": acc.cache_read, "output_tokens_details": { "thinking_tokens": acc.thinking } },
             "modelUsage": model_usage,
             "permission_denials": acc.denials,
+            "fast_mode_state": "off",
+            "fast_mode_disabled_reason": "sdk_opt_in_required",
+            "result_index": self.turns_run,
+            // 2.1.331's timings and counts (V1, b1-main:44); the numbers are the fake's.
+            "api_error_status": null,
+            "begun_message_ids": [],
+            "first_content_frame_ms": 1,
+            "first_request_cache_read_input_tokens": acc.cache_read,
+            "first_request_input_tokens": acc.input,
+            "model_usage_since_last_result": {},
+            "request_sent_wall_ms": 1,
+            "safety_stops": 0,
+            "subagent_stats": { "spawned": 0, "completed": 0, "failed": 0 },
+            "time_to_request_ms": 1,
+            "ttft_ms": 1,
+            "ttft_stream_ms": 1,
         });
         if subtype == "success" {
             r["result"] = json!(text);
@@ -444,6 +498,10 @@ impl Chat {
             r["terminal_reason"] = json!(terminal_reason);
             r["queued_turn_count"] = json!(self.queued_human());
             self.echo(&mut r);
+            // V1 (b1-main:44): a turn of the user's names its origin.
+            if let Some(kind) = self.answering_origin.as_ref().filter(|_| self.answering.is_some()) {
+                r["origin"] = json!({ "kind": kind });
+            }
         }
         r
     }
@@ -456,6 +514,7 @@ impl Chat {
             self.emit_empty_result();
         }
         self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
+        self.answering_origin = msg.pointer("/origin/kind").and_then(Value::as_str).map(str::to_string);
         if let Some(uuid) = self.answering.clone() {
             self.lifecycle(&uuid, "started");
         }
@@ -580,6 +639,7 @@ impl Chat {
         });
         if let Some(u) = &self.answering {
             frame["user_message_uuid"] = json!(u);
+            frame["user_message_from_human"] = json!(true);
         }
         emit(&frame);
         let next = if self.clear_id_other { self.s.rng.uuid() } else { reset_id.clone() };

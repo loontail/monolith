@@ -43,10 +43,8 @@ impl Chat {
         let Some(mut ask) = self.rule_ask("Read", path) else {
             return Ok(Decision::Allow { input: input.clone(), permissions: vec![] });
         };
-        let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned());
-        // shape: PY `ToolPermissionContext` gives "Claude wants to read foo.txt" and "Read file".
-        ask.title = Some(format!("Claude wants to read {}", name.as_deref().unwrap_or(path)));
-        ask.display_name = Some("Read file".into());
+        // V1 (b2-resume:21): the path is the description.
+        ask.description = Some(path.to_string());
         ask.agent_id = agent_id.map(str::to_string);
         self.permission("Read", input, json!([]), tool_use_id, ask)
     }

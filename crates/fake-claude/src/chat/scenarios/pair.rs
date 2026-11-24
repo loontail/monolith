@@ -159,8 +159,6 @@ impl Chat {
         )?;
         let decision = match self.rule_ask("Edit", &shown) {
             Some(mut ask) => {
-                ask.title = Some(format!("Claude wants to edit {name}"));
-                ask.display_name = Some("Edit file".into());
                 ask.blocked_path = Some(shown.clone());
                 self.permission("Edit", &input, json!([]), &id, ask)?
             }

@@ -1,7 +1,8 @@
 //! `outside`: a Read of a file in a folder beside the project (`<cwd>\..\outside-notes`),
-//! which asks as the real CLI does for a path outside the working folders: `workingDir`,
-//! `blocked_path`, a session read rule and an `addDirectories` suggestion for the folder
-//! (the user's real Read card, protocol.md §0 item 5, plus cli-features B10).
+//! which asks as the real CLI does for a path outside the working folders (V1, b2-resume:21):
+//! `workingDir`, the path as its description and one suggestion, a session read rule for the
+//! folder. No `addDirectories` and no `blocked_path`; those come on a Bash card
+//! (`touchbeside`, `bash.rs`).
 
 use std::path::PathBuf;
 
@@ -12,14 +13,14 @@ use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
 
 impl Chat {
-    /// The folder beside the project that `outside` reads from.
-    fn outside_dir(&self) -> PathBuf {
+    /// The folder beside the project that `outside` reads from and `touchbeside` writes to.
+    pub(super) fn beside_dir(&self) -> PathBuf {
         self.s.cwd.parent().map_or_else(|| self.s.cwd.join(".."), PathBuf::from).join("outside-notes")
     }
 
     pub(super) fn read_outside(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
         let id = self.tool_id();
-        let dir = self.outside_dir().to_string_lossy().into_owned();
+        let dir = self.beside_dir().to_string_lossy().into_owned();
         let path = format!("{dir}\\notes.md");
         let input = json!({ "file_path": path });
         self.model_call(
@@ -28,19 +29,15 @@ impl Chat {
             "tool_use",
             1,
         )?;
-        // shape: protocol.md §1.7; the rule content uses the CLI's `//c/...` form for the
-        // drive (REAL's Read ask), the wording is the fake's.
+        // The rule content uses the CLI's `//c/...` form for the drive.
         let rule = format!("//{}/**", dir.replacen(':', "", 1).replace('\\', "/").to_lowercase());
         let suggestions = json!([
-            { "type": "addRules", "rules": [{ "toolName": "Read", "ruleContent": rule }], "behavior": "allow", "destination": "session" },
-            { "type": "addDirectories", "directories": [dir], "destination": "session" }
+            { "type": "addRules", "rules": [{ "toolName": "Read", "ruleContent": rule }], "behavior": "allow", "destination": "session" }
         ]);
         let ask = Ask {
             decision_reason: Some("Path is outside allowed working directories".into()),
             decision_reason_type: Some("workingDir"),
-            title: Some("Claude wants to read notes.md".into()),
-            display_name: Some("Read file".into()),
-            blocked_path: Some(path.clone()),
+            description: Some(path.clone()),
             ..Ask::default()
         };
         match self.permission("Read", &input, suggestions, &id, ask)? {

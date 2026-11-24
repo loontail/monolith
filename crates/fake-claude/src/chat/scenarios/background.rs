@@ -332,6 +332,7 @@ impl Chat {
             let uuid = self.s.uuid();
             emit(
                 &json!({ "type": "assistant", "message": msg, "parent_tool_use_id": b.tool_use_id, "agent_id": b.task_id,
+                          "subagent_type": "Explore", "task_description": b.description,
                           "session_id": self.s.session_id, "uuid": uuid }),
             );
             let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
@@ -354,7 +355,7 @@ impl Chat {
         };
         self.system(json!({
             "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id, "status": status,
-            "output_file": b.output_file, "summary": summary,
+            "output_file": b.output_file, "summary": summary, "summary_is_report": false,
             "usage": { "total_tokens": tokens, "tool_uses": uses, "duration_ms": ms }
         }));
         self.background_set();
