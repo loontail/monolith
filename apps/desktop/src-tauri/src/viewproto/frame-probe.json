@@ -148,8 +148,8 @@
         "postMs": 0.1,
         "detached": true,
         "receivedBytes": 104857600,
-        "receivedMs": 106,
-        "parsedMs": 158
+        "receivedMs": 83,
+        "parsedMs": 131
       }
     },
     {
@@ -241,7 +241,7 @@
       "pass": true,
       "observed": {
         "what": "1,000 full-size transparent layers, each drawn 1,000 times",
-        "openedMs": 3927,
+        "openedMs": 3915,
         "slowestWindowFrameMs": 6
       }
     },
