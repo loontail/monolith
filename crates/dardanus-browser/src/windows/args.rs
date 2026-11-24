@@ -60,7 +60,11 @@ mod tests {
                 let args = browser_arguments(&policy, identity, smart_screen, services);
                 assert_eq!(foreign_switch(&args), None);
                 assert_eq!(args.contains("msSmartScreenProtection"), !smart_screen);
-                assert_eq!(args.contains("--disable-component-update"), !services, "kept on by the user's choice");
+                assert_eq!(
+                    args.contains("--disable-component-update"),
+                    !services,
+                    "on by default (the lead's default after spike-s8)"
+                );
                 assert_eq!(args.matches("--host-resolver-rules=").count(), 1);
                 assert_eq!(args.matches('"').count(), 2, "one quoted value");
                 assert!(!args.contains("ab12cd34"), "no account id on a command line");

@@ -136,8 +136,8 @@ pub struct EngineConfig {
     pub language: String,
     /// Key chords the host keeps for itself ([`EngineEvent::Accelerator`]).
     pub chords: Vec<Chord>,
-    /// The runtime's own services (component downloads). On in the app (the user's decision
-    /// after spike-s8); tests turn them off, so they make no request.
+    /// The runtime's own services (component downloads). On in the app (the lead's default
+    /// after spike-s8; the user may override it); tests turn them off, so they make no request.
     pub runtime_services: bool,
 }
 
