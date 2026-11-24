@@ -31,6 +31,7 @@ import {
   folderRows,
   matchesFilter,
   ruleCounts,
+  ruleReading,
   ruleSections,
   ruleWhere,
   SOURCE_FILES,
@@ -64,7 +65,7 @@ const RULES: PermissionRules = {
     rule('deny', 'flagSettings', 'Read(//c/dh/db/**)'),
     rule('allow', 'userSettings', 'mcp__tracker'),
     rule('allow', 'session', 'Bash(npm test:*)', {
-      description: { prefix: 'Any Bash command starting with', emphasis: 'npm test', suffix: null },
+      description: { prefix: 'Any Bash command starting with ', emphasis: 'npm test', suffix: null },
     }),
     rule('allow', 'localSettings', 'Bash(git status:*)', { notInEffect: true }),
     rule('ask', 'projectSettings', 'Bash(git push:*)'),
@@ -139,11 +140,27 @@ describe('the rules model', () => {
     expect(matchesFilter(bash, 'bash')).toBe(true);
     expect(matchesFilter(bash, 'Read')).toBe(false);
     expect(matchesFilter(bash, 'starting with')).toBe(true);
+    // The reading as shown, across the rule's own words (F13).
+    expect(matchesFilter(bash, 'starting with npm')).toBe(true);
     // A card's MCP tool finds the server-wide rule.
     expect(matchesFilter(rule('allow', 'userSettings', 'mcp__tracker'), 'mcp__tracker__search')).toBe(true);
     expect(matchesFilter(rule('allow', 'userSettings', 'mcp__tracker'), 'mcp__other__search')).toBe(false);
     expect(ruleCounts(RULES, 'Bash')).toEqual({ shown: 4, total: 9 });
     expect(ruleSections(RULES, 'git push').map((s) => s.count)).toEqual([0, 1, 0]);
+  });
+
+  it('reads the CLI’s description with its own spaces (F13)', () => {
+    const read = (prefix: string, emphasis: string | null, suffix: string | null = null) =>
+      ruleReading({ prefix, emphasis, suffix });
+    expect(read('Any Bash command starting with ', 'npm test')).toBe(
+      'Any Bash command starting with npm test',
+    );
+    expect(read('Any Bash command starting with', 'npm test')).toBe(
+      'Any Bash command starting with npm test',
+    );
+    expect(read('Reads (', 'docs', ') only')).toBe('Reads (docs) only');
+    expect(read('Any use', null)).toBe('Any use');
+    expect(read('The tool ', 'Grep', 'everywhere')).toBe('The tool Grep everywhere');
   });
 
   it('lists the reported folders, then the chat’s own ones not reported yet', () => {
@@ -329,6 +346,10 @@ describe('the Permissions tab', () => {
       'Dardanus never changes these rules.',
     ])
       expect(html, text).toContain(text);
+    // F13: the reading runs into the bold part with the CLI's one space, no more.
+    const reading = /data-rule-reading[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? '';
+    expect(reading.replace(/<[^>]*>/gu, '').trim()).toBe('Any Bash command starting with npm test');
+    expect(reading).toMatch(/starting with <strong[^>]*>npm test<\/strong>/u);
     // A hidden character in a rule shows as a token, never raw.
     expect(html).toContain('⟨U+202E⟩');
     expect(html).not.toContain('\u202E');
