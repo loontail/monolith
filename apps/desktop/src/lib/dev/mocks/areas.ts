@@ -18,6 +18,7 @@ import { notices } from './notices';
 import { policy } from './policy';
 import type { MockArea } from './registry';
 import { rows } from './rows';
+import { running } from './running';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -60,6 +61,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
+  // W3-01b: background work in a chat of the second project (its Stop goes through activity).
+  running,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };
