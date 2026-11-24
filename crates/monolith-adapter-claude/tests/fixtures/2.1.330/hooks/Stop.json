@@ -1,0 +1,45 @@
+{
+  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
+  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
+  "cwd": "C:\\work\\demo",
+  "hook_event_name": "Stop",
+  "permission_mode": "default",
+  "stop_hook_active": false,
+  "last_assistant_message": "I've completed the refactoring.",
+  "background_tasks": [
+    {
+      "id": "task-001",
+      "type": "shell",
+      "status": "running",
+      "description": "tail logs",
+      "command": "Get-Content -Wait build.log"
+    },
+    {
+      "id": "task-002",
+      "type": "workflow",
+      "status": "running",
+      "description": "review",
+      "name": "custom"
+    },
+    {
+      "id": "task-003",
+      "type": "MCP task",
+      "status": "running",
+      "description": "index",
+      "server": "search",
+      "tool": "reindex"
+    },
+    {
+      "type": "shell",
+      "status": "running"
+    }
+  ],
+  "session_crons": [
+    {
+      "id": "cron-001",
+      "schedule": "0 9 * * 1-5",
+      "recurring": true,
+      "prompt": "check the build"
+    }
+  ]
+}

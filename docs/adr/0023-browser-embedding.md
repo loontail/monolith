@@ -8,12 +8,12 @@ decision-makers: lead agent (option C and the points listed in "Accepted before 
 
 ## Context and Problem Statement
 
-Dardanus gets a browser the user and Claude's agents share (brief §9.6, roadmap W4-08a to W5-03). The pane shows untrusted pages next to the privileged UI, holds sign-ins, and will be driven by agents. Brief §7 planned a Tauri child webview; L13 asked spike S8 (W3-10) to confirm the embedding and the agent route. S8 measured both ([spike-s8.md](../research/discovery-2026-11-22/spike-s8.md)); W4-08a built the engine. Contract: [docs/design/browser.md](../design/browser.md). Threat rows: ADR 0003 T19-T21 and T33-T45.
+Monolith gets a browser the user and Claude's agents share (brief §9.6, roadmap W4-08a to W5-03). The pane shows untrusted pages next to the privileged UI, holds sign-ins, and will be driven by agents. Brief §7 planned a Tauri child webview; L13 asked spike S8 (W3-10) to confirm the embedding and the agent route. S8 measured both ([spike-s8.md](../research/discovery-2026-11-22/spike-s8.md)); W4-08a built the engine. Contract: [docs/design/browser.md](../design/browser.md). Threat rows: ADR 0003 T19-T21 and T33-T45.
 
 ## Decision Drivers
 
 * No page reaches an app command, the file protocol, the dev server or the bridge (ADR 0003 T19).
-* C2, C12 and D4: Anthropic and OpenAI pages never load; no request of Dardanus's own.
+* C2, C12 and D4: Anthropic and OpenAI pages never load; no request of Monolith's own.
 * One account's pages and cookies are out of reach of another's.
 * No debugging port, ever (T20); no page outlives the app (S8 3.10).
 * Agents act only where the user approved, in every permission mode (D4, C11).
@@ -36,7 +36,7 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 
 ### The engine
 
-* `crates/dardanus-browser` holds the policy, the data model and the `BrowserEngine` trait; every WebView2 and Win32 call of the pane is in its `windows` module. Other platforms get an engine that refuses with `Unsupported`. `EngineCapabilities` says what an engine can do; the agent flags turn on with their implementation (W5-01).
+* `crates/monolith-browser` holds the policy, the data model and the `BrowserEngine` trait; every WebView2 and Win32 call of the pane is in its `windows` module. Other platforms get an engine that refuses with `Unsupported`. `EngineCapabilities` says what an engine can do; the agent flags turn on with their implementation (W5-01).
 * One child window and one controller per tab. A hidden tab hides only its window (S8 5.3); on minimize the host turns the controllers off (S8 5.7).
 * The engine's calls are neutral: no DevTools method, script or switch crosses the trait. The engine itself navigates in one place, which asks the policy, because a `javascript:` address runs without any navigation event.
 * **Start.** Every tab passes `webview_env::check_secondary_environment` right before it opens; the proof is a value the engine consumes. Afterwards the environment must use the folder it was asked to use, and the browser process's command line must carry no debugging switch, or the process is ended and the pane says so.
@@ -45,24 +45,24 @@ Chosen option: C, because S8 showed that a page in an own controller has no Taur
 
 ### Identities and data
 
-* One identity per Dardanus account, one clean, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep accounts apart even if an agent tool had a hole; "delete" and "clear after a crash" are folder operations. The price is measured in "Consequences".
+* One identity per Monolith account, one clean, one for local pages. **Each has its own data folder `browser\<identity>\`, environment and process tree**, as brief §9.6 says, instead of one environment with profiles (S8, roadmap). DevTools sees the pages of every profile of an environment (S8 3.9), so separate environments keep accounts apart even if an agent tool had a hole; "delete" and "clear after a crash" are folder operations. The price is measured in "Consequences".
 * Clean and local pages are InPrivate. An account's folder is emptied when the app exits and, because a crash skips that, when it starts, unless the user chose to keep it (off by default). The runtime's downloaded components stay, so a start does not fetch 20 MB again; a folder the list does not know is deleted.
 
 ### What loads
 
-* `UrlPolicy` decides for every navigation, frame, new window and request, for the user and for agents alike. Never: Anthropic and OpenAI hosts; the app's hosts (`tauri`, `ipc`, `asset`, `dardanus-fs`, `dardanus-view` and any `dardanus-*` under `.localhost`); the app's ports (the bridge, the dev server and its HMR socket) on any host name; schemes other than http and https; addresses with credentials.
+* `UrlPolicy` decides for every navigation, frame, new window and request, for the user and for agents alike. Never: Anthropic and OpenAI hosts; the app's hosts (`tauri`, `ipc`, `asset`, `monolith-fs`, `monolith-view` and any `monolith-*` under `.localhost`); the app's ports (the bridge, the dev server and its HMR socket) on any host name; schemes other than http and https; addresses with credentials.
 * Two layers refuse the same: a request filter in the engine, and host-resolver rules in the environment's arguments. The second covers what no request event sees. Without it a WebSocket reached `tauri.localhost` in the live test; with it nothing does. This closes the WebSocket hole S8 left in section 6.
 * Permissions, downloads, certificate errors, sign-in prompts, external programs, notifications, screen capture and saving are refused and reported. Dialogs close by themselves. A new window opens as a tab of the same identity only when the user caused it. W4-08b puts the ones the user may allow into the pane's UI.
 
 ### Local pages
 
-A random `https://<32 hex>.dardanus.test` host per opened folder and run; GET and HEAD through the workspace guard; a CSP and a permissions policy on every answer; a request filter on everything; nothing resolves in the identity's environment; WebRTC removed at document start; no new windows. Scripts run.
+A random `https://<32 hex>.monolith.test` host per opened folder and run; GET and HEAD through the workspace guard; a CSP and a permissions policy on every answer; a request filter on everything; nothing resolves in the identity's environment; WebRTC removed at document start; no new windows. Scripts run.
 
 **"Load from the web" (W4-08b).** S8's eighth recommendation, with the hosts named: the page opens again with exactly the hosts the user was shown and clicked, for what it loads (never pages, frames, forms or windows), over https and wss on the default port. The CSP and the request filter allow these, and the resolver rules of an environment of its own (`local-web-<n>`) resolve only `<host>:443`; everything else, this machine included, stays unresolvable. Loopback, private and vendor hosts, the app's hosts and IP addresses cannot be named. Alternatives: any https host (no list to read, and every host becomes a way out for the page's data); one shared environment with hosts added later (the rules are fixed at start, so every page with web access would reload). The price is one process tree per page with web access.
 
 ### What the user may allow (W4-08b)
 
-Pages' questions are held open by the engine and answered through one command with a `BrowserClick`: camera, microphone, location and clipboard (once, always, never; per identity and origin), dialogs, and downloads. "Always" and "never" are a file in the identity's own folder, so they end with its cookies. Downloads are saved only after the answer, under a name of Dardanus's own, with the mark of the web; Chromium's own dangerous-type gate is taken over by that question (SmartScreen is not). Everything else a page can ask for stays refused.
+Pages' questions are held open by the engine and answered through one command with a `BrowserClick`: camera, microphone, location and clipboard (once, always, never; per identity and origin), dialogs, and downloads. "Always" and "never" are a file in the identity's own folder, so they end with its cookies. Downloads are saved only after the answer, under a name of Monolith's own, with the mark of the web; Chromium's own dangerous-type gate is taken over by that question (SmartScreen is not). Everything else a page can ask for stays refused.
 
 ### Site approvals
 
@@ -90,7 +90,7 @@ Agents will use an in-band `type:"sdk"` MCP server on the chat's own control cha
 
 ### Confirmation
 
-* `crates/dardanus-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
+* `crates/monolith-browser` unit tests (policy, guard, approvals, local pages, data) and live tests (`src/windows/live.rs`), all in `cargo test`. Without a WebView2 runtime the live tests say so and pass.
 * `apps/desktop/src-tauri/src/browser/tests.rs`: the guard's refusals, retention, the managed keys, and source scans (one guard proof, one environment, the commands that make a click).
 * `apps/desktop/src/lib/browser/*.test.ts` (W4-08b): no page before a click, answers, identities, storage, C5.
 * Real-app checks with pictures in docs/reports/w4-08a.md and w4-08b.md. R1-R8 of S8 before W5-01.

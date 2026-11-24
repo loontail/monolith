@@ -1,5 +1,5 @@
 // The viewer frames' pool (W4-01; ADR 0022). Each frame is an `<iframe sandbox="allow-scripts
-// allow-same-origin">` showing a page from the viewer origin, which Dardanus's own WebView2
+// allow-same-origin">` showing a page from the viewer origin, which Monolith's own WebView2
 // handler serves (src-tauri/src/viewproto.rs) so that Tauri refuses its IPC.
 //
 // The frames live in one host element over the centre (ViewerFrames.svelte), not inside the

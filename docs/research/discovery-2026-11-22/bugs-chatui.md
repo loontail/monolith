@@ -4,7 +4,7 @@ Scope: `apps/desktop/src/lib/**` (chat view, `chat/events.ts`, the timeline and 
 
 Method:
 - Code read of every file above, against `docs/design/chat-structured.md`.
-- Ground truth: the one structured chat in the dev DB (`%LOCALAPPDATA%\Dardanus-dev\db\dardanus.sqlite`), read-only, event kinds, order, timing and payload keys only.
+- Ground truth: the one structured chat in the dev DB (`%LOCALAPPDATA%\Monolith-dev\db\monolith.sqlite`), read-only, event kinds, order, timing and payload keys only.
 - Scratch vitest files in an isolated worktree (13 tests, all pass against 6850eb9, so each asserts the faulty behaviour). They are condensed in the appendix as regression tests to add.
 - The dev mocks (`?devMocks=...`) on a worktree Vite server (port 5199), driven with Playwright in Chromium 157. WebView2 runs the same Blink engine.
 - Tauri 2.12.7 source: `src/ipc/channel.rs` in the cargo registry.
@@ -234,7 +234,7 @@ Independently confirmed (filed elsewhere; the evidence here adds to it):
 
 ## Not UI defects, but they explain the user's feedback
 
-- **Bypass mode:** excluded by design (`OptionChips.svelte:2-4`, `types.ts:61-63`; hard constraint 7: only per session, opt-in, in a Dardanus worktree). It needs a product decision, not a bug fix; see bugs-reported item 1.
+- **Bypass mode:** excluded by design (`OptionChips.svelte:2-4`, `types.ts:61-63`; hard constraint 7: only per session, opt-in, in a Monolith worktree). It needs a product decision, not a bug fix; see bugs-reported item 1.
 - **"Always allow":** the card shows exactly the CLI's `permission_suggestions`. The real card (seq 24) offered one session-scoped rule only. Choosing a destination (local, project or user settings) is a feature; see bugs-reported item 2.
 - **Effort and ultracode in an open chat:** `effortFixed` (`ChatComposer.svelte:54`, `onEffort={() => {}}` at `:59`). The control protocol can change both live: `applyFlagSettings` takes `effortLevel` and `ultracode` (`agent-sdk__typescript.md:774-799`). bugs-reported items 5 and 6 have the plan.
 - **MCP servers, plugins, skills:** `vendorSessionStarted` carries `mcpServers` (with status, `pending` then `connected` in the real chat), `plugins`, `tools` and `slashCommands`. The UI keeps the servers in `session.init` and shows them nowhere. `Skill` and `Workflow` calls render as "Used Skill" or "Used Workflow" without their names (`chat/tools.ts:204-205`; bugs-reported E10).
@@ -254,9 +254,9 @@ Independently confirmed (filed elsewhere; the evidence here adds to it):
 
 ## Sources
 
-- Code: `apps/desktop/src/lib/**`, `apps/desktop/src-tauri/src/{sessions,runtime,quit,window}.rs`, `crates/dardanus-adapter-claude/src/{stream,structured}.rs` at 6850eb9.
+- Code: `apps/desktop/src/lib/**`, `apps/desktop/src-tauri/src/{sessions,runtime,quit,window}.rs`, `crates/monolith-adapter-claude/src/{stream,structured}.rs` at 6850eb9.
 - Tauri 2.12.7: `src/ipc/channel.rs:36` (`MAX_JSON_DIRECT_EXECUTE_THRESHOLD = 8192`) and `:293-322` (direct eval below it, fetch above it).
-- Docs cache `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\`:
+- Docs cache `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\`:
   - `sub-agents.md:940-956`: background by default (https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background);
   - `agent-sdk__typescript.md:774-799` (applyFlagSettings), `:5608-5640` (task_notification), `:5771-5798` (task_started), `:5876-5909` (background_tasks_changed), `:5910-5928` (thinking_tokens), `:5993-5996` (`/context` output arrives as an assistant message) (https://code.claude.com/docs/en/agent-sdk/typescript);
   - `model-config.md:34, 52, 119, 690-702` (https://code.claude.com/docs/en/model-config).

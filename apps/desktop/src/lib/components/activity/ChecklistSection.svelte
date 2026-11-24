@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Activity tab's Checklist section (W3-01c): Claude's latest checklist, with the task
   // tools' ids ("#1 Fix the bug") and its progress. Claude Code offers the task tools on
-  // Opus 5.5 only with an opt-in, which Dardanus sets only while the account's "Show
+  // Opus 5.5 only with an opt-in, which Monolith sets only while the account's "Show
   // Claude's checklist" switch is on (D7 (3), L17; Settings › Accounts). So an empty list is
   // normal (amendments HOOK-89): with the switch off the section says where to turn it on;
   // with it on but the process started before, that it applies when the chat starts next.

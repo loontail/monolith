@@ -58,7 +58,7 @@ export interface McpServerView {
 
 export interface LoadedPlugin {
   name: string;
-  /** Dardanus's own bridge (observe-only). */
+  /** Monolith's own bridge (observe-only). */
   own: boolean;
   path: string | null;
 }

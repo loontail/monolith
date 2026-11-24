@@ -1,7 +1,7 @@
 // Dev-loop ports (docs/research/discovery-2026-11-22/roadmap.md 2.1). The user's daily app
 // is a debug build on the default ports: Vite on 1420 and CDP on 9222. An agent that runs a
-// second app beside it picks its own ports with DARDANUS_DEV_PORT (Vite, HMR on the next
-// port, the Tauri devUrl) and DARDANUS_DEV_CDP_PORT (the webview's CDP, debug builds only).
+// second app beside it picks its own ports with MONOLITH_DEV_PORT (Vite, HMR on the next
+// port, the Tauri devUrl) and MONOLITH_DEV_CDP_PORT (the webview's CDP, debug builds only).
 // Unset, everything stays on the defaults. Shared by apps/desktop/vite.config.js,
 // scripts/dev.mjs and scripts/ui-snapshot.mjs; no Node APIs here (the Vite config imports it).
 
@@ -26,13 +26,13 @@ export function portFrom(value, name, max = 65535) {
 }
 
 /**
- * The Vite dev server's ports. `isolated` is true when DARDANUS_DEV_PORT chose them; HMR
+ * The Vite dev server's ports. `isolated` is true when MONOLITH_DEV_PORT chose them; HMR
  * then has its own socket on the next port.
- * @param {string | undefined} value DARDANUS_DEV_PORT
+ * @param {string | undefined} value MONOLITH_DEV_PORT
  * @returns {{ port: number, hmrPort: number, isolated: boolean }}
  */
 export function devServerPorts(value) {
-  const chosen = portFrom(value, 'DARDANUS_DEV_PORT', 65534);
+  const chosen = portFrom(value, 'MONOLITH_DEV_PORT', 65534);
   const port = chosen ?? DEFAULT_DEV_PORT;
   return { port, hmrPort: port + 1, isolated: chosen !== null };
 }

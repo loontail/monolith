@@ -1,4 +1,4 @@
-//! W2-14 spike S-IDE-1 (throwaway): the `dardanus-fs` file protocol and `dardanus-view`
+//! W2-14 spike S-IDE-1 (throwaway): the `monolith-fs` file protocol and `monolith-view`
 //! viewer frames on the installed WebView2.
 //!
 //! The pages in `web/` and `view/` run the checks, driven by `scripts/drive.mjs` over CDP.
@@ -77,7 +77,7 @@ fn scratch_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA is set");
-    PathBuf::from(local).join("Dardanus-dev").join("scratch").join("w2-14")
+    PathBuf::from(local).join("Monolith-dev").join("scratch").join("w2-14")
 }
 
 fn simple_name(name: &str) -> bool {
@@ -303,13 +303,13 @@ fn main() {
 
     tauri::Builder::default()
         .manage(shared)
-        .register_asynchronous_uri_scheme_protocol("dardanus-fs", move |ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("monolith-fs", move |ctx, request, responder| {
             let label = ctx.webview_label().to_string();
             let s = fs_shared.clone();
             // File IO off the UI thread.
             std::thread::spawn(move || responder.respond(fsproto::handle(&s, &label, request)));
         })
-        .register_asynchronous_uri_scheme_protocol("dardanus-view", move |ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("monolith-view", move |ctx, request, responder| {
             let label = ctx.webview_label().to_string();
             responder.respond(viewproto::handle_tauri(&view_shared, &label, request));
         })

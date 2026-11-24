@@ -1,5 +1,5 @@
 //! Tracing setup (brief 9.5, 12.7): stdout in debug builds and a daily file in
-//! `<DARDANUS_HOME>\logs\`, both through `dardanus_core::redact`, filtered by RUST_LOG,
+//! `<MONOLITH_HOME>\logs\`, both through `monolith_core::redact`, filtered by RUST_LOG,
 //! with retention and size caps.
 //!
 //! ANSI colours stay off everywhere: escape codes between a field name and its value
@@ -18,7 +18,7 @@ use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-const FILE_PREFIX: &str = "dardanus";
+const FILE_PREFIX: &str = "monolith";
 const FILE_SUFFIX: &str = "log";
 /// Log files older than this are deleted at startup.
 pub const MAX_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
@@ -29,7 +29,7 @@ pub const RUN_BUDGET_BYTES: u64 = 20 * 1024 * 1024;
 /// Longer lines are cut (after redaction).
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
 
-const BUDGET_NOTICE: &[u8] = b"dardanus: log size cap for this run reached; file logging stopped\n";
+const BUDGET_NOTICE: &[u8] = b"monolith: log size cap for this run reached; file logging stopped\n";
 const TRUNCATED: &str = " [truncated]\n";
 
 /// Keeps the file writer alive; dropping it flushes pending lines.
@@ -71,7 +71,7 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
     let mut filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter()));
     // After RUST_LOG, so it cannot turn them back on: libraries under the workspace service
     // log file paths at debug and trace level (brief 9.5).
-    for directive in dardanus_workspace::LOG_DIRECTIVES {
+    for directive in monolith_workspace::LOG_DIRECTIVES {
         if let Ok(d) = directive.parse() {
             filter = filter.add_directive(d);
         }
@@ -84,7 +84,7 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
     // Panic messages go through the same redacting writers instead of raw stderr.
     std::panic::set_hook(Box::new(|info| {
         // A preview reader's panic message may quote the file (brief 9.5): its place only.
-        if dardanus_workspace::reading_a_preview() {
+        if monolith_workspace::reading_a_preview() {
             let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
             tracing::warn!(target: "panic", at, "a preview reader gave up on a file");
             return;
@@ -96,7 +96,7 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
 }
 
 fn default_filter() -> &'static str {
-    if cfg!(debug_assertions) { "info,dardanus_desktop_lib=debug" } else { "info" }
+    if cfg!(debug_assertions) { "info,monolith_desktop_lib=debug" } else { "info" }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -105,7 +105,7 @@ pub struct PruneReport {
     pub kept_bytes: u64,
 }
 
-/// Deletes Dardanus log files older than `max_age`, then the oldest ones until the rest
+/// Deletes Monolith log files older than `max_age`, then the oldest ones until the rest
 /// fit in `max_total` bytes. Other files in the folder are never touched.
 pub fn prune(dir: &Path, now: SystemTime, max_age: Duration, max_total: u64) -> io::Result<PruneReport> {
     let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
@@ -185,7 +185,7 @@ impl Budget {
     }
 }
 
-/// A `MakeWriter` that runs every formatted line through `dardanus_core::redact::redact`
+/// A `MakeWriter` that runs every formatted line through `monolith_core::redact::redact`
 /// before it reaches `inner`, cuts overlong lines and optionally enforces a byte budget.
 #[derive(Clone, Debug)]
 pub struct Redacting<M> {
@@ -226,7 +226,7 @@ impl<W: Write> RedactingWriter<W> {
             return Ok(());
         }
         let text = String::from_utf8_lossy(&self.buf);
-        let redacted = dardanus_core::redact::redact(&text);
+        let redacted = monolith_core::redact::redact(&text);
         let line = truncate_line(&redacted);
         let result = match self.budget.as_ref().map(|b| b.admit(line.len() as u64)) {
             None | Some(Admit::Write) => self.inner.write_all(line.as_bytes()),
@@ -312,7 +312,7 @@ mod tests {
             .finish();
         tracing::subscriber::with_default(subscriber, || {
             tracing::info!(header = "Bearer abc.def", "calling https://h.example/p?code=42&state=x");
-            tracing::info!("DARDANUS_BRIDGE_TOKEN=deadbeef sk-ant-api03-secret");
+            tracing::info!("MONOLITH_BRIDGE_TOKEN=deadbeef sk-ant-api03-secret");
         });
         let text = sink.text();
         assert!(!text.contains("abc.def"), "{text}");
@@ -367,10 +367,10 @@ mod tests {
     fn prune_deletes_old_and_oversized_logs_only() {
         let tmp = tempfile::tempdir().unwrap();
         let now = SystemTime::now();
-        let old = write_log(tmp.path(), "dardanus.2026-10-01.log", 10, 30, now);
-        let a = write_log(tmp.path(), "dardanus.2026-11-19.log", 400, 3, now);
-        let b = write_log(tmp.path(), "dardanus.2026-11-20.log", 400, 2, now);
-        let c = write_log(tmp.path(), "dardanus.2026-11-21.log", 400, 1, now);
+        let old = write_log(tmp.path(), "monolith.2026-10-01.log", 10, 30, now);
+        let a = write_log(tmp.path(), "monolith.2026-11-19.log", 400, 3, now);
+        let b = write_log(tmp.path(), "monolith.2026-11-20.log", 400, 2, now);
+        let c = write_log(tmp.path(), "monolith.2026-11-21.log", 400, 1, now);
         let other = write_log(tmp.path(), "notes.txt", 5000, 60, now);
 
         let report = prune(tmp.path(), now, MAX_AGE, 1000).unwrap();
@@ -379,6 +379,6 @@ mod tests {
         assert!(!old.exists());
         assert!(!a.exists(), "the oldest file goes first when over the cap");
         assert!(b.exists() && c.exists());
-        assert!(other.exists(), "files that are not Dardanus logs stay");
+        assert!(other.exists(), "files that are not Monolith logs stay");
     }
 }

@@ -82,7 +82,7 @@ describe('a chat’s MCP sign-in on the default login (D5)', () => {
     expect(s.confirmed()).toEqual([false]);
   });
 
-  it('asks again for the next sign-in, and never on a Dardanus account', async () => {
+  it('asks again for the next sign-in, and never on a Monolith account', async () => {
     const own = setup(true);
     await own.store.signIn(own.session, 'docs');
     own.pass(READ_MS);

@@ -11,14 +11,14 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_core::{EventKind, SessionHandle};
 
 fn managed(h: &Harness, text: &str) {
     std::fs::write(h.managed_dir().join("managed-settings.json"), text).unwrap();
 }
 
-fn keys(e: &dardanus_core::Event) -> Vec<(String, String, String)> {
+fn keys(e: &monolith_core::Event) -> Vec<(String, String, String)> {
     e.payload["keys"]
         .as_array()
         .unwrap()
@@ -100,7 +100,7 @@ async fn the_policy_is_read_again_before_every_launch() {
 async fn a_cli_outside_the_managed_version_range_starts_no_chat() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    // A ceiling below Dardanus's version gate: no installed CLI can run.
+    // A ceiling below Monolith's version gate: no installed CLI can run.
     managed(&h, r#"{ "requiredMaximumVersion": "2.1.200" }"#);
     let (chat, _rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
     let err = chat.launch().await.unwrap_err();

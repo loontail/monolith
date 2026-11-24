@@ -307,7 +307,7 @@ describe('the terminal panel', () => {
     const fake = fakePort(VIEW);
     const panel = panelWith(fake, () => folder);
     await panel.opened(SIZE);
-    folder = 'C:\\src\\app\\.dardanus\\worktrees\\w1';
+    folder = 'C:\\src\\app\\.monolith\\worktrees\\w1';
     await panel.newTerminal('cmd', SIZE);
     expect(panel.tabs).toHaveLength(2);
     expect(panel.activeTab).toBe(panel.tabs[1]?.id);
@@ -414,7 +414,7 @@ describe('the terminal panel', () => {
     const panel = panelWith(fakePort(VIEW));
     panel.dismissTip();
     expect(panel.tipSeen).toBe(true);
-    expect(en['terminal.tip']).toMatch(/not a Dardanus chat/u);
+    expect(en['terminal.tip']).toMatch(/not a Monolith chat/u);
     expect(en['terminal.tip']).toMatch(/never types/u);
   });
 });

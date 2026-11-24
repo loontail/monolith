@@ -6,7 +6,7 @@
 import type { SlashCommand } from './events';
 import { noteRecent, sentCommand } from './composer';
 
-const KEY = 'dardanus.composer.recentCommands';
+const KEY = 'monolith.composer.recentCommands';
 /** How many names are kept (the menu shows the first few that the chat offers). */
 export const RECENT_KEPT = 20;
 

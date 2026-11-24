@@ -8,7 +8,7 @@ decision-makers: lead agent (D5, adopted under the user's delegation of 2026-11-
 
 ## Context and Problem Statement
 
-The user asked for a library of MCP servers (user priority 7; roadmap W4-07). A registry is a public list anyone can publish to; adding an entry makes Claude Code run its code on every start, and often needs a secret. Dardanus must contact nothing without opt-in (hard constraint 12, D5), keep secrets off command lines, logs and its own storage (2), act only on a click (4) and respect a managed policy (8). Contract: [design/extensions.md](../design/extensions.md) "MCP servers and registries". Builds on [ADR 0021](0021-extension-library.md).
+The user asked for a library of MCP servers (user priority 7; roadmap W4-07). A registry is a public list anyone can publish to; adding an entry makes Claude Code run its code on every start, and often needs a secret. Monolith must contact nothing without opt-in (hard constraint 12, D5), keep secrets off command lines, logs and its own storage (2), act only on a click (4) and respect a managed policy (8). Contract: [design/extensions.md](../design/extensions.md) "MCP servers and registries". Builds on [ADR 0021](0021-extension-library.md).
 
 ## Decision Drivers
 
@@ -18,7 +18,7 @@ The user asked for a library of MCP servers (user priority 7; roadmap W4-07). A 
 
 ## Considered Options
 
-* A. Registries asked by Dardanus on a click, entries mapped in Rust, added with `claude mcp add-json <name> -` (chosen).
+* A. Registries asked by Monolith on a click, entries mapped in Rust, added with `claude mcp add-json <name> -` (chosen).
 * B. Link out to the registries' web pages; the user adds by hand only.
 * C. The webview fetches and maps, and hands the finished command to the core.
 * D. Write `.claude.json` and `.mcp.json` directly.

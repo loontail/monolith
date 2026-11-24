@@ -1,28 +1,28 @@
-# Running work: what Claude Code reports and how Dardanus can show it
+# Running work: what Claude Code reports and how Monolith can show it
 
 Discovery wave 2026-11-22, task "visibility of running work". Research only: no code changed, nothing committed. CLI 2.1.330 on the structured transport (ADR 0008, [design/chat-structured.md](../../design/chat-structured.md)).
 
 Sources (cited inline):
-- **Docs snapshot**: `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\`, cited as `pages/<file>:<line>`. Changelogs are cited as `cl-<range>:<line>` (`external/changelog-2.1.<range>.md`), and the CLI help as `help:<line>` (`help-2.1.330/claude_help.txt`).
+- **Docs snapshot**: `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\`, cited as `pages/<file>:<line>`. Changelogs are cited as `cl-<range>:<line>` (`external/changelog-2.1.<range>.md`), and the CLI help as `help:<line>` (`help-2.1.330/claude_help.txt`).
 - **Agent SDK typings** `@anthropic-ai/claude-agent-sdk@0.3.330` (`https://unpkg.com/@anthropic-ai/claude-agent-sdk@0.3.330/sdk.d.ts`), cited as `sdk.d.ts:<line>`. This version bundles CLI 2.1.330, so its wire types describe the same protocol. They are read as data only.
 - **Python Agent SDK source**: `github.com/anthropics/claude-agent-sdk-python`, `src/claude_agent_sdk/_internal/query.py`. It sends `{"subtype": "stop_task", "task_id": ...}` and `initialize` with `forwardSubagentText`.
-- **Dardanus code** at 6850eb9.
+- **Monolith code** at 6850eb9.
 - **The user's dev database**, read for structure only: kinds, tool names, counts, timings. No prompt or answer text was read into this report.
 
 ## 1. Key findings
 
-1. **Background subagents are the default in `-p`, and Dardanus shows them as finished the moment they start.**
+1. **Background subagents are the default in `-p`, and Monolith shows them as finished the moment they start.**
    - From the main conversation, every subagent except `web-fetch` starts in the background (`pages/sub-agents.md:947-952`). The Agent tool returns `status: "async_launched"` at once (`pages/agent-sdk__subagents.md:165`, `pages/agent-sdk__typescript.md:4157-4167`).
    - `stream.rs:740-748` emits `subagentStopped` on that result, and `timeline.svelte.ts:409-412` marks the block done.
    - The subagent's own tool rows keep arriving afterwards. At `turnCompleted`, `#settleRunning` (`timeline.svelte.ts:609-617`) marks every running row done.
    - The real end arrives later as `system/task_notification`, which is ignored (`stream.rs:272-275`). After the turn, the chat looks idle while agents still work and spend tokens.
-2. **The CLI already streams a complete task registry.** Dardanus drops it.
+2. **The CLI already streams a complete task registry.** Monolith drops it.
    - The messages are `system/task_started`, `task_progress`, `task_updated` and `task_notification`, plus `background_tasks_changed` with the full live set (`pages/agent-sdk__typescript.md:5608-5908`).
    - They carry the id (`task_id`, equal to the subagent's `agent_id`) and the run (`run_id`), the type (`local_bash`, `local_agent`, `local_workflow`, `mcp_task`, `remote_agent`), nesting (`parent_task_id`, `spawn_depth`), live usage (tokens, tool uses, duration), the last tool, the final status and the output file.
    - `stream.rs:262-285` lists the four per-task messages as known-quiet. The UI parses no `backgroundTasksChanged` (`events.ts:330-549` has no case for it), so the one mapped event goes unused.
-3. **Each task can be stopped on its own, but Dardanus sends none of the controls for it. Today Esc kills background work as a side effect.**
+3. **Each task can be stopped on its own, but Monolith sends none of the controls for it. Today Esc kills background work as a side effect.**
    - Control requests (`sdk.d.ts:4185`, `:4570`, `:5657`, `:4196`): `stop_task {task_id}` (also documented: `pages/sub-agents.md:1177`), `background_tasks {tool_use_id?}` (Ctrl+B), `get_task_output {task_id}` (read-only, the last 8 KiB of a shell or Monitor task) and `cancel_async_message`.
-   - Dardanus's `initialize` is bare (`structured.rs:1378`). Without `perTaskStopAffordance: true` the CLI "fails closed": an interrupt kills background agents and workflows (`sdk.d.ts:1929-1948`, `:4982-4984`). So the composer's Stop (Esc) silently ends the user's background subagents.
+   - Monolith's `initialize` is bare (`structured.rs:1378`). Without `perTaskStopAffordance: true` the CLI "fails closed": an interrupt kills background agents and workflows (`sdk.d.ts:1929-1948`, `:4982-4984`). So the composer's Stop (Esc) silently ends the user's background subagents.
 4. **The stream is the only live source that matters for chats now.**
    - OSC 7501 needs a terminal, and the mod, OTEL and the Stop-hook path (`mapper.rs:195-233`) are PTY-era sources that do not run for chats (`plugin::STRUCTURED_HOOK_EVENTS` = Elicitation only).
    - Two things are not in the stream: workflow phases and per-agent state, and pending `/loop`/cron jobs. These come from tool results, from an optional observe-only Stop hook (`session_crons`), or from internal files.
@@ -59,8 +59,8 @@ Rules from the same pages:
   - Commands started by the main conversation or by a background subagent outlive the turn.
   - Those of a foreground subagent end with it.
   - In `-p`, a command a background subagent started is stopped when the run exits (`pages/tools-reference.md:192-196`).
-- **Time limit in `-p` (2.1.285+).** 30 min by default, or the call's `timeout` up to 2 h. `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS` can raise it but not turn it off (`pages/tools-reference.md:198-218`). A local terminal or desktop session has no limit; Dardanus chats run as `-p`.
-- **Output.** It goes to `<CLAUDE_CODE_TMPDIR>\claude\<hash>\<session>\tasks\<task-id>.output` (B2 BG-47; Dardanus sets a per-profile tmp dir, `env.rs:255-266`). `get_task_output` returns the last 8 KiB, `total_bytes` and `truncated`, "the same tail the terminal's /tasks detail view reads" (`sdk.d.ts:4570-4600`). `TaskOutput` was removed in 2.1.277 (`pages/tools-reference.md:66`).
+- **Time limit in `-p` (2.1.285+).** 30 min by default, or the call's `timeout` up to 2 h. `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS` can raise it but not turn it off (`pages/tools-reference.md:198-218`). A local terminal or desktop session has no limit; Monolith chats run as `-p`.
+- **Output.** It goes to `<CLAUDE_CODE_TMPDIR>\claude\<hash>\<session>\tasks\<task-id>.output` (B2 BG-47; Monolith sets a per-profile tmp dir, `env.rs:255-266`). `get_task_output` returns the last 8 KiB, `total_bytes` and `truncated`, "the same tail the terminal's /tasks detail view reads" (`sdk.d.ts:4570-4600`). `TaskOutput` was removed in 2.1.277 (`pages/tools-reference.md:66`).
 - **Extra fields.** BashOutput also carries `interrupted`, `returnCodeInterpretation` and `gitOperation` (commit, push, PR).
 
 ### 2.3 Monitor
@@ -109,7 +109,7 @@ Rules from the same pages:
   - 16 concurrent agents and 1,000 per run (`pages/workflows.md:344-356`).
   - Runs do not pause at a usage limit in `-p` (`:403-404`).
   - Stopping keeps saved results. Relaunching is a new `Workflow` call with `resumeFromRunId` (`:358-393`).
-- **Ultracode.** It turns on workflow planning for the session (`apply_flag_settings {ultracode: true}`, `pages/agent-sdk__typescript.md:780-797`). The `ultracode` keyword works only in prompts stamped `origin: {kind: "human"}`, which Dardanus already sends (`stream.rs:42-50`; `pages/workflows.md:127-134`).
+- **Ultracode.** It turns on workflow planning for the session (`apply_flag_settings {ultracode: true}`, `pages/agent-sdk__typescript.md:780-797`). The `ultracode` keyword works only in prompts stamped `origin: {kind: "human"}`, which Monolith already sends (`stream.rs:42-50`; `pages/workflows.md:127-134`).
 - **Usage.** `result.modelUsage` counts workflow agents, subagents and compaction cumulatively, while `result.usage` covers the main loop only (`pages/agent-sdk__typescript.md:1956-1958`).
 
 ### 2.6 MCP tasks, remote agents, cloud routines, notifications
@@ -145,10 +145,10 @@ Rules from the same pages:
 ### 2.10 Turn-level signals
 - **Thinking.** `system/thinking_tokens {estimated_tokens, estimated_tokens_delta, user_message_uuid}` streams while a thinking block, redacted ones included, is produced (`sdk.d.ts:6866-6880`).
 - **Tools.** `tool_progress` heartbeats; `system/api_retry`.
-- **Session state.** `system/session_state_changed {running, idle or requires_action}` needs `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`. It stays `running` while background agents or workflows live; shells do not hold it (`pages/env-vars.md:221`, `:292`). Dardanus already allowlists the variable (`env.rs:153`) but does not set it (`structured.rs:76`).
-- **Queue.** `command_lifecycle` is undocumented; the capability is `msg_lifecycle_v1`. The real CLI sent it, and Dardanus warned `unknownMessage`. Related: `result.queued_turn_count`, and `still_queued` on the interrupt response.
+- **Session state.** `system/session_state_changed {running, idle or requires_action}` needs `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1`. It stays `running` while background agents or workflows live; shells do not hold it (`pages/env-vars.md:221`, `:292`). Monolith already allowlists the variable (`env.rs:153`) but does not set it (`structured.rs:76`).
+- **Queue.** `command_lifecycle` is undocumented; the capability is `msg_lifecycle_v1`. The real CLI sent it, and Monolith warned `unknownMessage`. Related: `result.queued_turn_count`, and `still_queued` on the interrupt response.
 - **Origin.** `result.origin` says what started a turn: `human`, `task-notification` (with `runId`), `peer`, `channel` or `auto-continuation`.
-- **Injected turns.** Turns injected by peers or channels arrive as `isReplay` user messages (`pages/agent-sdk__typescript.md:1858`). Dardanus drops every replay (`stream.rs:753-755`).
+- **Injected turns.** Turns injected by peers or channels arrive as `isReplay` user messages (`pages/agent-sdk__typescript.md:1858`). Monolith drops every replay (`stream.rs:753-755`).
 
 ### 2.11 Control requests (all on the session's stdin)
 
@@ -163,9 +163,9 @@ Rules from the same pages:
 
 Not controllable from a host: workflow pause, resume, restart-agent and stop-one-agent (TUI `/workflows` only), and cron cancel (no control request; `CronDelete` is Claude's tool).
 
-## 3. What Dardanus captures today
+## 3. What Monolith captures today
 
-| CLI output | Dardanus today | Effect |
+| CLI output | Monolith today | Effect |
 |---|---|---|
 | `task_started` / `task_progress` / `task_updated` / `task_notification` | ignored (`stream.rs:262-285`) | no live status, tokens or end of background work |
 | `background_tasks_changed` | `backgroundTasksChanged {taskId, taskType, description, subagentType}`; only the count feeds the idle ceiling (`stream.rs:545-563`, `structured.rs:633`, `:1006`) | UI ignores it (`events.ts` has no case); no `run_id`/`parent_task_id` |
@@ -245,7 +245,7 @@ Runtime additions (Rust, `stream.rs` → core events, payloads camelCase, string
 
 | Item | Appears | Live | Ends | Join keys |
 |---|---|---|---|---|
-| Main turn | `userPrompt`, or main-conversation output with no prompt (CLI-initiated) | `thinking_tokens`, stream `message_delta` usage, `tool_progress` heartbeat, `api_retry`, `session_state_changed` | `result` (origin, usage, modelUsage, terminal_reason) | `user_message_uuid` = Dardanus message uuid |
+| Main turn | `userPrompt`, or main-conversation output with no prompt (CLI-initiated) | `thinking_tokens`, stream `message_delta` usage, `tool_progress` heartbeat, `api_retry`, `session_state_changed` | `result` (origin, usage, modelUsage, terminal_reason) | `user_message_uuid` = Monolith message uuid |
 | Foreground command | Bash/PowerShell `tool_use` | `tool_progress` (30 s); `task_started` with `is_backgrounded:false` (verify) | `tool_result` + BashOutput | `tool_use_id` |
 | Background command | `tool_use` with `run_in_background`, then BashOutput `backgroundTaskId`, `task_started` (local_bash), `background_tasks_changed` | `get_task_output`, or a file tail of the output file | `task_updated` then `task_notification` then the set shrinks; a notification turn may follow | `backgroundTaskId` = `task_id` |
 | Monitor | Monitor `tool_use`, then MonitorOutput `taskId`, `task_started` | `get_task_output`; events to Claude (verify the format) | deadline, `stop_task` or `TaskStop`, then `task_notification` | `taskId` |
@@ -366,7 +366,7 @@ A spike on a signed-in dev profile, a few turns, logged in `docs/research/spikes
 1. Do raw stream-json clients get the `task_*` messages with the `sdk.d.ts` 0.3.330 fields? Check `run_id`, `parent_task_id`, `spawn_depth`, `prompt` and `workflow_name`. Does a foreground Bash emit `task_started` with `is_backgrounded: false`?
 2. Is `stop_task` accepted from a raw client? Record the reply and the error for an unknown or ended id. Test it on a shell, a monitor, a nested agent, a workflow, a remote agent and a cron or wakeup id.
 3. Is `get_task_output` accepted? Record the reply for running and ended shells, and the refusal for an agent id.
-4. With `initialize {perTaskStopAffordance: true, forwardSubagentText: true}`: does an interrupt spare background agents and workflows? What happens to background shells with and without the flag? Is the first-client-wins rule kept across Dardanus's resume launches?
+4. With `initialize {perTaskStopAffordance: true, forwardSubagentText: true}`: does an interrupt spare background agents and workflows? What happens to background shells with and without the flag? Is the first-client-wins rule kept across Monolith's resume launches?
 5. Workflow: what do `task_progress` and the description carry while it runs (phases, counts)? Do workflow agents emit any task events? Record the 2.1.330 run file name and fields under the session folder.
 6. Monitor: how each watch event appears on stdout.
 7. Cron and wakeup fires in a long-lived stream-json process: the `origin` on their result, whether `background_tasks_changed` lists scheduled tasks since 2.1.329, and the CronCreate `tool_use_result` shape.

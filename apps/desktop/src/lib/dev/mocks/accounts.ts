@@ -34,12 +34,12 @@ export function mockProfile(
     label,
     color,
     homeDir:
-      id === 'default' ? null : `C:\\Users\\<user>\\AppData\\Local\\Dardanus-dev\\profiles\\${id}\\claude`,
+      id === 'default' ? null : `C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\profiles\\${id}\\claude`,
     envAllowlist: [],
     identityPin: pinned
       ? {
           authMethod: 'claude.ai',
-          configDirectory: `C:\\Users\\<user>\\AppData\\Local\\Dardanus-dev\\profiles\\${id}\\claude`,
+          configDirectory: `C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\profiles\\${id}\\claude`,
           organizationId: null,
           emailHash: null,
           pinnedAt: now - 3 * DAY,
@@ -125,7 +125,7 @@ function seededSettings(flags: ReadonlySet<string>): AccountSettings {
   return {
     rules: flags.has('account-rules')
       ? [
-          { pattern: 'C:\\src\\dardanus\\**', profileId: 'mockwork', warn: true },
+          { pattern: 'C:\\src\\monolith\\**', profileId: 'mockwork', warn: true },
           { pattern: 'C:\\src\\**', profileId: 'mockhome', warn: false },
         ]
       : [],
@@ -167,7 +167,7 @@ export const accounts: MockArea = {
     'one-account': 'a single account (no avatars in the sidebar)',
     'work-signedout': 'Work, the default account, is signed out',
     'login-urgent': "Personal's sign-in may end any time (past its earlier end date; W3-11)",
-    'account-rules': 'folder rules: C:\\src\\dardanus\\** to Work (warn), C:\\src\\** to Personal',
+    'account-rules': 'folder rules: C:\\src\\monolith\\** to Work (warn), C:\\src\\** to Personal',
     'project-default': 'loontail-launcher uses Personal for every new chat',
     'no-existing': 'no existing CLI sign-in to adopt',
     'signin-mismatch': 'Check sign-in finds a Console sign-in',

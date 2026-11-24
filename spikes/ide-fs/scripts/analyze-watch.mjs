@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const run = process.argv[2] || join(process.env.LOCALAPPDATA, 'Dardanus-dev', 'scratch', 'w2-14', 'watch');
+const run = process.argv[2] || join(process.env.LOCALAPPDATA, 'Monolith-dev', 'scratch', 'w2-14', 'watch');
 const out = join(run, 'out');
 const meta = JSON.parse(readFileSync(join(out, 'phases.json'), 'utf8').replace(/^﻿/, ''));
 const probes = Object.fromEntries(readdirSync(out).filter((f) => f.startsWith('watch-') && f.endsWith('.json')).map((f) => [f.slice(6, -5), JSON.parse(readFileSync(join(out, f), 'utf8'))]));

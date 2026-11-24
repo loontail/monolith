@@ -2,17 +2,17 @@
 
 Date: 2026-11-22. Discovery wave, task "competitive UX". Research input for the roadmap; nothing here is decided.
 
-Scope: how the leading agent apps present ten topics, which patterns to copy, which to avoid, and what that means for Dardanus's true-black, calm UI ([ui-v2.md](../../design/ui-v2.md)) on the structured transport ([chat-structured.md](../../design/chat-structured.md)). Hard constraints (brief §3 as amended) win over any pattern here.
+Scope: how the leading agent apps present ten topics, which patterns to copy, which to avoid, and what that means for Monolith's true-black, calm UI ([ui-v2.md](../../design/ui-v2.md)) on the structured transport ([chat-structured.md](../../design/chat-structured.md)). Hard constraints (brief §3 as amended) win over any pattern here.
 
 Relation to the sibling reports in this folder: [bugs-reported.md](bugs-reported.md) has the root causes of the user's eight complaints, [cli-features.md](cli-features.md) the CLI and control-protocol inventory, [orchestration.md](orchestration.md) the running-work data model, [profiles.md](profiles.md) the per-chat account design, [ux-audit.md](ux-audit.md) the screen-by-screen audit and its proposals (its §8 benchmark table defers the competitors to this report). This report supplies the competitor evidence, confirms or refines those proposals, and adds patterns they do not cover.
 
 Sources and confidence:
-- **docs:** official Claude Code docs, cached snapshot 2026-11-22, `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\<page>.md` (public at `https://code.claude.com/docs/en/<page>`). Read directly.
+- **docs:** official Claude Code docs, cached snapshot 2026-11-22, `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\<page>.md` (public at `https://code.claude.com/docs/en/<page>`). Read directly.
 - **[W#]:** web pages listed in §15, fetched 2026-11-22. *(f)* = page fetched and read; *(s)* = known only from search-result summaries.
 - **(k):** own knowledge, not re-verified today.
 - **Repo:** `path:line` at `main` 52227dd (code unchanged since 6ddf7e7).
 
-Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interactive-mode`, `agent-view`, `sub-agents`, `workflows`), the Claude Code VS Code extension (`docs:vs-code`; it hosts the same CLI through the SDK, so it is the closest analogue to Dardanus), OpenAI Codex (now part of the ChatGPT desktop app; its docs moved from developers.openai.com/codex to learn.chatgpt.com), Cursor 3 Agents Window, Windsurf (renamed Devin Desktop; Cascade is now its legacy agent), Zed agent panel, Conductor, Kimi Code Desktop, Warp, VS Code Copilot agents (Agents window, sessions list), JetBrains Junie.
+Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interactive-mode`, `agent-view`, `sub-agents`, `workflows`), the Claude Code VS Code extension (`docs:vs-code`; it hosts the same CLI through the SDK, so it is the closest analogue to Monolith), OpenAI Codex (now part of the ChatGPT desktop app; its docs moved from developers.openai.com/codex to learn.chatgpt.com), Cursor 3 Agents Window, Windsurf (renamed Devin Desktop; Cascade is now its legacy agent), Zed agent panel, Conductor, Kimi Code Desktop, Warp, VS Code Copilot agents (Agents window, sessions list), JetBrains Junie.
 
 ## 0. Top recommendations
 
@@ -20,7 +20,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 |---|---|---|---|
 | 1 | A turn status line docked above the composer (verb · elapsed · ↓ tokens · Esc), outside the message list, alive from send to result | indicator lost after approval; tokens while thinking | 5 |
 | 2 | One model chip "Opus 5.5 · Medium" built from the CLI's `initialize.models`, with an effort row and an Ultracode switch, changed live | Fable, effort, ultracode | 4 |
-| 3 | Auto in the mode menu; Bypass as a per-chat opt-in for Dardanus worktree chats, disabled with a reason until then | bypass | 3 |
+| 3 | Auto in the mode menu; Bypass as a per-chat opt-in for Monolith worktree chats, disabled with a reason until then | bypass | 3 |
 | 4 | Permission options name the exact rule and where it is kept, say when the CLI offered only a one-time or session grant, and link to a rules view | "allow forever" | 3 |
 | 5 | Sidebar: indent guide, weight contrast, state glyph column, counts on collapsed projects, a "Needs you" group, Group by Project / State / Recent | hierarchy | 1 |
 | 6 | Running work in two levels: an activity line at the composer (counts) and an Activity tab (tree with Stop, Output, Run in background) | commands, agents, workflows | 2 |
@@ -47,7 +47,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 - Status by colour alone: the VS Code extension's blue and orange tab dots break ui-v2 §3 ("never hue alone").
 - Layout churn: Cursor users push back on frequent sidebar and layout changes [W15 s].
 
-**Dardanus today:** chat titles start 2 px left of their project's name, in the same 13 px `text-body`, with no guide (`apps/desktop/src/lib/components/ChatRow.svelte:16,22`; `ProjectRow.svelte:95-124`); each chat row ends in two unlabeled dots (`ChatRow.svelte:23-29`); a collapsed project shows nothing about its chats.
+**Monolith today:** chat titles start 2 px left of their project's name, in the same 13 px `text-body`, with no guide (`apps/desktop/src/lib/components/ChatRow.svelte:16,22`; `ProjectRow.svelte:95-124`); each chat row ends in two unlabeled dots (`ChatRow.svelte:23-29`); a collapsed project shows nothing about its chats.
 
 **Recommendations** (the layout details agree with bugs-reported.md §3 and ux-audit.md P0-6; the competitor evidence supports them)
 1. **Tree (P0).** A 1 px white/8% guide from the folder icon's centre; chats indented 16 px past the project name, in 12.5 px `text-muted-foreground`; the selected chat `text-foreground` with a 2 px left bar. Project names 13 px, weight 500, chevron always visible. The state glyph sits in a fixed column left of the title. Persist the expanded set.
@@ -78,7 +78,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 - Counting live subagents from start/stop pairs (brief §8.5), and a "finished" toast while background work still runs (amendments CLM-52).
 - Rows that vanish on success. It suits a terminal; in a window the user loses the result. Keep an "Earlier in this session" section.
 
-**Dardanus today:** the runtime emits `backgroundTasksChanged` (`crates/dardanus-adapter-claude/src/stream.rs:562`) but no UI reads it (it appears only in `apps/desktop/src/lib/ipc/bindings.ts:384`); `tool_progress` and `system/task_*` are dropped as known-quiet (`stream.rs:262-285`); the todo card follows TodoWrite only (`docs/design/chat-structured.md:52`); the title-bar "N running" chip is planned but not built (`docs/design/ui-v2.md:132`).
+**Monolith today:** the runtime emits `backgroundTasksChanged` (`crates/monolith-adapter-claude/src/stream.rs:562`) but no UI reads it (it appears only in `apps/desktop/src/lib/ipc/bindings.ts:384`); `tool_progress` and `system/task_*` are dropped as known-quiet (`stream.rs:262-285`); the todo card follows TodoWrite only (`docs/design/chat-structured.md:52`); the title-bar "N running" chip is planned but not built (`docs/design/ui-v2.md:132`).
 
 **Recommendations** (orchestration.md §7 has the data model and the Activity tab layout; these are the competitor-backed rules)
 1. **Two levels (P0).** A compact line at the composer and a detailed tree in the Activity tab. Every app that does this well splits it the same way (VS Code count and agent map, the TUI panel and `/tasks`, Kimi's work bar and task panel, Desktop's session card and Background tasks pane).
@@ -87,7 +87,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 3. **Finished items (P1)** move to "Earlier in this session" with their summary and token count, never disappear; failed ones keep the error text.
 4. **Workflow card (P1):** name, phases, a token caution; Once / Always / Deny. Always only for saved or bundled workflows, worded "for <name> in this project", as the CLI scopes it. With ultracode on, the caution also says that one request can run several workflows and that the subagent limit is lifted (`docs:workflows` "Let Claude decide with ultracode").
 5. **Plan tab (P1).** The latest ExitPlanMode plan as a document. The VS Code extension opens the plan as Markdown with inline comments; Cursor gives plans their own tabs. The checklist comes from TaskCreate / TaskUpdate / TodoWrite. Hide the tab while both are empty (ui-v2 R1: no teasing). Whether to opt in to the Task tools on new models is a lead decision (context cost; Appendix B for the env variable).
-6. **Scheduled wakeups (P2):** `/loop` and CronCreate items as rows with their next run time, display only; Dardanus never schedules (constraint 4).
+6. **Scheduled wakeups (P2):** `/loop` and CronCreate items as rows with their next run time, display only; Monolith never schedules (constraint 4).
 7. **App-wide (P1):** the title-bar "N running" chip from the same data, with a popover per chat.
 
 ## 3. Permission prompts, always-allow scopes, auto and bypass
@@ -112,18 +112,18 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 - Modes that silently do something else: Cursor's sandboxed allowlist was ignored (staff confirmed) [W15 s]; Codex users report "full access" still asking [W8 s]. Either destroys trust in every label.
 - Approve-all, or answering from a toast (brief §8.4 forbids both).
 
-**Dardanus today:** only default / acceptEdits / plan; the bypass flags are refused (`docs/design/chat-structured.md:12,14`; `OptionChips.svelte:2-4`); no Auto. The card names the scope ("This session", "This project, for me", …; `apps/desktop/src/lib/i18n/en.ts:319-322`) but labels a session grant "Always allow".
+**Monolith today:** only default / acceptEdits / plan; the bypass flags are refused (`docs/design/chat-structured.md:12,14`; `OptionChips.svelte:2-4`); no Auto. The card names the scope ("This session", "This project, for me", …; `apps/desktop/src/lib/i18n/en.ts:319-322`) but labels a session grant "Always allow".
 
 **Recommendations**
 1. **Auto (P0).** Offer Auto when the model has `supportsAutoMode` and no setting disables it: the CLI's own classifier, and its starting mode since 2.1.283 (`docs:permission-modes`). Hint: "A classifier approves routine actions; risky ones still ask." When unavailable, show a disabled row with the reason (model or policy), the way the CLI greys out Fable rows. Show the classifier-charges notice, which stream-json sends as a system warning (`docs:auto-mode-classifier-billing`).
 2. **Bypass (P1, constrained).** Use the Desktop pattern of a setting plus a mode, narrowed to constraint 7 (procedure in cli-features.md §4):
-   - shown in the menu, disabled with its reason, until the chat runs in a Dardanus worktree and policy allows bypass;
+   - shown in the menu, disabled with its reason, until the chat runs in a Monolith worktree and policy allows bypass;
    - a per-chat confirmation states what changes (amendments SET-58/59, CLM-17);
    - it applies at the next process start with `--allow-dangerously-skip-permissions`, then `set_permission_mode`;
    - the CLI's own bypass warning never appears in `-p`, so this dialog is the only confirmation the user gets.
    - **Colour, a lead decision.** ux-audit.md P0-3 and cli-features.md §4 propose red, but ui-v2 §3 reserves red for errors. Codex marks full access with an elevated-risk badge; Desktop and VS Code just name the mode. Either amend §3 to "red = error or danger", or use a shield-off icon plus the word "Bypass" on the chip, the sidebar row and the title bar.
 3. **Honest grants (P0).** Each answer line names the rule and its scope, in CLI words: "Allow `npm test *` in this chat (until Claude Code restarts)" for a `session` grant, which the 15-minute idle exit and every resume drop (cli-features.md §5); "Always allow `npm test *` · this project, for me (`.claude/settings.local.json`)". When the CLI offered no persistent option, a muted line says so: "Claude Code offers only a one-time or chat-long approval for this action." For reads outside the folder, offer "Add this folder to the chat" (cli-features.md §5).
-4. **Rules view (P1).** The VS Code extension's Customize › Permissions, read-only first (`list_permission_rules`). Whether Dardanus may write rules is a lead decision (ux-audit.md §9.3).
+4. **Rules view (P1).** The VS Code extension's Customize › Permissions, read-only first (`list_permission_rules`). Whether Monolith may write rules is a lead decision (ux-audit.md §9.3).
 5. **Keys (P1).** Digits pick options (Desktop: "1–9 select item in an open menu"), Enter takes the primary option unless `defaultToNo`, and only a focused card takes keys.
 6. **Live mode (P0).** The chip always shows the mode the CLI reports (`system/status`, init), never only the requested one.
 
@@ -141,7 +141,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 
 **Avoid:** a hard-coded model list; effort levels the model does not accept; effort locked after the start; a control that does not say when its change applies.
 
-**Dardanus today:** `MODELS = [null, 'opus', 'sonnet', 'haiku']` (`apps/desktop/src/lib/chat/composer.ts:142`); `modelName()` knows only those three families (`composer.ts:147-154`); effort only at chat start (`docs/design/chat-structured.md:180`); no ultracode; `initialize` is read for commands and apiKeySource only (`chat-structured.md:22`), although it returns `models: ModelInfo[]` with `displayName`, `description`, `supportedEffortLevels`, `supportsAutoMode` and `supportsFastMode` (`docs:agent-sdk__typescript` SDKControlInitializeResponse, ModelInfo).
+**Monolith today:** `MODELS = [null, 'opus', 'sonnet', 'haiku']` (`apps/desktop/src/lib/chat/composer.ts:142`); `modelName()` knows only those three families (`composer.ts:147-154`); effort only at chat start (`docs/design/chat-structured.md:180`); no ultracode; `initialize` is read for commands and apiKeySource only (`chat-structured.md:22`), although it returns `models: ModelInfo[]` with `displayName`, `description`, `supportedEffortLevels`, `supportsAutoMode` and `supportsFastMode` (`docs:agent-sdk__typescript` SDKControlInitializeResponse, ModelInfo).
 
 **Recommendations** (the popover agrees with ux-audit.md P0-5; mechanics in bugs-reported.md §4-6)
 1. **One chip, one popover (P0)**, like VS Code and Codex. The chip reads "Opus 5.5 · Medium" (· Ultracode when on).
@@ -149,8 +149,8 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
    - Effort as a segmented row with only that model's `supportedEffortLevels`; the model's default marked "(default)".
    - An Ultracode switch only when available.
 2. **Live and explicit (P0).** Each change says when it applies: "From your next message." A model switch in a long chat adds one line: "The next reply re-reads the chat without the cache." `max` and Plan say "this chat only".
-3. **Fable (P0).** Show the CLI's description and a "may use usage credits" note. Because `-p` never shows the consent prompt and bills credits without asking (`docs:model-config` "Fable and usage credits"), the first pick per chat or profile opens a Dardanus confirmation worded as information. Never an action that buys credits (amendments §3.4).
-4. **Keywords (P1).** In a human-origin prompt, `ultracode` starts a workflow and `ultrathink` raises that turn's reasoning (`docs:workflows` "Where the keyword works"; `docs:model-config` "Use ultrathink"); the TUI and Desktop highlight both words. Dardanus: a subtle dotted underline and a tooltip ("Starts a workflow for this message; uses much more usage"), no rainbow.
+3. **Fable (P0).** Show the CLI's description and a "may use usage credits" note. Because `-p` never shows the consent prompt and bills credits without asking (`docs:model-config` "Fable and usage credits"), the first pick per chat or profile opens a Monolith confirmation worded as information. Never an action that buys credits (amendments §3.4).
+4. **Keywords (P1).** In a human-origin prompt, `ultracode` starts a workflow and `ultrathink` raises that turn's reasoning (`docs:workflows` "Where the keyword works"; `docs:model-config` "Use ultrathink"); the TUI and Desktop highlight both words. Monolith: a subtle dotted underline and a tooltip ("Starts a workflow for this message; uses much more usage"), no rainbow.
 5. **Keyboard (P1).** Desktop's Ctrl+Shift+M / I / E. Check them against the reserved chords first (brief §8.7); Ctrl+Shift+I opens devtools in debug builds.
 6. **Later (P2).** A Fast toggle when `supportsFastMode`; Zed-style favourites when the list grows.
 
@@ -159,7 +159,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 **Observed**
 - **TUI:** `Deciphering… (10m 27s · ↓ 5.5k tokens)`. The count is a live estimate of what the current turn has output so far: text, tool calls, thinking and foreground subagents. The arrow points down while output arrives or tools run. The count resets each turn and on compaction, and stays hidden until output starts (`docs:costs` "Read the token count beside the spinner"). Spinner verbs and tips are configurable, and `prefersReducedMotion` calms the animation (`docs:settings-reference`).
 - **Codex CLI:** a pulsing dot before a shimmering "Working", then the elapsed seconds and the interrupt key, as in "Working (12s • esc to interrupt)" [W26 s, (k)].
-- **VS Code:** `chat.persistentProgress` (experimental, on by default) "keeps a progress indicator visible until an agent response finishes", with a verbosity setting (compact, verbose, conversation); `chat.agent.thinkingStyle` is collapsed or fixedScrolling (default) [W17 f]. VS Code met the same gap Dardanus has and made persistent progress the default.
+- **VS Code:** `chat.persistentProgress` (experimental, on by default) "keeps a progress indicator visible until an agent response finishes", with a verbosity setting (compact, verbose, conversation); `chat.agent.thinkingStyle` is collapsed or fixedScrolling (default) [W17 f]. VS Code met the same gap Monolith has and made persistent progress the default.
 - **VS Code extension:** thinking blocks show a label like "Thought for 12s" and stay empty when summaries are off (`docs:vs-code`). Desktop: transcript view modes Normal / Thinking / Verbose, cycled with Ctrl+O (`docs:desktop` "Switch view modes").
 - **Zed:** the panel shows which tools the model is using while it streams; the token use of the active thread sits next to the profile selector [W16 f].
 - **Stream data** (`docs:agent-sdk__typescript`):
@@ -173,7 +173,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 - One number that mixes context size with the turn's output; the docs separate the two (`docs:costs`).
 - Busy motion (rotating verbs, rainbow text) against ui-v2's 150–200 ms calm motion.
 
-**Dardanus today:** a "Working" row that shows seconds after 2 s (`apps/desktop/src/lib/components/chat/rows/TailRow.svelte:34-65`); no token count; thinking tokens dropped (`stream.rs:271`); Opus 5.5 sends empty thinking text (bugs-reported.md E1).
+**Monolith today:** a "Working" row that shows seconds after 2 s (`apps/desktop/src/lib/components/chat/rows/TailRow.svelte:34-65`); no token count; thinking tokens dropped (`stream.rs:271`); Opus 5.5 sends empty thinking text (bugs-reported.md E1).
 
 **Recommendations** (agree with ux-audit.md P0-1/P0-2)
 1. **Fix now (P0):** answered and closed cards are not progress.
@@ -213,7 +213,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 
 **Avoid:** losing per-change undo in the agent-first view (Cursor); diffs built from tool edits only, which miss shell and formatter changes; review comments sent without the user seeing the compiled message (brief §8.1 requires that they see it).
 
-**Dardanus today:** the Changes tab groups Edit/Write tool diffs per file (`apps/desktop/src/lib/components/chat/ChatPanel.svelte:39-54`); no git view, no per-turn filter, no comments, no revert.
+**Monolith today:** the Changes tab groups Edit/Write tool diffs per file (`apps/desktop/src/lib/components/chat/ChatPanel.svelte:39-54`); no git view, no per-turn filter, no comments, no revert.
 
 **Recommendations**
 1. **Source switch (P1):** "This chat" (tool edits, one view per prompt labelled with its first words, not T1) | Uncommitted | Branch, the last two through git. This is the union of the TUI, Codex and VS Code views.
@@ -237,7 +237,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 - **Zed:** "follow the agent" jumps the editor to each file the agent touches [W16 f]. **Cursor:** Cmd+P and Cmd+Shift+F search files inside the Agents Window [W12 f].
 - **3D:** no mainstream agent app previews 3D models. Agent-adjacent tools built on Tauri or Electron (OpenSCAD Studio, Forgent3D) use three.js viewers [W25 s]. That is an open niche.
 
-**Avoid:** rendering untrusted HTML or SVG in the app's own origin; editing files that change what runs (in Dardanus, `.claude/**` and `.mcp.json` change the trust fingerprint, `docs/design/chat-structured.md:27-33`).
+**Avoid:** rendering untrusted HTML or SVG in the app's own origin; editing files that change what runs (in Monolith, `.claude/**` and `.mcp.json` change the trust fingerprint, `docs/design/chat-structured.md:27-33`).
 
 **Recommendations**
 1. **Paths are links (P1).** Tool-row targets and code spans that resolve to files in the project. A click opens the Preview tab; the context menu has Desktop's four items (Attach as context inserts `@path`).
@@ -272,7 +272,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 
 **Avoid:** an agent in the user's main browser profile by default; one cookie jar shared by all accounts; imported sessions with no source or expiry; importing every domain (bank, mail, vendor accounts) without asking; no visible sign that the agent is driving.
 
-**Constraints:** no Dardanus webview loads an Anthropic or OpenAI sign-in page, and Dardanus never calls their endpoints (constraints 2 and 12, `docs/brief.md:87-90,101`). So the built-in browser blocks the Anthropic and OpenAI domains (claude.ai, anthropic.com, chatgpt.com, openai.com and their sign-in hosts) and offers to open them in the system browser after showing the URL; their cookies are session credentials and are never imported, stored or proxied. A site approval comes only from a click in the window, never from a bridge endpoint (constraint 11, `docs/brief.md:100`). Browser profiles follow accounts as identities (constraint 5).
+**Constraints:** no Monolith webview loads an Anthropic or OpenAI sign-in page, and Monolith never calls their endpoints (constraints 2 and 12, `docs/brief.md:87-90,101`). So the built-in browser blocks the Anthropic and OpenAI domains (claude.ai, anthropic.com, chatgpt.com, openai.com and their sign-in hosts) and offers to open them in the system browser after showing the URL; their cookies are session credentials and are never imported, stored or proxied. A site approval comes only from a click in the window, never from a bridge endpoint (constraint 11, `docs/brief.md:100`). Browser profiles follow accounts as identities (constraint 5).
 
 **Recommendations**
 1. **Browser tab per chat (P1)** in the right panel or a centre tab (ux-audit.md §7), with a pop-out window; tabs belong to the chat (VS Code, Kimi).
@@ -280,12 +280,12 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
    - while the agent drives, a soft white inset outline and a header chip "Agent is browsing · Pause";
    - every agent action is a tool row in the chat;
    - "Take over" pauses the agent's browser tools until the user resumes (Kimi).
-3. **Profiles (P1).** One browser profile per Dardanus account plus a "Clean" one. "Keep cookies after quit" per profile, off by default (Desktop); "Clear browsing data".
+3. **Profiles (P1).** One browser profile per Monolith account plus a "Clean" one. "Keep cookies after quit" per profile, off by default (Desktop); "Clear browsing data".
 4. **Cookie import (P2, spike first):**
    - **Flow:**
      - pick a source browser and its profile;
      - pick domains from a searchable list where nothing is checked; vendor domains appear disabled with the reason;
-     - pick the retention: "Keep until I clear" or "Until Dardanus quits";
+     - pick the retention: "Keep until I clear" or "Until Monolith quits";
      - then import.
    - **After import:** each domain shows where it came from ("from Edge · Default · 22 Nov"). "Re-import" lists the added, updated and removed domains before it applies anything.
    - **Feasibility:** Firefox keeps cookies in `cookies.sqlite`. Chrome on Windows has used app-bound encryption since Chrome 127 (k), so a cookie import may need the browser's own export, or prove impossible. Spike it.
@@ -317,7 +317,7 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 
 **Avoid:** installs that hide what they run (hooks and servers run code); toggles that silently invalidate the prompt cache; tools piling up with no count.
 
-**Dardanus today:** `vendorSessionStarted` keeps tools, slash commands, MCP servers (name, status) and plugins, but not skills, agents, plugin errors or the server source (`docs/design/chat-structured.md:41`); no UI lists any of them; the `/` menu shows commands only.
+**Monolith today:** `vendorSessionStarted` keeps tools, slash commands, MCP servers (name, status) and plugins, but not skills, agents, plugin errors or the server source (`docs/design/chat-structured.md:41`); no UI lists any of them; the `/` menu shows commands only.
 
 **Recommendations**
 1. **"Loaded in this chat" (P1).** An extensions icon in the composer row; it shows a count only when something failed or needs sign-in, so it stays calm. The popover has these sections:
@@ -362,13 +362,13 @@ Apps: Claude desktop Code tab (`docs:desktop`), Claude Code TUI (`docs:interacti
 
 ## 12. Anti-patterns to keep out
 
-| Anti-pattern | Seen in | Dardanus rule |
+| Anti-pattern | Seen in | Monolith rule |
 |---|---|---|
-| Progress that other rows can hide | Dardanus (`view.ts:36-37`); fixed in VS Code with `chat.persistentProgress` | status line outside the list |
-| "Always" without rule and scope | Dardanus card (bugs-reported.md §2) | name rule and destination; say when only "once" is offered |
+| Progress that other rows can hide | Monolith (`view.ts:36-37`); fixed in VS Code with `chat.persistentProgress` | status line outside the list |
+| "Always" without rule and scope | Monolith card (bugs-reported.md §2) | name rule and destination; say when only "once" is offered |
 | Mode labels that do not match behaviour | Cursor allowlist ignored, Codex "full access still asks" | show the live mode; never relabel |
 | Agent-first window without per-change undo | Cursor 3 | hunk and file revert in Changes |
-| Turn diffs from tool edits only | TUI turn views (documented), Dardanus Changes | add git views |
+| Turn diffs from tool edits only | TUI turn views (documented), Monolith Changes | add git views |
 | Chats falling out of their project | Codex worktree threads | worktree chats stay in their project |
 | Colour-only status | VS Code extension tab dots | glyph plus text, ui-v2 §3 |
 | Account rotation for capacity | third-party Codex switchers | constraint 5; never |

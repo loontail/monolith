@@ -74,7 +74,7 @@ function newer(a: string, b: string): boolean {
 }
 
 /**
- * "Claude Code updated: re-verify" (brief 8.2; W2-04): the version Dardanus finds is newer
+ * "Claude Code updated: re-verify" (brief 8.2; W2-04): the version Monolith finds is newer
  * than the one it was verified with, and the user has not dismissed the note for it. It shows
  * once per version. An older version the gate admits has nothing to re-verify (F1).
  */

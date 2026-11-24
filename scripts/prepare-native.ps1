@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Puts Dardanus's native helpers next to dardanus.exe: the bundled ConPTY and the relay.
+    Puts Monolith's native helpers next to monolith.exe: the bundled ConPTY and the relay.
 
 .DESCRIPTION
-    Dardanus starts every session in the bundled ConPTY (conpty.dll with x64\ and arm64\
-    OpenConsole.exe, ADR 0002) and registers dardanus-relay.exe as the exec-form SessionStart
-    hook and the statusline command (brief 7, A.1, A.5). Both must sit next to dardanus.exe,
+    Monolith starts every session in the bundled ConPTY (conpty.dll with x64\ and arm64\
+    OpenConsole.exe, ADR 0002) and registers monolith-relay.exe as the exec-form SessionStart
+    hook and the statusline command (brief 7, A.1, A.5). Both must sit next to monolith.exe,
     built for the same machine.
 
     0. The target is TAURI_ENV_TARGET_TRIPLE (set by the Tauri CLI) or the rustc host
@@ -14,15 +14,15 @@
     1. scripts\fetch-conpty.ps1 verifies the pinned ConPTY package files in the cache (pinned
        SHA-256 and a valid Microsoft Authenticode signature, on every run) and downloads them
        first when the cache is empty or lacks a file. Nothing unverified is ever copied.
-    2. cargo builds dardanus-relay (debug, or release with -Release). For an arm64 bundle,
+    2. cargo builds monolith-relay (debug, or release with -Release). For an arm64 bundle,
        or a bundle for a target other than the host, it builds with --target <triple>
        (output in <target>\<triple>\<profile>\); the Rust target must be installed.
     3. The verified ConPTY files for the host's machine (the win-x64 or the win-arm64
        conpty.dll as conpty.dll, plus both OpenConsole.exe builds) are copied to
-       <target>\<profile>\, the folder of dardanus.exe for `pnpm dev` and `cargo run` (the
+       <target>\<profile>\, the folder of monolith.exe for `pnpm dev` and `cargo run` (the
        relay is built there already). Without -Bundle the target must be the host.
     4. With -Bundle (the installer build): the relay is staged as
-       apps\desktop\src-tauri\binaries\dardanus-relay-<target triple>.exe (bundle.externalBin)
+       apps\desktop\src-tauri\binaries\monolith-relay-<target triple>.exe (bundle.externalBin)
        and the ConPTY files for the target's machine under apps\desktop\src-tauri\native\
        (bundle.resources); see apps\desktop\src-tauri\tauri.bundle.conf.json.
 
@@ -33,13 +33,13 @@
     script stops.
 
     Offline with an empty cache (or, on an arm64 host, a cache without the win-arm64
-    conpty.dll) the ConPTY step is skipped with a warning (Dardanus then falls back to the
+    conpty.dll) the ConPTY step is skipped with a warning (Monolith then falls back to the
     inbox ConPTY and says so), except with -Bundle, where it fails. A verification failure
     always fails.
 
 .NOTES
     Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\prepare-native.ps1 [-Release] [-Bundle]
-    The cache root is DARDANUS_CONPTY_CACHE or %LOCALAPPDATA%\Dardanus-dev\cache\conpty; the
+    The cache root is MONOLITH_CONPTY_CACHE or %LOCALAPPDATA%\Monolith-dev\cache\conpty; the
     target folder is CARGO_TARGET_DIR or <repo>\target. Keep this file ASCII-only.
 #>
 
@@ -138,7 +138,7 @@ if (-not $Bundle -and $targetTriple -ne $hostTriple) {
 Write-Step "host $hostTriple, target $targetTriple"
 
 # 1. Verified ConPTY files.
-$cacheRoot = if ($env:DARDANUS_CONPTY_CACHE) { $env:DARDANUS_CONPTY_CACHE } else { Join-Path $env:LOCALAPPDATA 'Dardanus-dev\cache\conpty' }
+$cacheRoot = if ($env:MONOLITH_CONPTY_CACHE) { $env:MONOLITH_CONPTY_CACHE } else { Join-Path $env:LOCALAPPDATA 'Monolith-dev\cache\conpty' }
 $fetch = Join-Path $PSScriptRoot 'fetch-conpty.ps1'
 $fetchOut = & powershell -NoProfile -ExecutionPolicy Bypass -File $fetch -CacheRoot $cacheRoot
 $fetchCode = $LASTEXITCODE
@@ -158,7 +158,7 @@ if ($Bundle -and -not (Test-Path -LiteralPath (Join-Path $conptyDir $target.Conp
 }
 
 # 2. The relay.
-$cargoArgs = @('build', '-p', 'dardanus-relay')
+$cargoArgs = @('build', '-p', 'monolith-relay')
 if ($Release) { $cargoArgs += '--release' }
 $relayDir = $outDir
 if ($Bundle -and ($target.Arch -eq 'arm64' -or $targetTriple -ne $hostTriple)) {
@@ -171,11 +171,11 @@ if ($Bundle -and ($target.Arch -eq 'arm64' -or $targetTriple -ne $hostTriple)) {
 }
 & cargo @cargoArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo $($cargoArgs -join ' ') failed with exit code $LASTEXITCODE" }
-$relay = Join-Path $relayDir 'dardanus-relay.exe'
+$relay = Join-Path $relayDir 'monolith-relay.exe'
 if (-not (Test-Path -LiteralPath $relay -PathType Leaf)) { throw "the relay was not built at $relay" }
 Write-Step "relay built: $relay"
 
-# 3. Next to dardanus.exe (the host build).
+# 3. Next to monolith.exe (the host build).
 if ($conptyDir) {
     if (Test-Path -LiteralPath (Join-Path $conptyDir $hostTarget.ConptyDll) -PathType Leaf) {
         Copy-ConptyFiles $conptyDir $outDir $hostTarget
@@ -189,7 +189,7 @@ if ($conptyDir) {
 if ($Bundle) {
     $binaries = Join-Path $tauriDir 'binaries'
     New-Item -ItemType Directory -Force -Path $binaries | Out-Null
-    $stagedRelay = Join-Path $binaries "dardanus-relay-$targetTriple.exe"
+    $stagedRelay = Join-Path $binaries "monolith-relay-$targetTriple.exe"
     Copy-Item -LiteralPath $relay -Destination $stagedRelay -Force
     $builtHash = (Get-FileHash -LiteralPath $relay -Algorithm SHA256).Hash
     $stagedHash = (Get-FileHash -LiteralPath $stagedRelay -Algorithm SHA256).Hash

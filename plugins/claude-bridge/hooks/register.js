@@ -1,9 +1,9 @@
-// Dardanus bridge: the observe-only mod (docs/brief.md A.4, hard constraint 9).
+// Monolith bridge: the observe-only mod (docs/brief.md A.4, hard constraint 9).
 //
-// A fixed template. dardanus-adapter-claude embeds this file and writes it byte for byte
+// A fixed template. monolith-adapter-claude embeds this file and writes it byte for byte
 // into each session's generated plugin as hooks/register.js (the "modules" path in
 // hooks/hooks.json resolves relative to that file, B2 HOOK-57, MOD-09). Per-session
-// values come only from $.env.get of literal DARDANUS_* names (B2 MOD-38:
+// values come only from $.env.get of literal MONOLITH_* names (B2 MOD-38:
 // "$.env.get needs a string-literal name").
 //
 // Rules this file follows (B2 corrections win over the brief):
@@ -137,8 +137,8 @@ export function register(on) {
   // timer (B2 MOD-62).
   on('session.start', async ($, e, next) => {
     instance = Math.random().toString(36).slice(2, 10)
-    const port = await $.env.get('DARDANUS_BRIDGE_PORT')
-    const token = await $.env.get('DARDANUS_BRIDGE_TOKEN')
+    const port = await $.env.get('MONOLITH_BRIDGE_PORT')
+    const token = await $.env.get('MONOLITH_BRIDGE_TOKEN')
     if (typeof port === 'string' && /^[0-9]{1,5}$/.test(port) && typeof token === 'string' && token.length > 0) {
       bridgeUrl = 'http://127.0.0.1:' + port + '/mod/batch'
       bearer = 'Bearer ' + token

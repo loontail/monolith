@@ -1,6 +1,6 @@
 # Verification spike V1: the real CLI over stream-json (W2-02, 2026-11-24)
 
-The first check of Dardanus against the real Claude Code CLI, as planned in
+The first check of Monolith against the real Claude Code CLI, as planned in
 [roadmap.md](roadmap.md) W2-02. It answers the open questions of the earlier packages and lists
 what to fix. No product code changed here; fake-claude's defaults did where the real shape is
 now known.
@@ -23,7 +23,7 @@ replaced, and only the first deltas of a block are kept.
 **What went wrong, and what it means for the answers**
 - **An unintended approval.** In `b2-resume` the script answered every card with a catch-all
   allow, and the folder in its prompt had a typo. Claude then looked for the file itself and the
-  harness allowed a `Glob` for `**/extra.txt` over `%LOCALAPPDATA%\Dardanus-dev` (it returned one
+  harness allowed a `Glob` for `**/extra.txt` over `%LOCALAPPDATA%\Monolith-dev` (it returned one
   file name; no file content was read through it). The harness now denies any call a script did
   not name, by tool and input text.
 - **A turn on Sonnet.** The plan-mode turn of `b1-main` was meant for Haiku. The CLI ran its
@@ -47,7 +47,7 @@ replaced, and only the first deltas of a block are kept.
 | `FORWARD_SUBAGENT_TEXT` | true | keep | subagent text arrives with its `parent_tool_use_id` (b3-background:39) |
 | `BACKGROUND_LIMIT_MS` | 30 min | keep | a background Bash was stopped 1800.0 s after its start (d1-wallclock:33, 127). `BASH_*_TIMEOUT_MS` were not tried |
 | `WAKEUP_GRACE_MS`, `CRON_MAX_AGE_MS` | 5 min, 30 d | keep for now | the fires themselves are not recognised (F2) |
-| `LOCATION` (dardanus-git) | `DardanusHome` | **do not flip yet** | half of S3 is answered; trust carry-over needs the user (below) |
+| `LOCATION` (monolith-git) | `MonolithHome` | **do not flip yet** | half of S3 is answered; trust carry-over needs the user (below) |
 | `STRUCTURED_ELICITATION_HOOK`, `MCP_TOGGLE_LIVE` | true | V2 | not touched |
 
 ## Answers

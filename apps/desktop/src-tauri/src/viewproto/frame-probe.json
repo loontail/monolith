@@ -41,7 +41,7 @@
     {
       "id": "worker-csp-on-response",
       "pass": true,
-      "observed": "default-src 'none'; style-src http://dardanus-view.localhost/pdf/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://dardanus-view.localhost/pdf/ 'wasm-unsafe-eval'; worker-src http://dardanus-view.localhost/pdf/; connect-src http://dardanus-view.localhost/pdf/ http://dardanus-fs.localhost/c/; img-src http://dardanus-view.localhost/pdf/ blob: data:; font-src http://dardanus-view.localhost/pdf/ blob: data:; media-src 'none'; frame-src 'none'"
+      "observed": "default-src 'none'; style-src http://monolith-view.localhost/pdf/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://monolith-view.localhost/pdf/ 'wasm-unsafe-eval'; worker-src http://monolith-view.localhost/pdf/; connect-src http://monolith-view.localhost/pdf/ http://monolith-fs.localhost/c/; img-src http://monolith-view.localhost/pdf/ blob: data:; font-src http://monolith-view.localhost/pdf/ blob: data:; media-src 'none'; frame-src 'none'"
     },
     {
       "id": "worker-ipc-blocked",
@@ -57,7 +57,7 @@
       "observed": {
         "control": "moved",
         "http://tauri.localhost/": "error page, frame-src report",
-        "http://dardanus-fs.localhost/r/x/y": "error page, frame-src report",
+        "http://monolith-fs.localhost/r/x/y": "error page, frame-src report",
         "http://ipc.localhost/app_info": "error page, frame-src report",
         "http://127.0.0.1:9/": "error page, frame-src report",
         "https://example.com/": "error page, frame-src report",
@@ -74,7 +74,7 @@
       "pass": true,
       "observed": {
         "fetch": "blocked: TypeError",
-        "violation": "connect-src http://dardanus-fs.localhost/r/x/docs/spec.pdf"
+        "violation": "connect-src http://monolith-fs.localhost/r/x/docs/spec.pdf"
       }
     },
     {
@@ -88,7 +88,7 @@
           "reason": "MissingAllowOriginHeader"
         },
         "webSocket": "failed",
-        "violation": "connect-src ws://dardanus-view.localhost/"
+        "violation": "connect-src ws://monolith-view.localhost/"
       }
     },
     {
@@ -101,8 +101,8 @@
         "newFunction": "blocked: EvalError",
         "eval": "blocked: EvalError",
         "violations": [
-          "connect-src http://dardanus-fs.localhost/r/x/docs/spec.pdf",
-          "connect-src ws://dardanus-view.localhost/",
+          "connect-src http://monolith-fs.localhost/r/x/docs/spec.pdf",
+          "connect-src ws://monolith-view.localhost/",
           "script-src eval",
           "script-src eval"
         ]
@@ -113,10 +113,10 @@
       "pass": true,
       "observed": {
         "wrongKey": "blocked: TypeError",
-        "invoke": "rejected: app_info not allowed on window \"main\", webview \"main\", URL: http://dardanus-view.localhost/\n\nallowed on: [webviews: \"mai",
-        "appInfo": "status 200: \"app_info not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenced b",
-        "appVersion": "status 200: \"app.version not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreference",
-        "fsReadText": "status 200: \"fs_read_text not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenc"
+        "invoke": "rejected: app_info not allowed on window \"main\", webview \"main\", URL: http://monolith-view.localhost/\n\nallowed on: [webviews: \"mai",
+        "appInfo": "status 200: \"app_info not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://monolith-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenced b",
+        "appVersion": "status 200: \"app.version not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://monolith-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreference",
+        "fsReadText": "status 200: \"fs_read_text not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://monolith-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenc"
       }
     },
     {
@@ -171,7 +171,7 @@
         "remoteInSrcdoc": 0,
         "hasText": true,
         "nestedTitle": "not reachable",
-        "windowTitle": "Dardanus",
+        "windowTitle": "Monolith",
         "outbound": []
       }
     },
@@ -211,7 +211,7 @@
       "id": "model-worker-policy",
       "pass": true,
       "observed": {
-        "csp": "default-src 'none'; style-src http://dardanus-view.localhost/model/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://dardanus-view.localhost/model/ 'wasm-unsafe-eval'; worker-src http://dardanus-view.localhost/model/; connect-src http://dardanus-view.localhost/model/ http://dardanus-fs.localhost/c/; img-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'",
+        "csp": "default-src 'none'; style-src http://monolith-view.localhost/model/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://monolith-view.localhost/model/ 'wasm-unsafe-eval'; worker-src http://monolith-view.localhost/model/; connect-src http://monolith-view.localhost/model/ http://monolith-fs.localhost/c/; img-src 'none'; font-src 'none'; media-src 'none'; frame-src 'none'",
         "worker": {
           "newFunction": "blocked: EvalError",
           "eval": "blocked: EvalError",

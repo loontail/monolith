@@ -51,7 +51,7 @@ thread_local! {
     static ST: RefCell<State> = RefCell::new(State::default());
 }
 
-/// Virtual keys the AcceleratorKeyPressed handler marks as handled (Dardanus would forward
+/// Virtual keys the AcceleratorKeyPressed handler marks as handled (Monolith would forward
 /// these chords to its own UI instead of the page).
 pub static HANDLED_KEYS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
@@ -499,7 +499,7 @@ pub fn blocked_url(uri: &str) -> bool {
     // Local-folder hosts (a folder mapping or our own handler) are answered inside
     // WebView2 and never resolve: `.test` is reserved (RFC 6761).
     if let Some(rest) = lower.strip_prefix("https://")
-        && rest.split(['/', ':', '?', '#']).next().is_some_and(|h| h.ends_with(".dardanus.test"))
+        && rest.split(['/', ':', '?', '#']).next().is_some_and(|h| h.ends_with(".monolith.test"))
     {
         return false;
     }

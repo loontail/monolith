@@ -25,8 +25,8 @@ fn main() {
     }
     let mut out = std::io::stdout();
     let seqs: &[(&str, &str)] = &[
-        ("title OSC 0 (BEL)", "\x1b]0;dardanus-title-0\x07"),
-        ("title OSC 2 (ST)", "\x1b]2;dardanus-title-2\x1b\\"),
+        ("title OSC 0 (BEL)", "\x1b]0;monolith-title-0\x07"),
+        ("title OSC 2 (ST)", "\x1b]2;monolith-title-2\x1b\\"),
         ("bare BEL", "\x07"),
         ("OSC 7501 capability query", "\x1b]7501;?\x1b\\"),
         ("OSC 7501 status report", "\x1b]7501;state=working\x1b\\"),

@@ -49,7 +49,6 @@
     </IconButton>
     <div
       class={cn('ml-1 flex min-w-0 items-center gap-2 transition-opacity duration-200', dim && 'opacity-50')}
-      style:--mark-whorl={ui.sidebarOpen ? 'var(--sidebar)' : 'var(--background)'}
     >
       <Mark size={15} />
       <span class="eyebrow mt-px text-muted-foreground">{t('app.brand')}</span>

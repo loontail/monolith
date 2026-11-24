@@ -68,7 +68,7 @@ impl Cli {
     }
 
     fn mcp(&mut self, message: Value) -> String {
-        self.request(json!({ "subtype": "mcp_message", "server_name": "dardanus-browser", "message": message }))
+        self.request(json!({ "subtype": "mcp_message", "server_name": "monolith-browser", "message": message }))
     }
 
     fn mcp_response(&mut self, id: &str, timeout: Duration) -> Value {
@@ -82,7 +82,7 @@ impl Cli {
     fn turn(&mut self, tool: &str, input: Value, skip_permission: bool) -> Value {
         self.tool_seq += 1;
         let tuid = format!("toolu_{}", self.tool_seq);
-        let full = format!("mcp__dardanus-browser__{tool}");
+        let full = format!("mcp__monolith-browser__{tool}");
         let t = Instant::now();
         self.send(&json!({
             "type": "assistant",
@@ -93,7 +93,7 @@ impl Cli {
         if !skip_permission {
             let id = self.request(json!({
                 "subtype": "can_use_tool", "tool_name": full, "input": input, "tool_use_id": tuid,
-                "mcp_server": { "name": "dardanus-browser", "source": "sdk" },
+                "mcp_server": { "name": "monolith-browser", "source": "sdk" },
             }));
             let r = self.wait(&id, Duration::from_secs(30));
             decision = r.map(|v| v["response"]["response"].clone()).unwrap_or(json!({ "behavior": "timeout" }));
@@ -168,7 +168,7 @@ fn main() {
     };
     checks.insert("hostInitialize".into(), init["request"].clone());
     let rid = init["request_id"].clone();
-    cli.send(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": rid, "response": { "commands": [], "mcp_servers_applied": ["dardanus-browser"] } } }));
+    cli.send(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": rid, "response": { "commands": [], "mcp_servers_applied": ["monolith-browser"] } } }));
 
     // 2. The MCP handshake through mcp_message.
     let t = Instant::now();
@@ -189,7 +189,7 @@ fn main() {
             "tools": tools["result"]["tools"].as_array().map(|a| a.iter().map(|t| t["name"].clone()).collect::<Vec<_>>()),
         }),
     );
-    cli.send(&json!({ "type": "system", "subtype": "init", "session_id": "fake", "mcp_servers": [{ "name": "dardanus-browser", "status": "connected", "source": "sdk" }] }));
+    cli.send(&json!({ "type": "system", "subtype": "init", "session_id": "fake", "mcp_servers": [{ "name": "monolith-browser", "status": "connected", "source": "sdk" }] }));
 
     // 3. Turns over the session-local test page.
     let url = format!("http://127.0.0.1:{port}/ax.html");
@@ -233,7 +233,7 @@ fn main() {
         json!({ "ms": t.elapsed().as_millis() as u64, "cancelAck": cancel_ack, "cancelledResponse": never_resp }),
     );
 
-    // 6. A client that skips can_use_tool meets Dardanus's own gates.
+    // 6. A client that skips can_use_tool meets Monolith's own gates.
     cli.turn("browser_navigate", json!({ "url": "https://example.com/" }), true);
     cli.turn("browser_navigate", json!({ "url": "http://tauri.localhost/" }), true);
     cli.turn("browser_navigate", json!({ "url": "file:///C:/Windows/win.ini" }), true);
@@ -250,7 +250,7 @@ fn main() {
         .collect();
     cli.send(&json!({
         "type": "assistant",
-        "message": { "role": "assistant", "content": ids.iter().map(|i| json!({ "type": "tool_use", "id": i, "name": "mcp__dardanus-browser__browser_console", "input": {} })).collect::<Vec<_>>() },
+        "message": { "role": "assistant", "content": ids.iter().map(|i| json!({ "type": "tool_use", "id": i, "name": "mcp__monolith-browser__browser_console", "input": {} })).collect::<Vec<_>>() },
     }));
     let calls: Vec<String> = ids
         .iter()

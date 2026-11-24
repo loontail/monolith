@@ -1,7 +1,7 @@
-//! One Dardanus per data root (review finding: a second instance swept the first one's
+//! One Monolith per data root (review finding: a second instance swept the first one's
 //! live runtime folders and expired its cards).
 //!
-//! The guard is `<DARDANUS_HOME>\instance.lock`, opened for writing with read-only sharing
+//! The guard is `<MONOLITH_HOME>\instance.lock`, opened for writing with read-only sharing
 //! and held for the life of the process; Windows releases it when the process ends, crash
 //! included. A second instance's open fails with a sharing violation before it sweeps,
 //! migrates or starts anything: it reads the first one's process id from the file, brings
@@ -159,6 +159,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn focusing_a_process_without_a_window_finds_nothing() {
-        assert!(!focus_main_window(std::process::id(), "Dardanus test window that does not exist"));
+        assert!(!focus_main_window(std::process::id(), "Monolith test window that does not exist"));
     }
 }

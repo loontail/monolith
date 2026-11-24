@@ -1,7 +1,7 @@
 <script lang="ts">
   // What the slot shows while there is no page (W4-08b): a new tab, the first-use question,
   // starting, and every way a page can be gone. The engine's own error page is off, so these
-  // are Dardanus's words. No state here offers another account (C5): the actions are reload,
+  // are Monolith's words. No state here offers another account (C5): the actions are reload,
   // open again and try again, on the user's click.
   import ShieldQuestion from '@lucide/svelte/icons/shield-question';
   import { errorKey, LOAD_ERROR, siteOf } from '$lib/browser/model';

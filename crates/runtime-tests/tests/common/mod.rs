@@ -1,4 +1,4 @@
-//! The harness: a temporary DARDANUS_HOME, the real bridge, fake-claude as the CLI and an
+//! The harness: a temporary MONOLITH_HOME, the real bridge, fake-claude as the CLI and an
 //! event recorder.
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
@@ -7,14 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest};
-use dardanus_adapter_claude::console::ConptyPreference;
-use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
-use dardanus_adapter_claude::policy::{NoRegistry, PolicyConfig};
-use dardanus_adapter_claude::session::{ClaudeSession, SessionOptions};
-use dardanus_adapter_claude::signin::SignInVerdict;
-use dardanus_adapter_claude::structured::{ChatRequest, ChatSession};
-use dardanus_core::{
+use monolith_adapter_claude::adapter::{AdapterConfig, AdapterError, BaseEnv, ClaudeAdapter, LaunchRequest};
+use monolith_adapter_claude::console::ConptyPreference;
+use monolith_adapter_claude::hub::{BridgeHub, bridge_config};
+use monolith_adapter_claude::policy::{NoRegistry, PolicyConfig};
+use monolith_adapter_claude::session::{ClaudeSession, SessionOptions};
+use monolith_adapter_claude::signin::SignInVerdict;
+use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
+use monolith_core::{
     Event, EventKind, EventStream, OutputStream, Paths, Profile, Project, ProjectId, ProviderId, Session,
     SessionHandle, SessionId, SessionStatus, StartSession, Timestamp, TransportKind, VendorSessionRef,
 };
@@ -193,14 +193,14 @@ impl Harness {
 
     pub fn session(&self, profile: &Profile) -> Session {
         Session {
-            id: dardanus_adapter_claude::adapter::new_session_id().unwrap(),
+            id: monolith_adapter_claude::adapter::new_session_id().unwrap(),
             provider_id: ProviderId::new("claude"),
             profile_id: profile.id.clone(),
             project_id: self.project.id.clone(),
             worktree_id: None,
             transport: TransportKind::Pty,
             vendor_sessions: vec![VendorSessionRef {
-                vendor_session_id: dardanus_adapter_claude::adapter::new_vendor_session_id(),
+                vendor_session_id: monolith_adapter_claude::adapter::new_vendor_session_id(),
                 transcript_path: None,
                 started_at: Timestamp(1),
             }],
@@ -210,7 +210,7 @@ impl Harness {
             created_at: Timestamp(1),
             archived: false,
             // The identity the chat starts under (T10): the profile's pin now.
-            started_identity: profile.identity_pin.as_ref().map(dardanus_adapter_claude::identity::pin_fingerprint),
+            started_identity: profile.identity_pin.as_ref().map(monolith_adapter_claude::identity::pin_fingerprint),
             fork: None,
         }
     }
@@ -435,7 +435,7 @@ pub fn session_id(s: &ClaudeSession) -> SessionId {
 // ---------------------------------------------------------------------------------------
 
 impl Harness {
-    /// A stored chat session of `profile` (stream-json transport, a Dardanus-assigned id).
+    /// A stored chat session of `profile` (stream-json transport, a Monolith-assigned id).
     pub fn chat_session(&self, profile: &Profile) -> Session {
         let mut s = self.session(profile);
         s.transport = TransportKind::StreamJson;
@@ -444,8 +444,8 @@ impl Harness {
 
     /// The fingerprint the user would trust for the project folder now.
     pub fn trusted(&self) -> String {
-        let cwd = dardanus_adapter_claude::adapter::normalize_cwd(&self.project.path).unwrap();
-        dardanus_adapter_claude::trust::inspect(&cwd).fingerprint
+        let cwd = monolith_adapter_claude::adapter::normalize_cwd(&self.project.path).unwrap();
+        monolith_adapter_claude::trust::inspect(&cwd).fingerprint
     }
 
     /// Opens a trusted chat (no process yet) with `mode` as its permission mode.

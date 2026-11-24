@@ -7,7 +7,7 @@
 //!   Store alias in `%LOCALAPPDATA%\Microsoft\WindowsApps`.
 //! - Windows PowerShell and Command Prompt: `%SystemRoot%\System32`.
 //! - Git Bash: `bin\bash.exe` of the Git for Windows folder that holds the `git.exe`
-//!   `dardanus-git` locates (never a `bash.exe` from `PATH`: `System32\bash.exe` is WSL's).
+//!   `monolith-git` locates (never a `bash.exe` from `PATH`: `System32\bash.exe` is WSL's).
 //! - WSL: `%SystemRoot%\System32\wsl.exe`, offered only when WSL itself is installed
 //!   (`%ProgramFiles%\WSL\wsl.exe`, the package every current WSL installs). The inbox
 //!   `wsl.exe` alone is a stub that offers to install WSL on a key press.
@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// A shell Dardanus can start in the panel.
+/// A shell Monolith can start in the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum ShellKind {
@@ -131,7 +131,7 @@ pub fn detect_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> V
                     Some(sys.join(r"WindowsPowerShell\v1.0\powershell.exe")).filter(|p| is_file(p))
                 }
                 ShellKind::Cmd => Some(sys.join("cmd.exe")).filter(|p| is_file(p)),
-                ShellKind::GitBash => dardanus_git::locate_in(env, is_file).and_then(|git| git_bash(&git, is_file)),
+                ShellKind::GitBash => monolith_git::locate_in(env, is_file).and_then(|git| git_bash(&git, is_file)),
                 ShellKind::Wsl => wsl(env, is_file),
             }?;
             Some(ShellProgram { kind, program, args: kind.args() })

@@ -9,10 +9,10 @@ export const app: MockArea = {
   api: () => ({
     appInfo: async () =>
       okData({
-        name: 'Dardanus',
+        name: 'Monolith',
         version: '0.1.0',
         debug: true,
-        dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Dardanus-dev\\mock',
+        dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\mock',
         storage: 'memory',
         warnings: [],
         build: {

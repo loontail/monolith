@@ -118,6 +118,6 @@ describe('Claude’s changes in the editor (W4-03)', () => {
     ).toEqual([false, false]);
     // Placing the marks changes no text: the buttons only raise `${REVIEW_EVENT}` for the tab.
     expect(state.doc.toString()).toBe(edited);
-    expect(REVIEW_EVENT).toBe('dardanus-review');
+    expect(REVIEW_EVENT).toBe('monolith-review');
   });
 });

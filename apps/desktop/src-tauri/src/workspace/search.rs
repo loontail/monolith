@@ -1,4 +1,4 @@
-//! Quick open and find in files (W4-05; ide §4.3): the commands over `dardanus-workspace`'s
+//! Quick open and find in files (W4-05; ide §4.3): the commands over `monolith-workspace`'s
 //! file index and search. Each takes a root id the core handed out; every file is read
 //! through the guard, and protected files are never indexed, listed or searched.
 //!
@@ -14,9 +14,9 @@
 
 use std::sync::Arc;
 
-use dardanus_core::RootId;
-use dardanus_core::search::{QuickOpenResult, ReplaceFile, ReplaceOutcome, SearchEvent, SearchOptions, SearchSummary};
-use dardanus_workspace::Workspace;
+use monolith_core::RootId;
+use monolith_core::search::{QuickOpenResult, ReplaceFile, ReplaceOutcome, SearchEvent, SearchOptions, SearchSummary};
+use monolith_workspace::Workspace;
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -55,9 +55,9 @@ pub async fn ws_search(
     options: SearchOptions,
     on_event: Channel<SearchEvent>,
 ) -> Result<u64, CommandError> {
-    dardanus_workspace::search::compile(&options).map_err(|_| pattern_error())?;
+    monolith_workspace::search::compile(&options).map_err(|_| pattern_error())?;
     if ws.root(&root).is_none_or(|r| r.is_file) {
-        return Err(fs_error(dardanus_core::workspace::FsErrorCode::Invalid));
+        return Err(fs_error(monolith_core::workspace::FsErrorCode::Invalid));
     }
     let ws = Arc::clone(&ws);
     let (id, cancel) = ws.begin_search();
@@ -97,7 +97,7 @@ pub async fn ws_replace(
     if files.len() > REPLACE_CAP {
         return Err(CommandError::invalid("too many files in one replace"));
     }
-    dardanus_workspace::search::compile(&options).map_err(|_| pattern_error())?;
+    monolith_workspace::search::compile(&options).map_err(|_| pattern_error())?;
     let ws = Arc::clone(&ws);
     blocking(move || ws.replace(&root, &options, &replacement, &files).map_err(fs_error)).await
 }

@@ -85,7 +85,7 @@ fn scratch_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     let local = std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA is set");
-    PathBuf::from(local).join("Dardanus-dev").join("scratch").join("w3-10")
+    PathBuf::from(local).join("Monolith-dev").join("scratch").join("w3-10")
 }
 
 #[tauri::command]

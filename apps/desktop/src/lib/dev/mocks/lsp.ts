@@ -1,5 +1,5 @@
 // DEV ONLY. The language-server manager in the dev mocks (W4-12): an excerpt of the real
-// catalog (crates/dardanus-lsp-manager/catalog/servers.toml), a store in memory, downloads that
+// catalog (crates/monolith-lsp-manager/catalog/servers.toml), a store in memory, downloads that
 // advance on a timer (the simulated network), detection with one installed Ruff on PATH, and
 // update checks. Nothing here fetches. Paths use placeholders.
 //
@@ -13,7 +13,7 @@ import { lspPrompts } from '$lib/stores';
 import { fail, later, ok, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
-const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Dardanus\\lsp';
+const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\lsp';
 const GH = [
   'github.com',
   'api.github.com',
@@ -124,7 +124,7 @@ function catalog(): LspServer[] {
       downloadSize: 13771887,
       verification: ['npmLockfile'],
       runtime: { ...node, min: '18.0.0' },
-      note: 'Installed with npm from Dardanus’s reviewed lockfile (33 packages); no install script runs.',
+      note: 'Installed with npm from Monolith’s reviewed lockfile (33 packages); no install script runs.',
     }),
     entry({
       id: 'bash-language-server',

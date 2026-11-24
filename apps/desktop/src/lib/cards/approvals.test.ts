@@ -64,7 +64,7 @@ describe('cards say why they ask (P23, B13, G12)', () => {
   it('copies the CLI’s fields and names an ask rule with its source', () => {
     const p = permissionPayload(ruleCard('s1', NOW));
     expect(p).toMatchObject({
-      displayTitle: 'Claude wants to run cargo publish -p dardanus-bridge --dry-run',
+      displayTitle: 'Claude wants to run cargo publish -p monolith-bridge --dry-run',
       description: 'Packages the crate without uploading it',
       decisionReasonType: 'rule',
       matchedAskRule: { source: 'projectSettings', toolName: 'Bash', ruleContent: 'cargo publish:*' },
@@ -85,7 +85,7 @@ describe('cards say why they ask (P23, B13, G12)', () => {
     expect(out).toContain('Bash(cargo publish:*)');
     // The CLI's sentence is the title; the tool name stays in the eyebrow.
     expect(cardHeadline(ruleCard('s1', NOW))).toBe(
-      'Claude wants to run cargo publish -p dardanus-bridge --dry-run',
+      'Claude wants to run cargo publish -p monolith-bridge --dry-run',
     );
     expect(out).toContain('Packages the crate without uploading it');
   });

@@ -45,18 +45,18 @@ const READ_SESSION = [
 ].join('\n');
 
 const TEST_FAIL = [
-  '   Compiling dardanus-pty v0.1.0 (C:\\src\\dardanus\\crates\\dardanus-pty)',
-  'error[E0432]: unresolved import `dardanus_pty::MAX_ROWS`',
-  ' --> crates\\dardanus-pty\\tests\\resize.rs:3:30',
+  '   Compiling monolith-pty v0.1.0 (C:\\src\\monolith\\crates\\monolith-pty)',
+  'error[E0432]: unresolved import `monolith_pty::MAX_ROWS`',
+  ' --> crates\\monolith-pty\\tests\\resize.rs:3:30',
   '  |',
-  '3 | use dardanus_pty::{MAX_COLS, MAX_ROWS};',
+  '3 | use monolith_pty::{MAX_COLS, MAX_ROWS};',
   '  |                              ^^^^^^^^ no `MAX_ROWS` in the root',
   '',
-  'error: could not compile `dardanus-pty` (test "resize") due to 1 previous error',
+  'error: could not compile `monolith-pty` (test "resize") due to 1 previous error',
 ].join('\n');
 
 const TEST_OK = [
-  '   Compiling dardanus-pty v0.1.0 (C:\\src\\dardanus\\crates\\dardanus-pty)',
+  '   Compiling monolith-pty v0.1.0 (C:\\src\\monolith\\crates\\monolith-pty)',
   '    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.84s',
   '     Running tests\\resize.rs',
   '',
@@ -97,27 +97,27 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
   s.user('Add a resize clamp to the PTY session and cover it with a test. Keep the public API as it is.');
   s.status('working');
   s.thinking(
-    'The resize path is in crates/dardanus-pty/src/session.rs. Before changing it I want to see where the size comes from and whether the runtime already clamps it, so I do not clamp twice with different limits.',
+    'The resize path is in crates/monolith-pty/src/session.rs. Before changing it I want to see where the size comes from and whether the runtime already clamps it, so I do not clamp twice with different limits.',
     8200,
   );
-  s.tool('Read', 'read', { file_path: p('crates/dardanus-pty/src/session.rs') }, READ_SESSION);
+  s.tool('Read', 'read', { file_path: p('crates/monolith-pty/src/session.rs') }, READ_SESSION);
   s.tool(
     'Read',
     'read',
-    { file_path: p('crates/dardanus-pty/src/lib.rs') },
+    { file_path: p('crates/monolith-pty/src/lib.rs') },
     'pub mod session;\npub use session::Session;',
   );
   s.tool(
     'Grep',
     'search',
     { pattern: 'ResizePseudoConsole', path: p('crates') },
-    'crates\\dardanus-pty\\src\\session.rs:48:    unsafe { ResizePseudoConsole(self.handle, size) }?;\ncrates\\dardanus-pty\\src\\replay.rs:12://! ResizePseudoConsole is called\ncrates\\dardanus-pty\\tests\\conpty.rs:77:    // ResizePseudoConsole',
+    'crates\\monolith-pty\\src\\session.rs:48:    unsafe { ResizePseudoConsole(self.handle, size) }?;\ncrates\\monolith-pty\\src\\replay.rs:12://! ResizePseudoConsole is called\ncrates\\monolith-pty\\tests\\conpty.rs:77:    // ResizePseudoConsole',
   );
   s.tool(
     'Glob',
     'search',
-    { pattern: 'crates/dardanus-pty/tests/*.rs' },
-    'crates\\dardanus-pty\\tests\\conpty.rs\ncrates\\dardanus-pty\\tests\\replay.rs',
+    { pattern: 'crates/monolith-pty/tests/*.rs' },
+    'crates\\monolith-pty\\tests\\conpty.rs\ncrates\\monolith-pty\\tests\\replay.rs',
   );
   s.text(
     'The resize goes straight to `ResizePseudoConsole` with no bounds. I’ll clamp it to the limits the runtime already uses and keep the last size for the replay.',
@@ -132,7 +132,7 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
     'Edit',
     'edit',
     {
-      file_path: p('crates/dardanus-pty/src/session.rs'),
+      file_path: p('crates/monolith-pty/src/session.rs'),
       old_string: SESSION_RS_OLD,
       new_string: SESSION_RS_NEW,
     },
@@ -142,7 +142,7 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
     'Edit',
     'edit',
     {
-      file_path: p('crates/dardanus-pty/src/lib.rs'),
+      file_path: p('crates/monolith-pty/src/lib.rs'),
       old_string: 'pub use session::Session;',
       new_string: 'pub use session::{Session, MAX_COLS};',
     },
@@ -152,16 +152,16 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
     'Write',
     'write',
     {
-      file_path: p('crates/dardanus-pty/tests/resize.rs'),
+      file_path: p('crates/monolith-pty/tests/resize.rs'),
       content:
-        'use dardanus_pty::{MAX_COLS, MAX_ROWS};\n\n#[test]\nfn clamps_zero_to_the_minimum() {\n    assert_eq!(clamp(0, 0), (2, 1));\n}\n',
+        'use monolith_pty::{MAX_COLS, MAX_ROWS};\n\n#[test]\nfn clamps_zero_to_the_minimum() {\n    assert_eq!(clamp(0, 0), (2, 1));\n}\n',
     },
     'File created.',
   );
   s.tool(
     'Bash',
     'bash',
-    { command: 'cargo test -p dardanus-pty --test resize', description: 'Run the resize test' },
+    { command: 'cargo test -p monolith-pty --test resize', description: 'Run the resize test' },
     { error: TEST_FAIL },
     { ms: 7400 },
   );
@@ -170,13 +170,13 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
     'Edit',
     'edit',
     {
-      file_path: p('crates/dardanus-pty/src/lib.rs'),
+      file_path: p('crates/monolith-pty/src/lib.rs'),
       old_string: 'pub use session::{Session, MAX_COLS};',
       new_string: 'pub use session::{Session, MAX_COLS, MAX_ROWS};',
     },
     'The file was updated.',
   );
-  s.tool('Bash', 'bash', { command: 'cargo test -p dardanus-pty --test resize' }, TEST_OK, { ms: 6900 });
+  s.tool('Bash', 'bash', { command: 'cargo test -p monolith-pty --test resize' }, TEST_OK, { ms: 6900 });
   s.subagent(
     'Explore',
     'Check the other callers of resize',
@@ -257,7 +257,7 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
   s.tool(
     'Bash',
     'bash',
-    { command: 'cargo test -p dardanus-bridge -- --nocapture' },
+    { command: 'cargo test -p monolith-bridge -- --nocapture' },
     'test result: ok. 41 passed; 0 failed; finished in 2.03s',
     { ms: 2100 },
   );
@@ -284,7 +284,7 @@ export function longHistory(id: string): Script {
   for (let i = 0; i < 1000; i++) {
     const topic = topics[i % topics.length] ?? 'it';
     s.user(`Step ${i + 1}: look at ${topic} again and tell me what changed.`, [], 60);
-    s.tool('Read', 'read', { file_path: p(`crates/dardanus-core/src/m${i % 40}.rs`) }, '…', { ms: 40 });
+    s.tool('Read', 'read', { file_path: p(`crates/monolith-core/src/m${i % 40}.rs`) }, '…', { ms: 40 });
     const long = i % 9 === 0;
     s.text(
       long
@@ -361,7 +361,7 @@ export function reply(id: string, n: number, text: string, opts: { slow?: boolea
   s.tool(
     'Bash',
     'bash',
-    { command: 'cargo test -p dardanus-desktop statusline' },
+    { command: 'cargo test -p monolith-desktop statusline' },
     'test result: ok. 12 passed; 0 failed',
     { ms: 1400 },
   );

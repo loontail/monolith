@@ -80,7 +80,7 @@ export class LspStore {
     return [...all.filter((s) => s.kind === 'server'), ...all.filter((s) => s.kind !== 'server')];
   }
 
-  /** Reads the overview. Local only: no request leaves Dardanus. */
+  /** Reads the overview. Local only: no request leaves Monolith. */
   async load(): Promise<void> {
     if (!this.available || this.loading) return;
     this.loading = true;

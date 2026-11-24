@@ -11,7 +11,7 @@ export const intel = area(['intel.', 'problems.'], {
   'intel.confirm.local':
     'This program is inside the folder itself, so it is part of the repository. Start it only if you trust the repository.',
   'intel.confirm.program': 'Runs',
-  'intel.confirm.source.managed': 'Downloaded and verified by Dardanus, version {version}',
+  'intel.confirm.source.managed': 'Downloaded and verified by Monolith, version {version}',
   'intel.confirm.source.installed': 'Installed on this computer',
   'intel.confirm.source.custom': 'A custom server you set up',
   'intel.confirm.start': 'Start',
@@ -51,7 +51,7 @@ export const intel = area(['intel.', 'problems.'], {
   'intel.actions.preferred': 'Preferred',
   'intel.output.title': '{name}: output',
   'intel.output.empty': 'The server wrote nothing to its error output.',
-  'intel.output.note': 'Kept in memory only, never written to Dardanus’s logs.',
+  'intel.output.note': 'Kept in memory only, never written to Monolith’s logs.',
   'intel.output.close': 'Close',
   'intel.settings.title': 'Code intelligence by language',
   'intel.settings.body':

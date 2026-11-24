@@ -273,7 +273,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       type: 'notice',
       message: i18n.t(`activity.held.${reason}`),
       level: 'info',
-      source: 'dardanus',
+      source: 'monolith',
       key: null,
       code: 'idleCeilingHeld',
     };
@@ -286,7 +286,7 @@ export const taskParsers: EventParsers<TaskEvent> = {
       type: 'notice',
       message: chat ? i18n.t('activity.evicted', { chat }) : i18n.t('activity.evicted.untitled'),
       level: 'notice',
-      source: 'dardanus',
+      source: 'monolith',
       key: null,
       code: 'chatEvicted',
     };

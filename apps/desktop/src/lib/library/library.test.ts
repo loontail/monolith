@@ -547,7 +547,7 @@ describe('the adopted default login asks once more (D5)', () => {
     expect(port.run).toHaveBeenCalledTimes(2);
   });
 
-  it('never confirms it for a Dardanus account', async () => {
+  it('never confirms it for a Monolith account', async () => {
     const port = fakePort();
     const s = store(port);
     await s.show('work');
@@ -730,7 +730,7 @@ describe('the lists', () => {
     expect(applyOutcome(l, { kind: 'disable', id, scope: 'user' }, outcome({ ok: false }))).toBe(l);
   });
 
-  it('mark what changed outside Dardanus, and whether a chat ran meanwhile', async () => {
+  it('mark what changed outside Monolith, and whether a chat ran meanwhile', async () => {
     const port = fakePort();
     let runs = false;
     const s = new LibraryStore({ port: () => port, chatRuns: () => runs, now: slow() });
@@ -753,7 +753,7 @@ describe('the lists', () => {
       ['@other', 'added'],
     ]);
     expect(s.changedDuringChat).toBe(true);
-    // What Dardanus changed itself is not marked.
+    // What Monolith changed itself is not marked.
     const own = new Set(ownIds(install({ id: 'x@acme-tools' }), outcome()));
     expect(
       outsideChanges(lists(), lists({ installed: [plugin(), plugin({ id: 'x@acme-tools' })] }), own).size,

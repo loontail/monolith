@@ -1,4 +1,4 @@
-title = "Dardanus gitleaks config"
+title = "Monolith gitleaks config"
 
 [extend]
 useDefault = true

@@ -443,7 +443,7 @@ export async function loadGltf(bytes: Uint8Array, context: GltfContext): Promise
     };
     const cache = new Map<string, Promise<Texture | null>>();
     return {
-      name: 'dardanus',
+      name: 'monolith',
       loadTexture(i: number) {
         const def = (json.textures as Json[])[i] ?? {};
         const key = `${String(def.source)}:${String(def.sampler)}`;

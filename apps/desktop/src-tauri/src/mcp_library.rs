@@ -5,23 +5,23 @@
 //! - `library_mcp_plan` and `library_mcp_remove_plan` say exactly what a click would run (no
 //!   process). The run commands refuse anything else than the plan that was shown
 //!   (`planNotShown`), and every guard of the adapter applies
-//!   ([`dardanus_adapter_claude::extmcp`]).
+//!   ([`monolith_adapter_claude::extmcp`]).
 //! - A registry entry is added from the page the user loaded (registry.rs): the webview names
 //!   the entry and hands over the values typed for it, never a package, version or URL.
 //! - Values the user typed live in the call only. They reach the CLI on stdin (a client secret
 //!   in one child's environment), and are never logged, stored or returned.
 //! - `library_mcp_sign_in` is the CLI's own `claude mcp login <name>` (as in a chat, W3-02a):
-//!   its output is dropped, and Dardanus never sees a token.
+//!   its output is dropped, and Monolith never sees a token.
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use dardanus_adapter_claude::extcli::ExtFolder;
-use dardanus_adapter_claude::mcp_login::{McpLoginFolder, check_server_name};
-use dardanus_adapter_claude::structured::UserAction;
-use dardanus_core::library::LibraryScope;
-use dardanus_core::mcp_library::{McpAddRequest, McpDraft, McpOutcome, McpPlan, McpRemoval};
-use dardanus_core::{Profile, ProfileId, ProjectId, SessionHandle};
+use monolith_adapter_claude::extcli::ExtFolder;
+use monolith_adapter_claude::mcp_login::{McpLoginFolder, check_server_name};
+use monolith_adapter_claude::structured::UserAction;
+use monolith_core::library::LibraryScope;
+use monolith_core::mcp_library::{McpAddRequest, McpDraft, McpOutcome, McpPlan, McpRemoval};
+use monolith_core::{Profile, ProfileId, ProjectId, SessionHandle};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -60,7 +60,7 @@ pub(crate) fn draft(rt: &Runtime, registries: &Registries, request: McpAddReques
     }
 }
 
-fn problem(p: dardanus_core::mcp_library::McpProblem) -> CommandError {
+fn problem(p: monolith_core::mcp_library::McpProblem) -> CommandError {
     CommandError::refused(p.code, p.message)
 }
 
@@ -243,7 +243,7 @@ pub struct McpSignInRequest {
     pub project_id: Option<ProjectId>,
     pub server: String,
     pub scope: LibraryScope,
-    /// The user confirmed "This changes your own Claude Code setup outside Dardanus".
+    /// The user confirmed "This changes your own Claude Code setup outside Monolith".
     pub own_setup_confirmed: bool,
     pub mode: LoginMode,
     /// The console's size (console mode).

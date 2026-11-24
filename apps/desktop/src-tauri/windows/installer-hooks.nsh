@@ -1,10 +1,10 @@
-; Dardanus NSIS installer hooks (bundle.windows.nsis.installerHooks in
+; Monolith NSIS installer hooks (bundle.windows.nsis.installerHooks in
 ; tauri.bundle.conf.json).
 ;
 ; Why: Tauri's per-user NSIS template defaults $INSTDIR to $LOCALAPPDATA\${PRODUCTNAME},
-; which for Dardanus is %LOCALAPPDATA%\Dardanus: the release data root (brief 6.4). The
+; which for Monolith is %LOCALAPPDATA%\Monolith: the release data root (brief 6.4). The
 ; program files must not land in the data root, and Tauri has no config key for the
-; install folder, so these hooks move that one folder to %LOCALAPPDATA%\Programs\Dardanus,
+; install folder, so these hooks move that one folder to %LOCALAPPDATA%\Programs\Monolith,
 ; the usual per-user program folder:
 ;   - MUI_CUSTOMFUNCTION_GUIINIT runs from .onGUIInit, after the template's .onInit set
 ;     the default (or restored a previous install location), so the directory page
@@ -21,22 +21,22 @@
 
 !include LogicLib.nsh
 
-!define DARDANUS_DATA_ROOT "$LOCALAPPDATA\Dardanus"
-!define DARDANUS_PROGRAM_DIR "$LOCALAPPDATA\Programs\Dardanus"
+!define MONOLITH_DATA_ROOT "$LOCALAPPDATA\Monolith"
+!define MONOLITH_PROGRAM_DIR "$LOCALAPPDATA\Programs\Monolith"
 
-Function DardanusGuiInit
-  ${If} $INSTDIR == "${DARDANUS_DATA_ROOT}"
-  ${OrIf} $INSTDIR == "${DARDANUS_DATA_ROOT}\"
-    StrCpy $INSTDIR "${DARDANUS_PROGRAM_DIR}"
+Function MonolithGuiInit
+  ${If} $INSTDIR == "${MONOLITH_DATA_ROOT}"
+  ${OrIf} $INSTDIR == "${MONOLITH_DATA_ROOT}\"
+    StrCpy $INSTDIR "${MONOLITH_PROGRAM_DIR}"
   ${EndIf}
 FunctionEnd
-!define MUI_CUSTOMFUNCTION_GUIINIT DardanusGuiInit
+!define MUI_CUSTOMFUNCTION_GUIINIT MonolithGuiInit
 
 !macro NSIS_HOOK_PREINSTALL
-  ${If} $INSTDIR == "${DARDANUS_DATA_ROOT}"
-  ${OrIf} $INSTDIR == "${DARDANUS_DATA_ROOT}\"
-    StrCpy $INSTDIR "${DARDANUS_PROGRAM_DIR}"
+  ${If} $INSTDIR == "${MONOLITH_DATA_ROOT}"
+  ${OrIf} $INSTDIR == "${MONOLITH_DATA_ROOT}\"
+    StrCpy $INSTDIR "${MONOLITH_PROGRAM_DIR}"
     SetOutPath $INSTDIR
-    DetailPrint "${DARDANUS_DATA_ROOT} holds the Dardanus data; installing to $INSTDIR instead."
+    DetailPrint "${MONOLITH_DATA_ROOT} holds the Monolith data; installing to $INSTDIR instead."
   ${EndIf}
 !macroend

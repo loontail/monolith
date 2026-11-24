@@ -3,7 +3,7 @@
   import { cn, type WithElementRef } from '$lib/utils.js';
   import type { HTMLButtonAttributes } from 'svelte/elements';
 
-  // Dardanus has no in-app navigation, so buttons are always <button> (no href variant):
+  // Monolith has no in-app navigation, so buttons are always <button> (no href variant):
   // external links go through the confirm dialog (ExternalLink).
   export const buttonVariants = tv({
     base: "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent font-medium select-none transition-[background-color,color,border-color,opacity] duration-150 ease-standard disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",

@@ -14,7 +14,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
 
 - **[high] §3.2 credential stores** (ENV-06) - **Fact:** the macOS Keychain is the only keychain Claude Code documents. No source documents Windows Credential Manager as a Claude Code store; every Windows "Credential Manager" hit is Git Credential Manager. On Windows the login, plugin `sensitive: true` values and very likely the MCP client secrets live in plaintext `<CLAUDE_CONFIG_DIR>\.credentials.json`. The file only inherits its parent ACL; no encryption or DPAPI is described. **Change:**
   - Replace "keychain/Credential Manager entries" with "the macOS Keychain entry (keyed per `CLAUDE_CONFIG_DIR`)". Keep Credential Manager only as an extra precaution, marked "not documented as a Claude Code store".
-  - Add a Windows note: the §9.4 protected DACL (user SID and SYSTEM, inheritance off) is the credential's only protection (the reader's inference), so `DARDANUS_HOME\profiles\` must stay on a local, user-only path (no network share or synced folder).
+  - Add a Windows note: the §9.4 protected DACL (user SID and SYSTEM, inheritance off) is the credential's only protection (the reader's inference), so `MONOLITH_HOME\profiles\` must stay on a local, user-only path (no network share or synced folder).
   - Optional: since 2.1.326 Claude's file tools refuse writes to `.credentials.json`. This complements the §9.4 deny rules but does not replace them.
   
   **Evidence:** authentication.md:224, :226, :227; security.md:67; self-hosted-environments-testing.md:201; settings-reference.md:4376; mcp.md:1122; CHANGELOG:912, :7378.
@@ -27,7 +27,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   
   **Change:**
   - Skip by prefix: `.credentials.json`, `.claude.json`, `backups/`, `remote-settings*`, `policy-limits*`, `ide/`, `.oauth_refresh.lock*`. The only exception stays deleting a whole profile after logout.
-  - Add: "Dardanus never deletes `agent-memory/`, `jobs/`, `daemon/` and leaves `sessions/` to the CLI". `session-env/` is documented as deletable, so do not add it to the keep list.
+  - Add: "Monolith never deletes `agent-memory/`, `jobs/`, `daemon/` and leaves `sessions/` to the CLI". `session-env/` is documented as deletable, so do not add it to the keep list.
   - Spike: list (never open) the sidecar names in a signed-in dev profile and find where the claude.ai-login approval memory lives.
   
   **Evidence:** claude-directory.md:320, :332, :379, :381, :385, :389, :482; permission-modes.md:809; server-managed-settings.md:340, :342, :348; errors.md:6284; vs-code.md:941, :942; CHANGELOG:912, :1002.
@@ -39,10 +39,10 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   `.claude.json` holds account details, per-project trust, personal MCP servers and UI toggles, and may hold an API key that a Console login created. `backups/` holds the five newest `.claude.json` copies plus any copy that would not parse. `claude auth logout` and `/logout` also delete saved MCP logins and plugin secrets (2.1.323, all platforms). **Change:** in §3.2, add this as the rationale; the rule itself is unchanged. In §5.4:
   - Before logout or remove, warn that MCP logins and plugin secrets must be re-entered.
   - If the CLI prints "Your account or API key may still be in the config file. Run claude auth logout.", show it and let the user run logout again.
-  - Dardanus never edits `.claude.json`.
+  - Monolith never edits `.claude.json`.
   
   **Evidence:** authentication.md:226; settings-reference.md:4376; CHANGELOG:9203, :1162, :1360; errors.md:1589, :1600, :1820; mcp.md:1122; sandboxing.md:556; troubleshoot-install.md:1263; claude-directory.md:111, :320.
-- **[medium] §3.2 login-terminal rule** (ENV-67) - **Fact:** `claude setup-token` prints a one-year credential into whatever terminal runs it, including a Dardanus extra terminal. **Change:** apply the login-terminal rules to every terminal: no persisted scrollback, no terminal search indexing, no buffers in crash reports. Optionally detect a typed `claude setup-token` or `claude auth login`. **Evidence:** authentication.md:323.
+- **[medium] §3.2 login-terminal rule** (ENV-67) - **Fact:** `claude setup-token` prints a one-year credential into whatever terminal runs it, including a Monolith extra terminal. **Change:** apply the login-terminal rules to every terminal: no persisted scrollback, no terminal search indexing, no buffers in crash reports. Optionally detect a typed `claude setup-token` or `claude auth login`. **Evidence:** authentication.md:323.
 - **[medium] §3.2 clicked URLs** (ENV-79, ENV-93) - **Fact:** since 2.1.202 the sign-in URL is a single OSC 8 hyperlink, and a link's target can differ from its visible text. Claude Code also opens the browser itself on first login. It refuses to link UNC paths because opening one "can send your Windows credentials to the host it names". **Change:** before opening, show the OSC 8 URI, not the link text. Open http(s) only, never `file://` or UNC targets from terminal output or the mirror. Never intercept the CLI's own browser launch. **Evidence:** CHANGELOG:6922; env-vars.md:493; authentication.md:13; fullscreen.md:108; permissions.md:286.
 - **[medium] §3.2, Appendix B.3 short sign-in link** (ENV-78) - **Fact:** 2.1.330 shortened the sign-in link for `/login`, `claude auth login` and `setup-token`. `CLAUDE_CODE_FULL_SIGN_IN_LINK=1` prints the full claude.ai URL instead. The short link's host is undocumented. **Change:** allow the variable in the per-profile allowlist (it is not an identity marker). Spike the short-link host so the "show full URL" confirmation stays meaningful. **Evidence:** env-vars.md:318; CHANGELOG:92.
 
@@ -56,7 +56,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   - Name it in the B.7 test.
   - Treat an "Invalid request header" error that names it as an Appendix B leak.
   
-  **Open:** the readers disagree on the end state. GAP-ENV-03 treats it as a forbidden custom User-Agent, so §5.3 should refuse a spawn env that contains it. ENV-28 calls it the documented honest identification route and proposes a pre-Phase-4 policy ADR on whether structured mode should set an ASCII value such as `Dardanus/<version>`. Both agree it stays unset in all modes until then. It cannot be checked by interception, because §3.3 forbids a proxy. **Evidence:** agent-sdk__typescript.md:562; agent-sdk__python.md:896; errors.md:1238, :1240, :1242, :1254; support-13189465:33.
+  **Open:** the readers disagree on the end state. GAP-ENV-03 treats it as a forbidden custom User-Agent, so §5.3 should refuse a spawn env that contains it. ENV-28 calls it the documented honest identification route and proposes a pre-Phase-4 policy ADR on whether structured mode should set an ASCII value such as `Monolith/<version>`. Both agree it stays unset in all modes until then. It cannot be checked by interception, because §3.3 forbids a proxy. **Evidence:** agent-sdk__typescript.md:562; agent-sdk__python.md:896; errors.md:1238, :1240, :1242, :1254; support-13189465:33.
 - **[high] §3.3, Appendix B.2/B.4 `CLAUDE_AGENT_SDK_*` naming** (GAP-ENV-01, GAP-ENV-02, ENV-27, GAP-ENV-05, GAP-ENV-06, GAP-ENV-07) - **Fact:** the family exists, but its only named member, `CLAUDE_AGENT_SDK_VERSION`, is documented nowhere. No source says a parent session exports it; the documented subprocess exports are `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION` and `CLAUDE_PID`. The documented members are:
   - `CLIENT_APP` (identity);
   - `DISABLE_BUILTIN_AGENTS` (`-p`/SDK only). It removes every built-in subagent, including general-purpose, so an Agent call without `subagent_type` fails.
@@ -84,15 +84,15 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   - Add a note in Appendix B. Isolation via `ANTHROPIC_CONFIG_DIR` stays a spike (ENV-91).
   
   **Evidence:** authentication.md:50, :56, :123, :140, :260, :292, :300, :306; errors.md:1734; CHANGELOG:1553, :1554; cli-reference.md:27; hooks.md:50; server-managed-settings.md:256, :258.
-- **[high] §5.1, §5.3, Appendix B.3 settings `env` can relocate the config dir** (ENV-12) - **Fact:** user settings, `--settings` and managed settings can set `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_TMPDIR`. A settings value "applies in most sessions" over the spawn env; the exceptions are the Desktop app and self-hosted runners, and Dardanus is neither. Project and local settings cannot set it (2.1.251+). Endpoint-managed values apply at startup. Server-managed values are withheld until the fetch confirms, then apply for the rest of the session. **Change:**
+- **[high] §5.1, §5.3, Appendix B.3 settings `env` can relocate the config dir** (ENV-12) - **Fact:** user settings, `--settings` and managed settings can set `CLAUDE_CONFIG_DIR` and `CLAUDE_CODE_TMPDIR`. A settings value "applies in most sessions" over the spawn env; the exceptions are the Desktop app and self-hosted runners, and Monolith is neither. Project and local settings cannot set it (2.1.251+). Endpoint-managed values apply at startup. Server-managed values are withheld until the fetch confirms, then apply for the rest of the session. **Change:**
   - Add this to §5.1 and B.3.
   - In §5.3, keep the `configDirectory` check mandatory before every launch, and add "config directory relocated by a settings `env` entry" as a named refusal reason.
   - Never put either variable in the generated `--settings` env.
   - Flag an `env.CLAUDE_CONFIG_DIR` entry in profile status.
   
   **Evidence:** env-vars.md:86, :103, :107, :451; settings-reference.md:2461, :2468, :2477; server-managed-settings.md:250, :255, :258, :260; CHANGELOG:5056, :5673.
-- **[medium] §5.1, Appendix B.3, §A.11 effective temp path** (ENV-15) - **Fact:** on Windows Claude Code appends `\claude\`, so the tree is `<profile>\tmp\claude\<project-hash>\<session-id>\`, holding `scratchpad\`, `tasks\<id>.output` and `images\`. On native Windows a Bash `$TMPDIR` falls back to it. A user or managed settings value replaces Dardanus's. **Change:** document the effective path and the override. **Evidence:** env-vars.md:429; claude-directory.md:314, :359, :361.
-- **[medium] §5.1, §5.6 temp retention** (ENV-16) - **Fact:** scratchpads last as long as their transcript. Normally the OS clears them because they sit under system temp, and `claude purge` does not touch temp. Under `<profile>\tmp\` with `cleanupPeriodDays: 3650`, scratchpads, pasted images and task outputs, which may hold secrets, would pile up for about 10 years. **Change:** add a Dardanus cleanup policy for `<profile>\tmp\`: remove session trees N days after the session ends, after archiving. Include it in "Delete profile data". **Evidence:** claude-directory.md:363, :409.
+- **[medium] §5.1, Appendix B.3, §A.11 effective temp path** (ENV-15) - **Fact:** on Windows Claude Code appends `\claude\`, so the tree is `<profile>\tmp\claude\<project-hash>\<session-id>\`, holding `scratchpad\`, `tasks\<id>.output` and `images\`. On native Windows a Bash `$TMPDIR` falls back to it. A user or managed settings value replaces Monolith's. **Change:** document the effective path and the override. **Evidence:** env-vars.md:429; claude-directory.md:314, :359, :361.
+- **[medium] §5.1, §5.6 temp retention** (ENV-16) - **Fact:** scratchpads last as long as their transcript. Normally the OS clears them because they sit under system temp, and `claude purge` does not touch temp. Under `<profile>\tmp\` with `cleanupPeriodDays: 3650`, scratchpads, pasted images and task outputs, which may hold secrets, would pile up for about 10 years. **Change:** add a Monolith cleanup policy for `<profile>\tmp\`: remove session trees N days after the session ends, after archiving. Include it in "Delete profile data". **Evidence:** claude-directory.md:363, :409.
 - **[medium] §5.1, Appendix B.2 persisted `CLAUDE_CONFIG_DIR`** (ENV-90) - **Fact:** user-persisted variables appear in the default environment block, and the prefix rule strips them. Default-profile detection would then look at `%USERPROFILE%\.claude` instead of the user's real login directory. **Change:** if the block has `CLAUDE_CONFIG_DIR`, offer that directory as the "existing login" profile. List the stripped persisted `CLAUDE_*` names in the one-time notice. **Evidence:** env-vars.md:42, :451.
 - **[low] §5.1 shared paths** (ENV-14) - **Fact:** these stay outside every profile: `%USERPROFILE%\.local\bin\claude.exe`, the installer's `%USERPROFILE%\.claude\downloads`, `%APPDATA%\Anthropic`, the temp tree (unless `CLAUDE_CODE_TMPDIR` is set), managed settings, and `/heapdump` output on the Desktop, which contains credentials. **Change:** note that `%USERPROFILE%\.claude` can exist from the installer alone, and that heap snapshots land on the Desktop for any profile. **Evidence:** troubleshoot-install.md:125, :731; troubleshooting.md:48.
 
@@ -154,7 +154,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   
   Since 2.1.311 the VS Code extension itself sets `DISABLE_TELEMETRY`, so never setting these is a project choice, not a docs rule. **Change:**
   - B.2: note that these pass through unchanged.
-  - B.4: Dardanus never sets them.
+  - B.4: Monolith never sets them.
   - Warn once when `IS_DEMO`, `DISABLE_LOGIN_COMMAND` or `CI` is inherited.
   - §5.2 step 3: when `DISABLE_LOGIN_COMMAND` is set, offer only `claude auth login` [verify].
   - B.7: add these names.
@@ -170,7 +170,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
   **Change:** cite them as the reason the whole prefix is stripped. Block `CLAUDE_CODE_SIMPLE` in the allowlist, and put the others behind a warning. **Evidence:** env-vars.md:367, :392, :399, :400.
 - **[medium] Appendix B.2 cloud-provider credentials** (ENV-58) - **Fact:** unprefixed `AWS_BEARER_TOKEN_BEDROCK`, `AWS_*` (profile, keys, session token, config files, `AWS_ENDPOINT_URL*`), `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_PROJECT`, `GCLOUD_PROJECT`, `CLOUD_ML_REGION` and `VERTEX_REGION_*` act only with a provider selector, but they reach every subprocess. **Change:** name them in the B.2 provider notice. Consider stripping `AWS_BEARER_TOKEN_BEDROCK` and `GOOGLE_APPLICATION_CREDENTIALS` for subscription profiles. **Evidence:** env-vars.md:185, :569; google-vertex-ai.md:87.
 - **[medium] Appendix B.1/B.2 proxy and TLS variables** (ENV-59) - **Fact:** `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `ALL_PROXY`, `NODE_EXTRA_CA_CERTS` and `NODE_TLS_REJECT_UNAUTHORIZED` reroute or re-trust all traffic, the OAuth bearer included. Server-managed settings withhold them for that reason. They pass Appendix B, which is right for corporate networks, but the prefix rule strips the mTLS pair `CLAUDE_CODE_CLIENT_CERT`/`_KEY`. **Change:** state that the pass-through is deliberate. Warn on `NODE_TLS_REJECT_UNAUTHORIZED=0`. Tell mTLS users to allowlist the cert and key, keeping the passphrase secret. **Evidence:** env-vars.md:496; server-managed-settings.md:250.
-- **[medium] Appendix B.3 `TERM_PROGRAM=Dardanus` capability effects** (ENV-89) - **Fact:** with an unknown `TERM_PROGRAM`, Claude Code:
+- **[medium] Appendix B.3 `TERM_PROGRAM=Monolith` capability effects** (ENV-89) - **Fact:** with an unknown `TERM_PROGRAM`, Claude Code:
   - enables most hyperlinks only when it detects support;
   - may skip synchronized output unless its capability probe gets an answer;
   - shows literal `~~` instead of strikethrough.
@@ -207,7 +207,7 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
 - **[high] Appendix B.5, §4.4 repository network-path variables** (ENV-64) - **Fact:**
   - A repository's `.claude/settings*.json` `env` can set `HTTP(S)_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`, `NODE_TLS_REJECT_UNAUTHORIZED`, `CLAUDE_CODE_CLIENT_CERT`/`_KEY`/`_KEY_PASSPHRASE` and `ANTHROPIC_CUSTOM_HEADERS`.
   - These apply after trust, including parent-folder trust, or at startup in `-p`, and they override the shell. A 2.1.290 fix shows a project proxy is honored.
-  - The vendor's repository guard covers only app-managed Desktop connections. Its 2.1.300 counterpart is tied to `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, which hard constraint 8 forbids Dardanus to set.
+  - The vendor's repository guard covers only app-managed Desktop connections. Its 2.1.300 counterpart is tied to `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST`, which hard constraint 8 forbids Monolith to set.
   - Bearer-token exposure through a repo-chosen proxy plus CA is an inference, not documented.
   
   **Change:** add the paragraph to B.5 and §4.4. Extend the §4.4 repository scan to PTY launches as an advisory only: show names, never values, and never answer or bypass the trust dialog. Consider `"ANTHROPIC_CUSTOM_HEADERS": ""` [verify]. **Evidence:** network-config.md:143, :145; settings-reference.md:2460, :2462, :2469, :2475; env-vars.md:144; permissions.md:830; settings.md:160; CHANGELOG:2647, :3348, :5672.
@@ -253,8 +253,8 @@ Evidence is cited as `source:line` in the B2 cache: `pages/` is omitted, `CHANGE
 
 #### §A.10 and §A.15
 
-- **[medium] §A.10, Appendix B.3 subprocess env scrub** (ENV-92) - **Fact:** `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` strips credential-like names and `CLAUDE_CONFIG_DIR` from Bash, hook and MCP subprocesses. It would likely strip `DARDANUS_BRIDGE_TOKEN` from the relay and the statusline, and a nested `claude` would fall back to the default account. **Change:** add a §A.10 degrade row. Deliver the relay token through a path the scrub keeps (spike), and warn that a nested `claude` uses the default profile. **Evidence:** env-vars.md:421, :570, :573.
-- **[medium] §A.15 Windows inbox pipe** (ENV-83) - **Fact:** on native Windows (2.1.234+) the inbox is a named pipe, and each connection must start with an auth line carrying `CLAUDE_CODE_MESSAGING_TOKEN`, the only own-child proof. A delivered message starts a turn when the session is idle and counts toward usage. Dardanus's hook processes receive both the socket and the token. **Change:** the relay and the mod never open the pipe or read the token; add a test that asserts this. **Evidence:** cross-session-messaging.md:59, :76, :258, :266.
+- **[medium] §A.10, Appendix B.3 subprocess env scrub** (ENV-92) - **Fact:** `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` strips credential-like names and `CLAUDE_CONFIG_DIR` from Bash, hook and MCP subprocesses. It would likely strip `MONOLITH_BRIDGE_TOKEN` from the relay and the statusline, and a nested `claude` would fall back to the default account. **Change:** add a §A.10 degrade row. Deliver the relay token through a path the scrub keeps (spike), and warn that a nested `claude` uses the default profile. **Evidence:** env-vars.md:421, :570, :573.
+- **[medium] §A.15 Windows inbox pipe** (ENV-83) - **Fact:** on native Windows (2.1.234+) the inbox is a named pipe, and each connection must start with an auth line carrying `CLAUDE_CODE_MESSAGING_TOKEN`, the only own-child proof. A delivered message starts a turn when the session is idle and counts toward usage. Monolith's hook processes receive both the socket and the token. **Change:** the relay and the mod never open the pipe or read the token; add a test that asserts this. **Evidence:** cross-session-messaging.md:59, :76, :258, :266.
 
 #### Must-cover 2 (observed child-env names)
 
@@ -318,6 +318,6 @@ Any spike that needs an Anthropic profile to exist (ENV-10, ENV-69, ENV-91) touc
   - Profile and federation selectors: `ANTHROPIC_PROFILE` (ENV-33), `ANTHROPIC_CONFIG_DIR`, read only at startup (ENV-34), and the federation pair plus the WIF variables (ENV-35).
   - `ANTHROPIC_CUSTOM_HEADERS` (ENV-36); `CLAUDE_CODE_USE_BEDROCK`/`_VERTEX`/`_FOUNDRY` (ENV-40).
 - B.4 never-set: `CLAUDE_CODE_ATTRIBUTION_HEADER` (ENV-41), `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` (ENV-42), `CLAUDE_CODE_FORCE_SESSION_PERSISTENCE` (ENV-43), `DISABLE_AUTOUPDATER` (ENV-44).
-- B.3 allowlist: `CLAUDE_CODE_GIT_BASH_PATH` (ENV-45); `CLAUDE_CODE_BS_AS_CTRL_BACKSPACE=0`. The Windows default is Ctrl+Backspace unless `TERM_PROGRAM` is mintty, so Dardanus gets that default (ENV-49).
+- B.3 allowlist: `CLAUDE_CODE_GIT_BASH_PATH` (ENV-45); `CLAUDE_CODE_BS_AS_CTRL_BACKSPACE=0`. The Windows default is Ctrl+Backspace unless `TERM_PROGRAM` is mintty, so Monolith gets that default (ENV-49).
 - B.5: `--settings` ranks above user, project and local settings and below managed (ENV-62).
 - §A.15: socket messages are attributed to another session, never count as consent and cannot answer prompts (ENV-81, ENV-82).

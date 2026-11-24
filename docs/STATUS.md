@@ -4,6 +4,10 @@ Last updated: 2026-11-24
 
 ## Current
 
+**Rebrand and redesign (2026-11-24, user order).** The product is now called Monolith, with the icon D3 (an isometric slab). The user approved the UI reference (`E:\workspace\monolith-brand\reference`, outside the repo) and ordered the whole redesign: every drawn function is built, functions that are in the code but not in the design go, unfinished functions (Git first) are finished. The user also lifted the app's own restrictions where they block a drawn function; the lead keeps the ones that protect accounts and credentials. Plan, rulings and progress: [design/redesign/plan.md](design/redesign/plan.md); one spec per area beside it.
+- **Step 1, the rename:** done. All crates, the executable, the data folder (`%LOCALAPPDATA%\Monolith`, `Monolith-dev` in debug builds), `TERM_PROGRAM`, the `MONOLITH_*` variables, the local origins and the identifiers are renamed; the folder on disk may keep its old code name. Data of the old name is not read by the app.
+- **Step 2, the redesign:** in progress (see the plan).
+
 **Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 831afb9 (W4-08b merge).
 
 **Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. All packages that were in flight have merged (W5-04, W4-07, W5-05 and W4-08b). After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
@@ -43,7 +47,7 @@ Merged: W4-07 (1ad4db3), the MCP server library (report: [reports/w4-07.md](repo
 - **Incident, in the report's words:** the crash check made WebView2 try to upload one crash report to Microsoft; whether it arrived is not known.
 
 Merged: W5-05 (23f21e7), office documents, notebooks, archives, fonts, images and data files (report: [reports/w5-05.md](reports/w5-05.md); ADR 0012 and ADR 0022 updated, no new ADR). Gate green (12/12). Bindings regenerated, unchanged.
-- **Readers:** a portable `dardanus-preview` crate with no IO and capped sizes, opened through the ADR 0012 guard. Spreadsheets, SQLite, Parquet, Word/PowerPoint/OpenDocument outlines, EPUB, notebooks, archives, fonts and more pictures; nothing is extracted to disk, and credential files in archives are neither listed nor unpacked.
+- **Readers:** a portable `monolith-preview` crate with no IO and capped sizes, opened through the ADR 0012 guard. Spreadsheets, SQLite, Parquet, Word/PowerPoint/OpenDocument outlines, EPUB, notebooks, archives, fonts and more pictures; nothing is extracted to disk, and credential files in archives are neither listed nor unpacked.
 - **Old office and page views:** the user's LibreOffice on a click, when installed. It was not installed here, so the real converter is untested.
 - **Own readers replaced most candidates:** `ttf-parser` was refused by `cargo deny` (RUSTSEC-2026-0192), and `docx-preview`, `zip` and `tar` were not used for previews. `image` gained tiff, tga, dds, qoi, pnm, hdr and exr; `calamine`, `ruzstd`, `snap` and `lzma-rust2` are new. No npm package.
 - **Not verified, per the report:** files made by real Office or Photoshop, JPEG XL (one sample did not show), other Parquet writers, a release build and the light theme.
@@ -59,7 +63,7 @@ Merged: W2-02F (dbda4d1), the V1 fix-forward (report: [reports/w2-02f.md](report
 - **`@` picker (F7):** it asks W4-05's index; `file_suggestions` is gone from the code.
 - **Ends (F19):** what outlives its closed input ends through the job after the grace, with idle close, Stop and quit included.
 - **Conformance:** values are compared too; the fields only the real CLI sends went from 60 to 1.
-- **Also (F18):** a CLI worktree inside a Dardanus worktree now blocks its removal.
+- **Also (F18):** a CLI worktree inside a Monolith worktree now blocks its removal.
 - **Limits:** only F19's fixes were mutation-tested at the end; the Haiku plan note has seen Haiku 5.5 only.
 
 Merged: SEC-01 (e131a35), the dev page CSP and the refused-folder messages (report: [reports/sec-01.md](reports/sec-01.md); notes in ADR 0003 T17, T22 and T23, ADR 0012 and ADR 0022). Gate green (12/12).
@@ -70,14 +74,14 @@ Merged: SEC-01 (e131a35), the dev page CSP and the refused-folder messages (repo
 - **Not verified, per the report:** the default port 1420, `denied` and `unavailable` on screen, the KaTeX font in a packaged build on screen, and objects borrowed through `objects/info/alternates`.
 
 Merged: W4-08a (6dd1e22), the browser pane's engine (report: [reports/w4-08a.md](reports/w4-08a.md); design: [design/browser.md](design/browser.md); ADR 0023, accepted; ADR 0003 T33-T45, proposed). Gate green (12/12) at 6dd1e22; two later commits change comments, one assertion message and ADRs (fast gate 8/8 at 612ab46).
-- **Crate `dardanus-browser`:** a `BrowserEngine` trait with capability flags, the URL policy, the request guard, identities and data folders; the Windows engine, and a refusing engine elsewhere. 8 commands in the app ACL. The only UI is a development pane, kept out of production builds.
+- **Crate `monolith-browser`:** a `BrowserEngine` trait with capability flags, the URL policy, the request guard, identities and data folders; the Windows engine, and a refusing engine elsewhere. 8 commands in the app ACL. The only UI is a development pane, kept out of production builds.
 - **Isolation:** a hostile page reached no Tauri object, app host, file origin or dev server. The resolver rules are needed beside the request filter: without them a WebSocket reached `tauri.localhost`.
-- **Lifetime:** a kill-on-close job ends the browser with the app; identity data is wiped at exit and after a crash unless the user keeps it. It refuses to start under `DARDANUS_DEV_CDP`, the WebView2 overrides or a registry override.
+- **Lifetime:** a kill-on-close job ends the browser with the app; identity data is wiped at exit and after a crash unless the user keeps it. It refuses to start under `MONOLITH_DEV_CDP`, the WebView2 overrides or a registry override.
 - **Not tried, per the report:** other monitors, DPI changes, IME, screen readers, keys pressed by hand, a proxy, and CI without a desktop session.
 
 Merged: W4-01 (6016a68), PDF and static HTML viewer frames (report: [reports/w4-01.md](reports/w4-01.md); ADR 0022, accepted, renumbered from 0021 at the merge; ADR 0003 T17 and T24). Gate green (12/12) at 0a562b0.
 - **PDF** (pdf.js 6.5.438): pages, thumbnails, zoom, find, text selection and passwords. **HTML** opens as a static page: own pictures and styles only; scripts, remote addresses and forms do not work.
-- **Isolation:** the pages run in frames on Dardanus's own origin, `http://dardanus-view.localhost`, served by its own WebView2 handler, with a CSP on every answer, no IPC in any directive and frame navigation limited to that origin.
+- **Isolation:** the pages run in frames on Monolith's own origin, `http://monolith-view.localhost`, served by its own WebView2 handler, with a CSP on every answer, no IPC in any directive and frame navigation limited to that origin.
 - **Probe:** `scripts/frame-probe.mjs` (19 of 19 on WebView2 158, Tauri 2.12.7); a gate test compares its record with Cargo.lock, so it reruns on every Tauri upgrade.
 - **Merge:** two additive list conflicts (i18n areas, workspace API); bindings regenerated, unchanged. New pnpm package `apps/desktop/src-viewers`: run `pnpm install`.
 - **Not verified, per the report:** no vulnerable pdf.js was run as a positive control for the FontMatrix payload; password PDFs, large PDFs and the light theme were not seen live; memory was not measured.
@@ -100,11 +104,11 @@ Merged: W2-02 (d1cfdd2), V1: the real-CLI verification on 2.1.331 ([spike-v1.md]
 - **Turns:** 18 Haiku and 2 Opus 5.5, no Fable. One Haiku turn mostly ran on Sonnet 5.5, because the CLI plans on Sonnet when Haiku is selected.
 - **Conformance test:** `crates/fake-claude/tests/conformance.rs`. The mapper knows every real frame; all kinds match except `system/commands_changed`, which the fake never sends.
 - **Fix-forward list F1-F19** in the report; done in W2-02F (dbda4d1).
-- **Went wrong, in the report's words:** a script answered every card with a catch-all allow, so a `Glob` over `%LOCALAPPDATA%\Dardanus-dev` was allowed by accident (one file name returned); the harness now denies any call a script did not name. A run wrote `Bash(mkdir userdir *)` to the spike profile's user settings; it was removed.
+- **Went wrong, in the report's words:** a script answered every card with a catch-all allow, so a `Glob` over `%LOCALAPPDATA%\Monolith-dev` was allowed by accident (one file name returned); the harness now denies any call a script did not name. A run wrote `Bash(mkdir userdir *)` to the spike profile's user settings; it was removed.
 
 Merged: W4-10 (3b9d1ab), language servers in the editor (contract: [design/lsp.md](design/lsp.md); ADR 0020, accepted). Gate green (12/12) at 528ffaa. There is no report file: the harness blocked the agent from writing one.
 - **Client** over W4-12's host channel, with no new IPC command: diagnostics and a Problems panel, hover, completion, signature help, definition, rename, formatting and code actions, with per-language settings (`editor.languages`; format on save off by default).
-- **Start (L16):** only in a folder with Dardanus trust and after the Start click for that exact launch. Two starts at once make one server (cca464f).
+- **Start (L16):** only in a folder with Monolith trust and after the Start click for that exact launch. Two starts at once make one server (cca464f).
 - **Edits:** a server never writes. Its edits become a preview, and only Apply writes, version-checked; one URI outside the roots refuses the whole edit.
 - **Server text is data:** lsp-client writes documentation through `innerHTML`, so only escaped text reaches it (`lsp/plain.ts`, with a test).
 - **Dependencies:** `@codemirror/lsp-client` 6.3.1 and `@codemirror/lint` 6.9.8; `happy-dom` 20.14.6 for tests only; the crate `fake-lsp`. The licence steps pass.
@@ -128,7 +132,7 @@ Merged: portability (41c992c), docs only: the audit and plan for macOS and Linux
 Merged: W4-04 (e101c54), the Git panel and per-repo Git tabs with the commit graph (report: [reports/w4-04.md](reports/w4-04.md)). Gate green (12/12).
 - **Project › Git panel** (Ctrl+Shift+G): the root, nested repositories (4 levels, at most 32), submodules and worktrees. Each row shows the branch, ahead/behind from local refs and the change count, with the chat's repository first. Staging and unstaging a file or a group, and a one-line commit box. A click on a change opens the repository's tab at its diff.
 - **Repository tab:** a branch switcher, a commit box, branches, remote branches, tags, worktrees, and the commit graph: branch lanes, ref pills, virtualised rows, a filter, and keyboard navigation. Commit details come with per-file diffs. The first 20,000 commits load, then "Show 20000 more".
-- **Writes:** commit, amend, stage, unstage, switch and branch create, each on a click. A write whose hooks are present needs the folder's Dardanus trust and the exact hook names confirmed in a dialog. Hooks are never skipped or redirected. Reads never run configured programs, and there is no fetch, pull or push (C12).
+- **Writes:** commit, amend, stage, unstage, switch and branch create, each on a click. A write whose hooks are present needs the folder's Monolith trust and the exact hook names confirmed in a dialog. Hooks are never skipped or redirected. Reads never run configured programs, and there is no fetch, pull or push (C12).
 - **Isolation:** git commands take repository ids that `git_repos` registered, never paths.
 - **Performance (real app, 10k commits):** rows after 839-863 ms, normal scroll frame p95 6.2 ms.
 
@@ -143,7 +147,7 @@ Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups 
   - `clean-env.ps1` passes `FAKE_CLAUDE_*` only next to the workspace-built fake-claude (`scripts/clean-env-fake.test.mjs`). CLAUDE.md says so (f3e184c).
 
 Merged: W3-11 (ef422fa), attention: notifications, the status bar, login expiry, and attaching running chats at load (report: [reports/w3-11.md](reports/w3-11.md)). Gate green (12/12).
-- **Windows notifications** (`notifications.rs`, WinRT; three new `windows` features): "needs you" once per card, and "finished" once the chat is idle with no card, background task or running CLI state. Both are sent only while the window is unfocused or minimized. The text comes from the store, never from the UI: the chat's name after a rename, else "Chat in <project>", plus the card's kind and tool name. A click only brings the window forward and opens the chat and card. Dardanus's notifications are cleared at exit.
+- **Windows notifications** (`notifications.rs`, WinRT; three new `windows` features): "needs you" once per card, and "finished" once the chat is idle with no card, background task or running CLI state. Both are sent only while the window is unfocused or minimized. The text comes from the store, never from the UI: the chat's name after a rename, else "Chat in <project>", plus the card's kind and tool name. A click only brings the window forward and opens the chat and card. Monolith's notifications are cleared at exit.
 - **Taskbar count:** an amber overlay with the Inbox's own number.
 - **Settings › Notifications:** three switches, all on by default.
 - **Status bar** (22 px, with slots):
@@ -159,13 +163,13 @@ Merged: W3-14 (515ae50), the editor MVP (report: [reports/w3-14.md](reports/w3-1
 - **Saving:** Ctrl+S, Save All, and autosave after 1 s idle and on focus changes. Autosave waits while Claude has an Edit in flight on the file or a card for it. A clean tab reloads on disk change with the cursor kept; a dirty one gets a conflict choice. Mixed CRLF, LF and CR save byte-identical.
 - **Read-only cases:** Claude's config files, files reached through a link, files that did not decode cleanly (with Reopen with encoding…) and read-only roots.
 - **Size bands:** up to 5 MB everything; then the plain editor up to 20 MiB; above that a placeholder that hands off to W3-06b's large-text viewer (`LARGE_TEXT` raised to 20 MiB at the merge).
-- **Write path (`dardanus-workspace`) and the Files tree:** the workspace write commands and `fs_open_text`, and Files with New, Rename, Duplicate, Delete (to the Recycle Bin), move and Copy path. Writes refuse a project folder that was later replaced by a link to a share (ADR 0012); reads still follow it (follow-up below).
+- **Write path (`monolith-workspace`) and the Files tree:** the workspace write commands and `fs_open_text`, and Files with New, Rename, Duplicate, Delete (to the Recycle Bin), move and Copy path. Writes refuse a project folder that was later replaced by a link to a share (ADR 0012); reads still follow it (follow-up below).
 - **Merge:** clean. The branch had already resolved W3-06b's `FilesView.svelte` change at 4aa68ba and renumbered its ADRs to 0017 and 0018 (5b2a2b7). `pnpm install --frozen-lockfile` ran in main for the new packages.
 
 Merged: W3-06b (67435d4), chat previews, the `preview` tab kind, links and rich tool cards (report: [reports/w3-06b.md](reports/w3-06b.md)). Gate green (12/12).
 - **Preview tabs** (`CENTER_TAB_VIEWS.preview`, one lazy chunk per viewer):
   - images and SVG, with zoom and pan;
-  - video and audio over `dardanus-fs` Range;
+  - video and audio over `monolith-fs` Range;
   - Markdown through the chat's safe renderer, loading local images only;
   - a JSON tree parsed in a worker (up to 50 MB);
   - a CSV grid over `fs_table_page`;
@@ -189,9 +193,9 @@ Merged: W3-01b (916c34c), background counts on rows, tabs and the title bar (rep
 - **Limits:** a chat this run did not attach counts nothing (for example after a webview reload). The sidebar's "Background" item and the palette's `is:background` still read a stored status that structured chats never set. Both are follow-ups below.
 
 Merged: W3-07 (1083f63), the Permissions view and the elicitation route (report: [reports/w3-07.md](reports/w3-07.md); contract: [design/permissions.md](design/permissions.md); ADR 0016, proposed until V2 Q17; ADR 0009 updated). Gate green (12/12) at 332cf39.
-- **Permissions view (L2, read-only):** a shared view in the panel's Permissions tab and Settings › Permissions, which lists this window's running chats. It shows Allow / Ask / Deny by scope, with marks for managed, session-only, Dardanus's own deny rules and the source file, plus skipped files and Folders. It reads `list_permission_rules` once per open and on Refresh (D1, `session_permission_rules`, in the ACL list); a test pins that no command writes a rule. Permission cards link to it with "View rules…".
+- **Permissions view (L2, read-only):** a shared view in the panel's Permissions tab and Settings › Permissions, which lists this window's running chats. It shows Allow / Ask / Deny by scope, with marks for managed, session-only, Monolith's own deny rules and the source file, plus skipped files and Folders. It reads `list_permission_rules` once per open and on Refresh (D1, `session_permission_rules`, in the ACL list); a test pins that no command writes a rule. Permission cards link to it with "View rules…".
 - **Elicitation route:** MCP `elicitation` control requests on the chat's own stdin and stdout become the existing elicitation cards, carrying the server's display copy, `propertyOrder` and `urlRefused`. Answers go out only from a click (`{action, content?}`). Expiry, a changed runtime folder and internal errors decline. `elicitation_complete` closes an open URL card without writing an answer.
-- **Hook switch:** `STRUCTURED_ELICITATION_HOOK = true` until V2 Q17. With it off, or under the managed `noHookRoute`, a chat loads no plugin, no `--plugin-dir` and no bridge address or token. `DARDANUS_DEV_ELICITATION_HOOK=0` (debug, allowlisted in `DardanusDev.psm1`) tries the stdio-only route.
+- **Hook switch:** `STRUCTURED_ELICITATION_HOOK = true` until V2 Q17. With it off, or under the managed `noHookRoute`, a chat loads no plugin, no `--plugin-dir` and no bridge address or token. `MONOLITH_DEV_ELICITATION_HOOK=0` (debug, allowlisted in `MonolithDev.psm1`) tries the stdio-only route.
 - **ADR renumber (35c6406):** W3-07 added its ADR as 0015, which W3-01c holds. It is now `0016-elicitation-route.md`, and its references in code comments, the docs and the report follow.
 - **Test fix (332cf39):** the gate at 1083f63 failed once in `hub::tests::routes_by_token_and_drops_after_unsubscribe` (status 0 instead of 404); it passed 3 of 3 runs alone. The test client sent its request in pieces, so under load the body could reach an already-closed socket, which reset the connection and lost the 404. It now sends the request in one write, with the assertions unchanged; the hub tests then passed 10 of 10.
 
@@ -223,7 +227,7 @@ Merged: W3-12 (7ca84da), branch a chat in the same account (report: [reports/w3-
 - **Launch:** the first launch passes `--resume <parent> --fork-session --session-id <own>`. Nothing is copied or staged (C2), and only the branch's id is locked, so the parent may keep running. An init guard keeps the assigned id, adopts another new id, and stops a CLI that kept the parent's conversation (`forkFailed`, marked on the origin).
 - **Lineage:** `session_lineage` (parents oldest first, at most 8, a stub for a deleted parent) and `session_lineage_events` (a parent's events up to its fork point, by reference). The branch's view shows them under "From “<title>”" and "Branched · <time>". The sidebar gets a fork glyph.
 - **Tests:** the parent transcript's SHA-256 is unchanged in every runtime test (`runtime-tests/tests/structured_branch.rs`); C5 is checked by a source scan. `capabilities.fork = true`; `fork_into` (another account) stays for W4-09. V2 confirms the six `// shape:` points.
-- **Gate fix (e20e00c, `fix(lsp)`):** W4-12's `server_env` copied Windows' hidden per-drive `=C:` entries, which the pipe spawn refuses. So `dardanus-lsp-manager`'s host tests failed 6 of 6 from PowerShell, and the desktop's process-environment fallback could fail a server launch the same way. The builder now drops names that are empty or contain `=` or NUL, as the adapter does, with a unit test that injects `=C:`.
+- **Gate fix (e20e00c, `fix(lsp)`):** W4-12's `server_env` copied Windows' hidden per-drive `=C:` entries, which the pipe spawn refuses. So `monolith-lsp-manager`'s host tests failed 6 of 6 from PowerShell, and the desktop's process-environment fallback could fail a server launch the same way. The builder now drops names that are empty or contain `=` or NUL, as the adapter does, with a unit test that injects `=C:`.
 
 Merged: W3-02a (6da033d), what a chat loaded and MCP sign-in (report: [reports/w3-02a.md](reports/w3-02a.md); contract: [design/extensions.md](design/extensions.md); ADR 0009 updated, D1 built for the Extensions views). Gate green (12/12).
 - **What a chat loaded:** init and `initialize` keep MCP servers with their source, loaded plugins (the bridge marked `own`, its path dropped), plugin errors, skills, agents, command origins and the session catalog (`sessionCatalogChanged`). Tools map to their server, including plugin servers.
@@ -234,10 +238,10 @@ Merged: W3-02a (6da033d), what a chat loaded and MCP sign-in (report: [reports/w
 - **Tests:** `runtime-tests/tests/structured_extensions.rs` (10 tests, stdin counted; config values reach no event, file or log), `lib/extensions/extensions.test.ts`. V2 checks the `mcp_status` shapes, `mcp_toggle` persistence and `claude mcp login`'s exit codes.
 
 Merged: W4-12 (e71ded2), the language-server manager, per the user's decision U2 (report: [reports/w4-12.md](reports/w4-12.md); contract: [design/lsp.md](design/lsp.md); ADR 0014, accepted). Gate green (12/12).
-- **New crate `dardanus-lsp-manager`:** an embedded, reviewed catalog of 17 entries with pinned versions, sizes, SHA-256 or npm integrity, licences and per-entry host allowlists. Node.js is the only runtime it downloads; Java comes only from the user's install.
+- **New crate `monolith-lsp-manager`:** an embedded, reviewed catalog of 17 entries with pinned versions, sizes, SHA-256 or npm integrity, licences and per-entry host allowlists. Node.js is the only runtime it downloads; Java comes only from the user's install.
 - **Network (C12):** only on a click (`UserClick`) or the opt-in daily update check, which is off by default and never installs. `ureq` over SChannel, HTTPS only, redirects checked hop by hop, Anthropic and OpenAI hosts refused. Settings, the prompt, detection and hosting make no request.
 - **Verify and store:** every download is checked before extraction, extraction is hardened (zip-slip, links, reparse points), and npm runs only as `npm ci --ignore-scripts` from a shipped lockfile. Launch files are hashed against `install.json` before each first start (`tampered`, then Reinstall).
-- **Hosting:** `lsp_start` needs the folder's Dardanus trust and a confirmed launch per server, folder and command line (L16). Each server is a pipe child in its own job with the user's environment minus the Appendix B families. W4-10 owns the dialog and the lifecycle.
+- **Hosting:** `lsp_start` needs the folder's Monolith trust and a confirmed launch per server, folder and command line (L16). Each server is a pipe child in its own job with the user's environment minus the Appendix B families. W4-10 owns the dialog and the lifecycle.
 - **IPC and UI:** 17 `lsp_*` commands in the ACL list, Settings › Language servers, and `ServerPrompt.svelte` for W3-14 (Download and use / Use installed / Not now / Never).
 - **Docs:** threat rows ADR 0003 T29-T32 and ADR 0014 accepted (24587bc). The browser-pane rows now start at T33.
 
@@ -251,7 +255,7 @@ Merged: W3-15 (0e041e0), the terminal panel, per the user's decision U3 (report:
 - **Shells:** PowerShell 7, Windows PowerShell, cmd, Git Bash (beside the located `git.exe`, never `bash.exe` from `PATH`) and WSL (only when installed), all found by absolute path. They run in a kill-on-close job, and the app's exit ends them all. At most 32 shells. Setting `terminal.defaultShell`.
 - **IPC:** 7 commands (`shells_detect`, `shell_open`, `shell_write` with a cause, `shell_resize`, `shell_close`, `shell_attach`, `shells_list`), all in the ACL list. They are separate from the sign-in `terminal_*` commands; the shared parts moved to `termio.rs`.
 - **Input (C4):** every write names its cause (key, paste, pointer, reply). A fake reply is refused with `notAReply`, and a per-shell counter records each cause.
-- **Environment and output:** the user's default block plus `TERM_PROGRAM=Dardanus` only. Scrollback stays in memory (a 1 MiB core ring replayed without queries on re-attach) and is never written to disk or logs. OSC 52 is write-only.
+- **Environment and output:** the user's default block plus `TERM_PROGRAM=Monolith` only. Scrollback stays in memory (a 1 MiB core ring replayed without queries on re-attach) and is never written to disk or logs. OSC 52 is write-only.
 - **UI:** Ctrl+` toggles a bottom panel (`BOTTOM_PANELS`, hidden at every start, lazy) with tabs, up to 4 split panes, Find, Clear, Kill and a compact 28 px strip; Settings › Terminal. W3-13 phase B owns and may move the region.
 - **Threat rows:** ADR 0003 T25-T28, "Shell PTYs" (proposed), added in d6d9d1a. The browser-pane rows take T33 onward, after W4-12's T29-T32. Measured: a 100 MB flood keeps the rAF p95 at 6.2 ms.
 
@@ -277,10 +281,10 @@ Merged: W3-13 phase A (9cc5183), the IDE layout proposal (report: [reports/w3-13
 - **Mock:** a dev-only mock in `apps/desktop/src/lib/dev/ide/`, loaded with the dev-mock flag `ide:<scene>`, plus ui-snapshot scenarios `ide-*`. `check-dev-mocks` finds none of it in the build. Phase B deletes it.
 - **For phase B:** limit window-level Esc to a visible chat tab; the header ui-snapshot scenarios move to the chat tab; `HEADER_BADGES` and `HEADER_MENU_ITEMS` keep their names.
 
-Merged: W3-06a (f4738b8), the workspace service and the `dardanus-fs` protocol (report: [reports/w3-06a.md](reports/w3-06a.md); ADR 0012 file access; ADR 0003 T18 marked). Gate green (12/12). Nothing is visible to the user yet; W3-06b, W3-14 and W4-05 build on it.
-- **New crate `dardanus-workspace`:** roots per chat (project or worktree, `chatCwd`, `--add-dir` folders, attachments read-only) and per project (the project and its live worktrees). A path guard denies the data root (except `worktrees\`), `%APPDATA%\Anthropic`, the config folders, `%USERPROFILE%`'s `.config.json` and the credential names. Reads cover text (encoding detection, 64 MiB), ranges, line indexes, CSV pages and thumbnails, plus one watcher per root. The file operations are Windows-only.
+Merged: W3-06a (f4738b8), the workspace service and the `monolith-fs` protocol (report: [reports/w3-06a.md](reports/w3-06a.md); ADR 0012 file access; ADR 0003 T18 marked). Gate green (12/12). Nothing is visible to the user yet; W3-06b, W3-14 and W4-05 build on it.
+- **New crate `monolith-workspace`:** roots per chat (project or worktree, `chatCwd`, `--add-dir` folders, attachments read-only) and per project (the project and its live worktrees). A path guard denies the data root (except `worktrees\`), `%APPDATA%\Anthropic`, the config folders, `%USERPROFILE%`'s `.config.json` and the credential names. Reads cover text (encoding detection, 64 MiB), ranges, line indexes, CSV pages and thumbnails, plus one watcher per root. The file operations are Windows-only.
 - **IPC:** 15 commands (`ws_*`, `fs_*`, `open_external`), all in the ACL list. Errors carry an `FsErrorCode` and never a path.
-- **Protocol:** `http://dardanus-fs.localhost` answers only the `main` webview. Every response carries the sandbox CSP and `nosniff`. Range parts are capped at 1 MiB and whole bodies at 32 MiB. Refusals are a bare 404. The app CSP adds the protocol to `img-src`, `media-src` and `font-src`.
+- **Protocol:** `http://monolith-fs.localhost` answers only the `main` webview. Every response carries the sandbox CSP and `nosniff`. Range parts are capped at 1 MiB and whole bodies at 32 MiB. Refusals are a bare 404. The app CSP adds the protocol to `img-src`, `media-src` and `font-src`.
 - **`open_external`:** VS Code, Cursor and Zed through their registered URL handlers, Explorer through `SHOpenFolderAndSelectItems`. The default app refuses folders and executable or dangerous types.
 - **Tests:** `tests/hostile.rs` (14 cases). The symbolic-link and 8.3-alias cases are skipped on this machine, since Developer Mode is off. Other measurements: idle CPU 0.0 ms in 5 s with three watched roots; a 1 GiB log indexed in 164 ms (release); no paths in logs at TRACE.
 - **Licences:** new crates (notify, chardetng, encoding_rs, ignore, csv, infer, resvg/usvg, tiny-skia) pass `deny` with no new exceptions.
@@ -304,7 +308,7 @@ Merged: W3-04 (bfbd333), per-chat accounts (report: [reports/w3-04.md](reports/w
 Merged: ide-program-2 (2c4023b), docs only. Revision 2 of [design/ide-program.md](design/ide-program.md) records the user's answers to U1-U5, adds W4-12 (the language-server manager) and makes W3-13, W3-14 and W3-15 ready to dispatch. Fast gate green (8/8) at 2c4023b.
 
 Merged: W3-03b (02b2a1a), bypass in any folder, per the user's decision of 2026-11-24 (report: [reports/w3-03b.md](reports/w3-03b.md)). Gate green (12/12).
-- **Adapter:** `place_block` now refuses only a removed worktree's chat (`worktreeRemoved`); any other folder passes, the project's own checkout included. `notWorktree` and `notDardanusWorktree` are gone.
+- **Adapter:** `place_block` now refuses only a removed worktree's chat (`worktreeRemoved`); any other folder passes, the project's own checkout included. `notWorktree` and `notMonolithWorktree` are gone.
 - **Unchanged from W3-03:** the per-chat opt-in confirmed in the dialog each time, never a default, the policy pre-check with the CLI's refusal authoritative, `--allow-dangerously-skip-permissions` only with the opt-in, `--dangerously-skip-permissions` / `defaultMode: bypassPermissions` / `skipDangerousModePermissionPrompt` forbidden, the transparent restart, and the end on a runtime-file change.
 - **UI:** the dialog leads with "Claude can change or delete anything in this folder…" and, outside a worktree, recommends a worktree chat in one line. The home composer's row stays disabled.
 - **Docs:** ADR 0011 amended (title "Bypass permissions per chat, in any folder", file name kept), brief §3 hard constraint 7 rewritten, roadmap D2 superseded.
@@ -327,7 +331,7 @@ Wave 1 merged (30502e6, task/p3-wave1):
 - the working indicator survives approvals;
 - live thinking and output token counters;
 - the sidebar tree;
-- dev raw capture (`DARDANUS_DEV_CAPTURE=1`, debug builds only);
+- dev raw capture (`MONOLITH_DEV_CAPTURE=1`, debug builds only);
 - BT-01, BT-02, BT-03, BT-12 (UI), CU-04, CU-06, CU-07, CU-09, CU-12, CU-14, CU-15, E2, E5, E6, E7;
 - `cookie` 0.18.3 for RUSTSEC-2026-0594.
 
@@ -347,7 +351,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - Never from always-visible chips, from hidden chats, or on timers. `get_usage` is sent only on "Check plan usage".
   - (b) No launch-config request. The thinking display uses the launch flag only.
   - The ADR is drafted in W2-00a and accepted at its merge.
-- **D2:** bypass stays as hard constraint 7 says: Dardanus worktree chats only, per-chat opt-in (W2-11, then W3-03). Superseded by the user on 2026-11-24: bypass in any folder (W3-03b).
+- **D2:** bypass stays as hard constraint 7 says: Monolith worktree chats only, per-chat opt-in (W2-11, then W3-03). Superseded by the user on 2026-11-24: bypass in any folder (W3-03b).
 - **D3, D4, D5:** the proposed defaults:
   - per-chat accounts with "Continue in another account…";
   - browser identities and cookie rules;
@@ -360,10 +364,10 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (4) SDK file checkpointing behind a per-profile switch, off by default, with an Appendix B amendment in its ADR;
   - (5) `--thinking-display summarized`: V1 confirmed the flag is accepted (thinking text seen on Haiku 5.5, not on Opus 5.5); flipped in W2-02F;
   - (6) `--resume-session-at` only on a rewind click after V3.
-- **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
+- **D8:** the user's daily app stays on `%LOCALAPPDATA%\Monolith-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 - **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
 - **Language servers (W4-12):**
-  - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
+  - "Check for language-server updates when Monolith starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
@@ -388,7 +392,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - Hidden rendering: a hidden tab hides only its HWND, and agents see screenshots only while the tab is shown. L14 stays.
   - Real CLI: S8's R1-R7 (2 haiku turns, within D6's S8 budget) go to the V2 run (W3-09). R8 (administrator rights) is dropped.
 - **Review queue (W4-03):** what its report lists as not built becomes W4-03b; it did not block the merge.
-- **Git (W4-04):** no `gix`. The user's own `git.exe`, through `dardanus-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
+- **Git (W4-04):** no `gix`. The user's own `git.exe`, through `monolith-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
 - **Attention (W3-11):**
   - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
   - Debug builds make no registry write for the notification name, so dev toasts show "Windows PowerShell". The release installer registers the app's AppUserModelID (follow-up for W6-05).
@@ -408,7 +412,7 @@ Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
 - slots for the composer, header, sidebar, title bar, settings and card variants;
 - session sub-stores;
-- `DARDANUS_DEV_PORT` and `DARDANUS_DEV_CDP_PORT` for agents' apps (CLAUDE.md dev loop).
+- `MONOLITH_DEV_PORT` and `MONOLITH_DEV_CDP_PORT` for agents' apps (CLAUDE.md dev loop).
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
@@ -416,11 +420,11 @@ Merged: ide-program (cd015c8), docs only. The IDE program is at [design/ide-prog
 
 The lead fast-forwarded `stable` to 22a76f6.
 
-Merged: W3-03 (b08e528), bypass in Dardanus worktree chats (D2), ADR 0011 (accepted). Gate green (12/12).
-- **Launch flags** (`bypass::place_block`): `--allow-dangerously-skip-permissions` only for an opted-in chat in a registered, not removed Dardanus worktree where no readable scope sets `permissions.disableBypassPermissionsMode`; `--permission-mode bypassPermissions` only with that flag and the chat's last pick; `--dangerously-skip-permissions` never.
+Merged: W3-03 (b08e528), bypass in Monolith worktree chats (D2), ADR 0011 (accepted). Gate green (12/12).
+- **Launch flags** (`bypass::place_block`): `--allow-dangerously-skip-permissions` only for an opted-in chat in a registered, not removed Monolith worktree where no readable scope sets `permissions.disableBypassPermissionsMode`; `--permission-mode bypassPermissions` only with that flag and the chat's last pick; `--dangerously-skip-permissions` never.
 - **Opt-in:** per chat, stored apart from ChatOptions (`chat.bypass.<id>`), set only by the click-only `session_set_bypass_opt_in`, restored on reopen and replayed in `replayDone`. A new chat never starts with it or in Bypass.
 - **Switching:** `set_permission_mode bypassPermissions` needs the opt-in and goes through the ControlClient as a user action. A process without the flag takes the pick at the restart for the next message. A runtime-file change ends a bypass chat.
-- **UI:** the Bypass row is disabled with its reason (not a worktree chat, worktree removed, policy) and opens Dardanus's dialog each time. The chip shows the shield-off glyph with a red outline, and the header, sidebar row and title bar carry badges.
+- **UI:** the Bypass row is disabled with its reason (not a worktree chat, worktree removed, policy) and opens Monolith's dialog each time. The chip shows the shield-off glyph with a red outline, and the header, sidebar row and title bar carry badges.
 - **fake-claude:** the allow flag, its refusals and `FAKE_CLAUDE_BYPASS_DISABLED=1`. The refusal texts are marked `shape:` until V2. The acceptance test is `runtime-tests/tests/structured_bypass.rs`.
 
 Also merged: W2-05 (8dc3369), timeline and tool rows. Gate green (12/12).
@@ -454,11 +458,11 @@ Also merged: W2-07a (b5db7ef), composer and chips. Gate green (12/12).
 - UI test locators must find the message box by its label, not by the `textbox` role.
 
 Also merged: W2-11 (772d974), isolated worktree chats. ADR 0010.
-- New crate `dardanus-git`. It finds the user's `git.exe` once, from absolute `PATH` entries and the usual install folders. Output is porcelain only; it never fetches, commits or pushes.
-- Location `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>` (`LOCATION` flips to in-repo after S3), branch `dardanus/<name>`.
+- New crate `monolith-git`. It finds the user's `git.exe` once, from absolute `PATH` entries and the usual install folders. Output is porcelain only; it never fetches, commits or pushes.
+- Location `<MONOLITH_HOME>\worktrees\<repo-hash>\<name>` (`LOCATION` flips to in-repo after S3), branch `monolith/<name>`.
 - Create needs project trust before any hook runs. The dialog names the `post-checkout` hook, and the worktree folder asks for its own trust.
 - Copies `.worktreeinclude` files, never the §3.2 names.
-- `PORT` / `DARDANUS_PORT_RANGE` per worktree (C3 rationale in ADR 0010).
+- `PORT` / `MONOLITH_PORT_RANGE` per worktree (C3 rationale in ADR 0010).
 - Main-checkout Edit/Write deny rules go into `--settings` and `--disallowedTools`.
 - Removal follows the BG-56 checks. Links go first: git 2.51 `worktree remove --force` follows junctions.
 - Migration 0004.
@@ -499,7 +503,7 @@ Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/1
 
 Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
 - **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. V1 recorded Read, Edit, Write and Bash; a foreground Agent, MultiEdit and NotebookEdit still rest on the cached SDK typings.
-- **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
+- **Attachment store:** images are stored by SHA-256 under `<MONOLITH_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
   - Eviction removes tool-result originals first.
   - Migration 0003 adds the index.
   - `attachment_thumbnail` returns raw bytes.
@@ -575,7 +579,7 @@ Also merged: W2-01 (ad192b4). fake-claude now emits 2.1.330's shapes F1-F11 by d
 Also merged: W2-00a (4a9c2e1), and W2-14, the IDE spikes ([spike-ide.md](research/discovery-2026-11-22/spike-ide.md)).
 
 W2-14's main results:
-- **Frames.** On Windows, Tauri injects `__TAURI_INTERNALS__` into every frame. Viewer frames must therefore be served by Dardanus's own WebView2 handler on a host Tauri does not register (W4-01 acceptance updated).
+- **Frames.** On Windows, Tauri injects `__TAURI_INTERNALS__` into every frame. Viewer frames must therefore be served by Monolith's own WebView2 handler on a host Tauri does not register (W4-01 acceptance updated).
 - **Media and CORS.** Range video seeking and canvas/WebGL CORS pass.
 - **Editor.** CodeMirror handles 5 MB with highlighting.
 - **Watcher.** Use notify without the debouncer's `FileIdMap` cache, and filter `target`/`node_modules` before batching.
@@ -598,22 +602,22 @@ Rules each resumed agent must get:
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
 Merged:
-- **Foundation:** workspace, `dardanus-core`, `dardanus-store` (SQLite, FTS5), quality gate (`scripts/check.ps1`, `deny.toml`, npm licence check, CI pinned by SHA), fake-claude, scrub-fixtures.
+- **Foundation:** workspace, `monolith-core`, `monolith-store` (SQLite, FTS5), quality gate (`scripts/check.ps1`, `deny.toml`, npm licence check, CI pinned by SHA), fake-claude, scrub-fixtures.
 - **Native layer:**
-  - `dardanus-pty`: own ConPTY host with bundled OpenConsole, OSC 7501 and replay query stripping;
-  - `dardanus-bridge` + `dardanus-relay`: hardened after a security review;
-  - `dardanus-adapter-claude`: detection, env, profiles, auth, plugin generator, mapper, input gate.
+  - `monolith-pty`: own ConPTY host with bundled OpenConsole, OSC 7501 and replay query stripping;
+  - `monolith-bridge` + `monolith-relay`: hardened after a security review;
+  - `monolith-adapter-claude`: detection, env, profiles, auth, plugin generator, mapper, input gate.
 - **Session runtime (PTY transport):** start/resume/interrupt/stop, decision cards, identity pin, in-app sign-in terminal, default-login adoption, single instance, quit confirm, per-profile operation locks, bounded queues. All 20 runtime review findings fixed (6c96880).
 - **Desktop:**
   - UI v2: true black, own title bar, projects, settings dialog, palette, English only;
   - sessions UI: xterm terminal, add-account dialog, cards, Inbox;
-  - helper bundling: the verified ConPTY files next to the exe, the relay in `<DARDANUS_HOME>\bin`; NSIS installs to `%LOCALAPPDATA%\Programs\Dardanus`.
-- **Structured transport (ADR 0008, 301ffdc):** `claude -p` stream-json chats in a pipe child inside the job; stdio control protocol as the permission host (`--permission-prompt-tool stdio`; `dardanus-relay mcp` is the fallback); Dardanus trust gate per folder; transparent resume; sign-in in browser mode (`claude auth login`, output discarded) with the console as fallback; fake-claude speaks stream-json. Real-CLI checks: [design/chat-structured.md](design/chat-structured.md) §7.
+  - helper bundling: the verified ConPTY files next to the exe, the relay in `<MONOLITH_HOME>\bin`; NSIS installs to `%LOCALAPPDATA%\Programs\Monolith`.
+- **Structured transport (ADR 0008, 301ffdc):** `claude -p` stream-json chats in a pipe child inside the job; stdio control protocol as the permission host (`--permission-prompt-tool stdio`; `monolith-relay mcp` is the fallback); Monolith trust gate per folder; transparent resume; sign-in in browser mode (`claude auth login`, output discarded) with the console as fallback; fake-claude speaks stream-json. Real-CLI checks: [design/chat-structured.md](design/chat-structured.md) §7.
 - **ADRs:** 0006 (paste advisory), 0007 (OFL fonts), 0008 (structured transport by default; user decision).
 
 - **Chat UI (a2e136a):** no terminal; windowed message list with streaming markdown (lowlight highlighting), thinking, tool rows and groups, subagent blocks, todos, inline cards, side panel (Changes, Todos, Usage), composer with images, `/` commands, model/mode/effort chips, Stop/Esc interrupt; trust dialog; browser sign-in with a console fallback. Verified live with fake-claude; deviations in [design/chat-structured.md](design/chat-structured.md).
 
-The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
+The user's app runs from the worktree `E:\workspace\monolith-stable` (branch `stable`, prebuilt; launch: `scripts\clean-env.ps1 -- pnpm dev` there). It is fast-forwarded to `main` only at wave boundaries, after telling the user, so merges into `main` never restart the user's window.
 
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
@@ -623,7 +627,7 @@ Paused: waits for the redesign (user decision of 2026-11-24; nothing here is sta
 - **W4-02 (the rest of it), W5-01, W5-02, W5-03, W5-06, W5-07, wave 6.**
 - **W5-04b (3D and CAD, part two; ide-program.md §3.1):** COLLADA, USD, `.3dm`, IFC, DXF, the scene tree, animation, a normals view and a screenshot, plus the FreeCAD and `tauri dev` checks.
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
-- **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
+- **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Monolith" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 
 Still open from wave 2:
@@ -637,7 +641,7 @@ Waiting for the user:
 
 Open follow-ups:
 - **Bridge:**
-  - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
+  - The mod template reads `MONOLITH_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
 - **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; images only as attachments.
@@ -653,7 +657,7 @@ Open follow-ups:
   - read-only "decided elsewhere" interaction state;
   - `--disallowedTools` command-line length (SET-25).
 - **Accounts (W3-04):**
-  - "Continue in a terminal…" should use the absolute path of the CLI Dardanus runs, not `claude` from PATH (lead decision; small, goes in the next accounts touch).
+  - "Continue in a terminal…" should use the absolute path of the CLI Monolith runs, not `claude` from PATH (lead decision; small, goes in the next accounts touch).
   - The `subscriptionType` mapping (personal vs organization) is a guess until V2.
 - **UI:**
   - project row account avatar and its "Default account" menu (not built in W3-04); `delete_profile` to `StoreError::InUse`;
@@ -662,7 +666,7 @@ Open follow-ups:
   - a release build and an NSIS compile (NSIS not installed here).
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
 - **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
-- **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
+- **Viewer frames (W4-01), for W4-08a:** add `monolith-fs.localhost` and `monolith-view.localhost` to the browser navigation block list (T19).
 - **Docs (SEC-01):** brief §9.2 still says to use `devCsp` for the dev server; it is now the shipped `csp`, sent by Vite.
 - **Worktrees (SEC-01):** the worktree dialog (`worktrees.rs`) still works in a project whose folder is refused. Decide with the next worktree touch.
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
@@ -681,10 +685,10 @@ Open follow-ups:
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; for the rust-analyzer one, the lead reports: told the user before it ran, no explicit yes.
 - **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
-- **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
+- **Terminal (W3-15, lead decision):** the "Quit Monolith?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
-- **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
+- **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Monolith's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.
@@ -701,7 +705,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 - Threat model: draft ADR 0003 (proposed). Transport: draft ADR 0004 (proposed).
 - S2 harness `spikes/bridge-probe` (plugin + settings generator, loopback hook/OTLP server with the §9.3 checks, relay, observe-only mod template): `selftest` 68/68, no claude started.
 - `crates/scrub-fixtures` (dev-only fixture sanitizer), `scripts/dev-doctor.ps1` (B1/U1 check), `spikes/s3-s4` run scripts.
-- Third independent review (ConPTY host, scrubber, new scripts): 23 verified findings fixed; ADR 0002 lists the resulting dardanus-pty requirements.
+- Third independent review (ConPTY host, scrubber, new scripts): 23 verified findings fixed; ADR 0002 lists the resulting monolith-pty requirements.
 - Lead decisions so far: version gate raised to 2.1.330 in the dev scripts (B2 CLN-14); the bridge mod will not hook gating events (`tool.call`, `prompt.submit`, `agent.spawn`) or `http.fetch` (B2 CLM-13, MOD-63); the dev settings guard covers the extra provider variables and refuses dialog-answering keys.
 
 ## In progress
@@ -735,14 +739,14 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-22 | UI v2: true black theme in the style of Kimi and the user's launcher, custom title bar, shadcn-svelte, projects in the sidebar, UX simplification ([design/ui-v2.md](design/ui-v2.md)). The UI is English only; the i18n plumbing stays for later languages (supersedes the OS-locale decision). |
 | 2026-11-22 | No terminal in the UI: chats run on the structured transport (`claude -p` stream-json) like the official Desktop Code tab; the user accepts the billing and policy risks (brief §4.1, headless.md) and will handle problems as they come. ADR 0008 supersedes ADR 0004's PTY default; spec [design/chat-structured.md](design/chat-structured.md). |
 | 2026-11-22 | After the first real use the user asked for: bypass mode and always-allow, clearer project → chat hierarchy, Fable and the real model list, effort, ultracode, a working indicator that survives approvals, live thinking tokens; then (1) bug investigation, (2) Claude Code feature parity research, (3) visibility of running commands/agents/workflows, (4) chat previews and a full agent-focused IDE for most file types incl. 3D, (5) per-chat account choice in the composer, (6) a built-in browser for agents with cookie import and optional persistence, (7) visibility and a library of skills and MCP servers. The lead manages the agents and decides. |
-| 2026-11-24 | Bypass permissions in any folder, not only in Dardanus worktree chats. It keeps:
+| 2026-11-24 | Bypass permissions in any folder, not only in Monolith worktree chats. It keeps:
   - the per-chat opt-in dialog;
   - never a default;
   - managed policy respected.
 
   Worktrees stay a separate feature, recommended in the dialog. This supersedes D2 and amends hard constraint 7 (brief §3, CLAUDE.md, ADR 0011). |
 | 2026-11-24 | IDE editor: CodeMirror 6 (L8 stands). |
-| 2026-11-24 | Language servers: Dardanus downloads and hosts them itself, on a click or after a one-time prompt per language. Downloads come only from official sources, with checksum verification and no automatic update checks. New WP W4-12. |
+| 2026-11-24 | Language servers: Monolith downloads and hosts them itself, on a click or after a one-time prompt per language. Downloads come only from official sources, with checksum verification and no automatic update checks. New WP W4-12. |
 | 2026-11-24 | Terminal panel: a shell panel on Ctrl+`, hidden at start and never used for Claude chats. This does not revert "no terminal chat view". |
 | 2026-11-24 | Layout: tabs. The agent chat is the default pinned tab; files, previews, diffs, git and the browser open as tabs beside it, like VS Code. Owned by W3-13; the user reviews a design note and mocks first. |
 | 2026-11-24 | Layout (after reviewing W3-13 phase A): no chat header row. |

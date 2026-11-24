@@ -9,8 +9,8 @@
 //!   `library_mcp_probe`. A change on the adopted default login needs `ownSetupConfirmed`,
 //!   a project-scope install needs `share`, a declared command needs the hash the CLI
 //!   showed (the adapter keeps it), and a managed policy refuses them all
-//!   ([`dardanus_adapter_claude::extcli`]).
-//! - A project's folder is used only while Dardanus's trust for it matches (`trustRequired`).
+//!   ([`monolith_adapter_claude::extcli`]).
+//! - A project's folder is used only while Monolith's trust for it matches (`trustRequired`).
 //!   Account-level commands run in the account's own empty folder.
 //! - Option values reach the CLI on stdin only. They are never logged, stored or put on a
 //!   command line, and they are dropped with the call.
@@ -18,14 +18,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use dardanus_adapter_claude::extcli::{self, ExtFolder, LISTS_OFFLINE_VERIFIED};
-use dardanus_adapter_claude::extfiles;
-use dardanus_adapter_claude::structured::{ReloadKind, UserAction, ViewOpen};
-use dardanus_core::library::{
+use monolith_adapter_claude::extcli::{self, ExtFolder, LISTS_OFFLINE_VERIFIED};
+use monolith_adapter_claude::extfiles;
+use monolith_adapter_claude::structured::{ReloadKind, UserAction, ViewOpen};
+use monolith_core::library::{
     LibraryAction, LibraryFiles, LibraryLists, LibraryOutcome, LibraryPreview, LibraryScope, OFFICIAL_SOURCE,
     OptionsSaved, PluginOptions,
 };
-use dardanus_core::{Profile, ProfileId, Project, ProjectId, SessionHandle, Timestamp};
+use monolith_core::{Profile, ProfileId, Project, ProjectId, SessionHandle, Timestamp};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::State;
@@ -170,7 +170,7 @@ pub async fn library_lists(
         .await?
     };
     let raw = rt.adapter.ext_lists(&profile, &folder).await;
-    Ok(extcli::lists(raw, &auto, dardanus_adapter_claude::session::now()))
+    Ok(extcli::lists(raw, &auto, monolith_adapter_claude::session::now()))
 }
 
 /// Exactly what a click on `action` will run, and where (no process; D5).
@@ -193,7 +193,7 @@ pub async fn library_preview(
 
 /// One change, the user's click after the preview: exactly one CLI command. `share`: the
 /// user chose to share a project install. `ownSetupConfirmed`: the user confirmed "This
-/// changes your own Claude Code setup outside Dardanus". Refused before anything runs:
+/// changes your own Claude Code setup outside Monolith". Refused before anything runs:
 /// `ownSetupConfirm`, `policyLocked`, `shareRequired`, `needsProject`, `trustRequired`,
 /// `commandNotShown`, `invalid`, `profileRemoved`, `signInRunning`, `authStillRunning`.
 #[tauri::command]
@@ -332,7 +332,7 @@ pub async fn library_mcp_list(
     let (profile, folder) = plan(&rt, &profile_id, project_id).await?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Library)?;
     let text = rt.adapter.ext_mcp_list(&profile, &folder).await?;
-    Ok(McpListView { text, as_of: dardanus_adapter_claude::session::now() })
+    Ok(McpListView { text, as_of: monolith_adapter_claude::session::now() })
 }
 
 /// What the MCP probe found.
@@ -347,7 +347,7 @@ pub struct McpProbeView {
 }
 
 /// "Check now", the user's click: starts Claude Code without a message, asks for its MCP
-/// servers and ends it ([`dardanus_adapter_claude::extprobe`]). Hooks run and servers start, so a
+/// servers and ends it ([`monolith_adapter_claude::extprobe`]). Hooks run and servers start, so a
 /// project's folder must be trusted. Refused: `trustRequired`, `notSignedIn`, `profileBusy`.
 #[tauri::command]
 #[specta::specta]
@@ -363,7 +363,7 @@ pub async fn library_mcp_probe(
     crate::sessions::lifecycle::check_launchable_profile(&rt, &profile_id)?;
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     let probe = rt.adapter.ext_probe(&by, &view, &profile, &folder).await.map_err(CommandError::from_core)?;
-    Ok(McpProbeView { servers: probe.servers, pending: probe.pending, as_of: dardanus_adapter_claude::session::now() })
+    Ok(McpProbeView { servers: probe.servers, pending: probe.pending, as_of: monolith_adapter_claude::session::now() })
 }
 
 #[cfg(test)]

@@ -178,7 +178,7 @@ export interface TrustPrompt {
   projectId: ProjectId;
   /** The chat a send or retry continues: its resume may load session mods (SDK-30). */
   sessionId: SessionId | null;
-  /** A new chat in this Dardanus worktree: the gate looks at the worktree's own folder. */
+  /** A new chat in this Monolith worktree: the gate looks at the worktree's own folder. */
   worktreeId: WorktreeId | null;
   status: TrustStatus | null;
   error: CommandError | null;
@@ -1034,7 +1034,7 @@ export class SessionsStore {
         this.cards.closeOpen(session, 'sessionEnded');
         const failed =
           !event.stopRequested && !event.idleExit && event.exitCode !== null && event.exitCode !== 0;
-        // Dardanus's refusal ended it: the chat shows that error, never "exited" (BT-12).
+        // Monolith's refusal ended it: the chat shows that error, never "exited" (BT-12).
         if (event.refused !== null) {
           this.#setState(session, 'error', session.stateReason ?? event.refused, event.ts);
           break;

@@ -1,14 +1,14 @@
 //! A chat's bypass opt-in (ADR 0011, roadmap W3-03, W3-03b; in any folder since the user's
 //! decision of 2026-11-24): stored per chat
 //! (`chat.bypass.<sessionId>`), set only by `session_set_bypass_opt_in`, the click on
-//! "Turn on" in Dardanus's own confirmation dialog (or on "Turn off"). It is never part of
+//! "Turn on" in Monolith's own confirmation dialog (or on "Turn off"). It is never part of
 //! `ChatOptions`, so no new chat, project or default can carry it; a chat keeps it across
 //! transparent restarts until the user turns it off. The adapter decides at each launch
 //! whether the opt-in may pass its flag (the policy; never for a removed worktree's chat).
 
 use super::*;
-use dardanus_adapter_claude::bypass::BYPASS_MODE;
-use dardanus_adapter_claude::structured::BypassOptIn;
+use monolith_adapter_claude::bypass::BYPASS_MODE;
+use monolith_adapter_claude::structured::BypassOptIn;
 
 fn bypass_key(id: &SessionId) -> String {
     format!("chat.bypass.{id}")
@@ -51,7 +51,7 @@ pub struct BypassResult {
     pub permission_mode: String,
 }
 
-/// Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
+/// Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Monolith's
 /// confirmation dialog, which the UI shows each time, or "Turn off". Any folder (the user's
 /// decision of 2026-11-24). On is refused (`bypassUnavailable`, with the reason) where the
 /// policy read now turns bypass off; a chat of a removed worktree is refused with
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn the_opt_in_is_stored_apart_from_the_chat_options() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().to_path_buf() };
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let id = SessionId::new("s1");
         assert!(!load_bypass(&rt.store, &id), "off unless turned on");

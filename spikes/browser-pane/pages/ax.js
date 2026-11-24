@@ -21,7 +21,7 @@ setTimeout(() => {
 setTimeout(() => {
   document.getElementById('later').textContent = 'Loaded later';
 }, 1500);
-// A page that tampers with globals: Dardanus's fixed functions must run in an isolated world.
+// A page that tampers with globals: Monolith's fixed functions must run in an isolated world.
 setTimeout(() => {
   Array.prototype.map = function () {
     return ['patched'];

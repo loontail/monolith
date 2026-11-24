@@ -1,13 +1,13 @@
 // The confirm step in front of every external link: request() checks the link and shows
 // the dialog; only confirm() or confirmPane() (a click in that dialog) opens it, in the system
-// browser or, when the user picks it, in Dardanus's own (W4-08b).
+// browser or, when the user picks it, in Monolith's own (W4-08b).
 
 import { checkExternalUrl, type LinkRefusal } from '$lib/links';
 import type { Api } from '$lib/ipc/client';
 
 export type LinkApi = Pick<Api, 'openExternalUrl'>;
 
-/** Dardanus's own browser, as the link dialog sees it. */
+/** Monolith's own browser, as the link dialog sees it. */
 export interface LinkPane {
   open(url: string): void;
 }
@@ -68,7 +68,7 @@ export class LinkPrompt {
     }
   }
 
-  /** Opens exactly the address the dialog shows, in Dardanus's browser. */
+  /** Opens exactly the address the dialog shows, in Monolith's browser. */
   confirmPane(): boolean {
     const link = this.pending;
     if (!link || this.busy || !this.pane) return false;

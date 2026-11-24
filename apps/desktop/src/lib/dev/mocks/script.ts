@@ -15,7 +15,7 @@ export interface MockEvent {
   delay: number;
 }
 
-const ROOT = 'C:\\src\\dardanus';
+const ROOT = 'C:\\src\\monolith';
 /** A file of the mock project, by its path relative to the project. */
 export const p = (rel: string) => `${ROOT}\\${rel.replace(/\//g, '\\')}`;
 

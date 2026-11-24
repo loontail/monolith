@@ -93,7 +93,7 @@ type Remembered = Pick<Page, 'identity' | 'last' | 'target'>;
 /** A hidden tab is paused after this long. */
 export const SUSPEND_AFTER = 60_000;
 /** This run opened pages: a reloaded window closes what it cannot show any more. */
-const OPENED_KEY = 'dardanus.browser.opened';
+const OPENED_KEY = 'monolith.browser.opened';
 
 const isError = <T>(
   r: BrowserResult<T>,
@@ -517,7 +517,7 @@ export class BrowserStore {
     }
   }
 
-  /** "Keep cookies after Dardanus closes?": once per account's identity, on its first page. */
+  /** "Keep cookies after Monolith closes?": once per account's identity, on its first page. */
   askKeep(page: Page): boolean {
     if (page.identity.kind !== 'account' || !page.info) return false;
     const { url, loading, error } = page.info;

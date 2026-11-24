@@ -14,9 +14,9 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatSession, ChoiceApplied, ReloadKind, UserAction};
-use dardanus_core::{Event, EventKind, ExtensionChange, ExtensionChoices, SkillState};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ChatSession, ChoiceApplied, ReloadKind, UserAction};
+use monolith_core::{Event, EventKind, ExtensionChange, ExtensionChoices, SkillState};
 use serde_json::Value;
 
 fn click(command: &'static str) -> UserAction {
@@ -172,7 +172,7 @@ async fn a_plugin_is_turned_on_only_when_the_cli_lists_it_installed() {
     let settings = launch_settings(h.chat_starts().last().unwrap());
     assert_eq!(settings["enabledPlugins"]["lint-kit@market"], true);
     assert!(settings["enabledPlugins"].get("gone-kit@market").is_none());
-    assert_eq!(settings["enabledPlugins"]["dardanus-bridge@inline"], true, "the bridge entry with --plugin-dir");
+    assert_eq!(settings["enabledPlugins"]["monolith-bridge@inline"], true, "the bridge entry with --plugin-dir");
     let warned = rec
         .wait_from(from, "skipped", |e| e.kind == EventKind::Warning && e.payload["code"] == "pluginChoiceSkipped")
         .await;
@@ -243,7 +243,7 @@ async fn next_start_choices_apply_through_the_restart() {
     assert_eq!(settings["disableClaudeAiConnectors"], true);
     assert_eq!(settings["deniedMcpServers"], serde_json::json!([{ "serverName": "docs" }]));
     for key in settings.as_object().unwrap().keys() {
-        assert!(dardanus_adapter_claude::plugin::ALLOWED_SETTINGS_KEYS.contains(&key.as_str()), "{key}");
+        assert!(monolith_adapter_claude::plugin::ALLOWED_SETTINGS_KEYS.contains(&key.as_str()), "{key}");
     }
     let logged = h.log_events("extension_settings");
     let last = logged.last().unwrap();
@@ -270,7 +270,7 @@ async fn the_restart_waits_for_an_idle_chat() {
     let err = chat.restart_for_choices(&click("session_extensions_restart")).await.unwrap_err();
     assert_eq!(error_code(&err), Some("chatBusy"));
     assert_eq!(h.chat_starts().len(), 1, "still the first process");
-    dardanus_core::SessionHandle::interrupt(&chat).await.unwrap();
+    monolith_core::SessionHandle::interrupt(&chat).await.unwrap();
     rec.wait_from(from, "idle", |e| state(e, "idle")).await;
     stop_and_check(&h, &chat, &mut rec).await;
 }
@@ -316,7 +316,7 @@ async fn a_settings_key_the_cli_refuses_stops_the_chat() {
     choices.skills.insert("triage".into(), SkillState::NameOnly);
     let chat = h
         .adapter
-        .open_chat(dardanus_adapter_claude::structured::ChatRequest {
+        .open_chat(monolith_adapter_claude::structured::ChatRequest {
             start,
             trusted_fingerprint: Some(h.trusted()),
             resume: false,

@@ -72,7 +72,7 @@ export function checksText(t: Translate, server: LspServer): string {
 }
 
 /**
- * The notice for a licence outside the list Dardanus ships under (brief §12.4), shown before
+ * The notice for a licence outside the list Monolith ships under (brief §12.4), shown before
  * the download; null for servers on the list.
  */
 export function licenceNotice(t: Translate, server: LspServer): string | null {

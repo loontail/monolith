@@ -118,7 +118,7 @@ export function devCspMiddleware(policy) {
  */
 export function devCsp(policy) {
   return {
-    name: 'dardanus:dev-csp',
+    name: 'monolith:dev-csp',
     apply: /** @type {const} */ ('serve'),
     enforce: /** @type {const} */ ('pre'),
     configureServer(/** @type {{ middlewares: { use: (fn: any) => unknown } }} */ server) {

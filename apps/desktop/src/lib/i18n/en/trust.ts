@@ -8,17 +8,17 @@ export const trust = area(['trust.'], {
   'trust.changedTitle': 'This folder changed since you trusted it',
   'trust.gateUpdatedTitle': 'Check this folder once more',
   'trust.body':
-    'Claude Code runs with this folder’s own settings and extensions. Check what it will run before you trust it; Dardanus never trusts a folder for you.',
+    'Claude Code runs with this folder’s own settings and extensions. Check what it will run before you trust it; Monolith never trusts a folder for you.',
   'trust.changedBody':
     'What this folder runs is different now. Check it again before Claude Code starts here.',
   'trust.gateUpdatedBody':
-    'Dardanus checks more of what a folder runs than when you trusted this one. Check it again before Claude Code starts here.',
+    'Monolith checks more of what a folder runs than when you trusted this one. Check it again before Claude Code starts here.',
   'trust.changedNote': 'Trusting it again applies to exactly what is listed here.',
   'trust.gateUpdatedNote':
-    'What this folder runs is now checked in full: skills, commands and agents (their hooks, pre-approved tools and injected commands), the parent folders up to the repository root, and skills in subfolders. Dardanus asks once for each folder; after that only a change asks again.',
+    'What this folder runs is now checked in full: skills, commands and agents (their hooks, pre-approved tools and injected commands), the parent folders up to the repository root, and skills in subfolders. Monolith asks once for each folder; after that only a change asks again.',
   'trust.loading': 'Reading the folder’s settings…',
   'trust.nothing':
-    'Dardanus found nothing this folder runs or loads: no hooks, MCP servers, plugins, skills, commands or agents, here, in its subfolders or in its parent folders up to the repository root.',
+    'Monolith found nothing this folder runs or loads: no hooks, MCP servers, plugins, skills, commands or agents, here, in its subfolders or in its parent folders up to the repository root.',
   'trust.statusError': 'The folder’s settings could not be read: {message}',
   'trust.error': 'The trust could not be recorded: {message}',
   'trust.section.now': 'Runs in chats now',
@@ -26,7 +26,7 @@ export const trust = area(['trust.'], {
     'Claude Code runs or loads these in every chat in this folder once you trust it here.',
   'trust.section.cliTrust': 'Applies once Claude Code trusts this folder',
   'trust.section.cliTrustHint':
-    'Chats skip these until the folder is trusted in Claude Code itself, for example from a terminal session. Dardanus never answers that question for you.',
+    'Chats skip these until the folder is trusted in Claude Code itself, for example from a terminal session. Monolith never answers that question for you.',
   'trust.hooks': 'Hooks',
   'trust.hooksHint': 'Commands that run on their own at session and tool events.',
   'trust.injected': 'Injected commands',
@@ -53,7 +53,7 @@ export const trust = area(['trust.'], {
   'trust.sessionModsHint':
     'Mods in this chat’s own mods folder load when it continues, without asking; Claude can write them.',
   'trust.unreadable': 'Could not be read',
-  'trust.unreadableHint': 'Dardanus could not read these; check them yourself.',
+  'trust.unreadableHint': 'Monolith could not read these; check them yourself.',
   'trust.warning.sessionStart': 'runs at session start',
   'trust.warning.providerOverride': 'changes the provider',
   'trust.warning.credentials': 'handles credentials',
@@ -76,7 +76,7 @@ export const trust = area(['trust.'], {
   'trust.blocks': 'blocks chats',
   'trust.blockingTitle': 'Chats cannot run in this folder',
   'trust.blockingBody':
-    'This folder sets its own API key helper. Chats run only on the account’s own sign-in, so Dardanus does not start Claude Code here. Remove the helper from the folder’s settings to chat in it.',
+    'This folder sets its own API key helper. Chats run only on the account’s own sign-in, so Monolith does not start Claude Code here. Remove the helper from the folder’s settings to chat in it.',
   'trust.other': 'Other',
   'trust.accept': 'Trust this folder',
   'trust.then.start': 'Your message is sent once the chat starts.',
@@ -86,5 +86,5 @@ export const trust = area(['trust.'], {
   'trust.then.branch': 'The new chat starts right after.',
   'trust.then.git': 'Nothing runs yet: you go back to the git hooks dialog.',
   'trust.worktreeNote':
-    'This is a Dardanus worktree’s own folder: it is trusted on its own, apart from the project.',
+    'This is a Monolith worktree’s own folder: it is trusted on its own, apart from the project.',
 });

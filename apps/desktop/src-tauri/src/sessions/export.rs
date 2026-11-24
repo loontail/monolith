@@ -11,8 +11,8 @@
 //! [`MAX_TEXT_BYTES`], the whole file at most [`MAX_EXPORT_BYTES`] (a last line says where
 //! it stopped).
 
-use dardanus_adapter_claude::stream;
-use dardanus_core::{Event, EventKind, Session, Timestamp};
+use monolith_adapter_claude::stream;
+use monolith_core::{Event, EventKind, Session, Timestamp};
 use serde_json::Value;
 
 /// The largest file an export writes.
@@ -262,7 +262,7 @@ pub(crate) fn file_name(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::{
+    use monolith_core::{
         EventSource, ProfileId, ProjectId, ProviderId, SessionId, SessionStatus, TransportKind, VendorSessionRef,
     };
 

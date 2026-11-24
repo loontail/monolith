@@ -61,8 +61,8 @@ export const extensions = area(['extensions.'], {
   'extensions.plugins': 'Plugins',
   'extensions.plugins.none': 'No plugins',
   'extensions.plugin.failed': 'Failed to load',
-  'extensions.plugin.bridge': 'Dardanus bridge (observe-only)',
-  'extensions.plugin.bridgeHint': 'Dardanus’s own plugin: it observes this chat and changes nothing.',
+  'extensions.plugin.bridge': 'Monolith bridge (observe-only)',
+  'extensions.plugin.bridgeHint': 'Monolith’s own plugin: it observes this chat and changes nothing.',
   'extensions.skills': 'Skills',
   'extensions.skills.none': 'No skills',
   'extensions.skills.notListed': '{count} not listed to Claude (budget)',
@@ -85,7 +85,7 @@ export const extensions = area(['extensions.'], {
     'An MCP server failed or needs sign-in, or a plugin failed to load. Open Extensions.',
   'extensions.signIn.title': 'Sign in to {server}',
   'extensions.signIn.body':
-    'Claude Code opens your browser to sign in to this server. The sign-in and its token stay with Claude Code; Dardanus never sees them.',
+    'Claude Code opens your browser to sign in to this server. The sign-in and its token stay with Claude Code; Monolith never sees them.',
   'extensions.signIn.starting': 'Starting…',
   'extensions.signIn.browser': 'Continue in your browser…',
   'extensions.signIn.ended': 'Signed in. Reconnecting…',
@@ -101,7 +101,7 @@ export const extensions = area(['extensions.'], {
   'extensions.signIn.cancel': 'Cancel',
   'extensions.signIn.close': 'Close',
   'extensions.signIn.project': 'Runs in this chat’s folder, which you trusted.',
-  'extensions.signIn.profile': 'Runs in a folder Dardanus keeps for this account.',
+  'extensions.signIn.profile': 'Runs in a folder Monolith keeps for this account.',
   // W3-02b: per-chat choices (docs/design/extensions.md "Per-chat choices").
   'extensions.action.toggleHintChat':
     'Off in this chat: Claude Code leaves it out when this chat starts. It also turns off now; Claude Code may remember that for the project.',
@@ -153,7 +153,7 @@ export const extensions = area(['extensions.'], {
   'extensions.held.later': 'At the next start',
   'extensions.restart.title': 'Restart this chat now?',
   'extensions.restart.body':
-    'Agents, the output style and account connectors change only when Claude Code starts. Dardanus restarts this chat and continues the same conversation.',
+    'Agents, the output style and account connectors change only when Claude Code starts. Monolith restarts this chat and continues the same conversation.',
   'extensions.restart.approvals': 'Approvals you gave in this chat will be asked again.',
   'extensions.restart.now': 'Restart now',
   'extensions.restart.later': 'At the next start',

@@ -1,4 +1,4 @@
-//! A tiny LSP client over the real host (`dardanus_lsp_manager::host`): the pipe child in its
+//! A tiny LSP client over the real host (`monolith_lsp_manager::host`): the pipe child in its
 //! job, the Content-Length framing and the sink the desktop's channel implements.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, dead_code)]
@@ -9,8 +9,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use dardanus_lsp_manager::host::{Host, HostEvent, HostKey, HostSink};
-use dardanus_lsp_manager::launch::{LaunchSource, ServerLaunch, server_env};
+use monolith_lsp_manager::host::{Host, HostEvent, HostKey, HostSink};
+use monolith_lsp_manager::launch::{LaunchSource, ServerLaunch, server_env};
 use serde_json::{Value, json};
 
 pub const WAIT: Duration = Duration::from_secs(20);
@@ -45,7 +45,7 @@ pub fn launch(args: &[&str]) -> ServerLaunch {
     }
 }
 
-/// `file:///C:/…` for a path, as Dardanus's client writes them.
+/// `file:///C:/…` for a path, as Monolith's client writes them.
 pub fn uri(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     let mut out = String::from("file:///");

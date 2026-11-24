@@ -31,7 +31,7 @@ export interface StartRequest {
   options: ChatOptions;
   text: string;
   attachments: DraftAttachment[];
-  /** Start in this Dardanus worktree (W2-11): its folder asks for its own trust. */
+  /** Start in this Monolith worktree (W2-11): its folder asks for its own trust. */
   worktreeId?: WorktreeId | null;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;

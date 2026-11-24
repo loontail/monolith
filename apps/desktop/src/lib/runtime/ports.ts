@@ -176,7 +176,7 @@ export interface SessionPort {
   /**
    * -> `session_start(projectId, profileId, options, worktreeId, onEvents)`. Refused with
    * code `trustRequired` while the folder is not trusted (TrustPort); with `worktreeId`
-   * the chat runs in that Dardanus worktree, whose folder asks for its own trust.
+   * the chat runs in that Monolith worktree, whose folder asks for its own trust.
    */
   start(
     projectId: ProjectId,
@@ -218,7 +218,7 @@ export interface SessionPort {
   /**
    * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
    * which shows each time, or "Turn off" (W3-03). Refused with `bypassUnavailable` outside a
-   * Dardanus worktree or under policy. A running process restarts at the next message.
+   * Monolith worktree or under policy. A running process restarts at the next message.
    */
   setBypassOptIn(sessionId: SessionId, on: boolean): Promise<Result<BypassResult>>;
   /**
@@ -286,7 +286,7 @@ export interface SessionPort {
   archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
   /**
    * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
-   * process is stopped first; the chat, its history and attachments leave Dardanus. The
+   * process is stopped first; the chat, its history and attachments leave Monolith. The
    * CLI's own transcript follows its retention.
    */
   remove(sessionId: SessionId): Promise<Result<null>>;
@@ -302,7 +302,7 @@ export interface SessionPort {
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
   /**
    * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
-   * lines that resume the chat in the user's own terminal, and whether Dardanus's process
+   * lines that resume the chat in the user's own terminal, and whether Monolith's process
    * holds the conversation. A read; the UI shows the line, the user copies it.
    */
   terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
@@ -354,8 +354,8 @@ export interface TrustPort {
 }
 
 /**
- * Dardanus worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
- * `create`, `remove` and `openFolder` run only on the user's click (C4). Dardanus never
+ * Monolith worktrees (docs/design/worktrees.md). `plan`, `list` and `removalCheck` read;
+ * `create`, `remove` and `openFolder` run only on the user's click (C4). Monolith never
  * fetches, commits or pushes.
  */
 export interface WorktreePort {

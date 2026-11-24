@@ -1,5 +1,5 @@
 // Tests for clean-env's FAKE_CLAUDE_* knobs: accepted only next to a checked
-// DARDANUS_DEV_CLAUDE_EXE=<workspace-built fake-claude>, never taken from the user's
+// MONOLITH_DEV_CLAUDE_EXE=<workspace-built fake-claude>, never taken from the user's
 // environment. Windows only (PowerShell and the user's default environment block).
 // Run: node --test scripts/
 import assert from 'node:assert/strict';
@@ -22,7 +22,7 @@ const cleanEnv = (...args) =>
 
 // Runs PowerShell code with the module imported (its stdout is the test's data).
 const withModule = (code) => {
-  const module = join(root, 'scripts', 'lib', 'DardanusDev.psm1').replaceAll("'", "''");
+  const module = join(root, 'scripts', 'lib', 'MonolithDev.psm1').replaceAll("'", "''");
   return spawnSync(
     'powershell.exe',
     [
@@ -99,7 +99,7 @@ test('clean-env refuses knobs without the fake-claude override', { skip }, () =>
   const alone = cleanEnv('-ShowEnvironment', '--', 'FAKE_CLAUDE_MCP=mixed');
   assert.notEqual(alone.status, 0);
   assert.match(flat(alone.stderr), /Refusing to set FAKE_CLAUDE_MCP: FAKE_CLAUDE_\* knobs are only for the dev app/);
-  assert.match(flat(alone.stderr), /DARDANUS_DEV_CLAUDE_EXE=target\\debug\\fake-claude\.exe/);
+  assert.match(flat(alone.stderr), /MONOLITH_DEV_CLAUDE_EXE=target\\debug\\fake-claude\.exe/);
 
   const profile = cleanEnv('-ProfileId', 'sandbox', '-ShowEnvironment', '--', 'FAKE_CLAUDE_MCP=mixed');
   assert.notEqual(profile.status, 0);
@@ -114,7 +114,7 @@ test('clean-env refuses knobs without the fake-claude override', { skip }, () =>
 test('clean-env -ShowEnvironment without a command exits 0', { skip }, () => {
   const r = cleanEnv('-ShowEnvironment');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^\s+TERM_PROGRAM=Dardanus$/m);
+  assert.match(r.stdout, /^\s+TERM_PROGRAM=Monolith$/m);
   assert.doesNotMatch(r.stdout, /^\s+FAKE_CLAUDE_/im);
 });
 
@@ -123,9 +123,9 @@ test('clean-env passes knobs next to the workspace-built fake-claude', { skip },
     t.skip('fake-claude is not built');
     return;
   }
-  const r = cleanEnv('-ShowEnvironment', '--', `DARDANUS_DEV_CLAUDE_EXE=${fakeClaude}`, 'FAKE_CLAUDE_EXTENSIONS=rich');
+  const r = cleanEnv('-ShowEnvironment', '--', `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`, 'FAKE_CLAUDE_EXTENSIONS=rich');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^\s+DARDANUS_DEV_CLAUDE_EXE=.*fake-claude\.exe$/m);
+  assert.match(r.stdout, /^\s+MONOLITH_DEV_CLAUDE_EXE=.*fake-claude\.exe$/m);
   // Listed by name; the value stays hidden.
   assert.match(r.stdout, /^\s+FAKE_CLAUDE_EXTENSIONS$/m);
   assert.doesNotMatch(r.stdout, /FAKE_CLAUDE_EXTENSIONS=/);
@@ -136,12 +136,12 @@ test('clean-env passes knobs next to the workspace-built fake-claude', { skip },
     'sandbox',
     '-ShowEnvironment',
     '--',
-    `DARDANUS_DEV_CLAUDE_EXE=${fakeClaude}`,
+    `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`,
     'FAKE_CLAUDE_MCP=mixed',
   );
   assert.notEqual(profile.status, 0);
   assert.match(
     flat(profile.stderr),
-    /DARDANUS_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile/,
+    /MONOLITH_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile/,
   );
 });

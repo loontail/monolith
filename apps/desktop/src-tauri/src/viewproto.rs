@@ -1,4 +1,4 @@
-//! The viewer frames' origin, `http://dardanus-view.localhost` (W4-01; ADR 0022; ADR 0003
+//! The viewer frames' origin, `http://monolith-view.localhost` (W4-01; ADR 0022; ADR 0003
 //! T17, T24; spike-ide recommendations 1-10).
 //!
 //! Hostile files (PDF, static HTML, 3D models; later office) are parsed in frames inside the main
@@ -17,11 +17,11 @@
 //!
 //! - no `ipc:` or `http://ipc.localhost` anywhere, so neither a page nor a worker can reach
 //!   the IPC transport;
-//! - sources name the page's own folder (`http://dardanus-view.localhost/pdf/`), never
+//! - sources name the page's own folder (`http://monolith-view.localhost/pdf/`), never
 //!   `'self'`, which would also allow `ws:`, `wss:` and `https:` on the same host, and those
 //!   go past this handler to whatever listens on 127.0.0.1;
 //! - `'wasm-unsafe-eval'` only on the PDF page (pdf.js's image decoders) and the 3D page (Draco,
-//!   meshopt, Basis), and `http://dardanus-fs.localhost/c/` (capability URLs, one file each)
+//!   meshopt, Basis), and `http://monolith-fs.localhost/c/` (capability URLs, one file each)
 //!   only there;
 //! - `frame-ancestors` names the app origins, so only the UI can frame a viewer.
 //!
@@ -33,7 +33,7 @@
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
-use dardanus_workspace::FS_ORIGIN;
+use monolith_workspace::FS_ORIGIN;
 use serde::Serialize;
 
 use crate::fsproto;
@@ -42,7 +42,7 @@ use crate::fsproto;
 pub const ORIGIN: &str = fsproto::VIEW_ORIGIN;
 /// Hosts answered with a 404 only: `https:` matches a CSP `http:` source, and nothing else
 /// handles these URLs, so without an answer the request would go to 127.0.0.1:443.
-pub const SINKS: [&str; 2] = ["https://dardanus-view.localhost", "https://dardanus-fs.localhost"];
+pub const SINKS: [&str; 2] = ["https://monolith-view.localhost", "https://monolith-fs.localhost"];
 
 mod bundle {
     include!(concat!(env!("OUT_DIR"), "/viewer_bundle.rs"));
@@ -125,7 +125,7 @@ pub enum ViewerUnavailable {
 pub struct ViewerStatus {
     pub available: bool,
     pub reason: Option<ViewerUnavailable>,
-    /// The viewer origin (`http://dardanus-view.localhost`).
+    /// The viewer origin (`http://monolith-view.localhost`).
     pub origin: String,
 }
 

@@ -9,7 +9,7 @@ import { createAllowSet, readDenyAllowList } from './check-npm-licenses.mjs';
 import { bump, parseCatalog, reviewLockfile } from './update-lsp-catalog.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const catalogDir = join(root, 'crates', 'dardanus-lsp-manager', 'catalog');
+const catalogDir = join(root, 'crates', 'monolith-lsp-manager', 'catalog');
 const allowSet = createAllowSet(readDenyAllowList(readFileSync(join(root, 'deny.toml'), 'utf8')));
 
 test('reads every entry of the shipped catalog', () => {

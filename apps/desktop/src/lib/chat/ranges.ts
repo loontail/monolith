@@ -1,6 +1,6 @@
 // Line ranges and review comments as composer drafts (W4-03; ux-patterns §7.4): "Add to chat"
 // and "Edit with Claude…" on an editor's selection become `@<path>#<a>-<b>`, and the review's
-// line comments become one draft. Dardanus only writes the text into the draft (C4): what the
+// line comments become one draft. Monolith only writes the text into the draft (C4): what the
 // box shows is what is sent, and only with Send.
 
 import type { EditorState } from '@codemirror/state';

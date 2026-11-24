@@ -7,7 +7,7 @@ use tauri::State;
 use super::{AppState, IpcError, join_error, platform_error};
 use crate::platform;
 
-/// Opens Explorer on Dardanus's logs folder (Settings > About).
+/// Opens Explorer on Monolith's logs folder (Settings > About).
 #[tauri::command]
 #[specta::specta]
 pub async fn open_logs_folder(state: State<'_, AppState>) -> Result<(), IpcError> {

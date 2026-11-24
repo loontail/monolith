@@ -1,7 +1,7 @@
 // Bypass permissions in a chat (ADR 0011, W3-03, W3-03b): the chat's opt-in as the runtime
-// reports it after the user's click in Dardanus's dialog. The notices that go with it
+// reports it after the user's click in Monolith's dialog. The notices that go with it
 // (`bypassOn`, `bypassOff`, `bypassRestart`, `bypassUnavailable`, `bypassEnded`) are
-// Dardanus's own `notification` events and show on the timeline as notices. Shown only:
+// Monolith's own `notification` events and show on the timeline as notices. Shown only:
 // nothing here turns bypass on (constraint 11).
 
 import type { EventParsers } from './registry';

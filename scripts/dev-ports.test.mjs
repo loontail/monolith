@@ -25,14 +25,14 @@ test('unset, the dev server keeps the user app ports', () => {
   assert.deepEqual(devServerPorts(''), { port: 1420, hmrPort: 1421, isolated: false });
 });
 
-test('DARDANUS_DEV_PORT moves Vite, with HMR on the next port', () => {
+test('MONOLITH_DEV_PORT moves Vite, with HMR on the next port', () => {
   assert.deepEqual(devServerPorts('1441'), { port: 1441, hmrPort: 1442, isolated: true });
   assert.deepEqual(devServerPorts(' 1443 '), { port: 1443, hmrPort: 1444, isolated: true });
 });
 
 test('a value that is not a usable port is refused, never defaulted', () => {
   for (const bad of ['abc', '80', '0', '-1', '1441.5', '1e4', '65535', '70000', '1441x']) {
-    assert.throws(() => devServerPorts(bad), /DARDANUS_DEV_PORT/, bad);
+    assert.throws(() => devServerPorts(bad), /MONOLITH_DEV_PORT/, bad);
   }
   assert.equal(portFrom('65535', 'P'), 65535);
   assert.throws(() => portFrom('1023', 'P'), /P=1023/);
@@ -59,11 +59,11 @@ test('clean-env allows the two dev-port names and still refuses others', { skip:
       ],
       { encoding: 'utf8', timeout: 120_000 },
     );
-  const allowed = run('DARDANUS_DEV_PORT=1441', 'DARDANUS_DEV_CDP_PORT=9241');
+  const allowed = run('MONOLITH_DEV_PORT=1441', 'MONOLITH_DEV_CDP_PORT=9241');
   assert.equal(allowed.status, 0, allowed.stderr);
-  assert.match(allowed.stdout, /^\s+DARDANUS_DEV_PORT$/m);
-  assert.match(allowed.stdout, /^\s+DARDANUS_DEV_CDP_PORT$/m);
-  for (const name of ['DARDANUS_DEV_HMR_PORT', 'DARDANUS_DEV_PORTS', 'VITE_PORT']) {
+  assert.match(allowed.stdout, /^\s+MONOLITH_DEV_PORT$/m);
+  assert.match(allowed.stdout, /^\s+MONOLITH_DEV_CDP_PORT$/m);
+  for (const name of ['MONOLITH_DEV_HMR_PORT', 'MONOLITH_DEV_PORTS', 'VITE_PORT']) {
     const refused = run(`${name}=1442`);
     assert.notEqual(refused.status, 0, name);
     assert.match(refused.stderr, new RegExp(`Refusing to set ${name}`), name);

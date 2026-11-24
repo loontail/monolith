@@ -8,7 +8,7 @@ Hard constraints: C8 (detect per profile and degrade, never work around), C2 (no
 
 ## Sources and ranking
 
-One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types in `crates/dardanus-core/src/policy.rs`. Everything is read-only; nothing here writes a file, a registry value or a key anywhere.
+One reader, `crates/monolith-adapter-claude/src/policy.rs` (`read_view`), types in `crates/monolith-core/src/policy.rs`. Everything is read-only; nothing here writes a file, a registry value or a key anywhere.
 
 | Rank | Source (`PolicySourceKind`) | Where | Read |
 |---|---|---|---|
@@ -24,11 +24,11 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 - Caps: 1 MiB per document; a BOM is skipped. A problem with a managed source is a note (`PolicyNote {source, problem}`) and makes the view "policy may apply" (`mayApplyUnknown`); a problem with the user's or the project's own file is a note only.
 - Never read: `.claude.json`, `.credentials.json`, `.config.json`, `remote-settings*`, `policy-limits*`, `.oauth_refresh.lock` (`policy::is_never_read`, tested).
 - Values are evaluated in memory and dropped. A `PolicyView` holds key names, sources and effects only; logs carry key names, source kinds and problem codes, never values or parser messages (log-capture test).
-- Unknown by design: server-managed settings and a `policyHelper`'s output. A view with `policyHelper`, or with an unreadable admin document, says "policy may apply". Any key found in a managed source is "may apply" too, since a server-managed policy outranks it (amendments §A.10, SET-40); Dardanus still degrades on it.
+- Unknown by design: server-managed settings and a `policyHelper`'s output. A view with `policyHelper`, or with an unreadable admin document, says "policy may apply". Any key found in a managed source is "may apply" too, since a server-managed policy outranks it (amendments §A.10, SET-40); Monolith still degrades on it.
 
 ## Key table
 
-`PolicyEffect` is what Dardanus turns off. Scope: *managed* = the winning managed source; *admin* = HKLM or the managed files only; *any* = every source, the strictest wins.
+`PolicyEffect` is what Monolith turns off. Scope: *managed* = the winning managed source; *admin* = HKLM or the managed files only; *any* = every source, the strictest wins.
 
 | Key | Value that counts | Scope | Effect | Consumer |
 |---|---|---|---|---|
@@ -111,7 +111,7 @@ Refusal code: `policyVersionBlocked` (`AdapterError::PolicyVersionBlocked`, kind
 ## fake-claude and fixtures
 
 - Rust: temporary managed folders and a `FakeRegistry` in `policy.rs` tests; the runtime-tests harness points `AdapterConfig.policy` at `<tmp>\managed` with no registry (`Harness::managed_dir`). Tests never read the real registry or `C:\Program Files`; `AdapterConfig::new` reads no managed sources, only the app sets `PolicyConfig::system()`.
-- fake-claude needs no scenario: the policy is Dardanus's own reading; the CLI's refusal texts are V1's (Q5).
+- fake-claude needs no scenario: the policy is Monolith's own reading; the CLI's refusal texts are V1's (Q5).
 - Dev mocks (`?devMocks=`): `policy` (managed `disableAutoMode`, `allowManagedPermissionRulesOnly`, `allowedMcpServers` in a drop-in, `managed-mcp.json`; the Work account's own `permissions.disableBypassPermissionsMode`), `policy-unknown` (`policyHelper` and an over-cap HKLM value), `policy-blocked` (`requiredMaximumVersion`, starts refused). Snapshot scenarios: `policy-badge`, `policy-mode-menu`, `policy-home-mode-menu`, `policy-card`, `policy-account`, `policy-unknown`, `policy-blocked`.
 
 ## Open questions

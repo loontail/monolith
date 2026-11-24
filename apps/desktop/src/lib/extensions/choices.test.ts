@@ -69,7 +69,7 @@ const INIT: Record<string, Value> = {
   loadedPlugins: [
     { name: 'issue-kit', own: false, path: 'C:\\Users\\<user>\\p\\issue-kit' },
     { name: 'ship', own: false, path: 'C:\\Users\\<user>\\p\\ship' },
-    { name: 'dardanus-bridge', own: true },
+    { name: 'monolith-bridge', own: true },
   ],
   pluginErrors: [],
   skills: ['release-notes', 'triage', 'issue-kit:triage-plus'],
@@ -135,7 +135,7 @@ describe('plugin switches', () => {
       ['issue-kit', 'issue-kit@market', true, true],
       ['ship', 'ship@market', true, true],
       ['lint-kit', 'lint-kit@market', false, true],
-      ['dardanus-bridge', null, true, false],
+      ['monolith-bridge', null, true, false],
     ]);
     // Off: an entry; on again: the entry goes (it matches the account's settings).
     const issueKit = rows[0];
@@ -187,7 +187,7 @@ describe('plugin switches', () => {
     vi.spyOn(policy, 'view').mockReturnValue(null);
     const open = render(ExtensionsTab, { props: { session: s, cwd: null } }).body;
     expect(open).toContain('data-choice-switch="issue-kit@market"');
-    expect(open).not.toContain('data-choice-switch="dardanus-bridge');
+    expect(open).not.toContain('data-choice-switch="monolith-bridge');
     expect(open).toContain('data-skill-select="triage"');
   });
 });

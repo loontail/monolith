@@ -8,7 +8,7 @@ decision-makers: the user (U1, 2026-11-24: CodeMirror 6, L8 stands); the lead ag
 
 ## Context and Problem Statement
 
-The user wants Dardanus to become a full code editor, so that no other IDE is needed (docs/design/ide-program.md, 2026-11-24). W3-14 is the first usable editor: file tabs beside the chat, editing, save, and reload when an agent changes a file. The engine choice was L8 in the discovery roadmap; the user confirmed it as U1. This ADR records the engine, how it is loaded and bounded, and the diff engine. It moves here from W4-02, as ide-program §3.4 asks.
+The user wants Monolith to become a full code editor, so that no other IDE is needed (docs/design/ide-program.md, 2026-11-24). W3-14 is the first usable editor: file tabs beside the chat, editing, save, and reload when an agent changes a file. The engine choice was L8 in the discovery roadmap; the user confirmed it as U1. This ADR records the engine, how it is loaded and bounded, and the diff engine. It moves here from W4-02, as ide-program §3.4 asks.
 
 ## Decision Drivers
 

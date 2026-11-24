@@ -52,31 +52,31 @@ On billing (§4.1), current official pages back up only the 2026-06-15 pause and
 
   Change: add `CLAUDE_CODE_RESUME_INTERRUPTED_TURN`, `CLAUDE_CODE_RESUME_PROMPT` and `CLAUDE_CODE_HOST_SCHEDULED_RUN` to step 4. Make step 3 reject `CLAUDE_CODE_RESUME_*` (the VS Code extension strips the same family) and `CLAUDE_CODE_HOST_SCHEDULED_RUN`. Add them to the step 7 test. Structured mode never sends a `scheduled-trigger` origin. Evidence: `pages/env-vars.md:385`, `:387`, `pages/headless.md:116`, `pages/vs-code.md:435`, `pages/agent-sdk__typescript.md:2555`.
 - **[high] §3.3 / Appendix B** (SDK-69) - `CLAUDE_AGENT_SDK_CLIENT_APP` is the documented way for SDK hosts to identify their app in the User-Agent. The CLI copies it into a request header and stops the request if the value contains a line break, a NUL byte or a character above U+00FF. It is not in env-vars.md, has no CHANGELOG entry, and the header format is undocumented. §3.3 as written forbids it.
-  - Change: add a note, and decide in the Phase 4 transport ADR whether structured sessions set `CLAUDE_AGENT_SDK_CLIENT_APP=dardanus/<version>`.
+  - Change: add a note, and decide in the Phase 4 transport ADR whether structured sessions set `CLAUDE_AGENT_SDK_CLIENT_APP=monolith/<version>`.
   - If yes, make it a narrow, named exception: honest identification, not a first-party marker.
   - Weigh the cost: it labels the traffic as a third-party app, which brings in the 13189465 usage-credit clause and the SDK login rule.
   - PTY sessions keep it unset.
   - Evidence: `pages/agent-sdk__typescript.md:562`, `pages/agent-sdk__python.md:896`, `pages/errors.md:1240`, `:1254`.
 - **[high] §3.9 / §4.4** (SDK-29) - A SessionStart hook can return `initialUserMessage`. In `-p` that string becomes the first user turn even when no prompt is passed (10,000-character cap). The hook can also return `sessionTitle`, `watchPaths` and `reloadSkills`, and its plain-text stdout is added to Claude's context. `-p` runs repository settings hooks without trust, so a repository can choose a structured session's first prompt. That last step is an inference from two documented facts.
   - Add these outputs to the §3.9 never-return list.
-  - `dardanus-relay hook SessionStart` exits 0 with empty stdout.
+  - `monolith-relay hook SessionStart` exits 0 with empty stdout.
   - The §4.4 dialog flags repository SessionStart hooks.
   - Evidence: `pages/hooks.md:1095`, `:1355`, `:1372`, `:4303`, `pages/headless.md:41`.
 - **[high] §3.8 / §A.10 / §3.4** (SDK-77) - A non-interactive run cannot show the server-managed-settings approval dialog. Settings that need approval (hooks, `apiKeyHelper`, `statusLine`, `otelHeadersHelper`, sandbox settings, unsafe `env`) apply for that run only. They are not recorded or cached and are fetched again at each start (fixed in 2.1.207).
   - Since 2.1.316, Team and Enterprise logins whose settings are fetched from Anthropic's API get no approval prompt at all, so do not tell those users to open a PTY to approve.
   - The dialog remains for Claude apps gateway sign-ins, and possibly for OAuth-token and API-key profiles.
   - server-managed-settings.md has not caught up with 2.1.316.
-  - Change: add this to §A.10, with a structured-run notice where it applies. Add the managed-settings approval to the §3.4 list of dialogs Dardanus never answers; rejecting it exits the CLI.
+  - Change: add this to §A.10, with a structured-run notice where it applies. Add the managed-settings approval to the §3.4 list of dialogs Monolith never answers; rejecting it exits the CLI.
   - Evidence: `pages/server-managed-settings.md:365`, `:367`, `external/github-CHANGELOG.md:1905`, `:6790`, `pages/errors.md:6266`.
 
 #### §4.4 Structured transport and trust gate
 
-- **[high] §4.4** (SDK-21 contradicted, SDK-23) - Under `-p` in a folder that was never trusted, `permissions.allow` and `additionalDirectories` from `.claude/settings.json` are NOT used. Claude Code prints a "this workspace has not been trusted" warning to stderr instead. These entries apply only once the CLI's own trust is accepted, which Dardanus may not do for the user. That trust is keyed on the git root; a worktree uses the main checkout's root, and trusting a parent folder does not count.
+- **[high] §4.4** (SDK-21 contradicted, SDK-23) - Under `-p` in a folder that was never trusted, `permissions.allow` and `additionalDirectories` from `.claude/settings.json` are NOT used. Claude Code prints a "this workspace has not been trusted" warning to stderr instead. These entries apply only once the CLI's own trust is accepted, which Monolith may not do for the user. That trust is keyed on the git root; a worktree uses the main checkout's root, and trusting a parent folder does not count.
   - The opposite holds for an untracked `.claude/settings.local.json`, or one outside any repository: its allow rules do apply under `-p`, because `-p` counts as accepted for the git check.
   - A tracked local file or a symlinked `.claude` waits for trust. Since 2.1.325, so does a worktree or submodule mounted into a container.
   - On Windows the local file sits next to `settings.json` in the primary working directory, not at the repository root.
 
-  Change: rewrite the list with the source file of each item. Label the `settings.json` allow rules "only if already trusted in Claude Code". Add `settings.local.json` to the files Dardanus inspects and re-asks about. Surface the stderr warning. `deny` and `ask` rules always apply. Evidence: `pages/permissions.md:799`, `:803`, `:807`, `:813`, `:815`, `:818`, `:831`, `pages/errors.md:6179`, `external/github-CHANGELOG.md:1098`, `pages/settings.md:89`.
+  Change: rewrite the list with the source file of each item. Label the `settings.json` allow rules "only if already trusted in Claude Code". Add `settings.local.json` to the files Monolith inspects and re-asks about. Surface the stderr warning. `deny` and `ask` rules always apply. Evidence: `pages/permissions.md:799`, `:803`, `:807`, `:813`, `:815`, `:818`, `:831`, `pages/errors.md:6179`, `external/github-CHANGELOG.md:1098`, `pages/settings.md:89`.
 - **[high] §4.4** (SDK-22) - Under untrusted `-p`, project skill frontmatter hooks and skill `allowed-tools` are used. Project subagent frontmatter hooks are not. Since 2.1.218 they need trust for the agent file's own folder; the subagent runs, but its hooks are skipped.
   - Also unused in an untrusted folder: inline subagent `mcpServers`, project `@skills-dir` plugins and `extraKnownMarketplaces`.
   - Hooks in agents passed with `--agents` run without trust.
@@ -88,7 +88,7 @@ On billing (§4.1), current official pages back up only the 2026-06-15 pause and
   - project skills' `allowed-tools`.
 
   A project `apiKeyHelper` outranks the subscription login (precedence 4 against 7). Evidence: `pages/permissions.md:830`, `:842`, `pages/authentication.md:273`, `:276`, `pages/google-vertex-ai.md:110`, `pages/settings-reference.md:5288`, `:5410`, `pages/skills.md:625`.
-- **[high] §4.4 / Appendix B** (SDK-71) - A repository can move a structured session to API billing, even after the user trusts the folder in Dardanus:
+- **[high] §4.4 / Appendix B** (SDK-71) - A repository can move a structured session to API billing, even after the user trusts the folder in Monolith:
   - Under `-p`, `ANTHROPIC_API_KEY` is always used when present, with no approval prompt.
   - Untrusted `-p` applies the project and local `env` block and runs `apiKeyHelper`.
   - Project settings may set `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL`; only the `CLAUDE_CODE_OAUTH_*` variables are ignored.
@@ -120,10 +120,10 @@ On billing (§4.1), current official pages back up only the 2026-06-15 pause and
     - since 2.1.321, an answer that sets `afkTimeoutMs` is denied;
     - resuming in plan mode with `-p` needs `--permission-prompt-tool` and no `--permission-mode`, `--dangerously-skip-permissions` or `--fork-session` (2.1.246+).
 
-  Change: make `--permission-prompt-tool mcp__<dardanus>__<tool>`, served by `dardanus-relay mcp`, mandatory. Use one approval route per session. Size the hook timeout for a human, and label cards so the user knows that not answering denies the call. Evidence: `pages/hooks.md:2072`, `:2080`, `:2115`, `:2164`, `pages/headless.md:324`, `:342`, `:344`, `pages/hooks-guide.md:947`, `pages/sessions.md:104`, `external/github-CHANGELOG.md:1521`.
+  Change: make `--permission-prompt-tool mcp__<monolith>__<tool>`, served by `monolith-relay mcp`, mandatory. Use one approval route per session. Size the hook timeout for a human, and label cards so the user knows that not answering denies the call. Evidence: `pages/hooks.md:2072`, `:2080`, `:2115`, `:2164`, `pages/headless.md:324`, `:342`, `:344`, `pages/hooks-guide.md:947`, `pages/sessions.md:104`, `external/github-CHANGELOG.md:1521`.
 - **[high] §A.13 / §A.10 / §8.4** (SDK-56) - The brief mentions neither of two controls.
   - **`--permission-prompts host|none`** (print mode only, 2.1.259+). With `none`, anything that would prompt is denied unless a hook allows it, AskUserQuestion is removed, and elicitations no Elicitation hook answers are cancelled. Denials arrive as `permission_denied` messages and in `result.permission_denials`. Never pass `none` for a session the user is attending.
-  - **`permissions.denyInsteadOfPrompting`** (2.1.319+). It can be set in user or managed settings or `--settings`, not by a project, and it applies to PTY sessions too. A `true` from any source wins, so Dardanus cannot turn it off. With it on:
+  - **`permissions.denyInsteadOfPrompting`** (2.1.319+). It can be set in user or managed settings or `--settings`, not by a project, and it applies to PTY sessions too. A `true` from any source wins, so Monolith cannot turn it off. With it on:
     - there is no TUI dialog, so "Answer in terminal" means deny (inference);
     - AskUserQuestion, EnterPlanMode and ExitPlanMode are removed;
     - elicitations work only through an Elicitation hook;

@@ -3,7 +3,7 @@
 This area has 92 claims: 37 confirmed, 32 new facts, 14 partially confirmed, 2 not found and 7 that need a spike. None was contradicted outright. The statusline contract in §A.5 holds field by field and mostly needs additions: extra fields, more triggers, and the cases where it does not run.
 
 The big changes are in three places:
-- **§4.2.** Enter, Esc, pastes and the user's keybindings all have documented meanings that can turn Dardanus's own writes into dialog answers, shell commands, or text Claude treats as untrusted.
+- **§4.2.** Enter, Esc, pastes and the user's keybindings all have documented meanings that can turn Monolith's own writes into dialog answers, shell commands, or text Claude treats as untrusted.
 - **§A.7.** OSC 7501 needs a pinned parser contract, a probe reply that is written before any DA1 answer, and a carve-out in hard constraint 4. The docs also say background sessions do not report it.
 - **S1.** The fullscreen renderer may be the default.
 
@@ -40,9 +40,9 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
     - the session is not in a usage-limit wait.
     In vim INSERT, do not send Esc. Offer Ctrl+C with its caveat, or tell the user to press Esc twice in the terminal.
   - **Evidence:** `pages/interactive-mode.md:21`, `:36`, `:37`, `:392`, `:765`; `pages/keybindings.md:111`, `:654`, `:690`; `pages/sub-agents.md:945`; `pages/hooks.md:1542`; `pages/voice-dictation.md:102`; `CHANGELOG:8391`, `:862`, `:300`; `external/changelog-2.1.300-2.1.330.md:611`.
-- **[high] §4.2 / §8.5 / §8.7 User keybindings remap the keys Dardanus sends** (TERM-69)
+- **[high] §4.2 / §8.5 / §8.7 User keybindings remap the keys Monolith sends** (TERM-69)
   - **Fact:** Enter, Ctrl+J, Esc and Ctrl+X Ctrl+K are default bindings of actions the user can rebind or unbind: `chat:submit`, `chat:newline`, `chat:cancel` and `chat:killAgents`. `keybindings.json` is Global only, read at session start and hot-reloaded. Only Ctrl+C, Ctrl+D, Ctrl+M, Ctrl+[, Ctrl+I, Ctrl+H and Caps Lock are reserved. `--safe-mode` does not load custom keybindings.
-  - **Brief change:** Dardanus reads `<config dir>\keybindings.json` at spawn and on every change, and never writes it. If any key or action Dardanus relies on is rebound or unbound, mark the session "custom keybindings" and send input-box sends, Interrupt and Stop-all to "use the terminal". Never guess other keys.
+  - **Brief change:** Monolith reads `<config dir>\keybindings.json` at spawn and on every change, and never writes it. If any key or action Monolith relies on is rebound or unbound, mark the session "custom keybindings" and send input-box sends, Interrupt and Stop-all to "use the terminal". Never guess other keys.
   - **[verify]:** whether rebinding Escape or `chat:cancel` changes the mid-turn interrupt, and whether the file is read from `CLAUDE_CONFIG_DIR`.
   - **Evidence:** `pages/keybindings.md:17`, `:111-122`, `:565`, `:650-657`; `pages/claude-directory.md:133`, `:267`; `pages/terminal-config.md:46`; `pages/cli-reference.md:129`; `pages/env-vars.md:451`; `CHANGELOG:9154`.
 - **[high] §4.2 / §8.1 Pastes are marked for Claude as not typed** (TERM-77)
@@ -74,7 +74,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
     - in a foreground session, `agent_needs_input` covers only a teammate's terminal-setup question and the auto-mode classifier-charges notice.
     PermissionRequest and the Elicitation hook are immediate. PermissionRequest never runs for a sandboxed command's network-request prompt.
   - **Brief change:** keep the bullet, but as a lagging, secondary condition. The primary block is an open PermissionRequest or Elicitation request plus OSC 7501 waiting. Note that the network-request prompt, the teammate question and the classifier notice have no immediate hook.
-  - **Spike:** how fast OSC 7501 reports waiting for each dialog; whether Dardanus's PTY writes defer the timer; whether a notification still fires after a quick answer and leaves the gate locked.
+  - **Spike:** how fast OSC 7501 reports waiting for each dialog; whether Monolith's PTY writes defer the timer; whether a notification still fires after a quick answer and leaves the gate locked.
   - **Evidence:** `pages/hooks.md:2167`, `:2169`, `:2580`, `:2589`, `:2595-2601`, `:3724`; `pages/terminal-config.md:122`.
 - **[medium] §4.2 Delivery check** (TERM-80, TERM-79)
   - **Fact:**
@@ -101,7 +101,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
 
 - **[high] §A.7 / §10.2 S9 Background and attached sessions** (TERM-29)
   - **Fact:** the docs say a background session does not report OSC 7501 status, even while attached, and that agent view shows its status instead. They limit the protocol to interactive sessions. The 2.1.326 CHANGELOG lists as fixed "no status for background sessions opened with `claude agents`, `claude attach` or `--resume`". No later entry clarifies the conflict.
-  - **Brief change:** replace "does not cover background sessions" with the documented statement plus the conflicting CHANGELOG entry, marked [verify in S9]. S9 records whether an attached session in Dardanus's PTY emits OSC 7501 on 2.1.327+ and in which states. Until then, the `osc7501` flag is false for attached and background sessions, and their status comes from `claude agents --json`.
+  - **Brief change:** replace "does not cover background sessions" with the documented statement plus the conflicting CHANGELOG entry, marked [verify in S9]. S9 records whether an attached session in Monolith's PTY emits OSC 7501 on 2.1.327+ and in which states. Until then, the `osc7501` flag is false for attached and background sessions, and their status comes from `claude agents --json`.
   - **Evidence:** `pages/terminal-config.md:90`, `:122`, `:128`; `pages/agent-view.md:248`; `CHANGELOG:604`, `:793`.
 - **[high] §A.7 Capability probe** (TERM-34)
   - **Fact (rex-spec):**
@@ -110,7 +110,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
     - programs may send DA1 (`CSI c`) right after the query. If the DA1 answer arrives first, the program treats the protocol as unsupported;
     - this reply is the only thing a terminal ever writes back.
     The docs confirm that Claude Code checks for support and drops its title glyph when the terminal supports the protocol. They do not say whether it uses DA1 or how long it waits.
-  - **Brief change:** replace "answer the capability probe" with this rule. The Rust parser writes `\x1b]7501;?\x1b\\`, or the list form naming only the states and kinds Dardanus renders, in one write at parse time. It does so before the bytes after the query reach xterm.js, so xterm.js's DA1 answer cannot get there first. S1 checks this ordering, and whether ConPTY/OpenConsole answers `CSI c` itself or swallows OSC 7501. The hard-constraint change is under §3 below.
+  - **Brief change:** replace "answer the capability probe" with this rule. The Rust parser writes `\x1b]7501;?\x1b\\`, or the list form naming only the states and kinds Monolith renders, in one write at parse time. It does so before the bytes after the query reach xterm.js, so xterm.js's DA1 answer cannot get there first. S1 checks this ordering, and whether ConPTY/OpenConsole answers `CSI c` itself or swallows OSC 7501. The hard-constraint change is under §3 below.
   - **Evidence:** rex-spec; `pages/terminal-config.md:129`, `:131`; `brief-2026-11-22.md:615`.
 - **[high] §A.7 States** (TERM-32)
   - **Fact (rex-spec rev 0.4, 2026-10-10):**
@@ -135,7 +135,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
   - **Brief change:** pin this contract in §A.7 and mirror each rule in unit and fuzz tests.
   - **Evidence:** rex-spec; `pages/terminal-config.md:122`; `CHANGELOG:2960`.
 - **[medium] §A.7 Record lifetime** (TERM-36) - Working and blocked records are dropped on child exit or a new prompt (OSC 133 A). Done and error records survive. RIS clears everything; DECSTR does not. Brief: implement these drops and expect idle after Esc (to be confirmed in TERM-38). Check how Claude Code's own OSC 133 markers (TERM-88) interact with the drop rule. Evidence: rex-spec.
-- **[medium] §A.7 Title fallback** (TERM-41) - The CLI titles the tab from the conversation or the session name. The status glyph appears only in terminals that do not report 7501 support. Which OSC number it uses is not documented, and hooks can also set OSC 0/1/2. Brief: the title carries status only where Dardanus did not answer the probe. Parse OSC 0, 1 and 2, and treat title text as untrusted plain text. Evidence: `pages/settings-reference.md:3218`; `pages/terminal-config.md:131`; `pages/hooks.md:1129`.
+- **[medium] §A.7 Title fallback** (TERM-41) - The CLI titles the tab from the conversation or the session name. The status glyph appears only in terminals that do not report 7501 support. Which OSC number it uses is not documented, and hooks can also set OSC 0/1/2. Brief: the title carries status only where Monolith did not answer the probe. Parse OSC 0, 1 and 2, and treat title text as untrusted plain text. Evidence: `pages/settings-reference.md:3218`; `pages/terminal-config.md:131`; `pages/hooks.md:1129`.
 - **[medium] §A.7 BEL fallback** (TERM-42) - With `terminal_bell`, BEL follows notification timing: about 6 s after the last keystroke for a permission prompt, about 60 s after the reply for idle, and only if the user has not typed. Brief: BEL is a delayed attention hint (toast or badge), never an input-gate or state signal. Evidence: `pages/settings-reference.md:5054`; `pages/hooks.md:2597-2598`.
 - **[low] §A.7 OSC 9;4** (TERM-40) - The CLI emits the progress indicator only in ConEmu, Ghostty 1.2.0+ and iTerm2 3.6.6+. Hooks can emit OSC 9. The spec maps 9;4 to the root record only until the first 7501 report. Parse and strip it; use it at most as a busy hint before the first 7501 report. Evidence: `pages/settings-reference.md:3202`; rex-spec.
 
@@ -156,8 +156,8 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
     - `leftArrowOpensAgents` is a Global config key in `.claude.json`, and `--settings` ignores it.
     - `disableAgentView` or `CLAUDE_CODE_DISABLE_AGENT_VIEW` turn off agent view entirely: `claude agents`, `--bg`, `/background` and the supervisor.
   - **Brief change:**
-    - §6.6: Dardanus never sends ←. Detect the switch on demand with `claude agents --json` (same sessionId, kind background), keep the sidebar identity, and treat the live PTY as agent view. Document the `/config` "← opens agents" option for users. Allow `disableAgentView` only as an explicit per-profile opt-in under PTY-child hosting, with the variable allowlisted.
-    - §6.5/S9: verify Job Object breakaway for the ← path. Check afterwards that hooks still carry `DARDANUS_BRIDGE_TOKEN` and OTLP still attributes the session.
+    - §6.6: Monolith never sends ←. Detect the switch on demand with `claude agents --json` (same sessionId, kind background), keep the sidebar identity, and treat the live PTY as agent view. Document the `/config` "← opens agents" option for users. Allow `disableAgentView` only as an explicit per-profile opt-in under PTY-child hosting, with the variable allowlisted.
+    - §6.5/S9: verify Job Object breakaway for the ← path. Check afterwards that hooks still carry `MONOLITH_BRIDGE_TOKEN` and OTLP still attributes the session.
     - §A.9: list the carried flags.
   - **Evidence:** `pages/agent-view.md:264-288`, `:491`, `:693`, `:842-870`; `pages/settings-reference.md:4683-4690`, `:6078-6092`; `pages/settings.md:160`; `CHANGELOG:945`.
 
@@ -182,7 +182,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
 - **[medium] §A.5 / §A.10 When the status line does not run** (TERM-21) - It stays blank until workspace trust is accepted, and is off when managed settings set `disableAllHooks`. It is narrowed to a managed `statusLine` (otherwise silently disabled) under `allowManagedHooksOnly`, a non-managed `disableAllHooks`, or `--safe-mode`/`CLAUDE_CODE_SAFE_MODE`. Brief: the statusline channel, and with it `vim.mode` for the gate, is unavailable in these cases. The per-session capability flag starts false and is set on the first payload. Evidence: `pages/statusline.md:1151`; `pages/settings-reference.md:3679-3682`.
 - **[medium] §A.5 Triggers and cancellation** (TERM-13) - The script runs once at session start and on resume. After that it runs on assistant messages, the end of `/compact`, a permission-mode change, a vim-mode toggle, a `command` change, `refreshInterval`, a rate-limit `resets_at` and a prompt-cache `expires_at`. A new trigger cancels a script that is still running. Brief: the first payload (with `session_id`) can arrive before any message. The relay must survive being killed mid-run: forward atomically and stay idempotent. Evidence: `pages/statusline.md:141`, `:145`, `:152`.
 - **[medium] §A.5 Relay contract** (TERM-22) - The command runs with `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDECODE=1`, and with `COLUMNS`/`LINES` set. Output shows only after exit code 0. A script that printed without end froze the prompt until 2.1.329. Brief: the relay reads stdin to EOF, forwards quickly, prints one bounded line or nothing, and exits 0. Evidence: `pages/env-vars.md:225`; `pages/statusline.md:166`, `:1157`; `CHANGELOG:164`.
-- **[medium] §A.5 / §A.1 Dardanus's statusLine replaces the user's** (TERM-23) - `--settings` outranks user, project and local settings, so Dardanus sessions lose the user's own status line. A managed `statusLine` still wins, and then the relay never runs. Any custom status line also hides footer hints such as `? for shortcuts`. Note this in §A.5. Evidence: `pages/settings.md:212`; `pages/statusline.md:18`.
+- **[medium] §A.5 / §A.1 Monolith's statusLine replaces the user's** (TERM-23) - `--settings` outranks user, project and local settings, so Monolith sessions lose the user's own status line. A managed `statusLine` still wins, and then the relay never runs. Any custom status line also hides footer hints such as `? for shortcuts`. Note this in §A.5. Evidence: `pages/settings.md:212`; `pages/statusline.md:18`.
 - **[medium] §A.5 Unlisted fields** (TERM-11) - The payload has many optional or nullable fields the brief does not list: `session_name`, `prompt_id` (matches OTEL `prompt.id`), `cwd`/`workspace.*`, `effort.level`, `thinking.enabled`, `fast_mode`, `exceeds_200k_tokens`, `output_style.name`, `agent.name`, `pr.*`, `worktree.*` and `rate_limits.spend_limit`. `spend_limit` needs v2.1.251+, its dollar fields need v2.1.284+, and its `used_percentage` can exceed 100. Brief: the Usage pane parses `spend_limit`, every other field is parsed tolerantly, and `prompt_id` can correlate with OTEL. Evidence: `pages/statusline.md:195`, `:200`, `:378`.
 - **[medium] §A.5 Windows command path** (TERM-19, TERM-20) - Forward slashes are documented because Git Bash treats unquoted backslashes as escape characters. The PowerShell example uses an unquoted forward-slash path. "Unquoted" is not stated as a rule, and no source covers paths with spaces or 8.3 names. Brief: give the documented reason, keep the unquoted forward-slash form, keep [verify] on spaces, and test a relay path with spaces under both shells in S2. Evidence: `pages/statusline.md:1039`, `:1047`.
 - **[low] §A.5 heading "interactive TUI only"** (TERM-16) - No source states this, and the status line also runs in background (supervisor) sessions. Mark it unverified and note that S9 sessions run it. Evidence: `CHANGELOG:2132`.
@@ -199,10 +199,10 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
     - PDFs arrive as documents; page ranges past 10 pages need `pdftoppm`;
     - refused binary types give only the path, and text files over 256 KB are not included;
     - pasting an image's path also attaches it.
-    Read deny rules, `permissions.blockReadsOutsideWorkingDirectories` and `--restricted` drop attachments, and Dardanus's attachment folder is outside the session cwd.
+    Read deny rules, `permissions.blockReadsOutsideWorkingDirectories` and `--restricted` drop attachments, and Monolith's attachment folder is outside the session cwd.
   - **Brief change:** keep the S1 check. Warn when those settings apply, note `pdftoppm` for large PDFs, and note that Enter can complete an @ path (TERM-57).
   - **Evidence:** `pages/tools-reference.md:547-548`; `pages/permissions.md:355`, `:500`; `CHANGELOG:2823`.
-- **[medium] §4.3 / §8.8 Focus reports** (TERM-87) - The CLI uses terminal focus reports. It generates a recap after 3 minutes unfocused, refreshes the agent-view count while focused, and sends away-notifications. Brief: decide, and check in a spike, which focus state (DECSET 1004) xterm.js reports while the Chat mirror is shown, for example the Dardanus window's focus. Evidence: `pages/interactive-mode.md:734`; `pages/agent-view.md:64`; `CHANGELOG:5102`.
+- **[medium] §4.3 / §8.8 Focus reports** (TERM-87) - The CLI uses terminal focus reports. It generates a recap after 3 minutes unfocused, refreshes the agent-view count while focused, and sends away-notifications. Brief: decide, and check in a spike, which focus state (DECSET 1004) xterm.js reports while the Chat mirror is shown, for example the Monolith window's focus. Evidence: `pages/interactive-mode.md:734`; `pages/agent-view.md:64`; `CHANGELOG:5102`.
 - **[low] §8.1 Ctrl+O** (TERM-63) - Ctrl+O toggles only the transcript view. Focus view has been the separate `/focus` command since 2.1.110, and since 2.1.326 Ctrl+O also shows hidden startup notices. Reword to "Ctrl+O transcript view and /focus view". Evidence: `pages/keybindings.md:93`; `CHANGELOG:8620`, `:611`.
 - **[low] §8.1 Diff panel** (TERM-91) - In fullscreen, the CLI's diff panel opens by itself when Claude starts editing files, if the terminal is at least 144 columns wide. Note this for split view and snapshots. Evidence: `pages/interactive-mode.md:651`.
 
@@ -210,13 +210,13 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
 
 - **[medium] §9.2 / §3.9 Hook `terminalSequence`** (TERM-44) - Any hook (user, project, plugin or managed) can make the CLI emit OSC 0/1/2/9/99/777 or BEL into the TUI output. Titles, bells and notification sequences can therefore come from repository hooks. Brief §9.2: treat them as untrusted (sanitize, rate-limit) and never forward OSC 9/99/777 to the OS. Add to the observe-only assertions that bridge hook responses never contain `terminalSequence`. Evidence: `pages/hooks.md:1113`, `:1135`, `:1139`.
 - **[medium] §9.2 OSC 7501 reports are untrusted** (TERM-37) - The spec treats every report as untrusted and requires refusing control characters in `msg` and `title`. Brief: render decoded text as sanitized plain text, rate-limit toasts caused by records, and label records by session. Evidence: rex-spec.
-- **[medium] §9.4 / §5.6 / §A.1 paste-cache** (TERM-73) - The content behind each placeholder is kept under `<config>/paste-cache/` until `cleanupPeriodDays` passes. With Dardanus's value of 3650, everything Dardanus pastes stays there for about 10 years. Brief: list `paste-cache/` as sensitive per-profile content in retention, export and delete. Evidence: `pages/terminal-config.md:348`; `pages/claude-directory.md:313`.
+- **[medium] §9.4 / §5.6 / §A.1 paste-cache** (TERM-73) - The content behind each placeholder is kept under `<config>/paste-cache/` until `cleanupPeriodDays` passes. With Monolith's value of 3650, everything Monolith pastes stays there for about 10 years. Brief: list `paste-cache/` as sensitive per-profile content in retention, export and delete. Evidence: `pages/terminal-config.md:348`; `pages/claude-directory.md:313`.
 - **[low] §9.2 OSC 133** (TERM-88) - The CLI emits OSC 133 markers at turn boundaries; the docs mention this only in the screen-reader section. Parse and strip them as a turn-boundary hint; S1 checks whether they appear in normal mode. Evidence: `pages/accessibility.md:100`.
 - **[low] §9.2 Terminal images** (TERM-89) - A mod's `Image` draws as a picture only in kitty 0.28+, Ghostty and iTerm2 3.5+; elsewhere it shows alt text. `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` forces kitty graphics. No v1 support is needed, but strip APC graphics sequences if that variable is ever set. Evidence: `pages/plugins__mods__gallery.md:368`, `:374`.
 
 #### Appendix B
 
-- **[low] Appendix B strikethrough** (TERM-54) - With `TERM_PROGRAM=Dardanus`, strikethrough may render as literal `~~`. `CLAUDE_CODE_FORCE_STRIKETHROUGH=1` is an allowlist candidate if S1 shows this. Evidence: `pages/env-vars.md:313`.
+- **[low] Appendix B strikethrough** (TERM-54) - With `TERM_PROGRAM=Monolith`, strikethrough may render as literal `~~`. `CLAUDE_CODE_FORCE_STRIKETHROUGH=1` is an allowlist candidate if S1 shows this. Evidence: `pages/env-vars.md:313`.
 
 ### Needs CLI or spike
 
@@ -224,8 +224,8 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
 - **[high] §A.7 What Claude Code actually sends** (TERM-38) - Not documented: the probe bytes and timeout, the `app` value, the kinds for permission, AskUserQuestion, trust and login, the ids and titles for background tasks, and whether idle or done follows Esc. Capture fixtures. S1.
 - **[high] §10.2 S1 Startup queries through ConPTY** (TERM-39) - Log every query `claude.exe` sends at startup (OSC 7501 `?`, the synchronized-output probe, the kitty keyboard query, DA1), and whether ConPTY forwards each one and delivers its reply. S1.
 - **[high] §10.2 S1 Fast typed write vs paste** (TERM-74) - Check whether an unbracketed input-box write over 800 characters is detected and marked as a paste. Record the marker in the transcript or `UserPromptSubmit`. S1 (U2), with the fixture in S2.
-- **[high] §A.1 / §A.9 `/tui` relaunch** (TERM-51) - Check whether `--plugin-dir`, `--settings`, `--mcp-config` and the `DARDANUS_*` env survive, whether the PID changes, and whether `SessionStart` fires again. If the flags are lost, pin `tui` in `--settings`, as the per-profile opt-in that TERM-49 allows. S1/S2.
-- **[high] §3.2 CLI-opened links in fullscreen** (TERM-52) - Fullscreen captures the mouse and opens Ctrl+clicked URLs and file paths itself, unless it detects an xterm.js-based terminal; the detection is undocumented. Test with `TERM_PROGRAM=Dardanus`. If the CLI handles clicks, use `CLAUDE_CODE_DISABLE_MOUSE=1` in fullscreen or document the gap. S1.
+- **[high] §A.1 / §A.9 `/tui` relaunch** (TERM-51) - Check whether `--plugin-dir`, `--settings`, `--mcp-config` and the `MONOLITH_*` env survive, whether the PID changes, and whether `SessionStart` fires again. If the flags are lost, pin `tui` in `--settings`, as the per-profile opt-in that TERM-49 allows. S1/S2.
+- **[high] §3.2 CLI-opened links in fullscreen** (TERM-52) - Fullscreen captures the mouse and opens Ctrl+clicked URLs and file paths itself, unless it detects an xterm.js-based terminal; the detection is undocumented. Test with `TERM_PROGRAM=Monolith`. If the CLI handles clicks, use `CLAUDE_CODE_DISABLE_MOUSE=1` in fullscreen or document the gap. S1.
 - **[medium] §10.2 S1 Synchronized output** (TERM-47) - Check whether the DEC 2026 probe and its reply cross ConPTY. If xterm.js renders mode 2026 but the probe goes unanswered, allowlist `CLAUDE_CODE_FORCE_SYNC_OUTPUT=1`. S1.
 
 ### Confirmed
@@ -247,7 +247,7 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
   - v2.1.295+ (TERM-24).
   - Working / waiting on you / done, with nothing to enable on the CLI side (TERM-25).
   - Since 2.1.326: background commands, monitors and MCP tasks (TERM-26), and the trust prompt as waiting (TERM-27).
-  - `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` disables the check, the reports, title updates and title generation, so Dardanus never sets it (TERM-28).
+  - `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` disables the check, the reports, title updates and title generation, so Monolith never sets it (TERM-28).
   - No reports without a probe reply; inside tmux the CLI asks tmux (TERM-30).
   - Spec rev 0.4 dated 2026-10-10 (TERM-31).
   - Kinds permission | question | auth, used only with blocked (TERM-33).
@@ -266,6 +266,6 @@ Evidence notation: `pages/*.md:<line>` are cached doc pages, `CHANGELOG:<line>` 
 - §8.5: Ctrl+X Ctrl+K must be pressed twice within 3 s and works while a background subagent's permission prompt is open (TERM-65).
 - §10.2 S1:
   - `CLAUDE_CODE_NO_FLICKER` semantics (TERM-48).
-  - `CLAUDE_CODE_BS_AS_CTRL_BACKSPACE`; the Windows default (Ctrl+Backspace) applies to `TERM_PROGRAM=Dardanus` (TERM-55).
+  - `CLAUDE_CODE_BS_AS_CTRL_BACKSPACE`; the Windows default (Ctrl+Backspace) applies to `TERM_PROGRAM=Monolith` (TERM-55).
   - Shift+Enter inserts a newline only in listed terminals or ones that answer the kitty keyboard query, so map it to Ctrl+J (TERM-58).
   - Pastes collapse above 800 characters or three lines (TERM-72).

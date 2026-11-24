@@ -13,7 +13,7 @@ import type { ShellHandle, ShellInfo, ShellKind, ShellPort, ShellsView, Terminal
 /** Panes side by side in one tab. */
 export const MAX_PANES = 4;
 /** Where "the first-use tip was dismissed" is remembered (a per-window convenience). */
-const TIP_KEY = 'dardanus.terminal.tipSeen';
+const TIP_KEY = 'monolith.terminal.tipSeen';
 
 export type PaneState = 'starting' | 'running' | 'exited' | 'failed';
 

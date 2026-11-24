@@ -11,13 +11,13 @@
   -Cleanup to a later run).
 #>
 param(
-    [string]$Source = 'E:\workspace\dardanus',
+    [string]$Source = 'E:\workspace\monolith',
     [int]$IdleSecs = 60,
     [int]$IdleRootsSecs = 90,
     [switch]$Cleanup
 )
 $ErrorActionPreference = 'Stop'
-$scratch = Join-Path $env:LOCALAPPDATA 'Dardanus-dev\scratch\w2-14'
+$scratch = Join-Path $env:LOCALAPPDATA 'Monolith-dev\scratch\w2-14'
 $run = Join-Path $scratch 'watch'
 # rmdir does not follow junctions (pnpm's node_modules is full of them); Remove-Item in
 # Windows PowerShell 5.1 can.

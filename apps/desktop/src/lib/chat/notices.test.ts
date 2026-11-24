@@ -115,9 +115,9 @@ describe('notices (P12, P13, the CLI-version notice)', () => {
     t.apply(
       events(
         ev('notification', {
-          message: 'Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330',
+          message: 'Claude Code updated to 2.1.400; Monolith was verified with 2.1.330',
           level: 'notice',
-          source: 'dardanus',
+          source: 'monolith',
           code: 'cliVersionChanged',
         }),
         ev('modelRefusal', {
@@ -129,7 +129,7 @@ describe('notices (P12, P13, the CLI-version notice)', () => {
       ),
     );
     expect(shown(t)).toEqual([
-      'notice:notification:Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330',
+      'notice:notification:Claude Code updated to 2.1.400; Monolith was verified with 2.1.330',
       'notice:refusal:claude-opus-5-5 declined this request; claude-sonnet-5-5 answers it instead.',
     ]);
     const [version, refusal] = t.items as NoticeItem[];

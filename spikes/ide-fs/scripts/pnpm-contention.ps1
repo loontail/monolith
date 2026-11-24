@@ -15,7 +15,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # `-File` passes "a,b" as one string.
 $Modes = @($Modes | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-$scratch = Join-Path $env:LOCALAPPDATA 'Dardanus-dev\scratch\w2-14'
+$scratch = Join-Path $env:LOCALAPPDATA 'Monolith-dev\scratch\w2-14'
 $run = Join-Path $scratch 'watch'
 $repo = Join-Path $run 'repo'
 $out = Join-Path $run 'contention'

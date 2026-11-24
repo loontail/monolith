@@ -53,7 +53,7 @@ export type CardStatus =
   /** The user's answer is on its way. */
   | 'sending'
   | 'answered'
-  /** The request closed without an answer from Dardanus (the CLI withdrew it). */
+  /** The request closed without an answer from Monolith (the CLI withdrew it). */
   | 'closed'
   /** Nobody answered in time: the call was denied. */
   | 'expired'
@@ -698,7 +698,7 @@ export function cardHeadline(
   }
 }
 
-/** What a tool's call asks for, in Dardanus's words (2.1.331 sends no `title`, V1 F16). */
+/** What a tool's call asks for, in Monolith's words (2.1.331 sends no `title`, V1 F16). */
 const TOOL_ASK: Readonly<Record<string, MessageKey>> = {
   Bash: 'card.ask.command',
   PowerShell: 'card.ask.command',

@@ -104,8 +104,8 @@ export type ConversationEvent =
     }
   | {
       /**
-       * A notice: the CLI's notification or informational text, or Dardanus's own
-       * (`source: "dardanus"`, e.g. the CLI-version notice, `code: "cliVersionChanged"`).
+       * A notice: the CLI's notification or informational text, or Monolith's own
+       * (`source: "monolith"`, e.g. the CLI-version notice, `code: "cliVersionChanged"`).
        */
       type: 'notice';
       message: string;

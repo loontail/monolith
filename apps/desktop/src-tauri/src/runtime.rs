@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
-use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
-use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
-use dardanus_adapter_claude::hub::{BridgeHub, bridge_config};
-use dardanus_adapter_claude::identity;
-use dardanus_core::{CoreError, Event, EventKind, EventSource, Paths, SessionStatus};
-use dardanus_store::{InteractionState, SessionFilter, Store, StoreError};
+use monolith_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
+use monolith_adapter_claude::console::{ConptyPreference, bundled_files_present};
+use monolith_adapter_claude::hub::{BridgeHub, bridge_config};
+use monolith_adapter_claude::identity;
+use monolith_core::{CoreError, Event, EventKind, EventSource, Paths, SessionStatus};
+use monolith_store::{InteractionState, SessionFilter, Store, StoreError};
 use serde::Serialize;
 use tauri::State;
 
@@ -26,21 +26,21 @@ use crate::sessions::SessionRegistry;
 use crate::store::StoreHandle;
 use crate::terminals::TerminalRegistry;
 
-/// The relay that ships next to `dardanus.exe` (bundle `externalBin`; `pnpm dev` and
+/// The relay that ships next to `monolith.exe` (bundle `externalBin`; `pnpm dev` and
 /// `cargo build` put the workspace build there). At startup it is copied to
-/// `<DARDANUS_HOME>\bin\` ([`install_relay`]) and sessions use that copy.
-pub const RELAY_FILE: &str = "dardanus-relay.exe";
+/// `<MONOLITH_HOME>\bin\` ([`install_relay`]) and sessions use that copy.
+pub const RELAY_FILE: &str = "monolith-relay.exe";
 /// Settings key of the per-installation salt of the identity pins' e-mail hashes.
 const SALT_KEY: &str = "identity.salt";
 /// Debug builds only: run sessions with this executable (fake-claude) instead of the
 /// installed CLI. The version gate still applies.
 #[cfg(debug_assertions)]
-const DEV_CLI_OVERRIDE: &str = "DARDANUS_DEV_CLAUDE_EXE";
+const DEV_CLI_OVERRIDE: &str = "MONOLITH_DEV_CLAUDE_EXE";
 /// Debug builds only: `0` launches structured chats without the plugin's Elicitation hook,
 /// as V2 Q17 would make the default (ADR 0016), so the stdio elicitation route can be tried
 /// in the dev app before then.
 #[cfg(debug_assertions)]
-const DEV_ELICITATION_HOOK: &str = "DARDANUS_DEV_ELICITATION_HOOK";
+const DEV_ELICITATION_HOOK: &str = "MONOLITH_DEV_ELICITATION_HOOK";
 /// Debug builds only: the prefix of fake-claude's knobs (crates/fake-claude), passed on to
 /// sessions only with the fake-claude override (`scripts\clean-env.ps1` sets them).
 #[cfg(any(debug_assertions, test))]
@@ -171,7 +171,7 @@ pub struct Runtime {
     pub relay: PathBuf,
     /// Launches, checks, sign-in, logout and removal per profile (ops.rs).
     pub profile_ops: Arc<ProfileOps>,
-    /// Debug builds: the main webview accepts CDP (`DARDANUS_DEV_CDP=1`).
+    /// Debug builds: the main webview accepts CDP (`MONOLITH_DEV_CDP=1`).
     pub cdp: bool,
     /// The user confirmed quitting with running sessions (quit.rs).
     pub quit_confirmed: AtomicBool,
@@ -245,7 +245,7 @@ impl Runtime {
         config.identity_salt = salt;
         config.conpty = conpty;
         // The machine's managed-policy sources, read-only (policy.rs; brief §A.10).
-        config.policy = dardanus_adapter_claude::policy::PolicyConfig::system();
+        config.policy = monolith_adapter_claude::policy::PolicyConfig::system();
         #[cfg(debug_assertions)]
         if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
             let exe = PathBuf::from(exe);
@@ -261,11 +261,11 @@ impl Runtime {
                 let knobs = fake_cli_knobs(own);
                 if !knobs.is_empty() {
                     let names = knobs.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>().join(", ");
-                    match dardanus_adapter_claude::env::user_default_environment() {
+                    match monolith_adapter_claude::env::user_default_environment() {
                         Ok(mut base) => {
                             base.retain(|(k, _)| !has_fake_knob_prefix(k));
                             base.extend(knobs);
-                            config.base_env = dardanus_adapter_claude::adapter::BaseEnv::Fixed(base);
+                            config.base_env = monolith_adapter_claude::adapter::BaseEnv::Fixed(base);
                             warn(&mut warnings, "devFakeKnobs", Some(names));
                         }
                         Err(e) => warn(&mut warnings, "devFakeKnobs", Some(format!("{names} not passed: {e}"))),
@@ -294,7 +294,7 @@ impl Runtime {
         }
         let own: Vec<(String, String)> =
             std::env::vars_os().map(|(k, _)| (k.to_string_lossy().into_owned(), String::new())).collect();
-        let markers = dardanus_adapter_claude::env::own_process_markers(&own);
+        let markers = monolith_adapter_claude::env::own_process_markers(&own);
         if !markers.is_empty() {
             warn(&mut warnings, "parentSessionMarkers", Some(markers.join(", ")));
         }
@@ -333,7 +333,7 @@ impl Runtime {
         })
     }
 
-    /// While the privileged webview is open to CDP (debug builds, `DARDANUS_DEV_CDP=1`),
+    /// While the privileged webview is open to CDP (debug builds, `MONOLITH_DEV_CDP=1`),
     /// anything a CDP client could drive must not reach a real CLI: sessions and sign-in
     /// terminals run only with the fake-claude override (review finding 19).
     pub fn check_cdp(&self) -> Result<(), CommandError> {
@@ -372,8 +372,8 @@ impl Runtime {
         }
         tracing::info!(sessions = chats.len(), "ending the remaining chats on exit");
         tauri::async_runtime::block_on(async move {
-            let grace = dardanus_adapter_claude::structured::EXIT_GRACE;
-            let killed = dardanus_adapter_claude::structured::end_all(&chats, None, grace).await;
+            let grace = monolith_adapter_claude::structured::EXIT_GRACE;
+            let killed = monolith_adapter_claude::structured::end_all(&chats, None, grace).await;
             if killed > 0 {
                 tracing::warn!(killed, "chats the job objects had to end on exit");
             }
@@ -423,8 +423,8 @@ fn sha256_file(path: &Path) -> std::io::Result<[u8; 32]> {
     Ok(hasher.finalize().into())
 }
 
-/// Copies the shipped relay to `<bin>\dardanus-relay.exe` (brief §7: the statusline
-/// command has path rules, A.5, and `<DARDANUS_HOME>\bin` has no spaces in the usual
+/// Copies the shipped relay to `<bin>\monolith-relay.exe` (brief §7: the statusline
+/// command has path rules, A.5, and `<MONOLITH_HOME>\bin` has no spaces in the usual
 /// case). An existing copy is kept only when its SHA-256 equals the shipped file's;
 /// otherwise it is replaced (written next to it, checked, then renamed over it).
 pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
@@ -466,8 +466,8 @@ pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
 /// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
 /// pass (brief §5.6) is not implemented yet (TODO, documented).
 fn startup_pass(db: &Store) {
-    let ts = dardanus_adapter_claude::session::now();
-    let append = |session: &dardanus_core::SessionId, kind: EventKind, payload: serde_json::Value| {
+    let ts = monolith_adapter_claude::session::now();
+    let append = |session: &monolith_core::SessionId, kind: EventKind, payload: serde_json::Value| {
         let mut e = Event::new(session.clone(), ts, kind, EventSource::App, payload);
         if let Err(err) = db.append_event(&mut e) {
             tracing::warn!(error = %err, "cannot record the end of the last run");
@@ -572,20 +572,20 @@ pub struct CliInfo {
     /// The executable sessions start (absolute), if one passes the gate.
     pub selected: Option<String>,
     pub version: Option<String>,
-    /// The minimum version Dardanus accepts.
+    /// The minimum version Monolith accepts.
     pub gate: String,
     pub meets_gate: bool,
     /// Why no install is usable.
     pub problem: Option<String>,
     /// Every install found, in detection order (path, version, source, gate result).
-    pub candidates: Vec<dardanus_core::InstallCandidate>,
+    pub candidates: Vec<monolith_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
     /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
     /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
     /// this Claude Code version".
     pub thinking_display: bool,
-    /// The Claude Code version Dardanus was verified with: another `version` shows the
+    /// The Claude Code version Monolith was verified with: another `version` shows the
     /// status bar's "Claude Code updated: re-verify" note (W3-11; brief §8.2).
     pub verified_version: String,
 }
@@ -603,8 +603,8 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         problem: s.problem,
         candidates: s.installation.candidates,
         override_active: s.override_active,
-        thinking_display: dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
-        verified_version: dardanus_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
+        thinking_display: monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
+        verified_version: monolith_adapter_claude::reports::VERIFIED_CLI_VERSION.to_string(),
     })
 }
 
@@ -724,7 +724,7 @@ mod tests {
         assert!(err.contains("cannot save"), "{err}");
     }
 
-    /// Review finding 6: the relay runs from `<DARDANUS_HOME>\bin`; a copy that differs
+    /// Review finding 6: the relay runs from `<MONOLITH_HOME>\bin`; a copy that differs
     /// from the shipped file is replaced, an equal one kept.
     #[test]
     fn the_relay_is_installed_into_bin_and_verified_by_hash() {
@@ -753,7 +753,7 @@ mod tests {
 
     #[test]
     fn the_startup_pass_expires_cards_and_stale_sessions() {
-        use dardanus_core::*;
+        use monolith_core::*;
         let db = Store::open_in_memory().unwrap();
         let profile = Profile {
             id: ProfileId::new("ab12cd34"),

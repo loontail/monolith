@@ -4,8 +4,8 @@
 //! The harness launches claude only when `scripts\clean-env.ps1 -ProfileId <id>
 //! -Harness` started it: that script has already built the Appendix B environment,
 //! checked the version gate and that the dev profile is signed in with claude.ai, and
-//! hands over `DARDANUS_DEV_CLAUDE_EXE`, `DARDANUS_DEV_CLAUDE_SETTINGS` and
-//! `DARDANUS_DEV_SCRATCH_ROOT`. Without them nothing is launched.
+//! hands over `MONOLITH_DEV_CLAUDE_EXE`, `MONOLITH_DEV_CLAUDE_SETTINGS` and
+//! `MONOLITH_DEV_SCRATCH_ROOT`. Without them nothing is launched.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -25,9 +25,9 @@ use crate::record::{Recorder, clip};
 use crate::secret::Token;
 use crate::server::{self, Caps, Config, Policy};
 
-pub const ENV_DEV_EXE: &str = "DARDANUS_DEV_CLAUDE_EXE";
-pub const ENV_DEV_SETTINGS: &str = "DARDANUS_DEV_CLAUDE_SETTINGS";
-pub const ENV_DEV_SCRATCH: &str = "DARDANUS_DEV_SCRATCH_ROOT";
+pub const ENV_DEV_EXE: &str = "MONOLITH_DEV_CLAUDE_EXE";
+pub const ENV_DEV_SETTINGS: &str = "MONOLITH_DEV_CLAUDE_SETTINGS";
+pub const ENV_DEV_SCRATCH: &str = "MONOLITH_DEV_SCRATCH_ROOT";
 
 /// Variables whose presence means this is not a clean Appendix B environment (parent
 /// Claude Code markers, credentials, provider switches, telemetry), or that the harness
@@ -53,7 +53,7 @@ const REFUSE_PREFIXES: &[&str] = &[
     "OTEL_",
     "CLAUDE_CODE_OAUTH",
     "CLAUDE_CODE_USE_",
-    "DARDANUS_BRIDGE_",
+    "MONOLITH_BRIDGE_",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,11 +136,11 @@ pub fn read_dev_env() -> Result<DevEnv> {
         );
     }
     let local = var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?;
-    let dev_root = PathBuf::from(local).join("Dardanus-dev");
+    let dev_root = PathBuf::from(local).join("Monolith-dev");
     let scratch_root = PathBuf::from(var(ENV_DEV_SCRATCH).unwrap_or_default());
     if norm(&scratch_root) != norm(&dev_root.join("scratch")) || !scratch_root.is_dir() {
         bail!(
-            "refusing to launch claude: {ENV_DEV_SCRATCH} is not %LOCALAPPDATA%\\Dardanus-dev\\scratch (brief 10.1)"
+            "refusing to launch claude: {ENV_DEV_SCRATCH} is not %LOCALAPPDATA%\\Monolith-dev\\scratch (brief 10.1)"
         );
     }
     // Never the default ~/.claude (brief §10.1): the profile must be a dev profile.
@@ -149,11 +149,11 @@ pub fn read_dev_env() -> Result<DevEnv> {
         .context("refusing to launch claude: CLAUDE_CONFIG_DIR is not set")?;
     if !inside(&config_dir, &dev_root.join("profiles")) {
         bail!(
-            "refusing to launch claude: CLAUDE_CONFIG_DIR is not under %LOCALAPPDATA%\\Dardanus-dev\\profiles"
+            "refusing to launch claude: CLAUDE_CONFIG_DIR is not under %LOCALAPPDATA%\\Monolith-dev\\profiles"
         );
     }
-    if std::env::var("TERM_PROGRAM").ok().as_deref() != Some("Dardanus") {
-        bail!("refusing to launch claude: TERM_PROGRAM is not Dardanus (brief 3.3, Appendix B)");
+    if std::env::var("TERM_PROGRAM").ok().as_deref() != Some("Monolith") {
+        bail!("refusing to launch claude: TERM_PROGRAM is not Monolith (brief 3.3, Appendix B)");
     }
     let bad: Vec<String> = std::env::vars_os()
         .map(|(k, _)| k.to_string_lossy().to_ascii_uppercase())
@@ -176,7 +176,7 @@ pub fn read_dev_env() -> Result<DevEnv> {
 }
 
 /// Fails if `path` or any ancestor up to `stop` is a junction or symbolic link
-/// (scripts/lib/DardanusDev.psm1 Assert-ScratchWorkingDirectory does the same).
+/// (scripts/lib/MonolithDev.psm1 Assert-ScratchWorkingDirectory does the same).
 fn assert_no_reparse(path: &Path, stop: &Path) -> Result<()> {
     let mut cur = Some(path);
     while let Some(p) = cur {
@@ -204,11 +204,11 @@ fn assert_no_reparse(path: &Path, stop: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Creates a new `DARDANUS-CANARY-<n>` folder under the scratch root (brief §10.1).
+/// Creates a new `MONOLITH-CANARY-<n>` folder under the scratch root (brief §10.1).
 pub fn make_canary(scratch_root: &Path, dev_root: &Path) -> Result<(PathBuf, String)> {
     assert_no_reparse(scratch_root, dev_root)?;
     for n in 1..100_000u32 {
-        let name = format!("DARDANUS-CANARY-{n}");
+        let name = format!("MONOLITH-CANARY-{n}");
         let dir = scratch_root.join(&name);
         match fs::create_dir(&dir) {
             Ok(()) => {
@@ -219,7 +219,7 @@ pub fn make_canary(scratch_root: &Path, dev_root: &Path) -> Result<(PathBuf, Str
             Err(e) => return Err(e).with_context(|| format!("creating {}", dir.display())),
         }
     }
-    bail!("no free DARDANUS-CANARY-<n> name under the scratch root")
+    bail!("no free MONOLITH-CANARY-<n> name under the scratch root")
 }
 
 /// Eight random hex characters for folder names (not secret).
@@ -243,7 +243,7 @@ pub fn child_env(bridge: &Token, otlp: &Token, port: u16) -> Vec<(OsString, OsSt
     let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
         .filter(|(k, _)| {
             let up = k.to_string_lossy().to_ascii_uppercase();
-            !up.starts_with("DARDANUS_DEV_") && !OURS.contains(&up.as_str())
+            !up.starts_with("MONOLITH_DEV_") && !OURS.contains(&up.as_str())
         })
         .collect();
     env.push((
@@ -274,7 +274,7 @@ async fn claude_version(exe: &Path, cwd: &Path) -> String {
         .envs(std::env::vars_os().filter(|(k, _)| {
             !k.to_string_lossy()
                 .to_ascii_uppercase()
-                .starts_with("DARDANUS_DEV_")
+                .starts_with("MONOLITH_DEV_")
         }))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

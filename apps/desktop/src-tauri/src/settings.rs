@@ -1,7 +1,7 @@
 //! The settings the UI may read and write. Only whitelisted keys exist; each value is
 //! checked here before anything reaches the store.
 
-use dardanus_core::ProfileId;
+use monolith_core::ProfileId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -16,7 +16,7 @@ pub enum SettingKey {
     UiDefaultProfile,
     /// "Show thinking summaries" (E1): `true` (the default) or `false`. Chats pass
     /// `--thinking-display summarized` while it is on, once the flag is verified for the
-    /// CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
+    /// CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     #[serde(rename = "chat.thinkingSummaries")]
     ChatThinkingSummaries,
     /// "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The

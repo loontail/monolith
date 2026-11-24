@@ -2,8 +2,8 @@
   // "Continue in a terminal…" (brief 5.5, profiles.md 3.3): the command line that resumes
   // this chat in the user's own terminal, `CLAUDE_CONFIG_DIR=<account folder> claude
   // --resume <conversation id>`, shown first and copied only on the user's click. It holds
-  // a folder and an id, never a credential (C2); Dardanus runs nothing. It warns while
-  // Dardanus's own process still holds the conversation, and notes that `-p` chats are not
+  // a folder and an id, never a credential (C2); Monolith runs nothing. It warns while
+  // Monolith's own process still holds the conversation, and notes that `-p` chats are not
   // in Claude Code's /resume list (amendment SDK-82).
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';

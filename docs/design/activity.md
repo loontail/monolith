@@ -42,14 +42,14 @@ From the main thread's results only (W2-09's projections; never a job's `prompt`
 - A wakeup or a one-shot cron is pending until a turn the CLI started for it begins: only its `command_lifecycle` frame names that turn (`started` with `wakeup_source` `loop_wakeup` for ScheduleWakeup or `schedule_wakeup` for a cron, and `scheduled_for` for a wakeup; V1, the turn's `result` has no `origin`). The job at that time, else the earliest one due, has fired. A recurring cron stays with an unknown next time. A `result` whose `origin.kind` is none of `human`, `task-notification`, `peer`, `channel`, `auto-continuation` takes the due job too (at most 90 s before its time). Otherwise it is pending until `WAKEUP_GRACE_MS` (5 min) after its time: it may fire late, after a busy turn, or never.
 - A recurring cron is pending until `maxAgeMs` after it was created (30 days when the result does not say, 2.1.330); a one-shot cron like a wakeup.
 - At a process end the list empties (`processExited`); `--resume` restoring durable crons is not tracked (V1).
-- A ScheduleWakeup or CronCreate result Dardanus cannot read, or one from inside a subagent, holds the chat until its process ends (missing data counts as busy).
+- A ScheduleWakeup or CronCreate result Monolith cannot read, or one from inside a subagent, holds the chat until its process ends (missing data counts as busy).
 
 ### Turns, notes and the checklist
 
 | kind | change |
 |---|---|
 | `turnCompleted`, `turnFailed` | gain `origin: { kind, runId? } \| null` (G13): what started the turn (`human`, `task-notification` with `runId`, `peer`, `channel`, `auto-continuation`; `wakeup` or `cron` from the turn's lifecycle frame, V1) |
-| `userMessage` (`other`) | an `isReplay` message whose `origin.kind` is `peer` or `channel` (a turn another session or a channel injected) is no longer dropped: `{ text, truncated, parentToolUseId, synthetic, origin, injected: true }`. Replays of Dardanus's own messages stay dropped. Labelling it in the timeline is W3-01a's |
+| `userMessage` (`other`) | an `isReplay` message whose `origin.kind` is `peer` or `channel` (a turn another session or a channel injected) is no longer dropped: `{ text, truncated, parentToolUseId, synthetic, origin, injected: true }`. Replays of Monolith's own messages stay dropped. Labelling it in the timeline is W3-01a's |
 | `taskListChanged` | also from TaskCreate, TaskUpdate and TaskList (G9): `{ todos: [{ id, content, activeForm, status }], toolUseId, source: "tasks" }`, the whole checklist with ids (`deleted` removes an item; a TaskList replaces the list) |
 | `processStarted` | gains `forwardSubagentText` (true: `initialize.forwardSubagentText`, G10, L5; subagents' text and thinking arrive with `parentToolUseId` and fold into their block) and `perTaskStopAffordance` (true since W3-01a, L4; the UI follows each process's value) |
 | `idleCeilingHeld` (`other`) | `{ reasons: ["background" \| "watcher" \| "schedule" \| "cliBusy"], until, message }`: the idle ceiling's time passed but background work holds the chat (once per hold). `until` is the latest pending job's `expiresAt`, or null. Extending the ceiling writes nothing |
@@ -170,9 +170,9 @@ Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work
 
 - The task frames for raw stream-json clients with the fields above (`run_id`, `parent_task_id`, `spawn_depth`, `workflow_name`); whether a foreground Bash or Agent emits `task_started` with `is_backgrounded: false`, and whether it gets a `task_notification` (if not, the registry ends it only through the live set).
 - **Answered by V1:** `stop_task` and `background_tasks` answer `{}` for anything; `get_task_output` of an agent or unknown id is an error; `cancel_async_message` of a message not queued answers `{cancelled: false}`. Open: a queued `cancel_async_message`, and `stop_task` on a cron or wakeup.
-- `perTaskStopAffordance` and `forwardSubagentText` in `initialize`, the first-client-wins rule across Dardanus's resumes, and what an interrupt does to background shells with and without the flag.
+- `perTaskStopAffordance` and `forwardSubagentText` in `initialize`, the first-client-wins rule across Monolith's resumes, and what an interrupt does to background shells with and without the flag.
 - **Answered by V1:** a wakeup's and a cron's turn has no `origin` (its lifecycle frame names it); the CronCreate and ScheduleWakeup `tool_use_result` shapes are in d1-wallclock.ndjson; `background_tasks_changed` does not list scheduled jobs. Open: a recurring cron's fire, a durable cron, crons after `--resume`.
-- **Answered by V1:** a background Bash is stopped after 30 minutes (`task_updated` `killed`, `task_notification` `stopped`, then a turn of its own); after stdin closes the process lives on, silent, while a background shell runs (22 minutes and more): Dardanus ends it through the job after the grace (F19).
+- **Answered by V1:** a background Bash is stopped after 30 minutes (`task_updated` `killed`, `task_notification` `stopped`, then a turn of its own); after stdin closes the process lives on, silent, while a background shell runs (22 minutes and more): Monolith ends it through the job after the grace (F19).
 - `session_state_changed` order against `result` (Q11) and `requires_action` while `can_use_tool` is open.
 - The `subagent_retry` fields of `tool_progress`, the output file's path under `CLAUDE_CODE_TMPDIR`, and the rate of `task_progress` and `thinking_tokens` frames on Opus 5.5.
 - `isReplay` peer and channel turns (their `origin` and text).

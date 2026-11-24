@@ -1,7 +1,7 @@
 <script lang="ts">
   // A plugin's options (W4-06): the form the CLI's schema describes. Sensitive fields are
   // masked, never prefilled, and cleared as soon as they were handed to the CLI on stdin;
-  // Dardanus keeps nothing. The adopted default login is asked once more (D5).
+  // Monolith keeps nothing. The adopted default login is asked once more (D5).
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';

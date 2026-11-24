@@ -107,7 +107,7 @@ impl Chat {
         stdin.flush().unwrap();
     }
 
-    /// A user message as Dardanus sends it (`origin` human), with an optional `uuid`.
+    /// A user message as Monolith sends it (`origin` human), with an optional `uuid`.
     fn user(&mut self, text: &str, uuid: Option<&str>) {
         let mut v = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null, "origin": { "kind": "human" } });
         if let Some(u) = uuid {
@@ -658,7 +658,7 @@ fn message_delta_has_the_output_count_and_assistant_messages_the_placeholder() {
 #[test]
 fn w2_04_notices_refusals_lost_writes_and_the_settings_notice() {
     let dirs = Dirs::new();
-    let settings = dirs.cwd.join("dardanus-settings.json");
+    let settings = dirs.cwd.join("monolith-settings.json");
     std::fs::write(&settings, "{}").unwrap();
     let path = settings.display().to_string();
     let mut chat = Chat::start(&dirs, &["--settings", &path], &[("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "flag")]);

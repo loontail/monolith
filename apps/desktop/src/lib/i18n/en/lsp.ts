@@ -6,7 +6,7 @@ import { area } from './area';
 export const lsp = area(['lsp.'], {
   'lsp.section': 'Language servers',
   'lsp.section.body':
-    'Code intelligence for the editor. Dardanus downloads a server only when you click, from its publisher, and checks every file before it runs.',
+    'Code intelligence for the editor. Monolith downloads a server only when you click, from its publisher, and checks every file before it runs.',
   'lsp.unavailable': 'Language servers are managed by the desktop app.',
   'lsp.loading': 'Reading the language servers…',
   'lsp.loadFailed': 'The list could not be read: {message}',
@@ -17,7 +17,7 @@ export const lsp = area(['lsp.'], {
   'lsp.lastCheck': 'Last checked {when}.',
   'lsp.neverChecked': 'Never checked.',
   'lsp.diskUse': 'Downloaded servers use {size}.',
-  'lsp.checkOnStart': 'Check for language-server updates when Dardanus starts',
+  'lsp.checkOnStart': 'Check for language-server updates when Monolith starts',
   'lsp.checkOnStartHint':
     'Off by default. At most once a day; a newer version still installs only when you click.',
   'lsp.servers': 'Servers',
@@ -47,7 +47,7 @@ export const lsp = area(['lsp.'], {
   'lsp.installUpdate': 'Install {version}',
   'lsp.useInstalled': 'Use installed',
   'lsp.inUse': 'In use',
-  'lsp.notReviewed': 'Not in Dardanus’s reviewed catalog; checked with the publisher’s own digest.',
+  'lsp.notReviewed': 'Not in Monolith’s reviewed catalog; checked with the publisher’s own digest.',
 
   'lsp.version': 'Version {version}',
   'lsp.downloadSize': '{size} download',
@@ -70,9 +70,9 @@ export const lsp = area(['lsp.'], {
   'lsp.via.rustup': 'with rustup',
   'lsp.via.npmGlobal': 'with npm',
   'lsp.offList':
-    '{name} is licensed under {licence}, which is not one of the licences Dardanus itself ships under. It is downloaded from {source} and runs as a separate program.',
+    '{name} is licensed under {licence}, which is not one of the licences Monolith itself ships under. It is downloaded from {source} and runs as a separate program.',
   'lsp.offListDeps':
-    '{name} brings dependencies licensed under {licences}, which is not one of the licences Dardanus itself ships under. It is downloaded from {source} and runs as a separate program.',
+    '{name} brings dependencies licensed under {licences}, which is not one of the licences Monolith itself ships under. It is downloaded from {source} and runs as a separate program.',
 
   'lsp.installed': '{name} is installed.',
   'lsp.installFailed': '{name} was not installed: {message}',
@@ -83,7 +83,7 @@ export const lsp = area(['lsp.'], {
   'lsp.prompt.label': 'Language server',
   'lsp.prompt.title': 'Install the {language} language server ({name}, {licence}, {size})?',
   'lsp.prompt.from':
-    'From {source}. Dardanus checks it before it runs; nothing is downloaded until you choose.',
+    'From {source}. Monolith checks it before it runs; nothing is downloaded until you choose.',
   'lsp.prompt.found': 'Already installed:',
   'lsp.prompt.download': 'Download and use',
   'lsp.prompt.useInstalled': 'Use installed',

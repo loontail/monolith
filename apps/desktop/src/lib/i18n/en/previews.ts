@@ -45,7 +45,7 @@ export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'at
   'preview.hex.big': 'Big-endian',
   'preview.hex.offset': 'Offset {offset}',
   'preview.external.note':
-    'Dardanus does not show this kind of file yet. Open it with its own app, or look at its bytes.',
+    'Monolith does not show this kind of file yet. Open it with its own app, or look at its bytes.',
   'preview.external.bytes': 'Show bytes',
 
   'paths.hover': '{path} · click opens it, Ctrl+click keeps the tab, right click for more',

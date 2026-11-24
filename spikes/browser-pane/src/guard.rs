@@ -47,7 +47,7 @@ fn value_exists(root: HKEY, sub: &str, name: &str) -> Result<bool, String> {
 /// Every reason the guard would refuse a secondary environment now (empty: cleared).
 pub fn refusals() -> Vec<String> {
     let mut out = Vec::new();
-    if std::env::var_os("DARDANUS_DEV_CDP").is_some() {
+    if std::env::var_os("MONOLITH_DEV_CDP").is_some() {
         out.push("DevCdp".to_string());
     }
     for v in OVERRIDES {

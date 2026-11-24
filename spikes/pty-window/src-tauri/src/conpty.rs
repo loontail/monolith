@@ -1,5 +1,5 @@
 //! Minimal ConPTY host written against the Win32 API (spike S1; the base for
-//! dardanus-pty per ADR 0002).
+//! monolith-pty per ADR 0002).
 //!
 //! - conpty.dll is loaded by absolute path (no DLL search-order lookup), and the bundled
 //!   OpenConsole.exe it needs must be present; otherwise spawning fails instead of

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 
 const PORT = process.env.IDEFS_CDP_PORT || '9339';
 if (['1420', '1421', '9222'].includes(PORT)) throw new Error(`port ${PORT} belongs to the user's app`);
-const scratch = process.env.IDEFS_SCRATCH || join(process.env.LOCALAPPDATA, 'Dardanus-dev', 'scratch', 'w2-14');
+const scratch = process.env.IDEFS_SCRATCH || join(process.env.LOCALAPPDATA, 'Monolith-dev', 'scratch', 'w2-14');
 const outDir = join(scratch, 'out');
 mkdirSync(outDir, { recursive: true });
 const exe = resolve('src-tauri/target/debug/ide-fs.exe');
@@ -153,8 +153,8 @@ try {
       results.proto = await evaluate(`(async () => {
         const { rootToken } = await spike.info();
         await window.__TAURI_INTERNALS__.invoke('req_log', { clear: true });
-        const u = 'http://dardanus-fs.localhost/r/' + rootToken + '/big.mp4';
-        const p = 'http://dardanus-fs.localhost/r/' + rootToken + '/test.png';
+        const u = 'http://monolith-fs.localhost/r/' + rootToken + '/big.mp4';
+        const p = 'http://monolith-fs.localhost/r/' + rootToken + '/test.png';
         const go = async (n, name, url, init) => {
           const sep = url.includes('?') ? '&' : '?';
           try { const r = await fetch(url + sep + 'case=' + n, { cache: 'no-store', ...init }); const b = init?.method === 'HEAD' ? 0 : (await r.arrayBuffer()).byteLength; return { n, name, js: { status: r.status, len: r.headers.get('content-length'), bodyBytes: b } }; }

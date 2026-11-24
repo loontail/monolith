@@ -2,7 +2,7 @@
 
 Date: 2026-11-24. Status: W3-06a's reads and protocols are in ADR 0012; W3-14 filled the editor's and the Files tree's contract below. W3-06b (previews), W4-01 … W4-05 and W5-04 … W5-06 add their parts here.
 
-Owned by W4-02 (`docs/research/discovery-2026-11-22/roadmap.md` §5; it names this file), with W3-06a and W3-06b (roadmap §4), W3-14 (docs/design/ide-program.md), W4-01, W4-03, W4-04 and W4-05 (roadmap §5), and the viewer and code-intelligence packages W5-04, W5-05 and W5-06 (roadmap §6). Contract goes here: events (kind, payload, transient or stored), IPC commands, the `dardanus-fs` and `dardanus-view` protocols, dev mocks (`apps/desktop/src/lib/dev/mocks/workspace.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
+Owned by W4-02 (`docs/research/discovery-2026-11-22/roadmap.md` §5; it names this file), with W3-06a and W3-06b (roadmap §4), W3-14 (docs/design/ide-program.md), W4-01, W4-03, W4-04 and W4-05 (roadmap §5), and the viewer and code-intelligence packages W5-04, W5-05 and W5-06 (roadmap §6). Contract goes here: events (kind, payload, transient or stored), IPC commands, the `monolith-fs` and `monolith-view` protocols, dev mocks (`apps/desktop/src/lib/dev/mocks/workspace.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
 ## Events
 
@@ -24,7 +24,7 @@ W3-14 adds (all in `ipc/acl_commands.rs`):
 | `fs_copy(root, from, to)` | — | Duplicate; files only. |
 | `fs_trash(root, paths)` | — | One Recycle Bin operation for all of them; `unavailable` on a volume without a Recycle Bin. |
 
-W4-05 adds (`src-tauri/src/workspace/search.rs`; types in `dardanus-core/src/search.rs`):
+W4-05 adds (`src-tauri/src/workspace/search.rs`; types in `monolith-core/src/search.rs`):
 
 | Command | Returns | Notes |
 |---|---|---|
@@ -39,7 +39,7 @@ The write path (the chain held without delete sharing, view-only files, the vers
 
 ## Protocols
 
-Unchanged (ADR 0012). The editor's text comes over IPC, not over `dardanus-fs`.
+Unchanged (ADR 0012). The editor's text comes over IPC, not over `monolith-fs`.
 
 ## UI
 

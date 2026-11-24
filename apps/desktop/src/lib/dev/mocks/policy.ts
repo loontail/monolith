@@ -8,7 +8,7 @@ import type { MockWorld } from './world';
 
 const MANAGED = 'C:\\Program Files\\ClaudeCode';
 const WORK_SETTINGS =
-  'C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\mockwork\\claude\\settings.json';
+  'C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\mockwork\\claude\\settings.json';
 
 const key = (
   k: string,

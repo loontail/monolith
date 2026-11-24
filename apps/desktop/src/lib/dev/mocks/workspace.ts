@@ -69,7 +69,7 @@ impl Session {
 }
 `;
 
-const RESIZE_RS = `use dardanus_pty::{MAX_COLS, MAX_ROWS};
+const RESIZE_RS = `use monolith_pty::{MAX_COLS, MAX_ROWS};
 
 #[test]
 fn clamps_zero_to_the_minimum() {
@@ -93,7 +93,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 `;
 
 const CARGO = `[package]
-name = "dardanus-pty"
+name = "monolith-pty"
 version = "0.1.0"
 edition = "2021"
 
@@ -112,26 +112,26 @@ const TREES: Record<string, Record<string, string | null>> = {
     'apps/desktop/src-tauri/src/ipc.rs': '// Tauri commands (placeholder).\n',
     'apps/desktop/src-tauri/src/login.rs': '// The sign-in console (placeholder).\n',
     crates: null,
-    'crates/dardanus-core': null,
-    'crates/dardanus-core/src': null,
-    'crates/dardanus-core/src/lib.rs': '//! Core types (placeholder).\n',
-    'crates/dardanus-pty': null,
-    'crates/dardanus-pty/Cargo.toml': CARGO,
-    'crates/dardanus-pty/src': null,
-    'crates/dardanus-pty/src/lib.rs': LIB_RS,
-    'crates/dardanus-pty/src/replay.rs': '//! ResizePseudoConsole is called after a replay.\n',
-    'crates/dardanus-pty/src/session.rs': SESSION_RS,
-    'crates/dardanus-pty/tests': null,
-    'crates/dardanus-pty/tests/conpty.rs': '// ResizePseudoConsole smoke test (placeholder).\n',
-    'crates/dardanus-pty/tests/resize.rs': RESIZE_RS,
-    'crates/dardanus-store': null,
+    'crates/monolith-core': null,
+    'crates/monolith-core/src': null,
+    'crates/monolith-core/src/lib.rs': '//! Core types (placeholder).\n',
+    'crates/monolith-pty': null,
+    'crates/monolith-pty/Cargo.toml': CARGO,
+    'crates/monolith-pty/src': null,
+    'crates/monolith-pty/src/lib.rs': LIB_RS,
+    'crates/monolith-pty/src/replay.rs': '//! ResizePseudoConsole is called after a replay.\n',
+    'crates/monolith-pty/src/session.rs': SESSION_RS,
+    'crates/monolith-pty/tests': null,
+    'crates/monolith-pty/tests/conpty.rs': '// ResizePseudoConsole smoke test (placeholder).\n',
+    'crates/monolith-pty/tests/resize.rs': RESIZE_RS,
+    'crates/monolith-store': null,
     docs: null,
     'docs/brief.md': '# Brief\n\nPlaceholder.\n',
     scripts: null,
     target: null,
     '.gitignore': 'target/\n',
     'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n',
-    'README.md': '# dardanus\n\nPlaceholder readme of the dev mocks.\n',
+    'README.md': '# monolith\n\nPlaceholder readme of the dev mocks.\n',
     ...PREVIEW_FILES,
   },
   mockp2: {
@@ -607,7 +607,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
   };
 }
 
-/** The mock images as data addresses (the real app serves `dardanus-fs` ones). */
+/** The mock images as data addresses (the real app serves `monolith-fs` ones). */
 export function mockFileUrls(root: { id: string }, path: string): string | null {
   return root.id.startsWith('root-') ? mockImageUrl(path) : null;
 }

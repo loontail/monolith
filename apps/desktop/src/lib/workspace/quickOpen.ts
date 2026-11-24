@@ -62,7 +62,7 @@ export function segments(text: string, positions: readonly number[], offset = 0)
 }
 
 /** Files picked in quick open, per project, most recent first (a per-window convenience). */
-const RECENT_KEY = 'dardanus.quickOpen.recent';
+const RECENT_KEY = 'monolith.quickOpen.recent';
 export const RECENT_CAP = 30;
 
 export interface RecentFile {

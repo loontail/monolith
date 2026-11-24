@@ -1,7 +1,7 @@
 // Runs in the second webview ("other"). It holds a valid root token (as if leaked) and
 // tries the file origin; the shell's label check must refuse every request.
 const t = new URLSearchParams(location.search).get('t');
-const FS = 'http://dardanus-fs.localhost';
+const FS = 'http://monolith-fs.localhost';
 
 function load(url) {
   return new Promise((resolve) => {

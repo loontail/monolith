@@ -8,7 +8,7 @@ Nothing here is product code. Results, recommendations and the proposed ADR:
   the main window, in an environment with its own data folder and one profile per identity.
 - **Agent control**: CDP through `CallDevToolsProtocolMethod` and `…ForSession`. No port.
 - **The in-band MCP route, offline**: `mcp_message` control requests from `fake-cli` (a
-  stand-in, not Claude Code) answered by a `dardanus-browser` server that drives the pane.
+  stand-in, not Claude Code) answered by a `monolith-browser` server that drives the pane.
 - **Local HTML**: a mapped folder against our own request handler.
 
 It is a standalone Cargo project (its own empty `[workspace]`), outside the main workspace and
@@ -41,7 +41,7 @@ $env:S8_EXIT = '1'; $env:S8_JOB = '1'
 ```
 
 A full run takes about two minutes. All data goes to
-`%LOCALAPPDATA%\Dardanus-dev\scratch\w3-10\` (`S8_SCRATCH` overrides): the two WebView2 data
+`%LOCALAPPDATA%\Monolith-dev\scratch\w3-10\` (`S8_SCRATCH` overrides): the two WebView2 data
 folders, test folders and `out\results-<time>.json` with user paths scrubbed. The main window
 is on top of other windows during the airspace step; it never takes the keyboard focus.
 
@@ -58,7 +58,7 @@ is on top of other windows during the airspace step; it never takes the keyboard
 ## Safety
 
 - Pages come from 127.0.0.1 only. A navigation policy cancels everything that is not loopback,
-  `about:`, `data:` or a `*.dardanus.test` folder host, so no vendor page can load.
+  `about:`, `data:` or a `*.monolith.test` folder host, so no vendor page can load.
 - The WebView2 runtime makes requests of its own (component updates, variations). The runs use
   `--disable-component-update --disable-background-networking`; spike-s8.md row 2.3.
 - The `cmdline` step opens a debugging port on 127.0.0.1:9333 for about two seconds, on a blank

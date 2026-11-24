@@ -173,7 +173,7 @@ export class GltfBuilder {
     this.parts = [];
     this.length = 0;
     this.json = {
-      asset: { version: '2.0', generator: 'dardanus model-fixtures' },
+      asset: { version: '2.0', generator: 'monolith model-fixtures' },
       scene: 0,
       scenes: [{ nodes: [] }],
       nodes: [],
@@ -542,7 +542,7 @@ function bracket() {
   };
 }
 
-export function stlBinary(shape = bracket(), { header = 'dardanus', count } = {}) {
+export function stlBinary(shape = bracket(), { header = 'monolith', count } = {}) {
   const n = shape.indices.length / 3;
   const out = Buffer.alloc(84 + n * 50);
   out.write(header, 0, 'latin1');

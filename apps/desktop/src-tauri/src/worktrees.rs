@@ -2,32 +2,32 @@
 //! worktree registry's IPC.
 //!
 //! - `worktree_plan` shows what "New chat in a worktree" would do: the branch, the folder
-//!   (one location function, `dardanus_git::location`), the hooks `git worktree add` will
+//!   (one location function, `monolith_git::location`), the hooks `git worktree add` will
 //!   run with their resolved paths, the `.worktreeinclude` files it copies, the project's
-//!   Dardanus trust, and the worktrees the CLI made itself (listed read-only). Reads only.
+//!   Monolith trust, and the worktrees the CLI made itself (listed read-only). Reads only.
 //! - `worktree_create` makes the worktree on the user's click. It is refused with
 //!   `trustRequired` until the project folder is trusted for exactly what it runs, because
 //!   `git worktree add` runs the repository's hooks (hard constraint 10). The new worktree
 //!   then asks for its own trust when its first chat starts (trust.rs).
 //! - `worktree_removal_check` runs the BG-56 checks; `worktree_remove` runs them again and
 //!   removes the worktree only when nothing blocks and the user confirmed every check that
-//!   could not run. Links inside are removed as links first (`dardanus_git::links`): git
+//!   could not run. Links inside are removed as links first (`monolith_git::links`): git
 //!   2.51 for Windows follows a junction under `worktree remove --force`.
 //! - `worktree_open_folder` opens Explorer on it.
 //!
 //! git is the user's own `git.exe`, found once in the user's default environment block
-//! (`dardanus_git::locate`) and kept for the app run. Dardanus never fetches, commits or
+//! (`monolith_git::locate`) and kept for the app run. Monolith never fetches, commits or
 //! pushes; the branch stays when the worktree goes.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dardanus_adapter_claude::adapter::normalize_cwd;
-use dardanus_adapter_claude::session::now;
-use dardanus_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
-use dardanus_git::location::{self, LOCATION};
-use dardanus_git::{Git, GitError, HookConsent, includes, links, ports};
+use monolith_adapter_claude::adapter::normalize_cwd;
+use monolith_adapter_claude::session::now;
+use monolith_core::{PortRange, Project, ProjectId, Worktree, WorktreeId};
+use monolith_git::location::{self, LOCATION};
+use monolith_git::{Git, GitError, HookConsent, includes, links, ports};
 use serde::Serialize;
 use tauri::State;
 
@@ -130,7 +130,7 @@ pub(crate) fn usable(rt: &Runtime, project: &Project, id: &WorktreeId) -> Result
 fn protected_include(rel: &str) -> bool {
     rel.split(['/', '\\']).any(|part| {
         let n = part.to_ascii_lowercase();
-        dardanus_adapter_claude::profiles::SKIP_PREFIXES.iter().any(|p| {
+        monolith_adapter_claude::profiles::SKIP_PREFIXES.iter().any(|p| {
             let stem = p.trim_end_matches('/');
             n == stem || (!p.ends_with('/') && n.starts_with(stem))
         })
@@ -214,11 +214,11 @@ pub struct WorktreePlan {
     pub default_base: Option<String>,
     /// The name `worktree_create` takes back (a fresh one per plan).
     pub name: String,
-    /// `dardanus/<name>`.
+    /// `monolith/<name>`.
     pub branch: String,
     /// Where the worktree goes.
     pub path: String,
-    /// `dardanusHome` or `inRepo`.
+    /// `monolithHome` or `inRepo`.
     pub location: String,
     /// The hooks folder git uses here (`core.hooksPath` resolved).
     pub hooks_dir: Option<String>,
@@ -288,7 +288,7 @@ pub struct RemovalCheck {
     /// The ids of the checks the user must confirm.
     pub needs_confirm: Vec<String>,
     /// The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
-    /// in the dialog. Dardanus never unlocks or removes one.
+    /// in the dialog. Monolith never unlocks or removes one.
     pub cli_worktrees: Vec<ForeignWorktree>,
 }
 
@@ -360,7 +360,7 @@ fn cli_worktrees(git: &Git, top: &Path) -> Vec<ForeignWorktree> {
 /// The CLI's own worktrees inside `roots`, as the repository at `top` lists them.
 fn cli_worktrees_under(git: &Git, top: &Path, roots: &[&Path]) -> Vec<ForeignWorktree> {
     let homes: Vec<PathBuf> = roots.iter().map(|r| r.join(".claude").join("worktrees")).collect();
-    let cli = |p: &Path| homes.iter().any(|h| dardanus_git::path_within(p, h) && !dardanus_git::same_path(p, h));
+    let cli = |p: &Path| homes.iter().any(|h| monolith_git::path_within(p, h) && !monolith_git::same_path(p, h));
     git.worktrees(top)
         .unwrap_or_default()
         .into_iter()
@@ -429,7 +429,7 @@ fn create_blocking(
     let mut warning = None;
     if let Err(e) = git.worktree_add(&co.top, &path, &branch, &commit, &consent) {
         // A failing post-checkout hook leaves the worktree made: keep it so it can be removed.
-        let made = git.worktrees(&co.top).unwrap_or_default().iter().any(|w| dardanus_git::same_path(&w.path, &path));
+        let made = git.worktrees(&co.top).unwrap_or_default().iter().any(|w| monolith_git::same_path(&w.path, &path));
         if !made {
             return Err(git_error(e));
         }
@@ -536,14 +536,14 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
     out.push(listed("liveChats", live));
     // A CLI worktree inside this one would go with the folder, its uncommitted work too.
     let inside =
-        cli_worktrees_near(git, w).into_iter().filter(|c| dardanus_git::path_within(Path::new(&c.path), &w.path));
+        cli_worktrees_near(git, w).into_iter().filter(|c| monolith_git::path_within(Path::new(&c.path), &w.path));
     out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
     // Terminals and the CLI's agent view are not visible from here (BG-56: say so).
-    out.push(unknown("outsideSessions", "sessions started outside Dardanus cannot be seen"));
+    out.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     let lock_reason = git
         .worktrees(&w.main_checkout)
         .or_else(|_| git.worktrees(&w.path))
-        .map(|list| list.into_iter().find(|e| dardanus_git::same_path(&e.path, &w.path)).and_then(|e| e.locked));
+        .map(|list| list.into_iter().find(|e| monolith_git::same_path(&e.path, &w.path)).and_then(|e| e.locked));
     match lock_reason {
         Ok(Some(reason)) => out.push(RemovalItem {
             count: 1,
@@ -622,7 +622,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         git.worktree_prune(&repo).map_err(git_error)?;
     }
     if let Some(parent) = w.path.parent()
-        && dardanus_git::path_within(parent, &rt.adapter.config().paths.worktrees())
+        && monolith_git::path_within(parent, &rt.adapter.config().paths.worktrees())
     {
         // `<repo-hash>\` goes once it is empty; never anything with content.
         let _ = std::fs::remove_dir(parent);
@@ -647,7 +647,7 @@ pub async fn worktree_plan(rt: State<'_, Arc<Runtime>>, project_id: ProjectId) -
     blocking(&rt, move |rt| plan_blocking(rt, &project_id)).await
 }
 
-/// Makes the worktree `dardanus/<name>` from `base` (the user's click in the create
+/// Makes the worktree `monolith/<name>` from `base` (the user's click in the create
 /// dialog). Refused with `trustRequired` until the project folder is trusted, with
 /// `worktreeExists` when the name is taken, and with git's codes.
 #[tauri::command]
@@ -661,7 +661,7 @@ pub async fn worktree_create(
     blocking(&rt, move |rt| create_blocking(rt, &project_id, &base, &name)).await
 }
 
-/// Dardanus worktrees (of one project, or all), removed ones included (their chats still
+/// Monolith worktrees (of one project, or all), removed ones included (their chats still
 /// show the branch).
 #[tauri::command]
 #[specta::specta]
@@ -709,7 +709,7 @@ pub async fn worktree_open_folder(rt: State<'_, Arc<Runtime>>, worktree_id: Work
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::Paths;
+    use monolith_core::Paths;
 
     fn git_env(tmp: &Path) -> Vec<(String, String)> {
         let config = tmp.join("gitconfig");
@@ -809,9 +809,9 @@ mod tests {
         assert_eq!(plan.problem, None, "{:?}", plan.problem_detail);
         assert!(!plan.trusted);
         assert_eq!(plan.default_base.as_deref(), Some("main"));
-        assert!(plan.branch.starts_with("dardanus/") && plan.path.ends_with(&plan.name));
-        assert!(dardanus_git::path_within(Path::new(&plan.path), &f.rt.adapter.config().paths.worktrees()));
-        assert_eq!(plan.location, "dardanusHome");
+        assert!(plan.branch.starts_with("monolith/") && plan.path.ends_with(&plan.name));
+        assert!(monolith_git::path_within(Path::new(&plan.path), &f.rt.adapter.config().paths.worktrees()));
+        assert_eq!(plan.location, "monolithHome");
         // Before the project's trust: refused, and nothing ran or was made.
         let err = create_blocking(&f.rt, &f.project.id, "main", &plan.name).unwrap_err();
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
@@ -825,7 +825,7 @@ mod tests {
         assert_eq!(plan.hooks.len(), 1);
         assert_eq!(plan.hooks[0].name, "post-checkout");
         let fixture_hook = f.repo.join(".githooks").join("post-checkout");
-        assert!(dardanus_git::same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
+        assert!(monolith_git::same_path(Path::new(&plan.hooks[0].path), &fixture_hook), "{:?}", plan.hooks);
         assert_eq!(plan.includes, [".env"], "protected names are never offered");
         assert_eq!(plan.includes_total, 1);
 
@@ -839,11 +839,11 @@ mod tests {
         assert!(!w.path.join(".credentials.json").exists(), "never a brief 3.2 name");
         assert_eq!((made.copied, made.skipped), (1, 1));
         assert!(w.ports.is_some());
-        assert!(dardanus_git::same_path(&w.main_checkout, &f.repo));
+        assert!(monolith_git::same_path(&w.main_checkout, &f.repo));
         let git = f.rt.worktrees.git(&f.rt).unwrap();
         assert!(git.branch_exists(&f.repo, &w.branch).unwrap());
         // The out-of-repo location needs no exclude line (the in-repo one is tested in
-        // dardanus_git::location).
+        // monolith_git::location).
         let exclude = f.repo.join(".git").join("info").join("exclude");
         assert!(!std::fs::read_to_string(exclude).unwrap_or_default().contains(location::EXCLUDE_LINE));
         assert_eq!(f.rt.db().unwrap().list_worktrees(Some(&f.project.id), false).unwrap(), vec![w.clone()]);
@@ -861,7 +861,7 @@ mod tests {
         assert_eq!(err.code.as_deref(), Some("trustRequired"));
         let s = crate::trust::status_of(&f.rt, &f.project.id, None, Some(&w.id)).unwrap();
         assert!(!s.trusted);
-        assert!(dardanus_git::same_path(Path::new(&s.folder), &w.chat_dir()));
+        assert!(monolith_git::same_path(Path::new(&s.folder), &w.chat_dir()));
         crate::trust::accept(&f.rt, &f.project.id, &s.fingerprint, None, Some(&w.id)).unwrap();
         assert!(crate::trust::require_trusted_in(&f.rt, &f.project, Some(&w)).is_ok());
         assert!(crate::trust::require_trusted(&f.rt, &f.project).is_ok(), "the project's own trust stays");
@@ -931,7 +931,7 @@ mod tests {
         assert_eq!(check_of(&check, "locked").state, CheckState::Ok, "this worktree itself is not locked");
         assert_eq!(check_of(&check, "cliWorktrees").state, CheckState::Ok);
         let [named] = &check.cli_worktrees[..] else { panic!("{:?}", check.cli_worktrees) };
-        assert!(dardanus_git::same_path(Path::new(&named.path), &beside));
+        assert!(monolith_git::same_path(Path::new(&named.path), &beside));
         assert_eq!((named.branch.as_deref(), named.locked), (Some("worktree-v1wt"), true));
         // Inside this worktree, in an ignored folder: git itself would not see it.
         std::fs::write(f.repo.join(".git").join("info").join("exclude"), ".claude/\n").unwrap();

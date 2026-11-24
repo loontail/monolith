@@ -53,7 +53,7 @@
   role="group"
   aria-label={label}
   class={cn(
-    'dardanus-terminal-frame relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-black',
+    'monolith-terminal-frame relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border border-border bg-black',
     className,
   )}
 ></div>

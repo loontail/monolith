@@ -17,9 +17,9 @@ export const notices: MockArea = {
     s.user('Summarise what changed in the session runtime this week.');
     s.status('working');
     s.add('notification', {
-      message: 'Claude Code updated to 2.1.400; Dardanus was verified with 2.1.331',
+      message: 'Claude Code updated to 2.1.400; Monolith was verified with 2.1.331',
       level: 'notice',
-      source: 'dardanus',
+      source: 'monolith',
       code: 'cliVersionChanged',
     });
     s.add('cliVersionChanged', { version: '2.1.400', previous: '2.1.331', verifiedVersion: '2.1.331' }, 0);

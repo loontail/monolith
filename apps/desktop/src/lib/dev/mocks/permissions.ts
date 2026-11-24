@@ -1,6 +1,6 @@
 // DEV ONLY. The Permissions view in the dev mocks (W3-07; docs/design/permissions.md): what a
 // chat's Claude Code answers to `list_permission_rules`, shaped as the runtime's projection
-// (crates/dardanus-adapter-claude/src/stream/permissions.rs). Read-only: the port has no
+// (crates/monolith-adapter-claude/src/stream/permissions.rs). Read-only: the port has no
 // write. Nothing here is real data; paths use placeholders.
 
 import type { PermissionRule, PermissionRules, RuleBehavior, RuleEditability } from '$lib/runtime/types';
@@ -27,9 +27,9 @@ const described = (prefix: string, emphasis: string | null, suffix: string | nul
   description: { prefix, emphasis, suffix },
 });
 
-/** Dardanus's own launch rules: its data folders and the other accounts are off limits. */
+/** Monolith's own launch rules: its data folders and the other accounts are off limits. */
 function launchRules(): PermissionRule[] {
-  const data = '//c/Users/<user>/AppData/Local/Dardanus-dev';
+  const data = '//c/Users/<user>/AppData/Local/Monolith-dev';
   return [
     rule('deny', 'flagSettings', `Read(${data}/db/**)`, 'readonly'),
     rule('deny', 'flagSettings', `Edit(${data}/db/**)`, 'readonly'),
@@ -97,12 +97,12 @@ function rulesOf(world: MockWorld, sessionId: string): PermissionRules {
     workspaceDirectories: rich
       ? [{ path: 'C:\\Users\\<user>\\notes', source: 'session' }, ...folders]
       : folders,
-    originalCwd: f.has('perm-errors') ? null : 'C:\\src\\dardanus',
+    originalCwd: f.has('perm-errors') ? null : 'C:\\src\\monolith',
     managedOnly: managed,
     errors: f.has('perm-errors')
       ? [
           {
-            file: 'C:\\src\\dardanus\\.claude\\settings.local.json',
+            file: 'C:\\src\\monolith\\.claude\\settings.local.json',
             path: 'permissions.allow',
             message: 'Expected array, received string',
           },

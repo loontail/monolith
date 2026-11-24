@@ -30,7 +30,7 @@ const EXTRA: readonly MockChat[] = [
 export const states: MockArea = {
   flags: {
     'sidebar-states':
-      'chats in every sidebar state; dardanus waits for the user, loontail-launcher works and failed',
+      'chats in every sidebar state; monolith waits for the user, loontail-launcher works and failed',
   },
   init: (world) => {
     if (!world.flags.has('sidebar-states') || world.flags.has('empty')) return;

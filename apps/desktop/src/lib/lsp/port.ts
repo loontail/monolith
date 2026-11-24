@@ -55,7 +55,7 @@ export interface LspPort {
   setCheckOnStart(enabled: boolean): Promise<Result<null>>;
   /** -> `lsp_set_choice(language, choice)`. */
   setChoice(language: string, choice: Choice | null): Promise<Result<null>>;
-  /** -> `lsp_use_installed_node(path)`: probes that node.exe once; `null` returns to Dardanus's. */
+  /** -> `lsp_use_installed_node(path)`: probes that node.exe once; `null` returns to Monolith's. */
   useInstalledNode(path: string | null): Promise<Result<string | null>>;
   /** -> `lsp_prompt(language)`: whether to ask now. Local only. */
   prompt(language: string): Promise<Result<LspPrompt>>;

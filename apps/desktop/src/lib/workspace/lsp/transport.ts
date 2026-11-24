@@ -1,11 +1,11 @@
 // The `Transport` `@codemirror/lsp-client` talks through (W4-10; ide-program "How the
-// CodeMirror client talks to a server Dardanus hosts"): `send` is `lsp_send`, and the host's
+// CodeMirror client talks to a server Monolith hosts"): `send` is `lsp_send`, and the host's
 // channel delivers one LSP body per `ArrayBuffer`. No socket, no port, no MCP.
 //
 // - Order: each `lsp_send` waits for the one before it, so a large `didOpen` cannot be
 //   overtaken by the `didChange` after it (IPC calls are otherwise free to race).
 // - Requests from the server (`workspace/applyEdit`, `window/showDocument`, …) never reach the
-//   client: lsp-client would answer them "method not found". They go to Dardanus's own
+//   client: lsp-client would answer them "method not found". They go to Monolith's own
 //   handler (requests.ts), which decides from the user's actions alone: an unsolicited edit
 //   is answered `applied: false`, and nothing a server asks for runs without a click.
 

@@ -1,5 +1,5 @@
 //! `claude mcp add-json`, `mcp remove` and `mcp logout` (W4-07, docs/design/extensions.md "MCP
-//! servers and registries"; README "MCP servers (W4-07)"): the servers Dardanus's library adds
+//! servers and registries"; README "MCP servers (W4-07)"): the servers Monolith's library adds
 //! and removes. Nothing is fetched, started or signed in.
 //!
 //! - **State:** `<CLAUDE_CONFIG_DIR>\fake-mcp-servers.json`, only under an explicit

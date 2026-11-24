@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Images and SVG (W3-06b; ide-program §2.4): Chromium's own <img> over `dardanus-fs`, so
+  // Images and SVG (W3-06b; ide-program §2.4): Chromium's own <img> over `monolith-fs`, so
   // an SVG is a picture and its scripts never run (no inline SVG, no <object>; the protocol's
   // sandbox CSP besides). Fit, 1:1, zoom with the wheel around the pointer, pan by dragging,
   // a checkerboard behind transparency; EXIF orientation is the browser's default. Pictures

@@ -104,7 +104,7 @@ export type RuntimeWarning = RuntimeWarning_Serialize;
 /** The managed policy of a profile, and of a project folder when `projectId` is set
  * (docs/design/policy.md): key names, sources and effects, never values. */
 export type PolicyView = PolicyView_Serialize;
-/** A git worktree Dardanus created for chats (docs/design/worktrees.md); removed ones keep
+/** A git worktree Monolith created for chats (docs/design/worktrees.md); removed ones keep
  * their row (`removedAt`) so their chats still show the branch. */
 export type Worktree = Worktree_Serialize;
 /** What "New chat in a worktree" would do in a project (a read: no hook runs). */
@@ -119,7 +119,7 @@ export type RemovalItem = RemovalItem_Serialize;
 
 /**
  * The permission rules a chat's CLI applies (`list_permission_rules`, W3-07;
- * docs/design/permissions.md): read-only, never written by Dardanus (L2). A rule's text is
+ * docs/design/permissions.md): read-only, never written by Monolith (L2). A rule's text is
  * verbatim and may hold hidden characters: show it through VisibleText.
  */
 export type PermissionRules = PermissionRules_Serialize;
@@ -129,7 +129,7 @@ export type RuleDescription = RuleDescription_Serialize;
 export type SettingsFileError = SettingsError_Serialize;
 
 /**
- * Per-chat accounts (docs/design/accounts.md, W3-04). What Dardanus knows about an account
+ * Per-chat accounts (docs/design/accounts.md, W3-04). What Monolith knows about an account
  * besides its sign-in: the plan its CLI reported and the kind the user confirmed. Never an
  * e-mail, an organization name or usage.
  */
@@ -144,7 +144,7 @@ export type FolderRule = FolderRule_Serialize;
 /** The folder rules and the project defaults the user set. */
 export type AccountSettings = AccountSettings_Serialize;
 export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
-/** "Continue in a terminal…": the command lines and whether Dardanus holds the chat. */
+/** "Continue in a terminal…": the command lines and whether Monolith holds the chat. */
 export type TerminalCommand = TerminalCommand_Serialize;
 
 // ---------------------------------------------------------------------------------------
@@ -161,7 +161,7 @@ export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEd
 
 /**
  * Bypass permissions (brief 3.7, ADR 0011): only for a chat the user opted in through
- * Dardanus's dialog, in any folder, where policy allows; the runtime checks all of it.
+ * Monolith's dialog, in any folder, where policy allows; the runtime checks all of it.
  */
 export const BYPASS_MODE = 'bypassPermissions';
 /** A chat's pick: one of the permission modes, or Bypass for an opted-in chat. */
@@ -344,7 +344,7 @@ export interface TrustStatus {
   blocking: boolean;
   /** The folder was trusted before, for something else: what it runs changed. */
   changed: boolean;
-  /** Trusted under an older gate: Dardanus checks more now and asks once more. */
+  /** Trusted under an older gate: Monolith checks more now and asks once more. */
   gateUpdated: boolean;
   /** The inspected folder. */
   folder: string | null;

@@ -160,7 +160,7 @@ describe('textures', () => {
       'http://127.0.0.1:9/a.png',
       '//host/a.png',
       'file:///C:/Windows/win.ini',
-      'blob:http://dardanus-view.localhost/1',
+      'blob:http://monolith-view.localhost/1',
       'C:\\Windows\\win.ini',
       '\\\\server\\share\\a.png',
       '..%2f..%2fa.png',
@@ -179,7 +179,7 @@ describe('textures', () => {
       'http://127.0.0.1:9/a.png',
       '//host/a.png',
       'file:///C:/Windows/win.ini',
-      'blob:http://dardanus-view.localhost/1',
+      'blob:http://monolith-view.localhost/1',
       'javascript:alert(1)',
     ]);
   });

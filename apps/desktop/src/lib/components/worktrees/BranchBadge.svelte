@@ -1,6 +1,6 @@
 <script lang="ts">
   // The branch of a worktree chat in the chat header (W2-11; header badge slot): the
-  // git-branch glyph and `dardanus/<name>`, marked when the worktree was removed. Reads only.
+  // git-branch glyph and `monolith/<name>`, marked when the worktree was removed. Reads only.
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import { i18n } from '$lib/i18n/index.svelte';
   import { worktrees } from '$lib/stores';

@@ -236,7 +236,7 @@ function port(world: MockWorld): McpPort {
     },
   ];
   const own = (id: string) => id === 'default';
-  const path = (projectId: string | null) => (projectId ? 'C:\\src\\dardanus' : null);
+  const path = (projectId: string | null) => (projectId ? 'C:\\src\\monolith' : null);
   return {
     available: true,
     registries: async () => ok(registries),

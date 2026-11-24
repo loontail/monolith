@@ -9,7 +9,7 @@ import { okData, type MockArea } from './registry';
 const MINUTE = 60_000;
 
 export const PROJECTS: ProjectItem[] = [
-  { id: 'mockp1', name: 'dardanus', path: 'C:\\src\\dardanus', missing: false },
+  { id: 'mockp1', name: 'monolith', path: 'C:\\src\\monolith', missing: false },
   { id: 'mockp2', name: 'loontail-launcher', path: 'C:\\src\\loontail-launcher', missing: false },
 ];
 
@@ -24,7 +24,7 @@ export interface MockChat {
   transport?: 'pty' | 'streamJson';
   /** An app exit cut its turn (the startup pass); its status is `exited`. */
   interrupted?: boolean;
-  /** A chat in a Dardanus worktree (mocks/worktrees.ts). */
+  /** A chat in a Monolith worktree (mocks/worktrees.ts). */
   worktreeId?: string;
   /** A bypass chat: opted in, its last pick Bypass permissions (mocks/bypass.ts, W3-03). */
   bypass?: boolean;

@@ -1,4 +1,4 @@
-//! The user's own FreeCAD for STEP, IGES and BREP (W5-04; roadmap L12, U5). Dardanus has no
+//! The user's own FreeCAD for STEP, IGES and BREP (W5-04; roadmap L12, U5). Monolith has no
 //! CAD kernel (OCCT is LGPL), bundles none and converts nothing: it looks for an installed
 //! FreeCAD, read-only, and on the user's click starts it with the file.
 //!
@@ -91,7 +91,7 @@ pub fn detect_in(env: &[(String, String)]) -> Option<FreeCad> {
 #[cfg(windows)]
 pub fn detect() -> Result<Option<FreeCad>, ExternalError> {
     let env =
-        dardanus_adapter_claude::env::user_default_environment().map_err(|e| ExternalError::System(e.to_string()))?;
+        monolith_adapter_claude::env::user_default_environment().map_err(|e| ExternalError::System(e.to_string()))?;
     Ok(detect_in(&env))
 }
 

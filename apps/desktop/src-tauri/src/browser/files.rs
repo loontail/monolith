@@ -1,4 +1,4 @@
-//! Local pages' files: the workspace guard (ADR 0012) behind `dardanus_browser::LocalFiles`.
+//! Local pages' files: the workspace guard (ADR 0012) behind `monolith_browser::LocalFiles`.
 //!
 //! A page is served from the folder its HTML file lies in and the folders below it, read-only,
 //! through the same root, deny rules, link walk and handle-based read as every other file view.
@@ -8,11 +8,11 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex};
 
-use dardanus_browser::local::MAX_FILE;
-use dardanus_browser::{LocalFile, LocalFiles, LocalSite};
-use dardanus_core::RootId;
-use dardanus_core::workspace::FsErrorCode;
-use dardanus_workspace::{Workspace, kinds};
+use monolith_browser::local::MAX_FILE;
+use monolith_browser::{LocalFile, LocalFiles, LocalSite};
+use monolith_core::RootId;
+use monolith_core::workspace::FsErrorCode;
+use monolith_workspace::{Workspace, kinds};
 use tauri::Url;
 
 /// One folder of a workspace root.
@@ -120,8 +120,8 @@ impl LocalSites {
 mod tests {
     use std::path::Path;
 
-    use dardanus_core::workspace::RootKind;
-    use dardanus_workspace::{DenyRulesSpec, RootSpec};
+    use monolith_core::workspace::RootKind;
+    use monolith_workspace::{DenyRulesSpec, RootSpec};
 
     use super::*;
 
@@ -228,7 +228,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
-        // A hard link to a file of Dardanus's own data.
+        // A hard link to a file of Monolith's own data.
         std::fs::hard_link(tmp.path().join("data/secret.txt"), dir.join("hard.txt")).unwrap();
         let root = project(&ws, &dir);
         let (site, url) = LocalSites::default().open(&ws, &root, "index.html").unwrap();

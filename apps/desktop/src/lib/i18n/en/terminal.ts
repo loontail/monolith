@@ -29,7 +29,7 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.noShell': 'No shell was found for your account.',
   'terminal.problem': 'The terminal could not start: {message}',
   'terminal.tip':
-    'This is your own shell with your usual environment. A Claude Code you start here uses your default sign-in and is not a Dardanus chat. Dardanus never types into a terminal, so there is no “Run selection”.',
+    'This is your own shell with your usual environment. A Claude Code you start here uses your default sign-in and is not a Monolith chat. Monolith never types into a terminal, so there is no “Run selection”.',
   'terminal.tipDismiss': 'Got it',
   'terminal.findPlaceholder': 'Find in terminal',
   'terminal.findNext': 'Next match',
@@ -52,9 +52,9 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'settings.terminal.missing': 'Not installed',
   'settings.terminal.rules': 'How terminals work',
   'settings.terminal.environment':
-    'Terminals get your usual environment, the one a program started from the Start menu gets, plus TERM_PROGRAM=Dardanus. Nothing from Dardanus or your accounts is added.',
+    'Terminals get your usual environment, the one a program started from the Start menu gets, plus TERM_PROGRAM=Monolith. Nothing from Monolith or your accounts is added.',
   'settings.terminal.claude':
-    'A Claude Code you run in a terminal uses your own default sign-in. It is not a Dardanus chat, and Dardanus never types into a terminal.',
-  'settings.terminal.exit': 'Closing Dardanus ends every terminal and everything running in it.',
+    'A Claude Code you run in a terminal uses your own default sign-in. It is not a Monolith chat, and Monolith never types into a terminal.',
+  'settings.terminal.exit': 'Closing Monolith ends every terminal and everything running in it.',
   'settings.terminal.output': 'Terminal output stays in memory and is never saved.',
 });

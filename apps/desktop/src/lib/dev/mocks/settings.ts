@@ -22,7 +22,7 @@ function cliInfo(world: MockWorld): CliInfo {
       verifiedVersion: '2.1.331',
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
-  // W3-11: a newer CLI than Dardanus was verified with ("CLI updated · re-verify").
+  // W3-11: a newer CLI than Monolith was verified with ("CLI updated · re-verify").
   const current = world.flags.has('cli-updated') ? '2.1.400' : '2.1.331';
   return {
     selected: old ? null : path,
@@ -50,7 +50,7 @@ export const settings: MockArea = {
   flags: {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
-    'cli-updated': 'the installed CLI is 2.1.400, newer than Dardanus was verified with (W3-11)',
+    'cli-updated': 'the installed CLI is 2.1.400, newer than Monolith was verified with (W3-11)',
     'no-thinking-display':
       'the installed CLI is not verified to take --thinking-display (Settings › Chats says so)',
   },

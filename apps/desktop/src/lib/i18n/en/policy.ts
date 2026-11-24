@@ -14,13 +14,13 @@ export const policy = area(['policy.'], {
   'policy.title.unknown': 'Policy may apply',
   'policy.title.blocked': 'Blocked by policy',
   'policy.intro.chat':
-    'Settings for this chat’s account and folder turn these features off. Dardanus follows them.',
-  'policy.intro.account': 'Settings for {label} turn these features off. Dardanus follows them.',
+    'Settings for this chat’s account and folder turn these features off. Monolith follows them.',
+  'policy.intro.account': 'Settings for {label} turn these features off. Monolith follows them.',
   'policy.managed': 'Managed by your organization',
   'policy.own': 'Your settings',
-  'policy.change': 'Change a key where it is set; Dardanus never edits these settings.',
+  'policy.change': 'Change a key where it is set; Monolith never edits these settings.',
   'policy.unknown':
-    'Managed settings may apply that Dardanus cannot read (a policy helper, a server-managed policy, or a source it could not read). Claude Code applies them and says so when it refuses something.',
+    'Managed settings may apply that Monolith cannot read (a policy helper, a server-managed policy, or a source it could not read). Claude Code applies them and says so when it refuses something.',
   'policy.unreadable': 'Could not be read',
 
   'policy.effect.bypassUnavailable': 'Bypass permissions is unavailable',
@@ -54,5 +54,5 @@ export const policy = area(['policy.'], {
   'policy.card.rulesOff': 'Options that save rules are turned off by policy.',
   'policy.refusal.title': 'Blocked by your organization’s policy',
   'policy.refusal.body':
-    'The policy allows only some Claude Code versions, and the installed one is not among them. Dardanus never installs another version.',
+    'The policy allows only some Claude Code versions, and the installed one is not among them. Monolith never installs another version.',
 });

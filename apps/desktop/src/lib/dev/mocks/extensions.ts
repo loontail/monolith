@@ -24,7 +24,7 @@ import { fail, later, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import type { MockSession, MockWorld } from './world';
 
-const CONFIG = 'C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\mockwork\\claude';
+const CONFIG = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\mockwork\\claude';
 
 type Row = Record<string, Value>;
 
@@ -130,7 +130,7 @@ function loaded(world: MockWorld, bridge: boolean): Row {
     { name: 'issue-kit', own: false, path: `${CONFIG}\\plugins\\cache\\market\\issue-kit\\1.2.0` },
     { name: 'ship', own: false, path: `${CONFIG}\\plugins\\cache\\market\\ship\\0.9.0` },
   ];
-  if (bridge) plugins.push({ name: 'dardanus-bridge', own: true });
+  if (bridge) plugins.push({ name: 'monolith-bridge', own: true });
   return {
     loadedPlugins: plugins,
     pluginErrors: world.flags.has('ext-noerrors')
@@ -532,7 +532,7 @@ export const extensions: MockArea = {
           message:
             'Restarting this chat to apply your extension choices. Approvals you gave in this chat will be asked again.',
           level: 'notice',
-          source: 'dardanus',
+          source: 'monolith',
           code: 'extensionsRestart',
         });
         s.exit(0, true);

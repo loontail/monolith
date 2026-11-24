@@ -26,8 +26,8 @@ const root = {
   path: 'C:\\src\\app',
   readOnly: false,
   isFile: false,
-  fileBase: 'http://dardanus-fs.localhost/r/tok/',
-  thumbBase: 'http://dardanus-fs.localhost/t/tok/',
+  fileBase: 'http://monolith-fs.localhost/r/tok/',
+  thumbBase: 'http://monolith-fs.localhost/t/tok/',
 } as RootInfo;
 
 function resolved(path: string, kind = 'code'): Resolved {

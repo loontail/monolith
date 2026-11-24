@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings › Language servers › servers (W4-12): the pinned catalog with each server's
   // status, size and licence; Download, Remove, Check for updates; the opt-in startup check
-  // (off by default). Opening it reads the manager's state only: no request leaves Dardanus
+  // (off by default). Opening it reads the manager's state only: no request leaves Monolith
   // until a click.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import HardDrive from '@lucide/svelte/icons/hard-drive';

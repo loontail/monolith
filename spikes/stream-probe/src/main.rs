@@ -1,13 +1,13 @@
 //! W2-02 spike V1 harness: drives the real `claude -p` stream-json (ADR 0008) from a script
 //! file and logs every frame in the wave-1 raw-capture format
-//! (`crates/dardanus-adapter-claude/src/capture.rs`): one JSON object per line,
+//! (`crates/monolith-adapter-claude/src/capture.rs`): one JSON object per line,
 //! `{"ts": <ms>, "dir": "in" | "out" | "err" | "meta", "line": ...}`.
 //!
 //! Started only through `scripts\clean-env.ps1 -ProfileId <dev-id> -Harness --
 //! target\debug\stream-probe.exe <script.json>`: that script built the Appendix B
 //! environment, checked the version gate and that the profile is signed in with claude.ai,
-//! and hands over `DARDANUS_DEV_CLAUDE_EXE`, `DARDANUS_DEV_CLAUDE_SETTINGS` (the inline
-//! `--settings` guard) and `DARDANUS_DEV_SCRATCH_ROOT`. Without them nothing is launched.
+//! and hands over `MONOLITH_DEV_CLAUDE_EXE`, `MONOLITH_DEV_CLAUDE_SETTINGS` (the inline
+//! `--settings` guard) and `MONOLITH_DEV_SCRATCH_ROOT`. Without them nothing is launched.
 //!
 //! The script (JSON): `{name, purpose, args, env, settings_env, cwd, files, git, steps}`.
 //! `{{uuid:<label>}}`, `{{state:<name>}}`, `{{cwd}}` and `{{scratch}}` expand in every
@@ -32,9 +32,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
-const ENV_EXE: &str = "DARDANUS_DEV_CLAUDE_EXE";
-const ENV_SETTINGS: &str = "DARDANUS_DEV_CLAUDE_SETTINGS";
-const ENV_SCRATCH: &str = "DARDANUS_DEV_SCRATCH_ROOT";
+const ENV_EXE: &str = "MONOLITH_DEV_CLAUDE_EXE";
+const ENV_SETTINGS: &str = "MONOLITH_DEV_CLAUDE_SETTINGS";
+const ENV_SCRATCH: &str = "MONOLITH_DEV_SCRATCH_ROOT";
 
 /// The flags every structured launch of the product passes (STREAM_FLAGS, structured/mod.rs).
 const STREAM_FLAGS: &[&str] = &[
@@ -557,9 +557,9 @@ fn run_script(script: &Script, step_args: &[String]) -> Result<ExitCode> {
     let exe = PathBuf::from(std::env::var(ENV_EXE).unwrap_or_default());
     let scratch = PathBuf::from(std::env::var(ENV_SCRATCH).unwrap_or_default());
     let guard: Value = serde_json::from_str(&std::env::var(ENV_SETTINGS).unwrap_or_default())
-        .context("DARDANUS_DEV_CLAUDE_SETTINGS is not JSON; start through clean-env.ps1 -Harness")?;
+        .context("MONOLITH_DEV_CLAUDE_SETTINGS is not JSON; start through clean-env.ps1 -Harness")?;
     let local = std::env::var("LOCALAPPDATA").context("LOCALAPPDATA")?;
-    let dev = PathBuf::from(&local).join("Dardanus-dev");
+    let dev = PathBuf::from(&local).join("Monolith-dev");
     if !exe.is_file() || !scratch.is_dir() || scratch != dev.join("scratch") {
         bail!("refusing to run: not started through clean-env.ps1 -Harness (exe or scratch root missing)");
     }

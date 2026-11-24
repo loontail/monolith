@@ -8,7 +8,7 @@ decision-makers: lead agent (D5, adopted under the user's delegation of 2026-11-
 
 ## Context and Problem Statement
 
-The user asked for a library of skills and MCP servers (user priority 7; roadmap W4-06). Installing a plugin runs third-party code, may run a command a marketplace declares, writes the account's settings and may store secrets. Dardanus must not read credential files (hard constraint 2), act without a click (4), work around a managed policy (8) or contact a catalog without opt-in (12). Contract: [design/extensions.md](../design/extensions.md) "Library".
+The user asked for a library of skills and MCP servers (user priority 7; roadmap W4-06). Installing a plugin runs third-party code, may run a command a marketplace declares, writes the account's settings and may store secrets. Monolith must not read credential files (hard constraint 2), act without a click (4), work around a managed policy (8) or contact a catalog without opt-in (12). Contract: [design/extensions.md](../design/extensions.md) "Library".
 
 ## Decision Drivers
 
@@ -50,7 +50,7 @@ Chosen option: **A**.
 
 ### B. Read and write the plugin files directly
 
-* Bad, because the formats are internal, and secrets sit in files Dardanus must not touch.
+* Bad, because the formats are internal, and secrets sit in files Monolith must not touch.
 
 ### C. The CLI's `/plugin` view in a terminal
 

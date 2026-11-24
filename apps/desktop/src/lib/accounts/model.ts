@@ -133,7 +133,7 @@ export function expiresSoon(view: Pick<ProfileView, 'loginExpiresAt' | 'signIn'>
 
 /**
  * Without the session runtime only the stored profile is known: an identity pin means the
- * sign-in finished through Dardanus once.
+ * sign-in finished through Monolith once.
  */
 export function viewFromProfile(profile: Profile): ProfileView {
   const signIn: SignInState = profile.identityPin ? 'signedIn' : 'needsSignIn';

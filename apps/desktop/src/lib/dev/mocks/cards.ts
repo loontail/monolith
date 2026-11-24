@@ -1,5 +1,5 @@
 // DEV ONLY. Interaction cards in the dev mocks: requests shaped as the runtime's mapper builds
-// them (crates/dardanus-adapter-claude mapper), m2's history that ends with one waiting, and
+// them (crates/monolith-adapter-claude mapper), m2's history that ends with one waiting, and
 // what follows an answer. Nothing here is real data; paths use placeholders.
 
 import type { Value } from '$lib/ipc/client';
@@ -43,7 +43,7 @@ function request(
   return { id, sessionId, itemId: null, kind, title, payload, options, form, expiresAt };
 }
 
-const common = { hookEvent: 'PermissionRequest', cwd: 'C:\\src\\dardanus', permissionMode: 'default' };
+const common = { hookEvent: 'PermissionRequest', cwd: 'C:\\src\\monolith', permissionMode: 'default' };
 
 export function permissionCard(sessionId: string, now: number): InteractionRequest {
   return request(
@@ -55,7 +55,7 @@ export function permissionCard(sessionId: string, now: number): InteractionReque
       ...common,
       toolName: 'Bash',
       toolInput: {
-        command: 'cargo test -p dardanus-bridge -- --nocapture',
+        command: 'cargo test -p monolith-bridge -- --nocapture',
         description: 'Run the bridge tests',
       },
       permissionSuggestions: [],
@@ -91,7 +91,7 @@ export function editCard(sessionId: string, now: number): InteractionRequest {
       ...common,
       toolName: 'Edit',
       toolInput: {
-        file_path: 'C:\\src\\dardanus\\crates\\dardanus-pty\\src\\session.rs',
+        file_path: 'C:\\src\\monolith\\crates\\monolith-pty\\src\\session.rs',
         old_string: [
           'pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {',
           '    let size = COORD { X: cols as i16, Y: rows as i16 };',
@@ -165,7 +165,7 @@ export function writeCard(sessionId: string, now: number): InteractionRequest {
       ...common,
       toolName: 'Write',
       toolInput: {
-        file_path: 'C:\\src\\dardanus\\docs\\research\\pty-notes.md',
+        file_path: 'C:\\src\\monolith\\docs\\research\\pty-notes.md',
         content: '# PTY notes\n\n- Resize is clamped to 1000 × 500.\n- The ring keeps 2 MiB per session.\n',
       },
       permissionSuggestions: [],
@@ -310,8 +310,8 @@ export function elicitationCard(sessionId: string, now: number): InteractionRequ
         repo: {
           type: 'string',
           title: 'Repository',
-          enum: ['dardanus', 'loontail-launcher'],
-          enumNames: ['dardanus (this project)', 'loontail-launcher'],
+          enum: ['monolith', 'loontail-launcher'],
+          enumNames: ['monolith (this project)', 'loontail-launcher'],
         },
         title: { type: 'string', title: 'Issue title', maxLength: 120 },
         labels: { type: 'array', title: 'Labels', items: { type: 'string', enum: ['bug', 'ui', 'docs'] } },
@@ -418,12 +418,12 @@ export function ruleCard(sessionId: string, now: number): InteractionRequest {
       ...common,
       toolName: 'Bash',
       toolInput: {
-        command: 'cargo publish -p dardanus-bridge --dry-run',
+        command: 'cargo publish -p monolith-bridge --dry-run',
         description: 'Check the crate packages',
       },
       permissionSuggestions: [],
       route: 'canUseTool',
-      displayTitle: 'Claude wants to run cargo publish -p dardanus-bridge --dry-run',
+      displayTitle: 'Claude wants to run cargo publish -p monolith-bridge --dry-run',
       displayName: 'Bash command',
       description: 'Packages the crate without uploading it',
       decisionReason: "Permission rule 'Bash(cargo publish:*)' from project settings requires approval",
@@ -520,7 +520,7 @@ export function bigWriteCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Write',
-      toolInput: { file_path: 'C:\\src\\dardanus\\fixtures\\claude\\big\\records.json', content },
+      toolInput: { file_path: 'C:\\src\\monolith\\fixtures\\claude\\big\\records.json', content },
       permissionSuggestions: [],
       route: 'canUseTool',
       decisionReason: 'Writing files needs approval in Manual mode',
@@ -548,7 +548,7 @@ export function hugeEditCard(sessionId: string, now: number): InteractionRequest
       ...common,
       toolName: 'Edit',
       toolInput: {
-        file_path: 'C:\\src\\dardanus\\crates\\dardanus-store\\src\\generated.rs',
+        file_path: 'C:\\src\\monolith\\crates\\monolith-store\\src\\generated.rs',
         old_string: lines('old'),
         new_string: lines('new'),
       },
@@ -613,7 +613,7 @@ export function subagentCard(sessionId: string, now: number): InteractionRequest
     {
       ...common,
       toolName: 'Read',
-      toolInput: { file_path: 'C:\\src\\dardanus\\.env.example' },
+      toolInput: { file_path: 'C:\\src\\monolith\\.env.example' },
       permissionSuggestions: [],
       route: 'canUseTool',
       displayTitle: 'Claude wants to read .env.example',
@@ -668,8 +668,8 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
   s.status('idle', 0);
   s.user("Review the bridge plugin's hook responses and run its tests.");
   s.status('working');
-  s.thinking('The hook responses are built in crates/dardanus-bridge/src/respond.rs.', 2400);
-  s.tool('Read', 'read', { file_path: p('crates/dardanus-bridge/src/respond.rs') }, '…');
+  s.thinking('The hook responses are built in crates/monolith-bridge/src/respond.rs.', 2400);
+  s.tool('Read', 'read', { file_path: p('crates/monolith-bridge/src/respond.rs') }, '…');
   s.tool('Read', 'read', { file_path: p('plugins/claude-bridge/hooks/hooks.json') }, '…');
   s.text('The responses match the documented shapes. I’ll run the bridge tests to be sure.');
   if (request) {
@@ -689,7 +689,7 @@ export function cardHistory(id: string, request: InteractionRequest | null): Scr
               'Grep',
               'search',
               { pattern: 'dotenv', path: p('crates') },
-              'crates/dardanus-store/src/lib.rs',
+              'crates/monolith-store/src/lib.rs',
               {
                 parent,
               },
@@ -850,7 +850,7 @@ export const cards: MockArea = {
                 (e.kind as { value?: string }).value === 'toolCallStarted',
             );
           const toolUseId = (started?.payload as Record<string, Value> | null)?.toolUseId ?? null;
-          if (toolUseId) s.emit('toolCallFailed', { toolUseId, error: 'Denied by the user in Dardanus.' });
+          if (toolUseId) s.emit('toolCallFailed', { toolUseId, error: 'Denied by the user in Monolith.' });
           s.emit('turnFailed', { subtype: 'error_during_execution', message: '', interrupted: true });
           s.emit('statusChanged', { state: 'idle' });
           return ok(null);

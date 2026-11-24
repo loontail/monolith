@@ -1,8 +1,8 @@
 # fake-claude
 
-Dev-only test double of the Claude Code CLI at the process boundary (docs/brief.md §12.2). Every adapter test and performance budget in Dardanus runs against it, so automated tests never start the real CLI or call a model.
+Dev-only test double of the Claude Code CLI at the process boundary (docs/brief.md §12.2). Every adapter test and performance budget in Monolith runs against it, so automated tests never start the real CLI or call a model.
 
-It accepts the flags Dardanus passes, answers `--version`, `auth status`, `agents --json`, `mcp login`, `mcp list` and the `plugin` commands Dardanus runs, runs a small interactive TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal-status protocol, and floods output for performance tests.
+It accepts the flags Monolith passes, answers `--version`, `auth status`, `agents --json`, `mcp login`, `mcp list` and the `plugin` commands Monolith runs, runs a small interactive TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal-status protocol, and floods output for performance tests.
 
 Safety rules it keeps:
 
@@ -24,13 +24,13 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | `plugin list [--json] [--available]` (also `plugins list`) | The plugin installs as a JSON array, pretty-printed, exit 0: none without `FAKE_CLAUDE_EXTENSIONS=rich`, four with it (see [Extension choices](#extension-choices-w3-02b)), plus those of the library state. `--json --available` prints one object, `installed` and `available` (see [Library](#library-w4-06)). Without `--json`, one id per line (`No plugins installed.` when there are none). `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1 with an error on stderr and nothing on stdout; `garbage` prints text that is not JSON and exits 0. Options before `plugin` fail with `error: unknown option '<opt>'`, as for `agents`. Logged as `plugin_list` (`count`, `json`, `available`). |
 | `plugin install\|uninstall\|enable\|disable\|configure`, `plugin marketplace add\|list\|remove\|update` (also `plugins ...`, `i`, `remove`, `rm`) | The extension library, see [Library](#library-w4-06). Nothing is fetched or run. |
 | `mcp list` | The current MCP set as text, see [Library](#library-w4-06). |
-| `mcp add-json`, `mcp remove`, `mcp logout` | Servers added and removed by Dardanus's library, see [MCP servers (W4-07)](#mcp-servers-w4-07). Nothing is started or signed in. |
+| `mcp add-json`, `mcp remove`, `mcp logout` | Servers added and removed by Monolith's library, see [MCP servers (W4-07)](#mcp-servers-w4-07). Nothing is started or signed in. |
 | `-p` / `--print` | Print mode, see below. |
 | no subcommand | Interactive TUI, see below. A positional prompt is submitted after SessionStart. |
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--flood <MB/s\|max>` | Fake-only. Writes ANSI-coloured lines at that rate (1 MB = 10^6 bytes; `max` or `0` = unthrottled) until killed, stdout closes, or `FAKE_CLAUDE_FLOOD_SECONDS` elapse. |
 | `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
-| `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "dardanus_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `DARDANUS_*` variables are recorded by name only. |
+| `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "monolith_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `MONOLITH_*` variables are recorded by name only. |
 | `auth logout`, `install`, `update`, `mcp` other than `mcp login`, `mcp list`, `mcp add-json`, `mcp remove` and `mcp logout` (`mcp add`, `mcp get`, ...), the other `plugin` commands (`plugin update`, `plugin details`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing real is ever installed or signed in. |
 
 ## Flags
@@ -57,7 +57,7 @@ Errors, all with exit 1:
 | Bad number for `--max-turns` or `--max-budget-usd` | `... is invalid.` |
 | Bad `--setting-sources` entry | `Invalid setting source` |
 
-Real 2.1.330 options that fake-claude deliberately does not simulate also exit 1, so a test notices when Dardanus passes one. Examples: `--bare`, `-c/--continue`, `--tools`, `--safe-mode`, `--restricted`, `--no-session-persistence`, `--debug`, `--worktree`.
+Real 2.1.330 options that fake-claude deliberately does not simulate also exit 1, so a test notices when Monolith passes one. Examples: `--bare`, `-c/--continue`, `--tools`, `--safe-mode`, `--restricted`, `--no-session-persistence`, `--debug`, `--worktree`.
 
 Effects:
 
@@ -80,7 +80,7 @@ Startup:
 3. Prints a banner. Settings errors and plugin warnings are shown there.
 4. Shows a screen if one applies:
    - `FAKE_CLAUDE_AUTH=none`: a login screen with no SessionStart. Ctrl+C twice exits 1.
-   - `FAKE_CLAUDE_TRUST=ask`: a trust dialog. `1`/Enter proceeds; `2`/Esc exits 1. Dardanus must never answer it.
+   - `FAKE_CLAUDE_TRUST=ask`: a trust dialog. `1`/Enter proceeds; `2`/Esc exits 1. Monolith must never answer it.
 5. Fires SessionStart (`source` `startup` | `resume` | `fork`, plus `model` and `session_title`).
 6. Shows the `> ` prompt.
 
@@ -138,7 +138,7 @@ Statusline: when `--settings` has `statusLine: {"type": "command", "command": ..
 
 ## Structured mode (`-p --input-format stream-json`)
 
-The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`, `control.rs`, one file per prompt scenario under `scenarios/`). By default the frames follow what Claude Code 2.1.331 sends (spike V1, `docs/research/discovery-2026-11-22/spike-v1.md`, and protocol.md §1 with its rows F1-F11, BT-17). Where the source is unsure, the code says which form it picked in a `// shape:` comment. `tests/conformance.rs` checks the fake against real fixtures: event kinds, field names and the values the product depends on. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
+The transport of Monolith chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`, `control.rs`, one file per prompt scenario under `scenarios/`). By default the frames follow what Claude Code 2.1.331 sends (spike V1, `docs/research/discovery-2026-11-22/spike-v1.md`, and protocol.md §1 with its rows F1-F11, BT-17). Where the source is unsure, the code says which form it picked in a `// shape:` comment. `tests/conformance.rs` checks the fake against real fixtures: event kinds, field names and the values the product depends on. A signed-in `-p` run with stream-json input stays up and reads stdin on its own thread:
 
 - One turn per `user` line; more lines queue. A message sent while a turn runs gets its own turn after it. The real CLI folds a `priority: next` message into the running turn instead. A `priority: "now"` message with `origin.kind` `human` (W3-08's Send now) interrupts the running turn (`error_during_execution`) and runs next, ahead of the queue (logged as `priority_now`); the real CLI may move the running work to the background instead. End of input finishes the queued turns and exits 0; a permission request still open gets a `control_cancel_request` and is denied.
 - Per turn, in order:
@@ -159,10 +159,10 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
      - `terminal_reason`: `completed`, `api_error`, `aborted_streaming` or `aborted_tools`;
      - `queued_turn_count`: the queued messages with `origin.kind` `human`;
      - `user_message_uuid(s)`.
-- With `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` (Dardanus sets it for every structured chat, D7 (1)): `system/session_state_changed` with `running` at a turn's start, `requires_action` while a `can_use_tool` request is open, then `running` again, and `idle` after the result when nothing is queued and no background agent runs (it stays `running` until the last one ends, F9).
+- With `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` (Monolith sets it for every structured chat, D7 (1)): `system/session_state_changed` with `running` at a turn's start, `requires_action` while a `can_use_tool` request is open, then `running` again, and `idle` after the result when nothing is queued and no background agent runs (it stays `running` until the last one ends, F9).
 - The transcript file appears with the first user message, not at start (F10, BT-07): a `--session-id` run closed before any message leaves none, so a later `--resume` of that id fails.
 - Control protocol:
-  - `initialize` (F5) answers with commands (with `aliases` and `builtin`), `agents` (`AgentInfo`: `general-purpose`, `Explore`, `Plan`), `output_style` and `available_output_styles`, the model catalog `models` (`supportedEffortLevels`, `supportsAutoMode`, ...), and `account`. `account` has `apiProvider` and no `apiKeySource` (V1; init has it, so a host learns it only after the first message; `FAKE_CLAUDE_LEGACY=initialize` keeps it here); `subscriptionType` is the plan's display name (`FAKE_CLAUDE_PLAN`, claude.ai only); the placeholder e-mail is one Dardanus must drop. It also carries `fast_mode_state`, `fast_mode_disabled_reason`, `claude_code_version`, 8 `capabilities` and 2.1.331's other fields. The success wrapper carries `pending_permission_requests`, the open `can_use_tool` request if there is one, and `pending_user_dialog_requests`.
+  - `initialize` (F5) answers with commands (with `aliases` and `builtin`), `agents` (`AgentInfo`: `general-purpose`, `Explore`, `Plan`), `output_style` and `available_output_styles`, the model catalog `models` (`supportedEffortLevels`, `supportsAutoMode`, ...), and `account`. `account` has `apiProvider` and no `apiKeySource` (V1; init has it, so a host learns it only after the first message; `FAKE_CLAUDE_LEGACY=initialize` keeps it here); `subscriptionType` is the plan's display name (`FAKE_CLAUDE_PLAN`, claude.ai only); the placeholder e-mail is one Monolith must drop. It also carries `fast_mode_state`, `fast_mode_disabled_reason`, `claude_code_version`, 8 `capabilities` and 2.1.331's other fields. The success wrapper carries `pending_permission_requests`, the open `can_use_tool` request if there is one, and `pending_user_dialog_requests`.
   - `interrupt` (F7): the receipt `{still_queued: [<queued uuids>]}` comes before the turn's result. A call whose card was open gets its rejection (`is_error`) and the note `[Request interrupted by user for tool use]` (V1). With `cancel_queued: true` and `interrupt_cancel_queued_v1`, the queued uuid-stamped messages are dropped. The receipt then reads `{still_queued: [], cancelled: [...]}`, and each dropped message gets a `cancelled` `command_lifecycle` frame. Without `interrupt_receipt_v1` the answer is `{}`. A block the interrupt cuts arrives as an `assistant` message with `aborted: true`, the text streamed so far and `stop_reason: null`, followed by its `content_block_stop`, `message_delta` and `message_stop`. The turn ends with `error_during_execution`, `terminal_reason` `aborted_*` and `errors: ["[ede_diagnostic] …"]`, an internal text a host must not show (V1).
   - `set_model`, `set_permission_mode` (followed by `system/status`), `apply_flag_settings` and `get_settings` are answered. `apply_flag_settings` also takes the extension keys `enabledPlugins`, `skillOverrides` and `outputStyle` (see [Extension choices](#extension-choices-w3-02b)). `set_model` without `model`, with `null` or with `"default"` returns to the default model (logged with `model_key`).
   - `initialize` waits `FAKE_CLAUDE_INITIALIZE_DELAY_MS` before it answers (a slow start: the process is not ready meanwhile).
@@ -264,7 +264,7 @@ Presets (`FAKE_CLAUDE_MCP`):
 
 ### Extension choices (W3-02b)
 
-`src/plugins.rs` (the installs) and `src/chat/extensions.rs` (the choices and reloads). Dardanus writes a chat's extension choices into its generated `--settings` file and changes some of them live; the fake applies them to init, `initialize` and the MCP set. Nothing is downloaded, read from or written to the plugin paths.
+`src/plugins.rs` (the installs) and `src/chat/extensions.rs` (the choices and reloads). Monolith writes a chat's extension choices into its generated `--settings` file and changes some of them live; the fake applies them to init, `initialize` and the MCP set. Nothing is downloaded, read from or written to the plugin paths.
 
 - **Installs** (`plugin list --json`; rich only, `<config>` is `CLAUDE_CONFIG_DIR` or the default config directory, paths under `<config>\plugins\cache\market\<name>\<version>`):
 
@@ -296,7 +296,7 @@ Presets (`FAKE_CLAUDE_MCP`):
 
 ### Library (W4-06)
 
-`src/library.rs`. The commands of Dardanus's extension library, with the results of pages/plugins__cli-reference.md: a mutation with `--json` prints one JSON object on the **last** stdout line (`command`, `outcome` `ok`/`failed`, `message`, plus what applies) and exits 0 on `ok`, 1 on `failed`. A usage error prints to stderr, with no result line, and exits 1. Without `--json` the message is printed (on stderr when it failed). Nothing is fetched, run or signed in.
+`src/library.rs`. The commands of Monolith's extension library, with the results of pages/plugins__cli-reference.md: a mutation with `--json` prints one JSON object on the **last** stdout line (`command`, `outcome` `ok`/`failed`, `message`, plus what applies) and exits 0 on `ok`, 1 on `failed`. A usage error prints to stderr, with no result line, and exits 1. Without `--json` the message is printed (on stderr when it failed). Nothing is fetched, run or signed in.
 
 | Command | Result fields beside `command`, `outcome`, `message` |
 |---|---|

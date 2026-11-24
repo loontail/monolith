@@ -43,7 +43,7 @@ const MESSY = 'fn main() {   \n}';
 
 async function served(p: { enabled?: boolean; formatOnSave?: boolean }, writable = true) {
   prefs.current = p;
-  const dir = mkdtempSync(join(tmpdir(), 'dardanus-fmt-'));
+  const dir = mkdtempSync(join(tmpdir(), 'monolith-fmt-'));
   const port = new FakeLspPort({ exe: exe ?? '', folder: dir });
   useHostPort(port);
   const clients = new LspClients();

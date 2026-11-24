@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use base64::Engine as _;
-use dardanus_browser::identity::LOCAL_WEB_SLOTS;
-use dardanus_browser::{Answer, BrowserClick, EngineError, Identity, PromptId, TabContent, TabId, TabInfo};
+use monolith_browser::identity::LOCAL_WEB_SLOTS;
+use monolith_browser::{Answer, BrowserClick, EngineError, Identity, PromptId, TabContent, TabId, TabInfo};
 use tauri::{AppHandle, State, Url};
 
 use super::{BrowserState, blocking, engine_error, refresh_policy};
@@ -120,7 +120,7 @@ pub async fn browser_local_web(
 impl BrowserState {
     pub(super) fn local_web(
         &self,
-        engine: impl Fn() -> Result<Arc<dyn dardanus_browser::BrowserEngine>, CommandError>,
+        engine: impl Fn() -> Result<Arc<dyn monolith_browser::BrowserEngine>, CommandError>,
         tab: TabId,
         hosts: &[String],
     ) -> Result<TabInfo, CommandError> {

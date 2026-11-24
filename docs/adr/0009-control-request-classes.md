@@ -10,14 +10,14 @@ Accepted at the W2-00a merge (2026-11-24), together with D1 part (a) as stated b
 
 ## Context and Problem Statement
 
-On the structured transport (ADR 0008) Dardanus writes two kinds of lines to a chat's stdin: user messages and `control_request`s. The CLI accepts about forty host-to-CLI subtypes (`docs/research/discovery-2026-11-22/protocol.md` §1.8). Some change state (`set_model`, `apply_flag_settings`, `stop_task`), some only read (`get_settings`, `mcp_status`, `get_context_usage`), and some are internal to the SDK bundle and conflict with the hard constraints (`claude_authenticate`, `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`).
+On the structured transport (ADR 0008) Monolith writes two kinds of lines to a chat's stdin: user messages and `control_request`s. The CLI accepts about forty host-to-CLI subtypes (`docs/research/discovery-2026-11-22/protocol.md` §1.8). Some change state (`set_model`, `apply_flag_settings`, `stop_task`), some only read (`get_settings`, `mcp_status`, `get_context_usage`), and some are internal to the SDK bundle and conflict with the hard constraints (`claude_authenticate`, `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`).
 
 Hard constraint 4 (brief §3.4) allows stdin writes only from a user action in the window. Until wave 1 every control request followed from a click, except the launch's `initialize` and one read-only `get_settings` readback right after it. Waves 2 and 3 add many more requests (W2-04, W2-10, W3-02a/b, W3-05, W3-07). Without one rule and one code path, each work package would decide on its own when a request may go out, and a timer or the stdout reader could start writing.
 
 ## Decision Drivers
 
 * Hard constraint 4: no stdin write that the user did not cause; no timers, retries or auto-continue.
-* Hard constraint 11: nothing from a bridge endpoint can make Dardanus write.
+* Hard constraint 11: nothing from a bridge endpoint can make Monolith write.
 * Hard constraints 2, 10 and 12: the internal subtypes for sign-in, workspace trust and feedback must never be sent.
 * Hard constraint 9 and cli-features.md §3.2: `apply_flag_settings` must not replace the generated `--settings` file's `permissions`, `env` or `hooks`.
 * Parallel work: one module that later work packages extend by one row each.
@@ -35,7 +35,7 @@ Chosen option: B, with D1 part (a) added as a bounded carve-out. B enforces cons
 
 ### Classes
 
-Every host-to-CLI subtype Dardanus can name is a `ControlSubtype` variant (`crates/dardanus-adapter-claude/src/structured/control.rs`) with a wire name and one class:
+Every host-to-CLI subtype Monolith can name is a `ControlSubtype` variant (`crates/monolith-adapter-claude/src/structured/control.rs`) with a wire name and one class:
 
 | Class | Meaning | Sent when | Subtypes today |
 |---|---|---|---|
@@ -58,7 +58,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 
 * Each subtype has a requirement row (`ControlSubtype::requirement`): a capability from the process's latest init `capabilities`, and a minimum CLI version. A subtype the running process does not offer is refused before anything is written. The client publishes `controlRequestRefused {subtype, direction: "toCli", reason: "notOffered", requirement}`. No request sent today has a requirement. `mcp_read_resource` (`mcp_read_resource_v1`) is the first gated one.
 * An error reply from the CLI is a `ControlError::Refused`. Existing callers keep their codes (`modeRefused`, `settingsRefused`, `interruptFailed`, the silent next-start fallback of `set_model`). The read-only route `ChatSession::read` publishes `controlRequestRefused {…, reason: "cliError", message}`.
-* CLI-to-host requests Dardanus does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
+* CLI-to-host requests Monolith does not serve still get an error reply and `controlRequestRefused {subtype}`, as before.
 
 ### D1: read-only requests while a view is open (accepted; built in W2-10 and W3-05)
 

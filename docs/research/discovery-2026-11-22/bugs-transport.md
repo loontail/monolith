@@ -1,6 +1,6 @@
 # Bug hunt: structured transport and session backend
 
-Date: 2026-11-22. Scope: `crates/dardanus-adapter-claude/src/{structured,stream,trust,adapter,hub,locks,vendor,identity,signin}.rs`, `crates/dardanus-pty/src/{process,win}.rs`, `apps/desktop/src-tauri/src/{sessions,trust,profiles,terminals,runtime,quit,instance,ipc}.rs`, `crates/fake-claude/src/chat.rs`, and the UI side of the contract (`apps/desktop/src/lib/runtime/ipc.ts`, `lib/chat/events.ts`, `lib/stores/sessions.svelte.ts`, `lib/chat/view.ts`). Method: code reading against the cached docs (`%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\`: `agent-sdk__typescript.md`, `headless.md`, `errors.md`, `permissions.md`, `skills.md`, `sessions.md`) and the structure of the one real 2.1.330 chat in the dev database (event kinds, payload keys, timings; no content). Nothing was built or run.
+Date: 2026-11-22. Scope: `crates/monolith-adapter-claude/src/{structured,stream,trust,adapter,hub,locks,vendor,identity,signin}.rs`, `crates/monolith-pty/src/{process,win}.rs`, `apps/desktop/src-tauri/src/{sessions,trust,profiles,terminals,runtime,quit,instance,ipc}.rs`, `crates/fake-claude/src/chat.rs`, and the UI side of the contract (`apps/desktop/src/lib/runtime/ipc.ts`, `lib/chat/events.ts`, `lib/stores/sessions.svelte.ts`, `lib/chat/view.ts`). Method: code reading against the cached docs (`%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\`: `agent-sdk__typescript.md`, `headless.md`, `errors.md`, `permissions.md`, `skills.md`, `sessions.md`) and the structure of the one real 2.1.330 chat in the dev database (event kinds, payload keys, timings; no content). Nothing was built or run.
 
 ## Ground truth from the real chat (2.1.330, structure only)
 
@@ -22,7 +22,7 @@ Severity: high = a user meets it in normal use or the app misbehaves badly; medi
 
 ### BT-02 (high, CONFIRMED) The chat task spins once the idle deadline passes while something keeps the process busy
 
-- **Where:** `crates/dardanus-adapter-claude/src/structured.rs:969-974` (`next_deadline` always includes `last_activity + chat_idle_exit`, whatever runs); `:1472-1475`, `:1509` (a past deadline makes `sleep_until` ready at once); `:999-1015` (`on_timer` closes stdin only when nothing runs, and changes nothing otherwise).
+- **Where:** `crates/monolith-adapter-claude/src/structured.rs:969-974` (`next_deadline` always includes `last_activity + chat_idle_exit`, whatever runs); `:1472-1475`, `:1509` (a past deadline makes `sleep_until` ready at once); `:999-1015` (`on_timer` closes stdin only when nothing runs, and changes nothing otherwise).
 - **Scenario:** a permission card stays open for more than 15 min (the card lives 60 min), or a background task (dev server, watch build, background subagent) runs for more than 15 min without stdout output, or a turn is silent that long. From then on every loop iteration computes the same past deadline, `on_timer` returns, and the loop repeats: one tokio worker spins per affected chat, for up to 45 min per card, and for as long as a background server runs. No test covers it (`crates/runtime-tests/tests/structured.rs:154-182` uses a 1.5 s card timeout, `:376-394` an idle chat).
 - **Fix:** consider the idle deadline only while the close conditions hold (ready, no turn, no card, no background task, no control request); otherwise use only the card expiries. Add a test with a short idle ceiling and an open card that checks the timer runs a bounded number of times.
 
@@ -41,7 +41,7 @@ Severity: high = a user meets it in normal use or the app misbehaves badly; medi
 ### BT-05 (medium, CONFIRMED) Chat warnings are never shown, including "stop the chat to be safe"
 
 - **Where:** the store collects codes into `session.warnings` (`sessions.svelte.ts:714-716`); no component reads it (only `inputNotSent` is handled, `lib/chat/timeline.svelte.ts:517-522`).
-- **Scenario:** Dardanus's runtime files change while a chat runs: requests are denied and `runtimeFilesChanged` says "stop the chat to be safe" (`structured.rs:516-525`, ADR 0003 T2). The user sees cards closing and nothing else. The same goes for `internalError` (`:1033-1037`, "stop it and start a new one"), `decisionDenied` (`:835-839`), `creditsRequired` (plan usage used up, `stream.rs:890-898`), `assistantError` (`authentication_failed`, `billing_error`, `stream.rs:603-611`), `eventsDropped` and `lineTooLong`.
+- **Scenario:** Monolith's runtime files change while a chat runs: requests are denied and `runtimeFilesChanged` says "stop the chat to be safe" (`structured.rs:516-525`, ADR 0003 T2). The user sees cards closing and nothing else. The same goes for `internalError` (`:1033-1037`, "stop it and start a new one"), `decisionDenied` (`:835-839`), `creditsRequired` (plan usage used up, `stream.rs:890-898`), `assistantError` (`authentication_failed`, `billing_error`, `stream.rs:603-611`), `eventsDropped` and `lineTooLong`.
 - **Fix:** a warning row in the conversation (or a banner above the composer) per code with its message and, for `runtimeFilesChanged` and `internalError`, a Stop button.
 
 ### BT-06 (medium, CONFIRMED) Permission cards render hidden bidi controls and ignore `hiddenCharacters`
@@ -58,7 +58,7 @@ Severity: high = a user meets it in normal use or the app misbehaves badly; medi
 
 ### BT-08 (medium, CONFIRMED) The trust gate misses skill content and parent or nested `.claude\skills`
 
-- **Where:** `crates/dardanus-adapter-claude/src/trust.rs:278-285` fingerprints only the entry names of `<folder>\.claude\skills|agents|commands`. Under untrusted `-p`, "a project skill's hooks and `allowed-tools`" are used (`permissions.md:830`). Skills also load from every parent directory up to the repository root, and nested `<subdir>\.claude\skills` load when Claude first touches that subdirectory (`skills.md:181-185`).
+- **Where:** `crates/monolith-adapter-claude/src/trust.rs:278-285` fingerprints only the entry names of `<folder>\.claude\skills|agents|commands`. Under untrusted `-p`, "a project skill's hooks and `allowed-tools`" are used (`permissions.md:830`). Skills also load from every parent directory up to the repository root, and nested `<subdir>\.claude\skills` load when Claude first touches that subdirectory (`skills.md:181-185`).
 - **Scenario:** `git pull` adds `hooks:` or `allowed-tools: Bash(*)` to an existing `.claude\skills\deploy\SKILL.md`. The fingerprint does not change, nothing asks again, and the hook runs in the next chat. A project registered at `repo\packages\app` loads `repo\.claude\skills\*` with hooks the dialog never listed. This breaks the stated rule "any change to what runs does [re-ask]" (spec §1, constraint 10).
 - **Fix:** hash the frontmatter (at least `hooks`, `allowed-tools`, `model`) of every skill and command file, include parent directories up to the git root, and list nested `.claude\skills` folders (depth-bounded).
 
@@ -76,7 +76,7 @@ Severity: high = a user meets it in normal use or the app misbehaves badly; medi
 
 ### BT-11 (medium, PLAUSIBLE) The browser that `claude auth login` opens can die with the job
 
-- **Where:** `signin.rs:196-209` spawns the sign-in on pipes in a kill-on-close job without breakaway (`crates/dardanus-pty/src/process.rs:45-47`, `win.rs:220`). After the check, `after_sign_in` removes the terminal (`apps/desktop/src-tauri/src/profiles.rs:302`); dropping the last `Arc<LoginProcess>` terminates the job.
+- **Where:** `signin.rs:196-209` spawns the sign-in on pipes in a kill-on-close job without breakaway (`crates/monolith-pty/src/process.rs:45-47`, `win.rs:220`). After the check, `after_sign_in` removes the terminal (`apps/desktop/src-tauri/src/profiles.rs:302`); dropping the last `Arc<LoginProcess>` terminates the job.
 - **Scenario:** the default browser was not running. The CLI starts it to show the sign-in page, so the browser's main process is a descendant inside the job. When the sign-in ends (success or Cancel), the job is closed and the browser, with every tab the user opened meanwhile, is killed. A browser that was already running is not affected (the new process only hands over the URL). Chats have the same property for URLs a tool opens (by design for build tools, surprising for a browser).
 - **Fix:** run the sign-in in a job with `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`, or kill only the `claude` process on Cancel and never close a job with descendants after a clean exit. Verify by signing in with the default browser closed.
 
@@ -100,7 +100,7 @@ Severity: high = a user meets it in normal use or the app misbehaves badly; medi
 
 ### BT-15 (low, CONFIRMED) Some stops kill through the job without the graceful step
 
-- **Where:** a non-user app exit calls `terminate` on every chat (`apps/desktop/src-tauri/src/runtime.rs:320-334`, `structured.rs:1992-2000`), and the `apiKeySource` refusal kills at once (`structured.rs:713`). Amendments §5.7/§6.5 (CLN-102/103): every Dardanus-initiated stop takes the graceful path first, "because a kill mid-save can empty `.claude.json` on Windows".
+- **Where:** a non-user app exit calls `terminate` on every chat (`apps/desktop/src-tauri/src/runtime.rs:320-334`, `structured.rs:1992-2000`), and the `apiKeySource` refusal kills at once (`structured.rs:713`). Amendments §5.7/§6.5 (CLN-102/103): every Monolith-initiated stop takes the graceful path first, "because a kill mid-save can empty `.claude.json` on Windows".
 - **Scenario:** Windows logoff with idle chats, or a refusal right at startup while the CLI writes `.claude.json`: the job kill can leave it empty.
 - **Fix:** close stdin first (not a write, as the idle ceiling already does), wait about 2 s, then the job.
 
@@ -144,4 +144,4 @@ Live thinking tokens are dropped (`system/thinking_tokens`, `stream.rs:271`; ite
 - `permissions.md:824-831`. https://code.claude.com/docs/en/permissions
 - `skills.md:160-186`. https://code.claude.com/docs/en/skills
 - `docs/research/verification-2026-11-22/amendments.md:215` (CLN-102/103); `docs/design/chat-structured.md` §1-§4, §7.
-- Dev database `%LOCALAPPDATA%\Dardanus-dev\db\dardanus.sqlite`, chat `nksvk9gyhhmv` (36 events; kinds, keys and timings only).
+- Dev database `%LOCALAPPDATA%\Monolith-dev\db\monolith.sqlite`, chat `nksvk9gyhhmv` (36 events; kinds, keys and timings only).

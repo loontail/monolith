@@ -3,7 +3,7 @@
 //!
 //! - **Repositories come from the store, never from a path the webview names.**
 //!   `git_repos` finds a project's repositories (the one its folder is in, nested ones and
-//!   submodules up to four levels down, and every repository's worktrees, the Dardanus ones
+//!   submodules up to four levels down, and every repository's worktrees, the Monolith ones
 //!   with their chats) and registers each under an id for this run. Every other command
 //!   takes that id.
 //! - **Reads** (`git_status`, `git_log`, `git_commit_details`, `git_diff`, `git_hooks`) run
@@ -12,10 +12,10 @@
 //! - **Writes** run only on the user's click (hard constraint 4): stage, unstage, commit
 //!   (and amend), switch branch, create a branch. Never fetch, pull or push (hard
 //!   constraint 12). A write that may run the repository's hooks needs the folder's
-//!   Dardanus trust and the hooks the user confirmed by name (`hooks`, from `git_hooks`);
+//!   Monolith trust and the hooks the user confirmed by name (`hooks`, from `git_hooks`);
 //!   with none of its hooks present it runs at once (hard constraint 10).
 //! - **The workspace guard decides** (SEC-01, ADR 0012): a repository is listed, and answers
-//!   by its id, only while the guard would let Dardanus show its folder, the work tree git
+//!   by its id, only while the guard would let Monolith show its folder, the work tree git
 //!   uses for it and the git folders its state comes from (a worktree's main repository, a
 //!   `.git` file's target). A project folder the guard refuses lists nothing, and the list
 //!   says why. Every command asks again.
@@ -27,13 +27,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dardanus_adapter_claude::adapter::normalize_cwd;
-use dardanus_core::workspace::RootRefusal;
-use dardanus_core::{Project, ProjectId, SessionId, WorktreeId};
-use dardanus_git::discover::{self, FoundKind};
-use dardanus_git::history::{is_commit_id, plain_path};
-use dardanus_git::{BranchHeader, Git, GitError, HookConsent, LogScope, RefKind, RepoRoots, Status, WriteOp};
-use dardanus_workspace::Workspace;
+use monolith_adapter_claude::adapter::normalize_cwd;
+use monolith_core::workspace::RootRefusal;
+use monolith_core::{Project, ProjectId, SessionId, WorktreeId};
+use monolith_git::discover::{self, FoundKind};
+use monolith_git::history::{is_commit_id, plain_path};
+use monolith_git::{BranchHeader, Git, GitError, HookConsent, LogScope, RefKind, RepoRoots, Status, WriteOp};
+use monolith_workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::State;
@@ -60,7 +60,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 struct RepoEntry {
     path: PathBuf,
     project: ProjectId,
-    /// A Dardanus worktree's own row (its trust is its own).
+    /// A Monolith worktree's own row (its trust is its own).
     worktree: Option<WorktreeId>,
     /// Listed repositories inside this one (relative, `/`): git shows each as an untracked
     /// folder, which the list leaves out (they have their own rows).
@@ -94,7 +94,7 @@ enum Access {
     NoRepository,
 }
 
-/// Whether Dardanus may work in the repository at `dir`: the guard allows the folder, and
+/// Whether Monolith may work in the repository at `dir`: the guard allows the folder, and
 /// the work tree and git folders git resolves for it. They differ for a worktree, a
 /// submodule, a `.git` file and `core.worktree`, so the folder alone proves nothing.
 fn access(git: &Git, ws: &Workspace, dir: &Path) -> Result<Access, GitError> {
@@ -114,7 +114,7 @@ impl GitView {
         GitView { ws, repos: Mutex::default(), busy: Mutex::default() }
     }
 
-    /// The listed repository, while the guard lets Dardanus work in it.
+    /// The listed repository, while the guard lets Monolith work in it.
     fn open(&self, rt: &Runtime, id: &str) -> Result<(RepoEntry, Arc<Git>), CommandError> {
         let entry = self.entry(id)?;
         let git = rt.worktrees.git(rt)?;
@@ -122,7 +122,7 @@ impl GitView {
             Access::Open(_) => Ok((entry, git)),
             Access::Refused(..) => {
                 lock(&self.repos).remove(id);
-                Err(CommandError::refused("repoRefused", "Dardanus does not open this repository's folder"))
+                Err(CommandError::refused("repoRefused", "Monolith does not open this repository's folder"))
             }
             Access::NoRepository => Err(CommandError::refused(
                 "repoUnknown",
@@ -155,7 +155,7 @@ pub fn repo_id(path: &Path) -> String {
 }
 
 fn git_error(e: GitError) -> CommandError {
-    if dardanus_git::write::is_busy(&e) {
+    if monolith_git::write::is_busy(&e) {
         return CommandError::refused(
             "gitBusy",
             "another git process holds this repository's index (index.lock); try again when it is done",
@@ -167,7 +167,7 @@ fn git_error(e: GitError) -> CommandError {
 /// A path with a credential file's name in it (hard constraint 2).
 fn protected(path: &str) -> bool {
     path.split(['/', '\\'])
-        .any(|part| dardanus_adapter_claude::profiles::CREDENTIAL_NAMES.iter().any(|n| part.eq_ignore_ascii_case(n)))
+        .any(|part| monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().any(|n| part.eq_ignore_ascii_case(n)))
 }
 
 /// Refuses files the guard denies in the work tree `top`: in a denied place, through a link
@@ -175,7 +175,7 @@ fn protected(path: &str) -> bool {
 fn refuse_denied<'a>(ws: &Workspace, top: &Path, files: impl IntoIterator<Item = &'a str>) -> Result<(), CommandError> {
     let below = ws.below(top);
     if files.into_iter().any(|f| below.touches_denied(f)) {
-        return Err(CommandError::refused("denied", "this file is in a place Dardanus does not open"));
+        return Err(CommandError::refused("denied", "this file is in a place Monolith does not open"));
     }
     Ok(())
 }
@@ -206,8 +206,8 @@ pub enum RepoKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum WorktreeOrigin {
-    /// Made by Dardanus for chats (W2-11).
-    Dardanus,
+    /// Made by Monolith for chats (W2-11).
+    Monolith,
     /// Made by the CLI (`.claude\worktrees\*`).
     Cli,
     /// Made by someone else.
@@ -225,9 +225,9 @@ pub struct RepoChat {
 #[serde(rename_all = "camelCase")]
 pub struct WorktreeFacts {
     pub origin: WorktreeOrigin,
-    /// The Dardanus worktree's row.
+    /// The Monolith worktree's row.
     pub worktree_id: Option<WorktreeId>,
-    /// Its chats (Dardanus worktrees).
+    /// Its chats (Monolith worktrees).
     pub chats: Vec<RepoChat>,
     pub locked: bool,
 }
@@ -410,7 +410,7 @@ impl Finds {
 }
 
 fn rel_of(path: &Path, folder: &Path) -> String {
-    if dardanus_git::same_path(path, folder) {
+    if monolith_git::same_path(path, folder) {
         return String::new();
     }
     let p = path.to_string_lossy().replace('/', "\\");
@@ -480,13 +480,13 @@ fn list_blocking(rt: &Runtime, view: &GitView, project_id: &ProjectId) -> Result
         let Ok(entries) = git.worktrees(&base) else { continue };
         let cli_root = base.join(".claude").join("worktrees");
         for w in entries {
-            if w.bare || w.prunable.is_some() || dardanus_git::same_path(&w.path, &base) || !w.path.is_dir() {
+            if w.bare || w.prunable.is_some() || monolith_git::same_path(&w.path, &base) || !w.path.is_dir() {
                 continue;
             }
-            let row = rows.iter().find(|r| dardanus_git::same_path(&r.path, &w.path));
+            let row = rows.iter().find(|r| monolith_git::same_path(&r.path, &w.path));
             let origin = if row.is_some() {
-                WorktreeOrigin::Dardanus
-            } else if dardanus_git::path_within(&w.path, &cli_root) {
+                WorktreeOrigin::Monolith
+            } else if monolith_git::path_within(&w.path, &cli_root) {
                 WorktreeOrigin::Cli
             } else {
                 WorktreeOrigin::External
@@ -530,7 +530,7 @@ fn list_blocking(rt: &Runtime, view: &GitView, project_id: &ProjectId) -> Result
         .map(|c| {
             found
                 .iter()
-                .filter(|o| !dardanus_git::same_path(&o.path, &c.path) && dardanus_git::path_within(&o.path, &c.path))
+                .filter(|o| !monolith_git::same_path(&o.path, &c.path) && monolith_git::path_within(&o.path, &c.path))
                 .map(|o| rel_of(&o.path, &c.path))
                 .collect()
         })
@@ -839,7 +839,7 @@ fn untracked_diff(top: &Path, path: &str) -> Result<FileDiff, CommandError> {
     }
     let canonical = dunce_canonical(&full)?;
     let top_canonical = dunce_canonical(top)?;
-    if !dardanus_git::path_within(&canonical, &top_canonical) {
+    if !monolith_git::path_within(&canonical, &top_canonical) {
         return Err(CommandError::refused("denied", "the file is outside the repository"));
     }
     use std::io::Read;
@@ -961,9 +961,9 @@ pub struct WriteHooks {
 pub enum TrustScope {
     /// The project folder's trust covers the repository.
     Project,
-    /// A Dardanus worktree's own trust.
+    /// A Monolith worktree's own trust.
     Worktree,
-    /// Outside the project: no Dardanus trust can cover its hooks.
+    /// Outside the project: no Monolith trust can cover its hooks.
     Outside,
 }
 
@@ -972,7 +972,7 @@ pub enum TrustScope {
 pub struct HookPlan {
     pub hooks_dir: String,
     pub trust_scope: TrustScope,
-    /// The folder's Dardanus trust is recorded for what it runs now.
+    /// The folder's Monolith trust is recorded for what it runs now.
     pub trusted: bool,
     /// The worktree whose trust applies (`trustScope` worktree).
     pub worktree_id: Option<WorktreeId>,
@@ -985,7 +985,7 @@ fn trust_scope(rt: &Runtime, entry: &RepoEntry) -> Result<(TrustScope, Project),
         return Ok((TrustScope::Worktree, project));
     }
     let folder = normalize_cwd(&project.path).unwrap_or_else(|_| project.path.clone());
-    let inside = dardanus_git::path_within(&entry.path, &folder) || dardanus_git::path_within(&folder, &entry.path);
+    let inside = monolith_git::path_within(&entry.path, &folder) || monolith_git::path_within(&folder, &entry.path);
     Ok((if inside { TrustScope::Project } else { TrustScope::Outside }, project))
 }
 
@@ -1000,7 +1000,7 @@ fn require_trust(rt: &Runtime, entry: &RepoEntry) -> Result<(), CommandError> {
         }
         TrustScope::Outside => Err(CommandError::refused(
             "hooksUntrusted",
-            "this folder is outside the project, so Dardanus cannot run its git hooks; use your own terminal",
+            "this folder is outside the project, so Monolith cannot run its git hooks; use your own terminal",
         )),
     }
 }

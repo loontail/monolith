@@ -11,9 +11,9 @@ use std::io::Cursor;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::attachments::{self, sha256_hex};
-use dardanus_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest};
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::attachments::{self, sha256_hex};
+use monolith_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest};
+use monolith_core::{EventKind, SessionHandle};
 use serde_json::Value;
 
 fn png(w: u32, h: u32) -> Vec<u8> {
@@ -46,7 +46,7 @@ async fn a_sent_image_and_a_screenshot_are_kept_and_resolve_after_a_restart() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let session = h.chat_session(&profile);
-    let request = |adapter: &std::sync::Arc<dardanus_adapter_claude::ClaudeAdapter>, resume: bool| {
+    let request = |adapter: &std::sync::Arc<monolith_adapter_claude::ClaudeAdapter>, resume: bool| {
         adapter
             .open_chat(ChatRequest {
                 start: h.start_request(&profile, session.clone()),
@@ -111,7 +111,7 @@ async fn a_sent_image_and_a_screenshot_are_kept_and_resolve_after_a_restart() {
             .all(|e| e.payload["result"].get("attachments").is_none())
     );
     stop_and_check(&h, &chat, &mut rec).await;
-    let history: Vec<dardanus_core::Event> = rec.seen.clone();
+    let history: Vec<monolith_core::Event> = rec.seen.clone();
     drop(chat);
 
     // "Restart": a new adapter over the same data root opens the chat again. The stored
@@ -168,7 +168,7 @@ async fn tool_results_carry_structured_projections_and_unknown_shapes_are_droppe
     let from = rec.mark();
     chat.send(text("read tool agent")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    let finished: Vec<&dardanus_core::Event> =
+    let finished: Vec<&monolith_core::Event> =
         rec.seen[from..].iter().filter(|e| e.kind == EventKind::ToolCallFinished).collect();
     let kind_of = |k: &str| finished.iter().find(|e| e.payload["structured"]["kind"] == k).copied();
     let read = kind_of("read").expect("the Read of an image");
@@ -191,7 +191,7 @@ async fn tool_results_carry_structured_projections_and_unknown_shapes_are_droppe
     let from = rec.mark();
     chat.send(text("read tool agent")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    let finished: Vec<&dardanus_core::Event> =
+    let finished: Vec<&monolith_core::Event> =
         rec.seen[from..].iter().filter(|e| e.kind == EventKind::ToolCallFinished).collect();
     assert!(finished.len() >= 3);
     assert!(finished.iter().all(|e| e.payload.get("structured").is_none()));

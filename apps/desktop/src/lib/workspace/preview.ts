@@ -60,7 +60,7 @@ const IMAGES = new Set([
   // Chromium's own decoder; an older WebView2 says it cannot show it.
   'jxl',
 ]);
-/** Pictures the core draws as PNG (W5-05; `dardanus-preview`'s picture.rs). */
+/** Pictures the core draws as PNG (W5-05; `monolith-preview`'s picture.rs). */
 const PICTURES = new Set([
   'tif',
   'tiff',
@@ -128,7 +128,7 @@ const DOCUMENTS = new Set([
 ]);
 const OLD_OFFICE = new Set(['doc', 'dot', 'rtf', 'ppt', 'pps', 'pot']);
 const FONTS = new Set(['ttf', 'otf', 'ttc', 'woff', 'woff2']);
-/** Text with a tree view (`dardanus-preview`'s tree.rs), and the largest one. */
+/** Text with a tree view (`monolith-preview`'s tree.rs), and the largest one. */
 const TREES = new Set([
   'yaml',
   'yml',

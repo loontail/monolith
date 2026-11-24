@@ -1,6 +1,6 @@
 // What the library shows, as plain functions (W4-06; docs/design/extensions.md "Library"):
 // search, who turned a plugin on, what a change did to the lists, and what changed outside
-// Dardanus. Nothing here calls anything.
+// Monolith. Nothing here calls anything.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type {
@@ -75,7 +75,7 @@ export function changeScope(plugin: Pick<LibraryPlugin, 'scope'>): LibraryScope 
     : null;
 }
 
-/** A plugin Dardanus does not change: the organization's, the account's synced, a folder's. */
+/** A plugin Monolith does not change: the organization's, the account's synced, a folder's. */
 export function readOnlyPlugin(plugin: Pick<LibraryPlugin, 'scope' | 'origin'>): boolean {
   return changeScope(plugin) === null || plugin.origin === 'skills-dir' || plugin.origin === 'inline';
 }
@@ -134,7 +134,7 @@ export function commandLine(p: Pick<LibraryPreview, 'program' | 'args'>): string
   return commandWords(p).join(' ');
 }
 
-/** The lists after a change Dardanus made, without asking the CLI again. */
+/** The lists after a change Monolith made, without asking the CLI again. */
 export function applyOutcome(
   lists: LibraryLists,
   action: LibraryAction,
@@ -196,7 +196,7 @@ export function applyOutcome(
 export type Change = 'added' | 'removed' | 'version' | 'switched';
 
 /**
- * What differs between two lists that Dardanus did not change itself (research §4.6 rule 11:
+ * What differs between two lists that Monolith did not change itself (research §4.6 rule 11:
  * an agent can change extensions through a shell). `own`: what changes made here named.
  */
 export function outsideChanges(

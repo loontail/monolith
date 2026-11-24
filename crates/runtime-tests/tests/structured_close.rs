@@ -13,12 +13,12 @@ use std::time::{Duration, Instant};
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatSession, EXIT_GRACE, UserAction, end_all};
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ChatSession, EXIT_GRACE, UserAction, end_all};
+use monolith_core::{EventKind, SessionHandle};
 
 /// A started chat that has answered one message and is idle again.
-async fn idle_chat(h: &Harness, profile: &dardanus_core::Profile, message: &str) -> (ChatSession, Recorder) {
+async fn idle_chat(h: &Harness, profile: &monolith_core::Profile, message: &str) -> (ChatSession, Recorder) {
     let (chat, mut rec) = h.started_chat(profile).await;
     let from = rec.mark();
     chat.send(text(message)).await.unwrap();

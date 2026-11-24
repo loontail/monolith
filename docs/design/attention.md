@@ -10,7 +10,7 @@ Owned by W3-11. The contract of this area goes here: the IPC commands and the ev
 - **Text from ids.** The UI asks with a kind and ids; the core builds the text from the store. It names the chat and, for a card, its kind and tool (the card's title), never a tool input, command, path or prompt (brief §8.8).
 - **Only while away.** A notification is shown only while the main window is not focused (or is minimized), and only with its switch on. The UI and the core both check.
 - **Limits inform (C5).** The status bar names each account with its own limits only. No limit, expiry or notification offers, names or suggests another account, and nothing there is an account action; the one link opens Settings › Accounts.
-- **No update checks (C12).** The CLI item compares the version Dardanus finds with the one it was verified with; it never asks the network.
+- **No update checks (C12).** The CLI item compares the version Monolith finds with the one it was verified with; it never asks the network.
 
 ## IPC
 
@@ -21,7 +21,7 @@ Owned by W3-11. The contract of this area goes here: the IPC commands and the ev
 
 Event `attention-activated` (`AttentionActivated { sessionId, requestId \| null }`, tauri-specta): the user clicked a notification of this run. The UI's handler (`stores/attention.svelte.ts` `activate`) opens the chat and, with `requestId`, scrolls to the card (`sessions.requestFocus`). Clicks on a notification from an earlier run, or older than the last 64, open nothing.
 
-`cli_status` adds `verifiedVersion` (the Claude Code version Dardanus was verified with, `reports::VERIFIED_CLI_VERSION`).
+`cli_status` adds `verifiedVersion` (the Claude Code version Monolith was verified with, `reports::VERIFIED_CLI_VERSION`).
 
 ### Notification text (`notifications.rs` `toast_text`)
 
@@ -35,11 +35,11 @@ Event `attention-activated` (`AttentionActivated { sessionId, requestId \| null 
 
 - The chat's name is its stored title only once the chat was renamed (a `chatRenamed` event: the user's rename or the CLI's); otherwise "Chat in `<project>`", because a title taken from the first prompt is prompt text.
 - Names lose control, format and bidirectional characters, fold whitespace and are cut at 60 characters. A tool or server name keeps its leading run of `A-Z a-z 0-9 _ . : -` (at most 48), so an argument never follows it; `mcp__server__tool` reads "tool (server)".
-- One notification per chat and kind in the Action Center (the tag is a hash of the chat id; the group is `dardanus.needsYou` or `dardanus.finished`). Dardanus's groups leave the Action Center when the app exits: a click on one after that would start the app behind the id (PowerShell, in a debug build) instead of opening anything.
+- One notification per chat and kind in the Action Center (the tag is a hash of the chat id; the group is `monolith.needsYou` or `monolith.finished`). Monolith's groups leave the Action Center when the app exits: a click on one after that would start the app behind the id (PowerShell, in a debug build) instead of opening anything.
 
 ### AppUserModelID
 
-Release builds use the bundle identifier (`dev.dardanus.desktop`), which the installer's Start menu shortcut carries. Debug builds use Windows PowerShell's id, as Tauri's own notification plugin does in development: an unpackaged build has no registered id, and registering one would write the registry. So in debug builds the notifications sit under "Windows PowerShell".
+Release builds use the bundle identifier (`dev.monolith.desktop`), which the installer's Start menu shortcut carries. Debug builds use Windows PowerShell's id, as Tauri's own notification plugin does in development: an unpackaged build has no registered id, and registering one would write the registry. So in debug builds the notifications sit under "Windows PowerShell".
 
 ## When the UI asks (`stores/attention.svelte.ts`)
 
@@ -90,7 +90,7 @@ Settings › Notifications has a switch per kind and says what a notification na
 
 ## Dev mocks and fake-claude
 
-- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus) and `badge` and keeps them on `window.__dardanusDevAttention`, whose `click(sessionId, requestId)` goes through the real `onActivated` handler. Flags `cli-updated` (the CLI is 2.1.400) and `login-urgent` (Personal's sign-in ends in 2 days). ui-snapshot scenarios `status-bar`, `status-bar-account`, `status-bar-cli`, `settings-notifications`; live `live-attention-status`, `live-attention-account`.
+- Dev mocks: `mocks/attention.ts` answers `notify` ("shown" only without page focus) and `badge` and keeps them on `window.__monolithDevAttention`, whose `click(sessionId, requestId)` goes through the real `onActivated` handler. Flags `cli-updated` (the CLI is 2.1.400) and `login-urgent` (Personal's sign-in ends in 2 days). ui-snapshot scenarios `status-bar`, `status-bar-account`, `status-bar-cli`, `settings-notifications`; live `live-attention-status`, `live-attention-account`.
 - fake-claude: the prompt word `loginsoon` puts `credential_expires_at` (two days ahead, ISO 8601) on the turn's result; `limits` reports the plan windows.
 
 ## For V1/V2

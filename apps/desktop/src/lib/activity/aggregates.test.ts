@@ -79,8 +79,8 @@ const job = (id: string, source: 'wakeup' | 'cron', minutes: number): Record<str
   expiresAt: Date.now() + (minutes + 5) * 60_000,
 });
 
-/** c1 (dardanus): its turn is over; a background agent with a child, a dev server, a wakeup. */
-function dardanus(): SessionEvent[] {
+/** c1 (monolith): its turn is over; a background agent with a child, a dev server, a wakeup. */
+function monolith(): SessionEvent[] {
   const s = 'c1';
   return [
     ev(s, 'processStarted', { pid: 1, perTaskStopAffordance: true }),
@@ -183,11 +183,11 @@ beforeAll(async () => {
     interactions: { ...notConnected.interactions, open: vi.fn(async () => ok([])) },
   };
   useRuntime(rt);
-  app.projects = [project('p1', 'dardanus'), project('p2', 'loontail')];
+  app.projects = [project('p1', 'monolith'), project('p2', 'loontail')];
   app.sessions = items.map((i) => ({ ...i, session: { ...i.session } }));
   await sessions.open('c1');
   await sessions.open('c2');
-  emit('c1', dardanus());
+  emit('c1', monolith());
   emit('c2', loontail());
 });
 

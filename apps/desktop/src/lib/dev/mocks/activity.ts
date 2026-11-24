@@ -113,7 +113,7 @@ export const activity: MockArea = {
           'Glob',
           'search',
           { pattern: 'crates/**/structured/*.rs' },
-          'crates\\dardanus-adapter-claude\\src\\structured\\mod.rs\ncrates\\dardanus-adapter-claude\\src\\structured\\lifecycle.rs',
+          'crates\\monolith-adapter-claude\\src\\structured\\mod.rs\ncrates\\monolith-adapter-claude\\src\\structured\\lifecycle.rs',
           { parent },
         );
       },
@@ -239,7 +239,7 @@ export const activity: MockArea = {
         toolUseId: 'm1-bg-end-t1',
         name: 'Read',
         kind: 'read',
-        input: { file_path: p('crates/dardanus-adapter-claude/src/structured/lifecycle.rs') },
+        input: { file_path: p('crates/monolith-adapter-claude/src/structured/lifecycle.rs') },
         parentToolUseId: CALL,
       },
       2_400,

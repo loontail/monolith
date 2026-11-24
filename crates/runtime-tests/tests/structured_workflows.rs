@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::structured::{ChatSession, UserAction};
-use dardanus_core::{Event, EventKind, SessionHandle};
+use monolith_adapter_claude::structured::{ChatSession, UserAction};
+use monolith_core::{Event, EventKind, SessionHandle};
 use serde_json::{Value, json};
 
 const TODO_TOOLS: &str = "CLAUDE_CODE_ENABLE_TODO_TOOLS";

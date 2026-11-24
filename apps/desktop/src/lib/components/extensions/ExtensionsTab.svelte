@@ -1,7 +1,7 @@
 <script lang="ts">
   // The panel's Extensions tab (W3-02a; ux-audit P1-2; docs/design/extensions.md): what this
   // chat loaded, from init and Claude Code's own reports. MCP servers with status, source,
-  // tool and use counts; plugins with load errors (Dardanus's bridge last, without a switch,
+  // tool and use counts; plugins with load errors (Monolith's bridge last, without a switch,
   // only when the chat loaded it); skills by source with tokens and "N not listed" once a
   // Usage view read them; agents; the output style; the organization's policy marks (C8).
   //

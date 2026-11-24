@@ -7,7 +7,7 @@
 //! command is local. The downloads run in Rust; the webview never fetches and never supplies a
 //! hash.
 //!
-//! Hosting (`lsp_start`) needs the folder's Dardanus trust (the chats' gate) and the user's
+//! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate) and the user's
 //! first-start confirmation for exactly that server, command line and folder (L16), recorded
 //! by the click-only `lsp_confirm_start`. Messages reach the webview on a raw channel (one
 //! LSP body per `ArrayBuffer`), lifecycle events on a second one.
@@ -23,15 +23,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use dardanus_core::{Paths, Project, ProjectId, Timestamp, Worktree, WorktreeId};
-use dardanus_lsp_manager::catalog::Catalog;
-use dardanus_lsp_manager::grant::{CheckGrant, UserClick};
-use dardanus_lsp_manager::host::{Host, HostEvent, HostKey, HostRegistry, HostSink};
-use dardanus_lsp_manager::install::Progress;
-use dardanus_lsp_manager::launch::{ServerLaunch, server_env};
-use dardanus_lsp_manager::state::{Choice, PromptAnswer, RuntimeChoice};
-use dardanus_lsp_manager::updates::UpdateStatus;
-use dardanus_lsp_manager::{Fetcher, InstalledView, Manager, ManagerError, Overview, PromptView};
+use monolith_core::{Paths, Project, ProjectId, Timestamp, Worktree, WorktreeId};
+use monolith_lsp_manager::catalog::Catalog;
+use monolith_lsp_manager::grant::{CheckGrant, UserClick};
+use monolith_lsp_manager::host::{Host, HostEvent, HostKey, HostRegistry, HostSink};
+use monolith_lsp_manager::install::Progress;
+use monolith_lsp_manager::launch::{ServerLaunch, server_env};
+use monolith_lsp_manager::state::{Choice, PromptAnswer, RuntimeChoice};
+use monolith_lsp_manager::updates::UpdateStatus;
+use monolith_lsp_manager::{Fetcher, InstalledView, Manager, ManagerError, Overview, PromptView};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
@@ -53,13 +53,13 @@ pub struct LspState {
 }
 
 impl LspState {
-    /// Opens the store under `<DARDANUS_HOME>\lsp` (paths.rs creates and protects it). Local
+    /// Opens the store under `<MONOLITH_HOME>\lsp` (paths.rs creates and protects it). Local
     /// only: nothing is fetched. A broken embedded catalog (a build error the tests catch)
     /// leaves an empty catalog.
     pub fn open(paths: &Paths) -> LspState {
         let catalog = Catalog::embedded().unwrap_or_else(|e| {
             tracing::error!(error = %e, "language servers: the embedded catalog is invalid");
-            Catalog { schema: dardanus_lsp_manager::catalog::SCHEMA, reviewed: String::new(), servers: Vec::new() }
+            Catalog { schema: monolith_lsp_manager::catalog::SCHEMA, reviewed: String::new(), servers: Vec::new() }
         });
         let fetcher = Fetcher::new(env!("CARGO_PKG_VERSION"));
         let manager = Manager::new(crate::paths::lsp_dir(paths), catalog, fetcher);
@@ -74,7 +74,7 @@ impl LspState {
     /// At startup: the opt-in daily update check, when the user turned it on (off by
     /// default). It only checks; installing stays a click.
     pub fn startup(&self) {
-        let now = dardanus_lsp_manager::store::now_ms();
+        let now = monolith_lsp_manager::store::now_ms();
         if let Some(due) = self.manager.startup(now) {
             let manager = Arc::clone(&self.manager);
             let spawned = std::thread::Builder::new().name("lsp-update-check".into()).spawn(move || {
@@ -102,19 +102,19 @@ fn error(e: ManagerError) -> CommandError {
     CommandError::new(kind, Some(e.code()), e.to_string())
 }
 
-fn host_error(e: dardanus_lsp_manager::host::HostError) -> CommandError {
+fn host_error(e: monolith_lsp_manager::host::HostError) -> CommandError {
     let kind = match e {
-        dardanus_lsp_manager::host::HostError::Unknown => CommandErrorKind::NotFound,
-        dardanus_lsp_manager::host::HostError::Spawn(_) => CommandErrorKind::Platform,
+        monolith_lsp_manager::host::HostError::Unknown => CommandErrorKind::NotFound,
+        monolith_lsp_manager::host::HostError::Spawn(_) => CommandErrorKind::Platform,
         _ => CommandErrorKind::Refused,
     };
     CommandError::new(kind, Some(e.code()), e.to_string())
 }
 
-/// The user's default environment block (what servers and detection see), never Dardanus's
+/// The user's default environment block (what servers and detection see), never Monolith's
 /// own environment. Without one, the process environment filtered the same way.
 fn base_env() -> Vec<(String, String)> {
-    match dardanus_adapter_claude::env::user_default_environment() {
+    match monolith_adapter_claude::env::user_default_environment() {
         Ok(env) => env,
         Err(e) => {
             tracing::warn!(error = %e, "language servers: no default environment block; using the filtered process environment");
@@ -241,7 +241,7 @@ pub async fn lsp_check_updates(
     .await
 }
 
-/// "Check for language-server updates when Dardanus starts" (a click; off by default).
+/// "Check for language-server updates when Monolith starts" (a click; off by default).
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_set_check_on_start(lsp: State<'_, Arc<LspState>>, enabled: bool) -> Result<(), CommandError> {
@@ -264,7 +264,7 @@ pub async fn lsp_set_choice(
 }
 
 /// "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
-/// the version it printed; `None` returns to Dardanus's own Node.js.
+/// the version it printed; `None` returns to Monolith's own Node.js.
 #[tauri::command]
 #[specta::specta]
 pub async fn lsp_use_installed_node(
@@ -280,11 +280,11 @@ pub async fn lsp_use_installed_node(
         };
         let env = base_env();
         let found =
-            dardanus_lsp_manager::detect::detect_runtime("node", &env, &dardanus_lsp_manager::detect::RealFiles);
+            monolith_lsp_manager::detect::detect_runtime("node", &env, &monolith_lsp_manager::detect::RealFiles);
         if !found.iter().any(|p| p.as_os_str().eq_ignore_ascii_case(&path)) {
             return Err(CommandError::invalid("that node.exe was not found"));
         }
-        let version = dardanus_lsp_manager::probe_node(std::path::Path::new(&path), &env).map_err(error)?;
+        let version = monolith_lsp_manager::probe_node(std::path::Path::new(&path), &env).map_err(error)?;
         manager
             .set_runtime(&click, "node", Some(RuntimeChoice::Installed { path, version: version.clone() }))
             .map_err(error)?;
@@ -398,7 +398,7 @@ pub struct LaunchPreview {
     /// What `lsp_confirm_start` takes back.
     pub fingerprint: String,
     pub folder: String,
-    /// The folder has the user's Dardanus trust (the chats' gate).
+    /// The folder has the user's Monolith trust (the chats' gate).
     pub trusted: bool,
     /// The user confirmed this exact launch in this folder.
     pub confirmed: bool,
@@ -511,7 +511,7 @@ pub(crate) fn confirm_start(
     if p.fingerprint != fingerprint {
         return Err(CommandError::refused("launchChanged", "the server's command line changed; review it again"));
     }
-    let record = ConfirmRecord { fingerprint, accepted_at: dardanus_adapter_claude::session::now() };
+    let record = ConfirmRecord { fingerprint, accepted_at: monolith_adapter_claude::session::now() };
     let value = serde_json::to_value(&record).map_err(|e| CommandError::invalid(e.to_string()))?;
     rt.store.setting_set(&key, &value)?;
     tracing::info!(command = click.command(), server = %p.launch.server, "language server: first start confirmed");
@@ -597,7 +597,7 @@ pub async fn lsp_stop(lsp: State<'_, Arc<LspState>>, host_id: String) -> Result<
     let state = Arc::clone(&lsp);
     blocking(move || {
         let host =
-            state.hosts.remove(&host_id).ok_or_else(|| host_error(dardanus_lsp_manager::host::HostError::Unknown))?;
+            state.hosts.remove(&host_id).ok_or_else(|| host_error(monolith_lsp_manager::host::HostError::Unknown))?;
         host.stop(STOP_GRACE);
         Ok(())
     })
@@ -670,9 +670,9 @@ mod tests {
     /// The servers' environment removes at least what Appendix B removes from a chat's.
     #[test]
     fn servers_lose_every_name_a_chat_loses() {
-        use dardanus_adapter_claude::env as chat;
+        use monolith_adapter_claude::env as chat;
         for prefix in chat::REMOVE_PREFIXES {
-            assert!(dardanus_lsp_manager::launch::REMOVE_PREFIXES.contains(prefix), "{prefix}");
+            assert!(monolith_lsp_manager::launch::REMOVE_PREFIXES.contains(prefix), "{prefix}");
         }
         let mut base: Vec<(String, String)> = vec![("Path".into(), r"C:\Windows".into())];
         for name in chat::REMOVE_NAMES.iter().chain(chat::NEVER_SET) {
@@ -831,7 +831,7 @@ mod tests {
             args: vec!["--stdio".into()],
             env_additions: vec![],
             version: None,
-            source: dardanus_lsp_manager::launch::LaunchSource::Custom,
+            source: monolith_lsp_manager::launch::LaunchSource::Custom,
         };
         assert!(!project_local(&l, root));
         l.program = PathBuf::from(r"c:\WORK\Proj\node_modules\.bin\x.exe");

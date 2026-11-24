@@ -65,7 +65,7 @@ The decisions are in the webview's storage (a convenience: losing them only brin
 ### Consequences
 
 * Good, because an agent's write is never overwritten silently, and the user's edits are never dropped without a click.
-* Good, because a file edited in Dardanus differs from the original only in the lines the user changed.
+* Good, because a file edited in Monolith differs from the original only in the lines the user changed.
 * Bad, because a page reload (dev only) or a crash within the second before an autosave loses that second's edits until W4-02's drafts.
 * Bad, because a run of typed edits that joins or splits lines takes more undo steps than plain typing.
 * Neutral: Compare's result enters the buffer as an edit; the conflict stays until Keep mine or Take disk.
@@ -77,5 +77,5 @@ The decisions are in the webview's storage (a convenience: losing them only brin
 * `lib/workspace/reload.test.ts`: the spike's 50k-line scenario keeps the cursor and the selection; the re-indented 5 MB case goes through the fallback within 100 ms.
 * `lib/workspace/buffer.test.ts`: save with the file's own breaks and encoding against the read version; a clean reload; a conflict that writes only on Keep mine; Take disk; the close guard; autosave waiting for an agent's Edit and turning into a conflict after it.
 * `lib/workspace/autosave.test.ts`: idle and focus saves, the agent wait, no save across a conflict, a read-only file or a failed save.
-* `crates/dardanus-workspace/tests/write.rs`: encodings round-trip byte for byte, lossy saves refused, conflicts write nothing.
+* `crates/monolith-workspace/tests/write.rs`: encodings round-trip byte for byte, lossy saves refused, conflicts write nothing.
 * The live check with fake-claude's `editfile` and `editcard` (docs/reports/w3-14.md).

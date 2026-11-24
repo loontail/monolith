@@ -223,9 +223,9 @@ export function autoAvailable(info: ModelInfo | null): boolean {
 
 // ---------------------------------------------------------------------------------------
 // Fable (roadmap L18, ux-audit P0-5, amendments CLN-23): in `-p` Claude Code bills a Fable
-// request that needs usage credits without asking. Dardanus notes it in the menu and asks
+// request that needs usage credits without asking. Monolith notes it in the menu and asks
 // once per chat and per home draft. Both are keyed on the `fable` alias and the ids the
-// catalog lists for it, never on the description's wording. Dardanus never offers an action
+// catalog lists for it, never on the description's wording. Monolith never offers an action
 // that buys or turns on usage credits (amendments 3.4).
 
 /** The alias (and its 1M variant) the CLI takes for Fable. */

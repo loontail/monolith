@@ -1,16 +1,16 @@
 //! The preview commands (W5-05): plain models of spreadsheets, databases, documents, books,
 //! notebooks, archives and fonts. Each takes a root id and a relative path; the workspace
-//! guard opens the file, `dardanus-preview` parses it under its caps. Nothing here takes SQL,
+//! guard opens the file, `monolith-preview` parses it under its caps. Nothing here takes SQL,
 //! writes a file or opens another one.
 
 use std::sync::Arc;
 
-use dardanus_core::RootId;
-use dardanus_core::preview::{
+use monolith_core::RootId;
+use monolith_core::preview::{
     ArchiveListing, DataPage, DataTables, DocumentPreview, EpubPreview, FontPreview, NotebookPreview,
 };
-use dardanus_core::workspace::FsErrorCode;
-use dardanus_workspace::Workspace;
+use monolith_core::workspace::FsErrorCode;
+use monolith_workspace::Workspace;
 use tauri::State;
 
 use super::fs::FsBytes;

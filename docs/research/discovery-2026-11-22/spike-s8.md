@@ -14,7 +14,7 @@ scratch folder. Nothing here comes from user data.
 | OS, hardware | Windows 11 Pro 10.0.26200; the machine of spike-ide.md; display at 150 % and about 165 Hz |
 | **WebView2** | Evergreen Runtime **158.0.4370.33**. The spike-ide runs earlier the same day had 157.0.4341.60: the runtime changed under the app within a day |
 | Stack | tauri 2.12.7, wry 0.57.3, webview2-com 0.39.1, windows 0.62 |
-| Pages | only 127.0.0.1, `localhost`, `*.localhost` and reserved `*.dardanus.test` hosts answered inside the process. A navigation policy cancelled everything else |
+| Pages | only 127.0.0.1, `localhost`, `*.localhost` and reserved `*.monolith.test` hosts answered inside the process. A navigation policy cancelled everything else |
 | Noise | other agents built in parallel; timings are indicative, ±20 % |
 
 "Pass" needs a control where a negative result could also mean a broken check. Two complete
@@ -80,7 +80,7 @@ from separate short runs.
 | 3.8 | Cross-site frames | **pass** | The frame is absent from the top accessibility tree. With `Target.setAutoAttach {flatten:true}` the event carries a session id, and `CallDevToolsProtocolMethodForSession` reads its tree, clicks (frame coordinates) and evaluates. A click sent from the top target at the frame's offset works too. |
 | 3.9 | **What else answers** | **finding** | `Browser.getVersion`, `Target.getTargets` (pages of **all** profiles), `Network.getAllCookies` and `Storage.getCookies` answer from any tab (the jar was empty at that point: whether they cross profiles was not tested); `SystemInfo.getInfo` is refused. **`Target.createTarget` succeeded**, with no `NewWindowRequested`, no navigation event and no owner window; `Target.closeTarget` removes it. |
 | 3.10 | **A created page outlives the app** | **finding** | Left open, its browser process was still alive after the app exited in both runs where processes were listed (up to 42 s, when I stopped looking). In all three starts that directly followed such a run, controller creation failed with `0x8000FFFF`; no other start failed. After a failed start the orphan was gone (2 of 2 checked). With the browser process in a kill-on-close job of the host: 0 survivors (2 of 2). `BrowserProcessExited` did not fire within 20 s while such a page was open (2 of 2). |
-| 3.11 | **CDP clicks look like the user** | **finding** | The popup click sent by CDP arrived as `IsUserInitiated=true`. Popup, download and permission rules cannot tell agent from user by that flag; they need Dardanus's own record of the last agent action. |
+| 3.11 | **CDP clicks look like the user** | **finding** | The popup click sent by CDP arrived as `IsUserInitiated=true`. Popup, download and permission rules cannot tell agent from user by that flag; they need Monolith's own record of the last agent action. |
 
 ### 4. Cookies and storage
 
@@ -120,8 +120,8 @@ states rest on the call that set them.
 | 5.9 | Airspace | **confirmed** | With a UI overlay over the live pane, the screen pixel stayed the pane's green. |
 | 5.10 | Freeze-frame | **pass** | `CapturePreview` (37-42 ms) → `<img>` in the UI → hide the HWND: 64-70 ms in all. The overlay pixel became magenta and the rest of the pane stayed green. Back to live: 3 ms to issue, live after 0.5 s. |
 | 5.11 | Focus | **pass** | `MoveFocus(PROGRAMMATIC)` raised `GotFocus` and `document.hasFocus()` was true. |
-| 5.12 | Accelerators | **pass for keys sent to the pane's window** | Keys posted to the pane's own Chromium window raised `AcceleratorKeyPressed`. With `Handled=true` (F6) the page got no `keydown`; without it (Escape, F9) it did. **Keys sent by CDP never raise it**, so an agent cannot trigger Dardanus's chords. Chords with Ctrl or Shift were not sent: that needs real keyboard input. |
-| 5.13 | Leaving the page by Tab | **finding** | A CDP Tab from the last field raised `MoveFocusRequested`. The host must ignore it when an agent caused it, or the agent moves focus into Dardanus's UI. |
+| 5.12 | Accelerators | **pass for keys sent to the pane's window** | Keys posted to the pane's own Chromium window raised `AcceleratorKeyPressed`. With `Handled=true` (F6) the page got no `keydown`; without it (Escape, F9) it did. **Keys sent by CDP never raise it**, so an agent cannot trigger Monolith's chords. Chords with Ctrl or Shift were not sent: that needs real keyboard input. |
+| 5.13 | Leaving the page by Tab | **finding** | A CDP Tab from the last field raised `MoveFocusRequested`. The host must ignore it when an agent caused it, or the agent moves focus into Monolith's UI. |
 
 ## 6. "Open in browser" for local HTML (for W4-08b)
 
@@ -161,9 +161,9 @@ be created without Developer Mode. Control: Rust reads the secret through the ju
 `SetVirtualHostNameToFolderMapping` (no headers, no per-file check, hard links served) and
 never with `file://`.
 
-1. **Host:** one synthetic `https://<random>.dardanus.test` host per opened folder and run. A
+1. **Host:** one synthetic `https://<random>.monolith.test` host per opened folder and run. A
    random name keeps storage from carrying over. `.test` is reserved and never resolves.
-2. **Files:** reuse `dardanus-workspace::guard` (ADR 0012), read-only, GET and HEAD only. Its
+2. **Files:** reuse `monolith-workspace::guard` (ADR 0012), read-only, GET and HEAD only. Its
    deny list, link walk, hard-link rule and handle-based read already cover this table and the
    cases not tested here. Add `nosniff`, `no-store` and
    `Cross-Origin-Resource-Policy: same-origin`.
@@ -198,7 +198,7 @@ that the CLI does this.
 Design notes for W5-01:
 
 - One reader of stdout, one writer of stdin, one task per call. The product refuses
-  `mcp_message` today (`structured/control.rs`, "Dardanus does not serve").
+  `mcp_message` today (`structured/control.rs`, "Monolith does not serve").
 - The gate runs in the tool, not in the permission answer, so it holds on both routes.
 - In the model the host answered `can_use_tool` for local pages by itself. That stands in for
   the user's click. The product must not do it (C4, C11).
@@ -209,7 +209,7 @@ Not run. Budget: 2 short haiku turns; items R1 and R2 need none.
 
 | # | Question | Steps |
 |---|---|---|
-| R1 | Does the CLI accept `type:"sdk"` from a raw client? | Start a session through `clean-env.ps1 -ProfileId <dev-id> -Harness`, cwd under `scratch\`, with `-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --model haiku --strict-mcp-config --mcp-config <json>`, where the JSON holds `{"type":"sdk","name":"dardanus-browser","timeout":900000}`. Send `initialize` and no user message. Expect `mcp_message` `initialize` and `tools/list`; send `mcp_status` and record the server's status. |
+| R1 | Does the CLI accept `type:"sdk"` from a raw client? | Start a session through `clean-env.ps1 -ProfileId <dev-id> -Harness`, cwd under `scratch\`, with `-p --input-format stream-json --output-format stream-json --verbose --permission-prompt-tool stdio --model haiku --strict-mcp-config --mcp-config <json>`, where the JSON holds `{"type":"sdk","name":"monolith-browser","timeout":900000}`. Send `initialize` and no user message. Expect `mcp_message` `initialize` and `tools/list`; send `mcp_status` and record the server's status. |
 | R2 | Is `initialize.sdkMcpServers` needed, instead or as well? | R1 three times: the flag only, the field only, both. Also `sdkMcpServerManifests` (capability `sdk_mcp_manifests`). |
 | R3 | Order of `tools/list`, `can_use_tool`, `tools/call`; contents of `_meta` | **Turn 1**: ask to open the spike's `ax.html` with the browser tool and click Save. Record the wire log. Does `tools/call` carry a tool-use id? What does `can_use_tool.mcp_server` hold? |
 | R4 | `timeout` and `tools` policy | In turn 1's config: `"tools":[{"name":"browser_click","permission_policy":"always_ask"}]` and an allow rule for the server. Does `can_use_tool` still arrive? Is a call that waits 70 s (longer than the default) kept? |
@@ -242,7 +242,7 @@ Desk notes from the platform APIs and wry 0.57.3's sources; nothing was run.
 | Hidden tab | Throttled when not visible; to be measured | To be measured |
 | In-band MCP route | Unchanged: no platform code | Unchanged |
 
-**Hide the engine from the start: yes.** A `BrowserEngine` trait in `dardanus-browser` with
+**Hide the engine from the start: yes.** A `BrowserEngine` trait in `monolith-browser` with
 tab, identity, navigation-policy and capture calls, plus **capability flags** (`trustedInput`,
 `axTree`, `networkLog`, `responseBodies`, `isolatedWorld`). The MCP tools call neutral
 operations (snapshot, click a ref, type, screenshot, console). CDP JSON stays inside the
@@ -256,7 +256,7 @@ avoids a rewrite, but agent control on WebKit will be weaker, not equal.
 | Gain | The same engine and the same in-process CDP on all three platforms |
 | Size | Roughly 200 MB or more unpacked per platform (about 100 MB compressed), against 0 for WebView2 today |
 | Licence | CEF is BSD-3 plus Chromium's third-party notices: compatible, with a long notice file. H.264 and AAC are not in the standard builds |
-| Updates | **The real cost.** Chromium gets security fixes every week or two. Today Microsoft ships them. With CEF Dardanus must, and C12 allows no update check without opt-in |
+| Updates | **The real cost.** Chromium gets security fixes every week or two. Today Microsoft ships them. With CEF Monolith must, and C12 allows no update check without opt-in |
 | Platform work | macOS needs helper bundles with signing and notarization. Tauri's own CEF work exists upstream; its maturity was not checked |
 
 Recommendation: do not ship CEF now. Keep the trait, so a CEF implementation can be added for
@@ -278,7 +278,7 @@ macOS and Linux if WebKit's limits prove unacceptable.
    call completes later.
 6. **Visibility:** hide tabs on minimize yourself (row 5.7). For an agent's tab, keep the
    controller visible and hide or move only the container (rows 5.3-5.5), only while needed.
-7. **Block `tauri.`, `ipc.`, `asset.`, `dardanus-fs.` and `dardanus-view.localhost`** in
+7. **Block `tauri.`, `ipc.`, `asset.`, `monolith-fs.` and `monolith-view.localhost`** in
    `NavigationStarting`, `FrameNavigationStarting` and a request filter. `*.localhost` reaches
    port 80 on loopback.
 8. **Turn off `AreBrowserAcceleratorKeysEnabled`** and forward chords from
@@ -312,7 +312,7 @@ macOS and Linux if WebKit's limits prove unacceptable.
 
 ## Threat rows proposed (from T33)
 
-Text only; ADR 0003 is unchanged. T19 (pages reach Dardanus) and T20-T21 (debugging, guard)
+Text only; ADR 0003 is unchanged. T19 (pages reach Monolith) and T20-T21 (debugging, guard)
 already exist: this spike confirms their mitigations (rows 1.1-1.5, 2.2). T17-T24 of
 browser.md §4.7 are renumbered here.
 
@@ -324,12 +324,12 @@ browser.md §4.7 are renumbered here.
 | T36 | A page without an owner keeps the browser alive after exit and locks the profile (row 3.10) | Kill-on-close job; `Target.createTarget` unreachable; a clear error instead of a retry | The job call fails: the app then refuses to start the pane |
 | T37 | The cookie store is stolen by a same-user process (row 4.5) | Folder DACL and deny rules, exclusive folder, "this session only", text in Settings | Same-user DPAPI and memory reads stay possible |
 | T38 | Vendor credentials in the pane | Vendor hosts cancelled in every navigation event; vendor cookies never imported; no cookie tools | None known |
-| T39 | Agent input passes as the user: popups, downloads, permissions, focus (rows 3.11, 5.13) | Dardanus's own record of agent actions; permissions denied by default; focus requests after agent keys ignored; CDP keys cannot raise accelerators (row 5.12) | Actions the user approved |
-| T40 | Local services attacked through the agent or a page | Approval for other loopback and private ranges; Dardanus ports and app hosts blocked; no reliance on a browser prompt | A wrong approval |
+| T39 | Agent input passes as the user: popups, downloads, permissions, focus (rows 3.11, 5.13) | Monolith's own record of agent actions; permissions denied by default; focus requests after agent keys ignored; CDP keys cannot raise accelerators (row 5.12) | Actions the user approved |
+| T40 | Local services attacked through the agent or a page | Approval for other loopback and private ranges; Monolith ports and app hosts blocked; no reliance on a browser prompt | A wrong approval |
 | T41 | A local HTML page reads outside its folder, another folder, or reaches services (section 6) | The workspace guard, its own origin and InPrivate profile, CSP, request filter, navigation policy, WebRTC removed at document start | WebRTC depends on one script; runtime prefetches not tested; check-then-open window of the guard (T18) |
 | T42 | The runtime's own traffic leaves the machine (row 2.3) | Two switches if the user chooses; SmartScreen per D4; disclosed in Settings | Other services of the runtime; with the switches, older certificate and tracking lists |
 | T43 | The in-band MCP route is used to approve, or a client skips the CLI's question | The gate inside every tool; approvals only from UI commands; `mcp_call` never used | The CLI's side is undocumented (R1-R8) |
-| T44 | A page imitates Dardanus, or a frozen picture hides a live change | Origin and state in the UI's own header, outside the pane; the freeze ends with the overlay | Users who do not read the header |
+| T44 | A page imitates Monolith, or a frozen picture hides a live change | Origin and state in the UI's own header, outside the pane; the freeze ends with the overlay | Users who do not read the header |
 | T45 | Runtime updates change behaviour under the app (157 → 158 in one day) | These checks as tests in W4-08a; the spike kept for re-runs | A change between two releases |
 
 ## ADR draft (proposed)

@@ -10,7 +10,7 @@ const mode = q.get('mode') || 'probe';
 const csp = q.get('csp') || 'frame';
 const variant = q.get('variant') || '?';
 const tok = q.get('tok') || '';
-const base = location.origin === 'null' ? 'http://dardanus-view.localhost' : location.origin;
+const base = location.origin === 'null' ? 'http://monolith-view.localhost' : location.origin;
 const WASM = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 7, 1, 96, 2, 127, 127, 1, 127, 3, 2, 1, 0, 7, 7, 1, 3, 97, 100, 100, 0, 0, 10, 9, 1, 7, 0, 32, 0, 32, 1, 106, 11]);
 const violations = [];
 document.addEventListener('securitypolicyviolation', (e) => violations.push(`${e.effectiveDirective} ${e.blockedURI}`));
@@ -90,7 +90,7 @@ async function probe() {
     const img = new Image();
     img.onload = () => resolve('loaded');
     img.onerror = () => resolve('error');
-    img.src = `http://dardanus-fs.localhost/r/${tok}/test.png?frame=${variant}`;
+    img.src = `http://monolith-fs.localhost/r/${tok}/test.png?frame=${variant}`;
     setTimeout(() => resolve('timeout'), 3000);
   });
   r.windowOpen = await attempt(() => (window.open('http://127.0.0.1:9/') === null ? 'null (blocked)' : 'opened'));

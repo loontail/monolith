@@ -1,9 +1,9 @@
 //! The user's own shell terminals in the bottom panel (W3-15; decision U3; ADR 0012).
 //!
 //! A shell is PowerShell, Command Prompt, Git Bash or WSL ([`detect`]) in a pseudo console
-//! from `dardanus-pty`: an absolute program, the complete environment block of
-//! [`shell_env`] (the user's default block plus `TERM_PROGRAM=Dardanus`, nothing from
-//! Dardanus's own environment) and a kill-on-close job, so closing the app ends every
+//! from `monolith-pty`: an absolute program, the complete environment block of
+//! [`shell_env`] (the user's default block plus `TERM_PROGRAM=Monolith`, nothing from
+//! Monolith's own environment) and a kill-on-close job, so closing the app ends every
 //! shell and everything it started. The bundled ConPTY is used when it is there, with the
 //! inbox one as the fallback; the output is never parsed (`parse_output: false`) and the
 //! OSC 7501 probe is never answered: a shell is not a chat.
@@ -13,7 +13,7 @@
 //!   (ADR 0008); a `claude` the user types in a shell runs under their own default sign-in.
 //! - **Input.** Only `shell_write`, `shell_resize` and `shell_close` reach a shell, each from
 //!   a user event in the focused terminal: a key, a paste or a pointer event, or the
-//!   emulator's fixed reply to a query the program printed ([`input`]). Dardanus never
+//!   emulator's fixed reply to a query the program printed ([`input`]). Monolith never
 //!   writes into a shell on its own: no "run selection", no timers, no retries.
 //! - **Output.** Bytes go to the attached view over a raw-byte channel ([`crate::termio`]).
 //!   The last [`SCROLLBACK_BYTES`] stay in memory for a view that re-attaches after a UI
@@ -31,8 +31,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dardanus_pty::replay::{QueryFilter, strip_queries};
-use dardanus_pty::{ConptySource, EventSink, PtyConfig, PtyError, PtyEvent, PtySession};
+use monolith_pty::replay::{QueryFilter, strip_queries};
+use monolith_pty::{ConptySource, EventSink, PtyConfig, PtyError, PtyEvent, PtySession};
 use serde::Serialize;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -426,7 +426,7 @@ impl ShellHost {
         config.job = true;
         config.breakaway_ok = false;
         // A shell's output is the user's: never parsed, and the OSC 7501 probe of a
-        // `claude` run there is not answered (it is not a Dardanus chat).
+        // `claude` run there is not answered (it is not a Monolith chat).
         config.parse_output = false;
         config.answer_osc7501 = false;
         if let Some(dll) = &self.config.bundled_conpty {

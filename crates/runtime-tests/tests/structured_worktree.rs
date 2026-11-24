@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::{error_code, normalize_cwd};
-use dardanus_adapter_claude::structured::{ChatRequest, ChatSession};
-use dardanus_core::{EventKind, PortRange, Profile, ProjectId, Timestamp, Worktree, WorktreeId};
+use monolith_adapter_claude::adapter::{error_code, normalize_cwd};
+use monolith_adapter_claude::structured::{ChatRequest, ChatSession};
+use monolith_core::{EventKind, PortRange, Profile, ProjectId, Timestamp, Worktree, WorktreeId};
 
 /// A worktree of the harness project, as worktree_create records it (the folder is made
-/// here; git itself is covered by dardanus-git and the desktop tests).
+/// here; git itself is covered by monolith-git and the desktop tests).
 fn worktree(h: &Harness) -> Worktree {
     let root = h.paths.worktrees().join("abc123def456").join("cedar-3f2");
     std::fs::create_dir_all(root.join("packages").join("app")).unwrap();
@@ -28,7 +28,7 @@ fn worktree(h: &Harness) -> Worktree {
         id: WorktreeId::new("wt-test"),
         project_id: ProjectId::new("p1"),
         path: root,
-        branch: "dardanus/cedar-3f2".into(),
+        branch: "monolith/cedar-3f2".into(),
         base: "main".into(),
         base_commit: Some("1111".into()),
         main_checkout: h.project.path.clone(),
@@ -40,7 +40,7 @@ fn worktree(h: &Harness) -> Worktree {
 }
 
 fn fingerprint(dir: &Path) -> String {
-    dardanus_adapter_claude::trust::inspect(&normalize_cwd(dir).unwrap()).fingerprint
+    monolith_adapter_claude::trust::inspect(&normalize_cwd(dir).unwrap()).fingerprint
 }
 
 fn open(h: &Harness, profile: &Profile, w: &Worktree, trusted: Option<String>) -> (ChatSession, Recorder) {
@@ -80,7 +80,7 @@ fn settings_deny(start: &serde_json::Value) -> Vec<String> {
 }
 
 fn checkout_rules(h: &Harness) -> Vec<String> {
-    let base = dardanus_adapter_claude::plugin::permission_path(&normalize_cwd(&h.project.path).unwrap()).unwrap();
+    let base = monolith_adapter_claude::plugin::permission_path(&normalize_cwd(&h.project.path).unwrap()).unwrap();
     vec![format!("Edit({base}/**)"), format!("Write({base}/**)")]
 }
 
@@ -117,7 +117,7 @@ async fn a_worktree_chat_runs_in_the_worktree_and_cannot_edit_the_main_checkout(
     assert!(!deny.iter().chain(&flag).any(|r| r.contains("worktrees")), "the worktree itself stays writable");
     // The worktree's ports.
     assert_eq!(start["env"]["PORT"], "41020");
-    assert_eq!(start["env"]["DARDANUS_PORT_RANGE"], "41020-41029");
+    assert_eq!(start["env"]["MONOLITH_PORT_RANGE"], "41020-41029");
     stop_and_check(&h, &chat, &mut rec).await;
 
     // The organization allows managed permission rules only: settings rules are ignored,

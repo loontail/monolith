@@ -10,18 +10,18 @@ The number (0015, the next free one when this was written) may change at merge (
 
 ## Context and Problem Statement
 
-Hard constraint 3 and brief Appendix B fix a chat's child environment: the user's default block, with every `CLAUDE_*`, `ANTHROPIC_*`, `OTEL_*` and marker name stripped, then only Dardanus's own variables and the profile's allowlist. Some Claude Code features a chat needs are switched on by an environment variable or a hidden flag. Roadmap decision D7 lists them, and each item is a separate yes or no. The roadmap planned an ADR that W2-10 or W2-04 would start; none was written, so W3-01c records the items here, with its own.
+Hard constraint 3 and brief Appendix B fix a chat's child environment: the user's default block, with every `CLAUDE_*`, `ANTHROPIC_*`, `OTEL_*` and marker name stripped, then only Monolith's own variables and the profile's allowlist. Some Claude Code features a chat needs are switched on by an environment variable or a hidden flag. Roadmap decision D7 lists them, and each item is a separate yes or no. The roadmap planned an ADR that W2-10 or W2-04 would start; none was written, so W3-01c records the items here, with its own.
 
 ## Decision Drivers
 
-* Hard constraint 3: no client markers and no first-party identity; only `TERM_PROGRAM=Dardanus` names the client.
+* Hard constraint 3: no client markers and no first-party identity; only `TERM_PROGRAM=Monolith` names the client.
 * Hard constraint 4: nothing the app adds may make the CLI act without the user.
 * Appendix B: a parent's value never passes through, and the poisoned-environment test proves it for every name.
 * The context cost of optional tools stays the user's choice per account (L17).
 
 ## Considered Options
 
-* Every approved item in the process env, as Dardanus additions.
+* Every approved item in the process env, as Monolith additions.
 * Each item where its own scope belongs: always-on items in the process env of structured chats; per-profile opt-ins in the per-session `--settings` env; flags on the command line, feature-detected.
 
 ## Decision Outcome
@@ -39,7 +39,7 @@ Chosen option: "each item in its own place", because a per-profile opt-in then n
 
 `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_AGENT_SDK_*` and every Appendix B step 4 name stay forbidden.
 
-The per-profile allowlist of Appendix B.3 still lists `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_ENABLE_TASKS` as user-chosen names (amendments HOOK-89 and CLM-16). Dardanus itself sets the first only through the switch, never on its own.
+The per-profile allowlist of Appendix B.3 still lists `CLAUDE_CODE_ENABLE_TODO_TOOLS` and `CLAUDE_CODE_ENABLE_TASKS` as user-chosen names (amendments HOOK-89 and CLM-16). Monolith itself sets the first only through the switch, never on its own.
 
 ### Consequences
 
@@ -50,7 +50,7 @@ The per-profile allowlist of Appendix B.3 still lists `CLAUDE_CODE_ENABLE_TODO_T
 
 ### Confirmation
 
-* `env.rs` `poisoned_parent_environment_gives_the_exact_child`: the poison exports `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`; the child lacks it, and it is no Dardanus addition.
+* `env.rs` `poisoned_parent_environment_gives_the_exact_child`: the poison exports `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`; the child lacks it, and it is no Monolith addition.
 * `plugin.rs` `settings_carry_the_pins_and_pass_the_checks` and `check_settings_refuses_dangerous_content`: the name appears only with the switch on and only as `"1"`; sibling names are refused.
 * `runtime-tests/tests/structured_workflows.rs`: with the switch on, the settings env carries it, the process env does not, and the checklist fills. With it off, neither carries it. A switch flipped while a chat runs applies from its next start.
 * `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.
@@ -60,7 +60,7 @@ The per-profile allowlist of Appendix B.3 still lists `CLAUDE_CODE_ENABLE_TODO_T
 ### Every approved item in the process env
 
 * Good: one mechanism.
-* Bad: a per-profile opt-in would become a Dardanus addition, which `assert_clean` would have to allow for every chat. The test could then no longer tell a user's choice from a leak.
+* Bad: a per-profile opt-in would become a Monolith addition, which `assert_clean` would have to allow for every chat. The test could then no longer tell a user's choice from a leak.
 
 ### Each item in its own place
 

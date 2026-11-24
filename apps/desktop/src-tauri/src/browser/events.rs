@@ -6,7 +6,7 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use dardanus_browser::EngineEvent;
+use monolith_browser::EngineEvent;
 use serde::{Deserialize, Serialize};
 
 /// How long events wait for each other.
@@ -124,7 +124,7 @@ impl EventQueue {
 
 #[cfg(test)]
 mod tests {
-    use dardanus_browser::{
+    use monolith_browser::{
         Ask, BlockReason, CloseReason, DownloadInfo, DownloadState, Identity, Prompt, PromptId, Refused, SiteFeature,
         SiteOrigin, TabId, TabInfo,
     };

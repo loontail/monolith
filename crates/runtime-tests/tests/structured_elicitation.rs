@@ -13,9 +13,9 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::ChatSession;
-use dardanus_core::{Event, EventKind, InteractionAnswer, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::ChatSession;
+use monolith_core::{Event, EventKind, InteractionAnswer, SessionHandle};
 use serde_json::{Value, json};
 
 /// The host's control responses fake-claude received on stdin.
@@ -56,7 +56,7 @@ async fn without_the_hook_a_structured_chat_registers_no_http_hook_and_passes_no
     assert!(!h.paths.session_runtime(chat.session_id()).join("plugin").exists());
     // No bridge address or token reaches the CLI, and no plugin-folder watch flag.
     let names: Vec<&str> = start["env_names"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-    for name in ["DARDANUS_BRIDGE_PORT", "DARDANUS_BRIDGE_TOKEN", "CLAUDE_CODE_PLUGIN_DIR_WATCH"] {
+    for name in ["MONOLITH_BRIDGE_PORT", "MONOLITH_BRIDGE_TOKEN", "CLAUDE_CODE_PLUGIN_DIR_WATCH"] {
         assert!(!names.iter().any(|n| n.eq_ignore_ascii_case(name)), "{name} in {names:?}");
     }
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap();
@@ -204,7 +204,7 @@ async fn a_url_card_closes_on_elicitation_complete_without_an_answer() {
     assert_eq!(closed.payload["reason"], "completed");
     assert_eq!(closed.payload["requestId"], opened.payload["request"]["id"]);
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    assert_eq!(responses(&h), 0, "Dardanus chose no answer for the user");
+    assert_eq!(responses(&h), 0, "Monolith chose no answer for the user");
     assert!(chat.open_interactions().is_empty());
     let e = chat.answer(request_id(&opened), pick("open-url")).await.unwrap_err();
     assert_eq!(error_code(&e), Some("notOpen"));

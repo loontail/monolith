@@ -44,12 +44,12 @@ export const attention = area(['attention.'], {
   'attention.cli.updated': 'CLI updated · re-verify',
   'attention.cli.updatedTitle': 'Claude Code updated: re-verify',
   'attention.cli.updatedBody':
-    'Claude Code is now {version}; Dardanus was verified with {verified}. Chats keep working, but some details may differ until Dardanus is checked with this version.',
+    'Claude Code is now {version}; Monolith was verified with {verified}. Chats keep working, but some details may differ until Monolith is checked with this version.',
   'attention.cli.gotIt': 'Got it',
   'attention.cli.open': 'Command line settings',
   // Settings › Notifications.
   'attention.section': 'Notifications',
-  'attention.section.body': 'Windows notifications, shown only while Dardanus is not the active window.',
+  'attention.section.body': 'Windows notifications, shown only while Monolith is not the active window.',
   'attention.setting.needsYou': 'When a chat needs you',
   'attention.setting.needsYou.note': 'A permission, a question, a plan or a form waits for you.',
   'attention.setting.finished': 'When a chat finishes',

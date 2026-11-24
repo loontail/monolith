@@ -14,8 +14,8 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use dardanus_adapter_claude::structured::{EXIT_GRACE, UserAction, end_all};
-use dardanus_core::{SessionId, SessionStatus};
+use monolith_adapter_claude::structured::{EXIT_GRACE, UserAction, end_all};
+use monolith_core::{SessionId, SessionStatus};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_specta::Event as _;
@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn no_running_sessions_means_no_dialog() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         assert!(running_sessions(&rt).is_empty());
         rt.quit_confirmed.store(true, Ordering::Release);

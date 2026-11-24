@@ -62,21 +62,21 @@ describe('which view opens a file (W3-06b)', () => {
     expect(mayNotPlay('movie.mp4')).toBe(false);
   });
 
-  it('builds dardanus-fs addresses only from a root the core handed out', () => {
+  it('builds monolith-fs addresses only from a root the core handed out', () => {
     const root = {
       id: 'r1',
-      fileBase: 'http://dardanus-fs.localhost/r/tok/',
-      thumbBase: 'http://dardanus-fs.localhost/t/tok/',
+      fileBase: 'http://monolith-fs.localhost/r/tok/',
+      thumbBase: 'http://monolith-fs.localhost/t/tok/',
     };
     expect(encodePath('docs/a b#?.png')).toBe('docs/a%20b%23%3F.png');
-    expect(fileUrl(root, 'docs/a b.png')).toBe('http://dardanus-fs.localhost/r/tok/docs/a%20b.png');
-    expect(thumbUrl(root, 'x.png', 5000)).toBe('http://dardanus-fs.localhost/t/tok/x.png?w=1024');
+    expect(fileUrl(root, 'docs/a b.png')).toBe('http://monolith-fs.localhost/r/tok/docs/a%20b.png');
+    expect(thumbUrl(root, 'x.png', 5000)).toBe('http://monolith-fs.localhost/t/tok/x.png?w=1024');
     // Anything that is not the protocol's own base gives no address at all.
     expect(fileUrl({ ...root, fileBase: 'https://example.com/' }, 'x.png')).toBeNull();
     expect(fileUrl({ ...root, fileBase: '' }, 'x.png')).toBeNull();
     useFileUrls((_, path) => `data:test,${path}`);
     expect(fileUrl(root, 'x.png')).toBe('data:test,x.png');
     useFileUrls(null);
-    expect(fileUrl(root, 'x.png')).toBe('http://dardanus-fs.localhost/r/tok/x.png');
+    expect(fileUrl(root, 'x.png')).toBe('http://monolith-fs.localhost/r/tok/x.png');
   });
 });

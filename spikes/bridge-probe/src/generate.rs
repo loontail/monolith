@@ -2,7 +2,7 @@
 //! (brief A.1, corrected by B2: verification-2026-11-22/hooks.md, mods.md, settings.md,
 //! otel.md).
 //!
-//! Layout under the runtime root (`%LOCALAPPDATA%\Dardanus-dev\runtime\s2-<random>\`):
+//! Layout under the runtime root (`%LOCALAPPDATA%\Monolith-dev\runtime\s2-<random>\`):
 //!
 //! ```text
 //! bin\relay.exe                       copy of the relay (exec-form hook + statusline)
@@ -12,7 +12,7 @@
 //! settings.json                       the --settings file, merged into the dev guard
 //! ```
 //!
-//! No generated file contains a token: hook headers reference `$DARDANUS_BRIDGE_TOKEN`
+//! No generated file contains a token: hook headers reference `$MONOLITH_BRIDGE_TOKEN`
 //! and the CLI interpolates it from its own environment (hooks.md:501-510), the mod
 //! reads it with `$.env.get`, and the OTLP header travels only in the process
 //! environment (brief §9.3).
@@ -23,9 +23,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value, json};
 
-/// Manifest name. Distinctive and Dardanus-specific (B2 MOD-07, HOOK-59, SET-12): it
+/// Manifest name. Distinctive and Monolith-specific (B2 MOD-07, HOOK-59, SET-12): it
 /// must not start with `claude-`, `anthropic-` or `cc-plugin-` (plugins__manifest-reference.md:174).
-pub const PLUGIN_NAME: &str = "dardanus-bridge-spike";
+pub const PLUGIN_NAME: &str = "monolith-bridge-spike";
 /// The fixed mod template, embedded in the binary (brief A.4, §3.9).
 pub const MOD_TEMPLATE: &str = include_str!("../mod/register.js");
 
@@ -91,7 +91,7 @@ pub const OWN_SETTINGS_KEYS: &[&str] = &[
 ];
 
 /// Keys that must never appear in the generated settings, whatever their source
-/// (brief §3.2, §3.4, §3.7; B2 SET-13; scripts/lib/DardanusDev.psm1 ForbiddenSettingsKeys).
+/// (brief §3.2, §3.4, §3.7; B2 SET-13; scripts/lib/MonolithDev.psm1 ForbiddenSettingsKeys).
 pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
     "apiKeyHelper",
     "awsAuthRefresh",
@@ -124,7 +124,7 @@ pub struct Options<'a> {
     pub port: u16,
     /// The relay binary to copy into `bin\`.
     pub relay_source: &'a Path,
-    /// The dev guard (`DARDANUS_DEV_CLAUDE_SETTINGS`), a JSON object.
+    /// The dev guard (`MONOLITH_DEV_CLAUDE_SETTINGS`), a JSON object.
     pub guard: &'a Value,
     /// Write `allowedHttpHookUrls` / `httpHookAllowedEnvVars` (see `settings_json`).
     pub hook_allowlist: bool,
@@ -203,8 +203,8 @@ pub fn manifest_json() -> Value {
     json!({
         "name": PLUGIN_NAME,
         "version": "0.0.0",
-        "description": "Dardanus S2 bridge spike: observe-only hooks and mod, generated per run",
-        "author": { "name": "The Dardanus Authors" }
+        "description": "Monolith S2 bridge spike: observe-only hooks and mod, generated per run",
+        "author": { "name": "The Monolith Authors" }
     })
 }
 
@@ -257,7 +257,7 @@ pub fn hooks_json(port: u16, relay: &Path, permission_timeout_s: u64) -> Value {
         );
     }
     json!({
-        "description": "Dardanus S2 bridge spike: observe-only HTTP hooks, exec-form SessionStart relay and the bridge mod",
+        "description": "Monolith S2 bridge spike: observe-only HTTP hooks, exec-form SessionStart relay and the bridge mod",
         "hooks": Value::Object(hooks),
         "modules": ["./register.js"]
     })
@@ -287,7 +287,7 @@ pub fn otel_env(port: u16) -> Map<String, Value> {
     put("CLAUDE_CODE_ENABLE_TELEMETRY", "1".into());
     put("OTEL_METRICS_EXPORTER", "otlp".into());
     put("OTEL_LOGS_EXPORTER", "otlp".into());
-    // B2 OTEL-18/OTEL-24: Dardanus uses no traces; pin the selector off.
+    // B2 OTEL-18/OTEL-24: Monolith uses no traces; pin the selector off.
     put("OTEL_TRACES_EXPORTER", "none".into());
     // monitoring-usage.md:113: explicit protocol; per-signal values replace the generic
     // one for their signal (monitoring-usage.md:104), so both are pinned (B2 OTEL-18).
@@ -517,8 +517,8 @@ pub fn lint_mod(source: &str) -> Vec<String> {
         rest = &tail[ident.len().min(tail.len())..];
     }
     for name in quoted_after(&code, "$.env.get('") {
-        if !name.starts_with("DARDANUS_") {
-            problems.push(format!("reads a non-DARDANUS_ variable: {name}"));
+        if !name.starts_with("MONOLITH_") {
+            problems.push(format!("reads a non-MONOLITH_ variable: {name}"));
         }
     }
     if code.contains("$.env.set") || code.contains("on(\"") || code.contains("on(`") {
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(hooks["MessageDisplay"][0]["hooks"][0]["timeout"], 1);
         assert_eq!(
             hooks["PreToolUse"][0]["hooks"][0]["headers"]["Authorization"],
-            "Bearer $DARDANUS_BRIDGE_TOKEN"
+            "Bearer $MONOLITH_BRIDGE_TOKEN"
         );
         assert_eq!(h["modules"], json!(["./register.js"]));
     }

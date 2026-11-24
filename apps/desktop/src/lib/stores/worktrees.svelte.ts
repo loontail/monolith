@@ -3,7 +3,7 @@
 // create dialog and the removal dialog. Reads (the plan, the list, the removal checks) run
 // when the user turns the toggle on or opens a dialog. Every write is a method a click calls:
 // create (git runs the repository's hooks, only after the project's trust, C10), remove
-// (after the BG-56 checks) and Open folder (C4). Dardanus never fetches, commits or pushes.
+// (after the BG-56 checks) and Open folder (C4). Monolith never fetches, commits or pushes.
 
 import { SvelteMap } from 'svelte/reactivity';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
@@ -67,7 +67,7 @@ export interface WorktreeDeps {
 }
 
 export class WorktreesStore {
-  /** Dardanus worktrees by id, removed ones included (their chats still show the branch). */
+  /** Monolith worktrees by id, removed ones included (their chats still show the branch). */
   readonly byId = new SvelteMap<WorktreeId, Worktree>();
   /** The home composer's chip per project. */
   readonly home = new SvelteMap<ProjectId, HomeWorktree>();

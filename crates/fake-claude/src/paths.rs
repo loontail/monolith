@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn sanitizes_like_the_cli() {
-        assert_eq!(sanitize(r"e:\workspace\dardanus"), "e--workspace-dardanus");
+        assert_eq!(sanitize(r"e:\workspace\monolith"), "e--workspace-monolith");
         assert_eq!(sanitize("/home/u/my.project"), "-home-u-my-project");
         let long = "a".repeat(250);
         let s = sanitize(&long);

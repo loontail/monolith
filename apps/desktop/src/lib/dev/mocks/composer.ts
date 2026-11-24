@@ -88,14 +88,14 @@ export const composer: MockArea = {
           code: 'runtimeFilesChanged',
           files: ['settings.json'],
           message:
-            "Dardanus's files for this chat were changed while it ran. Its requests are now denied; stop the chat to be safe.",
+            "Monolith's files for this chat were changed while it ran. Its requests are now denied; stop the chat to be safe.",
         }),
       );
     if (world.flags.has('internal-error'))
       later(300, () =>
         s.emit('warning', {
           code: 'internalError',
-          message: 'Dardanus hit an internal error in this chat; stop it and start a new one.',
+          message: 'Monolith hit an internal error in this chat; stop it and start a new one.',
         }),
       );
   },

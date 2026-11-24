@@ -293,7 +293,7 @@ describe('the review queue (W4-03)', () => {
     expect(s.queue.pendingIn([s.chat], normPath(B)).map((p) => p.change.id)).toEqual(['b1#0', 'b2#0']);
     // Another run reads them back; unreadable storage only brings the changes back.
     expect(s.make().count('c1')).toBe(2);
-    s.stored.set('dardanus.review.c1', '{');
+    s.stored.set('monolith.review.c1', '{');
     expect(s.make().count('c1')).toBe(4);
     s.queue.keepAll('c1');
     expect(marks(s.queue)).toEqual([]);

@@ -1,10 +1,10 @@
-//! `dardanus-view` (ide §5.4): serves the bundled viewer pages in `view/`, each response
+//! `monolith-view` (ide §5.4): serves the bundled viewer pages in `view/`, each response
 //! with the frame CSP. `?csp=` picks a variant so the probe can compare:
 //! `frame` (ide §5.4 as written), `self-connect` (the same with `connect-src 'self'`),
 //! `none` (no CSP header: the control).
 //!
-//! Two transports share `serve`: Tauri's registered scheme (`http://dardanus-view.localhost`)
-//! and a raw WebView2 handler (`http://dardanus-view2.localhost`, see rawview.rs) that
+//! Two transports share `serve`: Tauri's registered scheme (`http://monolith-view.localhost`)
+//! and a raw WebView2 handler (`http://monolith-view2.localhost`, see rawview.rs) that
 //! Tauri does not know about.
 
 use std::borrow::Cow;

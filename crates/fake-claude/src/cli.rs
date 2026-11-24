@@ -1,5 +1,5 @@
 //! Command-line parsing that mimics the real CLI's commander.js behaviour closely enough
-//! for Dardanus's tests: the same option names, value arities and choice lists, the
+//! for Monolith's tests: the same option names, value arities and choice lists, the
 //! same error texts for unknown options, and exit code 1 on any parse error.
 
 use std::collections::BTreeMap;
@@ -50,7 +50,7 @@ const fn var(names: &'static [&'static str], key: &'static str, meta: &'static s
 pub const PERMISSION_MODES: &[&str] =
     &["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan", "default"];
 
-/// Root options fake-claude simulates: the flags Dardanus passes (brief 12.2 and
+/// Root options fake-claude simulates: the flags Monolith passes (brief 12.2 and
 /// verification-2026-11-22/cli-help.md CLI-H14) plus the fake-only `--flood`.
 const ROOT: &[Spec] = &[
     val(&["--plugin-dir"], "plugin-dir", "<path>"),
@@ -193,7 +193,7 @@ const MCP_LOGOUT: &[Spec] = &[flag(&["-h", "--help"], "help")];
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
 
 /// Real 2.1.330 root options that fake-claude deliberately does not simulate. Passing one
-/// is an error, so a Dardanus test notices when the app passes something it should not
+/// is an error, so a Monolith test notices when the app passes something it should not
 /// (for example `--bare`, brief §3.7).
 const REAL_UNSIMULATED: &[&str] = &[
     "--agent",
@@ -725,7 +725,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_flags_dardanus_passes() {
+    fn parses_the_flags_monolith_passes() {
         let Invocation::Root(p) = parse(&args(&[
             "--plugin-dir",
             "a",

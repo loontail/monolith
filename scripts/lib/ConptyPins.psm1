@@ -1,5 +1,5 @@
 # Pinned files of the bundled ConPTY (ADR 0002): the NuGet package
-# Microsoft.Windows.Console.ConPTY (MIT) and the files Dardanus takes from it.
+# Microsoft.Windows.Console.ConPTY (MIT) and the files Monolith takes from it.
 #
 # Shared by scripts\fetch-conpty.ps1 (download and cache verification) and
 # scripts\prepare-native.ps1 (re-hash after every copy). When the package version changes,
@@ -12,7 +12,7 @@ $script:Version = '1.25.261109001'
 $script:PackageSha256 = '3D77F535DF848E44225C2A8912AC844FECB23F3057732B639F3034B587496F09'
 
 # Path: where the file sits in the cache (<CacheRoot>\<Version>\). conpty.dll (win-x64) and
-# the two OpenConsole.exe builds use the layout Dardanus ships next to dardanus.exe; the
+# the two OpenConsole.exe builds use the layout Monolith ships next to monolith.exe; the
 # win-arm64 conpty.dll is kept apart and staged as conpty.dll only for arm64 builds.
 # Optional: x64 builds do not need it, so an offline run may leave it missing.
 $script:Files = @(

@@ -18,7 +18,7 @@ const home = view('home');
 const side = view('side', 'signedOut');
 const gone = view('gone', 'signedIn', true);
 const VIEWS = [work, home, side, gone];
-const project = { id: 'p1', path: 'C:\\src\\dardanus' };
+const project = { id: 'p1', path: 'C:\\src\\monolith' };
 const rule = (pattern: string, profileId: string, warn = false): FolderRule => ({ pattern, profileId, warn });
 
 function inputs(over: Partial<AccountInputs<ProfileView>> = {}): AccountInputs<ProfileView> {
@@ -48,7 +48,7 @@ describe('resolveAccount (profiles.md 3.2)', () => {
   const all = {
     pick: 'side',
     projectDefaults: [{ projectId: 'p1', profileId: 'home' }],
-    rules: [rule('C:\\src\\**', 'work'), rule('C:\\src\\dardanus\\**', 'side')],
+    rules: [rule('C:\\src\\**', 'work'), rule('C:\\src\\monolith\\**', 'side')],
     chats: recent,
     saved: 'home',
   };
@@ -69,16 +69,16 @@ describe('resolveAccount (profiles.md 3.2)', () => {
 
   it('names the rule it used: the longest folder, the first on a tie', () => {
     const r = resolveAccount(inputs({ rules: all.rules }));
-    expect(r?.reason).toEqual({ kind: 'rule', rule: rule('C:\\src\\dardanus\\**', 'side') });
+    expect(r?.reason).toEqual({ kind: 'rule', rule: rule('C:\\src\\monolith\\**', 'side') });
     const longer = [
       rule('C:\\src\\*\\**', 'home'),
-      rule('C:\\src\\d*\\**', 'work'),
+      rule('C:\\src\\m*\\**', 'work'),
       rule('C:\\*rc\\**', 'side'),
     ];
-    expect(specificity('C:\\src\\d*\\**')).toBeGreaterThan(specificity('C:\\src\\*\\**'));
+    expect(specificity('C:\\src\\m*\\**')).toBeGreaterThan(specificity('C:\\src\\*\\**'));
     expect(resolveAccount(inputs({ rules: longer }))?.view.profile.id).toBe('work');
-    const tie = [rule('C:\\src\\*s\\**', 'home'), rule('C:\\src\\d*\\**', 'work')];
-    expect(specificity('C:\\src\\*s\\**')).toBe(specificity('C:\\src\\d*\\**'));
+    const tie = [rule('C:\\src\\*h\\**', 'home'), rule('C:\\src\\m*\\**', 'work')];
+    expect(specificity('C:\\src\\*h\\**')).toBe(specificity('C:\\src\\m*\\**'));
     expect(resolveAccount(inputs({ rules: tie }))?.view.profile.id).toBe('home');
     expect(resolveAccount(inputs({ rules: [...tie].reverse() }))?.view.profile.id).toBe('work');
     expect(resolved({ rules: [rule('D:\\work\\**', 'side')] })).toEqual(['work', 'first']);
@@ -90,7 +90,7 @@ describe('resolveAccount (profiles.md 3.2)', () => {
       resolved({ ...all, pick: null, projectDefaults: [{ projectId: 'p1', profileId: 'gone' }] }),
     ).toEqual(['side', 'rule']);
     expect(
-      resolved({ ...all, pick: null, projectDefaults: [], rules: [rule('C:\\src\\dardanus\\**', 'gone')] }),
+      resolved({ ...all, pick: null, projectDefaults: [], rules: [rule('C:\\src\\monolith\\**', 'gone')] }),
     ).toEqual(['work', 'recent']);
     expect(
       resolved({
@@ -229,16 +229,16 @@ describe('folder-rule patterns (as accounts.rs `normalize_pattern`)', () => {
   });
 
   it('matches folders without case, `*` within a name and `**` across folders', () => {
-    expect(matchesPattern('C:\\src\\dardanus', 'C:\\src\\**')).toBe(true);
+    expect(matchesPattern('C:\\src\\monolith', 'C:\\src\\**')).toBe(true);
     expect(matchesPattern('C:\\src', 'C:\\src\\**')).toBe(true);
-    expect(matchesPattern('c:\\SRC\\Dardanus\\apps', 'C:\\src\\dardanus\\**')).toBe(true);
+    expect(matchesPattern('c:\\SRC\\Monolith\\apps', 'C:\\src\\monolith\\**')).toBe(true);
     expect(matchesPattern('C:\\srcx\\a', 'C:\\src\\**')).toBe(false);
     expect(matchesPattern('C:\\src\\client-a\\web', 'C:\\src\\client-*\\**')).toBe(true);
     expect(matchesPattern('C:\\src\\client-a\\web', 'C:\\src\\client-*')).toBe(false);
     expect(matchesPattern('C:\\src\\a\\b\\tests', 'C:\\src\\**\\tests')).toBe(true);
     expect(matchesPattern('C:\\src\\tests', 'C:\\src\\**\\tests')).toBe(true);
-    expect(matchesPattern('C:\\src\\dardanus', 'C:\\src\\dardanus')).toBe(true);
-    expect(matchesPattern('C:\\src\\dardanus\\x', 'C:\\src\\dardanus')).toBe(false);
+    expect(matchesPattern('C:\\src\\monolith', 'C:\\src\\monolith')).toBe(true);
+    expect(matchesPattern('C:\\src\\monolith\\x', 'C:\\src\\monolith')).toBe(false);
     expect(matchesPattern('\\\\?\\C:\\src\\x', 'C:\\src\\**')).toBe(true);
     expect(matchesPattern('\\\\nas\\team\\proj', '\\\\NAS\\team\\**')).toBe(true);
     expect(matchesPattern('D:\\src\\x', 'C:\\src\\**')).toBe(false);
@@ -250,8 +250,8 @@ describe('folder-rule patterns (as accounts.rs `normalize_pattern`)', () => {
   });
 
   it('picks the longest literal pattern', () => {
-    const rules = [rule('C:\\**', 'a'), rule('C:\\src\\**', 'b'), rule('C:\\src\\dardanus\\**', 'c')];
-    expect(matchRule('C:\\src\\dardanus\\apps', rules)?.profileId).toBe('c');
+    const rules = [rule('C:\\**', 'a'), rule('C:\\src\\**', 'b'), rule('C:\\src\\monolith\\**', 'c')];
+    expect(matchRule('C:\\src\\monolith\\apps', rules)?.profileId).toBe('c');
     expect(matchRule('C:\\src\\other', rules)?.profileId).toBe('b');
     expect(matchRule('C:\\tmp', rules)?.profileId).toBe('a');
     expect(matchRule('D:\\tmp', rules)).toBeNull();

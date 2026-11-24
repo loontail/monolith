@@ -1,6 +1,6 @@
 <script lang="ts">
   // A language server's stderr (W4-10): read from memory on the user's click, never written to
-  // Dardanus's logs or to disk.
+  // Monolith's logs or to disk.
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';

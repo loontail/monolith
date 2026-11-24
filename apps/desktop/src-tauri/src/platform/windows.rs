@@ -396,7 +396,7 @@ pub fn registry_value_exists(hive: Hive, key: &str, name: &str) -> io::Result<bo
     }
 }
 
-/// The AppUserModelID this process set for itself, if any (Dardanus sets none today; a
+/// The AppUserModelID this process set for itself, if any (Monolith sets none today; a
 /// later version or a host could).
 pub fn explicit_app_user_model_id() -> Option<String> {
     // SAFETY: on success the string belongs to us and is freed with CoTaskMemFree below.

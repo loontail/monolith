@@ -29,13 +29,13 @@ export const bypass = area(['bypass.'], {
   'bypass.dialog.anything':
     'Claude can change or delete anything in this folder and run any command, without asking.',
   'bypass.dialog.noPrompts':
-    'No prompts for edits, commands or network access, including in .git, .claude, Dardanus’s runtime plugin and the --settings file of this chat.',
+    'No prompts for edits, commands or network access, including in .git, .claude, Monolith’s runtime plugin and the --settings file of this chat.',
   'bypass.dialog.notSandbox':
     'This folder is not the container or virtual machine the Claude Code documentation asks for, and neither is a worktree.',
   'bypass.dialog.noBashSandbox': 'Native Windows has no Bash sandbox: commands run with your own rights.',
   'bypass.dialog.plan': 'Plan mode stops blocking edits.',
   'bypass.dialog.remain':
-    'Deny rules, ask rules and the actions Claude Code always asks about still ask, and Dardanus’s browser site approvals still apply.',
+    'Deny rules, ask rules and the actions Claude Code always asks about still ask, and Monolith’s browser site approvals still apply.',
   'bypass.dialog.scope': 'This chat only, until you turn it off. It is never a default for other chats.',
   'bypass.dialog.worktree':
     'Safer: a worktree chat works on a copy of the project. Start one with the Worktree chip in a new chat.',

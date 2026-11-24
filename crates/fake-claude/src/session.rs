@@ -107,7 +107,7 @@ fn knob_on(name: &str) -> bool {
 }
 
 /// `FAKE_CLAUDE_FORK_KEEPS_ID`: `--fork-session` is ignored and the resumed conversation
-/// keeps its id (a CLI that did not fork; Dardanus's init guard stops it, W3-12).
+/// keeps its id (a CLI that did not fork; Monolith's init guard stops it, W3-12).
 fn fork_keeps_id() -> bool {
     knob_on("FAKE_CLAUDE_FORK_KEEPS_ID")
 }

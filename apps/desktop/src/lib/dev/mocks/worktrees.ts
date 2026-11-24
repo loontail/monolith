@@ -11,8 +11,8 @@ import { initScript } from './session';
 import type { MockChat } from './sidebar';
 import type { MockWorld } from './world';
 
-const CHECKOUT = 'C:\\src\\dardanus';
-const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Dardanus\\worktrees\\5d1c0e9a2b7f';
+const CHECKOUT = 'C:\\src\\monolith';
+const HOME = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\worktrees\\5d1c0e9a2b7f';
 const FLAGS = ['worktree', 'worktree-untrusted', 'worktree-dirty'];
 
 interface State {
@@ -39,7 +39,7 @@ function seeded(world: MockWorld): Worktree {
     id: 'wt-mock1',
     projectId: 'mockp1',
     path: `${HOME}\\cedar-3f2`,
-    branch: 'dardanus/cedar-3f2',
+    branch: 'monolith/cedar-3f2',
     base: 'main',
     baseCommit: '3f2a9c1e',
     mainCheckout: CHECKOUT,
@@ -74,7 +74,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     name: '',
     branch: '',
     path: '',
-    location: 'dardanusHome',
+    location: 'monolithHome',
     hooksDir: null,
     hooksPathSetting: null,
     hooks: [],
@@ -101,7 +101,7 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     ],
     defaultBase: 'main',
     name,
-    branch: `dardanus/${name}`,
+    branch: `monolith/${name}`,
     path: `${HOME}\\${name}`,
     hooksDir: `${CHECKOUT}\\.githooks`,
     hooksPathSetting: '.githooks',
@@ -133,8 +133,8 @@ function check(world: MockWorld, w: Worktree): RemovalCheck {
   const checks: RemovalItem[] = [
     dirty
       ? item('changes', 'blocks', 3, [
-          'crates/dardanus-adapter-claude/src/plugin.rs',
-          'crates/dardanus-adapter-claude/src/adapter.rs',
+          'crates/monolith-adapter-claude/src/plugin.rs',
+          'crates/monolith-adapter-claude/src/adapter.rs',
           'docs/design/worktrees.md',
         ])
       : item('changes', 'ok'),
@@ -144,7 +144,7 @@ function check(world: MockWorld, w: Worktree): RemovalCheck {
     dirty ? item('unpushed', 'warns', 2) : item('unpushed', 'ok'),
     live.length > 0 ? item('liveChats', 'blocks', live.length, live) : item('liveChats', 'ok'),
     item('cliWorktrees', 'ok'),
-    item('outsideSessions', 'unknown', 0, [], 'sessions started outside Dardanus cannot be seen'),
+    item('outsideSessions', 'unknown', 0, [], 'sessions started outside Monolith cannot be seen'),
     item('locked', 'ok'),
     item('savedApprovals', 'warns', 1),
   ];
@@ -180,7 +180,7 @@ export const worktrees: MockArea = {
     if (!world.chats.some((c) => c.id === CHAT.id)) return;
     const session = world.session(world.chat(CHAT.id));
     const script = new Script('mw1');
-    script.status('idle', 0).user('Pin DARDANUS_BRIDGE_PORT through the generated --settings env.');
+    script.status('idle', 0).user('Pin MONOLITH_BRIDGE_PORT through the generated --settings env.');
     script.text(
       'Done in the worktree: the generated settings now carry the port, and the relay refuses an environment that disagrees.',
     );
@@ -200,13 +200,13 @@ export const worktrees: MockArea = {
         if (!world.trusted.has(projectId))
           return fail('trustRequired', 'The project folder is not trusted yet; git would run its hooks.');
         const s = state(world);
-        if (s.worktrees.some((w) => w.branch === `dardanus/${name}` && !w.removedAt))
-          return fail('worktreeExists', `dardanus/${name} exists already.`);
+        if (s.worktrees.some((w) => w.branch === `monolith/${name}` && !w.removedAt))
+          return fail('worktreeExists', `monolith/${name} exists already.`);
         const w: Worktree = {
           ...seeded(world),
           id: `wt-mock${world.nextId() + 1}`,
           path: `${HOME}\\${name}`,
-          branch: `dardanus/${name}`,
+          branch: `monolith/${name}`,
           base,
           ports: { start: 41000 + s.worktrees.length * 10, count: 10 },
           createdAt: Date.now(),

@@ -1,5 +1,5 @@
 //! The second viewer-origin transport: a WebView2 `WebResourceRequested` handler of our own
-//! for `http://dardanus-view2.localhost/*`, installed on the main webview only. Tauri does
+//! for `http://monolith-view2.localhost/*`, installed on the main webview only. Tauri does
 //! not list this host among its custom protocols, so `Webview::is_local_url` classifies IPC
 //! from it as Remote (tauri 2.12.7 `webview/mod.rs`), and the ACL refuses app commands.
 //! wry's own handler ignores URIs it does not own, so both handlers coexist.
@@ -16,7 +16,7 @@ use windows::core::{HSTRING, Interface, PWSTR};
 
 use crate::{Shared, viewproto};
 
-pub const ORIGIN: &str = "http://dardanus-view2.localhost";
+pub const ORIGIN: &str = "http://monolith-view2.localhost";
 
 pub fn install(pw: &tauri::webview::PlatformWebview, s: Arc<Shared>) {
     // SAFETY: COM calls on the webview's own thread (with_webview runs on the main thread).

@@ -1,14 +1,14 @@
 //! The workspace read commands (W3-06a): listings, stat, path resolution, text, byte
 //! ranges, line indexes, table pages, capability URLs and `open_external`. Each takes a
-//! root id and a relative path, and every one goes through `dardanus-workspace`'s guard.
+//! root id and a relative path, and every one goes through `monolith-workspace`'s guard.
 
 use std::sync::Arc;
 
-use dardanus_core::RootId;
-use dardanus_core::workspace::{
+use monolith_core::RootId;
+use monolith_core::workspace::{
     FsErrorCode, FsListing, FsStat, LineIndexInfo, RootPath, TablePage, TextFile, TextLines,
 };
-use dardanus_workspace::{FS_ORIGIN, Workspace};
+use monolith_workspace::{FS_ORIGIN, Workspace};
 use serde::Serialize;
 use tauri::State;
 use tauri::ipc::{InvokeResponseBody, IpcResponse};
@@ -109,9 +109,9 @@ impl specta::Type for FsBytes {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenTextHeader {
-    meta: dardanus_core::workspace::TextMeta,
-    version: dardanus_core::workspace::FileVersion,
-    access: dardanus_core::workspace::FileAccess,
+    meta: monolith_core::workspace::TextMeta,
+    version: monolith_core::workspace::FileVersion,
+    access: monolith_core::workspace::FileAccess,
 }
 
 /// A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
@@ -142,7 +142,7 @@ pub async fn fs_open_text(
         }
         let file = ws.read_text(&root, &path, encoding.as_deref()).map_err(fs_error)?;
         // A file the write path would refuse opens read-only (the core refuses the write anyway).
-        let access = ws.access(&root, &path).unwrap_or(dardanus_core::workspace::FileAccess::ReadOnlyRoot);
+        let access = ws.access(&root, &path).unwrap_or(monolith_core::workspace::FileAccess::ReadOnlyRoot);
         let header = serde_json::to_vec(&OpenTextHeader { meta: file.meta, version: file.version, access })
             .map_err(|_| fs_error(FsErrorCode::Unavailable))?;
         let len = u32::try_from(header.len()).map_err(|_| fs_error(FsErrorCode::Unavailable))?;
@@ -209,7 +209,7 @@ pub async fn fs_table_page(
     blocking(move || ws.table_page(&root, &path, start, count).map_err(fs_error)).await
 }
 
-/// A capability URL for one file (`http://dardanus-fs.localhost/c/<token>`), for a viewer
+/// A capability URL for one file (`http://monolith-fs.localhost/c/<token>`), for a viewer
 /// frame; it ends with `fs_capability_revoke` (the tab closes) or the app run.
 #[tauri::command]
 #[specta::specta]

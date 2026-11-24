@@ -85,6 +85,6 @@ export const viewers = area(['frame.', 'model3d.'], {
   'model3d.limit.depth': 'This model nests {count} levels or more; up to {cap} are shown here.',
   'model3d.cad.installed': 'STEP, IGES and BREP need a CAD program. FreeCAD is installed here.',
   'model3d.cad.missing':
-    'STEP, IGES and BREP need a CAD program, which Dardanus does not include. With FreeCAD installed, it is offered here.',
+    'STEP, IGES and BREP need a CAD program, which Monolith does not include. With FreeCAD installed, it is offered here.',
   'model3d.cad.open': 'Open in {app}',
 });

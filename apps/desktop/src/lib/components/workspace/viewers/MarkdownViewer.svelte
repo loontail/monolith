@@ -1,7 +1,7 @@
 <script lang="ts">
   // Markdown, rendered (W3-06b; ide-program §2.2): the chat's safe node-tree renderer (no
   // HTML string, raw HTML as text), formulas through KaTeX, and images relative to the file
-  // inside its own root only, through `dardanus-fs` (the guard checks each one). Remote
+  // inside its own root only, through `monolith-fs` (the guard checks each one). Remote
   // images stay text; links to the web go through the confirm dialog.
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';

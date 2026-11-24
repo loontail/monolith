@@ -8,7 +8,7 @@ import { area } from './area';
 export const permissions = area(['permissions.'], {
   'permissions.section': 'Permissions',
   'permissions.section.body':
-    'The rules a running chat’s Claude Code applies, and where each one comes from. Dardanus shows them and never changes them.',
+    'The rules a running chat’s Claude Code applies, and where each one comes from. Monolith shows them and never changes them.',
   'permissions.empty': 'The rules this chat’s Claude Code applies show here while it runs.',
   'permissions.notRunning':
     'Claude Code is not running for this chat. The rules show once it runs again, for example after your next message.',
@@ -24,7 +24,7 @@ export const permissions = area(['permissions.'], {
   'permissions.managedOnly':
     'Your organization allows only its own rules. Rules from other settings files are listed, but they are not in effect.',
   'permissions.withheld': 'Claude Code left part of this list out.',
-  'permissions.truncated': 'The list is longer than Dardanus shows; some entries are left out.',
+  'permissions.truncated': 'The list is longer than Monolith shows; some entries are left out.',
   'permissions.errors.title': 'Settings files Claude Code skipped',
   'permissions.errors.body': 'Their rules are not in effect and not listed.',
   'permissions.errors.wholeFile': 'the whole file',
@@ -43,7 +43,7 @@ export const permissions = area(['permissions.'], {
   'permissions.source.projectSettings': 'This project, for everyone',
   'permissions.source.userSettings': 'All your projects',
   'permissions.source.policySettings': 'Your organization',
-  'permissions.source.flagSettings': 'Dardanus’s launch settings',
+  'permissions.source.flagSettings': 'Monolith’s launch settings',
   'permissions.source.command': 'Granted by a command',
   'permissions.source.mcpMount': 'An MCP server',
   'permissions.source.toolsNarrowing': 'The tool list',
@@ -55,7 +55,7 @@ export const permissions = area(['permissions.'], {
   'permissions.file.userSettings': 'settings.json in your Claude Code folder',
   'permissions.where.managed': 'Managed by your organization',
   'permissions.where.session': 'Ends when Claude Code restarts',
-  'permissions.where.launch': 'Keeps Claude Code out of Dardanus’s own data',
+  'permissions.where.launch': 'Keeps Claude Code out of Monolith’s own data',
   'permissions.where.file': 'Saved in {file}',
   'permissions.where.fileUnknown': 'Saved in a settings file',
   'permissions.where.command': 'A command granted it for this chat',
@@ -72,7 +72,7 @@ export const permissions = area(['permissions.'], {
   'permissions.folders.nextStart': 'From the next start of this chat',
   'permissions.folders.none': 'None besides the working folder.',
   'permissions.footnote':
-    'Dardanus never changes these rules. A rule is saved only when you pick an “Always allow” option on a request; Claude Code then saves it where that option says.',
+    'Monolith never changes these rules. A rule is saved only when you pick an “Always allow” option on a request; Claude Code then saves it where that option says.',
   'permissions.settings.pick': 'Rules of',
   'permissions.settings.none':
     'Rules come from Claude Code while a chat runs. Open or start a chat to see the rules it applies.',

@@ -3,7 +3,7 @@
 //!
 //! - **Account meta** per profile (`profile.meta.<id>`): the plan the CLI last reported
 //!   (`initialize.account.subscriptionType`, checked by the adapter; nothing else of
-//!   `account` reaches Dardanus) and the kind the user confirmed, with the ZDR and HIPAA
+//!   `account` reaches Monolith) and the kind the user confirmed, with the ZDR and HIPAA
 //!   answers for an organization account. The plan is a hint only; nothing chooses an
 //!   account by it.
 //! - **Project defaults** (`accounts.projectDefaults`) and **folder rules**
@@ -13,12 +13,12 @@
 //!   nothing here reads usage, limits or errors.
 //! - **Continue in a terminal**: the command line that resumes a chat's conversation in the
 //!   user's own terminal (`CLAUDE_CONFIG_DIR=<folder> claude --resume <id>`). It carries a
-//!   folder path and a conversation id, never a credential (C2); Dardanus runs nothing.
+//!   folder path and a conversation id, never a credential (C2); Monolith runs nothing.
 
 use std::sync::Arc;
 
-use dardanus_adapter_claude::vendor;
-use dardanus_core::{ProfileId, ProjectId, SessionId, Timestamp};
+use monolith_adapter_claude::vendor;
+use monolith_core::{ProfileId, ProjectId, SessionId, Timestamp};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -50,7 +50,7 @@ pub enum AccountKind {
     Organization,
 }
 
-/// What Dardanus knows about an account besides its sign-in. No e-mail, no organization
+/// What Monolith knows about an account besides its sign-in. No e-mail, no organization
 /// name, no usage.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -99,7 +99,7 @@ pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, plan: &str, at: Times
 
 /// `[a-z_]{1,32}` (the adapter's check, again before anything is stored).
 fn valid_plan(plan: &str) -> bool {
-    dardanus_adapter_claude::stream::plan_word(plan)
+    monolith_adapter_claude::stream::plan_word(plan)
 }
 
 /// The kind the user picked, with the organization questions (ignored for a personal
@@ -160,7 +160,7 @@ pub struct ProjectDefault {
 pub struct AccountSettings {
     /// In the order the user keeps them (a tie between equally long rules goes to the first).
     pub rules: Vec<FolderRule>,
-    /// One per project at most; projects Dardanus no longer knows are left out.
+    /// One per project at most; projects Monolith no longer knows are left out.
     pub project_defaults: Vec<ProjectDefault>,
 }
 
@@ -246,7 +246,7 @@ fn save_list<T: Serialize>(rt: &Runtime, key: &str, list: &[T]) -> Result<(), Co
     Ok(())
 }
 
-/// The stored choices; defaults of projects Dardanus no longer knows are left out.
+/// The stored choices; defaults of projects Monolith no longer knows are left out.
 pub(crate) fn account_settings(rt: &Runtime) -> Result<AccountSettings, CommandError> {
     let known: std::collections::HashSet<ProjectId> = rt.store.list_projects()?.into_iter().map(|p| p.id).collect();
     let rules: Vec<FolderRule> = load_list(rt, RULES_KEY);
@@ -344,7 +344,7 @@ pub struct TerminalCommand {
     pub config_dir: Option<String>,
     /// The command line per shell; empty without a conversation or for a removed account.
     pub commands: Vec<ShellCommand>,
-    /// The chat's process runs in Dardanus now and holds the conversation: two processes on
+    /// The chat's process runs in Monolith now and holds the conversation: two processes on
     /// one conversation lose messages.
     pub lock_held: bool,
     /// The account was removed: its folder is gone, so nothing can resume the chat.
@@ -451,8 +451,8 @@ pub async fn profile_set_kind(
 }
 
 /// "Continue in a terminal…": the command lines that resume the chat in the user's own
-/// terminal, and whether Dardanus's process still holds the conversation. A read; the UI
-/// shows the line before it copies it, and Dardanus runs nothing.
+/// terminal, and whether Monolith's process still holds the conversation. A read; the UI
+/// shows the line before it copies it, and Monolith runs nothing.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_terminal_command(
@@ -468,7 +468,7 @@ pub async fn session_terminal_command(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::{Paths, Profile, Project, ProviderId, Session, SessionStatus, TransportKind, VendorSessionRef};
+    use monolith_core::{Paths, Profile, Project, ProviderId, Session, SessionStatus, TransportKind, VendorSessionRef};
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -591,7 +591,7 @@ mod tests {
             "the global default is untouched"
         );
 
-        // A project Dardanus forgot drops out of the list.
+        // A project Monolith forgot drops out of the list.
         set_project_default(&rt, &ProjectId::new("p2"), Some(&ProfileId::new("work1234"))).unwrap();
         rt.db().unwrap().delete_project(&ProjectId::new("p2")).unwrap();
         assert!(account_settings(&rt).unwrap().project_defaults.is_empty());
@@ -632,19 +632,19 @@ mod tests {
     #[test]
     fn shell_commands_quote_the_folder_and_carry_nothing_else() {
         let id = "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10";
-        let lines = shell_commands(Some(r"C:\Users\<user>\AppData\Local\Dardanus\profiles\ab12cd34\claude"), id);
+        let lines = shell_commands(Some(r"C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude"), id);
         let line = |shell: Shell| lines.iter().find(|c| c.shell == shell).map(|c| c.line.clone());
         assert_eq!(
             line(Shell::Powershell).as_deref(),
             Some(format!(
-                r"$env:CLAUDE_CONFIG_DIR = 'C:\Users\<user>\AppData\Local\Dardanus\profiles\ab12cd34\claude'; claude --resume {id}"
+                r"$env:CLAUDE_CONFIG_DIR = 'C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude'; claude --resume {id}"
             ))
             .as_deref()
         );
         assert_eq!(
             line(Shell::Cmd).as_deref(),
             Some(format!(
-                r#"set "CLAUDE_CONFIG_DIR=C:\Users\<user>\AppData\Local\Dardanus\profiles\ab12cd34\claude" && claude --resume {id}"#
+                r#"set "CLAUDE_CONFIG_DIR=C:\Users\<user>\AppData\Local\Monolith\profiles\ab12cd34\claude" && claude --resume {id}"#
             ))
             .as_deref()
         );
@@ -664,7 +664,7 @@ mod tests {
     #[test]
     fn the_terminal_command_needs_a_conversation_and_reports_the_lock() {
         let (_tmp, rt) = runtime();
-        let home = r"C:\Users\<user>\AppData\Local\Dardanus-dev\profiles\work1234\claude";
+        let home = r"C:\Users\<user>\AppData\Local\Monolith-dev\profiles\work1234\claude";
         let p = profile(&rt, "work1234", Some(home));
         project(&rt, "p1");
         let id = SessionId::new("s1");

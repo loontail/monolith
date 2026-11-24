@@ -1,0 +1,46 @@
+[package]
+name = "monolith-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Workspace roots, the path guard, file reads, kinds, watching and thumbnails for previews and the IDE"
+
+[dependencies]
+monolith-core.workspace = true
+monolith-preview.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+notify.workspace = true
+chardetng.workspace = true
+encoding_rs.workspace = true
+ignore.workspace = true
+globset.workspace = true
+grep-matcher.workspace = true
+grep-regex.workspace = true
+grep-searcher.workspace = true
+frizbee.workspace = true
+csv.workspace = true
+memchr.workspace = true
+infer.workspace = true
+image.workspace = true
+resvg.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# On top of the workspace list: the user's locale for the encoding guess (Globalization);
+# the Recycle Bin for Delete (W3-14: IFileOperation and SHQueryRecycleBinW in UI_Shell, COM).
+windows = { workspace = true, features = ["Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }
+
+[dev-dependencies]
+rusqlite = { workspace = true, features = ["serialize"] }
+zip.workspace = true
+tempfile.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

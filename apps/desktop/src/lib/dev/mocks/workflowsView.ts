@@ -254,7 +254,7 @@ export function workflowCard(sessionId: string, now: number): InteractionRequest
       toolUseId: 'm1-wf-card-t1',
       route: 'canUseTool',
       permissionSuggestions: [],
-      cwd: 'C:\\src\\dardanus',
+      cwd: 'C:\\src\\monolith',
       permissionMode: 'default',
     },
     options: [

@@ -12,7 +12,7 @@
 //!   LibreOffice settings are neither read nor changed and a document cannot load a remote
 //!   picture.
 //! - **Bounded.** One conversion at a time, 90 seconds, in a kill-on-close job, with the user's
-//!   default environment minus Claude's and Dardanus's names.
+//!   default environment minus Claude's and Monolith's names.
 //! - The PDF becomes a read-only root of its own for the PDF viewer frame (ADR 0022) and is
 //!   deleted when the tab closes.
 
@@ -23,11 +23,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use dardanus_core::RootId;
-use dardanus_core::workspace::{FsErrorCode, RootInfo, RootKind};
-use dardanus_lsp_manager::launch::server_env;
-use dardanus_pty::process::{PipeChild, PipeConfig};
-use dardanus_workspace::{RootSpec, Workspace};
+use monolith_core::RootId;
+use monolith_core::workspace::{FsErrorCode, RootInfo, RootKind};
+use monolith_lsp_manager::launch::server_env;
+use monolith_pty::process::{PipeChild, PipeConfig};
+use monolith_workspace::{RootSpec, Workspace};
 use serde::Serialize;
 use tauri::State;
 
@@ -40,7 +40,7 @@ const OUTPUT_CAP: u64 = 256 << 20;
 const TIME: Duration = Duration::from_secs(90);
 /// Folders a run that ended badly left are removed after this.
 const STALE: Duration = Duration::from_secs(24 * 60 * 60);
-const PREFIX: &str = "dardanus-office-";
+const PREFIX: &str = "monolith-office-";
 
 /// What LibreOffice is asked to convert.
 const EXTENSIONS: &[&str] = &[
@@ -123,10 +123,10 @@ fn candidates(env: &[(String, String)]) -> Vec<PathBuf> {
 }
 
 fn base_env() -> Vec<(String, String)> {
-    let base = dardanus_adapter_claude::env::user_default_environment().unwrap_or_else(|_| {
+    let base = monolith_adapter_claude::env::user_default_environment().unwrap_or_else(|_| {
         std::env::vars_os().map(|(k, v)| (k.to_string_lossy().into_owned(), v.to_string_lossy().into_owned())).collect()
     });
-    // Without Claude's, Anthropic's and Dardanus's names, as for language servers.
+    // Without Claude's, Anthropic's and Monolith's names, as for language servers.
     server_env(&base, &[])
 }
 
@@ -344,7 +344,7 @@ pub async fn office_discard(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-    use dardanus_workspace::DenyRulesSpec;
+    use monolith_workspace::DenyRulesSpec;
 
     use super::*;
 
@@ -443,7 +443,7 @@ if ($text -like 'good*') { Set-Content -LiteralPath (Join-Path $out 'document.pd
         assert!(calls.contains("UserInstallation=file:///"), "{calls}");
         assert!(!calls.contains("a.doc") && calls.trim_end().ends_with("document.doc"), "{calls}");
         let env = std::fs::read_to_string(r.dir.path().join("env.txt")).unwrap().to_ascii_uppercase();
-        for bad in ["CLAUDE", "ANTHROPIC", "DARDANUS"] {
+        for bad in ["CLAUDE", "ANTHROPIC", "MONOLITH"] {
             assert!(!env.split('|').any(|n| n.starts_with(bad)), "{bad} in {env}");
         }
         // The copy and the profile are gone, the PDF is there until the tab closes.
@@ -469,10 +469,10 @@ if ($text -like 'good*') { Set-Content -LiteralPath (Join-Path $out 'document.pd
     #[test]
     fn old_folders_are_swept_and_others_kept() {
         let mut r = rig(true);
-        for n in ["dardanus-office-new", "other"] {
+        for n in ["monolith-office-new", "other"] {
             std::fs::create_dir(r.office.temp.join(n)).unwrap();
         }
-        let old = r.office.temp.join("dardanus-office-old");
+        let old = r.office.temp.join("monolith-office-old");
         std::fs::create_dir(&old).unwrap();
         r.office.sweep();
         // Fresh folders may belong to a conversion that runs now.

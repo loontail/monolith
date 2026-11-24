@@ -21,7 +21,7 @@
   }
 </script>
 
-<div class="mb-6 flex items-center gap-4" style:--mark-whorl="var(--card)">
+<div class="mb-6 flex items-center gap-4">
   <span class="grid size-14 place-items-center rounded-2xl border border-border bg-hover">
     <Mark size={30} />
   </span>

@@ -96,7 +96,7 @@ describe('a server’s switch on the default login (D5)', () => {
     expect(sent.filter((s) => s[2])).toEqual([]);
   });
 
-  it('never asks on a Dardanus account, and another refusal stays an error', async () => {
+  it('never asks on a Monolith account, and another refusal stays an error', async () => {
     const work = setup(false);
     expect(await work.store.toggle(work.session, 'docs', false)).toEqual(DONE.mcp);
     expect(work.part.toggleAsk).toBeNull();

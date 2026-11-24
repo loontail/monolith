@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings › Notifications (W3-11, docs/design/attention.md): a switch per kind, each on by
-  // default. Notifications show only while Dardanus is not the active window; the core builds
+  // default. Notifications show only while Monolith is not the active window; the core builds
   // their text (the chat's name and the tool only) and a click only opens the chat or the
   // card, never answers (brief 8.4, 8.8). The taskbar count is the number of waiting cards.
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';

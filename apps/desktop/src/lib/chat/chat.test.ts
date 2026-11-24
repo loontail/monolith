@@ -493,9 +493,9 @@ describe('tool rows', () => {
   });
 
   it('words each kind as a verb and a target', () => {
-    const cwd = 'C:\\src\\dardanus';
+    const cwd = 'C:\\src\\monolith';
     expect(
-      toolView(tool('Read', 'read', { file_path: 'C:\\src\\dardanus\\src\\lib.rs' }), cwd),
+      toolView(tool('Read', 'read', { file_path: 'C:\\src\\monolith\\src\\lib.rs' }), cwd),
     ).toMatchObject({
       verb: 'tool.read.done',
       target: 'src/lib.rs',

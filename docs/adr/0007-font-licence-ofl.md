@@ -22,7 +22,7 @@ Chosen option: "Accept OFL-1.1 for font files only", because:
 
 * OFL-1.1 allows bundling and redistribution with any software.
 * Its conditions are limited to the font itself: keep the copyright and licence notice, do not sell the font on its own, and rename the font if it is modified.
-* None of these conditions reaches Dardanus's own code.
+* None of these conditions reaches Monolith's own code.
 
 ### Consequences
 

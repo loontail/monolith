@@ -17,7 +17,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dardanus_core::ProfileId;
+use monolith_core::ProfileId;
 
 use crate::runtime::CommandError;
 

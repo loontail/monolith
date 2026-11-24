@@ -7,7 +7,7 @@ Inputs:
 - [ui-v2.md](ui-v2.md): the visual system, R5 (the right dock that was removed);
 - [ux-patterns.md](../research/discovery-2026-11-22/ux-patterns.md) §1.6, §2, §6, §7;
 - [roadmap.md](../research/discovery-2026-11-22/roadmap.md) §2.2;
-- [worktrees.md](worktrees.md): Dardanus worktrees, W2-11;
+- [worktrees.md](worktrees.md): Monolith worktrees, W2-11;
 - the code at `0e041e0` (W3-01a and W3-15 merged): `AppShell.svelte`, `TitleBar.svelte`, `Sidebar.svelte`, `ChatView.svelte`, `chat/ChatHeader.svelte`, `chat/ChatPanel.svelte` with `chat/panel/tabs.ts`, `stores/ui.svelte.ts` (`PANEL_TABS`, `ViewEntry`), the slots in `components/*/slots.ts`, `chat/rows/ToolRow.svelte`, `lib/keys.ts`;
 - Tauri 2.12.7's drag script (`tauri/src/window/scripts/drag.js`).
 
@@ -91,16 +91,16 @@ The screenshots are in §12, and the three questions for the user in §13.
 
 ```
 +------------------+-- title bar, 44 px, the drag region ---------------------------------------------+
-| [=] * DARDANUS   | (o Wire the PTY host... v) | session.rs [b] x | resize.rs | +  .....  (s)(i)[>] _ [] X |
+| [=] * MONOLITH   | (o Wire the PTY host... v) | session.rs [b] x | resize.rs | +  .....  (s)(i)[>] _ [] X |
 +------------------+------------------------------------------------+--------------------------------+
 | New chat         | editor toolbar 32 px: path, chat, Review 3     | v CHAT  Activity Changes 3 ... |
 | Search           |                                                |   this chat's changes          |
 | PROJECTS       + | centre: the active tab                         +--------------------------------+
-| v dardanus       |                                                | v DARDANUS  Files Git 4 Search |
+| v monolith       |                                                | v MONOLITH  Files Git 4 Search |
 |   o chat A       |                                                |   the project's tree, or its   |
 |   o chat B       +------------------------------------------------+   repositories                 |
 | > loontail       | Terminal  Problems 2  Output   (bottom, 28 px) |                                |
-| [Work account]   | PS C:\src\dardanus> _                          |   (340 px, 280-560)            |
+| [Work account]   | PS C:\src\monolith> _                          |   (340 px, 280-560)            |
 +------------------+------------------------------------------------+--------------------------------+
 
 (o ... v) the pinned chat tab: state icon, title, menu     [b] the agent mark     x close
@@ -269,10 +269,10 @@ One tab is on screen at a time; the user does not want splits for now.
   - Ignored folders and the heavy ones are skipped: `node_modules`, `target`, `.venv` and the folders `.gitignore` excludes.
 - **Submodules** come from `.gitmodules` and are marked "submodule". Other repositories inside a repository are marked "nested".
 - **Worktrees** come from two places:
-  - the project's Dardanus worktrees (W2-11's store), each with the chat that runs there;
+  - the project's Monolith worktrees (W2-11's store), each with the chat that runs there;
   - `git worktree list` for the others, marked "external".
 
-  A worktree is listed under its repository even when its folder is outside the project's folder (Dardanus keeps its worktrees in its data folder).
+  A worktree is listed under its repository even when its folder is outside the project's folder (Monolith keeps its worktrees in its data folder).
 - **Limits.** At most 32 repositories are shown, with "and N more" after them. The list refreshes on the folder watcher's events (W3-06a) and on the refresh button. Ahead and behind come from local tracking refs only; fetching is W5-08's, on a click.
 
 ### 6.2 The Git view in the panel (recommended)

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Confirms "Remove from Dardanus": only Dardanus's record goes, never the folder.
+  // Confirms "Remove from Monolith": only Monolith's record goes, never the folder.
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, projects, ui } from '$lib/stores';

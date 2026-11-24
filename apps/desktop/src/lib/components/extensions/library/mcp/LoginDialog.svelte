@@ -1,7 +1,7 @@
 <script lang="ts">
   // Sign-in to an MCP server of the account (W4-07): Claude Code's own `claude mcp login
   // <server>`, shown before the click that starts it. The CLI opens the browser and keeps the
-  // token; Dardanus never sees it (C2). "Use a console instead" runs the same sign-in in an
+  // token; Monolith never sees it (C2). "Use a console instead" runs the same sign-in in an
   // embedded console the user drives.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';

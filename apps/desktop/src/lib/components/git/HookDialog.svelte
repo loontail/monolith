@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Git view's hooks dialog (W4-04; hard constraints 4 and 10): a write whose hooks are
   // present names each hook and the file git runs before anything runs. The button runs the
-  // write with exactly those hooks; it stays disabled until the folder has its Dardanus
+  // write with exactly those hooks; it stays disabled until the folder has its Monolith
   // trust, and "Review folder…" opens that review (nothing runs from it). Outside the
   // project no trust can cover the hooks: the dialog says to use a terminal.
   import FileCode from '@lucide/svelte/icons/file-code';

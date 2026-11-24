@@ -1,8 +1,8 @@
 //! `relay`: exec-form hook relay and statusline command for the S2 bridge spike.
 //!
 //! - `relay hook <Event>` reads the hook's JSON input from stdin and POSTs it to
-//!   `http://127.0.0.1:$DARDANUS_BRIDGE_PORT/relay/<Event>` with the bearer token from
-//!   `DARDANUS_BRIDGE_TOKEN`. It prints NOTHING to stdout and always exits 0: on
+//!   `http://127.0.0.1:$MONOLITH_BRIDGE_PORT/relay/<Event>` with the bearer token from
+//!   `MONOLITH_BRIDGE_TOKEN`. It prints NOTHING to stdout and always exits 0: on
 //!   `SessionStart`, plain-text stdout of an exit-0 command hook becomes context Claude
 //!   reads (hooks.md:837-840 "On these events, your plain-text stdout reaches Claude";
 //!   B2 HOOK-64), and exit 2 would block on events that can block (hooks.md:846).
@@ -25,7 +25,7 @@ use bridge_probe::http1::{self, Timeouts};
 use bridge_probe::{ENV_BRIDGE_PORT, ENV_BRIDGE_TOKEN, is_event_name, is_token_shaped};
 
 /// What the statusline shows. Plain text, no escape sequences (statusline.md:1147).
-const STATUS_TEXT: &str = "dardanus bridge";
+const STATUS_TEXT: &str = "monolith bridge";
 /// Largest stdin payload forwarded; bigger inputs are dropped, not truncated.
 const STDIN_CAP: usize = 32 * 1024 * 1024;
 /// How long to wait for the CLI to finish writing stdin.

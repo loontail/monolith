@@ -15,7 +15,7 @@ export function kindLabel(repo: Repo, t: T): string {
     case 'submodule':
       return t('git.kind.submodule');
     case 'worktree':
-      if (repo.worktree?.origin === 'dardanus') return t('git.kind.worktree');
+      if (repo.worktree?.origin === 'monolith') return t('git.kind.worktree');
       if (repo.worktree?.origin === 'cli') return t('git.kind.cliWorktree');
       return t('git.kind.external');
   }

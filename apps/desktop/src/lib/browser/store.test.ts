@@ -75,7 +75,7 @@ function engine(over: Partial<BrowserPort> = {}) {
         info(next++, {
           identity: { kind: 'localPages' },
           local: true,
-          url: 'https://aa.dardanus.test/x.html',
+          url: 'https://aa.monolith.test/x.html',
         }),
       );
     },
@@ -87,7 +87,7 @@ function engine(over: Partial<BrowserPort> = {}) {
     localWeb: async (tab, hosts) => {
       log(`web ${tab} ${hosts.join(',')}`);
       const identity: Identity = hosts.length ? { kind: 'localWeb', id: 1 } : { kind: 'localPages' };
-      return ok(info(next++, { identity, local: true, web: hosts, url: 'https://aa.dardanus.test/x.html' }));
+      return ok(info(next++, { identity, local: true, web: hosts, url: 'https://aa.monolith.test/x.html' }));
     },
     setSettings: async (value) => {
       settings = value;
@@ -319,7 +319,7 @@ describe('browser tabs (W4-08b)', () => {
   });
 
   it('shows a refused start and a refused address, and never another account (C5)', async () => {
-    const guard = { kind: 'refused' as const, code: 'browserGuard', message: 'DARDANUS_DEV_CDP is on' };
+    const guard = { kind: 'refused' as const, code: 'browserGuard', message: 'MONOLITH_DEV_CDP is on' };
     const refused = engine({ open: async () => ({ status: 'error', error: guard }) });
     const { store } = make('work');
     const id = store.newTab('example.org');

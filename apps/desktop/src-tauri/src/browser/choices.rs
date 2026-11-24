@@ -12,9 +12,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dardanus_browser::data;
-use dardanus_browser::sites::{FILE as SITES_FILE, MAX_FILE as MAX_SITES_FILE};
-use dardanus_browser::{BrowserClick, EngineChoices, Identity, IdentityPrefs, SiteFeature, SiteOrigin, SiteRule};
+use monolith_browser::data;
+use monolith_browser::sites::{FILE as SITES_FILE, MAX_FILE as MAX_SITES_FILE};
+use monolith_browser::{BrowserClick, EngineChoices, Identity, IdentityPrefs, SiteFeature, SiteOrigin, SiteRule};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -87,7 +87,7 @@ impl BrowserState {
     }
 
     pub(super) fn set_settings(&self, _click: &BrowserClick, settings: &BrowserSettings) -> Result<(), CommandError> {
-        if !settings.search.is_empty() && dardanus_browser::check_search(&settings.search).is_err() {
+        if !settings.search.is_empty() && monolith_browser::check_search(&settings.search).is_err() {
             return Err(CommandError::refused("searchAddress", "not a search address"));
         }
         let value = serde_json::to_value(settings).map_err(|e| CommandError::invalid(e.to_string()))?;
@@ -167,7 +167,7 @@ pub async fn browser_set_settings(
     blocking(move || browser.set_settings(&click, &settings)).await
 }
 
-/// "Keep cookies after Dardanus closes", and that the question about it was answered.
+/// "Keep cookies after Monolith closes", and that the question about it was answered.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_set_prefs(

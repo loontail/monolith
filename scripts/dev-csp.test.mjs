@@ -79,7 +79,7 @@ describe('the dev policy', () => {
     const prod = directives(shipped);
     assert.deepEqual(prod['script-src'], ["'self'"]);
     assert.deepEqual(prod['connect-src'], ['ipc:', 'http://ipc.localhost']);
-    assert.deepEqual(prod['frame-src'], ['http://dardanus-view.localhost']);
+    assert.deepEqual(prod['frame-src'], ['http://monolith-view.localhost']);
     for (const name of ['object-src', 'base-uri', 'form-action']) assert.deepEqual(prod[name], ["'none'"], name);
     // Tauri never sends a devCsp on desktop; a second policy could only drift from this one.
     assert.equal(tauriConf.app.security.devCsp, undefined);
@@ -166,7 +166,7 @@ describe('the middleware', () => {
 
 describe('the dev server of apps/desktop', () => {
   const cwd = process.cwd();
-  const cacheDir = mkdtempSync(join(tmpdir(), 'dardanus-dev-csp-'));
+  const cacheDir = mkdtempSync(join(tmpdir(), 'monolith-dev-csp-'));
   let server;
   let port;
   let expected;
@@ -175,7 +175,7 @@ describe('the dev server of apps/desktop', () => {
     const probe = createHttpServer();
     port = await listen(probe);
     await new Promise((resolve) => probe.close(resolve));
-    process.env.DARDANUS_DEV_PORT = String(port);
+    process.env.MONOLITH_DEV_PORT = String(port);
     delete process.env.TAURI_DEV_HOST;
     expected = directives(devServerCsp(shipped, hmrSources(devServerPorts(String(port)))));
 

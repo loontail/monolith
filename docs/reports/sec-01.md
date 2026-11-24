@@ -6,7 +6,7 @@ Branch `task/sec-01`, from main at f0d836b, with main at f518036 merged in. The 
 
 **The dev page has the shipped CSP.** Vite sends the `csp` of `tauri.conf.json` on every response, plus two things:
 
-- the HMR websocket in `connect-src`: `ws://127.0.0.1:<port+1>` with `DARDANUS_DEV_PORT`, `ws://localhost:1420 ws://127.0.0.1:1420` without it, `ws://<host>:1421` with `TAURI_DEV_HOST`;
+- the HMR websocket in `connect-src`: `ws://127.0.0.1:<port+1>` with `MONOLITH_DEV_PORT`, `ws://localhost:1420 ws://127.0.0.1:1420` without it, `ws://<host>:1421` with `TAURI_DEV_HOST`;
 - a `sha256` source in `script-src` for each inline script of the page it serves (SvelteKit's start script). Tauri adds the same hashes to the embedded page at build time.
 
 Nothing else is added. `style-src 'unsafe-inline'` is the shipped policy's own, and there is no style nonce, so CodeMirror's style elements apply.
@@ -17,9 +17,9 @@ Nothing else is added. `style-src 'unsafe-inline'` is the shipped policy's own, 
 
 | Reason | Text |
 |---|---|
-| `dataRoot` | This folder is inside Dardanus's data folder, so Dardanus shows no files there. |
-| `denied` | Dardanus does not open this folder, so it shows no files there. The folder is protected, or it links to a place Dardanus does not read. |
-| `unavailable` | This folder is gone or could not be read, so Dardanus shows no files there. |
+| `dataRoot` | This folder is inside Monolith's data folder, so Monolith shows no files there. |
+| `denied` | Monolith does not open this folder, so it shows no files there. The folder is protected, or it links to a place Monolith does not read. |
+| `unavailable` | This folder is gone or could not be read, so Monolith shows no files there. |
 
 The third one is for a missing folder, which used to read "This folder is empty". Git is listed for a refused folder, so that it can say it.
 
@@ -61,10 +61,10 @@ A response not marked `text/html` before it is written gets the plain policy wit
 | A check that fails without the header | With the plugin removed from `vite.config.js`, the dev server's 3 tests fail (run, then restored) |
 | HMR works | A Svelte component and `app.css` updated in place (the page's marker survived). After a Vite restart the page reloaded itself, so the client's blob `SharedWorker` ping passes the policy |
 | No CSP error in the console | A chat, an editor tab (typing, find panel), CSV, Markdown with KaTeX (4 drawn, 5 fonts loaded, 0 failed), PDF, static HTML, PNG and the terminal: 0 `securitypolicyviolation` events and no CSP console line, before and after the W4-08a merge. Dev-mock captures under headless Edge (13 picked, JSON worker included, and the first ones of a `--scenario=mocks` run that was stopped; 37 console files kept): none. Two of them (`activity-stop-chat`, `chat-bg-stop-chat`) time out on a click, with the plugin and without it |
-| IPC, files and frames work | Responses came from `ipc.localhost`, `dardanus-fs.localhost` and `dardanus-view.localhost` |
-| An inline script and an outside frame are refused | An inline `<script>`, an inline handler and `eval` did not run. Frames to `https://example.com`, the app's own origin, `127.0.0.1`, `dardanus-fs` and `data:` each gave a `frame-src` violation. `fetch` and `WebSocket` to other hosts, and `fetch` to the dev server itself, gave `connect-src` violations |
+| IPC, files and frames work | Responses came from `ipc.localhost`, `monolith-fs.localhost` and `monolith-view.localhost` |
+| An inline script and an outside frame are refused | An inline `<script>`, an inline handler and `eval` did not run. Frames to `https://example.com`, the app's own origin, `127.0.0.1`, `monolith-fs` and `data:` each gave a `frame-src` violation. `fetch` and `WebSocket` to other hosts, and `fetch` to the dev server itself, gave `connect-src` violations |
 | The refused-root message | Pictures 1 to 4, viewed. Project folder under the dev data root |
-| Git refuses, Rust side | `git/tests.rs`: a refused project folder (also through a junction, and a missing one); each of the nine id-taking paths refused after the folder became a junction into the data root, with nothing staged or committed there; a worktree of a refused main repository as the project, inside the project, as a held id, and as a Dardanus worktree; a `.git` file, `core.worktree`, a split git folder and a bare one in the data root; a worktree in the data root of an allowed repository; a project folder above the data root; a repository that is the data root; denied files. With only the work tree checked, 2 of these fail; with the check at use removed, 2 fail (both run, then restored) |
+| Git refuses, Rust side | `git/tests.rs`: a refused project folder (also through a junction, and a missing one); each of the nine id-taking paths refused after the folder became a junction into the data root, with nothing staged or committed there; a worktree of a refused main repository as the project, inside the project, as a held id, and as a Monolith worktree; a `.git` file, `core.worktree`, a split git folder and a bare one in the data root; a worktree in the data root of an allowed repository; a project folder above the data root; a repository that is the data root; denied files. With only the work tree checked, 2 of these fail; with the check at use removed, 2 fail (both run, then restored) |
 | Git refuses, live | The repository that was listed with its commit box in the first report now lists nothing, its old id answers `repoUnknown`, and its tab shows the line. A worktree of it outside the data root: refused too (picture 4). An ordinary repository works |
 | No `data:` font in the build | `dev-csp.test.mjs` builds every style sheet the app imports with the app's own limit, in memory, and fails on a `data:` source in a `@font-face`. It fails with the limit removed, and its control shows that Vite alone inlines `KaTeX_Size3`. A real `vite build` afterwards: no `data:` font, three `KaTeX_Size3` files |
 | Tests for it | Rust: `a_refused_root_says_why` (junctions into the data folder and into worktrees, protected places, gone, a file), `a_project_folder_in_the_data_root_is_left_out_with_the_reason`, the ACL and bindings tests. UI: `refused.test.ts` renders the three views for each reason |
@@ -76,7 +76,7 @@ A response not marked `text/html` before it is written gets the plain policy wit
 1. **Git ignored the refusal.** Fixed on the lead's decision, above.
 2. **Open: the frame probe's `hostile-pdf-runs-no-code` fails in the dev app on this base**, with the page CSP on and with it off. The condition that fails is `hostile.listening` (`window.__mark === 1` in the frame that shows the hostile PDF): the probe marks the PDF frames that exist just before it opens the file, and the file then shows in a frame without the mark, so most likely in a new one. The other conditions hold: no `__pwned`, no message to the parent, no dialog, no outbound request, the text drawn. Without the mark, that run's empty `violations` list proves nothing. Not touched.
 3. **A probe may read the wrong answer:** CDP's `evaluate` allows `new Function` even under a CSP (W4-01 finding 5), so a check must not use it.
-4. **Restarting Vite with `DARDANUS_DEV_PORT` logs `ERR_CONNECTION_REFUSED` lines** before the page reloads, with and without the plugin: HMR's own socket comes back before the server does.
+4. **Restarting Vite with `MONOLITH_DEV_PORT` logs `ERR_CONNECTION_REFUSED` lines** before the page reloads, with and without the plugin: HMR's own socket comes back before the server does.
 5. **The packaged build lost one KaTeX font** (`Size3`, inlined as `data:`). Fixed on the lead's request, above.
 6. The overlay's "open in editor" link in Vite's error page uses `fetch` to the dev server, which `connect-src` now refuses, as in the shipped policy.
 
@@ -101,7 +101,7 @@ A response not marked `text/html` before it is written gets the plain policy wit
 
 | File | Shows |
 |---|---|
-| `01-refused-files.png` | Files: the line for a folder in Dardanus's data folder |
+| `01-refused-files.png` | Files: the line for a folder in Monolith's data folder |
 | `02-refused-search.png` | Search: the same |
 | `03-refused-git.png` | Git, for a project folder in the data folder that holds a repository |
 | `04-refused-worktree.png` | A worktree, outside the data folder, of a repository inside it: the panel and the repository's tab |

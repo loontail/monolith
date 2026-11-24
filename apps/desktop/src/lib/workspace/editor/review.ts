@@ -7,7 +7,7 @@
 // `placeChanges` (review.ts) in the buffer's text. A reload from the disk places them again;
 // the user's own typing moves the marks with the text and drops the marks of a change it
 // touches (until the file is saved and the change looked up again). The buttons only raise
-// a `dardanus-review` DOM event; the tab decides, from the user's click (C4).
+// a `monolith-review` DOM event; the tab decides, from the user's click (C4).
 
 import {
   RangeSet,
@@ -44,7 +44,7 @@ export interface ReviewMark {
 }
 
 /** The event the buttons raise on the editor (`detail`: the change's id and the action). */
-export const REVIEW_EVENT = 'dardanus-review';
+export const REVIEW_EVENT = 'monolith-review';
 export interface ReviewAction {
   id: string;
   action: 'keep' | 'revert';

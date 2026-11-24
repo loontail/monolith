@@ -1,6 +1,6 @@
 //! `StoreHandle`: the shell's only door to persistent state.
 //!
-//! STORE SWITCH. `SQLITE_STORE_ENABLED` opens the dardanus-store database; setting it to
+//! STORE SWITCH. `SQLITE_STORE_ENABLED` opens the monolith-store database; setting it to
 //! `false` runs the shell on `Memory` (settings last for this run, lists stay empty).
 //! Every caller goes through the methods of `StoreHandle`, so nothing else changes.
 
@@ -9,11 +9,11 @@ use std::sync::Mutex;
 
 use std::path::Path;
 
-use dardanus_core::{Paths, Profile, Project, ProjectId};
-use dardanus_store::{SessionFilter, SessionRow, Store, StoreError};
+use monolith_core::{Paths, Profile, Project, ProjectId};
+use monolith_store::{SessionFilter, SessionRow, Store, StoreError};
 use serde_json::Value;
 
-/// The switch: `true` opens `<DARDANUS_HOME>\db\dardanus.sqlite` through dardanus-store.
+/// The switch: `true` opens `<MONOLITH_HOME>\db\monolith.sqlite` through monolith-store.
 pub const SQLITE_STORE_ENABLED: bool = true;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

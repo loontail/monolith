@@ -474,7 +474,7 @@ impl Chat {
     /// The `response` of a successful `initialize` control request (`SDKControlInitializeResponse`, TS:884-927).
     pub(super) fn initialize_response(&self) -> Value {
         let legacy = self.legacy.initialize;
-        // The e-mail and the organization's name, as the real CLI may send them: Dardanus
+        // The e-mail and the organization's name, as the real CLI may send them: Monolith
         // must never keep either (profiles.md T12; runtime-tests `secrets.rs`).
         let mut account = json!({
             "email": "someone@example.invalid",

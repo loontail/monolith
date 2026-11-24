@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // `pnpm dev`: the desktop app in development mode (`pnpm -C apps/desktop tauri dev`).
 //
-// Without DARDANUS_DEV_PORT it runs exactly that command (Vite on 1420). With
-// DARDANUS_DEV_PORT=<port> (roadmap 2.1: a second app beside the user's) Vite listens on
+// Without MONOLITH_DEV_PORT it runs exactly that command (Vite on 1420). With
+// MONOLITH_DEV_PORT=<port> (roadmap 2.1: a second app beside the user's) Vite listens on
 // <port> with HMR on <port>+1 (apps/desktop/vite.config.js reads the same variable, for the
 // page's CSP too), and `tauri dev --config` points the devUrl at it; the override file goes
 // to target/dev-ports/. Other arguments are passed on to `tauri dev` unchanged.
 //
 //   pnpm dev [<tauri dev arguments>]
-//   scripts\clean-env.ps1 -- DARDANUS_HOME=<root> DARDANUS_DEV_PORT=1441 pnpm dev
+//   scripts\clean-env.ps1 -- MONOLITH_HOME=<root> MONOLITH_DEV_PORT=1441 pnpm dev
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ function pnpmCommand(args) {
 
 let ports;
 try {
-  ports = devServerPorts(process.env.DARDANUS_DEV_PORT);
+  ports = devServerPorts(process.env.MONOLITH_DEV_PORT);
 } catch (e) {
   console.error(`dev: ${e.message}`);
   process.exit(2);
@@ -42,7 +42,7 @@ if (ports.isolated) {
   const file = join(dir, `tauri.dev-port-${ports.port}.json`);
   writeFileSync(file, `${JSON.stringify(override, null, 2)}\n`);
   tauriArgs.push('--config', file);
-  console.log(`dev: Vite on ${ports.port}, HMR on ${ports.hmrPort} (DARDANUS_DEV_PORT); devUrl ${override.build.devUrl}`);
+  console.log(`dev: Vite on ${ports.port}, HMR on ${ports.hmrPort} (MONOLITH_DEV_PORT); devUrl ${override.build.devUrl}`);
 }
 const command = pnpmCommand([...tauriArgs, ...process.argv.slice(2)]);
 

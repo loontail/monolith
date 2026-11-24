@@ -1,7 +1,7 @@
 {
  "name": "c1-inrepo-worktree",
  "purpose": "Part C (S3), no turn: what the CLI loads in this folder (memory files, rules, files)",
- "cwd": "v1-git/.dardanus/worktrees/w1",
+ "cwd": "v1-git/.monolith/worktrees/w1",
  "files": {},
  "args": [
   "--session-id",

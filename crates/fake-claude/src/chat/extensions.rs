@@ -407,7 +407,7 @@ mod tests {
         );
         let m = map(json!({
             "issue-kit@market": false, "lint-kit@market": true, "broken-kit@market": false,
-            "dardanus-bridge@inline": true, "elsewhere@other": true, "gone@market": false, "odd@market": "yes"
+            "monolith-bridge@inline": true, "elsewhere@other": true, "gone@market": false, "odd@market": "yes"
         }));
         assert_eq!(
             plugin_set(RICH, Some(&m)),

@@ -20,7 +20,7 @@ export type Row =
 export type Editing = { mode: 'newFile' | 'newFolder'; parent: string } | { mode: 'rename'; path: string };
 
 /** The save path writes temp files beside the file for a moment; the tree never lists them. */
-export const isTemp = (name: string) => /\.dardanus-tmp$/iu.test(name);
+export const isTemp = (name: string) => /\.monolith-tmp$/iu.test(name);
 
 export const join = (folder: string, name: string) => (folder ? `${folder}/${name}` : name);
 export const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');

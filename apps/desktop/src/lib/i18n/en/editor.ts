@@ -18,7 +18,7 @@ export const editor = area(['editor.', 'files.'], {
   'editor.viewOnly':
     'This file changes what Claude runs, so it opens read-only here. Change it in Claude Code or in another editor.',
   'editor.linked':
-    'This file is reached through a link (a junction or a symbolic link). Dardanus does not save through links, so it opens read-only.',
+    'This file is reached through a link (a junction or a symbolic link). Monolith does not save through links, so it opens read-only.',
   'editor.rootReadOnly': 'This folder is read-only here.',
   'editor.lossy':
     'Some bytes of this file do not decode as {encoding}. It opens read-only, because saving would change them.',
@@ -89,7 +89,7 @@ export const editor = area(['editor.', 'files.'], {
   'files.nameLabel': 'Name',
   'files.nameInvalid': 'Names cannot hold \\ / : * ? " < > | or end with a dot or a space.',
   'files.exists': 'Something with this name is already there.',
-  'files.denied': 'Dardanus does not create, move or delete this here.',
+  'files.denied': 'Monolith does not create, move or delete this here.',
   'files.tooLarge': 'This folder is too large to check before moving it. Use Explorer.',
   'files.failed': 'The file operation failed.',
   'files.deleteTitle': 'Move to the Recycle Bin?',

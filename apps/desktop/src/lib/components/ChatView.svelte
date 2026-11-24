@@ -58,7 +58,7 @@
   // the chat's roots, else the one file the chat touched that ends with the path. W3-06b:
   // the rows on screen resolve together (one batch per tick), a file opens in the tab its
   // kind wants (a viewer, or the source at a line), a right click opens the path menu, and
-  // a Markdown image inside the roots loads through `dardanus-fs`.
+  // a Markdown image inside the roots loads through `monolith-fs`.
   const resolver = createResolver(workspace, { kind: 'chat', id: untrack(() => chat.session.id) }, () => {
     const timeline = live?.timeline;
     const tools = timeline ? [...timeline.edits, ...timeline.items.filter((i) => 'toolKind' in i)] : [];

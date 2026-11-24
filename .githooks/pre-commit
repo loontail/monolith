@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dardanus pre-commit hook (docs/brief.md 12.5): gitleaks secret scan + personal-data scan.
+# Monolith pre-commit hook (docs/brief.md 12.5): gitleaks secret scan + personal-data scan.
 # Enable once per clone: git config core.hooksPath .githooks
 # The gitleaks part warns and skips while gitleaks is not installed.
 

@@ -166,7 +166,7 @@ export const terminal: MockArea = {
   },
   init: (world) => {
     if (!import.meta.env.DEV) return;
-    useShellPort(mockShells(() => `${HOME}\\src\\dardanus`));
+    useShellPort(mockShells(() => `${HOME}\\src\\monolith`));
     if (world.flags.has('terminal')) queueMicrotask(() => ui.toggleBottom('terminal'));
   },
 };

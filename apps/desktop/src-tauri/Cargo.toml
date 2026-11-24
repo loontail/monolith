@@ -1,31 +1,31 @@
 [package]
-name = "dardanus-desktop"
+name = "monolith-desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "Dardanus desktop shell (the only crate that depends on tauri)"
+description = "Monolith desktop shell (the only crate that depends on tauri)"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name on Windows
 # (https://github.com/rust-lang/cargo/issues/8519).
-name = "dardanus_desktop_lib"
+name = "monolith_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build.workspace = true
 
 [dependencies]
-dardanus-core = { workspace = true, features = ["specta"] }
-dardanus-store.workspace = true
-dardanus-adapter-claude.workspace = true
-dardanus-git.workspace = true
-dardanus-pty.workspace = true
-dardanus-workspace.workspace = true
-dardanus-lsp-manager = { workspace = true, features = ["specta"] }
-dardanus-browser = { workspace = true, features = ["specta"] }
+monolith-core = { workspace = true, features = ["specta"] }
+monolith-store.workspace = true
+monolith-adapter-claude.workspace = true
+monolith-git.workspace = true
+monolith-pty.workspace = true
+monolith-workspace.workspace = true
+monolith-lsp-manager = { workspace = true, features = ["specta"] }
+monolith-browser = { workspace = true, features = ["specta"] }
 futures-util.workspace = true
 tokio.workspace = true
 tauri.workspace = true

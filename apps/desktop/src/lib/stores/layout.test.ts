@@ -38,7 +38,7 @@ describe('the layout store (W3-13 phase B)', () => {
     first.open(file('p1', 'a.rs'), { keep: true });
     first.use(null);
     first.open(file('x', 'c.rs'), { keep: true });
-    expect([...storage.map.keys()]).toEqual(['dardanus.layout.tabs.p1']);
+    expect([...storage.map.keys()]).toEqual(['monolith.layout.tabs.p1']);
     const second = new LayoutStore(storage);
     second.use('p1');
     expect(second.set.tabs.map((t) => t.title)).toEqual(['', 'a.rs']);

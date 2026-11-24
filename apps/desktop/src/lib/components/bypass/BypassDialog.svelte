@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Dardanus's own confirmation before a chat's bypass opt-in (W3-03, ADR 0011; brief 3.7;
+  // Monolith's own confirmation before a chat's bypass opt-in (W3-03, ADR 0011; brief 3.7;
   // amendments CLM-17, SET-58/59). It opens each time the user turns the opt-in on, from the
   // mode menu's "Set up…", and says what changes; Cancel has the focus. "Turn on bypass" is
   // the user's click: the chat's opt-in, then its pick of Bypass. `claude -p` shows no

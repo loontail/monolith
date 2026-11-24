@@ -8,21 +8,21 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
 license = "MIT OR Apache-2.0"
-authors = ["The Dardanus Authors"]
+authors = ["The Monolith Authors"]
 publish = false
 
 [workspace.dependencies]
 # Workspace crates
-dardanus-core = { path = "crates/dardanus-core" }
-dardanus-store = { path = "crates/dardanus-store" }
-dardanus-pty = { path = "crates/dardanus-pty" }
-dardanus-bridge = { path = "crates/dardanus-bridge" }
-dardanus-adapter-claude = { path = "crates/dardanus-adapter-claude" }
-dardanus-git = { path = "crates/dardanus-git" }
-dardanus-workspace = { path = "crates/dardanus-workspace" }
-dardanus-lsp-manager = { path = "crates/dardanus-lsp-manager" }
-dardanus-preview = { path = "crates/dardanus-preview" }
-dardanus-browser = { path = "crates/dardanus-browser" }
+monolith-core = { path = "crates/monolith-core" }
+monolith-store = { path = "crates/monolith-store" }
+monolith-pty = { path = "crates/monolith-pty" }
+monolith-bridge = { path = "crates/monolith-bridge" }
+monolith-adapter-claude = { path = "crates/monolith-adapter-claude" }
+monolith-git = { path = "crates/monolith-git" }
+monolith-workspace = { path = "crates/monolith-workspace" }
+monolith-lsp-manager = { path = "crates/monolith-lsp-manager" }
+monolith-preview = { path = "crates/monolith-preview" }
+monolith-browser = { path = "crates/monolith-browser" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
 tauri = { version = "=2.12.7", features = [] }
@@ -133,7 +133,7 @@ windows = { version = "0.62", features = [
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# dardanus-bridge refuses to build with hyper's unstable tracing (brief 9.5).
+# monolith-bridge refuses to build with hyper's unstable tracing (brief 9.5).
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(hyper_unstable_tracing)"] }
 
 [workspace.lints.clippy]
@@ -185,7 +185,7 @@ opt-level = 3
 opt-level = 3
 
 # The preview readers (W5-05) unpack and parse whole files: optimized in debug builds too.
-[profile.dev.package.dardanus-preview]
+[profile.dev.package.monolith-preview]
 opt-level = 3
 [profile.dev.package.quick-xml]
 opt-level = 3

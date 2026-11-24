@@ -308,7 +308,7 @@ impl Term {
                         // kitty keyboard protocol query: flags 0 (supported, nothing enabled).
                         ("?", b'u') => Some("\x1b[?0u".into()),
                         // XTVERSION
-                        (">", b'q') => Some("\x1bP>|Dardanus-probe 0.0\x1b\\".into()),
+                        (">", b'q') => Some("\x1bP>|Monolith-probe 0.0\x1b\\".into()),
                         // DA2
                         (_, b'c') => Some("\x1b[>0;0;0c".into()),
                         _ => None,

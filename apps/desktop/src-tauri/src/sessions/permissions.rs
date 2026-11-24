@@ -9,8 +9,8 @@
 //!   file only through the user's answer on a card, which the CLI saves itself.
 
 use super::*;
-use dardanus_adapter_claude::structured::ViewOpen;
-use dardanus_core::PermissionRules;
+use monolith_adapter_claude::structured::ViewOpen;
+use monolith_core::PermissionRules;
 
 /// The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
 /// Permissions view the user opened and that is on screen; `None` while the chat has no

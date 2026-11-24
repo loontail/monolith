@@ -24,10 +24,10 @@
 //! with `branchPointUnavailable`.
 
 use super::*;
-use dardanus_adapter_claude::structured::UserAction;
-use dardanus_core::{ForkKind, ForkOrigin};
-use dardanus_store::Store;
 use lifecycle::{SessionStarted, chat_request, check_launchable_profile, eviction_candidate, is_cap, launch_refusal};
+use monolith_adapter_claude::structured::UserAction;
+use monolith_core::{ForkKind, ForkOrigin};
+use monolith_store::Store;
 
 /// The most parents a lineage lists (a branch of a branch of …).
 pub(super) const MAX_LINEAGE: usize = 8;
@@ -42,7 +42,7 @@ pub struct LineageLink {
     pub session_id: SessionId,
     /// Its title now, or the one the branch kept when the parent was deleted.
     pub title: String,
-    /// It is still in Dardanus (a deleted parent's events are gone with it).
+    /// It is still in Monolith (a deleted parent's events are gone with it).
     pub exists: bool,
     pub archived: bool,
     /// A chat from the terminal days.
@@ -89,7 +89,7 @@ fn busy_refusal() -> CommandError {
 }
 
 /// The conversation a branch of `source` forks: the open chat's own (it may have moved on
-/// with `/clear`), else the newest one Dardanus may resume; it must have a transcript in the
+/// with `/clear`), else the newest one Monolith may resume; it must have a transcript in the
 /// profile's own folder.
 fn branch_source(
     rt: &Runtime,
@@ -116,7 +116,7 @@ fn no_transcript() -> CommandError {
 /// with the opt-in or in Bypass, D2).
 pub(super) fn branch_options(source: &ChatOptions) -> ChatOptions {
     let mut o = source.clone();
-    if o.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+    if o.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
         o.permission_mode = Some("default".into());
     }
     o
@@ -371,7 +371,7 @@ pub(super) fn check_pending_fork(rt: &Runtime, id: &SessionId) -> Result<(), Com
 
 /// The store side of a branch's launch events (`persist`): a fork launch takes the parent's
 /// history up to its last seq now; a fork the CLI did not make is never tried again.
-pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(), dardanus_store::StoreError> {
+pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(), monolith_store::StoreError> {
     let forked = e.kind == EventKind::ProcessStarted && e.payload["fork"]["source"].is_string();
     let failed = e.kind == EventKind::TurnFailed && e.payload["subtype"] == "forkFailed";
     if !forked && !failed {
@@ -398,7 +398,7 @@ pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::{IdentityPin, Paths, PolicyFlags};
+    use monolith_core::{IdentityPin, Paths, PolicyFlags};
 
     struct World {
         _tmp: tempfile::TempDir,
@@ -485,10 +485,10 @@ mod tests {
             SessionId::new(id),
             Timestamp(2),
             EventKind::UserPrompt,
-            dardanus_core::EventSource::App,
+            monolith_core::EventSource::App,
             serde_json::json!({ "text": "hello" }),
         );
-        e.item_id = Some(dardanus_core::ItemId::new(item));
+        e.item_id = Some(monolith_core::ItemId::new(item));
         db.append_event(&mut e).unwrap();
     }
 
@@ -539,7 +539,7 @@ mod tests {
     fn branch_refusals_leave_no_row() {
         let w = world();
         let db = w.rt.db().unwrap();
-        let rows = || db.list_sessions(&dardanus_store::SessionFilter::default()).unwrap().len();
+        let rows = || db.list_sessions(&monolith_store::SessionFilter::default()).unwrap().len();
         let code = |r: Result<BranchPlan, CommandError>| r.err().and_then(|e| e.code);
         // Branch from here: only the latest message.
         prompt(db, "s1", "u-1");
@@ -664,7 +664,7 @@ mod tests {
         let b = plan_branch(&w.rt, &SessionId::new("s1"), None, None).unwrap().session;
         prompt(db, "s1", "a-2");
         let ev = |kind: EventKind, payload: serde_json::Value| {
-            Event::new(b.id.clone(), Timestamp(9), kind, dardanus_core::EventSource::App, payload)
+            Event::new(b.id.clone(), Timestamp(9), kind, monolith_core::EventSource::App, payload)
         };
         // A launch without a fork changes nothing.
         note_fork_event(db, &b.id, &ev(EventKind::ProcessStarted, serde_json::json!({ "fork": null }))).unwrap();

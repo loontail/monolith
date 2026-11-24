@@ -49,7 +49,7 @@ let port: FakeLspPort;
 const views: EditorView[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dardanus-lsp-'));
+  dir = mkdtempSync(join(tmpdir(), 'monolith-lsp-'));
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'src', 'main.rs'), MAIN);
   writeFileSync(join(dir, 'src', 'lib.rs'), LIB);

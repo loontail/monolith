@@ -34,7 +34,7 @@ export function bypassRefusal(world: MockWorld, s: MockSession, what: 'optIn' | 
 const notice = (code: string, message: string) => ({
   message,
   level: 'notice',
-  source: 'dardanus',
+  source: 'monolith',
   code,
 });
 

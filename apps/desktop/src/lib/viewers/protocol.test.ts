@@ -14,7 +14,7 @@ import {
   VIEW_ORIGIN,
 } from './protocol';
 
-const CAP = 'http://dardanus-fs.localhost/c/0123456789abcdef0123456789abcdef';
+const CAP = 'http://monolith-fs.localhost/c/0123456789abcdef0123456789abcdef';
 
 function open(extra: Record<string, unknown> = {}) {
   return {
@@ -55,10 +55,10 @@ describe('the parent to frame messages', () => {
     expect(parseToFrame(open({ state: { page: 1, scale: 'javascript:1' } }))).toBeNull();
     // A capability URL exactly as the core makes it.
     for (const url of [
-      'http://dardanus-fs.localhost/r/token/secret.pdf',
+      'http://monolith-fs.localhost/r/token/secret.pdf',
       'http://evil.example/c/0123456789abcdef0123456789abcdef',
       `${CAP}?x=1`,
-      'https://dardanus-fs.localhost/c/0123456789abcdef0123456789abcdef',
+      'https://monolith-fs.localhost/c/0123456789abcdef0123456789abcdef',
     ]) {
       expect(isCapabilityUrl(url), url).toBe(false);
       expect(parseToFrame(open({ data: null, url })), url).toBeNull();
@@ -218,8 +218,8 @@ describe('the frame to parent messages', () => {
       // The app's own hosts (pdf.js links addresses it finds in the text).
       'http://tauri.localhost/',
       'http://ipc.localhost/app_info',
-      'http://dardanus-fs.localhost/r/x',
-      'http://dardanus-view.localhost/pdf/',
+      'http://monolith-fs.localhost/r/x',
+      'http://monolith-view.localhost/pdf/',
       42,
     ]) {
       expect(isOpenableLink(url), String(url)).toBe(false);
@@ -252,7 +252,7 @@ describe('the frame to parent messages', () => {
 
 describe('the pages', () => {
   it('live on the one view origin', () => {
-    expect(VIEW_ORIGIN).toBe('http://dardanus-view.localhost');
+    expect(VIEW_ORIGIN).toBe('http://monolith-view.localhost');
     expect(Object.values(PAGE_URL)).toEqual([
       `${VIEW_ORIGIN}/pdf/`,
       `${VIEW_ORIGIN}/html/`,

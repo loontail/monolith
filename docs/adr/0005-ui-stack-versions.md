@@ -17,7 +17,7 @@ The brief (docs/brief.md §7) fixes SvelteKit in SPA mode with Svelte 5 + TypeSc
 
 ## Decision Outcome
 
-Chosen option: "SvelteKit 2.x + adapter-static 3.0.x + TypeScript ~6.0", because it is what the official scaffold produces and every tool in the chain declares support for it; moving to kit 3 brings no feature Dardanus needs in Phase 1-3.
+Chosen option: "SvelteKit 2.x + adapter-static 3.0.x + TypeScript ~6.0", because it is what the official scaffold produces and every tool in the chain declares support for it; moving to kit 3 brings no feature Monolith needs in Phase 1-3.
 
 ### Consequences
 

@@ -1,13 +1,13 @@
-//! Projects (docs/design/ui-v2.md 2.3): folders Dardanus knows. Adding a folder
+//! Projects (docs/design/ui-v2.md 2.3): folders Monolith knows. Adding a folder
 //! canonicalizes and deduplicates its path; its name starts as the folder name and can be
-//! renamed; removing a project forgets only Dardanus's record, never the folder.
+//! renamed; removing a project forgets only Monolith's record, never the folder.
 
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Arc;
 
-use dardanus_core::{Project, ProjectId};
-use dardanus_store::StoreError;
+use monolith_core::{Project, ProjectId};
+use monolith_store::StoreError;
 use serde::Serialize;
 use tauri::State;
 
@@ -53,7 +53,7 @@ pub enum FolderError {
     NotFound,
     #[error("the path is not a folder")]
     NotAFolder,
-    #[error("Dardanus's own data folders cannot be projects")]
+    #[error("Monolith's own data folders cannot be projects")]
     Reserved,
 }
 
@@ -69,7 +69,7 @@ pub enum NameError {
 
 /// The folder a project would record for `raw`: absolute, existing, canonical (links
 /// resolved, without the `\\?\` prefix where the short form means the same path), and
-/// not one of Dardanus's own folders. `reserved[0]` is the data root, which is refused
+/// not one of Monolith's own folders. `reserved[0]` is the data root, which is refused
 /// itself; every other entry is refused with everything below it.
 pub fn canonical_folder(raw: &str, reserved: &[PathBuf]) -> Result<PathBuf, FolderError> {
     if raw.trim().is_empty() {
@@ -232,7 +232,7 @@ fn is_within(path: &Path, dir: &Path) -> bool {
 // Commands
 // ---------------------------------------------------------------------------------------
 
-/// Projects known to Dardanus (docs/design/ui-v2.md 2.3), ordered by folder.
+/// Projects known to Monolith (docs/design/ui-v2.md 2.3), ordered by folder.
 #[tauri::command]
 #[specta::specta]
 pub async fn projects_list(state: State<'_, AppState>) -> Result<Vec<ProjectItem>, IpcError> {
@@ -246,13 +246,13 @@ pub async fn projects_list(state: State<'_, AppState>) -> Result<Vec<ProjectItem
 }
 
 /// Adds a folder as a project, or returns the project that already has it. The path is
-/// canonicalized; Dardanus's own data folders are refused.
+/// canonicalized; Monolith's own data folders are refused.
 #[tauri::command]
 #[specta::specta]
 pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<ProjectItem, IpcError> {
     let store = Arc::clone(&state.store);
     // The data root first (refused itself; its scratch area stays usable), then the
-    // folders Dardanus keeps its data in (refused with everything below them).
+    // folders Monolith keeps its data in (refused with everything below them).
     let reserved = paths::all_dirs(&state.paths);
     tauri::async_runtime::spawn_blocking(move || {
         let folder = canonical_folder(&path, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn folder_names() {
-        assert_eq!(folder_name(Path::new(r"C:\src\dardanus")), "dardanus");
+        assert_eq!(folder_name(Path::new(r"C:\src\monolith")), "monolith");
         assert_eq!(folder_name(Path::new(r"C:\")), r"C:\");
     }
 

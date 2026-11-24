@@ -119,7 +119,7 @@ fn the_manifest_refuses_a_command_it_does_not_list() {
     // Without an app manifest this request would reach the invoke handler.
     let app = app();
     let main = webview(&app, "main");
-    assert_refused(invoke(&main, "not_a_dardanus_command", APP_ORIGIN), "an unlisted command");
+    assert_refused(invoke(&main, "not_a_monolith_command", APP_ORIGIN), "an unlisted command");
 }
 
 #[test]
@@ -135,10 +135,10 @@ fn a_child_webview_in_the_main_window_gets_nothing() {
 }
 
 /// The app as production builds it: its real config and capabilities, and the custom
-/// protocols `crate::protocols` registers (`dardanus-fs`).
+/// protocols `crate::protocols` registers (`monolith-fs`).
 fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
     let tmp = tempfile::tempdir().unwrap();
-    let spec = dardanus_workspace::DenyRulesSpec {
+    let spec = monolith_workspace::DenyRulesSpec {
         data_root: tmp.path().join("home"),
         data_root_allowed: vec![],
         denied_trees: vec![],
@@ -148,7 +148,7 @@ fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
         names_anywhere: vec![],
         config_entry_protected: std::sync::Arc::new(|_: &std::path::Path| false),
     };
-    let workspace = std::sync::Arc::new(dardanus_workspace::Workspace::new(&spec));
+    let workspace = std::sync::Arc::new(monolith_workspace::Workspace::new(&spec));
     let app = crate::protocols(mock_builder(), workspace)
         .invoke_handler(|invoke| {
             invoke.resolver.resolve("ran");
@@ -162,9 +162,9 @@ fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
 #[test]
 fn viewer_frames_get_nothing_even_with_the_invoke_key() {
     // W4-01 (ADR 0003 T17): a viewer frame carries the label `main` and, on Windows, the
-    // invoke key. Its pages come from `http://dardanus-view.localhost`, which no Tauri protocol
+    // invoke key. Its pages come from `http://monolith-view.localhost`, which no Tauri protocol
     // serves, so its IPC is remote and refused for every app and core command, with the real
-    // key. The control: a host Tauri does serve (`dardanus-fs`) is local and would pass, so
+    // key. The control: a host Tauri does serve (`monolith-fs`) is local and would pass, so
     // registering the view host as a Tauri protocol fails this test. Rerun on every Tauri
     // upgrade; the live probe (scripts/frame-probe.mjs) checks the same in WebView2.
     let (app, _tmp) = app_with_protocols();
@@ -176,11 +176,11 @@ fn viewer_frames_get_nothing_even_with_the_invoke_key() {
             assert_refused(invoke(&main, cmd, &url), &format!("{cmd} from {url}"));
         }
     }
-    for url in ["https://dardanus-view.localhost/pdf/index.html", "http://dardanus-view.localhost:8080/"] {
+    for url in ["https://monolith-view.localhost/pdf/index.html", "http://monolith-view.localhost:8080/"] {
         assert_refused(invoke(&main, "app_info", url), url);
     }
     assert_eq!(
-        invoke(&main, "app_info", "http://dardanus-fs.localhost/r/x/page.html"),
+        invoke(&main, "app_info", "http://monolith-fs.localhost/r/x/page.html"),
         Ok(json!("ran")),
         "control: a host Tauri serves is a local origin (why no document from it may run script, T18)"
     );
@@ -192,7 +192,7 @@ fn pages_from_hosts_tauri_does_not_serve_get_nothing_even_in_main() {
     // remote, and no capability lists remote URLs. Re-run on every Tauri upgrade.
     let app = app();
     let main = webview(&app, "main");
-    for url in ["http://dardanus-view.localhost/index.html", "http://127.0.0.1:9/", "https://example.com/"] {
+    for url in ["http://monolith-view.localhost/index.html", "http://127.0.0.1:9/", "https://example.com/"] {
         for cmd in APP_COMMANDS.iter().chain(&CORE_COMMANDS) {
             assert_refused(invoke(&main, cmd, url), &format!("{cmd} from {url}"));
         }

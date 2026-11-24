@@ -9,9 +9,9 @@ pub mod http1;
 
 /// Per-run bearer token for hooks, relay and mod traffic. Lives only in the child
 /// environment (brief §9.3): never in URLs, command lines, generated files or logs.
-pub const ENV_BRIDGE_TOKEN: &str = "DARDANUS_BRIDGE_TOKEN";
+pub const ENV_BRIDGE_TOKEN: &str = "MONOLITH_BRIDGE_TOKEN";
 /// Port of the loopback server (not secret).
-pub const ENV_BRIDGE_PORT: &str = "DARDANUS_BRIDGE_PORT";
+pub const ENV_BRIDGE_PORT: &str = "MONOLITH_BRIDGE_PORT";
 
 /// Tokens are 256-bit values written as 64 lowercase hex characters (B2 OTEL-18: an
 /// alphabet that needs no escaping inside `OTEL_EXPORTER_OTLP_HEADERS`).

@@ -9,9 +9,9 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ControlSubtype, ViewOpen};
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ControlSubtype, ViewOpen};
+use monolith_core::{EventKind, SessionHandle};
 use serde_json::{Value, json};
 
 /// The control subtypes fake-claude received on stdin, in order.
@@ -282,7 +282,7 @@ async fn typed_context_and_usage_commands_carry_their_reports() {
     assert_eq!(limits.len(), 3);
     assert_eq!(limits[1]["percent"], 91.0);
     assert_eq!(limits[2]["scope"], "Fable");
-    // Typed commands are the user's own messages: Dardanus wrote no request for them.
+    // Typed commands are the user's own messages: Monolith wrote no request for them.
     assert_eq!(control_subtypes(&h), vec!["initialize", "get_settings"]);
     stop_and_check(&h, &chat, &mut rec).await;
 }

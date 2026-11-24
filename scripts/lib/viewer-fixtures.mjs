@@ -61,7 +61,7 @@ export function textPdf(pages = 3) {
       `BT /F1 13 Tf 72 680 Td 18 TL`,
       ...[
         'This PDF is shown by pdf.js inside a viewer frame served from',
-        "http://dardanus-view.localhost by the app's own WebView2 handler.",
+        "http://monolith-view.localhost by the app's own WebView2 handler.",
         'The frame has no IPC: Tauri treats its origin as remote and refuses it.',
         `Searchable words on this page: alpha beta gamma page${p}.`,
       ].map((l) => `(${esc(l)}) Tj T*`),

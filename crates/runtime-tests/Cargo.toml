@@ -20,7 +20,7 @@ bench = false
 
 [[bin]]
 name = "rt-relay"
-path = "../dardanus-relay/src/main.rs"
+path = "../monolith-relay/src/main.rs"
 test = false
 doc = false
 bench = false
@@ -35,10 +35,10 @@ regex.workspace = true
 windows.workspace = true
 
 [dev-dependencies]
-dardanus-adapter-claude.workspace = true
-dardanus-bridge.workspace = true
-dardanus-core.workspace = true
-dardanus-pty.workspace = true
+monolith-adapter-claude.workspace = true
+monolith-bridge.workspace = true
+monolith-core.workspace = true
+monolith-pty.workspace = true
 futures-core.workspace = true
 image.workspace = true
 tempfile.workspace = true

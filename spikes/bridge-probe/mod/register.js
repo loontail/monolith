@@ -1,8 +1,8 @@
-// Dardanus S2 bridge spike: the observe-only bridge mod (docs/brief.md A.4, §3.9).
+// Monolith S2 bridge spike: the observe-only bridge mod (docs/brief.md A.4, §3.9).
 //
 // A fixed template: the harness copies this file byte for byte into the generated
 // plugin as hooks/register.js. Per-session values come only from $.env.get of literal
-// DARDANUS_* names (brief A.4; B2 MOD-38: "$.env.get needs a string-literal name",
+// MONOLITH_* names (brief A.4; B2 MOD-38: "$.env.get needs a string-literal name",
 // plugins__mods__api.md:422 "Write the name as a string literal").
 //
 // Rules this file follows (B2 corrections win over the brief):
@@ -136,8 +136,8 @@ export function register(on) {
   // (plugins__mods__api.md:15), so it only reads two variables and starts the timer.
   on('session.start', async ($, e, next) => {
     instance = Math.random().toString(36).slice(2, 10)
-    const port = await $.env.get('DARDANUS_BRIDGE_PORT')
-    const token = await $.env.get('DARDANUS_BRIDGE_TOKEN')
+    const port = await $.env.get('MONOLITH_BRIDGE_PORT')
+    const token = await $.env.get('MONOLITH_BRIDGE_TOKEN')
     if (typeof port === 'string' && /^[0-9]{1,5}$/.test(port) && typeof token === 'string' && token.length > 0) {
       bridgeUrl = 'http://127.0.0.1:' + port + '/mod/batch'
       bearer = 'Bearer ' + token

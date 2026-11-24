@@ -1,6 +1,6 @@
-// Renders the Dardanus app icon (assets/icon/dardanus.svg) to the PNGs the build uses.
+// Renders the Monolith app icon (assets/icon/monolith.svg) to the PNGs the build uses.
 //
-//   node scripts/render-icon.mjs          -> assets/icon/dardanus-1024.png, static/favicon.png
+//   node scripts/render-icon.mjs          -> assets/icon/monolith-1024.png, static/favicon.png
 //   node scripts/render-icon.mjs --prune  -> removes the mobile, Store and 64px icons that
 //                                            `tauri icon` also writes (Windows NSIS needs
 //                                            only icon.ico and the PNGs in tauri.conf.json)
@@ -26,15 +26,15 @@ if (process.argv.includes('--prune')) {
   }
   console.log('pruned mobile, Store and 64px icons');
 } else {
-  const svg = readFileSync(join(root, 'assets', 'icon', 'dardanus.svg'), 'utf8');
+  const svg = readFileSync(join(root, 'assets', 'icon', 'monolith.svg'), 'utf8');
   const render = (size) =>
     new Resvg(svg, { fitTo: { mode: 'width', value: size }, font: { loadSystemFonts: false } })
       .render()
       .asPng();
-  writeFileSync(join(root, 'assets', 'icon', 'dardanus-1024.png'), render(1024));
+  writeFileSync(join(root, 'assets', 'icon', 'monolith-1024.png'), render(1024));
   writeFileSync(join(root, 'static', 'favicon.png'), render(64));
   if (!existsSync(iconsDir)) {
     throw new Error(`missing ${iconsDir}`);
   }
-  console.log('rendered assets/icon/dardanus-1024.png and static/favicon.png');
+  console.log('rendered assets/icon/monolith-1024.png and static/favicon.png');
 }

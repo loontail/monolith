@@ -8,7 +8,7 @@ New events of this area are documented here, not in `chat-structured.md` §2.
 
 | Piece | Where | What |
 |---|---|---|
-| Engine trait, capability flags, errors, events | `crates/dardanus-browser/src/engine.rs` | `BrowserEngine`; nothing platform-specific |
+| Engine trait, capability flags, errors, events | `crates/monolith-browser/src/engine.rs` | `BrowserEngine`; nothing platform-specific |
 | Windows engine | `src/windows/` (`mod`, `tab`, `ask`, `process`, `args`, `com`) | own WebView2 controllers; every WebView2 and Win32 call of the pane |
 | Other platforms | `src/unsupported.rs` | refuses (`Unsupported`), all capabilities off |
 | URL policy | `src/policy.rs` | what loads at all |
@@ -38,7 +38,7 @@ A folder another process holds is `browserFolderInUse`: shown, never retried. Th
 
 ## Identities
 
-| Identity | Folder in `<DARDANUS_HOME>\browser\` | Data |
+| Identity | Folder in `<MONOLITH_HOME>\browser\` | Data |
 |---|---|---|
 | `{kind:"account", id}` | `acct-<profile id>` | a normal profile; emptied at exit and at start unless kept |
 | `{kind:"clean"}` | `clean` | InPrivate |
@@ -47,7 +47,7 @@ A folder another process holds is `browserFolderInUse`: shown, never retried. Th
 
 - **Crash dumps** are never uploaded (the engine's default is to send them; C12): every environment is made with custom crash reporting, so they stay in the identity's folder, at most a week and 32 MiB, and go with its data.
 - Each identity has its own folder, environment and process tree. With one tab: 6 processes, 177-188 MB private, about 21 MB of components on disk (local pages: none).
-- "Keep cookies after Dardanus closes" is `IdentityPrefs.keepData`, off by default, stored as the setting `browser.identity.<folder>` with `keepAsked`; changing it takes a `BrowserClick`. The pane asks once per account identity, after its first page. A removed account keeps nothing. Without the database the choice is unknown and account folders are left alone.
+- "Keep cookies after Monolith closes" is `IdentityPrefs.keepData`, off by default, stored as the setting `browser.identity.<folder>` with `keepAsked`; changing it takes a `BrowserClick`. The pane asks once per account identity, after its first page. A removed account keeps nothing. Without the database the choice is unknown and account folders are left alone.
 - **Site answers** ("Always allow", "Never") are `sites.json` in the identity's own folder, so they live exactly as long as its cookies. An InPrivate identity keeps its answers for the run only. Nothing of a page is in the database.
 - **Clear data** ends the identity's browser and wipes its folder (the runtime's components stay); **Delete** removes the folder and the choices. The account itself stays.
 - The pane's settings are `browser.settings`: SmartScreen (off; asked on first use), Do Not Track (off), component downloads (on), the search address (none), links in the pane (off). The first three apply when an identity's environment starts; for local pages SmartScreen and the component downloads are always off.
@@ -61,7 +61,7 @@ A folder another process holds is `browserFolderInUse`: shown, never retried. Th
 | Refused | Code | For |
 |---|---|---|
 | Anthropic and OpenAI hosts and subdomains (`VENDOR_HOSTS`, the list the downloads refuse) | `vendor` | everyone, always |
-| `tauri.`, `ipc.`, `asset.`, `dardanus-fs.`, `dardanus-view.localhost`, their subdomains, any `dardanus-*.localhost` | `appHost` | everyone, always |
+| `tauri.`, `ipc.`, `asset.`, `monolith-fs.`, `monolith-view.localhost`, their subdomains, any `monolith-*.localhost` | `appHost` | everyone, always |
 | the app's ports on any host: the bridge; in development builds the dev server and the next port (HMR) | `appPort` | everyone, always |
 | schemes other than http and https (`about:blank`, `about:srcdoc`; `data:` and `blob:` below the top level) | `scheme` | everyone, always |
 | a user name or password in the address | `credentials` | everyone, always |
@@ -88,7 +88,7 @@ The engine holds a question open and reports a `Prompt`; the pane's strip shows 
 |---|---|
 | camera, microphone, location, clipboard read (web tabs) | block, never, allow once, always allow; "never" and "always" are per identity and origin |
 | `alert`, `confirm`, `prompt`, leaving (`beforeunload`) | the page waits; "No more dialogs from this page" until it is left. The text is shown as the page's |
-| a download | save or not. Nothing is saved before; then in the Downloads folder, under a name of Dardanus's own (`safe_file_name`, `free_name`), never over another file, with the mark of the web. A file that can run a program is said to be one. A refused one leaves nothing |
+| a download | save or not. Nothing is saved before; then in the Downloads folder, under a name of Monolith's own (`safe_file_name`, `free_name`), never over another file, with the mark of the web. A file that can run a program is said to be one. A refused one leaves nothing |
 
 - At most four questions of a tab wait; more are refused. The navigation of a page refuses its questions except downloads; closing the tab refuses all.
 - The strip takes no "yes" in its first 500 ms, so a page cannot put it under a click of its own.
@@ -98,9 +98,9 @@ The engine holds a question open and reports a `Prompt`; the pane's strip shows 
 
 ## Local pages
 
-`browser_open_file(root, path)`: an `.html`, `.htm` or `.xhtml` file of a workspace root, from Files, a preview tab or a path in a chat ("Open in browser"; the click on the file keeps the scriptless preview of W4-01). Its folder and the folders below are served read-only through the workspace guard (ADR 0012) on `https://<32 hex>.dardanus.test`, one host per folder and run, GET and HEAD, at most 32 MiB a file, scripts and styles with their real types. Headers: `local::csp` (everything from the own origin, `connect-src 'self'`, no forms, no plugins), a permissions policy, `nosniff`, `no-store`, same-origin resource and opener policies. WebRTC and WebTransport are removed at document start. A picked file serves itself only. No permission, dialog of another site, window or download. Ranges are not served; PDF and video have their own viewers.
+`browser_open_file(root, path)`: an `.html`, `.htm` or `.xhtml` file of a workspace root, from Files, a preview tab or a path in a chat ("Open in browser"; the click on the file keeps the scriptless preview of W4-01). Its folder and the folders below are served read-only through the workspace guard (ADR 0012) on `https://<32 hex>.monolith.test`, one host per folder and run, GET and HEAD, at most 32 MiB a file, scripts and styles with their real types. Headers: `local::csp` (everything from the own origin, `connect-src 'self'`, no forms, no plugins), a permissions policy, `nosniff`, `no-store`, same-origin resource and opener policies. WebRTC and WebTransport are removed at document start. A picked file serves itself only. No permission, dialog of another site, window or download. Ranges are not served; PDF and video have their own viewers.
 
-**What it asked for.** The CSP reports blocked loads to `/.dardanus-blocked` on the page's own host; the handler answers, reads the host and reports it like a request the filter stopped. A page can only name hosts this way; nothing follows from it.
+**What it asked for.** The CSP reports blocked loads to `/.monolith-blocked` on the page's own host; the handler answers, reads the host and reports it like a request the filter stopped. A page can only name hosts this way; nothing follows from it.
 
 **Load from the web** (`browser_local_web(tab, hosts)`, the user's click on the names). The page opens again as `localWeb` with exactly these hosts:
 
@@ -173,16 +173,16 @@ W5-01 (ADR 0023 "The agent route").
 
 ## UI
 
-A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Dardanus" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
+A `browser` tab of the title bar's strip, per project like every tab (Ctrl+Shift+B, the palette, "Open in Monolith" in the link dialog, "Open in browser" for an HTML file). One engine tab each; a tab without a page starts nothing.
 
 - **Bar (32 px):** back, forward, reload or stop; the address with the site as the engine spells it (punycode) and the connection (encrypted, not secure, this computer, a file, an invalid certificate); what was blocked; a local page's "Offline" / "Web: n"; the identity; the menu (new tab, copy address, open in the system browser through the link dialog, developer tools, settings). While a page has the focus Ctrl+L, Ctrl+T, Ctrl+R, F5, F12 and Alt+Left/Right are the pane's; the app's chords stay the app's.
 - **Identity:** the account of the chat in view, else clean; chosen per tab; another one opens the page again. The tab carries the account's colour, a dot while its page asks something, and the site's icon. The chip is the same in every state (C5).
-- **States:** Dardanus's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another account.
+- **States:** Monolith's own words for a new tab, starting, a load error, a crash, an ended browser, a refused start (every reason of the guard). The engine's error page is off. No state offers another account.
 - **Links of a chat** keep the link dialog with the full address; the system browser comes first unless the user picked the pane in Settings › Browser.
 - **Storage:** a web page's address and title are never stored by the UI (`storable` in `lib/layout/tabs.ts`); an HTML file's tab is a file's and is restored. Reopening a closed tab works within the run. A reload of the window ends the pages it left behind.
 - **Settings › Browser:** links, search, Do Not Track, SmartScreen, component downloads, and per identity "Keep cookies", the sites' answers with Forget, Clear data and Delete.
 
-The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `DARDANUS_DEV_CDP=1`; live checks drive the app through UI Automation.
+The dev mocks (`?devMocks=browser…`) put a box over the app where the engine's window would be, so the freeze and the cuts show in `ui-snapshot`. The real engine refuses to start under `MONOLITH_DEV_CDP=1`; live checks drive the app through UI Automation.
 
 ## fake-claude
 

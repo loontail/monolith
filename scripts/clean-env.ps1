@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-    Run a command with the Dardanus spawn environment (docs/brief.md Appendix B).
+    Run a command with the Monolith spawn environment (docs/brief.md Appendix B).
 
 .DESCRIPTION
     The child environment starts from the user's default environment block (what a
     fresh Explorer-launched process gets), never from this shell: a Claude Code or
     VS Code terminal exports markers that must not reach a child `claude`. Vendor,
     IDE and terminal markers, credential/provider variables and DISABLE_AUTOUPDATER
-    are removed; TERM, COLORTERM, TERM_PROGRAM=Dardanus, TERM_PROGRAM_VERSION and a
+    are removed; TERM, COLORTERM, TERM_PROGRAM=Monolith, TERM_PROGRAM_VERSION and a
     dev profile's CLAUDE_CONFIG_DIR and CLAUDE_CODE_TMPDIR are added. Without
     -ProfileId the throwaway, never signed-in profile "sandbox" is used, so a claude
     started indirectly (by a tool or wrapper) never reaches the default ~/.claude.
@@ -18,7 +18,7 @@
 
     A real `claude` (brief 10.1) additionally requires -ProfileId, a real claude.exe at
     or above the version gate (shims and launchers are refused; -AllowBelowGate only for
-    --version and --help) and a working directory under %LOCALAPPDATA%\Dardanus-dev\scratch
+    --version and --help) and a working directory under %LOCALAPPDATA%\Monolith-dev\scratch
     without junctions or .claude settings files. Subcommands are allowlisted (auth status,
     agents --json, plugin validate/details/test/list, mcp list/get, doctor, purge, logs,
     stop, kill, rm); sign-in, install/update, remote-control and other hosting or cloud
@@ -29,12 +29,12 @@
 
     -Harness is for a program that itself starts claude (a spike harness). It needs
     -ProfileId, performs the same gate, sign-in and guard steps, and hands the results to
-    the program as DARDANUS_DEV_CLAUDE_EXE, DARDANUS_DEV_CLAUDE_SETTINGS (inline JSON for
-    --settings) and DARDANUS_DEV_SCRATCH_ROOT (claude's cwd must stay under it). Any other
+    the program as MONOLITH_DEV_CLAUDE_EXE, MONOLITH_DEV_CLAUDE_SETTINGS (inline JSON for
+    --settings) and MONOLITH_DEV_SCRATCH_ROOT (claude's cwd must stay under it). Any other
     non-claude command with -ProfileId is refused. These three names are never taken from
     the user's environment.
 
-    DARDANUS_DEV_CLAUDE_EXE=<path> before the command (not on the Appendix B.3 allowlist)
+    MONOLITH_DEV_CLAUDE_EXE=<path> before the command (not on the Appendix B.3 allowlist)
     makes a debug build of the dev app run its sessions with fake-claude instead of the
     installed CLI. The path resolves against the caller's location and must be the
     workspace-built fake-claude: a regular file named fake-claude.exe directly in
@@ -45,14 +45,14 @@
     or a claude command.
 
     FAKE_CLAUDE_<NAME>=value assignments (fake-claude's knobs, crates/fake-claude) are
-    accepted only together with such a checked DARDANUS_DEV_CLAUDE_EXE, so they reach only
+    accepted only together with such a checked MONOLITH_DEV_CLAUDE_EXE, so they reach only
     the dev app with the workspace-built fake-claude (its debug build passes them on to
     fake-claude); without it they are refused. FAKE_CLAUDE_* names in the user's
     environment are never passed on.
 
 .NOTES
     Usage (options first; NAME=VALUE pairs right before the command add allowlisted
-    variables, Appendix B.3, or the checked DARDANUS_DEV_CLAUDE_EXE and FAKE_CLAUDE_* knobs):
+    variables, Appendix B.3, or the checked MONOLITH_DEV_CLAUDE_EXE and FAKE_CLAUDE_* knobs):
 
       powershell -NoProfile -ExecutionPolicy Bypass -File scripts\clean-env.ps1
           [-ProfileId <id>] [-Harness] [-WorkingDirectory <dir>] [-AllowBelowGate]
@@ -69,7 +69,7 @@
     scripts\clean-env.ps1 -ProfileId spike-a -- claude --version
 
 .EXAMPLE
-    scripts\clean-env.ps1 -ProfileId spike-a -WorkingDirectory "$env:LOCALAPPDATA\Dardanus-dev\scratch\DARDANUS-CANARY-1" -- claude -p "Reply with DARDANUS-CANARY-1" --model haiku --max-turns 2 --max-budget-usd 0.25
+    scripts\clean-env.ps1 -ProfileId spike-a -WorkingDirectory "$env:LOCALAPPDATA\Monolith-dev\scratch\MONOLITH-CANARY-1" -- claude -p "Reply with MONOLITH-CANARY-1" --model haiku --max-turns 2 --max-budget-usd 0.25
 
 .EXAMPLE
     scripts\clean-env.ps1 -ProfileId spike-a -Harness -- cargo run --manifest-path spikes\pty-probe\Cargo.toml
@@ -78,15 +78,15 @@
     scripts\clean-env.ps1 -- pnpm dev
 
 .EXAMPLE
-    scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev
+    scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev
 
 .EXAMPLE
-    scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe FAKE_CLAUDE_EXTENSIONS=rich FAKE_CLAUDE_MCP=mixed pnpm dev
+    scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe FAKE_CLAUDE_EXTENSIONS=rich FAKE_CLAUDE_MCP=mixed pnpm dev
 #>
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
-Import-Module (Join-Path $PSScriptRoot 'lib\DardanusDev.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'lib\MonolithDev.psm1') -Force -DisableNameChecking
 
 $usage = 'Usage: clean-env.ps1 [-ProfileId <id>] [-Harness] [-WorkingDirectory <dir>] [-AllowBelowGate] [-ShowEnvironment] [--] [NAME=VALUE ...] <command> [<args>...]'
 $argv = @($args | ForEach-Object { [string]$_ })
@@ -118,8 +118,8 @@ $assignments = New-Object 'System.Collections.Generic.List[string]'
 $fakeClaudeValue = $null
 while ($i -lt $argv.Count -and $argv[$i] -match '^[A-Za-z_][A-Za-z0-9_]*=') {
     $eq = $argv[$i].IndexOf('=')
-    if ($argv[$i].Substring(0, $eq) -ieq 'DARDANUS_DEV_CLAUDE_EXE') {
-        if ($null -ne $fakeClaudeValue) { throw 'Pass DARDANUS_DEV_CLAUDE_EXE at most once.' }
+    if ($argv[$i].Substring(0, $eq) -ieq 'MONOLITH_DEV_CLAUDE_EXE') {
+        if ($null -ne $fakeClaudeValue) { throw 'Pass MONOLITH_DEV_CLAUDE_EXE at most once.' }
         $fakeClaudeValue = $argv[$i].Substring($eq + 1)
     } else {
         $assignments.Add($argv[$i])
@@ -136,9 +136,9 @@ $fakeClaude = $null
 if ($null -ne $fakeClaudeValue) {
     # Dev app with fake-claude only: the harness hands over the real CLI itself, and a
     # real claude or a dev profile has nothing to do with a fake run.
-    if ($harness) { throw 'DARDANUS_DEV_CLAUDE_EXE cannot be combined with -Harness: the harness sets it to the real CLI after the gate and sign-in checks.' }
-    if ($profileId) { throw 'DARDANUS_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile; drop -ProfileId.' }
-    if ($command -and (Test-IsClaudeCommand $command)) { throw 'DARDANUS_DEV_CLAUDE_EXE is for the dev app (pnpm dev), not for claude.' }
+    if ($harness) { throw 'MONOLITH_DEV_CLAUDE_EXE cannot be combined with -Harness: the harness sets it to the real CLI after the gate and sign-in checks.' }
+    if ($profileId) { throw 'MONOLITH_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile; drop -ProfileId.' }
+    if ($command -and (Test-IsClaudeCommand $command)) { throw 'MONOLITH_DEV_CLAUDE_EXE is for the dev app (pnpm dev), not for claude.' }
     $fakeClaude = Resolve-DevFakeClaudeExe -Path $fakeClaudeValue -BaseDirectory $callerDirectory
 }
 # FAKE_CLAUDE_* knobs only next to the checked fake-claude above (so never with -Harness,
@@ -146,13 +146,13 @@ if ($null -ne $fakeClaudeValue) {
 $split = Split-FakeClaudeKnobs -Assignments $assignments.ToArray() -FakeClaudeAccepted:([bool]$fakeClaude)
 
 if ($profileId) { Assert-DevProfileId $profileId }
-$child = New-DardanusChildEnvironment -ProfileId $profileId -Assignments $split.Assignments
-if ($fakeClaude) { $child.Variables['DARDANUS_DEV_CLAUDE_EXE'] = $fakeClaude }
+$child = New-MonolithChildEnvironment -ProfileId $profileId -Assignments $split.Assignments
+if ($fakeClaude) { $child.Variables['MONOLITH_DEV_CLAUDE_EXE'] = $fakeClaude }
 foreach ($knob in $split.Knobs.Keys) { $child.Variables[$knob] = $split.Knobs[$knob] }
 Write-ProviderVariableNotice $child.Removed
 
 if ($showEnvironment) {
-    Show-DardanusChildEnvironment $child
+    Show-MonolithChildEnvironment $child
     if (-not $command) { exit 0 }
 }
 if (-not $command) { throw "No command given. $usage" }
@@ -170,7 +170,7 @@ if ($profileId -and -not $isClaude -and -not $harness) {
     throw '-ProfileId with a program other than claude needs -Harness, so the claude it starts gets the gate, sign-in and guard checks. Without -ProfileId the sandbox profile is used.'
 }
 $paths = Initialize-DevProfile $child.ProfileId
-$scratchRoot = Join-Path (Get-DardanusDevRoot) 'scratch'
+$scratchRoot = Join-Path (Get-MonolithDevRoot) 'scratch'
 
 if ($isClaude) {
     $kind = Get-ClaudeInvocationKind $commandArgs
@@ -180,7 +180,7 @@ if ($isClaude) {
     if ($allowBelowGate -and $kind -ne 'info') {
         throw '-AllowBelowGate is only for --version and --help; sessions and subcommands need a CLI at or above the gate.'
     }
-    $cwd = if ($workingDirectory) { Resolve-FromCaller $workingDirectory } else { Join-Path $scratchRoot 'DARDANUS-CANARY-0' }
+    $cwd = if ($workingDirectory) { Resolve-FromCaller $workingDirectory } else { Join-Path $scratchRoot 'MONOLITH-CANARY-0' }
     Assert-ScratchWorkingDirectory $cwd
     if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
     $preferred = $null
@@ -205,9 +205,9 @@ if ($isClaude) {
         if (-not (Test-Path -LiteralPath $scratchRoot -PathType Container)) { New-Item -ItemType Directory -Path $scratchRoot -Force | Out-Null }
         $selected = Select-ClaudeExecutable -Environment $child.Variables -WorkingDirectory $scratchRoot
         Assert-DevProfileSignedIn -Exe $selected.Path -Environment $child.Variables -Paths $paths -WorkingDirectory $scratchRoot
-        $child.Variables['DARDANUS_DEV_CLAUDE_EXE'] = $selected.Path
-        $child.Variables['DARDANUS_DEV_CLAUDE_SETTINGS'] = New-DevSettingsGuardJson $null
-        $child.Variables['DARDANUS_DEV_SCRATCH_ROOT'] = $scratchRoot
+        $child.Variables['MONOLITH_DEV_CLAUDE_EXE'] = $selected.Path
+        $child.Variables['MONOLITH_DEV_CLAUDE_SETTINGS'] = New-DevSettingsGuardJson $null
+        $child.Variables['MONOLITH_DEV_SCRATCH_ROOT'] = $scratchRoot
     }
 }
 

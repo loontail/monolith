@@ -457,7 +457,7 @@ pub fn allow_body() -> Value {
 pub fn deny_body() -> Value {
     json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": {
         "behavior": "deny",
-        "message": "Denied by the Dardanus S2 spike harness (scripted test of a hook deny).",
+        "message": "Denied by the Monolith S2 spike harness (scripted test of a hook deny).",
         "interrupt": false
     } } })
 }

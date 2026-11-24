@@ -1,4 +1,4 @@
-// Requests a language server sends the client (W4-10). Dardanus answers them itself, from the
+// Requests a language server sends the client (W4-10). Monolith answers them itself, from the
 // user's actions only:
 //
 // - `workspace/applyEdit` is applied only inside a command the user started (a code action's
@@ -20,7 +20,7 @@ import {
   type WorkspaceEdit,
 } from './protocol';
 
-export const UNSOLICITED = "Dardanus applies a language server's edits only from a command the user started.";
+export const UNSOLICITED = "Monolith applies a language server's edits only from a command the user started.";
 
 export interface RequestDeps {
   /** The folder's URI and name (`workspace/workspaceFolders`). */
@@ -83,7 +83,7 @@ export function serverRequests(deps: RequestDeps): ServerRequestHandler {
         return [{ uri: deps.rootUri, name: deps.folderName }];
       default:
         if (NEUTRAL.has(method)) return null;
-        throw new ResponseError(METHOD_NOT_FOUND, `Dardanus does not handle ${method}`);
+        throw new ResponseError(METHOD_NOT_FOUND, `Monolith does not handle ${method}`);
     }
   };
 }

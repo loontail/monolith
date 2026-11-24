@@ -52,7 +52,7 @@ fn wait_for(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
 }
 
 fn user_block() -> Result<Vec<(String, String)>, String> {
-    dardanus_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())
+    monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())
 }
 
 fn host(cdp_blocked: bool) -> ShellHost {
@@ -150,7 +150,7 @@ fn shells_and_sessions_do_not_know_each_other() {
         "crate::terminals",
         "crate::profiles",
         "crate::ops",
-        "dardanus_adapter_claude",
+        "monolith_adapter_claude",
         "Runtime>",
         "SessionId",
         "ProfileId",
@@ -203,7 +203,7 @@ fn parse_set_output(raw: &[u8]) -> Vec<(String, String)> {
 }
 
 /// Appendix B / C3 for shells: with a poisoned parent environment the shell's environment
-/// is exactly the user's default block plus TERM_PROGRAM=Dardanus.
+/// is exactly the user's default block plus TERM_PROGRAM=Monolith.
 #[cfg(windows)]
 #[test]
 fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
@@ -212,8 +212,8 @@ fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
         ("CLAUDE_CODE_ENTRYPOINT", "cli"),
         ("ANTHROPIC_API_KEY", "sk-ant-api03-poison"),
         ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-poison"),
-        ("DARDANUS_BRIDGE_TOKEN", "stale-token-from-a-parent"),
-        ("DARDANUS_W315_POISON", "1"),
+        ("MONOLITH_BRIDGE_TOKEN", "stale-token-from-a-parent"),
+        ("MONOLITH_W315_POISON", "1"),
         ("VSCODE_PID", "4242"),
         ("WT_SESSION", "guid"),
     ] {
@@ -238,10 +238,10 @@ fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
     let mut expected: Vec<(String, String)> = user_block()
         .unwrap()
         .into_iter()
-        .filter(|(k, _)| !k.starts_with('=') && !k.to_ascii_uppercase().starts_with("DARDANUS_"))
+        .filter(|(k, _)| !k.starts_with('=') && !k.to_ascii_uppercase().starts_with("MONOLITH_"))
         .collect();
     expected.retain(|(k, _)| !k.eq_ignore_ascii_case("TERM_PROGRAM"));
-    expected.push(("TERM_PROGRAM".into(), "Dardanus".into()));
+    expected.push(("TERM_PROGRAM".into(), "Monolith".into()));
     let find = |list: &[(String, String)], k: &str| list.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).cloned();
     for (k, v) in &expected {
         assert_eq!(find(&got, k).map(|p| p.1), Some(v.clone()), "{k} must reach the shell unchanged");
@@ -250,7 +250,7 @@ fn a_poisoned_parent_leaves_the_shell_with_the_users_block_plus_term_program() {
     for (k, _) in &got {
         assert!(find(&expected, k).is_some() || k.eq_ignore_ascii_case("PROMPT"), "{k} is not from the user's block");
     }
-    for poison in ["CLAUDECODE", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "DARDANUS_BRIDGE_TOKEN", "WT_SESSION"]
+    for poison in ["CLAUDECODE", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "MONOLITH_BRIDGE_TOKEN", "WT_SESSION"]
     {
         assert!(find(&got, poison).is_none(), "{poison} leaked from the parent");
     }

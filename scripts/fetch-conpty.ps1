@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Fetches and verifies the bundled ConPTY files (dardanus-pty tests, scripts/prepare-native.ps1).
+    Fetches and verifies the bundled ConPTY files (monolith-pty tests, scripts/prepare-native.ps1).
 
 .DESCRIPTION
     Puts conpty.dll (win-x64), x64\OpenConsole.exe, arm64\OpenConsole.exe and
     win-arm64\conpty.dll from the NuGet package Microsoft.Windows.Console.ConPTY
     1.25.261109001 (MIT) into <CacheRoot>\1.25.261109001\. The first three use the layout
-    Dardanus ships next to an x64 dardanus.exe; the win-arm64 conpty.dll is kept apart for
+    Monolith ships next to an x64 monolith.exe; the win-arm64 conpty.dll is kept apart for
     arm64 builds (scripts/prepare-native.ps1 stages it as conpty.dll there).
 
     Every file is checked against a pinned SHA-256 (scripts\lib\ConptyPins.psm1) and must
@@ -30,8 +30,8 @@
 
 .NOTES
     Usage: powershell -NoProfile -ExecutionPolicy Bypass -File fetch-conpty.ps1 -CacheRoot <dir>
-    The tests and scripts/prepare-native.ps1 pass %LOCALAPPDATA%\Dardanus-dev\cache\conpty
-    (or DARDANUS_CONPTY_CACHE).
+    The tests and scripts/prepare-native.ps1 pass %LOCALAPPDATA%\Monolith-dev\cache\conpty
+    (or MONOLITH_CONPTY_CACHE).
     Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
     When the package version changes, update the version and every pinned hash in
     scripts\lib\ConptyPins.psm1, and re-run the S1 checks (ADR 0002).

@@ -5,7 +5,7 @@
 //! ([`ChatSession::send_now`]). Take back is W2-10's `session_cancel_queued` (tasks.rs):
 //! both use the one `cancel_async_message` path.
 //!
-//! Delete removes the chat from Dardanus: its process ends first (as Stop does), then its
+//! Delete removes the chat from Monolith: its process ends first (as Stop does), then its
 //! row with its events, cards, search text and attachments, and its stored options. The
 //! CLI's own transcript is not touched: it follows the profile's retention
 //! (`cleanupPeriodDays`), which the dialog says. W6-01's archive copy of a transcript joins
@@ -43,7 +43,7 @@ pub async fn session_archive(
     .map_err(CommandError::join)?
 }
 
-/// Delete…: the chat leaves Dardanus (module docs). A running process is stopped first,
+/// Delete…: the chat leaves Monolith (module docs). A running process is stopped first,
 /// with Stop's graceful end (open cards are denied), then closed through the job.
 #[tauri::command]
 #[specta::specta]
@@ -171,8 +171,8 @@ pub async fn session_send_now(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::{Paths, TransportKind};
-    use dardanus_store::{AttachmentOrigin, AttachmentRow};
+    use monolith_core::{Paths, TransportKind};
+    use monolith_store::{AttachmentOrigin, AttachmentRow};
 
     fn runtime(tmp: &std::path::Path) -> Arc<Runtime> {
         let paths = Paths { root: tmp.join("home") };
@@ -190,7 +190,7 @@ mod tests {
             home_dir: None,
             env_allowlist: vec![],
             identity_pin: None,
-            policy_flags: dardanus_core::PolicyFlags::default(),
+            policy_flags: monolith_core::PolicyFlags::default(),
             created_at: ts,
         };
         db.upsert_profile(&profile).unwrap();
@@ -261,7 +261,7 @@ mod tests {
         let s = seed(&rt);
         let db = rt.db().unwrap();
         let visible = |all: bool| {
-            db.list_sessions(&dardanus_store::SessionFilter { include_archived: all, ..Default::default() })
+            db.list_sessions(&monolith_store::SessionFilter { include_archived: all, ..Default::default() })
                 .unwrap()
                 .len()
         };

@@ -27,10 +27,10 @@ export const git = area(['git.'], {
   'git.panel.refresh': 'Refresh (local only)',
   'git.panel.none': 'No git repository in this folder.',
   'git.refused.dataRoot':
-    "This repository is inside Dardanus's data folder, so Dardanus shows nothing of it.",
+    "This repository is inside Monolith's data folder, so Monolith shows nothing of it.",
   'git.refused.denied':
-    'Dardanus does not open this repository, so it shows nothing of it. The repository is protected, or it links to a place Dardanus does not read.',
-  'git.refused.unavailable': 'This repository is gone or could not be read, so Dardanus shows nothing of it.',
+    'Monolith does not open this repository, so it shows nothing of it. The repository is protected, or it links to a place Monolith does not read.',
+  'git.refused.unavailable': 'This repository is gone or could not be read, so Monolith shows nothing of it.',
   'git.panel.clean': 'Clean: {count}',
   'git.panel.more': 'and {count} more',
 
@@ -61,7 +61,7 @@ export const git = area(['git.'], {
     'These hooks of {repo} run as programs on your computer. Nothing runs until you choose to.',
   'git.hooks.untrusted': 'This folder is not trusted yet. Review it first; nothing runs from the review.',
   'git.hooks.outside':
-    'This folder is outside the project, so Dardanus cannot run its hooks. Use your own terminal.',
+    'This folder is outside the project, so Monolith cannot run its hooks. Use your own terminal.',
   'git.hooks.review': 'Review folder…',
   'git.hooks.run': 'Run with these hooks',
   'git.hooks.action.stage': 'Staging',

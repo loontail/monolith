@@ -3,13 +3,13 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use dardanus_adapter_claude::policy::PolicyConfig;
-use dardanus_browser::policy::{APP_HOSTS, RequestKind, TabScope, VENDOR_HOSTS};
-use dardanus_browser::{
+use monolith_adapter_claude::policy::PolicyConfig;
+use monolith_browser::policy::{APP_HOSTS, RequestKind, TabScope, VENDOR_HOSTS};
+use monolith_browser::{
     Answer, BlockReason, EngineChoices, EngineResult, LocalFile, LocalFiles, LocalSite, PromptId, SiteFeature,
     SiteOrigin, SiteRule,
 };
-use dardanus_core::{Profile, ProviderId, Timestamp};
+use monolith_core::{Profile, ProviderId, Timestamp};
 use tauri::Url;
 
 use super::*;
@@ -175,21 +175,21 @@ fn guard(vars: Vars, values: &[(PolicyRoot, &'static str, &'static str)]) -> Sta
     let values: HashSet<_> = values.iter().copied().collect();
     Box::new(move || {
         let env = |name: &str| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(v));
-        webview_env::check(env, &Values(values.clone()), &["dardanus.exe".to_string()])
+        webview_env::check(env, &Values(values.clone()), &["monolith.exe".to_string()])
             .map(EnvironmentCleared::new)
             .map_err(|r| r.iter().map(ToString::to_string).collect())
     })
 }
 
-/// Accept: the engine refuses to start under `DARDANUS_DEV_CDP=1`, under every documented
+/// Accept: the engine refuses to start under `MONOLITH_DEV_CDP=1`, under every documented
 /// override and under a registry override; nothing is created and the reasons are said.
 #[test]
 fn nothing_starts_while_the_guard_refuses() {
     let tmp = tempfile::tempdir().unwrap();
     const ARGS: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
     let cases: Vec<(StartGuard, &str)> = vec![
-        (guard(&[("DARDANUS_DEV_CDP", "1")], &[]), "DARDANUS_DEV_CDP"),
-        (guard(&[(ARGS, "--remote-debugging-port=9331"), ("DARDANUS_DEV_CDP", "1")], &[]), ARGS),
+        (guard(&[("MONOLITH_DEV_CDP", "1")], &[]), "MONOLITH_DEV_CDP"),
+        (guard(&[(ARGS, "--remote-debugging-port=9331"), ("MONOLITH_DEV_CDP", "1")], &[]), ARGS),
         (guard(&[(ARGS, "x")], &[]), ARGS),
         (guard(&[("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", "x")], &[]), "EXECUTABLE_FOLDER"),
         (guard(&[("WEBVIEW2_USER_DATA_FOLDER", "x")], &[]), "USER_DATA_FOLDER"),
@@ -199,15 +199,15 @@ fn nothing_starts_while_the_guard_refuses() {
         (guard(&[("WEBVIEW2_WAIT_FOR_SCRIPT_DEBUGGER", "1")], &[]), "WAIT_FOR"),
         (guard(&[("WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER", "x")], &[]), "PIPE_FOR"),
         (
-            guard(&[], &[(PolicyRoot::LocalMachine, "AdditionalBrowserArguments", "dardanus.exe")]),
+            guard(&[], &[(PolicyRoot::LocalMachine, "AdditionalBrowserArguments", "monolith.exe")]),
             r"HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments",
         ),
         (guard(&[], &[(PolicyRoot::CurrentUser, "AdditionalBrowserArguments", "*")]), "HKCU"),
         (
-            guard(&[], &[(PolicyRoot::CurrentUser, "BrowserExecutableFolder", "dardanus.exe")]),
+            guard(&[], &[(PolicyRoot::CurrentUser, "BrowserExecutableFolder", "monolith.exe")]),
             "BrowserExecutableFolder",
         ),
-        (guard(&[], &[(PolicyRoot::LocalMachine, "UserDataFolder", "dardanus.exe")]), "UserDataFolder"),
+        (guard(&[], &[(PolicyRoot::LocalMachine, "UserDataFolder", "monolith.exe")]), "UserDataFolder"),
     ];
     for (guard, reason) in cases {
         let engine = Arc::new(Counting::default());
@@ -392,13 +392,13 @@ fn managed_keys_are_mirrored() {
 
 /// The vendor list is one list in two crates (the language-server manager's downloads).
 #[test]
-fn vendor_hosts_are_the_ones_dardanus_never_calls() {
+fn vendor_hosts_are_the_ones_monolith_never_calls() {
     for host in VENDOR_HOSTS {
-        assert!(dardanus_lsp_manager::catalog::banned_host(host), "{host}");
-        assert!(dardanus_lsp_manager::catalog::banned_host(&format!("x.{host}")), "x.{host}");
+        assert!(monolith_lsp_manager::catalog::banned_host(host), "{host}");
+        assert!(monolith_lsp_manager::catalog::banned_host(&format!("x.{host}")), "x.{host}");
     }
     let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/dardanus-lsp-manager/src/catalog.rs"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-lsp-manager/src/catalog.rs"),
     )
     .unwrap();
     let list = source.split("const BANNED: &[&str] = &[").nth(1).unwrap().split("];").next().unwrap();
@@ -745,7 +745,7 @@ fn the_main_environment_and_every_identitys_have_the_crash_switch() {
         "&options, &handler",
     );
     for (dir, (file, function, given)) in
-        [(root.join("src"), in_window), (root.join("../../../crates/dardanus-browser/src"), in_engine)]
+        [(root.join("src"), in_window), (root.join("../../../crates/monolith-browser/src"), in_engine)]
     {
         let mut all = Vec::new();
         sources(&dir, &mut all);
@@ -765,7 +765,7 @@ fn the_main_environment_and_every_identitys_have_the_crash_switch() {
         assert!(call.contains(given), "{file}: made from these options: {call}");
     }
     let mut all = Vec::new();
-    sources(&root.join("../../../crates/dardanus-browser/src/windows"), &mut all);
+    sources(&root.join("../../../crates/monolith-browser/src/windows"), &mut all);
     let (_, engine) = all.into_iter().find(|(p, _)| p.ends_with("mod.rs")).unwrap();
     assert_eq!(engine.matches("let options = environment_options(").count(), 1);
     assert_eq!(engine.matches("environment_options(").count(), 2, "made in one place, used in one place");
@@ -811,7 +811,7 @@ fn clicks_are_made_by_their_own_commands() {
 fn logs_carry_no_addresses() {
     let mut all = Vec::new();
     sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/browser"), &mut all);
-    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/dardanus-browser/src"), &mut all);
+    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/monolith-browser/src"), &mut all);
     let mut seen = 0;
     for (path, text) in all.iter().filter(|(p, _)| !p.ends_with("live.rs")) {
         for (at, _) in text.match_indices("tracing::") {

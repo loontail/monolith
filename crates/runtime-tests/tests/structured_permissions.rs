@@ -10,9 +10,9 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatSession, ViewOpen};
-use dardanus_core::{EventKind, InteractionAnswer, PermissionRules, RuleBehavior, RuleEditability, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ChatSession, ViewOpen};
+use monolith_core::{EventKind, InteractionAnswer, PermissionRules, RuleBehavior, RuleEditability, SessionHandle};
 
 /// The control subtypes fake-claude received on stdin, in order.
 fn control_subtypes(h: &Harness) -> Vec<String> {
@@ -83,7 +83,7 @@ async fn the_view_lists_the_rules_with_their_sources_and_the_users_session_grant
     assert_eq!(grant.behavior, RuleBehavior::Allow);
     assert_eq!(grant.source, "session");
     assert_eq!(grant.editability, RuleEditability::Session);
-    // Dardanus's own restriction-only rules: in the generated --settings (flag settings,
+    // Monolith's own restriction-only rules: in the generated --settings (flag settings,
     // read-only) and on the command line (`--disallowedTools`, this session).
     assert!(r.rules.iter().any(|x| x.behavior == RuleBehavior::Deny && x.source == "flagSettings"));
     assert!(r.rules.iter().any(|x| x.behavior == RuleBehavior::Deny && x.source == "cliArg"));
@@ -154,7 +154,7 @@ async fn managed_only_skipped_files_and_the_withheld_cut_come_through() {
     assert!(r.managed_only);
     assert!(r.withheld);
     assert!(r.truncated, "600 rules are more than the cap");
-    assert_eq!(r.rules.len(), dardanus_adapter_claude::stream::permissions::MAX_RULES);
+    assert_eq!(r.rules.len(), monolith_adapter_claude::stream::permissions::MAX_RULES);
     assert!(r.workspace_directories.is_empty() && r.original_cwd.is_none(), "withheld folders");
     let policy: Vec<_> = r.rules.iter().filter(|x| x.source == "policySettings").collect();
     assert_eq!(policy.len(), 2);

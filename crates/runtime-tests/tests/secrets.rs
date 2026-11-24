@@ -1,5 +1,5 @@
 //! No bridge token (or any token-shaped value) in the CLI's command line, the session's
-//! events, the runtime files, fake-claude's record of what it got, or Dardanus's own logs
+//! events, the runtime files, fake-claude's record of what it got, or Monolith's own logs
 //! at trace level (brief §9.3, §9.5); and nothing of the `initialize` response's `account`
 //! but its checked plan (its e-mail and organization name never reach an event or a log
 //! line; profiles.md T12, W3-04). Its own test binary: it installs a global log subscriber.
@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 use common::chat::text;
 use common::*;
-use dardanus_core::{EventKind, SessionHandle, UserInput};
+use monolith_core::{EventKind, SessionHandle, UserInput};
 
 static LOGS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 
@@ -46,10 +46,10 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     }
     s.send_input(UserInput::Typed("perm please".into())).await.unwrap();
     let opened = rec.wait_kind(EventKind::InteractionOpened).await;
-    let id: dardanus_core::RequestId = serde_json::from_value(opened.payload["request"]["id"].clone()).unwrap();
+    let id: monolith_core::RequestId = serde_json::from_value(opened.payload["request"]["id"].clone()).unwrap();
     s.answer(
         id,
-        dardanus_core::InteractionAnswer {
+        monolith_core::InteractionAnswer {
             option_id: Some("allow-once".into()),
             form_values: None,
             message: None,

@@ -9,8 +9,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use dardanus_core::workspace::RootKind;
-use dardanus_workspace::{DenyRulesSpec, RootSpec};
+use monolith_core::workspace::RootKind;
+use monolith_workspace::{DenyRulesSpec, RootSpec};
 use tauri::test::mock_builder;
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 
@@ -30,7 +30,7 @@ struct Fx {
     _tmp: tempfile::TempDir,
     ws: Arc<Workspace>,
     token: String,
-    root: dardanus_core::RootId,
+    root: monolith_core::RootId,
 }
 
 fn fx() -> Fx {
@@ -54,8 +54,8 @@ fn fx() -> Fx {
         denied_trees: vec![],
         config_dirs: vec![],
         user_home: None,
-        names_anywhere: dardanus_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
-        config_entry_protected: Arc::new(dardanus_adapter_claude::profiles::is_protected_entry),
+        names_anywhere: monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
+        config_entry_protected: Arc::new(monolith_adapter_claude::profiles::is_protected_entry),
         view_only_trees: vec![],
     };
     let ws = Arc::new(Workspace::new(&spec));
@@ -66,7 +66,7 @@ fn fx() -> Fx {
 }
 
 fn request(method: &str, uri: &str, headers: &[(&str, &str)]) -> Request<Vec<u8>> {
-    let mut b = Request::builder().method(method).uri(format!("http://dardanus-fs.localhost{uri}"));
+    let mut b = Request::builder().method(method).uri(format!("http://monolith-fs.localhost{uri}"));
     for (k, v) in headers {
         b = b.header(*k, *v);
     }
@@ -138,7 +138,7 @@ fn every_response_carries_the_safety_headers() {
     let r = main(&f, "GET", &format!("/r/{t}/ok.txt"), &[("if-none-match", &etag)]);
     assert_eq!(r.status(), StatusCode::NOT_MODIFIED);
     // CORS only for the app origin; the viewer origin only on capability URLs.
-    for o in ["http://evil.example", "null", VIEW_ORIGIN, "http://dardanus-fs.localhost"] {
+    for o in ["http://evil.example", "null", VIEW_ORIGIN, "http://monolith-fs.localhost"] {
         let r = main(&f, "GET", &format!("/r/{t}/ok.txt"), &[("origin", o)]);
         assert!(h(&r, "access-control-allow-origin").is_none(), "{o}");
     }

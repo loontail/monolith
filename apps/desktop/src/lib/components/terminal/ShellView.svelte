@@ -95,7 +95,7 @@
     bind:this={container}
     role="group"
     aria-label={t('terminal.view', { name: label })}
-    class="dardanus-terminal-frame relative min-h-0 flex-1 overflow-hidden"
+    class="monolith-terminal-frame relative min-h-0 flex-1 overflow-hidden"
   ></div>
   {#if pane.state === 'starting'}
     <p class="pointer-events-none absolute top-3 left-3 text-[12.5px] text-[#7a7a7a]">

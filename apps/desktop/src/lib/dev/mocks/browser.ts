@@ -284,7 +284,7 @@ function mockPort(world: MockWorld): BrowserPort {
       if (flags.has('browser-guard'))
         return refuse(
           'browserGuard',
-          'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; DARDANUS_DEV_CDP is on',
+          'the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS is set; MONOLITH_DEV_CDP is on',
         );
       const text = address ?? 'about:blank';
       if (/claude|openai/u.test(text)) return refuse('blockedVendor', 'the address is blocked: vendor');
@@ -294,7 +294,7 @@ function mockPort(world: MockWorld): BrowserPort {
     },
     openFile: async () =>
       ok(
-        open({ kind: 'localPages' }, 'https://0123456789abcdef0123456789abcdef.dardanus.test/report.html', {
+        open({ kind: 'localPages' }, 'https://0123456789abcdef0123456789abcdef.monolith.test/report.html', {
           local: true,
         }),
       ),
@@ -434,7 +434,7 @@ export const browserMocks: MockArea = {
         const project = layout.key || ui.composerProjectId || 'mockp1';
         const target = {
           scope: { kind: 'project' as const, id: project },
-          base: 'C:\\src\\dardanus',
+          base: 'C:\\src\\monolith',
           path: 'docs/previews/page.html',
         };
         browser.openFile(target, 'page.html');

@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::{AdapterError, error_code};
-use dardanus_adapter_claude::mcp_login::McpLoginFolder;
-use dardanus_adapter_claude::structured::{ChatSession, UserAction, ViewOpen};
-use dardanus_core::{Event, EventKind};
+use monolith_adapter_claude::adapter::{AdapterError, error_code};
+use monolith_adapter_claude::mcp_login::McpLoginFolder;
+use monolith_adapter_claude::structured::{ChatSession, UserAction, ViewOpen};
+use monolith_core::{Event, EventKind};
 use serde_json::{Value, json};
 
 /// The fake's secret values in the `mixed` and `pending` sets (config env, header, URL and
@@ -75,7 +75,7 @@ async fn commands_that_change_while_skills_load_reach_the_chat_once() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_COMMANDS_CHANGED", "grow")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
-    let has = |e: &dardanus_core::Event, name: &str| {
+    let has = |e: &monolith_core::Event, name: &str| {
         e.payload["commands"].as_array().unwrap().iter().any(|c| c["name"] == name)
     };
     let grown =
@@ -238,14 +238,14 @@ async fn init_lists_plugin_errors_the_catalog_and_the_bridge() {
     assert!(p["terminalSlashCommands"].as_array().unwrap().iter().any(|c| c == "login"));
     let plugins = p["loadedPlugins"].as_array().unwrap();
     assert!(plugins.iter().any(|x| x["name"] == "issue-kit" && x["own"] == false && x["path"].is_string()));
-    // The bridge row: present exactly when the launch passed Dardanus's plugin, marked as
-    // Dardanus's own, without its path (the chat's runtime folder).
+    // The bridge row: present exactly when the launch passed Monolith's plugin, marked as
+    // Monolith's own, without its path (the chat's runtime folder).
     let start = h.chat_starts().last().unwrap().clone();
     let passed = argv_after(&start, "--plugin-dir").is_some();
     let own: Vec<&Value> = plugins.iter().filter(|x| x["own"] == true).collect();
     assert_eq!(own.len(), usize::from(passed), "{plugins:?}");
     for o in own {
-        assert_eq!(o["name"], "dardanus-bridge");
+        assert_eq!(o["name"], "monolith-bridge");
         assert!(o.get("path").is_none());
     }
     // The initialize catalog: agents and output styles; commands with origins.
@@ -427,7 +427,7 @@ async fn the_clis_mcp_login_signs_in_and_a_reconnect_connects() {
     chat.mcp_reconnect(&click("session_mcp_sign_in"), "docs").await.unwrap();
     rec.next_kind(from, EventKind::McpStatusChanged).await;
     assert_eq!(status_of(&latest_servers(&rec), "docs").as_deref(), Some("connected"));
-    // The CLI's output is dropped: its authorization code is in no file Dardanus wrote.
+    // The CLI's output is dropped: its authorization code is in no file Monolith wrote.
     rec.drain().await;
     let events = serde_json::to_string(&rec.seen.iter().map(|e| e.payload.clone()).collect::<Vec<_>>()).unwrap();
     assert!(!events.contains("fake-mcp-oauth-code-value"));
@@ -482,7 +482,7 @@ impl Write for Capture {
 }
 
 /// C2: a server's `config` (env, header, URL and argument values) and a value inside its
-/// error text reach no event, no file Dardanus wrote and no log line, at trace level.
+/// error text reach no event, no file Monolith wrote and no log line, at trace level.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn server_config_values_never_reach_events_files_or_logs() {
     tracing_subscriber::fmt()
@@ -514,11 +514,11 @@ async fn server_config_values_never_reach_events_files_or_logs() {
     let text = serde_json::to_string(&events.iter().map(|e| e.payload.clone()).collect::<Vec<_>>()).unwrap();
     for secret in SECRETS {
         assert!(!text.contains(secret), "{secret} in an event");
-        assert!(!any_file_contains(&h.paths.root, secret), "{secret} in a file Dardanus wrote");
+        assert!(!any_file_contains(&h.paths.root, secret), "{secret} in a file Monolith wrote");
     }
     stop_and_check(&h, &chat, &mut rec).await;
     let logs = String::from_utf8_lossy(&LOGS.lock().unwrap()).into_owned();
-    assert!(logs.contains("mcp status"), "the capture saw Dardanus's log");
+    assert!(logs.contains("mcp status"), "the capture saw Monolith's log");
     for secret in SECRETS {
         assert!(!logs.contains(secret), "{secret} in a log line");
     }

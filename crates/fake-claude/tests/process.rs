@@ -1,6 +1,6 @@
 //! Process-boundary tests: run the built `fake-claude` binary with a minimal, hermetic
 //! environment, a temp `CLAUDE_CONFIG_DIR` and cwd, piped stdio and a tiny loopback HTTP
-//! server standing in for Dardanus's hook endpoint.
+//! server standing in for Monolith's hook endpoint.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -81,8 +81,8 @@ impl Fixture {
                 json!([{ "hooks": [{
                     "type": "http",
                     "url": format!("http://127.0.0.1:{port}/hooks/{e}"),
-                    "headers": { "Authorization": "Bearer $DARDANUS_BRIDGE_TOKEN", "X-Other": "${SECRET_NOT_ALLOWED}" },
-                    "allowedEnvVars": ["DARDANUS_BRIDGE_TOKEN"],
+                    "headers": { "Authorization": "Bearer $MONOLITH_BRIDGE_TOKEN", "X-Other": "${SECRET_NOT_ALLOWED}" },
+                    "allowedEnvVars": ["MONOLITH_BRIDGE_TOKEN"],
                     "timeout": 5
                 }]}]),
             );
@@ -516,7 +516,7 @@ fn http_hook_round_trip_in_the_tui() {
     let id = "9a1f7c44-55aa-4bcd-8e0f-123456789abc";
     let mut c = f.cmd();
     c.args(["--plugin-dir", plugin.to_str().unwrap(), "--session-id", id, "--model", "haiku", "--effort", "high"])
-        .env("DARDANUS_BRIDGE_TOKEN", TOKEN)
+        .env("MONOLITH_BRIDGE_TOKEN", TOKEN)
         .env("SECRET_NOT_ALLOWED", "must-not-leak");
     let mut tui = Tui::spawn(c);
     tui.send("hello tool\r");
@@ -537,7 +537,7 @@ fn http_hook_round_trip_in_the_tui() {
     assert_eq!(start["stdin"]["model"], "haiku");
     assert_eq!(start["env"]["CLAUDE_PLUGIN_ROOT"], plugin.to_string_lossy().as_ref());
     assert_eq!(start["env"]["CLAUDE_CODE_SESSION_ID"], id);
-    assert_eq!(start["dardanus_env_names"], json!(["DARDANUS_BRIDGE_TOKEN"]));
+    assert_eq!(start["monolith_env_names"], json!(["MONOLITH_BRIDGE_TOKEN"]));
     let cwd = start["stdin"]["cwd"].as_str().unwrap().to_string();
     let transcript = PathBuf::from(start["stdin"]["transcript_path"].as_str().unwrap());
     let sanitized: String = cwd.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
@@ -603,7 +603,7 @@ fn permission_run(decision: Option<Value>) -> (Fixture, Server, Tui) {
     let plugin = f.plugin(server.port, &["PermissionRequest", "PostToolUse", "Notification", "Stop"]);
     let mut c = f.cmd();
     c.args(["--plugin-dir", plugin.to_str().unwrap()])
-        .env("DARDANUS_BRIDGE_TOKEN", TOKEN)
+        .env("MONOLITH_BRIDGE_TOKEN", TOKEN)
         .env("FAKE_CLAUDE_PROBE_MS", "3000")
         .env("FAKE_CLAUDE_NOTIFY_DELAY_MS", "150");
     let mut tui = Tui::spawn(c);
@@ -672,15 +672,15 @@ fn resume_fork_and_settings_hooks() {
             "Stop": [{ "hooks": [{
                 "type": "http",
                 "url": format!("http://127.0.0.1:{}/hooks/Stop", server.port),
-                "headers": { "Authorization": "Bearer ${DARDANUS_BRIDGE_TOKEN}" },
-                "allowedEnvVars": ["DARDANUS_BRIDGE_TOKEN"]
+                "headers": { "Authorization": "Bearer ${MONOLITH_BRIDGE_TOKEN}" },
+                "allowedEnvVars": ["MONOLITH_BRIDGE_TOKEN"]
             }] }],
             "UserPromptSubmit": [{ "hooks": [{ "type": "http", "url": format!("http://127.0.0.1:{}/hooks/UserPromptSubmit", server.port) }] }]
         }
     })
     .to_string();
     let id = "3e0c1d2b-aaaa-4bbb-8ccc-0123456789ab";
-    let env = [("DARDANUS_BRIDGE_TOKEN", TOKEN)];
+    let env = [("MONOLITH_BRIDGE_TOKEN", TOKEN)];
 
     let o = f.run(&["--resume", id, "-p", "hi"], &env, "");
     assert_eq!(o.status.code(), Some(1));

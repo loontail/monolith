@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings › Projects: the folders Dardanus knows, with reveal, rename and remove.
+  // Settings › Projects: the folders Monolith knows, with reveal, rename and remove.
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Pencil from '@lucide/svelte/icons/pencil';

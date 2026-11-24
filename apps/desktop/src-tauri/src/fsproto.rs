@@ -1,5 +1,5 @@
-//! The `dardanus-fs` protocol (ide §5.3; ADR 0003 T18; roadmap W3-06a), served on Windows
-//! as `http://dardanus-fs.localhost`:
+//! The `monolith-fs` protocol (ide §5.3; ADR 0003 T18; roadmap W3-06a), served on Windows
+//! as `http://monolith-fs.localhost`:
 //!
 //! - `/r/<rootToken>/<percent-encoded path>`: a file of a root;
 //! - `/t/<rootToken>/<path>?w=<16..1024>`: its PNG thumbnail (images and SVG), and up to 4096
@@ -26,12 +26,12 @@
 use std::io::{Seek, SeekFrom};
 use std::sync::Arc;
 
-use dardanus_core::workspace::FsErrorCode;
-use dardanus_workspace::{Served, Workspace, thumb};
+use monolith_core::workspace::FsErrorCode;
+use monolith_workspace::{Served, Workspace, thumb};
 use tauri::http::{Request, Response, StatusCode, header};
 
-/// The scheme (`http://dardanus-fs.localhost` on Windows).
-pub const SCHEME: &str = "dardanus-fs";
+/// The scheme (`http://monolith-fs.localhost` on Windows).
+pub const SCHEME: &str = "monolith-fs";
 /// Range parts and whole bodies (spike-ide 11).
 pub const PART_MAX: u64 = 1 << 20;
 pub const WHOLE_MAX: u64 = 32 << 20;
@@ -39,7 +39,7 @@ pub const WHOLE_MAX: u64 = 32 << 20;
 /// SVG; `sandbox` makes the document an opaque origin without scripts.
 pub const SANDBOX_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
 /// The viewer frames' origin (W4-01), allowed for `/c/` only.
-pub const VIEW_ORIGIN: &str = "http://dardanus-view.localhost";
+pub const VIEW_ORIGIN: &str = "http://monolith-view.localhost";
 /// The app origin on Windows (`tauri://localhost` elsewhere).
 pub const APP_ORIGINS: [&str; 2] = ["http://tauri.localhost", "tauri://localhost"];
 
@@ -206,7 +206,7 @@ pub fn handle(ws: &Workspace, ctx: &Context<'_>, req: &Request<Vec<u8>>) -> Resp
     let served = match opened {
         Ok(s) => s,
         Err(code) => {
-            tracing::trace!(code = %code, "dardanus-fs refused a request");
+            tracing::trace!(code = %code, "monolith-fs refused a request");
             return not_found();
         }
     };
@@ -259,7 +259,7 @@ fn file(s: Served, head: bool, req: &Request<Vec<u8>>) -> Resp {
     if head || n == 0 {
         return finish(b, Vec::new());
     }
-    match dardanus_workspace::read_at(&s.file, start, n) {
+    match monolith_workspace::read_at(&s.file, start, n) {
         Ok(body) if body.len() as u64 == n => finish(b, body),
         // The file shrank under the request.
         _ => not_found(),

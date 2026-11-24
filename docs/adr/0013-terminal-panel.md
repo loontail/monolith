@@ -22,7 +22,7 @@ This ADR records how the panel works, its environment, its input rule, and where
 
 * U3, and ADR 0008: chats keep no terminal view.
 * C4, with ADR 0003 T7's carve-out for automatic terminal replies. The panel's threat rows are ADR 0003 T25-T28.
-* C3: the shell gets the user's own environment, never Dardanus's or a profile's.
+* C3: the shell gets the user's own environment, never Monolith's or a profile's.
 * C2: scrollback is never recorded; OSC 52 may write the clipboard and never reads it.
 * C12: no network.
 * Brief §11: lazy start and a smooth UI under an output flood.
@@ -30,7 +30,7 @@ This ADR records how the panel works, its environment, its input rule, and where
 
 ## Considered Options
 
-* **A. A separate `shell_*` host** (`src-tauri/src/shells/`) that reuses `dardanus-pty` and the raw-byte channel, with its own commands.
+* **A. A separate `shell_*` host** (`src-tauri/src/shells/`) that reuses `monolith-pty` and the raw-byte channel, with its own commands.
 * **B. Extending the sign-in `terminal_*` IPC** (`terminals.rs`) with a shell kind.
 * **C. No panel** (the 2026-11-22 position for chats, extended to shells).
 
@@ -44,13 +44,13 @@ Chosen option: **A**. The sign-in terminals are tied to profiles and the sign-in
   * PowerShell 7 (`pwsh.exe`): `PATH`, then `%ProgramFiles%\PowerShell\7`, then the Store alias;
   * Windows PowerShell;
   * Command Prompt;
-  * Git Bash: `bin\bash.exe` beside the `git.exe` that `dardanus-git` locates, never a `bash.exe` from `PATH` (`System32\bash.exe` is WSL's);
+  * Git Bash: `bin\bash.exe` beside the `git.exe` that `monolith-git` locates, never a `bash.exe` from `PATH` (`System32\bash.exe` is WSL's);
   * WSL, only when WSL itself is installed (`%ProgramFiles%\WSL\wsl.exe`). The inbox `wsl.exe` alone is a stub that offers to install WSL on a key press.
 
   The default is the user's pick in Settings › Terminal. Without a pick, it is PowerShell 7, then Windows PowerShell, then Command Prompt.
 * **Folder:** the open chat's working folder (its worktree's for a worktree chat), else its project's, else the home composer's project, else the user's home folder. A folder that is gone falls back to home, and the terminal says so.
-* **Process:** `PtySession::spawn` runs an absolute program with a complete, explicit environment block in a kill-on-close job. The bundled ConPTY is preferred, with the inbox one as the fallback. Output is never parsed (`parse_output: false`). The OSC 7501 probe is never answered, so a `claude` started in a shell gets no Dardanus status integration.
-* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Dardanus` (C3, Appendix B). Nothing from Dardanus's own environment, no profile, bridge or telemetry variable. A `DARDANUS_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Dardanus chat; the first-use tip and Settings say so.
+* **Process:** `PtySession::spawn` runs an absolute program with a complete, explicit environment block in a kill-on-close job. The bundled ConPTY is preferred, with the inbox one as the fallback. Output is never parsed (`parse_output: false`). The OSC 7501 probe is never answered, so a `claude` started in a shell gets no Monolith status integration.
+* **Environment:** the user's default block (`CreateEnvironmentBlock`, `bInherit = FALSE`) plus `TERM_PROGRAM=Monolith` (C3, Appendix B). Nothing from Monolith's own environment, no profile, bridge or telemetry variable. A `MONOLITH_*` name a user stored globally is dropped too. A `claude` typed there runs under the user's own default sign-in and is not a Monolith chat; the first-use tip and Settings say so.
 * **Exit:** closing the app ends every shell through its job, and with it everything the shell started (`close_all` on `RunEvent::Exit`). A crash ends them the same way: the job closes with the process.
 
 ### The input rule (C4)
@@ -71,7 +71,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 
 ### Output (C2, C12)
 
-* **Scrollback** stays in memory: xterm.js keeps 10 000 lines, and the core keeps the last 1 MiB of raw output per shell for a view that re-attaches after a UI reload. That replay goes through `dardanus_pty::replay::strip_queries`, so old queries are not answered again into the running shell.
+* **Scrollback** stays in memory: xterm.js keeps 10 000 lines, and the core keeps the last 1 MiB of raw output per shell for a view that re-attaches after a UI reload. That replay goes through `monolith_pty::replay::strip_queries`, so old queries are not answered again into the running shell.
 * **Nothing is written to disk or logged.** Logs name the shell's id, kind and process id only.
 * **OSC 52** may set the clipboard (at most 1 MiB of base64). A read (`?`) is never answered.
 * **Links** go through the existing confirm dialog (LinkDialog, `open_external_url`), using the web-links addon.

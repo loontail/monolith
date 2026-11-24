@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    The Dardanus quality gate (docs/brief.md 12.7). CI runs this same script.
+    The Monolith quality gate (docs/brief.md 12.7). CI runs this same script.
 
 .DESCRIPTION
     Runs these steps in order, prints one PASS/FAIL/SKIP line per step with its time and
@@ -233,12 +233,12 @@ function Invoke-PluginValidate {
     if (-not (Test-Path -LiteralPath $plugin -PathType Container)) {
         return (New-Result 'SKIP' 'no bridge plugin template at plugins/claude-bridge yet')
     }
-    Import-Module (Join-Path $PSScriptRoot 'lib\DardanusDev.psm1') -Force -DisableNameChecking
+    Import-Module (Join-Path $PSScriptRoot 'lib\MonolithDev.psm1') -Force -DisableNameChecking
     $arguments = @('plugin', 'validate', $plugin, '--strict', '--json')
     if ((Get-ClaudeInvocationKind $arguments) -cne 'subcommand') { throw 'claude plugin validate is not classified as a read-only subcommand.' }
-    $child = New-DardanusChildEnvironment -ProfileId (Get-SandboxProfileId)
+    $child = New-MonolithChildEnvironment -ProfileId (Get-SandboxProfileId)
     $null = Initialize-DevProfile $child.ProfileId
-    $cwd = Join-Path (Join-Path (Get-DardanusDevRoot) 'scratch') 'check-plugin-validate'
+    $cwd = Join-Path (Join-Path (Get-MonolithDevRoot) 'scratch') 'check-plugin-validate'
     Assert-ScratchWorkingDirectory $cwd
     if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
     try {

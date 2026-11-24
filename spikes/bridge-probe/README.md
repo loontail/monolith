@@ -5,13 +5,13 @@ Throwaway harness for spike **S2 Bridge** (`docs/brief.md` §10.2). It checks wh
 Standalone Cargo project (own empty `[workspace]`), two binaries:
 
 - `bridge-probe`: the harness (server, generator, launcher, selftest).
-- `relay`: the exec-form `SessionStart` hook and the statusline command. It forwards its stdin to the server and exits 0. As a hook it prints nothing, because exit-0 stdout on `SessionStart` becomes context Claude reads (hooks.md:837-840, B2 HOOK-64). As the statusline it prints `dardanus bridge`, or `dardanus bridge (offline)` when the POST fails.
+- `relay`: the exec-form `SessionStart` hook and the statusline command. It forwards its stdin to the server and exits 0. As a hook it prints nothing, because exit-0 stdout on `SessionStart` becomes context Claude reads (hooks.md:837-840, B2 HOOK-64). As the statusline it prints `monolith bridge`, or `monolith bridge (offline)` when the POST fails.
 
 ## What one run does
 
-1. It refuses to start claude unless `scripts\clean-env.ps1 -ProfileId <id> -Harness` started it. That script provides `DARDANUS_DEV_CLAUDE_EXE`, `DARDANUS_DEV_CLAUDE_SETTINGS` (the inline guard JSON) and `DARDANUS_DEV_SCRATCH_ROOT`. The harness also checks the following and refuses otherwise:
-   - `CLAUDE_CONFIG_DIR` is under `%LOCALAPPDATA%\Dardanus-dev\profiles\`;
-   - `TERM_PROGRAM=Dardanus`;
+1. It refuses to start claude unless `scripts\clean-env.ps1 -ProfileId <id> -Harness` started it. That script provides `MONOLITH_DEV_CLAUDE_EXE`, `MONOLITH_DEV_CLAUDE_SETTINGS` (the inline guard JSON) and `MONOLITH_DEV_SCRATCH_ROOT`. The harness also checks the following and refuses otherwise:
+   - `CLAUDE_CONFIG_DIR` is under `%LOCALAPPDATA%\Monolith-dev\profiles\`;
+   - `TERM_PROGRAM=Monolith`;
    - no parent-session marker, `ANTHROPIC_*`, `OTEL_*` or `CLAUDE_CODE_USE_*` variable is set (only names are reported);
    - the scratch path contains no junctions.
 2. It generates two 256-bit tokens from the OS CSPRNG (64 hex characters each):
@@ -30,20 +30,20 @@ Standalone Cargo project (own empty `[workspace]`), two binaries:
    - Content-Type `application/json` (optionally `; charset=utf-8`), or exactly `application/x-protobuf` for OTLP; otherwise 415;
    - Content-Encoding identity; otherwise 415;
    - a body within the cap (32 MiB for JSON, 8 MiB for the mod batch, 16 MiB for OTLP); otherwise 413.
-4. It creates a new scratch folder, `%LOCALAPPDATA%\Dardanus-dev\scratch\DARDANUS-CANARY-<n>`. It runs `claude --version` there, which makes no model call, to name the fixture folder.
-5. It writes the runtime folder `%LOCALAPPDATA%\Dardanus-dev\runtime\s2-<random>\` (none of these files contains a token, and this is checked before launch):
+4. It creates a new scratch folder, `%LOCALAPPDATA%\Monolith-dev\scratch\MONOLITH-CANARY-<n>`. It runs `claude --version` there, which makes no model call, to name the fixture folder.
+5. It writes the runtime folder `%LOCALAPPDATA%\Monolith-dev\runtime\s2-<random>\` (none of these files contains a token, and this is checked before launch):
 
    | File | Contents |
    |---|---|
    | `bin\relay.exe` | Copy of the relay. |
-   | `plugin\.claude-plugin\plugin.json` | `name: dardanus-bridge-spike`, version, description, author. No `userConfig`. |
+   | `plugin\.claude-plugin\plugin.json` | `name: monolith-bridge-spike`, version, description, author. No `userConfig`. |
    | `plugin\hooks\hooks.json` | One HTTP hook per event (see below), the exec-form `SessionStart` hook and `"modules": ["./register.js"]`. |
    | `plugin\hooks\register.js` | The fixed mod template `mod/register.js`, embedded in the binary. The `modules` path resolves relative to `hooks.json` (B2 HOOK-57). |
    | `settings.json` | The harness's keys merged into the dev guard. The guard's keys are never dropped, and the guard wins on a conflicting scalar. |
 
    - **HTTP hooks** cover `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PostToolBatch`, `PermissionRequest`, `PermissionDenied`, `MessageDisplay`, `Notification`, `Stop`, `StopFailure`, `SubagentStart`, `SubagentStop`, `SessionEnd`, `PreCompact`, `PostCompact`, `TaskCreated` and `TaskCompleted`:
      - each URL is `http://127.0.0.1:<port>/hooks/<Event>`;
-     - `"headers": {"Authorization": "Bearer $DARDANUS_BRIDGE_TOKEN"}` and `"allowedEnvVars": ["DARDANUS_BRIDGE_TOKEN"]`;
+     - `"headers": {"Authorization": "Bearer $MONOLITH_BRIDGE_TOKEN"}` and `"allowedEnvVars": ["MONOLITH_BRIDGE_TOKEN"]`;
      - timeouts: 1 s for `MessageDisplay` and `SessionEnd`, 30 s for `PermissionRequest` (hold + 30 s in TUI mode), 5 s for the rest;
      - no matcher and no `onFailure`.
    - **`SessionStart`** is an exec-form command hook: `{"type":"command","command":"<abs>\\bin\\relay.exe","args":["hook","SessionStart"],"timeout":5}`. Exec form is documented: with `args`, the command is spawned with no shell (hooks.md:460-466). On Windows it must be a real `.exe`, and an absolute path with spaces is fine (hooks.md:470, 499).
@@ -51,11 +51,11 @@ Standalone Cargo project (own empty `[workspace]`), two binaries:
      - `statusLine` = `<relay path with forward slashes> statusline`;
      - `"disableAllHooks": false`;
      - `"preferredNotifChannel": "terminal_bell"`;
-     - `"enabledPlugins": {"dardanus-bridge-spike@inline": true}`;
-     - `allowedHttpHookUrls: ["http://127.0.0.1:<port>/hooks/*"]` and `httpHookAllowedEnvVars: ["DARDANUS_BRIDGE_TOKEN"]` (only with `--hook-allowlist`; off by default because a list, once any source defines one, also restricts the user's own HTTP hooks, B2 HOOK-50);
+     - `"enabledPlugins": {"monolith-bridge-spike@inline": true}`;
+     - `allowedHttpHookUrls: ["http://127.0.0.1:<port>/hooks/*"]` and `httpHookAllowedEnvVars: ["MONOLITH_BRIDGE_TOKEN"]` (only with `--hook-allowlist`; off by default because a list, once any source defines one, also restricts the user's own HTTP hooks, B2 HOOK-50);
      - an `env` block with the OTEL settings of brief §A.6, extended per B2 OTEL-18/24/49/50. It holds the exporters, protocol and endpoints (generic and per signal), `OTEL_TRACES_EXPORTER=none`, compression `none` and the intervals 10000/2000. It sets the include flags to entrypoint `true`, session id `true`, account UUID `false`, resource attributes `false` and repository `false`, plus `OTEL_RESOURCE_INCLUDE_HOST=0` and `OTEL_LOG_MANAGED_SETTINGS=1`. The six content flags (`OTEL_LOG_USER_PROMPTS`, `..._ASSISTANT_RESPONSES`, `..._TOOL_DETAILS`, `..._TOOL_CONTENT`, `..._RAW_API_BODIES`, `ENABLE_BETA_TRACING_DETAILED`) are all `"0"`.
-6. It starts claude by absolute path. The cwd is the canary folder. The environment is the harness's own clean environment, minus the `DARDANUS_DEV_*` inputs, plus:
-   - `DARDANUS_BRIDGE_TOKEN` and `DARDANUS_BRIDGE_PORT`;
+6. It starts claude by absolute path. The cwd is the canary folder. The environment is the harness's own clean environment, minus the `MONOLITH_DEV_*` inputs, plus:
+   - `MONOLITH_BRIDGE_TOKEN` and `MONOLITH_BRIDGE_PORT`;
    - `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer <otlp token>`;
    - `CLAUDE_CODE_PLUGIN_DIR_WATCH=0` (B2 MOD-70: no hot reload of the fixed template).
    - `run`: `-p "<prompt with the canary>" --model haiku --max-turns 3 --max-budget-usd 0.25 --permission-mode default --plugin-dir <dir> --settings <file> --output-format stream-json --verbose`, with stdin set to null.
@@ -92,7 +92,7 @@ Each run writes to `fixtures\raw\claude\<version>\s2-<random>\` (git-ignored). F
 
 The mod is observe-only, and every API name in it is checked against the cached mods docs, with the lines cited in the comments.
 
-- **Hooks** (each returns `next(e)` or `yield* next(e)` unchanged): `session.start` (reads `DARDANUS_BRIDGE_PORT` and `DARDANUS_BRIDGE_TOKEN` with `$.env.get` and starts a 500 ms `$.clock.every` flush timer), `turn.start`, `turn.step` (an async generator, recording `result.usage`), `turn.complete`, `session.append`, `session.measure`, `session.stop` and `session.end` (starts a final flush without awaiting it).
+- **Hooks** (each returns `next(e)` or `yield* next(e)` unchanged): `session.start` (reads `MONOLITH_BRIDGE_PORT` and `MONOLITH_BRIDGE_TOKEN` with `$.env.get` and starts a 500 ms `$.clock.every` flush timer), `turn.start`, `turn.step` (an async generator, recording `result.usage`), `turn.complete`, `session.append`, `session.measure`, `session.stop` and `session.end` (starts a final flush without awaiting it).
 - **Never hooked:**
   - the gating events `tool.call`, `tool.run`, `tool.check`, `prompt.submit` and `agent.spawn`, because mod hooks fail closed since 2.1.299 (B2 CLM-13);
   - `http.fetch` and any other API-call event, because it would receive model requests (B2 MOD-63);
@@ -112,7 +112,7 @@ target\release\bridge-probe.exe selftest            # --verbose prints the recor
 node mod\smoke.mjs
 ```
 
-`selftest` runs 68 checks against a server it starts itself and against the real `relay.exe`. It writes only under `%TEMP%\dardanus-s2-selftest-<random>\` and removes that folder when every check passes. If `DARDANUS_DEV_CLAUDE_SETTINGS` is set it merges into that guard; otherwise it uses a copy of the clean-env guard shape. It covers:
+`selftest` runs 68 checks against a server it starts itself and against the real `relay.exe`. It writes only under `%TEMP%\monolith-s2-selftest-<random>\` and removes that folder when every check passes. If `MONOLITH_DEV_CLAUDE_SETTINGS` is set it merges into that guard; otherwise it uses a copy of the clean-env guard shape. It covers:
 - rejections: no token, wrong token, empty bearer, non-bearer scheme, wrong Host, Host without a port, Origin (including `null`), GET, a CORS preflight, an unknown path, a query string, wrong or missing Content-Type, a declared and a chunked oversized body, gzip, and a token used on the wrong role;
 - valid traffic: hook, MessageDisplay, the PermissionRequest allow → deny → empty sequence, mod batch, and OTLP metrics and logs with identity attributes;
 - relay behaviour: stdout and exit code with good and bad tokens, with the server down and with no environment;
@@ -152,7 +152,7 @@ The three `run` commands above cost about 10 requests, within the STATUS estimat
   - `CLAUDE_CODE_PLUGIN_DIR_WATCH=0` (MOD-70);
   - `OTEL_TRACES_EXPORTER=none`, per-signal endpoints and protocols, the include flags, `OTEL_RESOURCE_INCLUDE_HOST=0` and `ENABLE_BETA_TRACING_DETAILED=0` (OTEL-18/24/49/50);
   - `OTEL_EXPORTER_OTLP_COMPRESSION=none` (OTEL-27). This is the standard OTel SDK variable; Claude Code's pages mention the compression variables but not this name.
-- The OTLP bearer token is separate from the bridge token, and it is passed only through the process environment (`OTEL_EXPORTER_OTLP_HEADERS`, monitoring-usage.md:119). It is never written to the settings file. Brief §9.3 allows the process environment, so no file is needed. The separate token is defense in depth: Claude Code strips `OTEL_*` from every subprocess (monitoring-usage.md:71), so the Bash tool and hooks never see the OTLP token, whereas `DARDANUS_BRIDGE_TOKEN` reaches every subprocess (hooks need it for header interpolation, and the relay inherits it). The trade-off comes from B2 OTEL-18: a settings-file `env` beats the process environment, so if the profile's user settings set `OTEL_EXPORTER_OTLP_HEADERS`, that value replaces the token and OTLP arrives unauthenticated, getting 404s. A user `otelHeadersHelper` adds headers of its own. Dev profiles have neither.
+- The OTLP bearer token is separate from the bridge token, and it is passed only through the process environment (`OTEL_EXPORTER_OTLP_HEADERS`, monitoring-usage.md:119). It is never written to the settings file. Brief §9.3 allows the process environment, so no file is needed. The separate token is defense in depth: Claude Code strips `OTEL_*` from every subprocess (monitoring-usage.md:71), so the Bash tool and hooks never see the OTLP token, whereas `MONOLITH_BRIDGE_TOKEN` reaches every subprocess (hooks need it for header interpolation, and the relay inherits it). The trade-off comes from B2 OTEL-18: a settings-file `env` beats the process environment, so if the profile's user settings set `OTEL_EXPORTER_OTLP_HEADERS`, that value replaces the token and OTLP arrives unauthenticated, getting 404s. A user `otelHeadersHelper` adds headers of its own. Dev profiles have neither.
 - The runtime folder gets no protected DACL (brief §9.4) and no hashing (B2 MOD-70) in this spike.
 
 ## Questions the docs do not settle (the runs record the answers)
@@ -170,7 +170,7 @@ The three `run` commands above cost about 10 requests, within the STATUS estimat
 8. **Late delivery.** Do OTLP exports and the `SessionEnd` HTTP hook arrive before a `-p` process exits? The SessionEnd budget is 1.5 s and the default shutdown flush is 2 s (B2 OTEL-26).
 9. **Env precedence.** Does `OTEL_EXPORTER_OTLP_HEADERS` from the process environment combine with endpoints from the settings env? Precedence is per variable according to B2 OTEL-18, but no page states it outright.
 10. **Startup records.** Does stream-json `system/init` list the `@inline` plugin? Do the OTEL events `plugin_loaded` and `hook_registered` fire for it (B2 OTEL-45)?
-11. **Values to learn.** Which `app.entrypoint` does `-p` report, and which `terminal.type` does `TERM_PROGRAM=Dardanus` produce (B2 OTEL-59, OTEL-60)?
+11. **Values to learn.** Which `app.entrypoint` does `-p` report, and which `terminal.type` does `TERM_PROGRAM=Monolith` produce (B2 OTEL-59, OTEL-60)?
 12. **Events a short run cannot trigger.** `TaskCreated` and `TaskCompleted` need the Task tools, which are off by default on newer models (B2 HOOK-89). `StopFailure` needs an API error. `PreCompact` and `PostCompact` need compaction. `Notification` `permission_prompt` needs the TUI and about 6 s of idle time (hooks.md:2167). `PermissionDenied` fires only on auto-mode denials (B2 HOOK-76).
 13. **Statusline paths with spaces.** If the relay path contains spaces, the statusline would need the 8.3 short path (brief A.5 [verify]). The harness refuses such a path instead.
 14. **Proxy variables.** Do proxy variables in the user's environment proxy loopback hooks or OTLP (B2 HOOK-55, OTEL-22)? The harness neither sets nor removes them. To test this, run once with `HTTPS_PROXY` set to a dead port. `clean-env.ps1` does not allowlist it, so that needs a deliberate one-off change.

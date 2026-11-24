@@ -8,7 +8,7 @@
 //! - `session_mcp_toggle` and `session_mcp_reconnect` are the user's clicks.
 //! - `session_mcp_sign_in` runs the CLI's own `claude mcp login <server>` on the user's
 //!   click, in browser mode or in the embedded console, and reconnects the server when it
-//!   ends with 0, as part of the same click. Dardanus never sees a token.
+//!   ends with 0, as part of the same click. Monolith never sees a token.
 //!
 //! Per-chat choices (W3-02b; docs/design/extensions.md "Per-chat choices"):
 //!
@@ -24,12 +24,12 @@
 
 use std::sync::Arc;
 
-use dardanus_adapter_claude::choices::InstalledPlugin;
-use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
-use dardanus_adapter_claude::structured::{
+use monolith_adapter_claude::choices::InstalledPlugin;
+use monolith_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
+use monolith_adapter_claude::structured::{
     CacheImpact, ChoiceResult, MCP_TOGGLE_LIVE, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
 };
-use dardanus_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
+use monolith_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
@@ -81,7 +81,7 @@ pub async fn session_extensions_view(
 /// (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
 /// `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
 /// default login, until the user confirmed "This changes your own Claude Code setup outside
-/// Dardanus"; D5).
+/// Monolith"; D5).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_mcp_toggle(
@@ -322,7 +322,7 @@ fn trusted_chat_folder(rt: &Runtime, session_id: &SessionId) -> Result<std::path
         .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
     let worktree = session.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
     crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
-    Ok(worktree.as_ref().map_or_else(|| project.path.clone(), dardanus_core::Worktree::chat_dir))
+    Ok(worktree.as_ref().map_or_else(|| project.path.clone(), monolith_core::Worktree::chat_dir))
 }
 
 /// The plugins the chat's account has installed, as its CLI lists them in the chat's
@@ -346,7 +346,7 @@ pub async fn session_extensions_plugins(
             .await
             .map_err(CommandError::join)??
     };
-    let cwd = dardanus_adapter_claude::adapter::normalize_cwd(&folder)?;
+    let cwd = monolith_adapter_claude::adapter::normalize_cwd(&folder)?;
     let list = rt.adapter.installed_plugins(&profile, &cwd).await?;
     Ok(list.into_iter().map(Into::into).collect())
 }
@@ -371,7 +371,7 @@ pub(crate) fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Va
 }
 
 /// Where a server's sign-in may run (blocking: reads the store and the chat's folder): a
-/// `project` or `local` server in the chat's folder, once Dardanus's trust for it matches
+/// `project` or `local` server in the chat's folder, once Monolith's trust for it matches
 /// (`trustRequired` otherwise); every other server in the profile's own folder.
 fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<McpLoginFolder, CommandError> {
     let scope = row.get("scope").and_then(Value::as_str);
@@ -387,17 +387,17 @@ fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<M
         .ok_or_else(|| CommandError::not_found(format!("no project {}", session.project_id)))?;
     let worktree = session.worktree_id.as_ref().map(|w| crate::worktrees::usable(rt, &project, w)).transpose()?;
     let fingerprint = crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
-    let folder = worktree.as_ref().map_or_else(|| project.path.clone(), dardanus_core::Worktree::chat_dir);
+    let folder = worktree.as_ref().map_or_else(|| project.path.clone(), monolith_core::Worktree::chat_dir);
     Ok(McpLoginFolder::Project { folder, trusted_fingerprint: Some(fingerprint) })
 }
 
 /// The adopted default login asks once more before a sign-in: the CLI keeps the token in the
 /// user's own setup (D5).
 pub(crate) fn check_own_setup(profile: &Profile, confirmed: bool) -> Result<(), CommandError> {
-    if dardanus_adapter_claude::extcli::is_own_setup(profile) && !confirmed {
+    if monolith_adapter_claude::extcli::is_own_setup(profile) && !confirmed {
         return Err(CommandError::refused(
             "ownSetupConfirm",
-            "this changes your own Claude Code setup outside Dardanus; confirm it first",
+            "this changes your own Claude Code setup outside Monolith; confirm it first",
         ));
     }
     Ok(())
@@ -411,7 +411,7 @@ fn sign_in_plan(
     servers: Option<Vec<Value>>,
     server: &str,
     own_setup_confirmed: bool,
-) -> Result<(dardanus_core::Profile, McpLoginFolder), CommandError> {
+) -> Result<(monolith_core::Profile, McpLoginFolder), CommandError> {
     let row = server_row(servers, server)
         .ok_or_else(|| CommandError::refused("unknownServer", "this chat reported no MCP server of that name"))?;
     if row.get("transport").and_then(Value::as_str) == Some("claudeai-proxy")
@@ -451,7 +451,7 @@ fn sign_in_plan(
 /// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 /// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
 /// `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
-/// "This changes your own Claude Code setup outside Dardanus"; D5). Returns the terminal id
+/// "This changes your own Claude Code setup outside Monolith"; D5). Returns the terminal id
 /// (`terminal_close` cancels it).
 #[tauri::command]
 #[specta::specta]
@@ -470,7 +470,7 @@ pub async fn session_mcp_sign_in(
     let by = UserAction::clicked("session_mcp_sign_in");
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
-    dardanus_adapter_claude::mcp_login::check_server_name(&server)?;
+    monolith_adapter_claude::mcp_login::check_server_name(&server)?;
     let live = rt.sessions.get(&session_id)?;
     let profile_id = live.chat.profile_id().clone();
     let servers = live.chat.mcp_servers();
@@ -562,22 +562,22 @@ pub(crate) async fn start_sign_in(
                 Ok(spec) => {
                     let sink_terminal = Arc::clone(terminal);
                     let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
-                    let make_sink = move || -> dardanus_pty::EventSink {
+                    let make_sink = move || -> monolith_pty::EventSink {
                         let t = Arc::clone(&sink_terminal);
                         let ended = Arc::clone(&ended);
                         // The console's output is not parsed: the bytes go to the view only.
                         Box::new(move |event| match event {
-                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
-                            dardanus_pty::PtyEvent::Exited(code) => {
+                            monolith_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
+                            monolith_pty::PtyEvent::Exited(code) => {
                                 let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
                                 if let Some(tx) = tx {
                                     let _ = tx.send(code);
                                 }
                             }
-                            dardanus_pty::PtyEvent::Title(_)
-                            | dardanus_pty::PtyEvent::Bell
-                            | dardanus_pty::PtyEvent::Status(_)
-                            | dardanus_pty::PtyEvent::StatusProbe => {}
+                            monolith_pty::PtyEvent::Title(_)
+                            | monolith_pty::PtyEvent::Bell
+                            | monolith_pty::PtyEvent::Status(_)
+                            | monolith_pty::PtyEvent::StatusProbe => {}
                         })
                     };
                     let adapter = Arc::clone(&rt.adapter);
@@ -614,21 +614,21 @@ mod tests {
     fn profile(id: &str, home: Option<&str>) -> Profile {
         Profile {
             id: ProfileId::new(id),
-            provider_id: dardanus_core::ProviderId::new("claude"),
+            provider_id: monolith_core::ProviderId::new("claude"),
             label: id.to_string(),
             color: "#5b8def".into(),
             home_dir: home.map(std::path::PathBuf::from),
             env_allowlist: vec![],
             identity_pin: None,
             policy_flags: Default::default(),
-            created_at: dardanus_core::Timestamp(1),
+            created_at: monolith_core::Timestamp(1),
         }
     }
 
-    /// A runtime with the adopted default login and one Dardanus account.
+    /// A runtime with the adopted default login and one Monolith account.
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>, ProfileId, ProfileId) {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
         let add = |p: Profile| {
             rt.db().unwrap().upsert_profile(&p).unwrap();
@@ -654,7 +654,7 @@ mod tests {
             assert!(guard(&own, &change, true).is_ok());
             assert!(guard(&work, &change, false).is_ok());
         }
-        // A choice that stays in Dardanus and the chat's generated settings asks nothing.
+        // A choice that stays in Monolith and the chat's generated settings asks nothing.
         for change in [
             ExtensionChange::Connectors { off: true },
             ExtensionChange::Agent { name: "reviewer".into(), off: true },
@@ -686,7 +686,7 @@ mod tests {
     }
 
     /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
-    /// a Dardanus account does not.
+    /// a Monolith account does not.
     #[test]
     fn a_sign_in_on_the_default_login_asks_once_more() {
         let (_tmp, rt, own, work) = runtime();
@@ -710,13 +710,13 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/extensions/model.ts"),
         )
         .unwrap();
-        let live = dardanus_adapter_claude::structured::MCP_TOGGLE_LIVE;
+        let live = monolith_adapter_claude::structured::MCP_TOGGLE_LIVE;
         assert!(model.contains(&format!("export const MCP_TOGGLE_LIVE = {live};")), "model.ts disagrees");
     }
 
     #[test]
     fn choice_views_carry_the_applied_word_and_the_choices() {
-        use dardanus_adapter_claude::structured::{ChoiceApplied, ChoiceResult};
+        use monolith_adapter_claude::structured::{ChoiceApplied, ChoiceResult};
         let mut choices = ExtensionChoices::default();
         choices.agents_off.insert("reviewer".into());
         let v: ChoiceView = ChoiceResult {

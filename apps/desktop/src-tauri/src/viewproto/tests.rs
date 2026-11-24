@@ -74,7 +74,7 @@ fn each_page_has_its_own_policy() {
     // pdf.js: its own folder for scripts, its worker, wasm, cmaps and fonts; capability URLs.
     assert_eq!(pdf["script-src"], [own("pdf"), "'wasm-unsafe-eval'".to_owned()]);
     assert_eq!(pdf["worker-src"], [own("pdf")]);
-    assert_eq!(pdf["connect-src"], [own("pdf"), "http://dardanus-fs.localhost/c/".to_owned()]);
+    assert_eq!(pdf["connect-src"], [own("pdf"), "http://monolith-fs.localhost/c/".to_owned()]);
     assert_eq!(pdf["frame-src"], ["'none'"]);
     // The HTML view: no wasm, no connection, no worker; images only from what the page made.
     assert_eq!(html["script-src"], [own("html")]);
@@ -86,7 +86,7 @@ fn each_page_has_its_own_policy() {
     // image, font or media address at all (textures are decoded from bytes).
     assert_eq!(model["script-src"], [own("model"), "'wasm-unsafe-eval'".to_owned()]);
     assert_eq!(model["worker-src"], [own("model")], "no blob: workers");
-    assert_eq!(model["connect-src"], [own("model"), "http://dardanus-fs.localhost/c/".to_owned()]);
+    assert_eq!(model["connect-src"], [own("model"), "http://monolith-fs.localhost/c/".to_owned()]);
     for none in ["img-src", "font-src", "media-src", "frame-src"] {
         assert_eq!(model[none], ["'none'"], "{none}");
     }
@@ -114,11 +114,11 @@ fn every_answer_carries_its_page_policy_workers_and_errors_included() {
     let worker = get("/pdf/pdfjs/pdf.worker.min.mjs");
     assert_eq!(worker.header("Content-Type"), Some("text/javascript; charset=utf-8"));
     assert!(
-        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/pdf/")
+        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://monolith-view.localhost/pdf/")
     );
     let worker = get("/model/assets/worker.js");
     assert!(
-        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/model/"),
+        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://monolith-view.localhost/model/"),
         "the model's worker takes its policy from its own response"
     );
     assert_eq!(get("/pdf/pdfjs/wasm/openjpeg.wasm").header("Content-Type"), Some("application/wasm"));
@@ -176,19 +176,19 @@ fn methods_service_workers_and_head() {
 #[test]
 fn the_handler_claims_its_origin_and_the_sinks_only() {
     for uri in [
-        "http://dardanus-view.localhost/pdf/",
-        "http://dardanus-view.localhost",
-        "http://dardanus-view.localhost?x",
-        "https://dardanus-view.localhost/pdf/",
-        "https://dardanus-fs.localhost/c/abc",
+        "http://monolith-view.localhost/pdf/",
+        "http://monolith-view.localhost",
+        "http://monolith-view.localhost?x",
+        "https://monolith-view.localhost/pdf/",
+        "https://monolith-fs.localhost/c/abc",
     ] {
         assert!(Pages::claims(uri), "{uri}");
     }
     for uri in [
-        "http://dardanus-view.localhost.evil.example/",
-        "http://dardanus-view.localhostx/",
-        "http://dardanus-view.localhost:8080/pdf/",
-        "http://dardanus-fs.localhost/c/abc",
+        "http://monolith-view.localhost.evil.example/",
+        "http://monolith-view.localhostx/",
+        "http://monolith-view.localhost:8080/pdf/",
+        "http://monolith-fs.localhost/c/abc",
         "http://tauri.localhost/",
         "http://ipc.localhost/app_info",
     ] {
@@ -196,7 +196,7 @@ fn the_handler_claims_its_origin_and_the_sinks_only() {
     }
     // The sinks answer nothing at all.
     let p = pages();
-    for uri in ["https://dardanus-view.localhost/pdf/index.html", "https://dardanus-fs.localhost/c/abc"] {
+    for uri in ["https://monolith-view.localhost/pdf/index.html", "https://monolith-fs.localhost/c/abc"] {
         let s = p.serve("GET", uri, false);
         assert_eq!(s.status, 404, "{uri}");
         assert!(s.body.is_empty());
@@ -207,9 +207,9 @@ fn the_handler_claims_its_origin_and_the_sinks_only() {
 #[test]
 fn frames_navigate_to_the_viewer_origin_only() {
     for uri in [
-        "http://dardanus-view.localhost/pdf/",
-        "http://dardanus-view.localhost/html/index.html?x",
-        "http://dardanus-view.localhost/model/",
+        "http://monolith-view.localhost/pdf/",
+        "http://monolith-view.localhost/html/index.html?x",
+        "http://monolith-view.localhost/model/",
         "about:blank",
         "about:srcdoc",
     ] {
@@ -218,16 +218,16 @@ fn frames_navigate_to_the_viewer_origin_only() {
     for uri in [
         "http://tauri.localhost/",
         "http://localhost:1519/",
-        "http://dardanus-fs.localhost/r/x/y",
+        "http://monolith-fs.localhost/r/x/y",
         "http://ipc.localhost/app_info",
         "http://127.0.0.1:9/",
         "https://example.com/",
-        "https://dardanus-view.localhost/pdf/",
-        "http://dardanus-view.localhost.evil.example/",
-        "http://dardanus-view.localhost:8080/pdf/",
-        "http://dardanus-view.localhost",
+        "https://monolith-view.localhost/pdf/",
+        "http://monolith-view.localhost.evil.example/",
+        "http://monolith-view.localhost:8080/pdf/",
+        "http://monolith-view.localhost",
         "data:text/html,x",
-        "blob:http://dardanus-view.localhost/0000",
+        "blob:http://monolith-view.localhost/0000",
         "javascript:alert(1)",
         "about:blank#x",
         "file:///C:/Windows/win.ini",
@@ -256,7 +256,7 @@ fn the_status_is_unavailable_until_installed() {
     let ok = ViewerHost::default();
     ok.set(Ok(()));
     assert!(ok.status().available);
-    assert_eq!(ok.status().origin, "http://dardanus-view.localhost");
+    assert_eq!(ok.status().origin, "http://monolith-view.localhost");
 }
 
 /// The build embedded by build.rs, when one was made (`pnpm -C apps/desktop/src-viewers
@@ -303,7 +303,7 @@ fn the_main_csp_frames_the_view_origin_only() {
     let d = directives(conf["app"]["security"]["csp"].as_str().unwrap());
     assert_eq!(d["frame-src"], [ORIGIN]);
     assert!(!d["script-src"].iter().any(|s| s.contains("wasm")), "'wasm-unsafe-eval' only in viewer pages");
-    assert!(!d["connect-src"].iter().any(|s| s.contains("dardanus-view")), "bytes go over IPC");
+    assert!(!d["connect-src"].iter().any(|s| s.contains("monolith-view")), "bytes go over IPC");
     assert!(!d.get("child-src").is_some_and(|v| v.iter().any(|s| s != "'none'")));
     // The dev page has the same policy: Vite sends it (scripts/lib/dev-csp.mjs). Tauri would
     // not send a `devCsp` on desktop.

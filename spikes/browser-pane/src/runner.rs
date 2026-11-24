@@ -549,12 +549,12 @@ fn step_cdp(ctx: &Ctx) -> Value {
         Err(e) => json!({ "error": e }),
     };
 
-    // Dardanus's own fixed functions run in an isolated world, out of the page's reach.
+    // Monolith's own fixed functions run in an isolated world, out of the page's reach.
     let probe = "[1,2].map(x=>x*2).join(',') + '|' + (document.querySelector('#save') ? 'found' : 'null')";
     out["isolatedWorld"] = (|| -> Result<Value, String> {
         let tree = cdp::call(a, "Page.getFrameTree", json!({}))?;
         let frame = tree["frameTree"]["frame"]["id"].as_str().ok_or("no frame id")?.to_string();
-        let w = cdp::call(a, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "dardanus" }))?;
+        let w = cdp::call(a, "Page.createIsolatedWorld", json!({ "frameId": frame, "worldName": "monolith" }))?;
         let ctx_id = w["executionContextId"].clone();
         let iso = cdp::call(a, "Runtime.evaluate", json!({ "expression": probe, "contextId": ctx_id, "returnByValue": true }))?;
         Ok(json!({ "isolated": iso["result"]["value"], "mainWorld": cdp::eval(a, probe)?, "pagePatched": cdp::eval(a, "window.__patched === true")? }))

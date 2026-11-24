@@ -90,7 +90,7 @@ function appApi(projects: ProjectItem[] = []): AppApi {
     appInfo: async () => ({
       status: 'ok',
       data: {
-        name: 'Dardanus',
+        name: 'Monolith',
         version: '0.1.0',
         debug: true,
         dataRoot: 'D:\\dh',

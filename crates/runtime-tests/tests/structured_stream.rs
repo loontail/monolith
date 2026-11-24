@@ -7,7 +7,7 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_core::{EventKind, SessionHandle};
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -20,7 +20,7 @@ async fn tools_subagents_and_todos_are_mapped_and_nested() {
     let from = rec.mark();
     chat.send(text("read todo agent big")).await.unwrap();
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    let started: Vec<&dardanus_core::Event> =
+    let started: Vec<&monolith_core::Event> =
         rec.seen[from..].iter().filter(|e| e.kind == EventKind::ToolCallStarted).collect();
     let kinds: Vec<&str> = started.iter().map(|e| e.payload["kind"].as_str().unwrap()).collect();
     assert!(
@@ -64,7 +64,7 @@ async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking()
     let from = rec.mark();
     chat.send(text("ponder this")).await.unwrap();
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
-    let progress: Vec<&dardanus_core::Event> =
+    let progress: Vec<&monolith_core::Event> =
         rec.seen[from..].iter().filter(|e| e.kind == EventKind::AgentThinkingProgress).collect();
     assert!(progress.len() >= 10, "{}", progress.len());
     assert_eq!(progress[0].payload["started"], true, "the start of the block opens the live row");
@@ -88,7 +88,7 @@ async fn thinking_and_output_counters_stream_live_and_the_turn_totals_thinking()
 // W2-04: what the stream maps to (E11, P9, P12, P13, STATUS "partial text", G13, §8.2)
 // ---------------------------------------------------------------------------------------
 
-fn of_kind<'a>(rec: &'a Recorder, from: usize, kind: &EventKind) -> Vec<&'a dardanus_core::Event> {
+fn of_kind<'a>(rec: &'a Recorder, from: usize, kind: &EventKind) -> Vec<&'a monolith_core::Event> {
     rec.seen[from..].iter().filter(|e| &e.kind == kind).collect()
 }
 
@@ -161,7 +161,7 @@ async fn an_interrupted_partial_is_stored_as_its_blocks_text() {
     // In order: the partial is the block's final text before the turn's end, which is the
     // interrupt's (the timeline puts its "Interrupted" mark after the text); no other text
     // and no completed turn follow.
-    let at = |pred: &dyn Fn(&dardanus_core::Event) -> bool| rec.seen[from..].iter().position(pred).unwrap();
+    let at = |pred: &dyn Fn(&monolith_core::Event) -> bool| rec.seen[from..].iter().position(pred).unwrap();
     let text_at = at(&|e| e.kind == EventKind::AgentText);
     let end_at = at(&|e| e.kind == EventKind::TurnFailed);
     assert!(text_at < end_at, "the partial comes before the turn's end");
@@ -223,10 +223,10 @@ async fn settings_not_in_effect_naming_the_generated_file_stops_the_chat() {
     assert!(warning.payload["detail"].as_str().unwrap().contains("settings.json"));
     rec.wait_from(from, "error", |e| state(e, "error") && e.payload["reason"] == "settingsNotInEffect").await;
     let exited = rec.next_kind(from, EventKind::ProcessExited).await;
-    assert_eq!(exited.payload["refused"], "settingsNotInEffect", "Dardanus's refusal, not the user's Stop");
+    assert_eq!(exited.payload["refused"], "settingsNotInEffect", "Monolith's refusal, not the user's Stop");
     assert!(chat.wait_stopped(std::time::Duration::from_secs(10)).await);
 
-    // The user's own settings file is not Dardanus's: shown, and the chat goes on.
+    // The user's own settings file is not Monolith's: shown, and the chat goes on.
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "user")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
@@ -292,7 +292,7 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     chat.send(text("hello")).await.unwrap();
     rec.next_kind(at, EventKind::TurnCompleted).await;
     let notice = rec.seen.iter().find(|e| e.payload["code"] == "cliVersionChanged").unwrap();
-    assert_eq!(notice.payload["message"], "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.331");
+    assert_eq!(notice.payload["message"], "Claude Code updated to 2.1.400; Monolith was verified with 2.1.331");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

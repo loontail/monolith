@@ -1,8 +1,8 @@
 //! `fake-claude --fake-hook-sink <file> [args...]` (fake-only, must be the first
 //! argument): a real `.exe` for exec-form command hooks in tests. It appends one JSON line
-//! `{"args", "stdin", "cwd", "env", "dardanus_env_names"}` to `<file>`, prints
+//! `{"args", "stdin", "cwd", "env", "monolith_env_names"}` to `<file>`, prints
 //! `FAKE_HOOK_SINK_STDOUT` (if set) and exits with `FAKE_HOOK_SINK_EXIT` (default 0).
-//! `DARDANUS_*` variables are recorded by name only.
+//! `MONOLITH_*` variables are recorded by name only.
 
 use std::io::{Read, Write};
 
@@ -36,9 +36,9 @@ pub fn run(args: &[String]) -> i32 {
         .map(|(k, _)| k.to_string_lossy().into_owned())
         .filter(|k| k.to_ascii_uppercase().starts_with("OTEL_"))
         .collect();
-    let dardanus: Vec<String> = std::env::vars_os()
+    let monolith: Vec<String> = std::env::vars_os()
         .map(|(k, _)| k.to_string_lossy().into_owned())
-        .filter(|k| k.to_ascii_uppercase().starts_with("DARDANUS_"))
+        .filter(|k| k.to_ascii_uppercase().starts_with("MONOLITH_"))
         .collect();
     let record = json!({
         "args": &args[1..],
@@ -46,7 +46,7 @@ pub fn run(args: &[String]) -> i32 {
         "cwd": std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default(),
         "env": env,
         "otel_env_names": otel,
-        "dardanus_env_names": dardanus,
+        "monolith_env_names": monolith,
     });
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
         let _ = writeln!(f, "{record}");

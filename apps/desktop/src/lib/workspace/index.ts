@@ -4,7 +4,7 @@
 // call goes through the core's guard; nothing here builds a path the core did not hand out.
 //
 // W3-06b: the previews' reads (ranges, line indexes, table pages, watching), the picked
-// file, `open_external`, and the `dardanus-fs` address of a root's file.
+// file, `open_external`, and the `monolith-fs` address of a root's file.
 //
 // W4-05: quick open over the root's file index, find in files streamed over a channel
 // (`searchRoot`), its cancel, and replace on the user's click.
@@ -164,12 +164,12 @@ export function encodePath(path: string): string {
     .join('/');
 }
 
-/** Builds a file's `dardanus-fs` address (the dev mocks swap it for data addresses). */
+/** Builds a file's `monolith-fs` address (the dev mocks swap it for data addresses). */
 type FileUrls = (root: FileRoot, path: string, thumbWidth: number | null) => string | null;
 
 const protocolUrls: FileUrls = (root, path, width) => {
   const base = width === null ? root.fileBase : root.thumbBase;
-  if (!base.startsWith('http://dardanus-fs.localhost/')) return null;
+  if (!base.startsWith('http://monolith-fs.localhost/')) return null;
   return `${base}${encodePath(path)}${width === null ? '' : `?w=${width}`}`;
 };
 

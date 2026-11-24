@@ -145,7 +145,7 @@ export class ExtensionsStore implements SessionPart {
     return this.#toggle(session, server, enabled, false);
   }
 
-  /** "This changes your own Claude Code setup outside Dardanus": yes (its own click). */
+  /** "This changes your own Claude Code setup outside Monolith": yes (its own click). */
   async confirmToggle(session: LiveSession, event: UserEvent): Promise<McpRead | null> {
     const part = session.parts.extensions;
     const ask = part.toggleAsk;
@@ -303,7 +303,7 @@ export class ExtensionsStore implements SessionPart {
     return this.#signIn(session, server, false);
   }
 
-  /** "This changes your own Claude Code setup outside Dardanus": yes (its own click). */
+  /** "This changes your own Claude Code setup outside Monolith": yes (its own click). */
   async confirmSignIn(session: LiveSession, event: UserEvent): Promise<boolean> {
     const current = session.parts.extensions.signIn;
     if (current?.phase !== 'ownSetup' || !current.gate.takes(event)) return false;

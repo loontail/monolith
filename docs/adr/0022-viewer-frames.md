@@ -8,7 +8,7 @@ decision-makers: lead agent (roadmap L10, L12 and the W4-01 scope, under the use
 
 ## Context and Problem Statement
 
-PDF and HTML files come from repositories and agents, and their parsers are large: pdf.js had a script-execution bug (CVE-2024-4367). The main webview holds every Dardanus command, so neither may be parsed there (brief §9.2, ide I7, I8). Spike S-IDE-1 showed that the frame design of ide §5.4 does not hold on Windows as written: wry adds Tauri's scripts to every frame, so `__TAURI_INTERNALS__` and the invoke key are in every frame, and Tauri counts every host it serves as a custom protocol as a local IPC origin. This ADR records where risky formats are shown, what stops a viewer that is taken over, and how the next formats (W5-04, W5-05b) join. Threat model rows: ADR 0003 T17, T18, T22, T24.
+PDF and HTML files come from repositories and agents, and their parsers are large: pdf.js had a script-execution bug (CVE-2024-4367). The main webview holds every Monolith command, so neither may be parsed there (brief §9.2, ide I7, I8). Spike S-IDE-1 showed that the frame design of ide §5.4 does not hold on Windows as written: wry adds Tauri's scripts to every frame, so `__TAURI_INTERNALS__` and the invoke key are in every frame, and Tauri counts every host it serves as a custom protocol as a local IPC origin. This ADR records where risky formats are shown, what stops a viewer that is taken over, and how the next formats (W5-04, W5-05b) join. Threat model rows: ADR 0003 T17, T18, T22, T24.
 
 ## Decision Drivers
 
@@ -31,7 +31,7 @@ Chosen option: B.
 
 ### The origin
 
-`http://dardanus-view.localhost`, answered on the main webview only: `src-tauri/src/viewproto.rs` says what is served, `window.rs` holds the WebView2 calls (docs/design/portability.md §2), for every request source kind (frames, dedicated, shared and service workers). Tauri lists no such protocol, so `Webview::is_local_url` calls its IPC remote, and the ACL refuses it: no capability lists `remote` URLs. The handler needs `ICoreWebView2_22`; without it, or without the embedded pages, `viewer_status` says so and the UI makes no frame, because the host would then resolve to 127.0.0.1.
+`http://monolith-view.localhost`, answered on the main webview only: `src-tauri/src/viewproto.rs` says what is served, `window.rs` holds the WebView2 calls (docs/design/portability.md §2), for every request source kind (frames, dedicated, shared and service workers). Tauri lists no such protocol, so `Webview::is_local_url` calls its IPC remote, and the ACL refuses it: no capability lists `remote` URLs. The handler needs `ICoreWebView2_22`; without it, or without the embedded pages, `viewer_status` says so and the UI makes no frame, because the host would then resolve to 127.0.0.1.
 
 It serves only the files build.rs embedded from `apps/desktop/src-viewers/dist/`, each page in its own folder (`pdf/`, `html/`, `model/`). GET and HEAD only; service worker scripts are refused; every claimed address gets an answer, a 404 at worst.
 
@@ -43,17 +43,17 @@ Each folder has its own CSP, sent on **every** response, because a dedicated wor
 |---|---|---|---|
 | `script-src` | its folder, `'wasm-unsafe-eval'` | its folder | its folder, `'wasm-unsafe-eval'` |
 | `worker-src` | its folder | `'none'` | its folder (no `blob:`) |
-| `connect-src` | its folder, `http://dardanus-fs.localhost/c/` | `'none'` | its folder, `http://dardanus-fs.localhost/c/` |
+| `connect-src` | its folder, `http://monolith-fs.localhost/c/` | `'none'` | its folder, `http://monolith-fs.localhost/c/` |
 | `img-src`, `font-src` | its folder, `blob:`, `data:` | `blob:`, `data:` | `'none'` |
 | `frame-src` | `'none'` | `'none'` (by `default-src`) | `'none'` |
 | `frame-ancestors` | the app origins (and the dev server in `tauri dev`) | same | same |
 
 Two deviations from ide §5.4 and spike-ide recommendation 5:
 
-* **Sources are the page's own folder, never `'self'`.** CSP's `'self'` also matches `ws:`, `wss:` and `https:` on the same host. WebView2 does not intercept those, so they would reach whatever listens on 127.0.0.1. `http:` sources still match `https:`, so the handler also answers `https://dardanus-view.localhost` and `https://dardanus-fs.localhost` with a bare 404.
+* **Sources are the page's own folder, never `'self'`.** CSP's `'self'` also matches `ws:`, `wss:` and `https:` on the same host. WebView2 does not intercept those, so they would reach whatever listens on 127.0.0.1. `http:` sources still match `https:`, so the handler also answers `https://monolith-view.localhost` and `https://monolith-fs.localhost` with a bare 404.
 * **`connect-src` names its own folder instead of `'none'`** on the PDF page, because pdf.js fetches its wasm, cmaps and fonts.
 
-The main CSP gains exactly one source: `frame-src http://dardanus-view.localhost`.
+The main CSP gains exactly one source: `frame-src http://monolith-view.localhost`.
 
 ### Navigation
 
@@ -113,7 +113,7 @@ A folder in `src-viewers/`, a `Page` with its policy in `viewproto.rs`, the page
 ### Confirmation
 
 * `src/viewproto/tests.rs`: the policies, the headers on every answer, only bundled files, methods, service workers, sinks, frame navigation, the main CSP, the embedded files, the probe record.
-* `src/ipc/acl.rs` `viewer_frames_get_nothing_even_with_the_invoke_key`: every app and core command from the viewer origin, with the real key, on the app built with its real protocols; `dardanus-fs` is the control.
+* `src/ipc/acl.rs` `viewer_frames_get_nothing_even_with_the_invoke_key`: every app and core command from the viewer origin, with the real key, on the app built with its real protocols; `monolith-fs` is the control.
 * `src/lib/viewers/*.test.ts`, `src-viewers/**/*.test.ts`: the schema, the pool, the document lifecycle, the reads, the HTML preparation, the bundled files.
 * `src-viewers/model/*.test.ts`: one generated model of each format, hostile ones, the wasm decoders with `Function` disabled.
 * `scripts/frame-probe.mjs`: hostile content in the real frames, recorded in `src/viewproto/frame-probe.json`. Run it on a debug build with embedded assets (`pnpm -C apps/desktop tauri build --debug --no-bundle`) after every Tauri, wry or webview2-com upgrade.

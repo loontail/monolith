@@ -23,7 +23,7 @@ assert.deepEqual([...hooks.keys()].sort(), [...ALLOWED_HOOKS].sort())
 const calls = []
 let timer = null
 const fetches = []
-const env = { DARDANUS_BRIDGE_PORT: '4242', DARDANUS_BRIDGE_TOKEN: 'a'.repeat(64) }
+const env = { MONOLITH_BRIDGE_PORT: '4242', MONOLITH_BRIDGE_TOKEN: 'a'.repeat(64) }
 const api = {
   env: { get: async (n) => { calls.push('env.get:' + n); return env[n] } },
   clock: { every: (ms, fn) => { calls.push('clock.every:' + ms); timer = fn; return { cancel() {} } } },

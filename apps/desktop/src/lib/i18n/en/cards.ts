@@ -46,7 +46,7 @@ export const cards = area(['card.', 'form.'], {
   'card.elicitation.url': 'Opens this address in your browser:',
   'card.form.unsupported': 'Part of this form cannot be shown here.',
   'card.other.body':
-    'Dardanus cannot show this request. Nobody answers it here; Claude Code denies it when it times out.',
+    'Monolith cannot show this request. Nobody answers it here; Claude Code denies it when it times out.',
   'card.message.deny': 'Note for Claude, sent with “{option}” (optional)',
   'card.message.plan': 'Feedback, sent with “{option}”',
   'card.message.question': 'Or answer in your own words, sent with “{option}”',

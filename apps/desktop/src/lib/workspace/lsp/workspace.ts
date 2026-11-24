@@ -1,4 +1,4 @@
-// lsp-client's pluggable `Workspace` over Dardanus's open files (W4-10; ide-program W4-10 point
+// lsp-client's pluggable `Workspace` over Monolith's open files (W4-10; ide-program W4-10 point
 // 4). A file is open on the server while its buffer lives, not while a view shows it: the tab
 // strip unmounts hidden tabs, and closing the file on every tab switch would drop its
 // diagnostics. So:
@@ -47,7 +47,7 @@ interface FileUpdate {
   changes: ChangeSet;
 }
 
-export class DardanusWorkspace extends Workspace {
+export class MonolithWorkspace extends Workspace {
   files: LspFile[] = [];
   readonly #host: WorkspaceHost;
   #version = 0;

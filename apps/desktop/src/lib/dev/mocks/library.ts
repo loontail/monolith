@@ -289,7 +289,7 @@ function port(world: MockWorld): LibraryPort {
     },
     preview: async (profileId, projectId, action) => {
       await wait(40);
-      return ok(preview(own(profileId), locked, projectId ? 'C:\\src\\dardanus' : null, action));
+      return ok(preview(own(profileId), locked, projectId ? 'C:\\src\\monolith' : null, action));
     },
     run: async (profileId, _project, action, share, confirmed) => {
       await wait(350);

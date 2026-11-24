@@ -20,11 +20,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $cleanEnv = Join-Path $repo 'scripts\clean-env.ps1'
-Import-Module (Join-Path $repo 'scripts\lib\DardanusDev.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $repo 'scripts\lib\MonolithDev.psm1') -Force -DisableNameChecking
 $profiles = @($args | ForEach-Object { [string]$_ })
 if ($profiles.Count -lt 2) { $profiles = @('spike-a', 'spike-b') }
 $a, $b = $profiles[0], $profiles[1]
-$cwd = Join-Path (Get-DardanusDevRoot) 'scratch\DARDANUS-CANARY-s4'
+$cwd = Join-Path (Get-MonolithDevRoot) 'scratch\MONOLITH-CANARY-s4'
 New-Item -ItemType Directory -Force $cwd | Out-Null
 
 function Invoke-Claude([string]$ProfileId, [string[]]$ClaudeArgs) {
@@ -44,7 +44,7 @@ function Find-Transcript([string]$ProfileId, [string]$SessionId) {
 $common = @('--model', 'haiku', '--max-turns', '1', '--max-budget-usd', '0.1', '--output-format', 'json')
 
 Write-Host "== 1. synthetic conversation in $a"
-$r1 = Invoke-Claude $a (@('-p', 'DARDANUS-CANARY-s4: remember the code word PELICAN for later and reply OK.') + $common)
+$r1 = Invoke-Claude $a (@('-p', 'MONOLITH-CANARY-s4: remember the code word PELICAN for later and reply OK.') + $common)
 $sid = [string](Get-JsonProperty $r1.Json 'session_id')
 Write-Host ("exit {0}, session_id={1}, result={2}" -f $r1.Code, $sid, (Show-Result $r1))
 $t = if ($sid) { Find-Transcript $a $sid } else { $null }
@@ -62,7 +62,7 @@ if ($sid2) {
 }
 
 Write-Host "== 3. archive copy-back in $a"
-$archive = Join-Path (Get-DardanusDevRoot) ('archive-s4\' + $sid)
+$archive = Join-Path (Get-MonolithDevRoot) ('archive-s4\' + $sid)
 New-Item -ItemType Directory -Force $archive | Out-Null
 Move-Item -LiteralPath $t.FullName -Destination $archive
 $sidecar = Join-Path $t.DirectoryName $sid

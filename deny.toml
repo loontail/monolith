@@ -3,7 +3,7 @@
 # production dependencies are held to the same allow list.
 
 [graph]
-# Dardanus ships for Windows only until macOS/Linux arrive (brief 1, 10.9). Checking only
+# Monolith ships for Windows only until macOS/Linux arrive (brief 1, 10.9). Checking only
 # these triples keeps the Linux-only tauri stack (gtk-rs, webkit2gtk) out of the graph; add
 # the macOS/Linux triples when they become targets and review what they bring in (on
 # 2026-11-22 that was RUSTSEC-2024-0370, proc-macro-error unmaintained, and an unsound

@@ -57,7 +57,7 @@ function turn(): Script {
   });
   s.status('working', 30);
 
-  const read = p('crates/dardanus-pty/src/session.rs');
+  const read = p('crates/monolith-pty/src/session.rs');
   started(s, 'm1-prev-t1', 'Read', 'read', { file_path: read, offset: 3, limit: 9 });
   finished(s, 'm1-prev-t1', SESSION_LINES.map((l, i) => `${String(i + 3).padStart(6)}\t${l}`).join('\n'), {
     kind: 'read',
@@ -87,7 +87,7 @@ function turn(): Script {
         newStart: 1,
         newLines: 4,
         lines: [
-          ' # dardanus',
+          ' # monolith',
           ' ',
           '-Placeholder readme of the dev mocks.',
           '+The dev mocks: previews of images, data and logs.',
@@ -126,7 +126,7 @@ function turn(): Script {
   finished(
     s,
     'm1-prev-t4',
-    '[main 3f9c2ab] Previews\n 2 files changed, 6 insertions(+), 1 deletion(-)\ncrates/dardanus-pty/src/session.rs:21: unchanged\nTo https://example.com/mock/dardanus.git\n   1a2b3c4..3f9c2ab  main -> main',
+    '[main 3f9c2ab] Previews\n 2 files changed, 6 insertions(+), 1 deletion(-)\ncrates/monolith-pty/src/session.rs:21: unchanged\nTo https://example.com/mock/monolith.git\n   1a2b3c4..3f9c2ab  main -> main',
     {
       kind: 'shell',
       tool: 'Bash',
@@ -171,7 +171,7 @@ function turn(): Script {
 
   s.text(
     [
-      'I read `crates/dardanus-pty/src/session.rs:9` and tidied `README.md`; the guide is `docs/previews/guide.md`, the data `docs/previews/files.csv`, `docs/previews/package.json` and `docs/previews/server.log`, the pictures `docs/previews/chart.png` and `docs/previews/logo.svg`, and the build output `docs/previews/tool.bin`.',
+      'I read `crates/monolith-pty/src/session.rs:9` and tidied `README.md`; the guide is `docs/previews/guide.md`, the data `docs/previews/files.csv`, `docs/previews/package.json` and `docs/previews/server.log`, the pictures `docs/previews/chart.png` and `docs/previews/logo.svg`, and the build output `docs/previews/tool.bin`.',
       '',
       'The chart: ![The weekly chart](docs/previews/chart.png)',
       '',

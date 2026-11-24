@@ -7,7 +7,7 @@
 //! running in the foreground and a message that no longer waits, without writing anything;
 //! an error answer from the CLI is `notAvailable`.
 
-use dardanus_adapter_claude::structured::{OutputTrigger, UserAction, ViewOpen};
+use monolith_adapter_claude::structured::{OutputTrigger, UserAction, ViewOpen};
 
 use super::*;
 

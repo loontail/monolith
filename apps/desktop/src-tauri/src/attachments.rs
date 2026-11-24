@@ -1,10 +1,10 @@
 //! Chat attachments in the shell (roadmap W2-09; docs/design/chat-structured.md §2.1):
 //! the index of the images each chat stored, the per-chat cap, the thumbnail command, and
 //! the delete and retention paths. The files are written by the chat itself
-//! (`dardanus_adapter_claude::attachments`) before the events that reference them go out.
+//! (`monolith_adapter_claude::attachments`) before the events that reference them go out.
 //!
 //! - **Index.** `persist` hands every stored `userPrompt` and `toolCallFinished` here: each
-//!   reference marked `stored` becomes a row (`dardanus_store::AttachmentRow`), then the
+//!   reference marked `stored` becomes a row (`monolith_store::AttachmentRow`), then the
 //!   chat's cap is checked and files are evicted in order (tool-result originals first).
 //! - **Thumbnail.** `attachment_thumbnail(sessionId, hash)` returns the bytes raw (an
 //!   `ArrayBuffer` in the UI, no base64 in JSON). The hash is checked before any path is
@@ -16,9 +16,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use dardanus_adapter_claude::attachments::{self as files, Entry, Origin, Part, SESSION_CAP_BYTES};
-use dardanus_core::{Event, EventKind, Paths, ProfileId, SessionId, Timestamp};
-use dardanus_store::{AttachmentOrigin, AttachmentRow, Store, StoreError};
+use monolith_adapter_claude::attachments::{self as files, Entry, Origin, Part, SESSION_CAP_BYTES};
+use monolith_core::{Event, EventKind, Paths, ProfileId, SessionId, Timestamp};
+use monolith_store::{AttachmentOrigin, AttachmentRow, Store, StoreError};
 use serde_json::Value;
 use tauri::State;
 use tauri::ipc::{InvokeResponseBody, IpcResponse};
@@ -223,8 +223,8 @@ pub async fn attachment_thumbnail(
 mod tests {
     use std::path::PathBuf;
 
-    use dardanus_adapter_claude::attachments::{NewAttachment, keep_blocking};
-    use dardanus_core::*;
+    use monolith_adapter_claude::attachments::{NewAttachment, keep_blocking};
+    use monolith_core::*;
     use serde_json::json;
 
     use super::*;

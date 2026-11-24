@@ -1,5 +1,5 @@
 // Which language server a file belongs to (W4-10): the catalog's language id (what the
-// manager resolves and the first-open prompt asks about, crates/dardanus-lsp-manager/catalog)
+// manager resolves and the first-open prompt asks about, crates/monolith-lsp-manager/catalog)
 // and the LSP `languageId` the server sees in `didOpen`. By the file's extension, or its whole
 // name for a few well-known files; anything else has no server.
 

@@ -11,7 +11,7 @@ export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.unarchive': 'Unarchive',
   'lifecycle.unarchiveHint': 'Back under its project.',
   'lifecycle.delete': 'Delete…',
-  'lifecycle.deleteHint': 'Removes it from Dardanus.',
+  'lifecycle.deleteHint': 'Removes it from Monolith.',
   'lifecycle.export': 'Export as Markdown…',
   'lifecycle.exportHint': 'Saves the conversation to a file you choose.',
   'lifecycle.copyId': 'Copy session id',
@@ -33,7 +33,7 @@ export const lifecycle = area(['lifecycle.', 'goal.', 'queue.'], {
   'lifecycle.cancel': 'Cancel',
   'lifecycle.delete.title': 'Delete “{title}”?',
   'lifecycle.delete.untitled': 'this chat',
-  'lifecycle.delete.body': 'The chat, its history and its attachments leave Dardanus. This cannot be undone.',
+  'lifecycle.delete.body': 'The chat, its history and its attachments leave Monolith. This cannot be undone.',
   'lifecycle.delete.transcript':
     'Claude Code keeps its own transcript of the conversation until its cleanup removes it (cleanupPeriodDays, 30 days by default).',
   'lifecycle.delete.running': 'The chat is running: Delete stops it first.',

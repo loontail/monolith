@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use dardanus_lsp_manager::host::HostEvent;
+use monolith_lsp_manager::host::HostEvent;
 use serde_json::{Value, json};
 
 fn project() -> tempfile::TempDir {

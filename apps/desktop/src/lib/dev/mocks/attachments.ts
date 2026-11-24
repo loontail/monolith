@@ -139,7 +139,7 @@ export const attachments: MockArea = {
           v: 1,
           kind: 'mcp',
           tool: 'mcp__fake-browser__screenshot',
-          resourceLinks: [{ uri: 'file:///C:/src/dardanus/screenshot.png', name: 'screenshot.png' }],
+          resourceLinks: [{ uri: 'file:///C:/src/monolith/screenshot.png', name: 'screenshot.png' }],
         },
         durationMs: 840,
       },

@@ -1,4 +1,4 @@
-//! `dardanus-fs` (ide §5.3, reduced): `/r/<rootToken>/<path>` and `/c/<capToken>`, GET,
+//! `monolith-fs` (ide §5.3, reduced): `/r/<rootToken>/<path>` and `/c/<capToken>`, GET,
 //! HEAD and OPTIONS from the `main` webview only, Range parts of at most 1 MiB, whole
 //! bodies capped at 32 MiB, CORS to the app origin. The path check here is a stand-in for
 //! the product guard (no `..`, canonical containment); the spike does not test the guard.
@@ -15,7 +15,7 @@ use crate::{APP_ORIGIN, ReqLog, Shared};
 
 const PART_MAX: u64 = 1 << 20;
 const WHOLE_MAX: u64 = 32 << 20;
-const VIEW_ORIGINS: [&str; 2] = ["http://dardanus-view.localhost", "http://dardanus-view2.localhost"];
+const VIEW_ORIGINS: [&str; 2] = ["http://monolith-view.localhost", "http://monolith-view2.localhost"];
 
 type Resp = Response<Cow<'static, [u8]>>;
 

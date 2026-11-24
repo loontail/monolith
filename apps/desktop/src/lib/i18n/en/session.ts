@@ -23,14 +23,14 @@ export const session = area(['session.', 'refusal.'], {
   'refusal.runtimeMissing.body': 'The session runtime is not part of this build yet.',
   'refusal.cliMissing.title': 'Claude Code was not found',
   'refusal.cliMissing.body':
-    'Dardanus runs the claude.exe you installed. Install Claude Code yourself, then try again.',
+    'Monolith runs the claude.exe you installed. Install Claude Code yourself, then try again.',
   'refusal.belowGate.title': 'Claude Code is too old',
   'refusal.belowGate.body':
-    'Update it in your own terminal (for example with “claude update”), then try again. Dardanus never updates it.',
+    'Update it in your own terminal (for example with “claude update”), then try again. Monolith never updates it.',
   'refusal.identity.title': 'The sign-in does not match this account',
-  'refusal.identity.body': 'Dardanus checks the sign-in before every start and refused this one:',
+  'refusal.identity.body': 'Monolith checks the sign-in before every start and refused this one:',
   'refusal.bridge.title': 'The local bridge is not running',
-  'refusal.bridge.body': 'Chats need Dardanus’s local bridge for approvals and status.',
+  'refusal.bridge.body': 'Chats need Monolith’s local bridge for approvals and status.',
   'refusal.notSignedIn.title': 'This account is not signed in',
   'refusal.notSignedIn.body': 'Sign in to start chats with it.',
   'refusal.removed.title': 'This account was removed',

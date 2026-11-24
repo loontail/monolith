@@ -1,5 +1,5 @@
 // The warnings that need the user now, a sub-store of the session store (W2-00b): BT-05.
-// Two runtime warnings mean the chat should stop: `runtimeFilesChanged` (Dardanus's files
+// Two runtime warnings mean the chat should stop: `runtimeFilesChanged` (Monolith's files
 // for the chat changed while it ran; its requests are denied, ADR 0003 T2) and
 // `internalError` (a handler failed; requests are denied and sends held for the rest of this
 // app run). Each shows a persistent banner above the composer, with Stop while the process

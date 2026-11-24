@@ -3,8 +3,8 @@
 //! start, and each profile's model catalog and last CLI report.
 
 use super::*;
-use dardanus_adapter_claude::reports::CliReport;
-use dardanus_adapter_claude::structured::Applied;
+use monolith_adapter_claude::reports::CliReport;
+use monolith_adapter_claude::structured::Applied;
 use serde_json::Value;
 
 pub(super) fn options_key(id: &SessionId) -> String {
@@ -17,7 +17,7 @@ pub(super) fn models_key(id: &ProfileId) -> String {
 }
 
 /// The CLI version and capabilities a profile's CLI last reported in `system/init`
-/// (`dardanus_adapter_claude::reports`): the gating before a process's first init and the
+/// (`monolith_adapter_claude::reports`): the gating before a process's first init and the
 /// CLI-version notice read it.
 pub(super) fn cli_report_key(id: &ProfileId) -> String {
     format!("profile.cli.{id}")
@@ -75,7 +75,7 @@ pub struct ChatOptions {
     /// written into every launch's generated settings; changed only through
     /// `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
     #[serde(default)]
-    pub extensions: Option<dardanus_core::ExtensionChoices>,
+    pub extensions: Option<monolith_core::ExtensionChoices>,
 }
 
 /// The effort settings of a chat, always both (spec §4 `session_apply_settings`).
@@ -219,7 +219,7 @@ pub async fn session_set_model(
 /// `bypassPermissions` for a chat the user opted in, ADR 0011): a control request while its
 /// process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
 /// the running CLI does not take it (`auto` on a model without it, bypass under a policy
-/// Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
+/// Monolith cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
 /// where the place or the policy blocks bypass (`bypassUnavailable`).
 #[tauri::command]
 #[specta::specta]
@@ -233,7 +233,7 @@ pub async fn session_set_permission_mode(
     let applied = live.chat.set_permission_mode(&mode).await.map_err(CommandError::from_core)?;
     // A Bypass pick that waits for the restart at the next message (W3-03: the running
     // process was launched without the opt-in's flag) is the pick the next start uses.
-    let waits_for_restart = mode == dardanus_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
+    let waits_for_restart = mode == monolith_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
     let running = live.chat.is_running() && !waits_for_restart;
     let options = keep_change(&rt, &session_id, applied, running, |o| o.permission_mode = Some(mode));
     Ok(ApplyResult { applied: applied.as_str().to_string(), options })
@@ -356,9 +356,9 @@ mod tests {
     /// `session_options` reads back what the next start uses (CU-15, after an app restart).
     #[test]
     fn options_are_kept_only_where_they_apply_and_read_back_for_a_stored_chat() {
-        use dardanus_core::{Profile, Project, ProviderId, Session, SessionStatus, TransportKind};
+        use monolith_core::{Profile, Project, ProviderId, Session, SessionStatus, TransportKind};
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
         let db = rt.db().unwrap();
         let profile = Profile {
@@ -428,14 +428,14 @@ mod tests {
     #[test]
     fn a_profiles_cli_report_is_kept_and_seeded() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().to_path_buf() };
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let profile = ProfileId::new("abcd1234");
         let init = Event::new(
             SessionId::new("s1"),
             Timestamp(1),
             EventKind::VendorSessionStarted,
-            dardanus_core::EventSource::Stream,
+            monolith_core::EventSource::Stream,
             serde_json::json!({ "main": true, "source": "init", "claudeCodeVersion": "2.1.330",
                 "capabilities": ["interrupt_cancel_queued_v1", "mcp_read_resource_v1"] }),
         );

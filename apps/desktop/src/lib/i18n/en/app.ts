@@ -19,8 +19,8 @@ export const app = area(
     'common.',
   ],
   {
-    'app.name': 'Dardanus',
-    'app.brand': 'DARDANUS',
+    'app.name': 'Monolith',
+    'app.brand': 'MONOLITH',
     'app.dev': 'DEV',
     'app.devTooltip': 'Debug build {version}',
     'app.devTooltipCli': 'CLI {version}',
@@ -50,21 +50,21 @@ export const app = area(
     'warnings.title': 'Warnings',
     'warnings.openLogs': 'Open logs folder',
 
-    'warning.settingsNotSaved': 'Settings last until you close Dardanus: the database is not enabled.',
-    'warning.storageFailed': 'The database could not be opened; settings last until you close Dardanus.',
+    'warning.settingsNotSaved': 'Settings last until you close Monolith: the database is not enabled.',
+    'warning.storageFailed': 'The database could not be opened; settings last until you close Monolith.',
     'warning.foldersNotProtected': 'Some data folders could not be locked to your Windows account.',
     'warning.loggingDegraded': 'The log file could not be opened.',
     'warning.saveFailed': 'A setting could not be saved: {message}',
     'warning.backendUnavailable': 'The app core did not answer; showing defaults.',
     'warning.runtime.bridgeUnavailable': 'The local bridge did not start, so chats cannot start.',
     'warning.runtime.relayMissing':
-      'dardanus-relay.exe is missing next to Dardanus; chats cannot report that they started.',
+      'monolith-relay.exe is missing next to Monolith; chats cannot report that they started.',
     'warning.runtime.bundledConptyMissing':
       'The bundled console host is missing; chats use the one built into Windows, with fewer status reports.',
     'warning.runtime.providerVariablesIgnored':
       'Provider variables in your environment are not passed to chats: {detail}',
     'warning.runtime.parentSessionMarkers':
-      'Dardanus was started from inside a Claude Code session; its markers are removed for chats.',
+      'Monolith was started from inside a Claude Code session; its markers are removed for chats.',
     'warning.runtime.devCliOverride': 'Debug override: chats run {detail} instead of the installed CLI.',
     'warning.runtime.devFakeKnobs': 'Debug override, fake-claude knobs: {detail}',
     'warning.runtime.devElicitationHookOff':
@@ -82,9 +82,9 @@ export const app = area(
     'about.storage.memory': 'Memory (until the app closes)',
     'about.unknown': 'unknown',
     'about.notice':
-      'Dardanus is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It runs the Claude Code / Codex CLI that you install and sign in to yourself.',
+      'Monolith is an independent project, not affiliated with or endorsed by Anthropic or OpenAI. It runs the Claude Code / Codex CLI that you install and sign in to yourself.',
     'about.builtWith': 'Built with',
-    'about.license': 'Dardanus: MIT or Apache-2.0. Geist fonts: SIL Open Font License 1.1.',
+    'about.license': 'Monolith: MIT or Apache-2.0. Geist fonts: SIL Open Font License 1.1.',
     'about.openLogs': 'Open logs folder',
 
     'palette.title': 'Search and commands',
@@ -105,7 +105,7 @@ export const app = area(
     'cmd.toggleSidebar': 'Toggle sidebar',
     'cmd.toggleTerminal': 'Toggle terminal',
     'cmd.theme': 'Theme: {name}',
-    'cmd.about': 'About Dardanus',
+    'cmd.about': 'About Monolith',
     'cmd.addAccount': 'Add account…',
     'cmd.filterAccount': 'Chats of {name}',
     'cmd.filterNeedsYou': 'Chats that need you',
@@ -128,9 +128,9 @@ export const app = area(
     'link.reason.credentials': 'it carries a user name or password.',
     'link.openFailed': 'The browser could not be started: {message}',
 
-    'quit.title': 'Quit Dardanus?',
+    'quit.title': 'Quit Monolith?',
     'quit.body':
-      'These chats are still running. Stopping them ends each one the way its terminal would, then Dardanus closes.',
+      'These chats are still running. Stopping them ends each one the way its terminal would, then Monolith closes.',
     'quit.untitled': 'Untitled chat',
     'quit.stop': 'Stop them and quit',
     'quit.stopping': 'Stopping…',

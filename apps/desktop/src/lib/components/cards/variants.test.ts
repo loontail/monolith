@@ -44,12 +44,12 @@ describe('card variant registry (W2-00b)', () => {
   it('renders the variant label, and a variant body in place of the built-in one', () => {
     const plain = card({ entry: entry() });
     expect(plain).toContain('Permission');
-    expect(plain).toContain('cargo test -p dardanus-bridge');
+    expect(plain).toContain('cargo test -p monolith-bridge');
     expect(plain).not.toContain('data-slot-probe');
     const variants = { ...CARD_VARIANTS, permission: { ...CARD_VARIANTS.permission, body: SlotProbe } };
     const custom = card({ entry: entry(), variants });
     expect(custom).toContain('data-slot-probe="entry"');
-    expect(custom).not.toContain('cargo test -p dardanus-bridge');
+    expect(custom).not.toContain('cargo test -p monolith-bridge');
     // The runtime's options stay the card's own.
     expect(custom).toContain('Allow once');
   });

@@ -70,7 +70,7 @@ pub fn run(p: &Parsed) -> i32 {
         }
     };
     if in_fmt == "stream-json" && s.auth.logged_in() {
-        // The long-lived structured mode with the control protocol (Dardanus chats).
+        // The long-lived structured mode with the control protocol (Monolith chats).
         return crate::chat::run(p, s);
     }
     let mut pm = PrintMode {

@@ -24,10 +24,10 @@ const PANELS: Record<string, Component<ProjectViewProps>> = {
   search: SearchPanel,
 };
 const TEXT: Record<RootRefusal, string> = {
-  dataRoot: "This folder is inside Dardanus's data folder, so Dardanus shows no files there.",
+  dataRoot: "This folder is inside Monolith's data folder, so Monolith shows no files there.",
   denied:
-    'Dardanus does not open this folder, so it shows no files there. The folder is protected, or it links to a place Dardanus does not read.',
-  unavailable: 'This folder is gone or could not be read, so Dardanus shows no files there.',
+    'Monolith does not open this folder, so it shows no files there. The folder is protected, or it links to a place Monolith does not read.',
+  unavailable: 'This folder is gone or could not be read, so Monolith shows no files there.',
 };
 
 let answer: RefusedRoot[] = [];

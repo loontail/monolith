@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Sign a Dardanus dev profile in to Claude Code. Run it yourself, in your own PowerShell window.
+    Sign a Monolith dev profile in to Claude Code. Run it yourself, in your own PowerShell window.
 
 .DESCRIPTION
-    Creates %LOCALAPPDATA%\Dardanus-dev\profiles\<id>\ (protected DACL; claude\ and tmp\),
+    Creates %LOCALAPPDATA%\Monolith-dev\profiles\<id>\ (protected DACL; claude\ and tmp\),
     writes the profile's settings.json (cleanupPeriodDays 3650) when it is missing, builds
     the clean spawn environment (docs/brief.md Appendix B) with
     CLAUDE_CONFIG_DIR=...\profiles\<id>\claude and CLAUDE_CODE_TMPDIR=...\profiles\<id>\tmp,
@@ -28,7 +28,7 @@
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
-Import-Module (Join-Path $PSScriptRoot 'lib\DardanusDev.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'lib\MonolithDev.psm1') -Force -DisableNameChecking
 
 $usage = 'Usage: login-profile.ps1 <id> [-Claude <path to claude.exe>]'
 $argv = @($args | ForEach-Object { [string]$_ })
@@ -63,16 +63,16 @@ if ($env:CLAUDECODE -or $env:CLAUDE_CODE_CHILD_SESSION) {
 }
 
 $paths = Initialize-DevProfile $profileId
-$child = New-DardanusChildEnvironment -ProfileId $profileId
+$child = New-MonolithChildEnvironment -ProfileId $profileId
 Write-ProviderVariableNotice $child.Removed
 
-$cwd = Join-Path (Get-DardanusDevRoot) ('scratch\login-' + $profileId)
+$cwd = Join-Path (Get-MonolithDevRoot) ('scratch\login-' + $profileId)
 Assert-ScratchWorkingDirectory $cwd
 if (-not (Test-Path -LiteralPath $cwd -PathType Container)) { New-Item -ItemType Directory -Path $cwd -Force | Out-Null }
 $selected = Select-ClaudeExecutable -Environment $child.Variables -Preferred $claude -WorkingDirectory $cwd
 
 Write-Host ''
-Write-Host ("Dardanus dev profile '{0}'" -f $profileId) -ForegroundColor Cyan
+Write-Host ("Monolith dev profile '{0}'" -f $profileId) -ForegroundColor Cyan
 Write-Host ('  CLAUDE_CONFIG_DIR = {0}' -f $paths.ConfigDir)
 Write-Host ('  claude            = {0} ({1})' -f $selected.Path, $selected.Version)
 Write-Host ('  working folder    = {0}' -f $cwd)

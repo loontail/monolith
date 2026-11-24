@@ -1,4 +1,4 @@
-# IDE in Dardanus: stack, architecture, security model and plan
+# IDE in Monolith: stack, architecture, security model and plan
 
 Date: 2026-11-22. Discovery wave, task "IDE" (the user's priority 4: previews in chat, editing, most file types including 3D). This is research only; no code changed.
 
@@ -6,7 +6,7 @@ Inputs:
 - brief §3, §6.1, §6.4, §6.7, §7, §8.1, §9 and §12.4, with the B2 amendments;
 - `docs/design/chat-structured.md`, ADR 0003, 0007 and 0008;
 - the code at `6850eb9`;
-- the cached docs snapshot (`%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\`), cited as `desktop.md:292`;
+- the cached docs snapshot (`%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\`), cited as `desktop.md:292`;
 - npm, crates.io and jsDelivr metadata, fetched 2026-11-22;
 - the sibling reports `ux-audit.md` (P1-7, P1-9, §7) and `cli-features.md` (D2, D4).
 
@@ -19,13 +19,13 @@ Sizes marked "min/gz" are jsDelivr's minified `+esm` build of each package, gzip
    - CodeMirror 6 has a merge view with accept/reject and an official LSP client (6.3.1, 2026-11-16). It covers 23 official languages plus 103 legacy modes.
    - It needs no eval, wasm or workers, so it runs under today's CSP unchanged. Monaco is not planned.
 2. **One Rust service owns all file IO.**
-   - A new `dardanus-workspace` crate handles roots, a path guard, read/write, watching, the index, search and preview helpers.
-   - The planned `dardanus-git` crate (brief §6.1) drives the user's `git.exe`, with gix for reads.
+   - A new `monolith-workspace` crate handles roots, a path guard, read/write, watching, the index, search and preview helpers.
+   - The planned `monolith-git` crate (brief §6.1) drives the user's `git.exe`, with gix for reads.
    - The webview never gets the fs plugin or Tauri's asset protocol.
 3. **Bytes reach the webview two ways:**
    - typed IPC with raw `tauri::ipc::Response` bodies, for text and byte ranges;
-   - a read-only custom protocol `dardanus-fs` (origin `http://dardanus-fs.localhost` on Windows) for `<img>`, `<video>`, `<audio>` and fonts. It supports Range, uses per-root tokens, validates paths on the opened handle, applies the credential deny list, sends `nosniff` and sandbox CSP headers, and accepts requests only when `webview_label() == "main"`.
-4. **Risky parsers run in sandboxed iframes** from a second origin, `dardanus-view`, with their own CSP. These are pdf.js, the three.js loaders with the Draco/KTX2/meshopt wasm, docx-preview, notebook HTML and (if allowed) mermaid. That CSP is the only place with `'wasm-unsafe-eval'`. Tauri 2.12.7 injects its IPC scripts into the main frame only and requires a per-run invoke key, so frames get no IPC.
+   - a read-only custom protocol `monolith-fs` (origin `http://monolith-fs.localhost` on Windows) for `<img>`, `<video>`, `<audio>` and fonts. It supports Range, uses per-root tokens, validates paths on the opened handle, applies the credential deny list, sends `nosniff` and sandbox CSP headers, and accepts requests only when `webview_label() == "main"`.
+4. **Risky parsers run in sandboxed iframes** from a second origin, `monolith-view`, with their own CSP. These are pdf.js, the three.js loaders with the Draco/KTX2/meshopt wasm, docx-preview, notebook HTML and (if allowed) mermaid. That CSP is the only place with `'wasm-unsafe-eval'`. Tauri 2.12.7 injects its IPC scripts into the main frame only and requires a per-run invoke key, so frames get no IPC.
 5. **Agent-aware editing.**
    - Disk changes are attributed to chats from tool events.
    - Clean buffers reload as minimal diffs and keep the cursor.
@@ -60,10 +60,10 @@ Sizes marked "min/gz" are jsDelivr's minified `+esm` build of each package, gzip
 | Attachments | Images only. Thumbnails show only in the app run that sent them; the log keeps the names. | `docs/design/chat-structured.md:182` |
 | Markdown | A safe node tree with no HTML strings; images become alt text | `src/lib/markdown.ts:1-5` |
 | Highlighting | lowlight with 22 highlight.js grammars, a 97 KB chunk (the brief said Shiki) | `docs/design/chat-structured.md:188` |
-| Credential skip list | A reusable predicate with prefix matching and names matched anywhere | `crates/dardanus-adapter-claude/src/profiles.rs:28-89` |
-| Projects | Canonical folders; Dardanus data folders are refused as projects | `src-tauri/src/projects.rs:52-53,70-87` |
+| Credential skip list | A reusable predicate with prefix matching and names matched anywhere | `crates/monolith-adapter-claude/src/profiles.rs:28-89` |
+| Projects | Canonical folders; Monolith data folders are refused as projects | `src-tauri/src/projects.rs:52-53,70-87` |
 | Right panel | One panel with the tabs changes, todos and usage. UI v2 planned Files, Plan and Tasks too. | `src/lib/stores/ui.svelte.ts:17`, `docs/design/ui-v2.md:25` |
-| Git, worktrees, shadow repo | Not started; `crates/dardanus-git` does not exist | brief §6.1, §6.7 |
+| Git, worktrees, shadow repo | Not started; `crates/monolith-git` does not exist | brief §6.1, §6.7 |
 | Brief's file editing | "Later: file editing with autosave"; Files pane read-only in v1 | brief §8.1 (`docs/brief.md:329,336`), §10.9 (`:482`) |
 
 ## 2. Parity targets
@@ -145,19 +145,19 @@ Field reports:
 ## 4. Workspace model
 
 ### 4.1 Roots
-A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, built from store ids or from a native dialog result. The webview never registers a path.
+A root is a folder that Monolith may serve and watch. Roots exist only in Rust, built from store ids or from a native dialog result. The webview never registers a path.
 
 | Kind | Source | Access |
 |---|---|---|
 | `project` | stored project (canonical, `projects.rs`) | read/write |
-| `worktree` | Dardanus worktree registry (§6.7), plus CLI worktrees under `.claude/worktrees/` (B2 BG-62) | read/write |
+| `worktree` | Monolith worktree registry (§6.7), plus CLI worktrees under `.claude/worktrees/` (B2 BG-62) | read/write |
 | `chatCwd`, `addedDir` | a chat's cwd when it differs, and its `--add-dir` folders | read/write |
 | `attachments` | one session's `attachments\<profile>\<session>\` folder | read-only |
 | `pick` | one file the user chose in the open dialog | read-only |
 
 - **Ids.** Each root gets a `RootId` and a 128-bit random token per app run, used in protocol URLs.
 - **Files view.** It follows the open chat's root and has a switcher for the project and its worktrees.
-- **Nested worktrees.** Worktree folders inside the main checkout (`.dardanus/worktrees`, `.claude/worktrees`) are hidden there and shown as their own roots.
+- **Nested worktrees.** Worktree folders inside the main checkout (`.monolith/worktrees`, `.claude/worktrees`) are hidden there and shown as their own roots.
 
 ### 4.2 Layout
 - **Centre tab strip,** as in ux-audit §7: the chat, file tabs, review/diff tabs and the browser.
@@ -229,7 +229,7 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 - **Autosave** is on by default, as in Desktop: after 1 s idle and on focus change. It never runs:
   - while the file has an agent write in flight: an Edit, Write, MultiEdit or NotebookEdit `toolCallStarted` without its `toolCallFinished`, or an open permission card for that path;
   - across a version conflict.
-- **Hot exit.** With autosave off, dirty buffers are copied every 5 s to `<DARDANUS_HOME>\drafts\` (protected DACL, §9.4) and restored after a crash.
+- **Hot exit.** With autosave off, dirty buffers are copied every 5 s to `<MONOLITH_HOME>\drafts\` (protected DACL, §9.4) and restored after a crash.
 - **View-only files:**
   - `.mcp.json`, `.claude/settings.json`, `.claude/settings.local.json` and managed settings files open read-only with "This file changes what Claude runs" (Desktop parity, `desktop.md:292`);
   - skill, agent, command and hook files stay editable, with a note that the trust gate asks again when entries change.
@@ -238,7 +238,7 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 - **Attribution.** A disk change to a path P is labelled by what the chats did shortly before:
   - "chat X" when X started and finished an Edit, Write, MultiEdit or NotebookEdit on P within about 2 s;
   - "chat X (command)" when X ran Bash or PowerShell over that time;
-  - "outside Dardanus" otherwise.
+  - "outside Monolith" otherwise.
 - **Clean buffer.**
   - Reload in place: compute changes with `@codemirror/merge`'s `diff()` and dispatch one transaction (`userEvent: "agent"`, not in the undo history). The cursor, folds and scroll survive.
   - Changed lines flash and keep a gutter mark until the user reviews them, and the tab shows "edited by <chat> 3 s ago".
@@ -249,7 +249,7 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 - **Permission cards.**
   - An edit request for a dirty file warns "You have unsaved changes; Claude edits the version on disk".
   - "Open proposed edit" shows the proposal in a read-only merge view.
-  - The decision stays in the card. Dardanus never sends tool input the user changed: `updatedInput` is only for AskUserQuestion and ExitPlanMode (brief §3.9).
+  - The decision stays in the card. Monolith never sends tool input the user changed: `updatedInput` is only for AskUserQuestion and ExitPlanMode (brief §3.9).
 - **Review queue** per chat and turn:
   - files changed (from tool events now, from shadow snapshots later);
   - a unified merge view with Revert hunk (a user write) and Mark reviewed;
@@ -260,13 +260,13 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
   - Fallback: the excerpt as text, listed in `inline_pastes` (`agent-sdk__typescript.md:1798`), so Claude sees it as pasted, not typed.
   - Never automatic. Files that the project's Read deny rules match get no chip (as in `vs-code.md:265-272`).
 - **Undo a turn.**
-  - Dardanus's shadow snapshots (brief §6.7) are for viewing.
+  - Monolith's shadow snapshots (brief §6.7) are for viewing.
   - The CLI's own file checkpointing (`CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING`, `--replay-user-messages`, `rewind_files`) restores only the main conversation's tool edits: not Bash, not subagents (`agent-sdk__file-checkpointing.md:13,160-163,612-622`). [verify over raw stream-json; ux-audit P1-7]
 
 ### 4.7 Git
 - **Reads:** `gix` 0.90 for blobs at HEAD and in the index. Gutter markers come from `gix::diff::blob` (amendment STK-36).
 - **Status and writes:**
-  - The user's `git.exe` by absolute path, spawned with the user's default environment block, not Dardanus's own.
+  - The user's `git.exe` by absolute path, spawned with the user's default environment block, not Monolith's own.
   - `git status --porcelain=v2 -z --branch` runs debounced (300 ms) after index, HEAD or worktree events, and only while a tree or Git view is visible.
 - **User actions** (each on a click):
   - stage and unstage a file or hunk (`git apply --cached` of a generated patch);
@@ -286,8 +286,8 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 - Scrollback is kept in memory only (amendments CLI-102 and CLI-111).
 
 ### 4.9 Code intelligence (P3)
-- **Wiring.** `@codemirror/lsp-client` talks over a `Channel` to a Rust `dardanus-lsp`, which frames Content-Length messages over the stdio of user-installed servers (rust-analyzer, typescript-language-server, pyright, clangd, and so on).
-- **Server commands** come from Dardanus settings. They can be prefilled read-only from the `.lsp.json` of the profile's Claude plugins.
+- **Wiring.** `@codemirror/lsp-client` talks over a `Channel` to a Rust `monolith-lsp`, which frames Content-Length messages over the stdio of user-installed servers (rust-analyzer, typescript-language-server, pyright, clangd, and so on).
+- **Server commands** come from Monolith settings. They can be prefilled read-only from the `.lsp.json` of the profile's Claude plugins.
 - **Trust.** Servers execute repository code: build scripts, proc macros, ESLint configs. They start only in folders the user trusted.
 - **Cost.** A server can run twice when Claude's own LSP plugin starts the same one; Settings > Performance shows it.
 - **Diagnostics for Claude,** with read-only tools only and never `executeCode`, by one of two routes:
@@ -311,13 +311,13 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 | I9 | "Open with default app" runs an executable from a cloned repo; such files carry no Mark of the Web | Executable types are blocked; Show in Explorer is offered instead |
 | I10 | Repository code runs through IDE features: LSP, formatters, tasks, `launch.json`, git hooks | Only in trusted folders and on a click; the commit dialog names the hooks |
 | I11 | Editing files that change what Claude runs | View-only list (§4.5) |
-| I12 | The browser pane or another webview reaching the file origin | `webview_label() == "main"`, per-root tokens. Add `dardanus-fs.localhost` and `dardanus-view.localhost` to the §9.6 navigation block list. |
+| I12 | The browser pane or another webview reaching the file origin | `webview_label() == "main"`, per-root tokens. Add `monolith-fs.localhost` and `monolith-view.localhost` to the §9.6 navigation block list. |
 | I13 | Data loss when autosave races an agent | Version-checked writes, the in-flight guard, drafts, local history |
 | I14 | Argument injection when opening external editors through `code.cmd` (BatBadBut, CVE-2024-24576) | URL handlers such as `vscode://file/<path>:<line>:<col>` through `ShellExecuteW`; never through `cmd.exe` |
 | I15 | File paths or contents leaking into logs | No contents ever; paths only at debug level, redacted (brief §9.5) |
 | I16 | Zip bombs, huge images, deeply nested JSON | Archives are listed only, with entry and ratio caps; `image::Limits`; parsing in workers with size caps |
 
-### 5.2 The path guard (`dardanus-workspace::guard`)
+### 5.2 The path guard (`monolith-workspace::guard`)
 1. **Check the input:** a `RootId` plus a relative path with `/`. Reject:
    - empty, `.` and `..` components;
    - `:` anywhere, NUL and control characters;
@@ -326,11 +326,11 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
    - device names with any extension;
    - paths longer than 32 760 characters.
 2. **Join** the path to the root's canonical path.
-3. **Open** with `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, Rust's Windows default, so Dardanus never blocks Claude, git or the user. Folders use `FILE_FLAG_BACKUP_SEMANTICS`.
+3. **Open** with `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, Rust's Windows default, so Monolith never blocks Claude, git or the user. Folders use `FILE_FLAG_BACKUP_SEMANTICS`.
 4. **Resolve** the final path with `GetFinalPathNameByHandleW` (normalized, which expands 8.3 names; cover this in tests). It must lie inside this root, or inside another root of the same chat. The comparison is component-wise and case-insensitive.
 5. **Refuse UNC and network paths** unless the root is on that share.
 6. **Deny** when the final path is:
-   - inside `<DARDANUS_HOME>`, except through the session's own `attachments` root;
+   - inside `<MONOLITH_HOME>`, except through the session's own `attachments` root;
    - inside `%USERPROFILE%\.claude\` or a profile config folder where `profiles::is_protected_path` matches (decision D5: or the whole folder);
    - inside `%APPDATA%\Anthropic\`;
    - any component starting with `.credentials.json`, `.claude.json` or `.oauth_refresh.lock`;
@@ -342,7 +342,7 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 
 **Tests** use a hostile corpus in temp folders: a junction (`mklink /J` needs no admin), a symlink (where Developer Mode allows), a hard link, an 8.3 alias, an alternate data stream, `CON.txt`, a UNC path, long paths and mixed case.
 
-### 5.3 The `dardanus-fs` protocol
+### 5.3 The `monolith-fs` protocol
 - **Registration.** `register_asynchronous_uri_scheme_protocol`. On Windows, Tauri serves a custom scheme as `http://<scheme>.localhost` (docs.rs `Builder`), and the responder works off the UI thread.
 - **URLs:**
   - `/r/<rootToken>/<percent-encoded path>`: files;
@@ -364,16 +364,16 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
   - it logs requested paths at error level;
   - it needs the `protocol-asset` feature.
 
-### 5.4 Viewer frames (`dardanus-view`)
+### 5.4 Viewer frames (`monolith-view`)
 - **Pages.** A second protocol serves only the bundled viewer pages, built by a separate Vite config. Each page gets its own CSP header:
   - `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:`
   - `style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; media-src blob:`
-  - `connect-src 'none'`, plus `http://dardanus-fs.localhost` for pages that stream through capability URLs
+  - `connect-src 'none'`, plus `http://monolith-fs.localhost` for pages that stream through capability URLs
   - `frame-src 'none'; base-uri 'none'; form-action 'none'`
-- **Embedding.** `<iframe sandbox="allow-scripts allow-same-origin" src="http://dardanus-view.localhost/pdf.html">`.
+- **Embedding.** `<iframe sandbox="allow-scripts allow-same-origin" src="http://monolith-view.localhost/pdf.html">`.
   - `allow-same-origin` keeps the frame's own origin, which module scripts and workers need. It is safe because that origin differs from the app's.
   - The frame gets no popups, top navigation, forms, downloads or modals.
-  - The main CSP's `frame-src http://dardanus-view.localhost` also limits where the frame itself can navigate.
+  - The main CSP's `frame-src http://monolith-view.localhost` also limits where the frame itself can navigate.
 - **No IPC.**
   - Tauri 2.12.7 injects its IPC and core scripts through `main_frame_script` with `for_main_frame_only: true`, and checks a per-run invoke key (`src/manager/webview.rs`).
   - Capabilities name only the main window.
@@ -383,14 +383,14 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
   - Files over 64 MiB get a capability URL instead.
   - Sibling files (glTF `.bin` and textures, `.mtl`) are requested by the frame and resolved by the parent inside the same root, through the guard. In the frame they become blob URLs through `LoadingManager.setURLModifier`.
 - **Messages.** A versioned schema, `event.source` checks on both sides and size caps. The parent never renders a string from a frame as HTML.
-- **Process isolation.** `tauri.localhost` and `dardanus-view.localhost` should be different sites, so Site Isolation should put frames in their own process. [verify in S-IDE-1] Otherwise heavy parsing (FBX, large PDFs) shares the UI's main thread: run the loaders in workers inside the frame.
+- **Process isolation.** `tauri.localhost` and `monolith-view.localhost` should be different sites, so Site Isolation should put frames in their own process. [verify in S-IDE-1] Otherwise heavy parsing (FBX, large PDFs) shares the UI's main thread: run the loaders in workers inside the frame.
 
 ### 5.5 CSP changes
 - **Main CSP:**
-  - `img-src 'self' data: blob: http://dardanus-fs.localhost`
-  - `media-src blob: http://dardanus-fs.localhost`
-  - `font-src 'self' http://dardanus-fs.localhost`
-  - `frame-src http://dardanus-view.localhost`
+  - `img-src 'self' data: blob: http://monolith-fs.localhost`
+  - `media-src blob: http://monolith-fs.localhost`
+  - `font-src 'self' http://monolith-fs.localhost`
+  - `frame-src http://monolith-view.localhost`
   - drop `http://asset.localhost`.
 - **Unchanged:** `script-src 'self'`, with no `unsafe-eval` and no `wasm-unsafe-eval`, and `connect-src`, because bytes come over IPC.
 - **`devCsp`** gets the same additions plus the dev server for `frame-src`.
@@ -398,12 +398,12 @@ A root is a folder that Dardanus may serve and watch. Roots exist only in Rust, 
 ### 5.6 Execution boundaries and data at rest
 - **Open with the default app.** Blocked for `.exe .com .bat .cmd .ps1 .psm1 .vbs .vbe .js .jse .wsf .wsh .msi .msp .lnk .url .scr .hta .cpl .reg .jar .application .appref-ms .settingcontent-ms .library-ms .search-ms .chm`. Show in Explorer is offered instead.
 - **Code from the repository** runs only in a trusted folder and after a click: language servers, formatters, tasks and `launch.json` dev servers (B2 BG-60).
-- **Data at rest.** Drafts, local history, thumbnails and attachments live under `DARDANUS_HOME` with the protected DACL, and are included in the profile and session delete flows.
+- **Data at rest.** Drafts, local history, thumbnails and attachments live under `MONOLITH_HOME` with the protected DACL, and are included in the profile and session delete flows.
 - **Event log.** Events keep bounded projections, never whole files.
 
 ## 6. Preview stack by format
 
-"Frame" means a `dardanus-view` frame (§5.4); "main" means the privileged UI webview.
+"Frame" means a `monolith-view` frame (§5.4); "main" means the privileged UI webview.
 
 **Text and binaries**
 
@@ -516,7 +516,7 @@ Recommendation: (b) first, and (a) only if the user wants fast STEP viewing. For
 | WebFetch | `url`, `code`, `bytes` | Link card (system browser after the confirm dialog) |
 
 **Image storage** (tool results and attachments):
-- Store by `sha256` under `<DARDANUS_HOME>\attachments\<profile>\<session>\` (brief §6.4; protected DACL, §9.4).
+- Store by `sha256` under `<MONOLITH_HOME>\attachments\<profile>\<session>\` (brief §6.4; protected DACL, §9.4).
 - Keep the original up to 10 MiB plus a thumbnail of at most 1024 px.
 - Cap each session (for example at 200 MiB); tool-result originals are evicted first.
 - Serve them through the session's `attachments` root.
@@ -542,25 +542,25 @@ This also restores thumbnails in replayed history (ux-audit P1-9, cli-features D
 ## 9. Architecture
 
 ```
-main webview (http://tauri.localhost), Svelte 5              Rust: dardanus.exe
+main webview (http://tauri.localhost), Svelte 5              Rust: monolith.exe
 +----------------------------------------------+   invoke    +------------------------------------------+
 | $lib/workspace: ports.ts -> ipc.ts           |-----------> | src-tauri/workspace.rs (commands)        |
-|   store.svelte.ts: roots, tree, tabs,        |   Channel   |  `- dardanus-workspace: roots, guard,    |
+|   store.svelte.ts: roots, tree, tabs,        |   Channel   |  `- monolith-workspace: roots, guard,    |
 |   buffers, versions                          |<----------- |     read/write, watch, index, search,    |
 | components/workspace: FileTree, TabStrip,    |             |     kinds, previews, drafts, history     |
-|   CodeEditor (CM6), MergeEditor, QuickOpen,  |             |  `- dardanus-git: git.exe + gix reads,   |
+|   CodeEditor (CM6), MergeEditor, QuickOpen,  |             |  `- monolith-git: git.exe + gix reads,   |
 |   SearchPanel, GitPanel, viewers/*,          |  <img src>  |     worktrees, shadow snapshots          |
-|   ViewerFrame                                |-----------> | src-tauri/fsproto.rs: dardanus-fs        |
+|   ViewerFrame                                |-----------> | src-tauri/fsproto.rs: monolith-fs        |
 | chat cards: FileCard, ImageCard, DiffCard    |             |   (Range, tokens, label check, headers)  |
-+----------------------+-----------------------+             | src-tauri/viewproto.rs: dardanus-view    |
++----------------------+-----------------------+             | src-tauri/viewproto.rs: monolith-view    |
                        | postMessage (ArrayBuffer)            |   (bundled viewer pages + their CSP)     |
-+----------------------v-----------------------+             | dardanus-lsp (P3): stdio servers         |
-| iframe sandbox, http://dardanus-view.localhost|            | dardanus-adapter-claude: tool_use_result |
++----------------------v-----------------------+             | monolith-lsp (P3): stdio servers         |
+| iframe sandbox, http://monolith-view.localhost|            | monolith-adapter-claude: tool_use_result |
 | pdf.js, three.js, docx-preview, notebook HTML|             |   projections, attachment store          |
 +----------------------------------------------+             +------------------------------------------+
 ```
 
-**Core types** (in `dardanus-core`, no IO):
+**Core types** (in `monolith-core`, no IO):
 - `RootId`, `RootKind`;
 - `FsEntry {name, kind, size, mtime, link, ignored}`;
 - `FileVersion {size, mtimeNs, sha256}`;
@@ -600,18 +600,18 @@ main webview (http://tauri.localhost), Svelte 5              Rust: dardanus.exe
 
 | Spike | What it checks |
 |---|---|
-| S-IDE-1, protocol and frames, on WebView2 157 | `dardanus-fs` with Range `<video>` seeking; CORS for canvas and WebGL; the label check; tokens. In a `dardanus-view` frame with `allow-scripts allow-same-origin`: no `__TAURI_INTERNALS__`, IPC refused, out-of-process frame, module scripts, workers and wasm under the page CSP, `frame-src` enforced on the frame's own navigation, a 100 MB ArrayBuffer transfer. |
+| S-IDE-1, protocol and frames, on WebView2 157 | `monolith-fs` with Range `<video>` seeking; CORS for canvas and WebGL; the label check; tokens. In a `monolith-view` frame with `allow-scripts allow-same-origin`: no `__TAURI_INTERNALS__`, IPC refused, out-of-process frame, module scripts, workers and wasm under the page CSP, `frame-src` enforced on the frame's own navigation, a 100 MB ArrayBuffer transfer. |
 | S-IDE-2, watching and editor performance | notify 9 event volume and rescans while `cargo build` and `pnpm install` run; CPU while idle; CodeMirror with 50k lines / 5 MB and with a 1 MB line; a reload by diff that keeps the cursor. |
-| S-IDE-3, interplay with Claude | `tool_use_result` shapes from 2.1.330 into `fixtures/`; `@path#a-b` in `-p`; Edit on a file with unsaved Dardanus changes; how quickly watcher events follow `toolCallFinished`. Use fake-claude first; the real CLI only for the shapes (at most 5 haiku turns, logged in `docs/research/spikes.md`). |
+| S-IDE-3, interplay with Claude | `tool_use_result` shapes from 2.1.330 into `fixtures/`; `@path#a-b` in `-p`; Edit on a file with unsaved Monolith changes; how quickly watcher events follow `toolCallFinished`. Use fake-claude first; the real CLI only for the shapes (at most 5 haiku turns, logged in `docs/research/spikes.md`). |
 
 ### 10.2 P0: previews and a read-only viewer (L)
 Four parallel tasks:
 
 | Task | Content |
 |---|---|
-| Rust | `dardanus-workspace`: roots, guard, list, stat, read text and ranges, encoding detection, kinds, watcher, CSV paging; the `dardanus-fs` protocol; the CSP change; the §9.6 block list |
+| Rust | `monolith-workspace`: roots, guard, list, stat, read text and ranges, encoding detection, kinds, watcher, CSV paging; the `monolith-fs` protocol; the CSP change; the §9.6 block list |
 | UI | Files tab with the tree; centre tabs (preview tab); CodeMirror read-only viewer; viewers for images, SVG, video/audio, markdown, JSON (folding), CSV grid, large text and logs, and hex |
-| Frames | The `dardanus-view` protocol and its Vite build; the PDF viewer (pdf.js) |
+| Frames | The `monolith-view` protocol and its Vite build; the PDF viewer (pdf.js) |
 | Chat | `tool_use_result` projections; image and attachment storage; path links; Read, Edit, Write, Bash and MCP cards; Open in VS Code, Show in Explorer, Copy path, Attach as context |
 
 Acceptance:
@@ -654,7 +654,7 @@ Acceptance:
 
 ### 10.6 ADRs to write
 1. Editor and diff engine: CodeMirror 6; drop `@pierre/diffs`; Monaco not planned.
-2. File access: roots, the guard, the `dardanus-fs` protocol; no asset protocol and no fs plugin.
+2. File access: roots, the guard, the `monolith-fs` protocol; no asset protocol and no fs plugin.
 3. Viewer frames and the CSP split.
 4. Autosave and concurrent agent edits.
 5. Licence exceptions, if mermaid or OCCT go ahead, plus a review of files bundled inside packages (pdf.js fonts, three.js `examples/jsm/libs`).

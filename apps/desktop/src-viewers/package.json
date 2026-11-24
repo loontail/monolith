@@ -1,8 +1,8 @@
 {
-  "name": "@dardanus/viewers",
+  "name": "@monolith/viewers",
   "version": "0.1.0",
   "private": true,
-  "description": "Dardanus viewer frames (W4-01): the bundled pages served from http://dardanus-view.localhost by the app's own WebView2 handler",
+  "description": "Monolith viewer frames (W4-01): the bundled pages served from http://monolith-view.localhost by the app's own WebView2 handler",
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {

@@ -1,4 +1,4 @@
-// Display names of the catalog's language ids (crates/dardanus-lsp-manager/catalog). Proper
+// Display names of the catalog's language ids (crates/monolith-lsp-manager/catalog). Proper
 // names, not translated; an id the table lacks shows as written.
 
 const NAMES: Readonly<Record<string, string>> = {

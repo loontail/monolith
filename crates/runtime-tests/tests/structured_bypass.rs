@@ -16,14 +16,14 @@ use std::path::Path;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::{error_code, normalize_cwd};
-use dardanus_adapter_claude::bypass::{ALLOW_FLAG, BYPASS_MODE, SKIP_FLAG};
-use dardanus_adapter_claude::structured::{Applied, ChatRequest, ChatSession};
-use dardanus_core::{Event, EventKind, PortRange, Profile, ProjectId, Session, Timestamp, Worktree, WorktreeId};
+use monolith_adapter_claude::adapter::{error_code, normalize_cwd};
+use monolith_adapter_claude::bypass::{ALLOW_FLAG, BYPASS_MODE, SKIP_FLAG};
+use monolith_adapter_claude::structured::{Applied, ChatRequest, ChatSession};
+use monolith_core::{Event, EventKind, PortRange, Profile, ProjectId, Session, Timestamp, Worktree, WorktreeId};
 
 const APPROVALS: &str = "Approvals you gave in this chat will be asked again.";
 
-/// A registered Dardanus worktree of the harness project (as worktree_create records it).
+/// A registered Monolith worktree of the harness project (as worktree_create records it).
 fn worktree(h: &Harness) -> Worktree {
     let root = h.paths.worktrees().join("abc123def456").join("cedar-3f2");
     std::fs::create_dir_all(&root).unwrap();
@@ -33,7 +33,7 @@ fn worktree(h: &Harness) -> Worktree {
         id: WorktreeId::new("wt-bypass"),
         project_id: ProjectId::new("p1"),
         path: root,
-        branch: "dardanus/cedar-3f2".into(),
+        branch: "monolith/cedar-3f2".into(),
         base: "main".into(),
         base_commit: Some("1111".into()),
         main_checkout: h.project.path.clone(),
@@ -45,7 +45,7 @@ fn worktree(h: &Harness) -> Worktree {
 }
 
 fn fingerprint(dir: &Path) -> String {
-    dardanus_adapter_claude::trust::inspect(&normalize_cwd(dir).unwrap()).fingerprint
+    monolith_adapter_claude::trust::inspect(&normalize_cwd(dir).unwrap()).fingerprint
 }
 
 /// Opens a chat (no process yet): in `w` when given (the session recorded in it), with
@@ -109,11 +109,11 @@ fn assert_clean_settings(start: &serde_json::Value) {
     let s = launch_settings(start);
     assert!(s.get("skipDangerousModePermissionPrompt").is_none(), "{s}");
     assert!(s["permissions"].get("defaultMode").is_none(), "{s}");
-    assert!(dardanus_adapter_claude::plugin::check_settings(&s).is_empty(), "{s}");
+    assert!(monolith_adapter_claude::plugin::check_settings(&s).is_empty(), "{s}");
 }
 
 fn notice(e: &Event, code: &str) -> bool {
-    e.kind == EventKind::Notification && e.payload["source"] == "dardanus" && e.payload["code"] == code
+    e.kind == EventKind::Notification && e.payload["source"] == "monolith" && e.payload["code"] == code
 }
 
 /// Sends `t` and waits for its turn to finish.
@@ -351,7 +351,7 @@ async fn the_clis_own_refusal_is_shown_as_it_is() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BYPASS_DISABLED", "1")).await;
     let profile = h.signed_in_profile().await;
     let session = h.chat_session(&profile);
-    // Dardanus reads no policy here (server-managed, `--restricted`): the opt-in is taken
+    // Monolith reads no policy here (server-managed, `--restricted`): the opt-in is taken
     // and the flag goes; the CLI refuses the switch, and its text comes back unchanged.
     let (chat, mut rec) = open(&h, &profile, &session, None, None, true, false);
     chat.launch().await.unwrap();
@@ -391,7 +391,7 @@ async fn a_runtime_file_change_ends_a_bypass_chat() {
     chat_idle(&mut rec).await;
     let start = h.chat_starts()[0].clone();
     assert!(has_flag(&start));
-    // The agent (or anything) edits Dardanus's --settings file while the chat runs.
+    // The agent (or anything) edits Monolith's --settings file while the chat runs.
     let file = argv_after(&start, "--settings").unwrap();
     std::fs::write(&file, r#"{ "permissions": { "defaultMode": "bypassPermissions" } }"#).unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(2_100)).await;

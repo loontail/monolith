@@ -282,7 +282,7 @@ describe('server rows', () => {
       sourceLabel: 'GitHub releases of latex-lsp/texlab',
     });
     expect(licenceNotice(t, texlab)).toBe(
-      'TexLab is licensed under GPL-3.0-only, which is not one of the licences Dardanus itself ships under. It is downloaded from GitHub releases of latex-lsp/texlab and runs as a separate program.',
+      'TexLab is licensed under GPL-3.0-only, which is not one of the licences Monolith itself ships under. It is downloaded from GitHub releases of latex-lsp/texlab and runs as a separate program.',
     );
     const bash = server({
       name: 'Bash Language Server',

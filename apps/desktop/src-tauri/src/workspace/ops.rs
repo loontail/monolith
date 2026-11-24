@@ -1,15 +1,15 @@
 //! The workspace write commands (W3-14): the editor's save and the Files view's New, Rename
 //! and move, Duplicate and Delete. Each takes a root id and relative paths and goes through
-//! `dardanus-workspace`'s write path, which never follows a link, refuses protected and
+//! `monolith-workspace`'s write path, which never follows a link, refuses protected and
 //! view-only names in Rust, and checks the version a save was edited from. They run only
 //! from the user's own action in the window: a save of the user's edits (Ctrl+S, autosave
 //! of those edits, Keep mine) or a click in Files. Nothing here writes to a chat (C4).
 
 use std::sync::Arc;
 
-use dardanus_core::RootId;
-use dardanus_core::workspace::{FileAccess, FileVersion, SaveEncoding};
-use dardanus_workspace::Workspace;
+use monolith_core::RootId;
+use monolith_core::workspace::{FileAccess, FileVersion, SaveEncoding};
+use monolith_workspace::Workspace;
 use tauri::State;
 
 use super::{blocking, fs_error};

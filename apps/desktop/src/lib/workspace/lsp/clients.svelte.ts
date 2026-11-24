@@ -40,7 +40,7 @@ export type FolderState =
   | { kind: 'checking' }
   /** Nothing chosen or installed (the first-open prompt and Settings offer one). */
   | { kind: 'notConfigured'; message: string }
-  /** The folder has no Dardanus trust: no server starts (C10). */
+  /** The folder has no Monolith trust: no server starts (C10). */
   | { kind: 'untrusted'; preview: LaunchPreview }
   /** Waiting for the user's Start (L16). */
   | { kind: 'confirm'; preview: LaunchPreview }
@@ -109,7 +109,7 @@ const REFUSAL: Readonly<Record<Refusal, string>> = {
   empty: 'The language server proposed no changes.',
   outsideRoots: 'The change touches a file outside this folder, so it was not applied.',
   fileOperations:
-    'The change creates, renames or deletes files, which Dardanus does not apply from a language server.',
+    'The change creates, renames or deletes files, which Monolith does not apply from a language server.',
   readOnly: 'The change touches a file that is read-only here, so it was not applied.',
   unreadable: 'A file the change touches could not be read, so it was not applied.',
   badEdits: 'The language server sent overlapping or malformed edits, so nothing was applied.',

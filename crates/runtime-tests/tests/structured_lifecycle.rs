@@ -13,10 +13,10 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{FORBIDDEN_FLAGS, STREAM_FLAGS};
-use dardanus_adapter_claude::vendor;
-use dardanus_core::{EventKind, SendOutcome, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{FORBIDDEN_FLAGS, STREAM_FLAGS};
+use monolith_adapter_claude::vendor;
+use monolith_core::{EventKind, SendOutcome, SessionHandle};
 use serde_json::json;
 
 /// `session_send` returns the item id of the message's `userPrompt` (W2-07a): the composer
@@ -72,7 +72,7 @@ async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
     let init = rec.next_kind(from, EventKind::VendorSessionStarted).await;
     assert_eq!(init.payload["main"], true);
     assert_eq!(init.payload["apiKeySource"], "none");
-    assert_eq!(init.payload["assigned"], true, "the id Dardanus assigned with --session-id");
+    assert_eq!(init.payload["assigned"], true, "the id Monolith assigned with --session-id");
     assert!(init.payload["tools"].as_array().unwrap().iter().any(|t| t == "AskUserQuestion"));
     rec.wait_from(from, "working", |e| state(e, "working")).await;
     let thinking = rec.next_kind(from, EventKind::AgentThinking).await;
@@ -88,7 +88,7 @@ async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
     assert!(at(EventKind::UserPrompt) < at(EventKind::AgentTextDelta));
 
     // The streamed deltas add up to the final text of the same block.
-    let finals: Vec<&dardanus_core::Event> =
+    let finals: Vec<&monolith_core::Event> =
         rec.seen.iter().filter(|e| e.kind == EventKind::AgentText && e.seq == 0).collect();
     let last = finals.last().unwrap();
     let (mid, bi) = (last.payload["messageId"].clone(), last.payload["blockIndex"].clone());
@@ -205,8 +205,8 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
     let err = chat.send(text("hi")).await.unwrap_err();
     let err = error_code(&err).unwrap_or_default().to_string();
     assert_eq!(err, "trustRequired");
-    let report = dardanus_adapter_claude::trust::inspect(
-        &dardanus_adapter_claude::adapter::normalize_cwd(&h.project.path).unwrap(),
+    let report = monolith_adapter_claude::trust::inspect(
+        &monolith_adapter_claude::adapter::normalize_cwd(&h.project.path).unwrap(),
     );
     assert!(report.items.iter().any(|i| i.kind == "hook" && i.name == "Stop"));
     chat.set_context(profile.clone(), h.project.clone(), Some(report.fingerprint.clone()));
@@ -217,8 +217,8 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 
     // A project apiKeyHelper refuses chats whatever is trusted.
     std::fs::write(dir.join("settings.local.json"), r#"{ "apiKeyHelper": "get-key.cmd" }"#).unwrap();
-    let report = dardanus_adapter_claude::trust::inspect(
-        &dardanus_adapter_claude::adapter::normalize_cwd(&h.project.path).unwrap(),
+    let report = monolith_adapter_claude::trust::inspect(
+        &monolith_adapter_claude::adapter::normalize_cwd(&h.project.path).unwrap(),
     );
     chat.set_context(profile.clone(), h.project.clone(), Some(report.fingerprint));
     let err = chat.send(text("hi")).await.unwrap_err();
@@ -328,7 +328,7 @@ async fn argv_env_files_and_events_hold_no_secrets_or_forbidden_flags() {
         "D7 (1): structured chats report their state"
     );
     assert!(names.iter().any(|n| n == "TERM_PROGRAM"));
-    assert_eq!(start["env"]["TERM_PROGRAM"], "Dardanus");
+    assert_eq!(start["env"]["TERM_PROGRAM"], "Monolith");
 
     let runtime = h.paths.session_runtime(chat.session_id());
     for f in walk(&runtime) {
@@ -347,7 +347,7 @@ async fn argv_env_files_and_events_hold_no_secrets_or_forbidden_flags() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_no_console_sign_in_runs_auth_login_and_reports_only_its_exit() {
     let h = Harness::new(Options::default()).await;
-    let profile = h.adapter.new_profile("New", "#4f9fd5", dardanus_core::Timestamp(1)).unwrap();
+    let profile = h.adapter.new_profile("New", "#4f9fd5", monolith_core::Timestamp(1)).unwrap();
     let (adapter, p) = (std::sync::Arc::clone(&h.adapter), profile.clone());
     let login = tokio::task::spawn_blocking(move || adapter.login_process(&p)).await.unwrap().unwrap();
     let code = tokio::task::spawn_blocking(move || login.wait(Some(TIMEOUT))).await.unwrap();
@@ -446,7 +446,7 @@ async fn a_resume_of_an_unknown_conversation_says_why_it_did_not_start() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     chat.stop().await.unwrap();
     rec.next_kind(from, EventKind::ProcessExited).await;
-    // The transcript is in another project's folder: Dardanus finds it, the fake does not.
+    // The transcript is in another project's folder: Monolith finds it, the fake does not.
     let id = chat.vendor_session().unwrap();
     let projects = config.join("projects");
     let old = std::fs::read_dir(&projects)

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The line above the CLI's lists (W4-06): Load or Refresh (a click asks the CLI), when they
-  // were read, what could not be read, and what changed outside Dardanus since the last time.
+  // were read, what could not be read, and what changed outside Monolith since the last time.
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { Button } from '$lib/components/ui/button/index.js';

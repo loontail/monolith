@@ -5,9 +5,9 @@
 import { Muxer, StreamTarget } from 'mp4-muxer';
 
 const invoke = (cmd, args, opts) => window.__TAURI_INTERNALS__.invoke(cmd, args, opts);
-const FS = 'http://dardanus-fs.localhost';
-const VIEW = 'http://dardanus-view.localhost';
-const VIEW2 = 'http://dardanus-view2.localhost';
+const FS = 'http://monolith-fs.localhost';
+const VIEW = 'http://monolith-view.localhost';
+const VIEW2 = 'http://monolith-view2.localhost';
 const stage = document.getElementById('stage');
 const out = document.getElementById('log');
 const log = (...a) => { out.textContent += a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ') + '\n'; };
@@ -161,7 +161,7 @@ async function prepareFiles({ force = false } = {}) {
 }
 
 // ---------------------------------------------------------------------------------------
-// dardanus-fs checks.
+// monolith-fs checks.
 
 function loadImg(url, crossOrigin) {
   return new Promise((resolve) => {
@@ -358,7 +358,7 @@ async function otherWindowTest() {
 }
 
 // ---------------------------------------------------------------------------------------
-// dardanus-view frames.
+// monolith-view frames.
 
 const VARIANTS = {
   view: { origin: VIEW, sandbox: 'allow-scripts allow-same-origin', csp: 'frame' },
@@ -421,7 +421,7 @@ async function navTest(variant = 'view') {
     ['same view origin (allowed)', `${v.origin}/nav-target.html?n=1`],
     ['other view origin in frame-src (allowed)', `${other}/nav-target.html?n=2`],
     ['app origin', 'http://tauri.localhost/index.html?nav=3'],
-    ['dardanus-fs origin', `${FS}/r/${tok()}/test.png?nav=4`],
+    ['monolith-fs origin', `${FS}/r/${tok()}/test.png?nav=4`],
     ['loopback http', 'http://127.0.0.1:9/?nav=5'],
     ['data: URL', 'data:text/html,%3Cp%3Edata%3C/p%3E'],
     ['about:blank', 'about:blank'],

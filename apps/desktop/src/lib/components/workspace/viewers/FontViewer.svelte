@@ -1,7 +1,7 @@
 <script lang="ts">
   // Fonts (W5-05; ide-program §2.10): the facts come from Rust (names, licence, axes, character
   // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes
-  // come through `dardanus-fs`. The font is used inside this view only.
+  // come through `monolith-fs`. The font is used inside this view only.
   import { onMount } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import type { FontPreview } from '$lib/ipc/bindings';
@@ -26,7 +26,7 @@
   let limit = $state(STEP);
   let values = $state<Record<string, number>>({});
   /** A family name of this view's own: nothing else in the page uses it. */
-  const family = `dardanus-preview-${crypto.randomUUID()}`;
+  const family = `monolith-preview-${crypto.randomUUID()}`;
 
   let ranges = $derived(face?.ranges ?? []);
   let chars = $derived(characters(ranges, limit));

@@ -11,14 +11,14 @@ The file keeps its first name (`…-in-worktree-chats`) so that links to it stay
 
 ## Amended 2026-11-24 by the user
 
-The user decided that bypass permissions must be available in any folder, not only in Dardanus worktree chats, the same as the official Desktop app. This supersedes roadmap D2 and amends hard constraint 7 (brief §3.7, CLAUDE.md). The record is the STATUS user-decisions table (commit 9303973). Work package W3-03b carried it out.
+The user decided that bypass permissions must be available in any folder, not only in Monolith worktree chats, the same as the official Desktop app. This supersedes roadmap D2 and amends hard constraint 7 (brief §3.7, CLAUDE.md). The record is the STATUS user-decisions table (commit 9303973). Work package W3-03b carried it out.
 
 What changed:
 
-* **Where:** the worktree requirement is gone. A chat in the project's own folder gets the opt-in and the flag like a worktree chat. The only place still refused is a removed worktree's chat, which can only be read anyway (W2-11). The block codes `notWorktree` and `notDardanusWorktree`, and the UI reason "Not a worktree chat", no longer exist.
+* **Where:** the worktree requirement is gone. A chat in the project's own folder gets the opt-in and the flag like a worktree chat. The only place still refused is a removed worktree's chat, which can only be read anyway (W2-11). The block codes `notWorktree` and `notMonolithWorktree`, and the UI reason "Not a worktree chat", no longer exist.
 * **The dialog** is honest for a normal folder. It now leads with "Claude can change or delete anything in this folder and run any command, without asking." It also says the folder is not the container or VM the documentation asks for, and neither is a worktree. Outside a worktree, it recommends a worktree chat in one line, as a recommendation and not a requirement.
 * **Unchanged:**
-  * the opt-in, per chat, confirmed in Dardanus's dialog each time it is turned on;
+  * the opt-in, per chat, confirmed in Monolith's dialog each time it is turned on;
   * never a default, and never on a new chat's start;
   * the policy pre-check, with the CLI's refusal authoritative;
   * `--allow-dangerously-skip-permissions` only with the opt-in;
@@ -31,7 +31,7 @@ The sections below describe the decision as amended. Option B, rejected first be
 
 ## Context and Problem Statement
 
-After the first real chat the user asked for bypass permissions mode (bugs-reported.md §1). Hard constraint 7 first allowed bypass only per session, opt-in, inside a Dardanus worktree, and only where policy allows, and roadmap decision D2 kept it that way. On 2026-11-24 the user widened it to any folder.
+After the first real chat the user asked for bypass permissions mode (bugs-reported.md §1). Hard constraint 7 first allowed bypass only per session, opt-in, inside a Monolith worktree, and only where policy allows, and roadmap decision D2 kept it that way. On 2026-11-24 the user widened it to any folder.
 
 This ADR records:
 
@@ -45,18 +45,18 @@ The research is protocol.md P5 and §1.11, cli-features.md §4 and §9 item 6, u
 
 ## Decision Drivers
 
-* C7 as amended: bypass only per chat, after an opt-in in Dardanus's own dialog, never as a default, where policy allows, in any folder; `--dangerously-skip-permissions` is never used. SET-58 names three enablers: `--dangerously-skip-permissions`, `--permission-mode bypassPermissions` and `--allow-dangerously-skip-permissions`. It also names `permissions.defaultMode: bypassPermissions` in a settings file.
-* C8: the policy (`permissions.disableBypassPermissionsMode: "disable"` in any scope, `--restricted`, server-managed values) wins, and the CLI's refusal is authoritative. Dardanus never works around it.
-* C4: the opt-in and the pick are the user's clicks. The CLI shows no bypass warning in `-p` (CLI-03), so Dardanus's own dialog is the only per-chat confirmation. Dardanus never writes `skipDangerousModePermissionPrompt`.
-* C10 and C11: each folder keeps Dardanus's trust gate (a worktree its own, ADR 0010), and nothing from a bridge endpoint can turn bypass on.
+* C7 as amended: bypass only per chat, after an opt-in in Monolith's own dialog, never as a default, where policy allows, in any folder; `--dangerously-skip-permissions` is never used. SET-58 names three enablers: `--dangerously-skip-permissions`, `--permission-mode bypassPermissions` and `--allow-dangerously-skip-permissions`. It also names `permissions.defaultMode: bypassPermissions` in a settings file.
+* C8: the policy (`permissions.disableBypassPermissionsMode: "disable"` in any scope, `--restricted`, server-managed values) wins, and the CLI's refusal is authoritative. Monolith never works around it.
+* C4: the opt-in and the pick are the user's clicks. The CLI shows no bypass warning in `-p` (CLI-03), so Monolith's own dialog is the only per-chat confirmation. Monolith never writes `skipDangerousModePermissionPrompt`.
+* C10 and C11: each folder keeps Monolith's trust gate (a worktree its own, ADR 0010), and nothing from a bridge endpoint can turn bypass on.
 * The facts (2.1.330):
   * `--allow-dangerously-skip-permissions` only makes the mode selectable, and `set_permission_mode bypassPermissions` then switches to it.
   * A session started without an enabling flag cannot enter bypass.
   * A resume never restores bypass.
   * Deny rules, ask rules and the actions no mode approves (AskUserQuestion, `requiresUserInteraction` tools, critical-path `rm`) still reach the permission host.
-* SET-59 and CLM-17: with bypass available, plan mode does not block edits, and Dardanus's runtime plugin and `--settings` file become writable without a prompt.
+* SET-59 and CLM-17: with bypass available, plan mode does not block edits, and Monolith's runtime plugin and `--settings` file become writable without a prompt.
 * L7: red means error or danger. Bypass shows a red outline with a shield-off icon and the word "Bypass", never colour alone.
-* L21: every restart that Dardanus performs says "Approvals you gave in this chat will be asked again".
+* L21: every restart that Monolith performs says "Approvals you gave in this chat will be asked again".
 
 ## Considered Options
 
@@ -67,15 +67,15 @@ The research is protocol.md P5 and §1.11, cli-features.md §4 and §9 item 6, u
 
 ## Decision Outcome
 
-Chosen option: B with A's rules. The opt-in is per chat in any folder, confirmed in Dardanus's dialog each time, and an opted-in chat's launches pass the allow flag. This is constraint 7 as the user amended it. It uses the least-privilege enabler: the mode becomes selectable but is never entered without the user's pick. C and D stay rejected.
+Chosen option: B with A's rules. The opt-in is per chat in any folder, confirmed in Monolith's dialog each time, and an opted-in chat's launches pass the allow flag. This is constraint 7 as the user amended it. It uses the least-privilege enabler: the mode becomes selectable but is never entered without the user's pick. C and D stay rejected.
 
 ### Where (the adapter checks it, not the UI)
 
-`dardanus_adapter_claude::bypass::place_block` passes every chat except the chat of a removed worktree (`worktreeRemoved`, "This worktree was removed"). That chat can only be read, and the desktop refuses its other actions too (`worktrees::usable`). The project's own checkout, a subfolder of it, a non-git folder and a Dardanus worktree are all allowed.
+`monolith_adapter_claude::bypass::place_block` passes every chat except the chat of a removed worktree (`worktreeRemoved`, "This worktree was removed"). That chat can only be read, and the desktop refuses its other actions too (`worktrees::usable`). The project's own checkout, a subfolder of it, a non-git folder and a Monolith worktree are all allowed.
 
 ### Policy
 
-* Pre-check: `policy_block` reads W2-12's PolicyView. `permissions.disableBypassPermissionsMode: "disable"` from any scope Dardanus can read (managed, user, project, local) turns bypass off ("Turned off by policy").
+* Pre-check: `policy_block` reads W2-12's PolicyView. `permissions.disableBypassPermissionsMode: "disable"` from any scope Monolith can read (managed, user, project, local) turns bypass off ("Turned off by policy").
 * When it applies:
   * turning the opt-in on reads the view again for the chat's folder;
   * a pick of Bypass uses the view of the chat's latest launch;
@@ -90,7 +90,7 @@ Chosen option: B with A's rules. The opt-in is per chat in any folder, confirmed
 ### The opt-in
 
 * Per chat, stored apart from `ChatOptions` (`chat.bypass.<sessionId>`), so no new chat, project setting or default can carry it.
-* It is set only by `session_set_bypass_opt_in(sessionId, on)`. The UI calls it on "Turn on bypass" in Dardanus's dialog, which it shows each time the opt-in is turned on, or on "Turn off".
+* It is set only by `session_set_bypass_opt_in(sessionId, on)`. The UI calls it on "Turn on bypass" in Monolith's dialog, which it shows each time the opt-in is turned on, or on "Turn off".
 * `session_start` refuses a new chat in Bypass, and the home composer's row stays disabled ("Turn it on in the chat, once it has started").
 * The opt-in lasts for that chat across transparent restarts and app restarts until the user turns it off. Later work packages that branch, fork or continue a chat elsewhere (W3-12, W4-09) must not copy it.
 * Turning it off on a chat in Bypass leaves Bypass for Manual on the same click.
@@ -110,7 +110,7 @@ Chosen option: B with A's rules. The opt-in is per chat in any folder, confirmed
 
 ### The transparent-restart rule
 
-The CLI never restores bypass on a resume. Dardanus decides at each launch it performs: a resume after Stop, the idle ceiling or a crash, a reopen after an app restart, and the opt-in restart.
+The CLI never restores bypass on a resume. Monolith decides at each launch it performs: a resume after Stop, the idle ceiling or a crash, a reopen after an app restart, and the opt-in restart.
 
 * `--permission-mode bypassPermissions` is passed only while the opt-in is on, the place and policy allow it, and the chat's last pick was Bypass. A pick that the CLI reports back (`system/status`) counts only while the chat is opted in.
 * Otherwise a last pick of Bypass launches in Manual, with:
@@ -127,11 +127,11 @@ In bypass almost nothing reaches a card, so denying cards does not protect the s
 Title: "Bypass permissions for this chat?". Lead: "Claude Code stops asking before it acts in this chat. Read what that means before you turn it on." Points:
 
 * "Claude can change or delete anything in this folder and run any command, without asking."
-* "No prompts for edits, commands or network access, including in .git, .claude, Dardanus's runtime plugin and the --settings file of this chat."
+* "No prompts for edits, commands or network access, including in .git, .claude, Monolith's runtime plugin and the --settings file of this chat."
 * "This folder is not the container or virtual machine the Claude Code documentation asks for, and neither is a worktree."
 * "Native Windows has no Bash sandbox: commands run with your own rights."
 * "Plan mode stops blocking edits."
-* "Deny rules, ask rules and the actions Claude Code always asks about still ask, and Dardanus's browser site approvals still apply."
+* "Deny rules, ask rules and the actions Claude Code always asks about still ask, and Monolith's browser site approvals still apply."
 * "This chat only, until you turn it off. It is never a default for other chats."
 
 Outside a worktree, one line follows the points: "Safer: a worktree chat works on a copy of the project. Start one with the Worktree chip in a new chat."
@@ -155,7 +155,7 @@ The mode-menu row is disabled with its reason only for a removed worktree ("This
 
 * Good, because every enabler is decided in one place, the adapter, and checked again on the final command line.
 * Good, because the mode is entered only on the user's pick. The flag alone does not skip anything.
-* Good, because a policy Dardanus can read turns the option off before launch, and one it cannot read is answered by the CLI in its own words.
+* Good, because a policy Monolith can read turns the option off before launch, and one it cannot read is answered by the CLI in its own words.
 * Good, because the official Desktop app's users find the option where they expect it.
 * Bad, because a chat in the project's own folder can change or delete anything in the user's working copy without asking. The dialog says so first, and recommends a worktree chat.
 * Bad, because with the flag, plan mode does not block edits even outside Bypass. The UI says so while the chat is opted in.
@@ -164,7 +164,7 @@ The mode-menu row is disabled with its reason only for a removed worktree ("This
 
 ### Confirmation
 
-* `dardanus-adapter-claude`:
+* `monolith-adapter-claude`:
   * `bypass::tests`:
     * any folder, but not a removed worktree's chat;
     * policy from any scope (`disableAutoMode` not counted);

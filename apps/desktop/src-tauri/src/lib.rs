@@ -1,4 +1,4 @@
-//! Dardanus desktop shell: commands, channels, windows (brief 6.1). All state and IO live
+//! Monolith desktop shell: commands, channels, windows (brief 6.1). All state and IO live
 //! in the workspace crates; this crate wires them to Tauri.
 //!
 //! Startup order matters: the WebView2 environment is settled while the process has one
@@ -62,7 +62,7 @@ pub fn run() {
         Ok(code) => code,
         Err(e) => {
             tracing::error!("startup failed: {e:#}");
-            eprintln!("dardanus: {e:#}");
+            eprintln!("monolith: {e:#}");
             1
         }
     };
@@ -78,7 +78,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         instance::Acquired::Running { pid } => {
             let focused = pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE));
             eprintln!(
-                "dardanus: already running for {}; {}",
+                "monolith: already running for {}; {}",
                 paths.root.display(),
                 if focused { "brought its window to the front" } else { "its window was not found" }
             );
@@ -96,15 +96,15 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         version = env!("CARGO_PKG_VERSION"),
         debug = cfg!(debug_assertions),
         root = %paths.root.display(),
-        "Dardanus starting"
+        "Monolith starting"
     );
     tracing::debug!(lock = %instance.path.display(), "single-instance lock held");
     match cdp {
         webview_env::Cdp::On(port) => {
-            tracing::warn!("DARDANUS_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:{port} (debug build)");
+            tracing::warn!("MONOLITH_DEV_CDP=1: the main webview accepts CDP on 127.0.0.1:{port} (debug build)");
         }
         webview_env::Cdp::BadPort(value) => {
-            tracing::warn!("DARDANUS_DEV_CDP_PORT={value:?} is not a port from 1024 to 65535; CDP stays off");
+            tracing::warn!("MONOLITH_DEV_CDP_PORT={value:?} is not a port from 1024 to 65535; CDP stays off");
         }
         webview_env::Cdp::Off => {}
     }
@@ -152,7 +152,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // state; started only when the user opens the panel.
     let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {
         bundled_conpty: bundled_conpty(),
-        base_env: Box::new(|| dardanus_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
+        base_env: Box::new(|| monolith_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
         cdp_blocked: runtime.check_cdp().is_err(),
     }));
     let exit_shells = Arc::clone(&shells);
@@ -225,26 +225,26 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         }
         _ => {}
     });
-    tracing::info!(code, "Dardanus exiting");
+    tracing::info!(code, "Monolith exiting");
     drop(log_guard);
     drop(instance);
     Ok(code)
 }
 
-/// The custom protocols Tauri serves: `dardanus-fs` only. The viewer origin is deliberately
+/// The custom protocols Tauri serves: `monolith-fs` only. The viewer origin is deliberately
 /// not one of them (viewproto.rs): a host Tauri serves is a local IPC origin, and frames
 /// there would reach every command `main` has (ADR 0003 T17). The ACL tests build the app
 /// through this function (ipc/acl.rs).
 fn protocols<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
-    workspace: Arc<dardanus_workspace::Workspace>,
+    workspace: Arc<monolith_workspace::Workspace>,
 ) -> tauri::Builder<R> {
     fsproto::register(builder, workspace)
 }
 
 /// The bundled `conpty.dll` next to the executable when its console host is there too.
 fn bundled_conpty() -> Option<std::path::PathBuf> {
-    use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
+    use monolith_adapter_claude::console::{ConptyPreference, bundled_files_present};
     match ConptyPreference::beside_current_exe() {
         ConptyPreference::Bundled(dll) if bundled_files_present(&dll) => Some(dll),
         _ => None,

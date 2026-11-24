@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The persistent banner of BT-05 above the chat's composer: Dardanus's files for the chat
+  // The persistent banner of BT-05 above the chat's composer: Monolith's files for the chat
   // changed while it ran, or it hit an internal error. While the process runs it offers Stop
   // (the user's click; the next message resumes the chat). It names no account (C5).
   import ShieldAlert from '@lucide/svelte/icons/shield-alert';

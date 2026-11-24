@@ -1,0 +1,937 @@
+//! monolith-store: Monolith's own SQLite database (brief 6.2, 7): migrations, the
+//! append-only per-session event log, projections the UI reads (sessions, profiles,
+//! projects, open interactions, rate limits), settings, and FTS5 search.
+//!
+//! The API is synchronous; async callers wrap calls in `spawn_blocking`. One `Store`
+//! holds one connection behind a mutex (WAL mode, foreign keys on).
+//!
+//! CONTRACT (owned by the lead): signatures below are fixed for Phase 1; the bodies are
+//! implemented by the store task.
+//!
+//! Implementation notes:
+//! - Schema: `migrations/0001_initial.sql`; the attachment index is
+//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
+//!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
+//!   timestamps, path key); one write path per table keeps the two in step.
+//! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
+//!   (another process) waits on `busy_timeout` instead of failing on a lock upgrade.
+//! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
+
+mod attachments;
+mod codec;
+mod fts;
+mod migrations;
+#[cfg(test)]
+mod tests;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use monolith_core::{
+    Event, InteractionRequest, Profile, ProfileId, Project, ProjectId, RateLimit, Session, SessionId, SessionStatus,
+    Timestamp, Worktree, WorktreeId,
+};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+
+pub use crate::attachments::{AttachmentOrigin, AttachmentRow};
+use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_key, path_text, split_tagged, to_i64, to_u64};
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("sqlite: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("json: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("not found: {0}")]
+    NotFound(String),
+    #[error("database schema {found} is newer than this build supports ({supported})")]
+    TooNew { found: u32, supported: u32 },
+    #[error("invalid: {0}")]
+    Invalid(String),
+    /// Refused because rows still refer to it (a project that sessions belong to).
+    #[error("{what} still has {sessions} sessions")]
+    InUse { what: String, sessions: u64 },
+}
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// State of an interaction request in the projection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InteractionState {
+    Open,
+    Answered,
+    /// Timed out, disconnected or the session ended: read-only (brief 8.4).
+    Expired,
+    HandedBack,
+}
+
+/// One row of the sidebar projection.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRow {
+    pub session: Session,
+    pub project_path: PathBuf,
+    pub profile_label: String,
+    pub profile_color: String,
+    pub last_event_at: Option<Timestamp>,
+    pub open_interactions: u32,
+    pub running_subagents: u32,
+    /// The chat is exited and its latest `statusChanged` says an app exit cut a turn or a
+    /// wait (`interrupted: true`, written by the desktop's startup pass).
+    pub interrupted: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionFilter {
+    pub profile_id: Option<ProfileId>,
+    pub project_id: Option<ProjectId>,
+    pub include_archived: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub session_id: SessionId,
+    pub event_seq: u64,
+    /// Highlighted excerpt (plain text with match markers chosen by the store).
+    pub snippet: String,
+    pub rank: f64,
+}
+
+/// Opens a highlighted match inside [`SearchHit::snippet`] (U+0002). Indexed text never
+/// contains the markers: [`Store::index_text`] strips them.
+pub const SNIPPET_MATCH_START: &str = "\u{2}";
+/// Closes a highlighted match inside [`SearchHit::snippet`] (U+0003).
+pub const SNIPPET_MATCH_END: &str = "\u{3}";
+/// Marks text cut from either end of a snippet.
+pub const SNIPPET_ELLIPSIS: &str = "\u{2026}";
+/// Tokens per snippet (FTS5 allows 1-64).
+const SNIPPET_TOKENS: i64 = 16;
+
+const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub struct Store {
+    conn: std::sync::Mutex<rusqlite::Connection>,
+}
+
+impl Store {
+    /// Opens (or creates) the database file, enables WAL and foreign keys, and runs
+    /// pending migrations. Refuses a schema newer than this build.
+    ///
+    /// The parent folder must exist: it is created by the caller with the protected DACL
+    /// of brief 9.4. A file that is not a Monolith database is refused as `Invalid`.
+    pub fn open(path: &Path) -> Result<Store> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(path, flags)?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        migrations::check_compatible(&conn)?;
+        let _mode: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
+        Self::init(conn)
+    }
+
+    /// An in-memory database with the full schema (tests).
+    pub fn open_in_memory() -> Result<Store> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(mut conn: Connection) -> Result<Store> {
+        conn.busy_timeout(BUSY_TIMEOUT)?;
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        let foreign_keys: bool = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+        if !foreign_keys {
+            return Err(StoreError::Invalid("SQLite foreign keys are unavailable".to_string()));
+        }
+        migrations::migrate(&mut conn)?;
+        Ok(Store { conn: Mutex::new(conn) })
+    }
+
+    pub fn schema_version(&self) -> Result<u32> {
+        migrations::user_version(&self.lock())
+    }
+
+    /// The connection; a poisoned mutex is recovered (an interrupted transaction was
+    /// rolled back when it was dropped).
+    fn lock(&self) -> MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `f` in an IMMEDIATE transaction and commits if it succeeds.
+    fn write<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut conn = self.lock();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let out = f(&tx)?;
+        tx.commit()?;
+        Ok(out)
+    }
+
+    // Settings: small JSON values by key (e.g. "ui.theme").
+    pub fn setting_get(&self, key: &str) -> Result<Option<serde_json::Value>> {
+        let conn = self.lock();
+        let text: Option<String> =
+            conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0)).optional()?;
+        Ok(text.map(|t| serde_json::from_str(&t)).transpose()?)
+    }
+    pub fn setting_set(&self, key: &str, value: &serde_json::Value) -> Result<()> {
+        if key.is_empty() {
+            return Err(StoreError::Invalid("empty setting key".to_string()));
+        }
+        let text = serde_json::to_string(value)?;
+        self.lock().execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, text],
+        )?;
+        Ok(())
+    }
+    /// Removes a setting (a deleted chat's options, W3-08). Idempotent.
+    pub fn setting_delete(&self, key: &str) -> Result<()> {
+        self.lock().execute("DELETE FROM settings WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
+    // Profiles
+    /// Inserts or replaces a profile. Ids must pass [`ProfileId::is_valid`] (they name folders).
+    pub fn upsert_profile(&self, profile: &Profile) -> Result<()> {
+        if !profile.id.is_valid() {
+            return Err(StoreError::Invalid(format!("profile id {:?}", profile.id.as_str())));
+        }
+        let data = serde_json::to_string(profile)?;
+        self.lock().execute(
+            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, label = excluded.label,
+                 color = excluded.color, created_at = excluded.created_at, data = excluded.data",
+            params![
+                profile.id.as_str(),
+                profile.provider_id.as_str(),
+                profile.label,
+                profile.color,
+                profile.created_at.0,
+                data
+            ],
+        )?;
+        Ok(())
+    }
+    pub fn get_profile(&self, id: &ProfileId) -> Result<Option<Profile>> {
+        let conn = self.lock();
+        let data: Option<String> =
+            conn.query_row("SELECT data FROM profiles WHERE id = ?1", [id.as_str()], |row| row.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+    /// All profiles, oldest first.
+    pub fn list_profiles(&self) -> Result<Vec<Profile>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached("SELECT data FROM profiles ORDER BY created_at, id")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+    }
+    /// Deletes a profile and its rate limits. Refused (`Invalid`) while sessions still
+    /// belong to it: their history is deleted explicitly with [`Store::delete_session`].
+    pub fn delete_profile(&self, id: &ProfileId) -> Result<()> {
+        self.write(|conn| {
+            let sessions: i64 =
+                conn.query_row("SELECT count(*) FROM sessions WHERE profile_id = ?1", [id.as_str()], |row| row.get(0))?;
+            if sessions > 0 {
+                return Err(StoreError::Invalid(format!("profile {id} still has {sessions} sessions")));
+            }
+            conn.execute("DELETE FROM profiles WHERE id = ?1", [id.as_str()])?;
+            Ok(())
+        })
+    }
+
+    // Projects
+    /// Inserts or replaces a project by id. Two projects cannot share a folder (`Invalid`).
+    pub fn upsert_project(&self, project: &Project) -> Result<()> {
+        let path = path_text(&project.path)?;
+        let key = path_key(&project.path);
+        let data = serde_json::to_string(project)?;
+        self.write(|conn| {
+            let owner: Option<String> =
+                conn.query_row("SELECT id FROM projects WHERE path_key = ?1", [&key], |row| row.get(0)).optional()?;
+            if let Some(owner) = owner.filter(|owner| owner != project.id.as_str()) {
+                return Err(StoreError::Invalid(format!("folder {path} already belongs to project {owner}")));
+            }
+            conn.execute(
+                "INSERT INTO projects (id, path, path_key, data) VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT (id) DO UPDATE SET path = excluded.path, path_key = excluded.path_key,
+                     data = excluded.data",
+                params![project.id.as_str(), path, key, data],
+            )?;
+            Ok(())
+        })
+    }
+    pub fn get_project(&self, id: &ProjectId) -> Result<Option<Project>> {
+        let conn = self.lock();
+        let data: Option<String> =
+            conn.query_row("SELECT data FROM projects WHERE id = ?1", [id.as_str()], |row| row.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+    /// Finds a project by its folder (case-insensitive on Windows).
+    pub fn find_project_by_path(&self, path: &Path) -> Result<Option<Project>> {
+        let conn = self.lock();
+        let data: Option<String> = conn
+            .query_row("SELECT data FROM projects WHERE path_key = ?1", [path_key(path)], |row| row.get(0))
+            .optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+    /// All projects, ordered by folder.
+    pub fn list_projects(&self) -> Result<Vec<Project>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached("SELECT data FROM projects ORDER BY path_key")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+    }
+    /// Forgets a project: only Monolith's record goes, never the folder. Refused with
+    /// [`StoreError::InUse`] while sessions (archived ones included) belong to it; their
+    /// history is deleted explicitly with [`Store::delete_session`]. Idempotent.
+    pub fn delete_project(&self, id: &ProjectId) -> Result<()> {
+        self.write(|conn| {
+            let sessions: i64 =
+                conn.query_row("SELECT count(*) FROM sessions WHERE project_id = ?1", [id.as_str()], |row| row.get(0))?;
+            if sessions > 0 {
+                return Err(StoreError::InUse { what: format!("project {id}"), sessions: to_u64(sessions, "count")? });
+            }
+            conn.execute("DELETE FROM projects WHERE id = ?1", [id.as_str()])?;
+            Ok(())
+        })
+    }
+
+    // Worktrees (W2-11; brief 6.7)
+    /// Inserts or replaces a Monolith worktree. Its project must exist (`NotFound`); two
+    /// live worktrees cannot share a folder (`Invalid`), and a removed one stays removed.
+    pub fn upsert_worktree(&self, worktree: &Worktree) -> Result<()> {
+        let path = path_text(&worktree.path)?;
+        let key = path_key(&worktree.path);
+        let data = serde_json::to_string(worktree)?;
+        self.write(|conn| {
+            let project: Option<i64> = conn
+                .query_row("SELECT 1 FROM projects WHERE id = ?1", [worktree.project_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if project.is_none() {
+                return Err(StoreError::NotFound(format!("project {}", worktree.project_id)));
+            }
+            if worktree.removed_at.is_none() {
+                let owner: Option<String> = conn
+                    .query_row("SELECT id FROM worktrees WHERE path_key = ?1 AND removed_at IS NULL", [&key], |row| {
+                        row.get(0)
+                    })
+                    .optional()?;
+                if let Some(owner) = owner.filter(|o| o != worktree.id.as_str()) {
+                    return Err(StoreError::Invalid(format!("folder {path} already belongs to worktree {owner}")));
+                }
+                let removed: Option<Option<i64>> = conn
+                    .query_row("SELECT removed_at FROM worktrees WHERE id = ?1", [worktree.id.as_str()], |row| {
+                        row.get(0)
+                    })
+                    .optional()?;
+                if matches!(removed, Some(Some(_))) {
+                    return Err(StoreError::Invalid(format!("worktree {} was removed", worktree.id)));
+                }
+            }
+            conn.execute(
+                "INSERT INTO worktrees (id, project_id, path, path_key, branch, created_at, removed_at, data)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT (id) DO UPDATE SET project_id = excluded.project_id, path = excluded.path,
+                     path_key = excluded.path_key, branch = excluded.branch, created_at = excluded.created_at,
+                     removed_at = excluded.removed_at, data = excluded.data",
+                params![
+                    worktree.id.as_str(),
+                    worktree.project_id.as_str(),
+                    path,
+                    key,
+                    worktree.branch,
+                    worktree.created_at.0,
+                    worktree.removed_at.map(|t| t.0),
+                    data
+                ],
+            )?;
+            Ok(())
+        })
+    }
+    pub fn get_worktree(&self, id: &WorktreeId) -> Result<Option<Worktree>> {
+        let conn = self.lock();
+        let data: Option<String> =
+            conn.query_row("SELECT data FROM worktrees WHERE id = ?1", [id.as_str()], |row| row.get(0)).optional()?;
+        Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+    }
+    /// Worktrees of one project (or all), oldest first; removed ones only when asked.
+    pub fn list_worktrees(&self, project: Option<&ProjectId>, include_removed: bool) -> Result<Vec<Worktree>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT data FROM worktrees
+             WHERE (?1 IS NULL OR project_id = ?1) AND (?2 OR removed_at IS NULL)
+             ORDER BY created_at, id",
+        )?;
+        let rows =
+            stmt.query_map(params![project.map(ProjectId::as_str), include_removed], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+    }
+    /// Marks a worktree removed (its folder is gone); its row and its chats stay.
+    pub fn set_worktree_removed(&self, id: &WorktreeId, at: Timestamp) -> Result<()> {
+        self.write(|conn| {
+            let data: Option<String> = conn
+                .query_row("SELECT data FROM worktrees WHERE id = ?1", [id.as_str()], |row| row.get(0))
+                .optional()?;
+            let mut worktree: Worktree =
+                serde_json::from_str(&data.ok_or_else(|| StoreError::NotFound(format!("worktree {id}")))?)?;
+            if worktree.removed_at.is_none() {
+                worktree.removed_at = Some(at);
+            }
+            conn.execute(
+                "UPDATE worktrees SET removed_at = ?2, data = ?3 WHERE id = ?1",
+                params![id.as_str(), worktree.removed_at.map(|t| t.0), serde_json::to_string(&worktree)?],
+            )?;
+            Ok(())
+        })
+    }
+    /// The chats that run (or ran) in a worktree.
+    pub fn sessions_in_worktree(&self, id: &WorktreeId) -> Result<Vec<Session>> {
+        let conn = self.lock();
+        let mut stmt =
+            conn.prepare_cached("SELECT data FROM sessions WHERE worktree_id = ?1 ORDER BY created_at, id")?;
+        let rows = stmt.query_map([id.as_str()], |row| row.get::<_, String>(0))?;
+        rows.map(|data| Ok(serde_json::from_str(&data?)?)).collect()
+    }
+
+    // Sessions
+    /// Inserts or replaces a session. Its profile and project must exist (`NotFound`), and
+    /// an existing session keeps its profile: one chat = one profile (brief 5.5), a move to
+    /// another account is a new (forked) session.
+    pub fn upsert_session(&self, session: &Session) -> Result<()> {
+        self.write(|conn| {
+            let profile_exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM profiles WHERE id = ?1", [session.profile_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if profile_exists.is_none() {
+                return Err(StoreError::NotFound(format!("profile {}", session.profile_id)));
+            }
+            let project_exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM projects WHERE id = ?1", [session.project_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if project_exists.is_none() {
+                return Err(StoreError::NotFound(format!("project {}", session.project_id)));
+            }
+            let current_profile: Option<String> = conn
+                .query_row("SELECT profile_id FROM sessions WHERE id = ?1", [session.id.as_str()], |row| row.get(0))
+                .optional()?;
+            if let Some(current) = current_profile.filter(|p| p != session.profile_id.as_str()) {
+                return Err(StoreError::Invalid(format!(
+                    "session {} belongs to profile {current}; its profile cannot change",
+                    session.id
+                )));
+            }
+            write_session(conn, session)
+        })
+    }
+    pub fn get_session(&self, id: &SessionId) -> Result<Option<Session>> {
+        read_session(&self.lock(), id)
+    }
+    /// The sidebar projection: sessions with their profile badge, project folder, last
+    /// activity and open interaction count, most recently active first.
+    ///
+    /// `running_subagents` is 0 until the Tasks projection exists (Phase 2): a later
+    /// migration adds a `session_tasks` table (one row per background task, kept from the
+    /// task snapshots in `BackgroundTasksChanged` / `TaskListChanged` events, which come
+    /// from OSC 7501 task records and hook `background_tasks`, never from Start/Stop pairs,
+    /// brief 8.5), and this query counts its rows with kind `subagent` in state `running`
+    /// or `requiresAction`.
+    pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>> {
+        let open = enum_text(&InteractionState::Open)?;
+        let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;
+        let (status_changed, _) = split_tagged(&monolith_core::EventKind::StatusChanged, "type", "value")?;
+        let conn = self.lock();
+        // `interrupted`: the latest status change of an exited chat (a backward walk of
+        // its log on the primary key, usually a few rows).
+        let mut stmt = conn.prepare_cached(
+            "SELECT s.data, p.path, pr.label, pr.color, s.last_event_at,
+                    (SELECT count(*) FROM interactions i WHERE i.session_id = s.id AND i.state = ?4),
+                    CASE WHEN s.status = ?5 THEN coalesce(
+                        (SELECT json_extract(e.payload, '$.interrupted') = 1 FROM events e
+                         WHERE e.session_id = s.id AND e.kind = ?6
+                         ORDER BY e.seq DESC LIMIT 1), 0) ELSE 0 END
+             FROM sessions s
+             JOIN projects p ON p.id = s.project_id
+             JOIN profiles pr ON pr.id = s.profile_id
+             WHERE (?1 IS NULL OR s.profile_id = ?1)
+               AND (?2 IS NULL OR s.project_id = ?2)
+               AND (?3 OR s.archived = 0)
+             ORDER BY coalesce(s.last_event_at, s.created_at) DESC, s.id",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                filter.profile_id.as_ref().map(ProfileId::as_str),
+                filter.project_id.as_ref().map(ProjectId::as_str),
+                filter.include_archived,
+                open,
+                exited,
+                status_changed
+            ],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, Option<i64>>(4)?,
+                    row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
+                ))
+            },
+        )?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (data, path, label, color, last_event_at, open, interrupted) = row?;
+            out.push(SessionRow {
+                session: serde_json::from_str(&data)?,
+                project_path: PathBuf::from(path),
+                profile_label: label,
+                profile_color: color,
+                last_event_at: last_event_at.map(Timestamp),
+                open_interactions: u32::try_from(open).unwrap_or(u32::MAX),
+                running_subagents: 0,
+                interrupted: interrupted != 0,
+            });
+        }
+        Ok(out)
+    }
+    pub fn set_session_status(&self, id: &SessionId, status: SessionStatus) -> Result<()> {
+        self.update_session(id, |session| session.status = status)
+    }
+    pub fn set_session_title(&self, id: &SessionId, title: &str) -> Result<()> {
+        self.update_session(id, |session| session.title = title.to_owned())
+    }
+    pub fn set_session_archived(&self, id: &SessionId, archived: bool) -> Result<()> {
+        self.update_session(id, |session| session.archived = archived)
+    }
+    fn update_session(&self, id: &SessionId, change: impl FnOnce(&mut Session)) -> Result<()> {
+        self.write(|conn| {
+            let mut session = read_session(conn, id)?.ok_or_else(|| StoreError::NotFound(format!("session {id}")))?;
+            change(&mut session);
+            write_session(conn, &session)
+        })
+    }
+    /// Deletes a session, its events, interactions and search rows.
+    ///
+    /// Child sessions (subagents, forks) keep their `parent_session_id`. Idempotent.
+    pub fn delete_session(&self, id: &SessionId) -> Result<()> {
+        // events, interactions and (through events) search rows go by ON DELETE CASCADE.
+        self.lock().execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()])?;
+        Ok(())
+    }
+    /// The highest event seq the session was ever given (0 before its first event; a purge
+    /// does not lower it); `None` for an unknown session. A branch's fork point (W3-12).
+    pub fn last_seq(&self, id: &SessionId) -> Result<Option<u64>> {
+        let seq: Option<i64> = self
+            .lock()
+            .query_row("SELECT last_seq FROM sessions WHERE id = ?1", [id.as_str()], |row| row.get(0))
+            .optional()?;
+        seq.map(|s| to_u64(s, "last seq")).transpose()
+    }
+    /// The latest stored event of `kind` in a session: its seq and item id (W3-12: "Branch
+    /// from here" names the latest user message).
+    pub fn latest_of_kind(
+        &self,
+        session: &SessionId,
+        kind: &monolith_core::EventKind,
+    ) -> Result<Option<(u64, Option<String>)>> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        let row: Option<(i64, Option<String>)> = self
+            .lock()
+            .prepare_cached(
+                "SELECT seq, item_id FROM events
+                 WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                 ORDER BY seq DESC LIMIT 1",
+            )?
+            .query_row(params![session.as_str(), kind, kind_value], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?;
+        row.map(|(seq, item)| Ok((to_u64(seq, "event seq")?, item))).transpose()
+    }
+
+    // Event log: append-only per session.
+    /// Appends `event`, assigning the next per-session `seq` (written back into `event`).
+    ///
+    /// `seq` is max(seq)+1 of the session, and never reuses a number that a purge removed,
+    /// so `events_after` cursors stay valid. The session must exist (`NotFound`).
+    pub fn append_event(&self, event: &mut Event) -> Result<u64> {
+        let seq = self.write(|conn| insert_event(conn, event))?;
+        event.seq = seq;
+        Ok(seq)
+    }
+    /// Events of a session with `seq > after_seq`, in order, at most `limit`.
+    pub fn events_after(&self, session: &SessionId, after_seq: u64, limit: u32) -> Result<Vec<Event>> {
+        self.events_between(session, after_seq, u64::MAX, limit)
+    }
+    /// Events of a session with `after_seq < seq <= up_to_seq`, in order, at most `limit`:
+    /// a branch shows its parent's history up to the fork point this way, by reference
+    /// (W3-12; a purge of the parent applies to it too).
+    pub fn events_between(
+        &self,
+        session: &SessionId,
+        after_seq: u64,
+        up_to_seq: u64,
+        limit: u32,
+    ) -> Result<Vec<Event>> {
+        let after = i64::try_from(after_seq).unwrap_or(i64::MAX);
+        let up_to = i64::try_from(up_to_seq).unwrap_or(i64::MAX);
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id
+             FROM events WHERE session_id = ?1 AND seq > ?2 AND seq <= ?4 ORDER BY seq LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![session.as_str(), after, i64::from(limit), up_to], |row| {
+            Ok(EventRow {
+                seq: row.get(0)?,
+                ts: row.get(1)?,
+                kind: row.get(2)?,
+                kind_value: row.get(3)?,
+                source: row.get(4)?,
+                payload: row.get(5)?,
+                raw: row.get(6)?,
+                turn_id: row.get(7)?,
+                item_id: row.get(8)?,
+            })
+        })?;
+        rows.map(|row| row?.into_event(session)).collect()
+    }
+
+    // Interaction projection
+    /// Inserts a request or updates its state and content (the latest call wins). The
+    /// session must exist (`NotFound`); a request id cannot move to another session.
+    pub fn upsert_interaction(&self, request: &InteractionRequest, state: InteractionState) -> Result<()> {
+        let (kind, _) = split_tagged(&request.kind, "type", "value")?;
+        let state = enum_text(&state)?;
+        let data = serde_json::to_string(request)?;
+        let now = now_ms();
+        self.write(|conn| {
+            let session_exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM sessions WHERE id = ?1", [request.session_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if session_exists.is_none() {
+                return Err(StoreError::NotFound(format!("session {}", request.session_id)));
+            }
+            let changed = conn.execute(
+                "INSERT INTO interactions (id, session_id, kind, state, expires_at, created_at, updated_at, request)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
+                 ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, state = excluded.state,
+                     expires_at = excluded.expires_at, updated_at = excluded.updated_at, request = excluded.request
+                 WHERE interactions.session_id = excluded.session_id",
+                params![
+                    request.id.as_str(),
+                    request.session_id.as_str(),
+                    kind,
+                    state,
+                    request.expires_at.map(|t| t.0),
+                    now,
+                    data
+                ],
+            )?;
+            if changed == 0 {
+                return Err(StoreError::Invalid(format!("request {} belongs to another session", request.id)));
+            }
+            Ok(())
+        })
+    }
+    /// Open requests, of one session or (None) of all sessions: the Inbox (brief 8.2).
+    ///
+    /// Oldest first. The state is what the caller last stored: `expires_at` alone does not
+    /// close a request.
+    pub fn open_interactions(&self, session: Option<&SessionId>) -> Result<Vec<InteractionRequest>> {
+        let open = enum_text(&InteractionState::Open)?;
+        let conn = self.lock();
+        let requests: Vec<String> = match session {
+            Some(session) => conn
+                .prepare_cached(
+                    "SELECT request FROM interactions WHERE session_id = ?1 AND state = ?2
+                     ORDER BY created_at, rowid",
+                )?
+                .query_map(params![session.as_str(), open], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?,
+            None => conn
+                .prepare_cached("SELECT request FROM interactions WHERE state = ?1 ORDER BY created_at, rowid")?
+                .query_map(params![open], |row| row.get(0))?
+                .collect::<rusqlite::Result<_>>()?,
+        };
+        requests.iter().map(|data| Ok(serde_json::from_str(data)?)).collect()
+    }
+
+    // Rate limits: latest value per profile and window wins (brief 8.6).
+    /// Stores `limit` unless a later observation (`observed_at`) is already stored. The
+    /// profile must exist.
+    pub fn upsert_rate_limit(&self, limit: &RateLimit) -> Result<()> {
+        if !limit.used_pct.is_finite() {
+            return Err(StoreError::Invalid(format!("used_pct {}", limit.used_pct)));
+        }
+        let window = enum_text(&limit.window)?;
+        self.write(|conn| {
+            let profile_exists: Option<i64> = conn
+                .query_row("SELECT 1 FROM profiles WHERE id = ?1", [limit.profile_id.as_str()], |row| row.get(0))
+                .optional()?;
+            if profile_exists.is_none() {
+                return Err(StoreError::NotFound(format!("profile {}", limit.profile_id)));
+            }
+            conn.execute(
+                "INSERT INTO rate_limits (profile_id, rate_window, used_pct, resets_at, observed_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT (profile_id, rate_window) DO UPDATE SET used_pct = excluded.used_pct,
+                     resets_at = excluded.resets_at, observed_at = excluded.observed_at
+                 WHERE excluded.observed_at >= rate_limits.observed_at",
+                params![
+                    limit.profile_id.as_str(),
+                    window,
+                    limit.used_pct,
+                    limit.resets_at.map(|t| t.0),
+                    limit.observed_at.0
+                ],
+            )?;
+            Ok(())
+        })
+    }
+    /// The latest value per window of a profile (five-hour, seven-day, other).
+    pub fn rate_limits(&self, profile: &ProfileId) -> Result<Vec<RateLimit>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT rate_window, used_pct, resets_at, observed_at FROM rate_limits WHERE profile_id = ?1
+             ORDER BY CASE rate_window WHEN 'fiveHour' THEN 0 WHEN 'sevenDay' THEN 1 ELSE 2 END, rate_window",
+        )?;
+        let rows = stmt.query_map([profile.as_str()], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?, row.get::<_, Option<i64>>(2)?, row.get::<_, i64>(3)?))
+        })?;
+        rows.map(|row| {
+            let (window, used_pct, resets_at, observed_at) = row?;
+            Ok(RateLimit {
+                profile_id: profile.clone(),
+                window: enum_from_text(&window)?,
+                used_pct,
+                resets_at: resets_at.map(Timestamp),
+                observed_at: Timestamp(observed_at),
+            })
+        })
+        .collect()
+    }
+
+    // Search (FTS5 over prompts and agent text across all sessions and profiles).
+    /// Indexes `text` as the searchable text of event `event_seq` (replacing earlier text
+    /// of that event; empty text removes it). The event must exist (`NotFound`); its search
+    /// row goes away with it on purge or session delete.
+    pub fn index_text(&self, session: &SessionId, event_seq: u64, text: &str) -> Result<()> {
+        let seq = to_i64(event_seq, "event seq")?;
+        self.write(|conn| upsert_search_text(conn, session, seq, text))
+    }
+    /// Full-text search across all sessions and profiles, best match first.
+    ///
+    /// Each whitespace-separated term of `query` must occur (as a word prefix); FTS5
+    /// syntax in the input is searched as plain text, so no input is a syntax error.
+    /// `rank` is the FTS5 bm25 score: lower (more negative) is a better match. Matches in
+    /// `snippet` are wrapped in [`SNIPPET_MATCH_START`] / [`SNIPPET_MATCH_END`].
+    pub fn search(&self, query: &str, limit: u32) -> Result<Vec<SearchHit>> {
+        let Some(expression) = fts::match_expression(query).filter(|_| limit > 0) else {
+            return Ok(Vec::new());
+        };
+        let conn = self.lock();
+        // Prepared first: a schema problem stays an error instead of an empty result.
+        let mut stmt = conn.prepare_cached(SEARCH_SQL)?;
+        let rows = match query_search(&mut stmt, &expression, limit) {
+            Err(err) if is_match_refused(&err) => match fts::phrase_expression(query) {
+                Some(phrase) => match query_search(&mut stmt, &phrase, limit) {
+                    Err(err) if is_match_refused(&err) => Vec::new(),
+                    other => other?,
+                },
+                None => Vec::new(),
+            },
+            other => other?,
+        };
+        rows.into_iter()
+            .map(|(session_id, seq, snippet, rank)| {
+                Ok(SearchHit {
+                    session_id: SessionId(session_id),
+                    event_seq: to_u64(seq, "event seq")?,
+                    snippet: snippet.unwrap_or_default(),
+                    rank,
+                })
+            })
+            .collect()
+    }
+
+    /// Retention: deletes events, search rows and closed interactions older than
+    /// `before` for sessions of `profile` (brief 5.6). Returns deleted event count.
+    ///
+    /// Events by `ts`; interactions (answered, expired, handed back) by when the store
+    /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
+    /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
+    pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
+        let open = enum_text(&InteractionState::Open)?;
+        self.write(|conn| {
+            conn.execute(
+                "DELETE FROM interactions
+                 WHERE state <> ?3 AND created_at < ?2
+                   AND session_id IN (SELECT id FROM sessions WHERE profile_id = ?1)",
+                params![profile.as_str(), before.0, open],
+            )?;
+            // Search rows follow their events by ON DELETE CASCADE.
+            let events = conn.execute(
+                "DELETE FROM events
+                 WHERE ts < ?2 AND session_id IN (SELECT id FROM sessions WHERE profile_id = ?1)",
+                params![profile.as_str(), before.0],
+            )?;
+            Ok(u64::try_from(events).unwrap_or(u64::MAX))
+        })
+    }
+}
+
+fn read_session(conn: &Connection, id: &SessionId) -> Result<Option<Session>> {
+    let data: Option<String> =
+        conn.query_row("SELECT data FROM sessions WHERE id = ?1", [id.as_str()], |row| row.get(0)).optional()?;
+    Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
+}
+
+/// The single write path of `sessions`: the JSON and its column copies together. Keeps
+/// `last_seq` and `last_event_at`, which only the event log moves.
+fn write_session(conn: &Connection, session: &Session) -> Result<()> {
+    let data = serde_json::to_string(session)?;
+    let (status, _) = split_tagged(&session.status, "state", "kind")?;
+    let transport = enum_text(&session.transport)?;
+    conn.prepare_cached(
+        "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, transport,
+             title, status, archived, created_at, data, started_identity)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+         ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
+             project_id = excluded.project_id, worktree_id = excluded.worktree_id,
+             parent_session_id = excluded.parent_session_id, transport = excluded.transport,
+             title = excluded.title, status = excluded.status, archived = excluded.archived,
+             created_at = excluded.created_at, data = excluded.data,
+             started_identity = excluded.started_identity",
+    )?
+    .execute(params![
+        session.id.as_str(),
+        session.provider_id.as_str(),
+        session.profile_id.as_str(),
+        session.project_id.as_str(),
+        session.worktree_id.as_ref().map(|w| w.as_str()),
+        session.parent_session_id.as_ref().map(SessionId::as_str),
+        transport,
+        session.title,
+        status,
+        session.archived,
+        session.created_at.0,
+        data,
+        session.started_identity
+    ])?;
+    Ok(())
+}
+
+/// Assigns the next seq of the event's session and inserts the event; returns the seq.
+fn insert_event(conn: &Connection, event: &Event) -> Result<u64> {
+    let seq: Option<i64> = conn
+        .prepare_cached(
+            "UPDATE sessions
+             SET last_seq = max(last_seq, coalesce((SELECT max(seq) FROM events WHERE session_id = ?1), 0)) + 1,
+                 last_event_at = max(coalesce(last_event_at, ?2), ?2)
+             WHERE id = ?1
+             RETURNING last_seq",
+        )?
+        .query_row(params![event.session_id.as_str(), event.ts.0], |row| row.get(0))
+        .optional()?;
+    let seq = seq.ok_or_else(|| StoreError::NotFound(format!("session {}", event.session_id)))?;
+    let (kind, kind_value) = split_tagged(&event.kind, "type", "value")?;
+    let source = enum_text(&event.source)?;
+    let payload = serde_json::to_string(&event.payload)?;
+    let raw = event.raw.as_ref().map(serde_json::to_string).transpose()?;
+    conn.prepare_cached(
+        "INSERT INTO events (session_id, seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+    )?
+    .execute(params![
+        event.session_id.as_str(),
+        seq,
+        event.ts.0,
+        kind,
+        kind_value,
+        source,
+        payload,
+        raw,
+        event.turn_id.as_ref().map(|t| t.as_str()),
+        event.item_id.as_ref().map(|i| i.as_str()),
+    ])?;
+    to_u64(seq, "event seq")
+}
+
+fn upsert_search_text(conn: &Connection, session: &SessionId, seq: i64, text: &str) -> Result<()> {
+    let text: String = text.chars().filter(|c| !matches!(c, '\u{2}' | '\u{3}')).collect();
+    if text.trim().is_empty() {
+        conn.prepare_cached("DELETE FROM search_docs WHERE session_id = ?1 AND event_seq = ?2")?
+            .execute(params![session.as_str(), seq])?;
+        return Ok(());
+    }
+    let event_exists: Option<i64> = conn
+        .prepare_cached("SELECT 1 FROM events WHERE session_id = ?1 AND seq = ?2")?
+        .query_row(params![session.as_str(), seq], |row| row.get(0))
+        .optional()?;
+    if event_exists.is_none() {
+        return Err(StoreError::NotFound(format!("event {seq} of session {session}")));
+    }
+    conn.prepare_cached(
+        "INSERT INTO search_docs (session_id, event_seq, text) VALUES (?1, ?2, ?3)
+         ON CONFLICT (session_id, event_seq) DO UPDATE SET text = excluded.text
+         WHERE search_docs.text <> excluded.text",
+    )?
+    .execute(params![session.as_str(), seq, text])?;
+    Ok(())
+}
+
+/// ORDER BY rank is consumed by FTS5 itself, so snippet() runs only for returned rows.
+const SEARCH_SQL: &str = "SELECT session_id, event_seq, snippet(search_fts, 0, ?2, ?3, ?4, ?5), rank
+     FROM search_fts WHERE search_fts MATCH ?1 ORDER BY rank LIMIT ?6";
+
+/// session_id, event_seq, snippet, rank
+type SearchRow = (String, i64, Option<String>, f64);
+
+fn query_search(
+    stmt: &mut rusqlite::CachedStatement<'_>,
+    expression: &str,
+    limit: u32,
+) -> rusqlite::Result<Vec<SearchRow>> {
+    stmt.query_map(
+        params![expression, SNIPPET_MATCH_START, SNIPPET_MATCH_END, SNIPPET_ELLIPSIS, SNIPPET_TOKENS, i64::from(limit)],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+    )?
+    .collect()
+}
+
+/// With [`SEARCH_SQL`] already prepared, a plain SQLITE_ERROR while running it means FTS5
+/// refused the MATCH expression ("fts5: syntax error near ...", "unterminated string",
+/// ...); IO, corruption, locking and memory failures carry other codes.
+fn is_match_refused(err: &rusqlite::Error) -> bool {
+    matches!(err, rusqlite::Error::SqliteFailure(e, _) if e.code == rusqlite::ErrorCode::Unknown)
+}
+
+/// One `events` row as read, decoded by [`EventRow::into_event`].
+struct EventRow {
+    seq: i64,
+    ts: i64,
+    kind: String,
+    kind_value: Option<String>,
+    source: String,
+    payload: String,
+    raw: Option<String>,
+    turn_id: Option<String>,
+    item_id: Option<String>,
+}
+
+impl EventRow {
+    fn into_event(self, session: &SessionId) -> Result<Event> {
+        Ok(Event {
+            seq: to_u64(self.seq, "event seq")?,
+            ts: Timestamp(self.ts),
+            session_id: session.clone(),
+            turn_id: self.turn_id.map(Into::into),
+            item_id: self.item_id.map(Into::into),
+            kind: join_tagged("type", "value", &self.kind, self.kind_value.as_deref())?,
+            payload: serde_json::from_str(&self.payload)?,
+            source: enum_from_text(&self.source)?,
+            raw: self.raw.map(|raw| serde_json::from_str(&raw)).transpose()?,
+        })
+    }
+}

@@ -190,7 +190,7 @@ export function stopRunTask(world: MockWorld, s: MockSession, taskId: string): b
 
 export const running: MockArea = {
   flags: {
-    run: 'W3-01b: mr1 (loontail-launcher) has a background agent, a dev server and a cron after its turn; add attach:mr1 to attach it, and act for m1’s work in dardanus',
+    run: 'W3-01b: mr1 (loontail-launcher) has a background agent, a dev server and a cron after its turn; add attach:mr1 to attach it, and act for m1’s work in monolith',
   },
   init: (world) => {
     if (world.flags.has('run') && !world.flags.has('empty')) world.chats = [{ ...CHAT }, ...world.chats];

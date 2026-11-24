@@ -8,9 +8,9 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{Applied, ReadRequest, UserAction};
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{Applied, ReadRequest, UserAction};
+use monolith_core::{EventKind, SessionHandle};
 use serde_json::{Value, json};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -286,7 +286,7 @@ async fn an_offered_request_is_written_and_a_cli_error_reply_is_a_refusal() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-use dardanus_core::SendOutcome;
+use monolith_core::SendOutcome;
 
 // ---------------------------------------------------------------------------------------
 // W2-04: Default while running (E4), changes during a launch (BT-04), the queue and Stop
@@ -395,7 +395,7 @@ async fn a_queued_message_keeps_the_chat_working_and_stop_drops_it() {
     assert!(idle.is_none(), "working until the count is 0 (BT-09): {idle:?}");
     // E5: Claude reads it when its lifecycle says `started`, and only then.
     let prompt = rec.seen.iter().find(|e| e.kind == EventKind::UserPrompt && e.payload["queued"] == true).unwrap();
-    let started: Vec<&dardanus_core::Event> = rec.seen.iter().filter(|e| is_other(e, "messagesStarted")).collect();
+    let started: Vec<&monolith_core::Event> = rec.seen.iter().filter(|e| is_other(e, "messagesStarted")).collect();
     assert_eq!(started.len(), 1, "only a message that was queued");
     assert_eq!(started[0].payload["itemIds"], json!([prompt.item_id.as_ref().unwrap().as_str()]));
     rec.wait_from(end, "idle", |e| state(e, "idle")).await;

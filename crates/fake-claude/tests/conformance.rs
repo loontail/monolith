@@ -1,6 +1,6 @@
 //! W2-02: the real CLI's frames (fixtures/claude/2.1.331/stream, captured in spike V1) and
-//! fake-claude's equivalents go through Dardanus's own mapper
-//! (`dardanus_adapter_claude::stream::StreamMapper`). Both must give the same event kinds
+//! fake-claude's equivalents go through Monolith's own mapper
+//! (`monolith_adapter_claude::stream::StreamMapper`). Both must give the same event kinds
 //! per frame key, except where [`EXPECTED_DIFFERENCES`] says otherwise; a frame only the
 //! real CLI sends must be listed in [`REAL_ONLY`]. Every entry names the work package that
 //! removes it, and an entry that is no longer true fails the test.
@@ -25,8 +25,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
-use dardanus_adapter_claude::stream::{ControlIn, StreamMapper};
-use dardanus_core::{SessionId, Timestamp};
+use monolith_adapter_claude::stream::{ControlIn, StreamMapper};
+use monolith_core::{SessionId, Timestamp};
 use serde_json::{Value, json};
 
 /// Event kinds, and top-level fields, per frame key.
@@ -577,7 +577,7 @@ const SHAPE_DIFFERENCES: &[(&str, &[&str], &[&str], &str)] = &[
 ];
 
 /// Top-level fields (and fields of `request` and `rate_limit_info`) the real CLI sends and
-/// the fake does not. Dardanus reads none of them today unless spike-v1.md's fix-forward
+/// the fake does not. Monolith reads none of them today unless spike-v1.md's fix-forward
 /// list says so; a new real field, or one the fake gained, fails the test.
 const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
     // Every result of a turn has it; the fake sends it only with the `loginsoon` scenario (the

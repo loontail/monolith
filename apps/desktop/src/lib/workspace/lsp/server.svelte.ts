@@ -9,7 +9,7 @@
 // - A crash restarts the server once by itself; after a second one it stays down and the UI
 //   offers Restart (a click).
 // - The last file closing stops the server after an idle delay (C4 does not apply: this
-//   writes nothing anywhere, it only ends a process Dardanus started).
+//   writes nothing anywhere, it only ends a process Monolith started).
 
 import { LSPClient, type LSPClientExtension } from '@codemirror/lsp-client';
 import type { Extension } from '@codemirror/state';
@@ -22,7 +22,7 @@ import type { ApplyWorkspaceEditResult, PublishDiagnosticsParams, WorkspaceEdit 
 import { type RequestDeps, serverRequests } from './requests';
 import { HostTransport } from './transport';
 import { fileUri } from './uri';
-import { DardanusWorkspace, type LspBuffer } from './workspace';
+import { MonolithWorkspace, type LspBuffer } from './workspace';
 
 export type ServerStatus = 'starting' | 'running' | 'restarting' | 'crashed' | 'stopped' | 'failed';
 
@@ -69,7 +69,7 @@ export class LspServer {
   readonly language: string;
   readonly preview: LaunchPreview;
   readonly client: LSPClient;
-  readonly workspace: DardanusWorkspace;
+  readonly workspace: MonolithWorkspace;
   status = $state<ServerStatus>('starting');
   error = $state<string | null>(null);
   hostId = $state<string | null>(null);
@@ -97,7 +97,7 @@ export class LspServer {
       folder: preview.folder,
       resolve: (uri) => deps.resolve(uri),
     };
-    let workspace: DardanusWorkspace | null = null;
+    let workspace: MonolithWorkspace | null = null;
     this.client = new LSPClient({
       rootUri: fileUri(preview.folder),
       initializationOptions: initializationOptions(preview),
@@ -105,7 +105,7 @@ export class LspServer {
       // lsp-client writes documentation through innerHTML: only escaped text reaches it (§9.2).
       sanitizeHTML: plainHtml,
       workspace: (client) =>
-        (workspace = new DardanusWorkspace(client, { displayFile: (uri) => deps.displayFile(uri) })),
+        (workspace = new MonolithWorkspace(client, { displayFile: (uri) => deps.displayFile(uri) })),
       notificationHandlers: {
         // Server messages are content: not echoed to the console (brief §9.5).
         'window/logMessage': () => true,
@@ -119,7 +119,7 @@ export class LspServer {
       unhandledNotification: () => undefined,
       extensions: deps.extensions(this),
     });
-    this.workspace = workspace as unknown as DardanusWorkspace;
+    this.workspace = workspace as unknown as MonolithWorkspace;
   }
 
   get name(): string {

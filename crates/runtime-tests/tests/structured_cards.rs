@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::chat::*;
 use common::*;
-use dardanus_core::{EventKind, InteractionAnswer, SendOutcome, SessionHandle};
+use monolith_core::{EventKind, InteractionAnswer, SendOutcome, SessionHandle};
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -283,10 +283,10 @@ async fn an_answer_the_process_can_no_longer_take_closes_the_card_with_session_e
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::ProcessExited), "still draining");
     let err = chat.answer(id.clone(), pick("allow-once")).await.unwrap_err();
-    assert_eq!(dardanus_adapter_claude::adapter::error_code(&err), Some("notOpen"), "{err}");
+    assert_eq!(monolith_adapter_claude::adapter::error_code(&err), Some("notOpen"), "{err}");
     rec.next_kind(from, EventKind::ProcessExited).await;
     rec.drain().await;
-    let closes: Vec<&dardanus_core::Event> = rec.seen[from..]
+    let closes: Vec<&monolith_core::Event> = rec.seen[from..]
         .iter()
         .filter(|e| e.kind == EventKind::InteractionClosed && e.payload["requestId"] == opened.payload["request"]["id"])
         .collect();
@@ -296,11 +296,11 @@ async fn an_answer_the_process_can_no_longer_take_closes_the_card_with_session_e
     assert!(h.log_events("permission_answer").is_empty(), "nothing reached a CLI");
     // A second click: still `notOpen`, nothing new.
     let again = chat.answer(id, pick("allow-once")).await.unwrap_err();
-    assert_eq!(dardanus_adapter_claude::adapter::error_code(&again), Some("notOpen"));
+    assert_eq!(monolith_adapter_claude::adapter::error_code(&again), Some("notOpen"));
 }
 
 /// The ids of a card's options.
-fn option_ids(opened: &dardanus_core::Event) -> Vec<String> {
+fn option_ids(opened: &monolith_core::Event) -> Vec<String> {
     opened.payload["request"]["options"]
         .as_array()
         .unwrap()
@@ -464,7 +464,7 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     // A chat opened with a stored list passes it on its first launch.
     let other = h
         .adapter
-        .open_chat(dardanus_adapter_claude::structured::ChatRequest {
+        .open_chat(monolith_adapter_claude::structured::ChatRequest {
             start: h.start_request(&profile, h.chat_session(&profile)),
             trusted_fingerprint: Some(h.trusted()),
             resume: false,

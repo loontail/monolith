@@ -406,7 +406,7 @@ describe('the Fable confirmation (L18)', () => {
       const markup = render(FableConfirm, {
         props: { model: 'Fable 5.2', draft, onConfirm: () => {}, onCancel: () => {} },
       }).body;
-      expect(text(markup)).toContain('In Dardanus chats Fable bills usage credits without asking');
+      expect(text(markup)).toContain('In Monolith chats Fable bills usage credits without asking');
       expect(buttons(markup)).toEqual(['Use Fable 5.2', 'Keep the current model']);
       for (const b of buttons(markup)) expect(b).not.toMatch(/credit/iu);
       expect(text(markup)).not.toMatch(CREDITS_ACTION);

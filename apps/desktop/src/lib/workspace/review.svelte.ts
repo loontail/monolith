@@ -81,8 +81,8 @@ export interface PendingChange {
   readonly change: ReviewChange;
 }
 
-const PREFIX = 'dardanus.review.';
-const CHATS = 'dardanus.review.chats';
+const PREFIX = 'monolith.review.';
+const CHATS = 'monolith.review.chats';
 const MAX_CHATS = 40;
 const MAX_DECISIONS = 1000;
 /** The editor's own limit: larger files are not read here. */

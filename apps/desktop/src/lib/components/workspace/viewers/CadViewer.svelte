@@ -1,6 +1,6 @@
 <script lang="ts">
   // STEP, IGES and BREP (W5-04; L12, U5): drawing them needs a CAD kernel, and the free one is
-  // LGPL, so Dardanus has none. The tab says so and offers, on a click, the user's own FreeCAD
+  // LGPL, so Monolith has none. The tab says so and offers, on a click, the user's own FreeCAD
   // when one is installed, the default app, or the file's text or bytes.
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';

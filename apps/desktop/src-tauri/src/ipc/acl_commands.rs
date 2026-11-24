@@ -1,4 +1,4 @@
-// Every Dardanus app command, in the blocks and order of `collect_commands!` (src/ipc.rs).
+// Every Monolith app command, in the blocks and order of `collect_commands!` (src/ipc.rs).
 //
 // build.rs puts this list into the app ACL manifest (`tauri_build::AppManifest::commands`), so
 // Tauri checks app commands against the capabilities, from local pages too, and generates the

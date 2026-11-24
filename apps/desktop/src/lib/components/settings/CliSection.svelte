@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings › Command line (docs/design/ui-sessions.md 5): the install sessions start, its
   // absolute path, version and the gate result (`cli_status`), plus every install found.
-  // Dardanus never installs, updates or patches the CLI; the user updates it themselves.
+  // Monolith never installs, updates or patches the CLI; the user updates it themselves.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import FlaskConical from '@lucide/svelte/icons/flask-conical';

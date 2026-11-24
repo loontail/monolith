@@ -334,7 +334,7 @@ describe('the Permissions tab', () => {
       'Your organization',
       'Managed by your organization',
       'Saved in .claude\\settings.local.json',
-      'Dardanus’s launch settings',
+      'Monolith’s launch settings',
       'Other (somethingNew)',
       'Not in effect',
       'Your organization allows only its own rules.',
@@ -343,7 +343,7 @@ describe('the Permissions tab', () => {
       'Expected array',
       'C:\\src\\project',
       'From the next start of this chat',
-      'Dardanus never changes these rules.',
+      'Monolith never changes these rules.',
     ])
       expect(html, text).toContain(text);
     // F13: the reading runs into the bold part with the CLI's one space, no more.

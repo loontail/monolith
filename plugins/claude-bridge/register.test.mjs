@@ -31,7 +31,7 @@ function fakeApi() {
   const calls = []
   const fetches = []
   const state = { timer: null }
-  const env = { DARDANUS_BRIDGE_PORT: '4242', DARDANUS_BRIDGE_TOKEN: 'a'.repeat(64) }
+  const env = { MONOLITH_BRIDGE_PORT: '4242', MONOLITH_BRIDGE_TOKEN: 'a'.repeat(64) }
   const api = {
     env: { get: async (n) => { calls.push('env.get:' + n); return env[n] } },
     clock: { every: (ms, fn) => { calls.push('clock.every:' + ms); state.timer = fn; return { cancel() {} } } },
@@ -64,14 +64,14 @@ test('the template hooks exactly the allowed observation events', () => {
   for (const name of FORBIDDEN_HOOKS) assert.ok(!hooks.has(name), name + ' must never be hooked')
 })
 
-test('the source uses only allowlisted API calls and DARDANUS_* reads', () => {
+test('the source uses only allowlisted API calls and MONOLITH_* reads', () => {
   const code = readFileSync(new URL('./hooks/register.js', import.meta.url), 'utf8')
     .split('\n')
     .filter((l) => !l.trim().startsWith('//'))
     .join('\n')
   const calls = [...code.matchAll(/\$\.([A-Za-z_]+\.[A-Za-z_]+)/g)].map((m) => m[1])
   for (const c of calls) assert.ok(['env.get', 'clock.every', 'http.fetch', 'session.usage', 'session.messages'].includes(c), 'disallowed call $.' + c)
-  for (const m of code.matchAll(/\$\.env\.get\('([^']*)'\)/g)) assert.ok(m[1].startsWith('DARDANUS_'), 'reads ' + m[1])
+  for (const m of code.matchAll(/\$\.env\.get\('([^']*)'\)/g)) assert.ok(m[1].startsWith('MONOLITH_'), 'reads ' + m[1])
   assert.ok(!code.includes('$.env.set'))
   assert.ok(!/on\(["`]/.test(code), 'event names are single-quoted literals')
 })

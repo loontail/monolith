@@ -19,7 +19,7 @@
 //! - **AppUserModelID.** Release builds use the bundle identifier, which the installer's
 //!   Start menu shortcut carries. Debug builds use Windows PowerShell's, as Tauri's own
 //!   notification plugin does in development: an unpackaged build has no registered id,
-//!   and registering one would write the registry. Dardanus's notifications leave the Action
+//!   and registering one would write the registry. Monolith's notifications leave the Action
 //!   Center when the app exits ([`clear_on_exit`]): a click on one then would start the app
 //!   behind the id (PowerShell, in a debug build) instead of opening anything.
 
@@ -27,7 +27,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dardanus_core::{EventKind, InteractionKind, RequestId, SessionId};
+use monolith_core::{EventKind, InteractionKind, RequestId, SessionId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
@@ -71,11 +71,11 @@ impl NotifyKind {
         }
     }
 
-    /// The Action Center group (Dardanus's own name: debug builds share PowerShell's id).
+    /// The Action Center group (Monolith's own name: debug builds share PowerShell's id).
     fn group(self) -> &'static str {
         match self {
-            NotifyKind::NeedsYou => "dardanus.needsYou",
-            NotifyKind::Finished => "dardanus.finished",
+            NotifyKind::NeedsYou => "monolith.needsYou",
+            NotifyKind::Finished => "monolith.finished",
         }
     }
 }
@@ -373,7 +373,7 @@ fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str
     use windows::core::HSTRING;
 
     // The template holds no text of ours: the two lines go in as text nodes, never as XML.
-    const TEMPLATE: &str = r#"<toast activationType="foreground" launch="dardanus"><visual><binding template="ToastGeneric"><text hint-maxLines="1"></text><text></text></binding></visual></toast>"#;
+    const TEMPLATE: &str = r#"<toast activationType="foreground" launch="monolith"><visual><binding template="ToastGeneric"><text hint-maxLines="1"></text><text></text></binding></visual></toast>"#;
     let handle = app.clone();
     let state = Arc::clone(attention);
     let result = (|| -> windows::core::Result<ToastNotification> {
@@ -514,7 +514,7 @@ mod tests {
 
     use super::*;
 
-    const NAMED: ChatName<'static> = ChatName { title: "Release notes", renamed: true, project: "dardanus" };
+    const NAMED: ChatName<'static> = ChatName { title: "Release notes", renamed: true, project: "monolith" };
 
     /// Roadmap W3-11 Accept: the text carries no command, path or prompt text, only the
     /// chat's name and the tool.
@@ -539,9 +539,9 @@ mod tests {
 
         // A title taken from the first prompt is prompt text: the project names the chat.
         let prompt = r"Delete C:\Users\<user>\secrets and run rm -rf / --no-preserve-root";
-        let unnamed = ChatName { title: prompt, renamed: false, project: "dardanus" };
+        let unnamed = ChatName { title: prompt, renamed: false, project: "monolith" };
         let t = toast_text(NotifyKind::NeedsYou, &unnamed, Some((&InteractionKind::Permission, "Bash")));
-        assert_eq!(t.title, "Chat in dardanus");
+        assert_eq!(t.title, "Chat in monolith");
         // A tool "name" that carries an argument loses everything that is not a name.
         let odd =
             toast_text(NotifyKind::NeedsYou, &unnamed, Some((&InteractionKind::Permission, "Bash(rm -rf C:\\x)")));
@@ -645,7 +645,7 @@ mod tests {
 
     #[test]
     fn the_text_comes_from_the_store_and_needs_an_open_card() {
-        use dardanus_core::*;
+        use monolith_core::*;
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
@@ -693,7 +693,7 @@ mod tests {
             form: None,
             expires_at: None,
         };
-        db.upsert_interaction(&card, dardanus_store::InteractionState::Open).unwrap();
+        db.upsert_interaction(&card, monolith_store::InteractionState::Open).unwrap();
         let t = text_for(&rt, NotifyKind::NeedsYou, &session.id, Some(&card.id)).unwrap().unwrap();
         assert_eq!(t, ToastText { title: "Chat in loontail".into(), body: "Bash needs your approval".into() });
         assert!(text_for(&rt, NotifyKind::NeedsYou, &session.id, None).is_err(), "a card is named");
@@ -710,7 +710,7 @@ mod tests {
         db.set_session_title(&session.id, "Build cleanup").unwrap();
         let t = text_for(&rt, NotifyKind::Finished, &session.id, None).unwrap().unwrap();
         assert_eq!(t, ToastText { title: "Build cleanup".into(), body: "Finished".into() });
-        db.upsert_interaction(&card, dardanus_store::InteractionState::Answered).unwrap();
+        db.upsert_interaction(&card, monolith_store::InteractionState::Answered).unwrap();
         assert_eq!(text_for(&rt, NotifyKind::NeedsYou, &session.id, Some(&card.id)).unwrap(), None);
         assert!(text_for(&rt, NotifyKind::Finished, &SessionId::new("nope"), None).is_err());
     }

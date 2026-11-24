@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatRequest, ChatSession, FORBIDDEN_FLAGS, STREAM_FLAGS};
-use dardanus_adapter_claude::vendor;
-use dardanus_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp, TransportKind};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ChatRequest, ChatSession, FORBIDDEN_FLAGS, STREAM_FLAGS};
+use monolith_adapter_claude::vendor;
+use monolith_core::{EventKind, ForkKind, ForkOrigin, Profile, Session, SessionHandle, Timestamp, TransportKind};
 use serde_json::Value;
 
 /// The transcript of conversation `id` in the profile's own `projects\` folder.
@@ -29,7 +29,7 @@ fn transcript(config: &Path, id: &str) -> Option<PathBuf> {
 }
 
 fn sha256(path: &Path) -> String {
-    dardanus_adapter_claude::attachments::sha256_hex(&std::fs::read(path).unwrap())
+    monolith_adapter_claude::attachments::sha256_hex(&std::fs::read(path).unwrap())
 }
 
 /// A branch of `parent`: a new stored chat of the same profile whose fork origin names the
@@ -312,17 +312,17 @@ async fn a_fork_needs_the_parents_transcript_in_the_accounts_own_folder() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let parent = h.chat_session(&profile);
-    let gone = dardanus_adapter_claude::adapter::new_vendor_session_id();
+    let gone = monolith_adapter_claude::adapter::new_vendor_session_id();
     let (chat, _rec) = open(&h, &profile, branch_of(&h, &profile, &parent, &gone));
     let refused = chat.launch().await.unwrap_err();
     assert_eq!(error_code(&refused), Some("noTranscript"), "{refused}");
     assert!(h.chat_starts().is_empty(), "nothing started");
 
     // The launch request itself cannot name another conversation than the stored origin.
-    let mut req = dardanus_adapter_claude::adapter::LaunchRequest {
+    let mut req = monolith_adapter_claude::adapter::LaunchRequest {
         start: h.start_request(&profile, branch_of(&h, &profile, &parent, &gone)),
         resume: None,
-        fork: Some(dardanus_adapter_claude::adapter::new_vendor_session_id()),
+        fork: Some(monolith_adapter_claude::adapter::new_vendor_session_id()),
     };
     let e = h.adapter.check_fork_source(
         req.fork.as_deref().unwrap(),

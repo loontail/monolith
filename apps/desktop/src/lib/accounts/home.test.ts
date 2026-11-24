@@ -20,8 +20,8 @@ const chipLabel = (html: string) => /aria-label="(Account: [^"]*)"/u.exec(html)?
 
 describe('the home account chip (profiles.md 3.2)', () => {
   beforeAll(async () => {
-    // Work (Team) and Personal (Max); folder rules C:\src\dardanus\** -> Work (warn) and
-    // C:\src\** -> Personal; the latest chat of "dardanus" runs under Work.
+    // Work (Team) and Personal (Max); folder rules C:\src\monolith\** -> Work (warn) and
+    // C:\src\** -> Personal; the latest chat of "monolith" runs under Work.
     await installDevMocks('account-rules');
     await app.load();
     await accounts.load();
@@ -34,7 +34,7 @@ describe('the home account chip (profiles.md 3.2)', () => {
 
   it('names the chosen account and why', () => {
     const html = show(Composer);
-    expect(chipLabel(html)).toBe('Account: Work, Folder rule C:\\src\\dardanus\\**');
+    expect(chipLabel(html)).toBe('Account: Work, Folder rule C:\\src\\monolith\\**');
     expect(html).toContain('data-account-reason="rule"');
     expect(html).not.toContain('data-account-contradiction');
   });
@@ -59,7 +59,7 @@ describe('the home account chip (profiles.md 3.2)', () => {
     const html = show(Composer);
     expect(html).toContain('data-account-contradiction');
     expect(html).toContain(
-      '“dardanus” is set to use Work (folder rule C:\\src\\dardanus\\**). This chat will run under Personal and its data terms.',
+      '“monolith” is set to use Work (folder rule C:\\src\\monolith\\**). This chat will run under Personal and its data terms.',
     );
     expect(html).toContain('Use Work');
     expect(html).toContain('Keep Personal');

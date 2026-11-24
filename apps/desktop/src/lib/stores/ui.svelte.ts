@@ -101,9 +101,9 @@ export function panelTabOf(name: string): PanelTab | null {
 }
 
 /** Where the expanded projects are remembered (a per-window convenience, not a setting). */
-const EXPANDED_KEY = 'dardanus.sidebar.expanded';
+const EXPANDED_KEY = 'monolith.sidebar.expanded';
 /** Where the chats with a result not yet seen are remembered (the same kind of convenience). */
-const UNSEEN_KEY = 'dardanus.sidebar.unseen';
+const UNSEEN_KEY = 'monolith.sidebar.unseen';
 const MAX_IDS = 500;
 
 function loadIds(key: string): string[] {

@@ -2,7 +2,7 @@
   // The trust gate (docs/design/chat-structured.md 1, constraint 10): before Claude Code
   // runs in a folder for the first time, or after what the folder runs changed, the user
   // sees what it will run and decides. Only "Trust this folder" records a trust, for
-  // exactly the fingerprint shown; Cancel starts nothing. Dardanus never trusts for the user.
+  // exactly the fingerprint shown; Cancel starts nothing. Monolith never trusts for the user.
   // The list has two sections (amendments 4.4): what runs in chats now, and what applies
   // only once Claude Code itself trusts the folder.
   import Bot from '@lucide/svelte/icons/bot';

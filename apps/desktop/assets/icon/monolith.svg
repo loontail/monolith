@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Monolith app icon: an isometric slab of three faces on a black tile. Own artwork,
+       MIT OR Apache-2.0. The glyph alone is src/lib/components/Mark.svelte.
+       Regenerate the PNGs and src-tauri/icons with `pnpm -C apps/desktop icons`. -->
+  <rect x="40" y="40" width="944" height="944" rx="216" fill="#0a0a0a"/>
+  <rect x="44" y="44" width="936" height="936" rx="212" fill="none" stroke="#2e2e2e" stroke-width="8"/>
+  <g transform="translate(128 128) scale(12)" fill="#f5f5f5">
+    <polygon points="32,3 47,10.5 32,18 17,10.5"/>
+    <polygon points="16,14.5 30.5,21.7 30.5,61 16,53.8" opacity=".75"/>
+    <polygon points="48,14.5 33.5,21.7 33.5,61 48,53.8" opacity=".42"/>
+  </g>
+</svg>

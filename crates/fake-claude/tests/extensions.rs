@@ -621,7 +621,7 @@ fn settings_choices_shape_init_initialize_and_the_mcp_set() {
     let dirs = Dirs::new();
     let settings = dirs.settings(&json!({
         "enabledPlugins": {
-            "issue-kit@market": false, "lint-kit@market": true, "dardanus-bridge@inline": true, "elsewhere@other": true
+            "issue-kit@market": false, "lint-kit@market": true, "monolith-bridge@inline": true, "elsewhere@other": true
         },
         "skillOverrides": { "triage": "off", "release-notes": "off", "pr-summary": "name-only", "lint-kit:lint": "sometimes" },
         "outputStyle": "Explanatory",
@@ -675,7 +675,7 @@ fn settings_choices_shape_init_initialize_and_the_mcp_set() {
     let ext = dirs.log_events("extension_settings");
     assert_eq!(ext.len(), 1);
     assert_eq!(ext[0]["plugins_off"], json!(["issue-kit@market"]));
-    assert_eq!(sorted(&ext[0]["plugins_on"]), ["dardanus-bridge@inline", "elsewhere@other", "lint-kit@market"]);
+    assert_eq!(sorted(&ext[0]["plugins_on"]), ["elsewhere@other", "lint-kit@market", "monolith-bridge@inline"]);
     let counts = ["skills_off", "denied_servers", "disabled_mcpjson", "agents_denied"].map(|k| ext[0][k].as_u64());
     assert_eq!(counts, [Some(2), Some(1), Some(1), Some(1)]);
     assert_eq!((ext[0]["output_style"].as_bool(), ext[0]["connectors_off"].as_bool()), (Some(true), Some(true)));

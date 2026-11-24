@@ -1,6 +1,6 @@
 # Real-CLI run log
 
-Every real `claude` invocation during development (docs/brief.md §10.1). All runs use a Dardanus-dev profile through `scripts/clean-env.ps1`. Model turns count toward the Phase 0 ceiling of about 40 short turns.
+Every real `claude` invocation during development (docs/brief.md §10.1). All runs use a Monolith-dev profile through `scripts/clean-env.ps1`. Model turns count toward the Phase 0 ceiling of about 40 short turns.
 
 | Date | Profile | CLI | Command | Purpose | Model turns |
 |---|---|---|---|---|---|
@@ -10,7 +10,7 @@ Every real `claude` invocation during development (docs/brief.md §10.1). All ru
 
 | 2026-11-22 | probe | VS Code bundled 2.1.330 | `--version`; `auth status --json` (from the session guard, profile not signed in: refused) | test of the rewritten `clean-env.ps1` guards | 0 |
 
-| 2026-11-22 | sandbox (never signed in) | VS Code bundled 2.1.330 | interactive TUI in `pty-probe` (bundled and inbox ConPTY), cwd `scratch\DARDANUS-CANARY-render`; terminal query replies only, no keystrokes | S1 render, resize and startup-query check | 0 |
+| 2026-11-22 | sandbox (never signed in) | VS Code bundled 2.1.330 | interactive TUI in `pty-probe` (bundled and inbox ConPTY), cwd `scratch\MONOLITH-CANARY-render`; terminal query replies only, no keystrokes | S1 render, resize and startup-query check | 0 |
 
 Total model turns used in Phase 0: **0**.
 
@@ -42,15 +42,15 @@ All runs: profile `spike-a`, native CLI **2.1.331**, `scripts\clean-env.ps1 -Pro
 V1 total: **18 Haiku turns** (the plan-mode one mostly on Sonnet 5.5, which the CLI chose) and **2 Opus 5.5 turns**, 64 model requests; wakeup, cron and task-notification turns are included (1, 1 and 2). No Fable turn. Both ceilings of D6 (18 and 2) are used up. git-only check: `git worktree remove` against a junction (git 2.51.0).
 
 Notes:
-- **Unintended approval.** In b2-resume a catch-all allow in the script approved a `Glob` the model chose itself (`**/extra.txt` under `%LOCALAPPDATA%\Dardanus-dev`, outside the scratch folder). It returned one file name. The harness now denies every call a script does not name.
+- **Unintended approval.** In b2-resume a catch-all allow in the script approved a `Glob` the model chose itself (`**/extra.txt` under `%LOCALAPPDATA%\Monolith-dev`, outside the scratch folder). It returned one file name. The harness now denies every call a script does not name.
 - **Three runs at once.** d1, d2 and d3 ran in parallel, not one session alone, so that Part D fits its 45 minutes.
 - **Changed outside scratch, in the spike profile only:** transcripts, task output and one plan file, and the rule `Bash(mkdir userdir *)` in its user settings (Q6), removed at 19:13.
 - The scratch folders `v1-*` were left in place; `v1-git` holds a locked CLI worktree.
 
 ## Live language-server downloads
 
-Opt-in runs of `DARDANUS_LSP_LIVE=1 cargo test -p dardanus-lsp-manager --test live` (ADR 0014; never in the gate). Each downloads one catalog server from its official source over HTTPS into a dev data root, verifies it, and prints the archive layout. No `claude` runs and no model turns.
+Opt-in runs of `MONOLITH_LSP_LIVE=1 cargo test -p monolith-lsp-manager --test live` (ADR 0014; never in the gate). Each downloads one catalog server from its official source over HTTPS into a dev data root, verifies it, and prints the archive layout. No `claude` runs and no model turns.
 
 | Date | Server | Version | Source | Asset (size, pinned SHA-256) | Checks | Store | Layout | Result |
 |---|---|---|---|---|---|---|---|---|
-| 2026-11-24 | rust-analyzer (W4-10) | 2026-11-23 | GitHub releases of rust-lang/rust-analyzer | `rust-analyzer-x86_64-pc-windows-msvc.zip`, 18,147,240 bytes, `6d0c3835…a6a4add2` (matched) | catalog SHA-256, GitHub asset `digest` | `%LOCALAPPDATA%\Dardanus-dev\w4-10\lsp\rust-analyzer\2026-11-23\` (54,847,488 bytes on disk) | `rust-analyzer.exe` and `rust_analyzer.pdb` at the archive root; the catalog's launch `rust-analyzer.exe` resolves as written | passed; the catalog entry needs no change |
+| 2026-11-24 | rust-analyzer (W4-10) | 2026-11-23 | GitHub releases of rust-lang/rust-analyzer | `rust-analyzer-x86_64-pc-windows-msvc.zip`, 18,147,240 bytes, `6d0c3835…a6a4add2` (matched) | catalog SHA-256, GitHub asset `digest` | `%LOCALAPPDATA%\Monolith-dev\w4-10\lsp\rust-analyzer\2026-11-23\` (54,847,488 bytes on disk) | `rust-analyzer.exe` and `rust_analyzer.pdb` at the archive root; the catalog's launch `rust-analyzer.exe` resolves as written | passed; the catalog entry needs no change |

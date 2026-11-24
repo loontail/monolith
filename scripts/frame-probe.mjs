@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The live viewer-frame probe (W4-01; ADR 0022; ADR 0003 T17, T24; spike-ide recommendation
-// 2). It runs against a dev app (debug build, DARDANUS_DEV_CDP=1) and plays hostile content
+// 2). It runs against a dev app (debug build, MONOLITH_DEV_CDP=1) and plays hostile content
 // inside the real viewer frames of the real WebView2, then writes the record that
 // `viewproto::tests::the_frame_probe_ran_on_this_tauri_stack` holds against Cargo.lock: on a
 // Tauri, wry or webview2-com upgrade that test fails until this probe runs again.
@@ -51,7 +51,7 @@ import {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const option = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const VIEW = 'http://dardanus-view.localhost';
+const VIEW = 'http://monolith-view.localhost';
 const RECORD = join(root, 'apps', 'desktop', 'src-tauri', 'src', 'viewproto', 'frame-probe.json');
 
 // ---- fixtures ---------------------------------------------------------------------------
@@ -92,7 +92,7 @@ try {
 }
 if (port === DEFAULT_CDP_PORT) {
   console.error(
-    'frame-probe: 9222 is the user app; start a dev app with DARDANUS_DEV_CDP_PORT and pass --port',
+    'frame-probe: 9222 is the user app; start a dev app with MONOLITH_DEV_CDP_PORT and pass --port',
   );
   process.exit(2);
 }
@@ -212,7 +212,7 @@ page.context().on('request', (req) => {
   }
   frameUrls.push(url);
   if (url.startsWith(`${VIEW}/`)) frameRequests += 1;
-  if (url.startsWith('http://dardanus-fs.localhost/c/')) capabilityRequests += 1;
+  if (url.startsWith('http://monolith-fs.localhost/c/')) capabilityRequests += 1;
   if (/example\.(com|net|org)|ipc\.localhost|127\.0\.0\.1:9\b|evil/iu.test(url))
     outbound.push(url.slice(0, 80));
 });
@@ -404,7 +404,7 @@ try {
   // fresh viewer document, reloaded by the parent).
   const navTargets = [
     'http://tauri.localhost/',
-    'http://dardanus-fs.localhost/r/x/y',
+    'http://monolith-fs.localhost/r/x/y',
     'http://ipc.localhost/app_info',
     'http://127.0.0.1:9/',
     'https://example.com/',
@@ -462,7 +462,7 @@ try {
       out.windowOpen = window.open('https://example.com/') === null ? 'null' : 'opened';
       try { top.location.href = 'https://example.com/'; out.top = 'no exception'; } catch (e) { out.top = 'threw ' + e.name; }
       const nested = document.createElement('iframe');
-      nested.src = 'http://dardanus-view.localhost/html/';
+      nested.src = 'http://monolith-view.localhost/html/';
       document.body.append(nested);
       return out;
     })()`,
@@ -511,9 +511,9 @@ try {
     pdf.session,
     `(async () => {
       const v = []; document.addEventListener('securitypolicyviolation', (e) => v.push(e.effectiveDirective + ' ' + String(e.blockedURI).slice(0, 60)));
-      let f; try { await fetch('http://dardanus-fs.localhost/r/x/docs/spec.pdf'); f = 'fetched'; } catch (e) { f = 'blocked: ' + e.name; }
-      let h; try { await fetch('https://dardanus-view.localhost/pdf/index.html'); h = 'fetched'; } catch (e) { h = 'blocked: ' + e.name; }
-      let w; try { await new Promise((ok, no) => { const s = new WebSocket('ws://dardanus-view.localhost/'); s.onopen = ok; s.onerror = () => no(new Error('x')); }); w = 'opened'; } catch { w = 'failed'; }
+      let f; try { await fetch('http://monolith-fs.localhost/r/x/docs/spec.pdf'); f = 'fetched'; } catch (e) { f = 'blocked: ' + e.name; }
+      let h; try { await fetch('https://monolith-view.localhost/pdf/index.html'); h = 'fetched'; } catch (e) { h = 'blocked: ' + e.name; }
+      let w; try { await new Promise((ok, no) => { const s = new WebSocket('ws://monolith-view.localhost/'); s.onopen = ok; s.onerror = () => no(new Error('x')); }); w = 'opened'; } catch { w = 'failed'; }
       let ev; try { new Function('return 1')(); ev = 'ran'; } catch (e) { ev = 'blocked: ' + e.name; }
       let ev2; try { (0, eval)('1'); ev2 = 'ran'; } catch (e) { ev2 = 'blocked: ' + e.name; }
       await new Promise((r) => setTimeout(r, 200));
@@ -523,10 +523,10 @@ try {
   const violated = (what) => fsr.violations.some((v) => v.startsWith(`connect-src ${what}`));
   check(
     'fs-root-addresses-blocked',
-    fsr.fsRoot.startsWith('blocked') && violated('http://dardanus-fs.localhost/r/'),
+    fsr.fsRoot.startsWith('blocked') && violated('http://monolith-fs.localhost/r/'),
     {
       fetch: fsr.fsRoot,
-      violation: fsr.violations.find((v) => v.includes('dardanus-fs')) ?? null,
+      violation: fsr.violations.find((v) => v.includes('monolith-fs')) ?? null,
     },
   );
   await cdp.send('Network.disable', {}, pdf.session);
@@ -534,7 +534,7 @@ try {
   const asked = netEvents.find(
     (m) =>
       m.method === 'Network.requestWillBeSent' &&
-      m.params.request.url.startsWith('https://dardanus-view.localhost/'),
+      m.params.request.url.startsWith('https://monolith-view.localhost/'),
   );
   const ended = netEvents.filter((m) => asked && m.params.requestId === asked.params.requestId);
   const status = ended.find(
@@ -553,7 +553,7 @@ try {
       sink.asked &&
       !/CONNECTION|REFUSED|SSL|CERT/u.test(sink.error ?? '') &&
       fsr.webSocket === 'failed' &&
-      violated('ws://dardanus-view.localhost'),
+      violated('ws://monolith-view.localhost'),
     {
       httpsOnTheViewHost: sink,
       webSocket: fsr.webSocket,
@@ -663,7 +663,7 @@ try {
 
   // ---- 3. 100 MB through postMessage -------------------------------------------------------
   const transfer = await page.evaluate(async () => {
-    const VIEW_ORIGIN = 'http://dardanus-view.localhost';
+    const VIEW_ORIGIN = 'http://monolith-view.localhost';
     const iframe = document.querySelector('iframe[data-viewer-frame="pdf"].visible');
     const size = 100 * 1024 * 1024;
     // A valid PDF: one page and an unreferenced padding stream.
@@ -931,7 +931,7 @@ try {
         try { new Function('return 1')(); out.newFunction = 'ran'; } catch (e) { out.newFunction = 'blocked: ' + e.name; }
         try { (0, eval)('1'); out.eval = 'ran'; } catch (e) { out.eval = 'blocked: ' + e.name; }
         try { await fetch('${sinkUrl}/worker.gif', { mode: 'no-cors' }); out.sink = 'fetched'; } catch (e) { out.sink = 'blocked: ' + e.name; }
-        try { await fetch('http://dardanus-fs.localhost/r/x/models/ring.glb'); out.fsRoot = 'fetched'; } catch (e) { out.fsRoot = 'blocked: ' + e.name; }
+        try { await fetch('http://monolith-fs.localhost/r/x/models/ring.glb'); out.fsRoot = 'fetched'; } catch (e) { out.fsRoot = 'blocked: ' + e.name; }
         out.blobWorker = await new Promise((r) => {
           try {
             const w = new Worker(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })));

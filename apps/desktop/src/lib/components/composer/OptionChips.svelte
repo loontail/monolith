@@ -5,7 +5,7 @@
   // edits, Plan and Auto; Auto is disabled with its reason where the model lacks it or
   // policy turns it off (`disableAutoMode`, docs/design/policy.md). Bypass is its own row
   // (../bypass/BypassModeItem.svelte, W3-03, W3-03b): any chat's folder, disabled with its
-  // reason only under policy or for a removed worktree, set up through Dardanus's dialog; the
+  // reason only under policy or for a removed worktree, set up through Monolith's dialog; the
   // chip then shows it with a red outline. A change is the user's pick; the caller applies
   // it (live where the CLI supports it, else on the next start). Honest chips (W2-07a): a
   // running chat's model chip names what its CLI reports; a pick on its way shows a spinner.

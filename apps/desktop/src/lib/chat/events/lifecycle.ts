@@ -51,7 +51,7 @@ export type LifecycleEvent =
       idleExit: boolean;
       /** A cleaned excerpt of what the CLI printed, for an unexpected exit. */
       error: string | null;
-      /** Dardanus's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
+      /** Monolith's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
       refused: string | null;
     }
   | {

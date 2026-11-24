@@ -1,5 +1,5 @@
 /*
- * Dardanus visual system (docs/design/ui-v2.md 3): true black, monochrome chrome, a white
+ * Monolith visual system (docs/design/ui-v2.md 3): true black, monochrome chrome, a white
  * primary action, colour only for state. Tokens follow the shadcn :root / .dark convention
  * and reach Tailwind through @theme inline. The settings store puts .dark (and data-theme)
  * on <html>; app.html starts dark so the first frame matches the black window.
@@ -77,10 +77,6 @@
   --state-done: #1a7f37;
   --state-idle: #a3a3a3;
 
-  /* The brand mark keeps its coral; nothing else in the chrome uses it. */
-  --coral: #d9503f;
-  --coral-hi: #ec6a5a;
-
   --radius: 8px;
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --sidebar-w: 264px;
@@ -152,9 +148,6 @@
   --state-error: #f04438;
   --state-done: #3fb950;
   --state-idle: #737373;
-
-  --coral: #ff6f61;
-  --coral-hi: #ff9a8f;
 }
 
 @theme inline {
@@ -305,21 +298,21 @@
  * The terminal (docs/design/ui-sessions.md 2): xterm.js fills its frame on true black in
  * both themes, with 12px of padding inside the frame (FitAddon subtracts the .xterm padding).
  */
-.dardanus-terminal {
+.monolith-terminal {
   position: absolute;
   inset: 0;
   background: #000;
   user-select: none;
 }
-.dardanus-terminal .xterm {
+.monolith-terminal .xterm {
   height: 100%;
   padding: 12px;
   box-sizing: border-box;
 }
-.dardanus-terminal .xterm-viewport {
+.monolith-terminal .xterm-viewport {
   background-color: #000 !important;
 }
-.dardanus-terminal .xterm:focus-within {
+.monolith-terminal .xterm:focus-within {
   outline: none;
 }
 

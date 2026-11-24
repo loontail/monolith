@@ -1,4 +1,4 @@
-//! fake-lsp: a scripted language server for Dardanus's editor client (W4-10), like fake-claude
+//! fake-lsp: a scripted language server for Monolith's editor client (W4-10), like fake-claude
 //! for the CLI. Tests and dev runs use it instead of real servers; it is never shipped.
 //!
 //! It speaks LSP over stdio with `Content-Length` framing and answers from simple rules over

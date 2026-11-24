@@ -47,12 +47,12 @@ const events = (...list: SessionEvent[]): ChatEvent[] =>
 
 /** Every warning code the runtime sends, with its runtime words (chat-structured.md 2). */
 const WARNINGS: [string, string][] = [
-  ['unknownMessage', 'Claude Code sent a message type Dardanus does not know (x); it is ignored.'],
+  ['unknownMessage', 'Claude Code sent a message type Monolith does not know (x); it is ignored.'],
   ['apiKeySource', 'This account reports an API key; the chat stopped.'],
   ['assistantError', 'Claude Code reported an error: billing_error'],
   ['creditsRequired', "The plan's included usage is used up."],
   ['lineTooLong', 'A line from Claude Code was too long and was dropped.'],
-  ['runtimeFilesChanged', 'Dardanus runtime files changed; stop the chat to be safe.'],
+  ['runtimeFilesChanged', 'Monolith runtime files changed; stop the chat to be safe.'],
   ['decisionDenied', 'The answer was denied.'],
   ['internalError', 'Something went wrong; stop it and start a new one.'],
   ['statuslineOff', 'The status line is off.'],

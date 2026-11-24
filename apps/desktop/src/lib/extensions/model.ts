@@ -253,7 +253,7 @@ export function namedUses(items: readonly Item[]): {
   return { skills, agents };
 }
 
-/** One plugin row: loaded or failed, with its load errors. Dardanus's bridge comes last. */
+/** One plugin row: loaded or failed, with its load errors. Monolith's bridge comes last. */
 export interface PluginRow {
   name: string;
   own: boolean;
@@ -373,7 +373,7 @@ export interface PluginChoiceRow extends PluginRow {
   chosen: boolean | null;
   /** What the account's settings say (null: not known). */
   accountOn: boolean | null;
-  /** A switch is offered: an id is known, not Dardanus's bridge, not the organization's. */
+  /** A switch is offered: an id is known, not Monolith's bridge, not the organization's. */
   switchable: boolean;
 }
 

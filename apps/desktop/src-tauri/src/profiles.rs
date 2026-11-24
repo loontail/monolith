@@ -10,7 +10,7 @@
 //!   profile is recorded only on the user's confirmation and spawns with the variable
 //!   removed.
 //! - Logout and remove: on the user's click. Removing a profile logs out first, then
-//!   deletes the folders Dardanus created. A profile with sessions keeps its store rows
+//!   deletes the folders Monolith created. A profile with sessions keeps its store rows
 //!   (read-only history, brief §5.4) and is marked removed; one without is deleted.
 //!   The default login is only forgotten: it is never logged out or deleted, because the
 //!   user's terminal and editor use it too.
@@ -31,11 +31,11 @@
 
 use std::sync::Arc;
 
-use dardanus_adapter_claude::identity::{pin_fingerprint, same_account};
-use dardanus_adapter_claude::session::now;
-use dardanus_adapter_claude::signin::{SignInCheck, SignInVerdict};
-use dardanus_core::{Profile, ProfileId, Timestamp};
-use dardanus_store::SessionFilter;
+use monolith_adapter_claude::identity::{pin_fingerprint, same_account};
+use monolith_adapter_claude::session::now;
+use monolith_adapter_claude::signin::{SignInCheck, SignInVerdict};
+use monolith_core::{Profile, ProfileId, Timestamp};
+use monolith_store::SessionFilter;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -58,7 +58,7 @@ pub enum SignInState {
     IdentityChanged,
 }
 
-/// What Dardanus last learned about a profile's sign-in (not secret).
+/// What Monolith last learned about a profile's sign-in (not secret).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProfileState {
@@ -80,7 +80,7 @@ fn features_key(id: &ProfileId) -> String {
     format!("profile.features.{id}")
 }
 
-/// The feature switches of one profile. Each is off until the user turns it on; Dardanus
+/// The feature switches of one profile. Each is off until the user turns it on; Monolith
 /// never turns one on by itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
@@ -105,7 +105,7 @@ pub(crate) fn load_features(store: &crate::store::StoreHandle, id: &ProfileId) -
 /// Hands every profile's stored switches to the adapter (at start; the launches read them).
 pub(crate) fn seed_features(
     store: &crate::store::StoreHandle,
-    adapter: &dardanus_adapter_claude::adapter::ClaudeAdapter,
+    adapter: &monolith_adapter_claude::adapter::ClaudeAdapter,
 ) {
     match store.list_profiles() {
         Ok(profiles) => {
@@ -349,7 +349,7 @@ pub async fn profile_create(
 }
 
 /// Starts the CLI's own sign-in for `profile_id` on the user's click (ADR 0008;
-/// docs/design/chat-structured.md §6), with the profile's environment in a Dardanus-owned
+/// docs/design/chat-structured.md §6), with the profile's environment in a Monolith-owned
 /// folder; no bridge, no plugin. Returns the sign-in's terminal id (`terminal_close`
 /// cancels it, `terminal_attach` re-attaches after a UI reload).
 ///
@@ -488,7 +488,7 @@ async fn login_console(
     let sink_rt = Arc::clone(&rt);
     let sink_profile = profile_id.clone();
     let sink_op = Arc::clone(&op);
-    let make_sink = move || -> dardanus_pty::EventSink {
+    let make_sink = move || -> monolith_pty::EventSink {
         let t = Arc::clone(&sink_terminal);
         let rt = Arc::clone(&sink_rt);
         let profile = sink_profile.clone();
@@ -496,17 +496,17 @@ async fn login_console(
         // The sign-in terminal's output is not parsed (no title, bell or status events):
         // the bytes go to the view only (brief §3.2).
         Box::new(move |event| match event {
-            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
-            dardanus_pty::PtyEvent::Exited(code) => {
+            monolith_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
+            monolith_pty::PtyEvent::Exited(code) => {
                 t.mark_ended(code);
                 t.send_event(TerminalEvent::Exited { exit_code: code });
                 let (t, rt, profile, op) = (Arc::clone(&t), Arc::clone(&rt), profile.clone(), Arc::clone(&op));
                 tauri::async_runtime::spawn(after_sign_in(rt, t, profile, op));
             }
-            dardanus_pty::PtyEvent::Title(_)
-            | dardanus_pty::PtyEvent::Bell
-            | dardanus_pty::PtyEvent::Status(_)
-            | dardanus_pty::PtyEvent::StatusProbe => {}
+            monolith_pty::PtyEvent::Title(_)
+            | monolith_pty::PtyEvent::Bell
+            | monolith_pty::PtyEvent::Status(_)
+            | monolith_pty::PtyEvent::StatusProbe => {}
         })
     };
     let adapter = Arc::clone(&rt.adapter);
@@ -584,7 +584,7 @@ pub struct DefaultLoginView {
     pub already_adopted: bool,
 }
 
-fn default_view(found: &dardanus_adapter_claude::signin::DefaultLogin, adopted: bool) -> DefaultLoginView {
+fn default_view(found: &monolith_adapter_claude::signin::DefaultLogin, adopted: bool) -> DefaultLoginView {
     let sign_in = match &found.check.verdict {
         SignInVerdict::SignedIn => SignInState::SignedIn,
         SignInVerdict::NotSignedIn => SignInState::SignedOut,
@@ -615,7 +615,7 @@ pub async fn profile_adopt_default_detect(rt: State<'_, Arc<Runtime>>) -> Result
 }
 
 /// Records the existing login as the "default" profile, on the user's confirmation. It
-/// spawns with CLAUDE_CONFIG_DIR removed; Dardanus never edits its settings files.
+/// spawns with CLAUDE_CONFIG_DIR removed; Monolith never edits its settings files.
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_adopt_default(
@@ -662,7 +662,7 @@ pub async fn profile_update(
         if label.is_empty() || label.chars().count() > 64 || label.chars().any(char::is_control) {
             return Err(CommandError::invalid("the label must be 1-64 printable characters"));
         }
-        dardanus_adapter_claude::signin::check_color(&color)?;
+        monolith_adapter_claude::signin::check_color(&color)?;
         let mut p = get_profile(&rt, &profile_id)?;
         p.label = label;
         p.color = color;
@@ -745,7 +745,7 @@ fn busy_check(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Removes a profile (brief §5.4): logout first, then Dardanus's folders for it. The
+/// Removes a profile (brief §5.4): logout first, then Monolith's folders for it. The
 /// history stays readable when the profile has sessions; the default login is only
 /// forgotten (never logged out, its folder never deleted).
 #[tauri::command]
@@ -799,17 +799,17 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use dardanus_adapter_claude::identity::PinMismatch;
-    use dardanus_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
+    use monolith_adapter_claude::identity::PinMismatch;
+    use monolith_core::{AuthStatus, IdentityPin, PolicyFlags, ProviderId};
 
     use super::*;
     use crate::store::StoreHandle;
     use crate::terminals::LoginMode;
-    use dardanus_core::SessionId;
+    use monolith_core::SessionId;
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         for d in paths.protected_dirs() {
             std::fs::create_dir_all(d).unwrap();
         }

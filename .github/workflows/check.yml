@@ -82,8 +82,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Gate
-        # The dardanus-pty tests fetch the pinned ConPTY package; in CI a failed fetch fails the
+        # The monolith-pty tests fetch the pinned ConPTY package; in CI a failed fetch fails the
         # gate instead of skipping the bundled-ConPTY tests.
         env:
-          DARDANUS_REQUIRE_BUNDLED_CONPTY: '1'
+          MONOLITH_REQUIRE_BUNDLED_CONPTY: '1'
         run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1

@@ -8,10 +8,10 @@ import { devCsp, devServerCsp, hmrSources } from '../../scripts/lib/dev-csp.mjs'
 import { devServerPorts } from '../../scripts/lib/dev-ports.mjs';
 
 const host = process.env.TAURI_DEV_HOST;
-// DARDANUS_DEV_PORT moves Vite (and HMR to the next port) for a second app beside the
+// MONOLITH_DEV_PORT moves Vite (and HMR to the next port) for a second app beside the
 // user's (scripts/dev.mjs, roadmap 2.1). Unset, nothing changes: 1420, with HMR on the same
 // port (on 1421 only with TAURI_DEV_HOST).
-const ports = devServerPorts(process.env.DARDANUS_DEV_PORT);
+const ports = devServerPorts(process.env.MONOLITH_DEV_PORT);
 const { port, hmrPort, isolated } = ports;
 // The page's CSP in dev: the shipped policy plus the HMR socket (scripts/lib/dev-csp.mjs).
 const tauriConf = JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', import.meta.url), 'utf8'));

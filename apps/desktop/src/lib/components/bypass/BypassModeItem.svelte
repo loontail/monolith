@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mode menu's Bypass row (W3-03, W3-03b; ux-audit P0-3). Any chat's folder may use it;
   // it is disabled with its reason only for a removed worktree's chat ("This worktree was
-  // removed") or under policy ("Turned off by policy"); otherwise "Set up…" opens Dardanus's
+  // removed") or under policy ("Turned off by policy"); otherwise "Set up…" opens Monolith's
   // confirmation dialog, each time; once the chat
   // is opted in, Bypass is a mode to pick and the opt-in can be turned off. Each item runs
   // only on the user's click.

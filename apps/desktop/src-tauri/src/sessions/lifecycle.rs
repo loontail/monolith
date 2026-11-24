@@ -2,7 +2,7 @@
 //! its first action after an app restart.
 
 use super::*;
-use dardanus_adapter_claude::structured::{SentMessage, UserAction};
+use monolith_adapter_claude::structured::{SentMessage, UserAction};
 
 /// What `session_start` returns.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -140,7 +140,7 @@ pub(super) fn start_request(
     }
 }
 
-/// Starts a new chat of `profile_id` in `project_id`, in the Dardanus worktree
+/// Starts a new chat of `profile_id` in `project_id`, in the Monolith worktree
 /// `worktree_id` when given (W2-11: the chat's cwd is its place in the worktree): refused
 /// with `trustRequired` when the folder (the worktree's own, for a worktree chat) is not
 /// trusted (or what it runs changed), with `worktreeRemoved` / `worktreeMissing` /
@@ -161,7 +161,7 @@ pub async fn session_start(
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
     // Bypass needs the chat's own opt-in, which only an open chat can get (W3-03, D2).
-    if options.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+    if options.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
         return Err(CommandError::invalid("a new chat cannot start in Bypass permissions; turn it on in the chat"));
     }
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
@@ -183,7 +183,7 @@ pub async fn session_start(
             let ts = now();
             let session = Session {
                 id: new_session_id()?,
-                provider_id: ProviderId::new(dardanus_adapter_claude::PROVIDER_ID),
+                provider_id: ProviderId::new(monolith_adapter_claude::PROVIDER_ID),
                 profile_id: profile.id.clone(),
                 project_id: project.id.clone(),
                 worktree_id: worktree.as_ref().map(|w| w.id.clone()),
@@ -364,8 +364,8 @@ pub async fn session_send(
 }
 
 /// A launch the profile cap refused (`profileBusy`).
-pub(super) fn is_cap<T>(r: &Result<T, dardanus_core::CoreError>) -> bool {
-    r.as_ref().err().and_then(dardanus_adapter_claude::adapter::error_code) == Some("profileBusy")
+pub(super) fn is_cap<T>(r: &Result<T, monolith_core::CoreError>) -> bool {
+    r.as_ref().err().and_then(monolith_adapter_claude::adapter::error_code) == Some("profileBusy")
 }
 
 /// The chat automatic eviction closes for a launch of `profile` the cap refused (BT-10,
@@ -524,7 +524,7 @@ mod tests {
 
     #[test]
     fn send_outcomes_map_to_results() {
-        let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(dardanus_core::ItemId::new) };
+        let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(monolith_core::ItemId::new) };
         assert_eq!(
             send_result(sent(SendOutcome::Sent, Some("u-1"))),
             SendResult {
@@ -563,7 +563,7 @@ mod tests {
         assert!(cap.message.contains('2'), "{}", cap.message);
         // Only the cap: other refusals pass through, and without closable chats it stays busy.
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let p = ProfileId::new("ab12cd34");
         assert_eq!(launch_refusal(&rt, &p, busy()).code.as_deref(), Some("profileBusy"));

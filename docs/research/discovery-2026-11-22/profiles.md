@@ -38,7 +38,7 @@ Inputs: brief §3, §5, §8.2-§8.6; amendments.md §5.x; B2 `cli.md`, `headless
 | T3 | The footer's "Signed in" comes from the pin's presence, not from the live view | `AccountMenu.svelte:22-24`, `src/lib/chats.ts:115-117` | Expired, signed-out and identity-changed accounts read "Signed in". |
 | T4 | `defaultProfile` falls back to the first profile even if it was removed; `nextPrerequisite` counts removed profiles | `chats.ts:135-141`, `Home.svelte:15` | A removed account can be the default; the "Add an account" step can stay hidden. |
 | T5 | An open chat has no account control. The composer has model, mode and effort only; the header shows the label as text with a 6 px dot; the ⋯ menu has Rename and Stop | `components/chat/ChatComposer.svelte:48-60`, `components/chat/ChatHeader.svelte:97-100,122-139` | The account cannot be inspected or changed from the chat. |
-| T6 | Fork is not implemented: `fork_into` returns `Unsupported` and `capabilities.fork` is false. A resume path must lie in the chat's own profile or its archive | `crates/dardanus-adapter-claude/src/adapter.rs:1007,1066-1069,466-488`, `vendor.rs:105-119` | No way to continue a chat under another account. |
+| T6 | Fork is not implemented: `fork_into` returns `Unsupported` and `capabilities.fork` is false. A resume path must lie in the chat's own profile or its archive | `crates/monolith-adapter-claude/src/adapter.rs:1007,1066-1069,466-488`, `vendor.rs:105-119` | No way to continue a chat under another account. |
 | T7 | Chat rows are as tall as project rows and indented only by `pl-8`. The account is a 6 px dot after the state icon, marked `aria-hidden`, so its `title` never reaches a screen reader | `components/ChatRow.svelte:16,23-29`, `ProjectRow.svelte:95-128,189-207` | The user's report: project membership and account are hard to see; identity by colour alone. |
 | T8 | Account swatches sit next to state hues: `#e0a94a` vs needs-you `#f5a524`, `#4fb39c` vs done `#3fb950`, `#e07a55` vs error `#f04438` | `src/lib/accounts/model.ts:10-19`, `docs/design/ui-v2.md:159` | An account dot can read as a state. |
 | T9 | No project → account rules and no per-project default; the settings whitelist holds `ui.theme` and `ui.defaultProfile` only | `src-tauri/src/settings.rs:8-17`, `SettingsDialog.svelte:261` (`rulesNote`) | Brief §5.5 rules are missing (STATUS "UI" follow-up). |
@@ -57,19 +57,19 @@ Side fact from the dev store (structure only, no values read): the adopted profi
 - **F1:** `--resume` takes an id, or "the absolute path to a session's `.jsonl` transcript file" (`pages/cli-reference.md:128`, `sessions.md:23`, `headless.md:421`).
 - **F2:** `--fork-session` "create[s] a new session ID instead of reusing the original" (`cli-reference.md:95`). The fork is a separate session and the original stays unchanged (`sessions.md:201`, `agent-sdk__sessions.md:286-290`). Since 2.1.218, fork lineage survives compaction in headless sessions (`changelog-2.1.150-2.1.259.md:1027`).
 - **F3:** "Added support for custom session IDs when forking sessions with `--session-id` combined with `--resume` or `--continue` and `--fork-session`" (`external/github-CHANGELOG.md`, 2.0.73; B2 CLI-08).
-- **F4:** `claude -p --resume <file>` adopts the session id recorded in the file; only a malformed one gets a fresh id (CHANGELOG 2.1.261). So a path resume **without** `--fork-session` would continue the same conversation id under the other account. Dardanus must never do that.
+- **F4:** `claude -p --resume <file>` adopts the session id recorded in the file; only a malformed one gets a fresh id (CHANGELOG 2.1.261). So a path resume **without** `--fork-session` would continue the same conversation id under the other account. Monolith must never do that.
 - **F5:** A resume by id searches the current project folder and its worktrees, then every other project. A second copy of the same id makes the CLI report not-found (`sessions.md:145-150`). The search runs inside the current `CLAUDE_CONFIG_DIR`.
 - **F6:** Moving a session elsewhere is documented:
   - copy `<encoded-cwd>/<session-id>.jsonl` "inside any directory under `~/.claude/projects/`" of the other host before calling resume (`agent-sdk__sessions.md:398`);
   - the SDK's own store resume writes the transcript into a temporary config directory and points `CLAUDE_CONFIG_DIR` there (`agent-sdk__session-storage.md:286`);
   - subagent transcripts are separate files that a resume needs restored too (`session-storage.md:315`).
 
-  The SDK also copies credentials into that temporary folder. Dardanus never does (constraint 2).
-- **F7:** A real fork rewrites every `sessionId` field and remaps message UUIDs. A byte copy "would produce a transcript that still references the old session ID" (`session-storage.md:309-311`). So Dardanus never builds a fork itself: it stages an unchanged copy and lets the CLI fork it.
+  The SDK also copies credentials into that temporary folder. Monolith never does (constraint 2).
+- **F7:** A real fork rewrites every `sessionId` field and remaps message UUIDs. A byte copy "would produce a transcript that still references the old session ID" (`session-storage.md:309-311`). So Monolith never builds a fork itself: it stages an unchanged copy and lets the CLI fork it.
 - **F8:** The fork does not include the original's file checkpoints (TS `forkSession()`, `agent-sdk__typescript.md:462`). `file-history/<session>/` lives in the source config folder (`claude-directory.md:310`).
 - **F9:** Permission state:
   - "Allow for this session" grants do not carry into a `--fork-session` process (`sessions.md:228`);
-  - `-p --resume` starts in the mode a new `-p` run would (`sessions.md:80,97`); Dardanus passes `--permission-mode` on every launch anyway (chat-structured.md §1);
+  - `-p --resume` starts in the mode a new `-p` run would (`sessions.md:80,97`); Monolith passes `--permission-mode` on every launch anyway (chat-structured.md §1);
   - plan mode is not restored with `--fork-session` (`sessions.md:107`).
 - **F10:** State per config folder: auto memory `projects/<project>/memory/` (`memory.md:516,544`), user `CLAUDE.md`, user settings and allow rules, skills, agents, workflows, plugins and user MCP servers. Account-synced skills and connectors follow the account (`desktop.md:662`).
 - **F11:** What already went to the model stays in the copy:
@@ -80,7 +80,7 @@ Side fact from the dev store (structure only, no values read): the adopted profi
   So the source account's personal instructions travel with the fork.
 - **F12:** Cost:
   - a resumed `-p` run reports the conversation's whole `total_cost_usd`, earlier runs included (`headless.md:136`);
-  - the "Resume this conversation?" estimate is a TUI dialog (`sessions.md:111-118`); `-p` warns about nothing, so Dardanus's dialog has to.
+  - the "Resume this conversation?" estimate is a TUI dialog (`sessions.md:111-118`); `-p` warns about nothing, so Monolith's dialog has to.
 - **F13:** Two processes on one conversation lose messages (`sessions.md:232`). A fork has its own id, so source and fork can run at the same time.
 - **F14:** Unfinished work:
   - background work ends with its process and shows on resume as "didn't finish" (`sessions.md:56`);
@@ -102,13 +102,13 @@ Side fact from the dev store (structure only, no values read): the adopted profi
 |---|---|---|
 | Command (target profile env) | `--resume <source cfg>\projects\<f>\<id>.jsonl --fork-session --session-id <new>` | copy into `<target cfg>\projects\<f>\`, then `--resume <id> --fork-session --session-id <new>` |
 | Docs | path resume and fork are each documented; across config folders they are not (CLI-46) | follows "move the session file" and the SDK's store resume (F6) |
-| Dardanus invariant "resume only from the own profile" (`vendor.rs:96-119`) | must widen to another profile's folder | kept: `has_transcript(target, id)` passes once staged |
+| Monolith invariant "resume only from the own profile" (`vendor.rs:96-119`) | must widen to another profile's folder | kept: `has_transcript(target, id)` passes once staged |
 | Subagent and tool-result files | only if the CLI looks next to the file | copied explicitly |
 | Where the fork lands | unknown: the target folder or next to the source [S4] | the target folder: the CLI resolves both from its own config folder [S4] |
 | Footprint | none | a staged copy, deleted after the first turn; a startup sweep catches crashes |
 | Reuse | none | the §5.6 restore ("copy back into `projects\`, resume by id") uses the same stager |
 
-Folder name: B reuses the name of the source's parent folder. The same CLI derives it from the same cwd, including the 200-character truncation plus hash (`sessions.md:265`), so Dardanus never computes the sanitized name. Use the folder that holds the transcript *now*, because the transcript moves on `/cd` and on worktree enter or exit (B2 CLI-108). Never stage `*.orphaned-*.jsonl`, `*.superseded-*` or `mcp-tasks\`.
+Folder name: B reuses the name of the source's parent folder. The same CLI derives it from the same cwd, including the 200-character truncation plus hash (`sessions.md:265`), so Monolith never computes the sanitized name. Use the folder that holds the transcript *now*, because the transcript moves on `/cd` and on worktree enter or exit (B2 CLI-108). Never stage `*.orphaned-*.jsonl`, `*.superseded-*` or `mcp-tasks\`.
 
 ### 2.3 What carries over and what is lost
 
@@ -118,7 +118,7 @@ Folder name: B reuses the name of the source's parent folder. The same CLI deriv
 | Subagent transcripts, spilled tool results | `<id>\subagents\`, `<id>\tool-results\` | carried (staged) | F6 |
 | Recorded system prompt and loaded instructions (source `CLAUDE.md`, memory) | inside the transcript | carried until compaction | F11 |
 | "Allow for this session" approvals | the process | lost | F9 |
-| Permission mode | Dardanus chat options | passed again; plan only when chosen explicitly | F9 |
+| Permission mode | Monolith chat options | passed again; plan only when chosen explicitly | F9 |
 | Model and effort | chat options | kept if the target offers the model, else the account default with a note | F16 |
 | Rewind to points before the fork | `file-history\<id>\` of the source | lost | F8 |
 | Auto memory, user `CLAUDE.md`, skills, agents, workflows, "all projects" allow rules, plugins, user MCP servers, synced skills and connectors | source config folder or account | replaced by the target's own from now on | F10 |
@@ -126,8 +126,8 @@ Folder name: B reuses the name of the source's parent folder. The same CLI deriv
 | Task list | `tasks\<list>\` of the source | unknown [S4] | F17 |
 | Plan file | `plans\` of the source | lost (not re-injected after compaction) | F14 |
 | Running background and MCP tasks | the source process, `mcp-tasks\` | lost; a fork starts only while the source is idle | F14 |
-| Dardanus folder trust | `project.trust.<project>` (per folder) | same; the fingerprint must still match | chat-structured.md §1 |
-| Dardanus event log, usage, todos panel | the store | parent shown by reference; the fork's own usage starts at zero | §3.5 |
+| Monolith folder trust | `project.trust.<project>` (per folder) | same; the fingerprint must still match | chat-structured.md §1 |
+| Monolith event log, usage, todos panel | the store | parent shown by reference; the fork's own usage starts at zero | §3.5 |
 
 ### 2.4 What S4 must settle
 
@@ -142,7 +142,7 @@ These are additions to `spikes/s3-s4/run-s4.ps1`: one run, about 6-8 haiku turns
 2. **A:** the same with the absolute path and no staging. Where does the fork land?
 3. A's file SHA-256 before and after: is the source untouched?
 4. Delete B's staged copy, then `--resume <uuid>` under B: is the fork self-contained?
-5. Path form **without** `--fork-session` under B: which id does the CLI use and where does it write? This shows why Dardanus forbids it (F4).
+5. Path form **without** `--fork-session` under B: which id does the CLI use and where does it write? This shows why Monolith forbids it (F4).
 6. A turn with a subagent and a TaskCreate in A, then fork: are the subagent sidecar and the task list there in B?
 7. `initialize`: the `account.subscriptionType` value for each profile (a work profile only with the user's consent) and `models[].value`.
 8. The permission mode after the fork with `--permission-mode default` (CLI-48).
@@ -168,7 +168,7 @@ If S4 fails, the fallback is brief §5.5's: a new chat under the target account,
 ┌───────────────────────────────────────────────────────────────────────────────┐
 │ Ask anything…                                                                 │
 │                                                                               │
-│ [▣ dardanus ▾] [(W) Work ▾] │ [✦ Default ▾] [⛨ Manual ▾] [◔ Effort ▾]   [↑]  │
+│ [▣ monolith ▾] [(W) Work ▾] │ [✦ Default ▾] [⛨ Manual ▾] [◔ Effort ▾]   [↑]  │
 └───────────────────────────────────────────────────────────────────────────────┘
 
  Account for this chat
@@ -177,7 +177,7 @@ If S4 fails, the fallback is brief §5.5's: a new chat under the target account,
  (P) Personal    Max · Signed in          5-hour 40% · as of 13:10
  (S) Side        Signed out                               [Sign in]
  ─────────────────────────────────────────────────────────────────
- ☐ Use Work for every new chat in "dardanus"
+ ☐ Use Work for every new chat in "monolith"
  Folder rules…
  Add account…
 ```
@@ -196,7 +196,7 @@ If S4 fails, the fallback is brief §5.5's: a new chat under the target account,
   Only removed accounts are skipped. A signed-out choice stays and Send reads "Sign in to Work".
 - **Contradiction warning:** when the pick contradicts a "warn" rule or the project default, a non-blocking line appears above the box:
   ```
-  ⚠ "dardanus" is set to use Work (folder rule D:\work\**). This chat will run under
+  ⚠ "monolith" is set to use Work (folder rule D:\work\**). This chat will run under
     Personal and its data terms.                                [Use Work] [Keep Personal]
   ```
 - **Model and effort:** the model and effort chips read the chosen account's cached `initialize.models` (T13). Changing the account re-checks the model and falls back to "Account default" with a note.
@@ -226,7 +226,7 @@ If S4 fails, the fallback is brief §5.5's: a new chat under the target account,
 │ Continue in  [(W) Work · Team · Signed in ▾]                              │
 │ (P) Personal ──copy──▶ (W) Work                                           │
 │                                                                           │
-│ Dardanus copies this conversation into a new chat under Work. This chat   │
+│ Monolith copies this conversation into a new chat under Work. This chat   │
 │ stays under Personal and does not change.                                 │
 │ Your first message there sends the whole conversation again, without the  │
 │ prompt cache: about 182,000 tokens of Work's usage.                       │
@@ -262,8 +262,8 @@ If S4 fails, the fallback is brief §5.5's: a new chat under the target account,
 | Organization → another organization | off; per-pair switch | "The history moves from {from}'s organization into {to}'s. Both organizations' policies apply to it." | checkbox |
 | Same organization, another profile | allowed | none | button |
 | ZDR organization → outside | off; per-pair switch | "{from}'s organization uses zero data retention. The copy sent through {to} is not covered by it." | checkbox |
-| HIPAA organization → outside | never | "{from}'s organization is set up for HIPAA. Dardanus does not copy its chats to other accounts." | none |
-| Kind unknown on either side | treated as organization | "Dardanus does not know whether {name} is a personal or an organization account, so it treats it as an organization account. Set it in Settings › Accounts." | checkbox |
+| HIPAA organization → outside | never | "{from}'s organization is set up for HIPAA. Monolith does not copy its chats to other accounts." | none |
+| Kind unknown on either side | treated as organization | "Monolith does not know whether {name} is a personal or an organization account, so it treats it as an organization account. Set it in Settings › Accounts." | checkbox |
 | Target org keeps N days / saves no history | allowed | "{to}'s organization keeps chat history {n} days." / "{to}'s policy does not save history: the new chat cannot be resumed after it ends." | as its row |
 
 Blocked and unavailable states show inside the same dialog, each with one action:
@@ -317,7 +317,7 @@ Blocked and unavailable states show inside the same dialog, each with one action
 
 ```
  PROJECTS                                            +
- ▾ ▣ dardanus                                  (W)
+ ▾ ▣ monolith                                  (W)
  │  (W) Fix login bug                 ⑂        ●
  │  (P) Per-chat accounts                      ◐
  │  (W) Release notes                          ✓
@@ -364,7 +364,7 @@ Blocked and unavailable states show inside the same dialog, each with one action
 | Source transcript missing | Retention sweep, `CLAUDE_CODE_SKIP_PROMPT_HISTORY` (SET-20), or a removed profile with no archive → "Start a new chat in {to}" fallback. |
 | Two transcripts with the source id | `ambiguousTranscript`, mirroring the CLI's own not-found rule (F5). |
 | CLI keeps the source id (no real fork) | The init guard stops the process before any user input and reports `forkFailed`; the staged copy is removed. |
-| Crash between staging and the first turn | A `fork.pending.<chat>` record lets the startup sweep finish or undo; only files Dardanus created are deleted. |
+| Crash between staging and the first turn | A `fork.pending.<chat>` record lets the startup sweep finish or undo; only files Monolith created are deleted. |
 | Target is the adopted default login | The staged copy lands briefly in the user's own `projects\`; `-p` chats stay out of the user's `/resume` picker (`sessions.md:133`); the copy is removed after the first turn. |
 | Same account in both profiles | Allowed with the "same account" note; no data-terms warning. |
 | Target lacks the model | Starts on the account default with a note in the dialog and the header. |
@@ -376,7 +376,7 @@ Blocked and unavailable states show inside the same dialog, each with one action
 
 ### 4.1 Core and store (no SQL migration: Session and Project are JSON in `data`)
 
-- `Session.fork: Option<ForkOrigin { parent: SessionId, parent_profile: ProfileId, parent_vendor_session: String, fork_point_seq: u64, kind: Account | Branch, at: Timestamp }>` (serde default). Also set the existing `parent_session_id` column, which `sessions_parent` already indexes (`crates/dardanus-core/src/model.rs:146`, `migrations/0001_initial.sql`).
+- `Session.fork: Option<ForkOrigin { parent: SessionId, parent_profile: ProfileId, parent_vendor_session: String, fork_point_seq: u64, kind: Account | Branch, at: Timestamp }>` (serde default). Also set the existing `parent_session_id` column, which `sessions_parent` already indexes (`crates/monolith-core/src/model.rs:146`, `migrations/0001_initial.sql`).
 - `Session.started_identity: Option<String>`: the `pin_fingerprint` at creation (`identity.rs:132`).
 - `Project.default_profile_id: Option<ProfileId>` (serde default).
 - `SessionRow` / `SessionListItem` gain `fork` and `continuedIn { sessionId, profileLabel, profileColor }`, filled from the parent index.
@@ -385,9 +385,9 @@ Blocked and unavailable states show inside the same dialog, each with one action
   - `accounts.movePolicy` (allowed pairs);
   - `accounts.order`;
   - `profile.meta.<id>` with `{ plan, kind, kindConfirmed, zdr, hipaa, models[], modelsAt }`.
-- `ForkSession` (`dardanus-core/src/adapter.rs:65-72`) becomes `{ start, source: { profile, vendor_session_id }, kind }`: the adapter finds and stages the file. Set `capabilities.fork = true` after S4.
+- `ForkSession` (`monolith-core/src/adapter.rs:65-72`) becomes `{ start, source: { profile, vendor_session_id }, kind }`: the adapter finds and stages the file. Set `capabilities.fork = true` after S4.
 
-### 4.2 Adapter (`dardanus-adapter-claude`)
+### 4.2 Adapter (`monolith-adapter-claude`)
 
 - `vendor::find_transcript(config_dir, id)`: exactly one `<cfg>\projects\<f>\<id>.jsonl` that is a regular file reached without links (`plain_file`), otherwise `NotFound` or `Ambiguous`.
 - `vendor::stage(source_file, target_config)`:
@@ -517,7 +517,7 @@ Deviations from the brief that need the user's OK, to be recorded in STATUS deci
 
 ## 8. Sources
 
-Cached docs (snapshot 2026-11-22, `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\`):
+Cached docs (snapshot 2026-11-22, `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\`):
 
 - `pages/sessions.md`: 23, 56, 80, 97, 107, 111-118, 133, 145-150, 201, 228, 232, 265
 - `pages/agent-sdk__sessions.md`: 278, 286-290, 398

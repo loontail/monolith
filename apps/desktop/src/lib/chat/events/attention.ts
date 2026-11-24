@@ -7,7 +7,7 @@ import type { EventParsers } from './registry';
 export type AttentionEvent = {
   /**
    * The chat's CLI reported a version its account had not reported before (or, without a
-   * record, another one than Dardanus was verified with); once per account and version.
+   * record, another one than Monolith was verified with); once per account and version.
    */
   type: 'cliVersionChanged';
   profileId: string | null;

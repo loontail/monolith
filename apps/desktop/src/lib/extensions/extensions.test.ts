@@ -152,7 +152,7 @@ const INIT = (bridge: boolean): Record<string, Value> => ({
       own: false,
       path: 'C:\\Users\\<user>\\.claude\\plugins\\cache\\m\\issue-kit\\1.2.0',
     },
-    ...(bridge ? [{ name: 'dardanus-bridge', own: true }] : []),
+    ...(bridge ? [{ name: 'monolith-bridge', own: true }] : []),
   ],
   pluginErrors: [
     { plugin: 'broken-kit', type: 'hooks-invalid', message: 'hooks/hooks.json: Unexpected token' },
@@ -475,10 +475,10 @@ describe('plugins, skills and the composer chip', () => {
     expect(plugins.map((p) => [p.name, p.own, p.loaded])).toEqual([
       ['issue-kit', false, true],
       ['broken-kit', false, false],
-      ['dardanus-bridge', true, true],
+      ['monolith-bridge', true, true],
     ]);
     const html = render(ExtensionsTab, { props: { session: withBridge, cwd: null } }).body;
-    expect(html).toContain('Dardanus bridge (observe-only)');
+    expect(html).toContain('Monolith bridge (observe-only)');
     expect(html).toContain('hooks/hooks.json: Unexpected token');
     // The bridge row has no switch: no button inside any plugin row.
     const pluginList = html.slice(
@@ -489,7 +489,7 @@ describe('plugins, skills and the composer chip', () => {
     const without = chat([ev('vendorSessionStarted', INIT(false))]);
     expect(pluginRows(without.parts.extensions.loaded).some((p) => p.own)).toBe(false);
     expect(render(ExtensionsTab, { props: { session: without, cwd: null } }).body).not.toContain(
-      'Dardanus bridge',
+      'Monolith bridge',
     );
   });
 

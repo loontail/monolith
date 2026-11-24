@@ -25,7 +25,7 @@ const folder = (...entries: FsEntry[]): Folder => ({
 
 describe('the Files tree (W3-14)', () => {
   const folders = new Map<string, Folder>([
-    ['', folder(entry('src', true), entry('README.md'), entry('.main.rs.1a2b3c4d.dardanus-tmp'))],
+    ['', folder(entry('src', true), entry('README.md'), entry('.main.rs.1a2b3c4d.monolith-tmp'))],
     ['src', folder(entry('main.rs'), entry('lib.rs'))],
   ]);
 

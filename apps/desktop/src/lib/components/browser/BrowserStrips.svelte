@@ -2,7 +2,7 @@
   // The strips under the pane's bar (W4-08b): what the page asks, one at a time, and the user's
   // answers; a refused address; "Keep cookies?" once per account's identity; downloads. They
   // take their own height, so they never lie over the page, and nothing here answers by itself.
-  // The page's words (a dialog's text, a file's name) are quoted apart from Dardanus's.
+  // The page's words (a dialog's text, a file's name) are quoted apart from Monolith's.
   import Camera from '@lucide/svelte/icons/camera';
   import Clipboard from '@lucide/svelte/icons/clipboard';
   import Cookie from '@lucide/svelte/icons/cookie';

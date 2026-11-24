@@ -1,5 +1,5 @@
 //! The workspace commands (roadmap W3-06a; ide §9): roots built here from the store, never
-//! from a path the webview names, and every read through `dardanus-workspace`'s guard.
+//! from a path the webview names, and every read through `monolith-workspace`'s guard.
 //!
 //! - **Roots.** `ws_roots({kind:"chat", id})` gives the chat's project root (or, for a
 //!   worktree chat, its worktree and, when the chat runs deeper, its cwd), its `--add-dir`
@@ -15,7 +15,7 @@
 //! - **Writes** (`ops.rs`, W3-14): the editor's save and the Files view's New, Rename and
 //!   move, Duplicate and Delete to the Recycle Bin, through the crate's write path.
 //! - **Previews** (`preview.rs`, W5-05): tables, documents, notebooks, archives and fonts as
-//!   plain models; `dardanus-preview` parses, the crate's guard opens.
+//!   plain models; `monolith-preview` parses, the crate's guard opens.
 //! - **Quick open and find in files** (`search.rs`, W4-05): the file index, the streamed
 //!   search with cancel, and replace on the user's click.
 //!
@@ -25,9 +25,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dardanus_core::workspace::{FsChangeBatch, FsErrorCode, RefusedRoot, RootInfo, RootKind};
-use dardanus_core::{Paths, Profile, ProjectId, RootId, SessionId};
-use dardanus_workspace::{DenyRulesSpec, RootSpec, WatchId, Workspace};
+use monolith_core::workspace::{FsChangeBatch, FsErrorCode, RefusedRoot, RootInfo, RootKind};
+use monolith_core::{Paths, Profile, ProjectId, RootId, SessionId};
+use monolith_workspace::{DenyRulesSpec, RootSpec, WatchId, Workspace};
 use serde::Deserialize;
 use tauri::State;
 use tauri::ipc::Channel;
@@ -49,7 +49,7 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
     let mut config_dirs: Vec<PathBuf> = user_home.iter().map(|h| h.join(".claude")).collect();
     config_dirs.extend(profiles.iter().filter_map(|p| p.home_dir.clone()));
     config_dirs.extend(profiles.iter().filter_map(|p| p.identity_pin.as_ref().map(|i| i.config_directory.clone())));
-    // A config folder the user's own CLI uses outside Dardanus.
+    // A config folder the user's own CLI uses outside Monolith.
     config_dirs.extend(env_dir("CLAUDE_CONFIG_DIR"));
     config_dirs.sort();
     config_dirs.dedup();
@@ -59,10 +59,10 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
         denied_trees: env_dir("APPDATA").map(|a| a.join("Anthropic")).into_iter().collect(),
         config_dirs,
         user_home,
-        names_anywhere: dardanus_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
-        config_entry_protected: Arc::new(dardanus_adapter_claude::profiles::is_protected_entry),
+        names_anywhere: monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
+        config_entry_protected: Arc::new(monolith_adapter_claude::profiles::is_protected_entry),
         // The machine's managed settings are read (policy.rs) and never written (W3-14).
-        view_only_trees: vec![PathBuf::from(dardanus_adapter_claude::policy::MANAGED_DIR)],
+        view_only_trees: vec![PathBuf::from(monolith_adapter_claude::policy::MANAGED_DIR)],
     }
 }
 
@@ -272,7 +272,7 @@ pub async fn ws_watch(
 ) -> Result<u64, CommandError> {
     let ws = Arc::clone(&ws);
     blocking(move || {
-        let sink: dardanus_workspace::Sink = Arc::new(move |batch| {
+        let sink: monolith_workspace::Sink = Arc::new(move |batch| {
             let _ = on_changes.send(batch);
         });
         ws.watch(&root, sink).map(|w| w.0).map_err(fs_error)
@@ -329,8 +329,8 @@ mod tests {
 
     #[test]
     fn a_project_folder_in_the_data_root_is_left_out_with_the_reason() {
-        use dardanus_core::Project;
-        use dardanus_core::workspace::RootRefusal;
+        use monolith_core::Project;
+        use monolith_core::workspace::RootRefusal;
 
         let tmp = tempfile::tempdir().unwrap();
         let paths = Paths { root: tmp.path().join("home") };

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Captures what the Dardanus UI shows (brief 12.7). Debug builds only: start the app with
-// DARDANUS_DEV_CDP=1 so its main webview listens for CDP on 127.0.0.1:9222, then run
+// Captures what the Monolith UI shows (brief 12.7). Debug builds only: start the app with
+// MONOLITH_DEV_CDP=1 so its main webview listens for CDP on 127.0.0.1:9222, then run
 //
 //   node scripts/ui-snapshot.mjs [--port=<cdp port>] [--name=<prefix>] [--wait=<ms>] [--no-reload]
 //                                [--size=<width>x<height>]
@@ -12,7 +12,7 @@
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (a headless Edge of its own at
 //       <url>, e.g. a Vite dev server: dev-mock captures without a Tauri build)
 //
-// --port picks the CDP port of an app started with DARDANUS_DEV_CDP_PORT (a second app beside
+// --port picks the CDP port of an app started with MONOLITH_DEV_CDP_PORT (a second app beside
 // the user's, roadmap 2.1); the default is 9222, the user app's.
 //
 // Writes to target/ui/ (git-ignored):
@@ -216,14 +216,14 @@ const openProjectMenu = async (page, index = 0) => {
   await row.getByRole('button', { name: /^Actions for / }).click();
   await pause(page);
 };
-// The seeded demo data (crates/dardanus-store/examples/seed_ui_demo.rs) has a project
-// named "dardanus" with seven live chats.
-const expandDardanus = async (page) => {
-  await page.getByRole('button', { name: 'dardanus', exact: true }).click();
+// The seeded demo data (crates/monolith-store/examples/seed_ui_demo.rs) has a project
+// named "monolith" with seven live chats.
+const expandMonolith = async (page) => {
+  await page.getByRole('button', { name: 'monolith', exact: true }).click();
   await pause(page);
 };
 const openFirstChat = async (page, nth = 0) => {
-  await expandDardanus(page);
+  await expandMonolith(page);
   await page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]').nth(nth).click();
   await pause(page);
 };
@@ -233,7 +233,7 @@ const mock = (mocks, run = async () => {}) => ({ mocks, run });
 /** Forgets the sidebar's remembered expansions and "•" marks, then loads again. */
 const freshSidebar = async (page) => {
   await page.evaluate(() => {
-    for (const key of ['dardanus.sidebar.expanded', 'dardanus.sidebar.unseen']) localStorage.removeItem(key);
+    for (const key of ['monolith.sidebar.expanded', 'monolith.sidebar.unseen']) localStorage.removeItem(key);
   });
   await page.reload({ waitUntil: 'load' });
   await pause(page, 900);
@@ -420,7 +420,7 @@ const pickChip = async (page, name, item) => {
   await page.locator(item).click();
   await pause(page, 300);
 };
-/** W3-13: the context panel open on the project's Files, with crates/dardanus-pty/src open. */
+/** W3-13: the context panel open on the project's Files, with crates/monolith-pty/src open. */
 const openFiles = async (page) => {
   if (
     !(await page
@@ -433,9 +433,9 @@ const openFiles = async (page) => {
   }
   for (const dir of [
     "crates",
-    "crates/dardanus-pty",
-    "crates/dardanus-pty/src",
-    "crates/dardanus-pty/tests",
+    "crates/monolith-pty",
+    "crates/monolith-pty/src",
+    "crates/monolith-pty/tests",
   ]) {
     const row = page.locator(`[data-file-row="${dir}"]`);
     if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
@@ -466,10 +466,10 @@ const SCENARIOS = {
     await pause(page);
   },
   'project-menu': async (page) => openProjectMenu(page, 1),
-  'project-expanded': async (page) => expandDardanus(page),
+  'project-expanded': async (page) => expandMonolith(page),
   'remove-dialog': async (page) => {
     await openProjectMenu(page, 0);
-    await page.getByRole('menuitem', { name: /Remove from Dardanus/ }).click();
+    await page.getByRole('menuitem', { name: /Remove from Monolith/ }).click();
     await pause(page);
   },
   rename: async (page) => {
@@ -644,7 +644,7 @@ const SCENARIOS = {
     await pause(page, 300);
   }),
   // W3-01b (docs/design/activity.md "Aggregates (W3-01b)"): background work in two chats of
-  // two projects (m1 in dardanus, mr1 in loontail-launcher, attached as a chat this run
+  // two projects (m1 in monolith, mr1 in loontail-launcher, attached as a chat this run
   // opened earlier). The chat rows' and the collapsed project's numbers, the chat tab's
   // number, the title bar's number; its popover per chat; an agent's Stop there asks first,
   // then ends it (writes running-stop-1-ask.png on the way); mr1's tab reads "Background".
@@ -865,16 +865,16 @@ const SCENARIOS = {
   'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
   'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
-    const dardanus = page.getByRole('button', { name: 'dardanus', exact: true });
-    if ((await dardanus.getAttribute('aria-expanded')) === 'true') await dardanus.click();
+    const monolith = page.getByRole('button', { name: 'monolith', exact: true });
+    if ((await monolith.getAttribute('aria-expanded')) === 'true') await monolith.click();
     await pause(page, 400);
   }),
-  // W2-07b: row states, counts, the expand-once rule and honest account rows. "dardanus"
+  // W2-07b: row states, counts, the expand-once rule and honest account rows. "monolith"
   // starts collapsed and opens itself for its waiting chat; loontail-launcher stays shut.
   'sidebar-states': mock('sidebar-states,unseen:m3', freshSidebar),
   'sidebar-states-collapsed': mock('sidebar-states,unseen:m3', async (page) => {
     await freshSidebar(page);
-    await page.getByRole('button', { name: 'dardanus', exact: true }).click();
+    await page.getByRole('button', { name: 'monolith', exact: true }).click();
     // Away from the row (hover and focus swap its counts for its buttons); it stays shut.
     await page.mouse.move(700, 700);
     await page.evaluate(() => document.activeElement?.blur());
@@ -1632,7 +1632,7 @@ const SCENARIOS = {
     await pause(page, 1200);
   }),
   'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
-  // W3-03, W3-03b: Bypass permissions in any chat (behind Dardanus's dialog, where policy
+  // W3-03, W3-03b: Bypass permissions in any chat (behind Monolith's dialog, where policy
   // allows). The dialog of a project chat recommends a worktree chat in one line; a worktree
   // chat's dialog does not.
   'bypass-menu': mock('worktree,open:mw1', (page) => openModeMenu(page)),
@@ -2007,7 +2007,7 @@ const SCENARIOS = {
   }),
   'slash-recent': mock('demo,ext,open:m1', async (page) => {
     await pause(page, 700);
-    await page.evaluate(() => localStorage.removeItem('dardanus.composer.recentCommands'));
+    await page.evaluate(() => localStorage.removeItem('monolith.composer.recentCommands'));
     await typeInComposer(page, '/ship:tag v1.4.0');
     await pause(page, 2500);
     await typeInComposer(page, '/compact keep the API notes');
@@ -2035,7 +2035,7 @@ const SCENARIOS = {
   }),
 
   // Live scenarios: the real core and the structured transport with fake-claude
-  // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
+  // (MONOLITH_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
   // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
   // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
@@ -2111,7 +2111,7 @@ const SCENARIOS = {
   // sign-in that ends in two days (`limits`, `loginsoon`): the status bar shows the account's
   // fullest window and "Sign-in may end any time"; then the account's popover. The Windows
   // notification of a card while the window is minimized is checked beside the app, from the
-  // Action Center's history of Dardanus's own groups (docs/reports/w3-11.md).
+  // Action Center's history of Monolith's own groups (docs/reports/w3-11.md).
   'live-attention-status': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'limits loginsoon: report them');
@@ -2136,7 +2136,7 @@ const SCENARIOS = {
     await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
     await page.locator('[data-editor-pane] .cm-content').click();
     await page.keyboard.press('Control+End');
-    await page.keyboard.type('// Edited in Dardanus.');
+    await page.keyboard.type('// Edited in Monolith.');
     await pause(page, 200);
   },
   // W4-10 live (after live-start, in a scratch Cargo project with src/main.rs and src/lib.rs,
@@ -2206,7 +2206,7 @@ const SCENARIOS = {
     await page.locator('[data-lsp-preview]').waitFor({ timeout: 30_000 });
     await pause(page, 400);
   },
-  // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
+  // W3-05 live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
   // W3-02a: the Extensions tab of a live chat (fake-claude; the scratch project's .mcp.json
@@ -2309,8 +2309,8 @@ const SCENARIOS = {
     await page.locator('[data-server-action="signIn"]').first().click();
     await pause(page, 4000);
   },
-  // W3-07 live (fake-claude; the dev app with DARDANUS_DEV_ELICITATION_HOOK=0 for the stdio
-  // route and DARDANUS_DEV_CAPTURE=1 to count stdin): the Permissions tab reads once on open
+  // W3-07 live (fake-claude; the dev app with MONOLITH_DEV_ELICITATION_HOOK=0 for the stdio
+  // route and MONOLITH_DEV_CAPTURE=1 to count stdin): the Permissions tab reads once on open
   // and nothing after it closes; "View rules…" on a permission card opens it filtered; an MCP
   // elicitation on the chat's own channel, answered on a click; a URL one.
   'live-perm-tab': async (page) => {
@@ -2906,13 +2906,13 @@ const SCENARIOS = {
     await pause(page, 600);
     await openFiles(page);
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/lib.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/lib.rs"]')
       .click();
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .click();
     await pause(page, 700);
   }),
@@ -2956,7 +2956,7 @@ const SCENARIOS = {
     await pause(page, 600);
     await openFiles(page);
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
     await page.locator('[data-center-tab="chat"]').first().click();
     await page.getByRole("button", { name: /^Hide side panel/ }).click();
@@ -2968,24 +2968,24 @@ const SCENARIOS = {
     await pause(page, 600);
     await openFiles(page);
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
     await page
-      .locator('[data-file-row="crates/dardanus-pty/tests/resize.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/tests/resize.rs"]')
       .dblclick();
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/lib.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/lib.rs"]')
       .dblclick();
     await page.locator('[data-center-tab="chat"]').first().click();
     await pause(page, 700);
   }),
-  // Switching project swaps the tab set: a file open in dardanus, then a chat of
+  // Switching project swaps the tab set: a file open in monolith, then a chat of
   // loontail-launcher (its own set), then back. Writes layout-project-1-other.png.
   "layout-project": mock("demo,open:m1", async (page) => {
     await pause(page, 600);
     await openFiles(page);
     await page
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
     await page
       .getByRole("button", { name: "loontail-launcher", exact: true })
@@ -3046,13 +3046,13 @@ const SCENARIOS = {
     await pause(zoomed, 900);
     await openFiles(zoomed);
     await zoomed
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .dblclick();
     await zoomed
-      .locator('[data-file-row="crates/dardanus-pty/tests/resize.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/tests/resize.rs"]')
       .click();
     await zoomed
-      .locator('[data-file-row="crates/dardanus-pty/src/session.rs"]')
+      .locator('[data-file-row="crates/monolith-pty/src/session.rs"]')
       .click();
     await zoomed.getByRole("button", { name: /^Hide side panel/ }).click();
     await pause(zoomed, 600);
@@ -3487,8 +3487,8 @@ const browser = launchUrl
     })
   : await chromium.connectOverCDP(endpoint).catch((e) => {
       console.error(
-        `ui-snapshot: cannot reach ${endpoint}; start a debug build with DARDANUS_DEV_CDP=1` +
-          (cdpPort === DEFAULT_CDP_PORT ? '.' : ` and DARDANUS_DEV_CDP_PORT=${cdpPort}.`),
+        `ui-snapshot: cannot reach ${endpoint}; start a debug build with MONOLITH_DEV_CDP=1` +
+          (cdpPort === DEFAULT_CDP_PORT ? '.' : ` and MONOLITH_DEV_CDP_PORT=${cdpPort}.`),
       );
       console.error(String(e?.message ?? e));
       process.exit(2);
@@ -3535,9 +3535,9 @@ try {
     else if (reload || run) await page.reload({ waitUntil: 'load' });
     // CSP violations are also reported as DOM events; collect them in the page.
     await page.evaluate(() => {
-      window.__dardanusCsp = [];
+      window.__monolithCsp = [];
       document.addEventListener('securitypolicyviolation', (e) =>
-        window.__dardanusCsp.push(`${e.effectiveDirective} blocked ${e.blockedURI || '(inline)'}`),
+        window.__monolithCsp.push(`${e.effectiveDirective} blocked ${e.blockedURI || '(inline)'}`),
       );
     });
     if (size?.length === 2) await emulateSize(page, size[0], size[1]);
@@ -3572,7 +3572,7 @@ try {
     writeFileSync(join(outDir, `${prefix}dom.txt`), `${page.url()}\n\n${text}\n`);
     const aria = await page.locator('body').ariaSnapshot();
     writeFileSync(join(outDir, `${prefix}aria.txt`), `${aria}\n`);
-    const csp = await page.evaluate(() => window.__dardanusCsp ?? []);
+    const csp = await page.evaluate(() => window.__monolithCsp ?? []);
     // W3-14 (spike-ide rec 19): CodeMirror's styles must apply under the CSP. When an editor
     // is on screen its scroller computes `overflow-x: auto`; anything else means style-mod's
     // <style> was blocked (Tauri adds a nonce once the page has an inline style).

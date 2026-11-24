@@ -12,13 +12,13 @@ Inputs:
 - [spike-ide.md](../research/discovery-2026-11-22/spike-ide.md) (S-IDE-1, S-IDE-2);
 - ADR 0003 rows T16-T24;
 - `CLAUDE.md`, brief §3, §8.1, §8.7, §11 and §12.4, `deny.toml`;
-- the code at `b08e528`: `dardanus-pty`, `src-tauri/src/terminals.rs`, `lib/terminal/`, `stores/ui.svelte.ts` (the `ViewEntry` registries), `lib/keys.ts`;
+- the code at `b08e528`: `monolith-pty`, `src-tauri/src/terminals.rs`, `lib/terminal/`, `stores/ui.svelte.ts` (the `ViewEntry` registries), `lib/keys.ts`;
 - npm and crates.io metadata fetched on 2026-11-24 (§6).
 
 Conventions:
 - Hard constraints are cited as C1-C12 (brief §3). WP sizes follow roadmap §2.1: **S**, **M** or **L**.
 - "(guess)" marks a statement that no file or registry here confirms. Everything else is taken from the inputs above or from the registry data in §6.
-- W3-06a is being built in `E:\workspace\dardanus-wt\w3-06a` (no commits yet on 2026-11-24). Its scope is taken as given. Its `open_external` button ("Open in VS Code") is an extra, not the plan.
+- W3-06a is being built in `E:\workspace\monolith-wt\w3-06a` (no commits yet on 2026-11-24). Its scope is taken as given. Its `open_external` button ("Open in VS Code") is an extra, not the plan.
 
 ## 0. Summary
 
@@ -109,7 +109,7 @@ What a user needs to never open VS Code, against the current plan (roadmap as of
 | 31 | Go to definition, references, rename, format, hover, signature help, completion | W5-06 through `@codemirror/lsp-client` (all exported by 6.3.1, §6) | planned (W5-06) | W4-10 |
 | 32 | Code actions and quick fixes, inlay hints, workspace symbols | not exported by `lsp-client` 6.3.1 (§6) | missing | W4-10 own extensions over `LSPClient.request` (exported) |
 | 33 | Format on save, linters | nothing beyond LSP formatting | missing | W4-10 (format on save, opt-in); linters as language servers (for example ESLint in `vscode-langservers-extracted`) |
-| 34 | Inline AI completions as you type | nothing | not possible | Dardanus never calls model endpoints itself (C12), and an automatic prompt to `claude` breaks C4. Instead: "Edit with Claude…" on a selection makes a composer draft (W4-03). |
+| 34 | Inline AI completions as you type | nothing | not possible | Monolith never calls model endpoints itself (C12), and an automatic prompt to `claude` breaks C4. Instead: "Edit with Claude…" on a selection makes a composer draft (W4-03). |
 | **Previews and viewers** |||||
 | 35 | Markdown preview (side by side, synced) | W3-06b viewer; W4-02 Ctrl+K V; Mermaid blocked (L12) | planned (W3-06b, W4-02) | unchanged |
 | 36 | Images | W3-06b native; transcodes, HEIC, RAW, JXR in W5-05 | planned (W3-06b, W5-05) | W5-05a adds a JPEG XL fallback |
@@ -139,7 +139,7 @@ Columns:
 - **How**: the library with its licence and version, or the platform;
 - **WP**: the proposed owner after §3.
 
-"Main" means the privileged UI webview. "Frame" means a `dardanus-view` frame served by Dardanus's own WebView2 handler (spike-ide recs 1-10, ADR 0003 T17). Libraries without a source note come from ide.md. The others come from §6.
+"Main" means the privileged UI webview. "Frame" means a `monolith-view` frame served by Monolith's own WebView2 handler (spike-ide recs 1-10, ADR 0003 T17). Libraries without a source note come from ide.md. The others come from §6.
 
 ### 2.1 Code
 
@@ -172,7 +172,7 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| Markdown | rendered and source; synced side preview | yes | the existing safe node-tree renderer; KaTeX 0.19.1 (MIT) for math; relative images through `dardanus-fs` | W3-06b, W4-02 (side preview) |
+| Markdown | rendered and source; synced side preview | yes | the existing safe node-tree renderer; KaTeX 0.19.1 (MIT) for math; relative images through `monolith-fs` | W3-06b, W4-02 (side preview) |
 | LaTeX | source; math only through KaTeX | yes | legacy `stex`. A PDF build runs as the user's own task, viewed in pdf.js. | W3-14, W4-11, W4-01 |
 | HTML | source; static preview in a script-less frame; "Run" opens the browser pane | yes | `lang-html`; W4-01 frame; W4-08b pane | W3-14, W4-01 |
 | SVG | as `<img>` (never inline) plus source; live side preview | yes (as XML) | Chromium; `resvg` 0.50 thumbnails | W3-06b, W4-02 |
@@ -194,7 +194,7 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 | CSV, TSV | virtualized grid with delimiter and header sniffing, row paging | as text; grid editing not planned (quoting and delimiter preservation risk) | `csv` 1.4 (Unlicense/MIT) in Rust | W3-06b (grid), W3-14 (text) |
 | JSON Lines / NDJSON | line by line; large-text viewer | as text | own | W3-06b |
 | JSON, YAML, TOML, XML | see §2.2 | as text | see §2.2 | — |
-| Parquet | schema plus paged rows (plain, dictionary, RLE and delta; flat columns) | no | own reader in `dardanus-preview`, with `snap`, `ruzstd`, `flate2`, Brotli and LZ4; no `parquet` crate and no `hyparquet` | W5-05 (built, 23f21e7) |
+| Parquet | schema plus paged rows (plain, dictionary, RLE and delta; flat columns) | no | own reader in `monolith-preview`, with `snap`, `ruzstd`, `flate2`, Brotli and LZ4; no `parquet` crate and no `hyparquet` | W5-05 (built, 23f21e7) |
 | Arrow IPC, Feather | no; Open with the default app | no | not built | — |
 | SQLite (`.db`, `.sqlite`) | read-only table browser; one fixed query per table, no SQL from the user (the lead narrowed the `SELECT` runner) | no | `rusqlite` (MIT, already in the tree) on a copy in memory, so the user's file is never locked; no extensions; a `-wal` file's content does not show | W5-05 (built, 23f21e7) |
 | XLSX, XLSM, XLSB, XLS, ODS | saved values per sheet in a grid; no formulas evaluated | no | `calamine` 0.38.0 (MIT) for XLSX and XLSB only; XLS (BIFF8) and ODS by own readers, because calamine reads XLS into dense grids sized by the file. Not SheetJS: npm is stuck at 0.18.5 (2022) with CVEs. | W5-05 (built, 23f21e7) |
@@ -204,14 +204,14 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| PNG, JPEG, GIF/APNG, WebP, AVIF, BMP, ICO/CUR | zoom, pan, 1:1, checkerboard, EXIF orientation | no | Chromium `<img>` through `dardanus-fs` | W3-06b |
+| PNG, JPEG, GIF/APNG, WebP, AVIF, BMP, ICO/CUR | zoom, pan, 1:1, checkerboard, EXIF orientation | no | Chromium `<img>` through `monolith-fs` | W3-06b |
 | SVG | see §2.2 | as XML | | W3-06b |
 | JPEG XL | tried in `<img>`; the one sample did not show in WebView2 158 | no | no Rust fallback (`jxl-oxide` was not added); unverified | after the redesign (open) |
 | TIFF, TGA, DDS, QOI, PNM, HDR, EXR | transcoded to PNG through `/t/` | no | `image` features tiff, tga, dds, qoi, pnm, hdr and exr (OpenEXR kept by the lead; its 7 crates are on the allow list) | W5-05 (built, 23f21e7) |
 | HEIC, HEIF | no; Open with the default app | no | no WIC codecs: they would parse hostile files in the main process. **Bundling is blocked:** `libheif-rs` 3.0.0 and `libheif-sys` 5.3.2 are MIT bindings over libheif, which is LGPL (guess) | after the redesign (open) |
 | Camera RAW (CR2, CR3, NEF, ARW, DNG, …) | no; Open with the default app | no | no WIC codecs (as HEIC). **Bundling is blocked:** `rawloader` 0.37.2 and `rawler` 0.8.0 are LGPL-2.1 (§6) | after the redesign (open; no LGPL decoder, U5) |
 | JPEG XR | no; Open with the default app | no | no WIC codecs (as HEIC) | after the redesign (open) |
-| PSD | composite image | no | own reader in `dardanus-preview`; no `psd` or `ag-psd` | W5-05 (built, 23f21e7) |
+| PSD | composite image | no | own reader in `monolith-preview`; no `psd` or `ag-psd` | W5-05 (built, 23f21e7) |
 | Image editing | — | not planned (Open with the default app) | — | — |
 
 ### 2.5 Audio and video
@@ -230,7 +230,7 @@ Editing comes with W3-14 for every row. Intelligence comes from a language serve
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
 | PDF | pages, thumbnails, text layer, find | no | `pdfjs-dist` 6.5.438 (Apache-2.0) in a frame, `isEvalSupported: false`, scripting off. Do not bundle `standard_fonts/Liberation*` (GPL-2.0 with a font exception). | W4-01 |
-| DOCX, DOTX, DOCM | an outline: headings, text, lists, tables, pictures, notes; no page layout; remote pictures stay blocked | no | own reader in `dardanus-preview`; no `docx-preview`, no `mammoth`, no `jszip` | W5-05 (built, 23f21e7) |
+| DOCX, DOTX, DOCM | an outline: headings, text, lists, tables, pictures, notes; no page layout; remote pictures stay blocked | no | own reader in `monolith-preview`; no `docx-preview`, no `mammoth`, no `jszip` | W5-05 (built, 23f21e7) |
 | XLSX, XLS, XLSB, ODS | see §2.3 | no | see §2.3 | W5-05 (built, 23f21e7) |
 | PPTX, ODT, ODP | an outline, as DOCX | no | own readers; "Show pages with LibreOffice" on a click, when installed | W5-05 (built, 23f21e7) |
 | PPT, DOC, RTF | the user's LibreOffice on a click, then the PDF frame; otherwise Open with the default app | no | the user's install; nothing bundled. Real LibreOffice was not available to test | W5-05 (built, 23f21e7) |
@@ -279,7 +279,7 @@ Archives are listed only; entries preview into memory under entry-count and rati
 
 | Type | View | Edit | How | WP |
 |---|---|---|---|---|
-| TTF, OTF, WOFF, WOFF2, TTC | sample in five sizes, variable axes, character map, names, licence string | no | own table reader (`font.rs`); no `ttf-parser`, refused by `cargo deny` (RUSTSEC-2026-0192, unmaintained); preview through `FontFace` from `dardanus-fs` | W5-05 (built, 23f21e7) |
+| TTF, OTF, WOFF, WOFF2, TTC | sample in five sizes, variable axes, character map, names, licence string | no | own table reader (`font.rs`); no `ttf-parser`, refused by `cargo deny` (RUSTSEC-2026-0192, unmaintained); preview through `FontFace` from `monolith-fs` | W5-05 (built, 23f21e7) |
 
 ### 2.11 Binaries
 
@@ -300,7 +300,7 @@ Archives are listed only; entries preview into memory under entry-count and rati
 | RAR | `unrar`/`unrar_sys` say MIT OR Apache-2.0 but bundle unRAR source (guess: restrictive licence) | not supported |
 | Graphviz in `@viz-js/viz` 3.31.0 | MIT field, Graphviz inside (guess: EPL) | review before use; source view meanwhile |
 | `sevenz-rust2` 0.25.0 | Apache-2.0, MSRV 1.93 > 1.91 | not used: no 7z for now (lead decision) |
-| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | Not used: at the W4-04 merge the lead decided that the user's `git.exe` (through `dardanus-git`) stays the only git engine. |
+| `gix` 0.91.0 | MIT OR Apache-2.0, **MSRV 1.95** (released 2026-11-22). 0.90.0 needs 1.88. | Not used: at the W4-04 merge the lead decided that the user's `git.exe` (through `monolith-git`) stays the only git engine. |
 | `jszip` 3.10.2 | `MIT OR GPL-3.0-or-later` | not used (own DOCX reader) |
 | Language servers | Downloaded by W4-12 on a click from each publisher, never bundled. texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are outside the list; wgsl-analyzer's licence is unknown (NOASSERTION); the Node.js runtime needs a review of its LICENSE. | listed with a notice before download; never in an installer, an offline bundle or THIRD_PARTY_NOTICES (W4-12, "What off the list means") |
 | Debug adapters, shells, LibreOffice, FreeCAD | user-installed and only detected | outside the §12.4 gate while nothing is bundled |
@@ -388,14 +388,14 @@ Each package follows the roadmap's format.
   - C4: no layout action writes to a chat. Opening a chat tab never sends anything.
 - **Risks.** Layout churn in the user's daily app. Phase B merges only while the chat-alone check above holds (the conversation and composer as today).
 - **Dispatch.**
-  - Worktree `E:\workspace\dardanus-wt\w3-13`, branch `task/w3-13`. Own dev ports and data root (CLAUDE.md dev loop); fake-claude only.
+  - Worktree `E:\workspace\monolith-wt\w3-13`, branch `task/w3-13`. Own dev ports and data root (CLAUDE.md dev loop); fake-claude only.
   - Rules: never `git stash`; merge `main` before reporting.
   - Phase A reports with the note and the PNGs; phase B is a second report.
 
 #### W3-14 Editor MVP: tree, tabs, editing and save · L
 - **Goal.** The first usable editor: open, edit and save project files next to running chats, right after W3-06a (ide §3, §4.3, §4.5; S-IDE-2). It takes W4-02's core and W3-06b's code viewer.
 - **In.**
-  - **Rust (`dardanus-workspace`).** W3-06a has no write path, so this package adds it:
+  - **Rust (`monolith-workspace`).** W3-06a has no write path, so this package adds it:
     - `fs_write_text(root, path, text, meta, expected)`:
       - the guard runs on the parent folder;
       - the text is encoded with the file's encoding and BOM, and lossy encodes are refused;
@@ -459,7 +459,7 @@ Each package follows the roadmap's format.
   - Attribution and review (W4-03); git decorations (W4-04); quick open and search (W4-05); LSP (W4-10, W4-12).
 - **User sees.** A Files view and editable tabs beside the chat. Agent edits appear in open files without losing the cursor.
 - **Areas.**
-  - `crates/dardanus-workspace/src/{write,ops}.rs` (new);
+  - `crates/monolith-workspace/src/{write,ops}.rs` (new);
   - the workspace command module in `apps/desktop/src-tauri/src/` (its own file per §4.3), `ipc/acl_commands.rs`;
   - `lib/workspace/{store.svelte,buffers,eol,autosave}.ts` (new);
   - `components/workspace/{FileTree,CodeEditor,ConflictBanner,EditorFooter}.svelte` (new);
@@ -496,7 +496,7 @@ Each package follows the roadmap's format.
   - Encoding misdetection: never convert by itself.
   - Scope creep: everything beyond this list goes to W4-02.
 - **Dispatch.**
-  - Worktree `E:\workspace\dardanus-wt\w3-14`, branch `task/w3-14`, own ports and data root, fake-claude only.
+  - Worktree `E:\workspace\monolith-wt\w3-14`, branch `task/w3-14`, own ports and data root, fake-claude only.
   - Rules: never `git stash`; new commands go into `ipc/acl_commands.rs`; merge `main` before reporting.
   - Its ADRs are "Editor engine" (L8, U1) and "Autosave and concurrent agent edits" (L11, with the EOL rule).
 
@@ -507,14 +507,14 @@ Each package follows the roadmap's format.
   - it **does not revert** the 2026-11-22 decision "no terminal in the UI" for chats. Chats stay on the structured transport with no terminal view (ADR 0008). The panel only runs the user's own shells, and no chat writes to it or reads from it.
 - **In.**
   - **Host.** `shells.rs` reuses two things:
-    - `dardanus-pty`: `PtySession::spawn` with an absolute program and an explicit environment block, in a kill-on-close job;
+    - `monolith-pty`: `PtySession::spawn` with an absolute program and an explicit environment block, in a kill-on-close job;
     - the raw-byte channel pattern of `terminals.rs`: `InvokeResponseBody::Raw`, `MAX_WRITE_BYTES` and the size checks.
-  - **Shells,** found by absolute path: PowerShell 7, Windows PowerShell, cmd, Git Bash next to the `git.exe` that `dardanus-git` locates, and WSL when `wsl.exe` exists. The detection details are the WP's own (guess).
+  - **Shells,** found by absolute path: PowerShell 7, Windows PowerShell, cmd, Git Bash next to the `git.exe` that `monolith-git` locates, and WSL when `wsl.exe` exists. The detection details are the WP's own (guess).
   - **Working folder:** the sidebar view's root (chat cwd, worktree or project).
   - **Environment:**
-    - the user's default environment block (`CreateEnvironmentBlock`, as `dardanus-git` and the adapter use), plus `TERM_PROGRAM=Dardanus` only (C3);
-    - no `DARDANUS_*`, profile or bridge variables;
-    - a `claude` the user types there runs under the user's own default login and is not a Dardanus chat. A first-use tip says so.
+    - the user's default environment block (`CreateEnvironmentBlock`, as `monolith-git` and the adapter use), plus `TERM_PROGRAM=Monolith` only (C3);
+    - no `MONOLITH_*`, profile or bridge variables;
+    - a `claude` the user types there runs under the user's own default login and is not a Monolith chat. A first-use tip says so.
   - **Terminal UI:**
     - xterm.js 6.0.0 with the pinned `fit` and `unicode11` addons, plus `@xterm/addon-search` 0.16.0 and `@xterm/addon-web-links` 0.12.0 (both MIT);
     - URLs open through the link dialog; paths inside the roots open in the editor on Ctrl+click;
@@ -544,17 +544,17 @@ Each package follows the roadmap's format.
   - Users expect "Run selected text"; the tip explains why it is absent.
   - WSL path mapping for links (guess).
 - **Dispatch.**
-  - Worktree `E:\workspace\dardanus-wt\w3-15`, branch `task/w3-15`, own ports and data root.
+  - Worktree `E:\workspace\monolith-wt\w3-15`, branch `task/w3-15`, own ports and data root.
   - Rules: never `git stash`; new commands go into `ipc/acl_commands.rs`; merge `main` before reporting.
   - Its ADR, "Terminal panel", records U3 and that the chats' no-terminal rule stands.
 
 #### W4-10 Language servers for the user · L
-- **Goal.** Code intelligence from language servers that Dardanus hosts (ide §4.9; L16; U2). It is split from W5-06 because the editor's own LSP features do not need W5-01's SDK MCP route. W4-12 supplies the servers.
-- **How the CodeMirror client talks to a server Dardanus hosts.** There is no socket, no port and no MCP:
-  1. **The TypeScript side.** `LSPClient` takes a `Transport`: `send` and `subscribe` over JSON strings (ide §3.1). Dardanus's `Transport` is a thin TypeScript object:
+- **Goal.** Code intelligence from language servers that Monolith hosts (ide §4.9; L16; U2). It is split from W5-06 because the editor's own LSP features do not need W5-01's SDK MCP route. W4-12 supplies the servers.
+- **How the CodeMirror client talks to a server Monolith hosts.** There is no socket, no port and no MCP:
+  1. **The TypeScript side.** `LSPClient` takes a `Transport`: `send` and `subscribe` over JSON strings (ide §3.1). Monolith's `Transport` is a thin TypeScript object:
      - `send` calls `invoke('lsp_send', {server, message})`;
      - `subscribe` listens on a `tauri::ipc::Channel<String>`, opened once per server by `lsp_attach(server, channel)`.
-  2. **The child.** `dardanus-lsp` in Rust owns the server child through `dardanus_pty::process::PipeConfig`: an absolute program, a complete explicit environment, a kill-on-close job, no console window. Two threads move the bytes:
+  2. **The child.** `monolith-lsp` in Rust owns the server child through `monolith_pty::process::PipeConfig`: an absolute program, a complete explicit environment, a kill-on-close job, no console window. Two threads move the bytes:
      - one writer thread frames each outgoing message with `Content-Length` and writes it to the child's stdin;
      - one reader thread parses frames from stdout and pushes each message, in order, to the channel.
 
@@ -571,12 +571,12 @@ Each package follows the roadmap's format.
 
   W5-01's SDK MCP route is not involved. Only W5-06 (diagnostics offered to Claude) needs it.
 - **In.**
-  - **`crates/dardanus-lsp`** (new):
+  - **`crates/monolith-lsp`** (new):
     - the framing above, kept generic so that W6-06's DAP client reuses it;
     - the lifecycle: `initialize`, `shutdown`, `exit`;
     - one automatic restart after a crash, then a Restart button;
     - stderr kept in memory with a cap for the Output panel, never written to log files.
-  - **Trust.** The folder's Dardanus trust plus a first-start confirmation per server and folder (L16). The environment is the user's default block plus the launch's additions (C3).
+  - **Trust.** The folder's Monolith trust plus a first-start confirmation per server and folder (L16). The environment is the user's default block plus the launch's additions (C3).
   - **Features from `@codemirror/lsp-client` 6.3.1** (MIT), all exported in that version:
     - completion, hover, signature help;
     - definition, declaration, type definition, implementation, references;
@@ -601,7 +601,7 @@ Each package follows the roadmap's format.
   - Diagnostics offered to Claude (W5-06).
   - Debugging (W6-06).
 - **User sees.** Completion, go to definition, rename, quick fixes and a Problems panel in trusted folders.
-- **Areas.** `crates/dardanus-lsp/` (new), `crates/fake-lsp/` (new, a test server like fake-claude), the `Cargo.toml` members, `apps/desktop/src-tauri/src/lsp.rs` (new), `ipc/acl_commands.rs`, `lib/workspace/lsp/{transport,workspace}.ts` (new), `components/workspace/lsp/*`, `components/workspace/ProblemsPanel.svelte`, `components/settings/languages/FeaturesPanel.svelte`, `apps/desktop/package.json` (`@codemirror/lsp-client`).
+- **Areas.** `crates/monolith-lsp/` (new), `crates/fake-lsp/` (new, a test server like fake-claude), the `Cargo.toml` members, `apps/desktop/src-tauri/src/lsp.rs` (new), `ipc/acl_commands.rs`, `lib/workspace/lsp/{transport,workspace}.ts` (new), `components/workspace/lsp/*`, `components/workspace/ProblemsPanel.svelte`, `components/settings/languages/FeaturesPanel.svelte`, `apps/desktop/package.json` (`@codemirror/lsp-client`).
 - **Depends on.**
   - Hard: W3-14, W3-13 phase B, W2-08 (trust, merged), L16.
   - W4-12's resolver contract, contract first: W4-12 fixes `ServerLaunch` and a stub resolver with a Custom-command source in `docs/design/lsp.md` early. W4-10 builds against fake-lsp through that stub and rebases on W4-12 before it merges.
@@ -612,11 +612,11 @@ Each package follows the roadmap's format.
     - an unsolicited `applyEdit` changes nothing;
     - a rename that touches a file outside the roots is refused;
     - a rename is a version-checked user write after its preview.
-  - A server's stderr never reaches `<DARDANUS_HOME>\logs\`.
+  - A server's stderr never reaches `<MONOLITH_HOME>\logs\`.
   - Message order is kept under a 10 MB `didOpen` (a fake-lsp echo test).
   - Killing the app leaves no server process.
   - A manual check with real servers supplied by W4-12: rust-analyzer, typescript-language-server, basedpyright.
-- **Constraints.** C10; brief §9.7 (never `executeCode`; this WP offers nothing to Claude); C3; C12 (Dardanus downloads nothing here; W4-12 owns downloads); C2 (the guard on server-driven edits); C4 (chips are drafts); C11 (diagnostics are data).
+- **Constraints.** C10; brief §9.7 (never `executeCode`; this WP offers nothing to Claude); C3; C12 (Monolith downloads nothing here; W4-12 owns downloads); C2 (the guard on server-driven edits); C4 (chips are drafts); C11 (diagnostics are data).
 - **Risks.** Memory when a server also runs inside Claude's LSP plugin. Windows file-URI casing against canonical paths.
 
 #### W4-10b Language servers, part two · M
@@ -634,7 +634,7 @@ Each package follows the roadmap's format.
 #### W4-12 Language-server manager: download, verify and host · L
 - **Goal.** U2, in the user's words: "нужно чтобы приложение могло скачивать само и хостить само" ("the app itself must be able to download and host [the servers]"). Code intelligence then works without installing anything by hand, and installed servers stay usable when the user picks them.
 - **In.**
-  - **Catalog.** It is embedded in the binary under `crates/dardanus-lsp-manager/catalog/`. Each server entry holds:
+  - **Catalog.** It is embedded in the binary under `crates/monolith-lsp-manager/catalog/`. Each server entry holds:
     - its id, languages and file kinds;
     - the pinned version, the official source and the per-platform asset (Windows x64 and arm64);
     - the expected SHA-256, or the npm `integrity`;
@@ -645,34 +645,34 @@ Each package follows the roadmap's format.
     A dev-only script, `scripts/update-lsp-catalog.mjs`, fetches new releases, computes the hashes and writes a diff for review. The catalog changes only through a reviewed commit.
   - **Sources.** Each server's official release source only, named per entry in the table below: GitHub releases, the npm registry, nodejs.org, the Go module proxy, HashiCorp's release site, and so on.
     - The HTTP client allows only that entry's hosts, plus the download redirect hosts those sources use (for GitHub release assets; the exact hosts are the WP's, guess).
-    - HTTPS only, no cookies, a plain `Dardanus/<version>` user agent, size and time caps.
+    - HTTPS only, no cookies, a plain `Monolith/<version>` user agent, size and time caps.
     - A catalog entry that names an Anthropic or OpenAI host fails a unit test (C12).
   - **When it downloads.** Only on the user's click in Settings › Languages, or from a per-language prompt the first time a file of that language opens. For example: "Python: download basedpyright 1.40.2 (MIT, about 19 MB, from the npm registry)? [Download and use] [Use installed …] [Not now] [Never for Python]". Nothing downloads at startup or in the background, and "Never" sticks.
   - **Verify and store.**
-    - It downloads into `<DARDANUS_HOME>\lsp\.partial\` and verifies before anything is extracted:
+    - It downloads into `<MONOLITH_HOME>\lsp\.partial\` and verifies before anything is extracted:
       - the catalog's SHA-256 (or the npm `integrity`, sha512) must match;
       - where the source also publishes a check, that is verified too: the GitHub asset `digest`, a `.sha256` file (ruff), a minisign signature (zls `.minisig`, through `minisign-verify` 0.3.0, MIT, with the key pinned in the catalog), npm registry `signatures`, and Node.js's `SHASUMS256.txt`. Its `.sig` is checked if the WP adds OpenPGP checking.
     - It extracts with caps: no absolute or `..` entries, no links or reparse points, file-count and size caps (`zip`, `tar` plus `flate2`).
-    - It writes `install.json` (server, version, source URL, archive hash, every file's SHA-256, licence, install time), then renames the folder to `<DARDANUS_HOME>\lsp\<server>\<version>\`. The protected DACL of `DARDANUS_HOME` applies.
+    - It writes `install.json` (server, version, source URL, archive hash, every file's SHA-256, licence, install time), then renames the folder to `<MONOLITH_HOME>\lsp\<server>\<version>\`. The protected DACL of `MONOLITH_HOME` applies.
     - Before the first start in each app run, it checks the executable's hash against `install.json`. A mismatch refuses to start and offers Reinstall.
     - Remove is in Settings, which also shows the disk use.
   - **Runtimes.** Servers published on npm need Node.js.
-    - **Node.js itself.** The manager offers a pinned Node.js LTS from `nodejs.org/dist` into `<DARDANUS_HOME>\lsp\node\<version>\`, used only to run servers. On 2026-11-24 that is v26.13.1 (released 2026-11-10); `node-v26.13.1-win-x64.zip`, `SHASUMS256.txt`, `.sig` and `.asc` all exist. Alternatively the installed Node, if the user picks it, checked against the server's `engines` (for example, `typescript-language-server` 6.1.0 needs Node 22.22.2 or later).
+    - **Node.js itself.** The manager offers a pinned Node.js LTS from `nodejs.org/dist` into `<MONOLITH_HOME>\lsp\node\<version>\`, used only to run servers. On 2026-11-24 that is v26.13.1 (released 2026-11-10); `node-v26.13.1-win-x64.zip`, `SHASUMS256.txt`, `.sig` and `.asc` all exist. Alternatively the installed Node, if the user picks it, checked against the server's `engines` (for example, `typescript-language-server` 6.1.0 needs Node 22.22.2 or later).
     - **Packages with no dependencies** (`pyright`, `basedpyright`, `typescript-language-server`, `@tailwindcss/language-server`) are one tarball each. It is fetched from the registry and verified by `integrity`; npm never runs.
     - **Packages with dependencies** (direct dependency counts: `vscode-langservers-extracted` 16, `yaml-language-server` 13, `bash-language-server` 8, `svelte-language-server` 20) install with the pinned Node's own npm from a lockfile shipped in the catalog: `npm ci --ignore-scripts --no-audit --no-fund`. So every tarball is integrity-checked and no install script runs.
     - **Other runtimes** come from the user's installs only, and the prompt says what is missing: Java (Eclipse JDT LS), .NET (OmniSharp, csharp-ls), Go (gopls is built with `go install`; golang/tools publishes no binaries), Elixir, PowerShell. Downloading those runtimes is not planned; the Temurin and .NET licences were not checked (guess).
   - **Installed servers.**
-    - Detection per catalog entry: absolute `PATH` entries (as `dardanus-git` finds git), rustup's toolchain folder, and the user's global npm and pip folders (guess on the exact folders).
+    - Detection per catalog entry: absolute `PATH` entries (as `monolith-git` finds git), rustup's toolchain folder, and the user's global npm and pip folders (guess on the exact folders).
     - The user picks per language: Managed (downloaded), Installed (a found path) or Custom (a path and arguments they enter).
     - A project-local binary (`node_modules\.bin`) is repository code (C10) and needs its own confirmation.
   - **Updates.**
-    - No automatic checks. "Check for updates" runs on a click. An opt-in setting, "Check for language-server updates when Dardanus starts", is off by default and checks at most once a day.
+    - No automatic checks. "Check for updates" runs on a click. An opt-in setting, "Check for language-server updates when Monolith starts", is off by default and checks at most once a day.
     - A newer version is installed only on a click.
-    - A version newer than the catalog's is offered only with the source's own digest or signature, and with the note "not in Dardanus's reviewed catalog".
-  - **Hosting.** The manager hands W4-10 a `ServerLaunch`. The editor's client reaches the server over an IPC channel, as W4-10's "How the CodeMirror client talks to a server Dardanus hosts" describes: no socket, no port, no MCP, so nothing waits for W5-01. W4-10 starts it as a pipe child in the kill-on-close job (`dardanus_pty::process::PipeConfig`), with the user's default environment block (C3), only in a trusted folder and after the first-start confirmation per server and folder (L16).
+    - A version newer than the catalog's is offered only with the source's own digest or signature, and with the note "not in Monolith's reviewed catalog".
+  - **Hosting.** The manager hands W4-10 a `ServerLaunch`. The editor's client reaches the server over an IPC channel, as W4-10's "How the CodeMirror client talks to a server Monolith hosts" describes: no socket, no port, no MCP, so nothing waits for W5-01. W4-10 starts it as a pipe child in the kill-on-close job (`monolith_pty::process::PipeConfig`), with the user's default environment block (C3), only in a trusted folder and after the first-start confirmation per server and folder (L16).
   - **Licences.**
     - Every catalog entry carries its licence. Settings and the prompt show it with a link.
-    - A licence outside the §12.4 list gets a notice: "<server> is licensed under <licence>, which is not one of the licences Dardanus itself ships under. It is downloaded from <source> and runs as a separate program."
+    - A licence outside the §12.4 list gets a notice: "<server> is licensed under <licence>, which is not one of the licences Monolith itself ships under. It is downloaded from <source> and runs as a separate program."
     - Such binaries never go into an installer, an offline bundle or THIRD_PARTY_NOTICES.
   - **Never offered:**
     - servers whose licence ties them to the publisher's own products, such as Pylance or the Microsoft C/C++ extension's server (licence terms to recheck; guess);
@@ -685,7 +685,7 @@ Each package follows the roadmap's format.
   - The first Python file asks once whether to download basedpyright.
   - Settings › Languages lists the servers with source, version, licence and size, and offers Install, Use installed, Remove and Check for updates.
 - **Areas.**
-  - Rust: `crates/dardanus-lsp-manager/` (new: catalog, fetch, verify, extract, store, runtimes, detect, updates), its `catalog/` (TOML plus npm lockfiles), the `Cargo.toml` members and the new dependencies (below), `apps/desktop/src-tauri/src/lsp_manager.rs` (new), `ipc/acl_commands.rs`.
+  - Rust: `crates/monolith-lsp-manager/` (new: catalog, fetch, verify, extract, store, runtimes, detect, updates), its `catalog/` (TOML plus npm lockfiles), the `Cargo.toml` members and the new dependencies (below), `apps/desktop/src-tauri/src/lsp_manager.rs` (new), `ipc/acl_commands.rs`.
   - UI: the Languages settings section shell (`SETTINGS_SECTIONS`, one line), `components/settings/languages/ServersPanel.svelte`, `components/workspace/lsp/ServerPrompt.svelte` (W4-10 mounts it).
   - Docs and scripts: `scripts/update-lsp-catalog.mjs` (dev only), `docs/design/lsp.md` (new), the ADR "Language-server manager".
 - **HTTP and TLS.**
@@ -715,7 +715,7 @@ Each package follows the roadmap's format.
   - C12: official sources only, never Anthropic or OpenAI endpoints; downloads and update checks only on a click or the opt-in; no telemetry.
   - C10 and L16: servers start only in trusted folders, after their confirmation.
   - C3: no first-party markers; the user's default environment.
-  - C2: the store lives under `DARDANUS_HOME`; nothing touches profile folders.
+  - C2: the store lives under `MONOLITH_HOME`; nothing touches profile folders.
   - Brief §12.4: nothing bundled; licences listed and flagged.
   - Brief §9.5: no paths or contents in logs.
   - ADR 0003 T13 by analogy: verify before running.
@@ -756,13 +756,13 @@ Each package follows the roadmap's format.
 | (runtime) | Node.js | nodejs.org/dist | v26.13.1 LTS | MIT for Node itself; its LICENSE file bundles third-party licences, and GitHub reports NOASSERTION | review | — | `SHASUMS256.txt` (`.sig`, `.asc`) |
 
 **What "off the list" means.**
-- §12.4 and `deny.toml` govern code that Dardanus ships or links.
-- A server that W4-12 downloads is a separate program. The user fetches it from its publisher with a click, and it talks to Dardanus over stdio. Dardanus neither redistributes it nor links it, so its licence does not block the download. This is the lead's reading, not legal advice.
+- §12.4 and `deny.toml` govern code that Monolith ships or links.
+- A server that W4-12 downloads is a separate program. The user fetches it from its publisher with a click, and it talks to Monolith over stdio. Monolith neither redistributes it nor links it, so its licence does not block the download. This is the lead's reading, not legal advice.
 - It still means four things:
   1. the licence is shown, with the notice, before the download;
-  2. the binary never goes into a Dardanus installer, an offline bundle or THIRD_PARTY_NOTICES;
+  2. the binary never goes into a Monolith installer, an offline bundle or THIRD_PARTY_NOTICES;
   3. bundling servers for offline installs would need the ADR exception route (brief §12.4);
-  4. Dardanus never modifies these binaries.
+  4. Monolith never modifies these binaries.
 - texlab (GPL-3.0) and Eclipse JDT LS (EPL-2.0) are offered on these terms. wgsl-analyzer and anything else without a clear licence are not offered until reviewed.
 
 #### W4-11 Tasks and run configurations · M
@@ -784,13 +784,13 @@ Each package follows the roadmap's format.
 - **Out.**
   - Runs triggered by saves: a watch task runs only when the user starts it.
   - Debugging (W6-06).
-- **Areas.** `crates/dardanus-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, a Run view in the context panel's project section (`PROJECT_VIEWS`).
+- **Areas.** `crates/monolith-workspace/src/tasks/` (detection and parsing, new), `apps/desktop/src-tauri/src/tasks.rs` (new), `ipc/acl_commands.rs`, `components/workspace/run/*`, a Run view in the context panel's project section (`PROJECT_VIEWS`).
 - **Depends on.** W3-15, W2-08. W4-10 is soft (it owns the Problems panel).
 - **Accept.**
   - No task process starts without a click (a spawn counter).
   - An untrusted folder refuses.
   - A changed `tasks.json` shows the command line again.
-  - The environment is the user's default block plus the task's own env, with no `DARDANUS_*`.
+  - The environment is the user's default block plus the task's own env, with no `MONOLITH_*`.
   - Matcher fixtures land in Problems.
 - **Constraints.** C10; C4 (no timers and no automatic re-runs); C3; C12.
 - **Risks.** `tasks.json` variants beyond the subset are shown as unsupported, never guessed.
@@ -811,7 +811,7 @@ Each package follows the roadmap's format.
     - HEIC, RAW and JXR through the installed WIC codecs;
     - PSD.
   - Optional: an audio waveform (`wavesurfer.js`); VTT tracks.
-- **Areas.** `crates/dardanus-workspace/src/preview/` (new), `apps/desktop/src-tauri/src/` (the preview command file), `components/workspace/viewers/*` (the Rust-backed viewers), `deny.toml` (only if the MSRV ADR lands), `Cargo.toml` (`rust-version`, only by ADR).
+- **Areas.** `crates/monolith-workspace/src/preview/` (new), `apps/desktop/src-tauri/src/` (the preview command file), `components/workspace/viewers/*` (the Rust-backed viewers), `deny.toml` (only if the MSRV ADR lands), `Cargo.toml` (`rust-version`, only by ADR).
 - **Depends on.** W3-06a, W3-06b (the viewer registry).
 - **Accept.**
   - Hostile fixtures: a zip bomb listed within its caps; a malformed TIFF fails cleanly; a 30k x 30k PNG is refused by `image::Limits`.
@@ -841,7 +841,7 @@ Each package follows the roadmap's format.
 #### W4-03b Agent-aware editing, part two · M
 - **Goal.** The part of W4-03 that its merge left (lead decision, 2026-11-24).
 - **In.**
-  - Attribution of disk changes as "outside Dardanus" and "chat X (command)".
+  - Attribution of disk changes as "outside Monolith" and "chat X (command)".
   - "Open proposed edit" from a card, and the card's warning for a dirty file.
   - Follow the agent.
   - No "Add selection" or "Add file" chip for files the Read deny rules match.
@@ -853,7 +853,7 @@ Each package follows the roadmap's format.
 #### W4-04b Git, part two · L
 - **Goal.** The part of W4-04 that its merge left (lead decision, 2026-11-24).
 - **In.**
-  - Per-turn snapshots in the shadow repository `<DARDANUS_HOME>\shadow\<repo-hash>.git` (tracked and untracked-not-ignored files).
+  - Per-turn snapshots in the shadow repository `<MONOLITH_HOME>\shadow\<repo-hash>.git` (tracked and untracked-not-ignored files).
   - The Changes panel sources: This chat by prompt, Uncommitted, Branch.
   - Editor gutter markers.
   - Git letters in the file tree.
@@ -862,10 +862,10 @@ Each package follows the roadmap's format.
   - Blame.
   - The three-way conflict merge.
   - Branch rename and delete.
-- **Areas.** `crates/dardanus-git/`, `crates/dardanus-workspace/`, the git command module in `src-tauri`, `components/git/*`, the Changes panel tab, W3-14's `EDITOR_EXTENSIONS` and the Files tree (one line each).
+- **Areas.** `crates/monolith-git/`, `crates/monolith-workspace/`, the git command module in `src-tauri`, `components/git/*`, the Changes panel tab, W3-14's `EDITOR_EXTENSIONS` and the Files tree (one line each).
 - **Depends on.** W4-04, W3-14. The snapshots and the Changes sources share their design with W4-03.
 - **Accept.** From the roadmap's W4-04: temp-repo tests per action; one snapshot per turn with the expected diff; discard can be undone from its snapshot; no burst of git processes while fake-claude edits 200 files (spawn count).
-- **Constraints.** C4 (git writes only on clicks); C10 (hooks run only in trusted folders, named first); C12 (no fetch, pull or push); brief §6.7 (snapshots never in the user's repository). The git engine is `git.exe` through `dardanus-git`; no `gix`.
+- **Constraints.** C4 (git writes only on clicks); C10 (hooks run only in trusted folders, named first); C12 (no fetch, pull or push); brief §6.7 (snapshots never in the user's repository). The git engine is `git.exe` through `monolith-git`; no `gix`.
 
 #### W5-04b 3D and CAD, part two · L
 - **Goal.** The part of W5-04 that its merge left (lead decision, 2026-11-24).
@@ -885,7 +885,7 @@ Each package follows the roadmap's format.
     - pull, merging or rebasing per the user's git config;
     - push, through a dialog that names the remote, the branch and the `pre-push` hook.
 
-    Dardanus never reads or stores git credentials. These operations run in a task terminal so that a credential prompt works; today's reads use `GIT_TERMINAL_PROMPT=0` and a closed stdin (worktrees.md).
+    Monolith never reads or stores git credentials. These operations run in a task terminal so that a credential prompt works; today's reads use `GIT_TERMINAL_PROMPT=0` and a closed stdin (worktrees.md).
   - Auto-fetch is optional and off by default (C12). Ahead and behind counts come from the last fetch.
   - Stash: list, save, apply, pop, drop and show.
   - Branches: create, rename, delete (with a confirm when unmerged).
@@ -895,14 +895,14 @@ Each package follows the roadmap's format.
     - `gh pr status` and `gh pr checks`;
     - opening in the system browser;
     - creating a PR through a dialog, on a click.
-- **Areas.** `crates/dardanus-git/src/{remote,stash}.rs` (new), the git command module in `src-tauri`, `components/git/*`.
+- **Areas.** `crates/monolith-git/src/{remote,stash}.rs` (new), the git command module in `src-tauri`, `components/git/*`.
 - **Depends on.** W4-04.
 - **Accept.**
   - Temp-repo tests against a local bare remote.
   - No network git process without a click (a spawn counter).
   - Hooks run only in trusted folders and are named first.
   - Without `gh`, its actions are hidden.
-- **Constraints.** C12 (remote traffic is the user's git on the user's click; no Anthropic or OpenAI endpoint; auto-fetch opt-in); C10 (hooks); C4 (clicks only); C2 by analogy (the credential helper's own UI; nothing read by Dardanus).
+- **Constraints.** C12 (remote traffic is the user's git on the user's click; no Anthropic or OpenAI endpoint; auto-fetch opt-in); C10 (hooks); C4 (clicks only); C2 by analogy (the credential helper's own UI; nothing read by Monolith).
 - **Risks.** Credential-helper windows from a GUI child (guess). The task terminal is the fallback.
 
 #### W5-09 Notebook editing · M
@@ -923,7 +923,7 @@ Each package follows the roadmap's format.
 #### W6-06 Debugger (DAP) · L
 - **Goal.** Breakpoints and stepping for the common runtimes, through debug adapters the user installed.
 - **In.**
-  - A DAP client that reuses `dardanus-lsp`'s framing.
+  - A DAP client that reuses `monolith-lsp`'s framing.
   - Detected adapters: debugpy (Python), CodeLLDB or lldb-dap (Rust, C, C++), vscode-js-debug (Node), delve (Go), netcoredbg (.NET). None is bundled, so their licences are not checked here and do not need to be.
   - Launch configurations from a subset of `.vscode/launch.json`, or from a simple form.
   - The UI:
@@ -932,7 +932,7 @@ Each package follows the roadmap's format.
     - a debug console that evaluates only what the user enters;
     - step controls.
   - A `runInTerminal` request opens a W3-15 task terminal.
-- **Areas.** `crates/dardanus-lsp/` (a shared framing module) or `crates/dardanus-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run view in the context panel's project section.
+- **Areas.** `crates/monolith-lsp/` (a shared framing module) or `crates/monolith-dap/` (new), `apps/desktop/src-tauri/src/debug.rs` (new), `components/workspace/debug/*`, the Run view in the context panel's project section.
 - **Depends on.** W4-10 (framing), W3-15, W4-11.
 - **Accept.**
   - A fake adapter in CI.
@@ -946,9 +946,9 @@ Each package follows the roadmap's format.
 | WP | Change |
 |---|---|
 | **W3-06b** | Loses the centre tab strip and the tab-kind registry (to W3-13) and the CodeMirror read-only viewer: code opens in W3-14's editor, read-only when needed. `lib/workspace/{ports,ipc}.ts` move to W3-13. It keeps the image, SVG, media, Markdown, JSON, CSV, large-text and hex viewers, KaTeX, path links, rich cards and the composer changes, and registers the `preview` tab kind. Depends on W3-13 phase B in addition; W3-14 is soft (code links open the editor). Its Accept line "the editor and KaTeX chunks load lazily" keeps only KaTeX. |
-| **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<DARDANUS_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
-| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. **Merged** (e7201a3): "Edited by <chat>" marks, changed-line marks, Revert per hunk and file, the review queue, line comments and range chips, and the `diff` and `review` tab kinds. Moved to W4-03b: attribution as "chat X (command)" and "outside Dardanus", the proposed-edit view and the dirty-file card warning, Follow the agent, chips withheld for Read-denied files, and shell-made changes in the queue. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
-| **W4-04** | Depends on W3-14 instead of W4-02. **No `gix`** (lead decision at the merge, 2026-11-24): the user's own `git.exe`, through `dardanus-git`, stays the only git engine. It is fast enough: 10k commits show rows after about 850 ms, and normal scrolling has a frame p95 of 6.2 ms. **Merged** (e101c54). What it left moved to W4-04b. Adds branch create (rename and delete are in W4-04b), and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
+| **W4-02** | Becomes "Editor depth" (L). The split groups themselves move to W3-13 (U4). In:<ul><li>"Open to the side" from chat links; dragging tabs between W3-13's groups;</li><li>hot-exit drafts under `<MONOLITH_HOME>\drafts\`, plus the autosave switch;</li><li>EditorConfig (`ec4rs`); Reopen and Save with encoding; Convert to UTF-8; an explicit Change EOL, the only way line breaks change (W3-14 preserves them per line);</li><li>an Editor settings section (font, size, ligatures, tab size, spaces, wrap, rulers, whitespace, line numbers, cursor);</li><li>themes (dark, light, high contrast, following the app);</li><li>keymaps: configurable chords (brief §8.7), vim (`@replit/codemirror-vim` 6.4.0, MIT) and emacs (`@replit/codemirror-emacs` 6.1.0, MIT), both opt-in;</li><li>the overview ruler; breadcrumbs and sticky scroll (own; measure the parse cost, spike-ide rec 20); snippets;</li><li>the Markdown preview to the side with synced scroll on **Ctrl+Shift+V** while a Markdown editor has focus (W3-13's key table; Ctrl+K is the palette). It checks that CodeMirror's paste loses nothing under that chord.</li><li>the SVG live preview; Compare two files;</li><li>hex editing;</li><li>the missing-language highlighting sub-task (§2.1).</li></ul>Depends on W3-14 and W3-06b. Its old core (tree, save, autosave, size bands, view-only list) is W3-14. |
+| **W4-03** | Depends on W3-14 instead of W4-02. The clean reload and the dirty banner move to W3-14. **Merged** (e7201a3): "Edited by <chat>" marks, changed-line marks, Revert per hunk and file, the review queue, line comments and range chips, and the `diff` and `review` tab kinds. Moved to W4-03b: attribution as "chat X (command)" and "outside Monolith", the proposed-edit view and the dirty-file card warning, Follow the agent, chips withheld for Read-denied files, and shell-made changes in the queue. It adds "Edit with Claude…" on a selection: a composer draft with the range chip, nothing sent (C4). |
+| **W4-04** | Depends on W3-14 instead of W4-02. **No `gix`** (lead decision at the merge, 2026-11-24): the user's own `git.exe`, through `monolith-git`, stays the only git engine. It is fast enough: 10k commits show rows after about 850 ms, and normal scrolling has a frame p95 of 6.2 ms. **Merged** (e101c54). What it left moved to W4-04b. Adds branch create (rename and delete are in W4-04b), and, because the user asked for it (2026-11-24), each repo's full Git view as its own tab with the repository history as a commit graph. It is GitKraken-style in function only: our own design, with no copied look or branding. The tab has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. The tab is read-mostly: write actions stay as W4-04 defines them, with no fetch, pull or push unless the user decides otherwise later (C12). **Accept** adds: the graph renders a repo with 10k commits smoothly, with virtualised rows. Registers the Git view in the context panel's project section (`PROJECT_VIEWS`: it fills `PROJECT_VIEW_VIEWS.git` and turns on `PROJECT_VIEW_SHOWN.git`, both one line) and fills the `gitRepo` tab kind (`CENTER_TAB_VIEWS.gitRepo`), which W3-13 phase B left as a placeholder that nothing opens yet. Remote operations, stash and PRs go to W5-08. |
 | **W4-05** | Depends on W3-06a and W3-14 instead of W4-02. The Rust half (`index.rs`, `search.rs`) may fork right after W3-06a; the UI half rebases on W3-14. Registers the Search view in the context panel's project section (`PROJECT_VIEWS`, one line each in `PROJECT_VIEW_VIEWS` and `PROJECT_VIEW_SHOWN`). Workspace symbols come from W4-10. |
 | **W4-08b** | Registers the `browser` tab kind in W3-13's strip instead of rebasing on W4-02. |
 | **W5-04** | **Merged** (632d477): glTF, GLB and VRM, OBJ, STL, PLY, FBX and 3MF, and "Open in FreeCAD". IFC (`web-ifc`, MPL-2.0), DXF (`dxf-parser`, MIT) and the other loaders moved to W5-04b. |
@@ -964,7 +964,7 @@ These rows take the next free numbers at merge: the shell PTY rows became ADR 00
 | Threat | Mitigation | WP |
 |---|---|---|
 | Language servers, task runners, debug adapters, formatters and LibreOffice run repository code or open hostile documents | Trusted folders only; a confirmation per server and folder, and per task command line; project-local binaries count as repository code; LibreOffice runs headless on a temp copy (ide I10, L16) | W4-10, W4-11, W4-12, W6-06, W5-05b |
-| Tampered or substituted server downloads: a compromised release, a network attacker, a file planted in the store | Official hosts only, over HTTPS; a pinned version and SHA-256 in the reviewed catalog; the publisher's digest or signature where one exists; verified before extraction; zip-slip and reparse-point checks; a hash check before the first start in each app run; the protected DACL of `DARDANUS_HOME` | W4-12 |
+| Tampered or substituted server downloads: a compromised release, a network attacker, a file planted in the store | Official hosts only, over HTTPS; a pinned version and SHA-256 in the reviewed catalog; the publisher's digest or signature where one exists; verified before extraction; zip-slip and reparse-point checks; a hash check before the first start in each app run; the protected DACL of `MONOLITH_HOME` | W4-12 |
 | The manager as a network surface | Requests only on a click or the opt-in update check; a host allowlist per catalog entry; no cookies; a plain user agent; no Anthropic or OpenAI host (a catalog test) | W4-12 |
 | npm install scripts and dependency trees | Zero-dependency packages without npm; otherwise `npm ci --ignore-scripts` from a reviewed lockfile with the pinned Node | W4-12 |
 | Server-driven edits and navigation: unsolicited `workspace/applyEdit`, file URIs outside the roots, `window/showDocument` to external URLs, hover Markdown | Edits only in response to a user command, through the guard and the version-checked save path; external URIs through the link dialog; the safe renderer (T8) | W4-10 |
@@ -996,7 +996,7 @@ No licence-exception ADR is planned (U5).
 |---|---|---|---|
 | W3-13 | **yes** (phase A) | the design note, the static mock, the screenshots | phase B waits for the user's review |
 | W3-15 | **yes** | `shells.rs`, shell detection, the environment, the write counter, `TerminalPanel.svelte` and the tests | the two registration lines wait for W3-13 phase B |
-| W4-12 | **yes** | `crates/dardanus-lsp-manager/`: catalog, fetch, verify, extract, store, runtimes; tests against a local HTTP fixture server; the `ServerLaunch` contract and stub resolver in `docs/design/lsp.md` | the first-open prompt waits for W3-14; launching waits for W4-10 |
+| W4-12 | **yes** | `crates/monolith-lsp-manager/`: catalog, fetch, verify, extract, store, runtimes; tests against a local HTTP fixture server; the `ServerLaunch` contract and stub resolver in `docs/design/lsp.md` | the first-open prompt waits for W3-14; launching waits for W4-10 |
 | W3-14 | no | — | W3-06a and W3-13 phase B (its Rust half only needs W3-06a) |
 | W4-05 | no | — | its Rust half waits for W3-06a |
 | Everything else in the track | no | — | §4.2 |
@@ -1017,26 +1017,26 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 
 | Order | WP | Forks after | Main files | Shared with |
 |---|---|---|---|---|
-| 1 | W3-06a (running) | W3-00 | `crates/dardanus-workspace/` (new), `dardanus-core/src/workspace.rs`, `src-tauri/src/{workspace,fsproto}.rs`, `tauri.conf.json` | none of the IDE lanes |
+| 1 | W3-06a (running) | W3-00 | `crates/monolith-workspace/` (new), `monolith-core/src/workspace.rs`, `src-tauri/src/{workspace,fsproto}.rs`, `tauri.conf.json` | none of the IDE lanes |
 | 2 | W3-13 A, then B | now; B after the user's review | A: `docs/design/ide-layout*`, `spikes/ide-layout-mock/`. B: `AppShell.svelte`, `components/layout/*`, `stores/{ui,layout}.svelte.ts`, `lib/keys.ts`, `Sidebar.svelte` (view header), `lib/workspace/{ports,ipc}.ts` | none (UI only, disjoint from W3-06a) |
 | 2' | W3-15 | now; registration after W3-13 B | `src-tauri/src/shells.rs`, `lib/terminal/*`, `components/terminal/*` | `ipc/acl_commands.rs`; `package.json` (xterm addons) |
-| 2'' | W4-12 | now; prompt after W3-14 | `crates/dardanus-lsp-manager/`, `src-tauri/src/lsp_manager.rs`, `components/settings/languages/*` (section shell, servers panel), `docs/design/lsp.md` | `Cargo.toml` members; `ipc/acl_commands.rs`; `SETTINGS_SECTIONS` (one line) |
-| 3 | W3-14 | W3-06a + W3-13 B (Rust half: W3-06a) | `dardanus-workspace/src/{write,ops}.rs`, the workspace command file, `lib/workspace/*`, `components/workspace/*`, `package.json` | `ipc/acl_commands.rs`; the crate's `lib.rs` `mod` lines |
-| 3' | W4-05 Rust half | W3-06a | `dardanus-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
+| 2'' | W4-12 | now; prompt after W3-14 | `crates/monolith-lsp-manager/`, `src-tauri/src/lsp_manager.rs`, `components/settings/languages/*` (section shell, servers panel), `docs/design/lsp.md` | `Cargo.toml` members; `ipc/acl_commands.rs`; `SETTINGS_SECTIONS` (one line) |
+| 3 | W3-14 | W3-06a + W3-13 B (Rust half: W3-06a) | `monolith-workspace/src/{write,ops}.rs`, the workspace command file, `lib/workspace/*`, `components/workspace/*`, `package.json` | `ipc/acl_commands.rs`; the crate's `lib.rs` `mod` lines |
+| 3' | W4-05 Rust half | W3-06a | `monolith-workspace/src/{index,search}.rs` | the crate's `lib.rs` `mod` lines |
 | 4 | W4-05 UI half | W3-14 | `components/workspace/{QuickOpen,SearchPanel}.svelte`, the Search view (context panel), the composer `@` source | `ChatComposer.svelte` (one line, through the slot) |
 | 4' | W3-06b | W3-13 B (soft W3-14) | `components/workspace/viewers/*`, `components/chat/rows/*`, `ChatComposer.svelte`, `lib/markdown.ts` | `ChatComposer.svelte` with W4-05 |
-| 4'' | W4-04 | W3-14 | `crates/dardanus-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (no `gix`) |
+| 4'' | W4-04 | W3-14 | `crates/monolith-git/`, `src-tauri/src/git.rs`, `components/git/*` | none (no `gix`) |
 | 5 | W4-03 | W3-14 (soft W4-04 for local history) | `lib/workspace/attribution.ts`, `components/workspace/{MergeEditor,ReviewTab}.svelte`, cards, fake-claude file writes | `EDITOR_EXTENSIONS` (one line) |
-| 5' | W4-10 | W3-14 + W3-13 B; W4-12's contract (stub) | `crates/dardanus-lsp/`, `crates/fake-lsp/`, `src-tauri/src/lsp.rs`, `lib/workspace/lsp/*`, `components/workspace/lsp/*`, Problems, `components/settings/languages/FeaturesPanel.svelte` | `Cargo.toml` members; `EDITOR_EXTENSIONS`; the Languages section (W4-12 owns the shell) |
-| 5'' | W4-11 | W3-15 | `dardanus-workspace/src/tasks/`, `src-tauri/src/tasks.rs`, `components/workspace/run/*` | Problems panel (W4-10 owns it; W4-11 adds a source) |
+| 5' | W4-10 | W3-14 + W3-13 B; W4-12's contract (stub) | `crates/monolith-lsp/`, `crates/fake-lsp/`, `src-tauri/src/lsp.rs`, `lib/workspace/lsp/*`, `components/workspace/lsp/*`, Problems, `components/settings/languages/FeaturesPanel.svelte` | `Cargo.toml` members; `EDITOR_EXTENSIONS`; the Languages section (W4-12 owns the shell) |
+| 5'' | W4-11 | W3-15 | `monolith-workspace/src/tasks/`, `src-tauri/src/tasks.rs`, `components/workspace/run/*` | Problems panel (W4-10 owns it; W4-11 adds a source) |
 | 6 | W4-02 | W3-14 + W3-06b | `components/workspace/settings/*`, drafts in the crate, the Editor settings section | `EDITOR_EXTENSIONS`, `package.json` |
 | 6' | W4-01 | W3-06b (as planned) | `apps/desktop/src-viewers/`, `src-tauri/src/viewproto.rs`, `tauri.conf.json` | `tauri.conf.json` serial after W3-06a |
-| 6'' | W5-05a | W3-06a + W3-06b | `dardanus-workspace/src/preview/`, Rust-backed viewers | the crate's `lib.rs` `mod` lines |
+| 6'' | W5-05a | W3-06a + W3-06b | `monolith-workspace/src/preview/`, Rust-backed viewers | the crate's `lib.rs` `mod` lines |
 | 7 | W5-04, W5-05b | W4-01 | `src-viewers/` pages (one page per WP) | `src-viewers/package.json` |
 | 8 | W5-09 | W5-05b + W3-14 | `components/workspace/notebook/*` | none |
-| 8' | W5-08 | W4-04 | `dardanus-git/src/{remote,stash}.rs` | `components/git/*` (owner W4-04) |
+| 8' | W5-08 | W4-04 | `monolith-git/src/{remote,stash}.rs` | `components/git/*` (owner W4-04) |
 | 9 | W5-06 | W4-10 + W5-01 | SDK MCP plumbing | `structured/interactions.rs` (W5-01's rules) |
-| 10 | W6-06 | W4-10 + W4-11 | `debug.rs`, `components/workspace/debug/*` | `dardanus-lsp` framing |
+| 10 | W6-06 | W4-10 + W4-11 | `debug.rs`, `components/workspace/debug/*` | `monolith-lsp` framing |
 
 `CodeEditor.svelte` is the one real hotspot inside the IDE track. W3-14 exposes an extension registry, `EDITOR_EXTENSIONS`: a list of compartments that each WP adds to with one line. W4-02, W4-03, W4-04 (gutter), W4-10 and W5-09 then never edit the component itself.
 
@@ -1047,7 +1047,7 @@ A WP forks when its hard dependencies have merged (roadmap §2.1). Each lane bel
 | `components/AppShell.svelte` | Only W3-13 edits it. W3-06b, W3-11 (status bar), W4-02, W4-08b and W6-02 register into W3-13's registries. |
 | `stores/ui.svelte.ts` (`CENTER_TAB_KINDS`, `PANEL_TABS`, `PROJECT_VIEWS`, `BOTTOM_PANELS`; `SIDEBAR_VIEWS` was dropped in A2) | One registration line per WP. The centre tab strip with its tab-kind registry replaces roadmap §2.2's "W3-06b introduces the centre tab strip". |
 | The workspace command module in `src-tauri/src/` | Per-area files: `workspace/{fs,ops,search,preview,tasks}.rs`. If W3-06a lands a single `workspace.rs`, W3-14 splits it in its first commit. |
-| `crates/dardanus-workspace/src/lib.rs` | `mod` lines only; conflicts are line-level. |
+| `crates/monolith-workspace/src/lib.rs` | `mod` lines only; conflicts are line-level. |
 | `components/workspace/CodeEditor.svelte` | W3-14 owns it. Later WPs add to `EDITOR_EXTENSIONS`. |
 | `Cargo.toml` (`members`, `rust-version`) | Members are line-level (W4-10, W4-12, W6-06). `rust-version` changes only by ADR (W5-05a); W4-04 uses no `gix`. |
 | `apps/desktop/package.json`, `pnpm-lock.yaml` | As today: the lock is regenerated at merge. The licence list does not change (§2.12). |
@@ -1073,7 +1073,7 @@ The non-IDE packages keep their own order. W4-08b's tab-kind registration rebase
 | # | Question | Answer | What changed in this plan |
 |---|---|---|---|
 | U1 | Editor engine: CodeMirror 6 or Monaco? | **CodeMirror 6. L8 stands.** | Nothing. The editor-engine ADR (W3-14) records the answer. Reasons, unchanged: 5 MB with highlighting and 21 MB plain measured within budget (S-IDE-2); the core is 156 KB gz against Monaco's 2.4-3.7 MB of editor chunks plus a 6.6 MB TypeScript worker; and Monaco's built-in IntelliSense covers only TS, JS, CSS, HTML and JSON, while W4-10 brings language servers to every language. |
-| U2 | Language servers: detect, or ship? | **The app downloads and hosts them itself** ("нужно чтобы приложение могло скачивать само и хостить само"). This differs from the proposed default (detect only). | New W4-12, the language-server manager. Downloads happen on a click or after a per-language prompt, from official sources only, pinned and verified, stored under `<DARDANUS_HOME>\lsp\<server>\<version>\`. No automatic update checks. Servers run in the job under L16. Licences are listed and flagged. Installed servers are used when the user picks them. W4-10 loses detection and talks to hosted servers over an IPC channel, without W5-01. |
+| U2 | Language servers: detect, or ship? | **The app downloads and hosts them itself** ("нужно чтобы приложение могло скачивать само и хостить само"). This differs from the proposed default (detect only). | New W4-12, the language-server manager. Downloads happen on a click or after a per-language prompt, from official sources only, pinned and verified, stored under `<MONOLITH_HOME>\lsp\<server>\<version>\`. No automatic update checks. Servers run in the job under L16. Licences are listed and flagged. Installed servers are used when the user picks them. W4-10 loses detection and talks to hosted servers over an IPC channel, without W5-01. |
 | U3 | A shell terminal panel? | **Yes:** Ctrl+\`, hidden at start, never used for Claude chats. | W3-15 records it. This does **not** revert the 2026-11-22 decision "no terminal in the UI" for chats: chats keep no terminal view (ADR 0008), and the panel runs only the user's own shells. |
 | U4 | The layout | "в основном был agentic window, но чтобы я мог открывать и файлы и тд… табы, где чат с агентом будет дефолтным табом, а всё остальное это как в вс коде… нужно подумать". In English: mainly an agentic window, with tabs where the chat with the agent is the default tab and everything else works like VS Code; this needs more thought. | W3-13 owns the layout: a tabbed centre with the chat as the default pinned tab; files, previews, diffs, the git view and the browser as tabs beside it; optional splits; Files as a switchable sidebar view next to the chats tree; a bottom panel for Terminal, Problems and Output. Its phase A is a design note with mock screenshots for the user's review before any build-out. The separate "IDE layout" toggle of revision 1 is dropped. |
 | U5 | LGPL decoders (OCCT, `rawler`, libheif)? | **No LGPL exceptions** (the lead's default). | STEP and IGES go through the user's FreeCAD; RAW, HEIC and JXR through the Windows codecs (L12 unchanged). No licence-exception ADR. |
@@ -1147,11 +1147,11 @@ Registry data fetched on 2026-11-24:
 **Repository** (at `b08e528`):
 - `Cargo.toml` `rust-version = "1.91"`.
 - `deny.toml` allows exactly the brief §12.4 list.
-- `dardanus-pty`'s contract: `PtySession::spawn` with an absolute program, an explicit environment block and a kill-on-close job.
+- `monolith-pty`'s contract: `PtySession::spawn` with an absolute program, an explicit environment block and a kill-on-close job.
 - `src-tauri/src/terminals.rs` streams raw bytes over a `Channel` (`InvokeResponseBody::Raw`), today only for sign-in consoles.
 - `apps/desktop/package.json` pins `@xterm/xterm` 6.0.0, `@xterm/addon-fit` 0.11.0 and `@xterm/addon-unicode11` 0.9.0.
 - `stores/ui.svelte.ts` holds the `ViewEntry` registries `SETTINGS_SECTIONS` and `PANEL_TABS`.
-- `crates/dardanus-git` runs git with `GIT_TERMINAL_PROMPT=0` and stdin closed (worktrees.md).
+- `crates/monolith-git` runs git with `GIT_TERMINAL_PROMPT=0` and stdin closed (worktrees.md).
 - The `w3-06a` worktree had no commits beyond `80fa1a4` when this was written.
 
 **Added in revision 2** (fetched on 2026-11-24):
@@ -1190,6 +1190,6 @@ Registry data fetched on 2026-11-24:
   - `minisign-verify` 0.3.0, MIT.
 - **Repository** (at `7c24930`):
   - `cargo tree -i reqwest --target x86_64-pc-windows-msvc` prints nothing, so the Windows graph has no HTTP client.
-  - `dardanus_pty::process::PipeConfig` starts pipe children by absolute path, with a complete environment, in a kill-on-close job, with no console window.
+  - `monolith_pty::process::PipeConfig` starts pipe children by absolute path, with a complete environment, in a kill-on-close job, with no console window.
   - `lib/keys.ts` binds Ctrl+K and Ctrl+Shift+P to the palette, Ctrl+, to settings, Ctrl+B to the sidebar and Ctrl+Shift+N to a new chat; while a terminal has focus only the Ctrl+Shift chords act.
   - `lib/chat/composer.ts` uses Ctrl+J for a newline.

@@ -1,5 +1,5 @@
 //! Structured print mode: `-p --input-format stream-json --output-format stream-json`, the
-//! transport of Dardanus chats (ADR 0008). By default the frames follow what Claude Code
+//! transport of Monolith chats (ADR 0008). By default the frames follow what Claude Code
 //! 2.1.330 sends (docs/research/discovery-2026-11-22/protocol.md §1, its rows F1-F11, and
 //! the Agent SDK reference it cites); the fake's earlier shapes stay behind knobs.
 //!

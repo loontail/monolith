@@ -48,11 +48,11 @@ export const layout = area(['layout.'], {
   'layout.files.empty': 'This folder is empty.',
   'layout.files.failed': 'This folder could not be read.',
   'layout.files.refused.dataRoot':
-    "This folder is inside Dardanus's data folder, so Dardanus shows no files there.",
+    "This folder is inside Monolith's data folder, so Monolith shows no files there.",
   'layout.files.refused.denied':
-    'Dardanus does not open this folder, so it shows no files there. The folder is protected, or it links to a place Dardanus does not read.',
+    'Monolith does not open this folder, so it shows no files there. The folder is protected, or it links to a place Monolith does not read.',
   'layout.files.refused.unavailable':
-    'This folder is gone or could not be read, so Dardanus shows no files there.',
+    'This folder is gone or could not be read, so Monolith shows no files there.',
   'layout.files.truncated': 'Only the first entries are listed.',
   'layout.files.noProject': 'Pick a project to see its files.',
   'layout.files.changedBy': 'Changed by this chat',

@@ -54,7 +54,7 @@ export const browser = area(['browser.'], {
 
   'browser.start.title': 'New tab',
   'browser.start.body':
-    'Pages run in a browser of their own, apart from Dardanus and from your other browsers.',
+    'Pages run in a browser of their own, apart from Monolith and from your other browsers.',
   'browser.start.noSearch': 'No search engine is set: type an address.',
 
   'browser.smart.title': 'Use SmartScreen in this browser?',
@@ -63,7 +63,7 @@ export const browser = area(['browser.'], {
   'browser.smart.off': 'Leave it off',
   'browser.smart.on': 'Turn it on',
 
-  'browser.keep.ask': 'Keep the cookies of {name} after Dardanus closes?',
+  'browser.keep.ask': 'Keep the cookies of {name} after Monolith closes?',
   'browser.keep.note': 'Kept cookies can be read by other programs of your Windows account.',
   'browser.keep.yes': 'Keep them',
   'browser.keep.no': 'Do not keep',
@@ -141,8 +141,8 @@ export const browser = area(['browser.'], {
   'browser.reason.scheme': 'This kind of address does not open here.',
   'browser.reason.credentials': 'Addresses with a user name or password do not open here.',
   'browser.reason.vendor': 'AI vendor sites never open in this browser.',
-  'browser.reason.appHost': 'This address belongs to Dardanus itself.',
-  'browser.reason.appPort': 'This port belongs to Dardanus itself.',
+  'browser.reason.appHost': 'This address belongs to Monolith itself.',
+  'browser.reason.appPort': 'This port belongs to Monolith itself.',
   'browser.reason.localPage': 'This address exists only for its own page.',
   'browser.reason.offline': 'A page of your files is offline.',
   'browser.reason.managed': 'Your organization does not allow this site here.',
@@ -161,15 +161,15 @@ export const browser = area(['browser.'], {
   'browser.error.runtimeMissing': 'The browser engine’s runtime is not installed.',
   'browser.error.folderInUse': 'Another program holds this identity’s folder. Close it and try again.',
   'browser.error.folder': 'The browser’s folder cannot be used.',
-  'browser.error.notTied': 'The browser could not be tied to Dardanus, so it was not started.',
-  'browser.error.tampered': 'The browser started with settings Dardanus did not ask for, so it was ended.',
+  'browser.error.notTied': 'The browser could not be tied to Monolith, so it was not started.',
+  'browser.error.tampered': 'The browser started with settings Monolith did not ask for, so it was ended.',
   'browser.error.timeout': 'The browser did not answer in time.',
   'browser.error.stopped': 'The browser has stopped.',
   'browser.error.tabLimit': 'Twelve pages are open. Close one first.',
   'browser.error.noTab': 'This page is no longer open.',
   'browser.error.fileGone': 'This file is no longer there.',
   'browser.error.download': 'The file could not be saved.',
-  'browser.error.notCleared': 'Some files are still held. They are deleted when Dardanus starts again.',
+  'browser.error.notCleared': 'Some files are still held. They are deleted when Monolith starts again.',
   'browser.error.searchAddress': 'A search address starts with https:// and has one %s for the words.',
   'browser.error.failed': 'The browser could not do that.',
 
@@ -178,16 +178,16 @@ export const browser = area(['browser.'], {
   'browser.feature.location': 'Location',
   'browser.feature.clipboardRead': 'Clipboard',
 
-  'browser.link.pane': 'Open in Dardanus',
-  'browser.link.as': 'In Dardanus it would open as {name}.',
+  'browser.link.pane': 'Open in Monolith',
+  'browser.link.as': 'In Monolith it would open as {name}.',
 
   'browser.section': 'Browser',
   'browser.section.body':
-    'The browser inside Dardanus. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
+    'The browser inside Monolith. Its pages, cookies and storage are its own: nothing is shared with your other browsers.',
   'browser.setting.links': 'Web links of a chat',
   'browser.setting.links.note': 'The dialog with the full address always comes first.',
   'browser.setting.links.system': 'System browser',
-  'browser.setting.links.pane': 'Dardanus',
+  'browser.setting.links.pane': 'Monolith',
   'browser.setting.search': 'Search engine',
   'browser.setting.search.note': 'What you type and that is not an address goes there. None sends nothing.',
   'browser.setting.search.none': 'None',
@@ -205,7 +205,7 @@ export const browser = area(['browser.'], {
   'browser.identities': 'Identities',
   'browser.identities.note':
     'One per account, and a clean one that keeps nothing. Data that is kept can be read by other programs of your Windows account.',
-  'browser.identities.keep': 'Keep cookies after Dardanus closes',
+  'browser.identities.keep': 'Keep cookies after Monolith closes',
   'browser.identities.sites': 'Sites',
   'browser.identities.noSites': 'No site was given anything.',
   'browser.identities.allowed': 'allowed',

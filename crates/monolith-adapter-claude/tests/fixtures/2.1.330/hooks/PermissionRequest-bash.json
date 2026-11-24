@@ -1,0 +1,67 @@
+{
+  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
+  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
+  "cwd": "C:\\work\\demo",
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "rm -rf node_modules",
+    "description": "Remove node_modules directory"
+  },
+  "permission_suggestions": [
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash",
+          "ruleContent": "rm -rf node_modules"
+        }
+      ],
+      "behavior": "allow",
+      "destination": "localSettings"
+    },
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash",
+          "ruleContent": "rm -rf node_modules"
+        }
+      ],
+      "behavior": "allow",
+      "destination": "projectSettings"
+    },
+    {
+      "type": "setMode",
+      "mode": "acceptEdits",
+      "destination": "session"
+    },
+    {
+      "type": "setMode",
+      "mode": "bypassPermissions",
+      "destination": "session"
+    },
+    {
+      "type": "addDirectories",
+      "directories": [
+        "C:\\work\\other"
+      ],
+      "destination": "session"
+    },
+    {
+      "type": "futureType",
+      "destination": "session"
+    },
+    {
+      "type": "addRules",
+      "rules": [
+        {
+          "toolName": "Bash"
+        }
+      ],
+      "behavior": "allow",
+      "destination": "elsewhere"
+    }
+  ]
+}

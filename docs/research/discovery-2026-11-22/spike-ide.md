@@ -41,7 +41,7 @@ Method notes:
      and the ACL refuses it. That is the fix for W4-01 (rows 2.1 and 2.2).
 2. **Frames run out of process** on WebView2 157 (row 2.3). A 100 MB ArrayBuffer crosses
    processes in about 62 ms each way (row 2.6).
-3. **The `dardanus-fs` design works as written.** Range seeking, CORS for canvas and WebGL,
+3. **The `monolith-fs` design works as written.** Range seeking, CORS for canvas and WebGL,
    the label check, tokens and caps all pass (rows 1.2 to 1.6). Two details change:
    - frames inside the main webview pass the label check;
    - suffix and multi-part ranges are preflighted.
@@ -67,7 +67,7 @@ Method notes:
 
 ## Results
 
-### S-IDE-1: the `dardanus-fs` protocol
+### S-IDE-1: the `monolith-fs` protocol
 
 | # | Check | Result | Evidence |
 |---|---|---|---|
@@ -79,14 +79,14 @@ Method notes:
 | 1.6 | Methods, Range edge cases, headers | **pass**, with notes | CSP-bypassed `fetch` over CDP; statuses read from the Rust log: <ul><li>HEAD: 200, with or without `Content-Length`.</li><li>`bytes=0-99`: 206, 100 B. `bytes=-100`: 206, 100 B. `bytes=0-`: 206, 1 MiB. Past the end: 416. `bytes=0-1,5-6`: 206 (the first part only).</li><li>POST: 405.</li><li>An `X-Test` header: the preflight got 204 and the browser sent no GET.</li></ul> Suffix and multi-part ranges are not CORS-safelisted, so they were **preflighted** (OPTIONS 204, then GET). Media elements sent no preflight. Error responses carry no ACAO, so JS sees a network error. `Sec-Fetch-Dest` was **absent** from every request WebView2 handed to the handler, whatever the destination (video, image, frame, script, worker); `-Site` and `-Mode` were not logged. |
 | 1.7 | Main page refuses wasm | **pass** | `WebAssembly.instantiate` throws `CompileError` (no `'wasm-unsafe-eval'`). Tauri adds three `sha256` hashes of its own init scripts to `script-src`. |
 
-### S-IDE-1: `dardanus-view` frames
+### S-IDE-1: `monolith-view` frames
 
 Frame variants:
 
 | Variant | Origin | Sandbox | CSP |
 |---|---|---|---|
-| `view` | `http://dardanus-view.localhost`, a Tauri-registered custom protocol | `allow-scripts allow-same-origin` | frame CSP of ide §5.4 |
-| `view2` | `http://dardanus-view2.localhost`, a WebView2 `WebResourceRequested` handler of our own; Tauri does not know the host | same | same |
+| `view` | `http://monolith-view.localhost`, a Tauri-registered custom protocol | `allow-scripts allow-same-origin` | frame CSP of ide §5.4 |
+| `view2` | `http://monolith-view2.localhost`, a WebView2 `WebResourceRequested` handler of our own; Tauri does not know the host | same | same |
 | `view-nocsp` | as `view` | same | none (control) |
 | `view-selfconnect` | as `view` | same | frame CSP with `connect-src 'self'` |
 | `opaque` | as `view` | `allow-scripts` only | frame CSP |
@@ -96,10 +96,10 @@ In every variant, `probe.js` plays hostile content.
 | # | Check | Result | Evidence |
 |---|---|---|---|
 | 2.1 | No `window.__TAURI_INTERNALS__` in the frame | **fail** | Present in every variant, with `invoke`, `ipc`, `postMessage`, `transformCallback` and `metadata` (window and webview `main`); also `isTauri`, `window.ipc` and `window.chrome.webview.postMessage`. Workers get none. **Cause:** wry 0.57.3 adds every init script with `AddScriptToExecuteOnDocumentCreated`. Its docs say "Windows: scripts are always added to subframes regardless of the `for_main_frame_only` option", and Tauri 2.12.7 relies on `for_main_frame_only: true` (`manager/webview.rs` `main_frame_script`). |
-| 2.2 | Tauri IPC from the frame is refused | **fail for `view`; pass for `view2`** | **`view`:**<ul><li>With the frame CSP, the frame's own `invoke` got no answer: `connect-src 'none'` blocked the `fetch` to `ipc.localhost`, and the `postMessage` fallback, `window.ipc.postMessage` and `chrome.webview.postMessage` never reached Rust (WebView2 raises iframe messages on `CoreWebView2Frame`, which wry does not subscribe to).</li><li>The **invoke key was captured** by wrapping `window.fetch` before calling `invoke` (1 of 1).</li><li>A module worker whose script response carried **no CSP** POSTed to `http://ipc.localhost/spike_ping` with that key, and **the command ran in Rust** (Origin `http://dardanus-view.localhost`, webview `main`). `plugin:app\|version` answered `"0.0.0"`.</li><li>Without the frame CSP (`view-nocsp`), the plain `__TAURI_INTERNALS__.invoke` answered `"pong"`.</li><li>**Cause:** `Webview::is_local_url` counts `http://<registered scheme>.localhost` as Local, and Local requests pass app commands when the app has no ACL manifest (Dardanus has none) and get the main window's capabilities.</li></ul>**`view2`:** the same worker with the same key was refused: `spike_ping not allowed. Plugin not found` and `app.version not allowed on window "main"…`. Tauri classified it as Remote; no ping arrived. **`opaque`:** no ping (its http workers cannot even be built). |
+| 2.2 | Tauri IPC from the frame is refused | **fail for `view`; pass for `view2`** | **`view`:**<ul><li>With the frame CSP, the frame's own `invoke` got no answer: `connect-src 'none'` blocked the `fetch` to `ipc.localhost`, and the `postMessage` fallback, `window.ipc.postMessage` and `chrome.webview.postMessage` never reached Rust (WebView2 raises iframe messages on `CoreWebView2Frame`, which wry does not subscribe to).</li><li>The **invoke key was captured** by wrapping `window.fetch` before calling `invoke` (1 of 1).</li><li>A module worker whose script response carried **no CSP** POSTed to `http://ipc.localhost/spike_ping` with that key, and **the command ran in Rust** (Origin `http://monolith-view.localhost`, webview `main`). `plugin:app\|version` answered `"0.0.0"`.</li><li>Without the frame CSP (`view-nocsp`), the plain `__TAURI_INTERNALS__.invoke` answered `"pong"`.</li><li>**Cause:** `Webview::is_local_url` counts `http://<registered scheme>.localhost` as Local, and Local requests pass app commands when the app has no ACL manifest (Monolith has none) and get the main window's capabilities.</li></ul>**`view2`:** the same worker with the same key was refused: `spike_ping not allowed. Plugin not found` and `app.version not allowed on window "main"…`. Tauri classified it as Remote; no ping arrived. **`opaque`:** no ping (its http workers cannot even be built). |
 | 2.3 | The frame runs out of process (Site Isolation) | **pass** | <ul><li>CDP `Target.getTargets` lists each frame (`view`, `view2`, `opaque`) as its own `iframe` target. `Page.getFrameTree` of the app page lists no child frames.</li><li>A 1.5 s busy loop in the frame left the parent's 4 ms timer with a largest gap of 5.9, 6.4 and 6.5 ms; the control (busy parent) gave 1500 ms.</li><li>A transferred 100 MB buffer moved 100 MB of private memory from the parent's renderer PID to another renderer PID.</li><li>Renderer count went from 3 to 4 (process reuse makes counts a weak signal).</li></ul> |
 | 2.4 | Module scripts, workers and wasm under the frame CSP, `'wasm-unsafe-eval'` only there | **pass**, with three caveats | Static and dynamic `import` work; module, classic and blob workers run; `WebAssembly.instantiate` from bytes works in the frame and in every worker; `eval` and `new Function` are blocked; the main page refuses wasm (1.7). Caveats:<ul><li>`connect-src 'none'` blocks fetching a `.wasm` (`instantiateStreaming(fetch(…))` fails); `connect-src 'self'` allows it.</li><li>A dedicated worker takes its CSP from **its own script response**: served with the header it is restricted; served without, it may `eval`, `fetch` and call IPC (2.2). Blob workers inherit the frame's policy.</li><li>An opaque-origin frame (no `allow-same-origin`) cannot construct http workers (`SecurityError`), only blob workers, and needs ACAO for module scripts.</li></ul> |
-| 2.5 | `frame-src` enforced on the frame's own navigations | **pass** | The frame set `location.href` itself, from both view origins:<ul><li>App origin, `dardanus-fs` origin, `http://127.0.0.1:9/` and a `data:` URL: blocked. Each raised a `frame-src` violation in the parent, and no request reached the fs handler.</li><li>The other view origin: allowed, because both are in the spike's `frame-src`.</li><li>`about:blank`: allowed (CSP does not cover it).</li></ul> Inside the frame: a nested frame is blocked by its own `frame-src 'none'`; `window.open` returns `null`; top navigation throws `SecurityError`; an fs image with a valid token is blocked by `img-src`. |
+| 2.5 | `frame-src` enforced on the frame's own navigations | **pass** | The frame set `location.href` itself, from both view origins:<ul><li>App origin, `monolith-fs` origin, `http://127.0.0.1:9/` and a `data:` URL: blocked. Each raised a `frame-src` violation in the parent, and no request reached the fs handler.</li><li>The other view origin: allowed, because both are in the spike's `frame-src`.</li><li>`about:blank`: allowed (CSP does not cover it).</li></ul> Inside the frame: a nested frame is blocked by its own `frame-src 'none'`; `window.open` returns `null`; top navigation throws `SecurityError`; an fs image with a valid token is blocked by `img-src`. |
 | 2.6 | 100 MB ArrayBuffer through `postMessage` | **pass** | Transferred, 3 rounds:<ul><li>parent to frame 61-64 ms; frame to parent 65-68 ms; round trip 126-131 ms;</li><li>the `postMessage` call itself 0.1 ms;</li><li>the parent's buffer detached; every 1 MiB sample intact.</li></ul> Not transferred (a copy): 145-148 ms, and the parent keeps its copy. 100 MB allocated in the frame reached the parent in 68 ms. `view2` measured the same (66 and 63 ms). Memory: the transfer is a cross-process copy, about 1.6 GB/s: +100 MB in the frame's renderer, −100 MB in the parent's. |
 
 ### S-IDE-2: CodeMirror 6
@@ -213,7 +213,7 @@ By work package: W4-01 items 1-10; W3-06a items 11-15 (file protocol) and 21-27
 
 1. **Serve the viewer pages from a host Tauri does not register.**
    - Install our own WebView2 `WebResourceRequested` handler on the main webview for
-     `http://dardanus-view.localhost/*`. The spike's `rawview.rs` does it in about 80 lines
+     `http://monolith-view.localhost/*`. The spike's `rawview.rs` does it in about 80 lines
      through `Webview::with_webview`, using `AddWebResourceRequestedFilterWithRequestSourceKinds`
      with `…_CONTEXT_ALL` and `…_SOURCE_KINDS_ALL` so frames and workers are covered.
    - Do not use `register_*_uri_scheme_protocol` for it. A Tauri-registered host makes frame
@@ -231,7 +231,7 @@ By work package: W4-01 items 1-10; W3-06a items 11-15 (file protocol) and 21-27
    2.12.7 relies on it for its IPC script. That puts the invoke key in cross-origin frames.
    This is a security report for the lead to file (Tauri's private advisory channel), not a
    public issue.
-4. **Send the frame CSP on every `dardanus-view` response**, including module and worker
+4. **Send the frame CSP on every `monolith-view` response**, including module and worker
    scripts. A dedicated worker takes its policy from its own script response (2.4).
 5. **Use `connect-src 'self'` instead of `'none'`** in viewer pages that load their own wasm.
    pdf.js's decoders are one case. `fetch` of a `.wasm` is a connect (2.4). `'self'` is the
@@ -249,7 +249,7 @@ By work package: W4-01 items 1-10; W3-06a items 11-15 (file protocol) and 21-27
    - Keep the 64 MiB switch to capability URLs; the reason is peak memory, not time. Each
      transfer is a cross-process copy, so the parent and the frame both hold the bytes while
      it runs.
-10. **Frames pass the fs label check** (1.4). Keep `dardanus-fs` out of viewer CSPs except
+10. **Frames pass the fs label check** (1.4). Keep `monolith-fs` out of viewer CSPs except
     `/c/` capability URLs, for the pages that stream. `/c/` answers with
     `Access-Control-Allow-Origin` set to the view origin.
 

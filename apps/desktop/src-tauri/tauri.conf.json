@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Dardanus",
+  "productName": "Monolith",
   "version": "0.1.0",
-  "identifier": "dev.dardanus.desktop",
+  "identifier": "dev.monolith.desktop",
   "build": {
     "beforeDevCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/prepare-native.ps1 && pnpm -C src-viewers build && pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Dardanus",
+        "title": "Monolith",
         "width": 1280,
         "height": 820,
         "minWidth": 900,
@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://dardanus-fs.localhost; media-src 'self' blob: http://dardanus-fs.localhost; font-src 'self' http://dardanus-fs.localhost; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost; frame-src http://dardanus-view.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://monolith-fs.localhost; media-src 'self' blob: http://monolith-fs.localhost; font-src 'self' http://monolith-fs.localhost; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost; frame-src http://monolith-view.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

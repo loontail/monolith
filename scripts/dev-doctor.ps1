@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Check the Dardanus development environment (brief B1) and the user checkpoint U1.
+    Check the Monolith development environment (brief B1) and the user checkpoint U1.
 
 .DESCRIPTION
     Prints one line per item with OK / MISSING / WARN:
@@ -19,7 +19,7 @@
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
-Import-Module (Join-Path $PSScriptRoot 'lib\DardanusDev.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'lib\MonolithDev.psm1') -Force -DisableNameChecking
 
 $profiles = @($args | ForEach-Object { [string]$_ })
 if ($profiles.Count -eq 0) { $profiles = @('spike-a', 'spike-b') }
@@ -71,9 +71,9 @@ foreach ($key in @('HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F30
 if ($wv) { Report 'OK' 'WebView2 Runtime' $wv } else { Report 'MISSING' 'WebView2 Runtime' '' }
 
 # Claude Code installs (versions read with the clean environment of the sandbox profile)
-$child = New-DardanusChildEnvironment
+$child = New-MonolithChildEnvironment
 Initialize-DevProfile $child.ProfileId | Out-Null
-$scratch = Join-Path (Get-DardanusDevRoot) 'scratch'
+$scratch = Join-Path (Get-MonolithDevRoot) 'scratch'
 if (-not (Test-Path -LiteralPath $scratch)) { New-Item -ItemType Directory -Path $scratch -Force | Out-Null }
 $installs = @(Get-ClaudeInstallCandidates $child.Variables)
 $atGate = @()
@@ -95,7 +95,7 @@ if ($atGate.Count -gt 0) {
         try {
             $paths = Get-DevProfilePaths $p
             if (-not (Test-Path -LiteralPath $paths.ConfigDir)) { Report 'MISSING' "profile $p" ("not created; run scripts\login-profile.ps1 $p"); continue }
-            $env2 = New-DardanusChildEnvironment -ProfileId $p
+            $env2 = New-MonolithChildEnvironment -ProfileId $p
             Assert-DevProfileSignedIn -Exe $atGate[0] -Environment $env2.Variables -Paths $paths -WorkingDirectory $scratch
             Report 'OK' "profile $p" 'signed in (authMethod claude.ai, own config folder)'
         } catch {

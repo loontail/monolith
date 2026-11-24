@@ -1,6 +1,6 @@
 <script lang="ts">
   // The one-time Fable confirmation (roadmap L18, ux-audit P0-5, amendments CLN-23): in
-  // Dardanus chats (`claude -p`) Claude Code bills a Fable request that needs usage credits
+  // Monolith chats (`claude -p`) Claude Code bills a Fable request that needs usage credits
   // without asking, so the first Fable pick of a chat, and of a home draft, says so in plain
   // words. It is information: "Use" continues the user's pick (a model change only), "Keep"
   // changes nothing. It sends no message, answers no CLI dialog, and never offers to buy or

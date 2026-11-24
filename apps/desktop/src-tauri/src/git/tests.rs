@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Instant;
 
-use dardanus_core::{Paths, Project, ProjectId, Worktree, WorktreeId};
+use monolith_core::{Paths, Project, ProjectId, Worktree, WorktreeId};
 
 use super::*;
 
@@ -105,22 +105,22 @@ fn a_project_lists_its_root_nested_repositories_and_worktrees_with_their_status(
     std::fs::write(f.repo.join("notes.md"), "n\n").unwrap();
     // Ignored: not listed.
     f.init(&f.repo.join("target").join("gen"));
-    // A Dardanus worktree (outside the project folder) with a chat, and an external one.
+    // A Monolith worktree (outside the project folder) with a chat, and an external one.
     let wt = f.tmp.path().join("dh").join("worktrees").join("cedar");
-    f.git(&f.repo, &["worktree", "add", "-q", "-b", "dardanus/cedar", wt.to_str().unwrap()]);
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "monolith/cedar", wt.to_str().unwrap()]);
     let ext = f.tmp.path().join("elsewhere");
     f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", ext.to_str().unwrap()]);
     let row = Worktree {
         id: WorktreeId::new("wt-1"),
         project_id: f.project.id.clone(),
         path: normalize_cwd(&wt).unwrap(),
-        branch: "dardanus/cedar".into(),
+        branch: "monolith/cedar".into(),
         base: "main".into(),
         base_commit: None,
         main_checkout: f.repo.clone(),
         subdir: String::new(),
         ports: None,
-        created_at: dardanus_adapter_claude::session::now(),
+        created_at: monolith_adapter_claude::session::now(),
         removed_at: None,
     };
     f.rt.db().unwrap().upsert_worktree(&row).unwrap();
@@ -142,9 +142,9 @@ fn a_project_lists_its_root_nested_repositories_and_worktrees_with_their_status(
     let worktrees: Vec<&RepoView> = list.repos.iter().filter(|r| r.kind == RepoKind::Worktree).collect();
     assert_eq!(worktrees.len(), 2);
     assert!(worktrees.iter().all(|w| w.parent.as_deref() == Some(root.id.as_str())));
-    let dardanus = worktrees.iter().find(|w| w.name == "cedar").unwrap().worktree.as_ref().unwrap();
-    assert_eq!(dardanus.origin, WorktreeOrigin::Dardanus);
-    assert_eq!(dardanus.worktree_id, Some(WorktreeId::new("wt-1")));
+    let monolith = worktrees.iter().find(|w| w.name == "cedar").unwrap().worktree.as_ref().unwrap();
+    assert_eq!(monolith.origin, WorktreeOrigin::Monolith);
+    assert_eq!(monolith.worktree_id, Some(WorktreeId::new("wt-1")));
     let external = worktrees.iter().find(|w| w.name == "elsewhere").unwrap();
     assert_eq!(external.worktree.as_ref().unwrap().origin, WorktreeOrigin::External);
     assert_eq!(external.status.as_ref().unwrap().branch.as_deref(), Some("side"));
@@ -230,7 +230,7 @@ fn git_stage_blocking(f: &Fixture, id: &str, paths: &[&str]) -> RepoStatus {
     stage_blocking(&f.rt, &f.view, id, &paths, &[]).unwrap()
 }
 
-fn detail(f: &Fixture, id: &str, commit: &str) -> dardanus_git::CommitDetails {
+fn detail(f: &Fixture, id: &str, commit: &str) -> monolith_git::CommitDetails {
     let entry = f.view.entry(id).unwrap();
     f.rt.worktrees.git(&f.rt).unwrap().commit_details(&entry.path, commit).unwrap()
 }
@@ -439,9 +439,9 @@ fn a_worktree_whose_main_repository_is_refused_does_not_slip_through() {
         assert_eq!(run(&f, "held").unwrap_err().code.as_deref(), Some("repoRefused"), "{name}");
     }
 
-    // The main project itself, refused, and its Dardanus worktree, whose own folder is allowed.
+    // The main project itself, refused, and its Monolith worktree, whose own folder is allowed.
     let own = f.tmp.path().join("dh").join("worktrees").join("pine");
-    f.git(&main, &["worktree", "add", "-q", "-b", "dardanus/pine", own.to_str().unwrap()]);
+    f.git(&main, &["worktree", "add", "-q", "-b", "monolith/pine", own.to_str().unwrap()]);
     let list = f.list_at("main", &main);
     assert_eq!((list.refused, list.repos.len()), (Some(RootRefusal::DataRoot), 0));
     assert_eq!(f.view.ws.folder_refusal(&own), None);

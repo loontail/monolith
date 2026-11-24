@@ -30,7 +30,7 @@ Repository-local git settings applied in B0: `core.hooksPath=.githooks`, `core.a
 |---|---|---|---|
 | npm (first on PATH via the `claude` / `claude.cmd` shims in `C:\nvm4w\nodejs`) | `C:\nvm4w\nodejs\node_modules\@anthropic-ai\claude-code\bin\claude.exe` | 2.1.195 | **below** |
 | native | `%USERPROFILE%\.local\bin\claude.exe` (versions folder holds only 2.1.177) | 2.1.177 | **below** |
-| VS Code extension (bundled, not a user CLI install; Dardanus never launches it) | `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-2.1.330-win32-x64\resources\native-binary\claude.exe` | 2.1.330 | at gate; used once for `--help` in B2 |
+| VS Code extension (bundled, not a user CLI install; Monolith never launches it) | `%USERPROFILE%\.vscode\extensions\anthropic.claude-code-2.1.330-win32-x64\resources\native-binary\claude.exe` | 2.1.330 | at gate; used once for `--help` in B2 |
 
 The latest published version (npm `latest`) is 2.1.330. The Claude desktop app (MSIX) runs its own `claude.exe` under `WindowsApps`; it is not a CLI install. Versions were read with `--version` through `scripts/clean-env.ps1` under the throwaway dev profile `probe` (no model calls, see `spikes.md`).
 

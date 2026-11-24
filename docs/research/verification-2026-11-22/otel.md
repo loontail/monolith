@@ -8,8 +8,8 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
 
 - **[high] §A.6 bullet 1; §A.10 managed env** (OTEL-03, OTEL-01)
   - **Current fact:** the gate "neither `CLAUDE_CODE_ENABLE_TELEMETRY` nor any `OTEL_*`" misses keys that also decide where telemetry goes.
-    - The admin telemetry unit includes `ENABLE_BETA_TRACING_DETAILED` and `BETA_TRACING_ENDPOINT`. When that pair is active, logs and traces go to `BETA_TRACING_ENDPOINT` instead of through the exporters, so Dardanus's receiver loses the event stream. Interactive sessions also need the org to be allowlisted.
-    - A source that delivers the top-level key `otelHeadersHelper` also claims the unit. No page says the helper removes Dardanus's endpoint, so the org's helper headers would probably reach Dardanus's receiver (an inference). How they combine with Dardanus's `Authorization` header is undocumented.
+    - The admin telemetry unit includes `ENABLE_BETA_TRACING_DETAILED` and `BETA_TRACING_ENDPOINT`. When that pair is active, logs and traces go to `BETA_TRACING_ENDPOINT` instead of through the exporters, so Monolith's receiver loses the event stream. Interactive sessions also need the org to be allowlisted.
+    - A source that delivers the top-level key `otelHeadersHelper` also claims the unit. No page says the helper removes Monolith's endpoint, so the org's helper headers would probably reach Monolith's receiver (an inference). How they combine with Monolith's `Authorization` header is undocumented.
     - `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` and `ENABLE_ENHANCED_TELEMETRY_BETA` belong in the list only as a conservative choice; the docs don't require it.
     - Managed `OTEL_EXPORTER_OTLP_HEADERS`, `_CLIENT_KEY` or `_CLIENT_CERTIFICATE` alone remove every developer endpoint, generic or per-signal, even when managed settings set no endpoint (OTEL-01).
     - A Claude apps gateway sign-in with OTLP/HTTP export ignores any locally configured endpoint, whether or not the gateway pushed telemetry variables.
@@ -20,12 +20,12 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
   - **Evidence:** `pages/monitoring-usage.md:75,79,80,81,96,202,206,367,408`, `pages/server-managed-settings.md:199`, `pages/env-vars.md:189`, `pages/settings-reference.md:5410`, `pages/claude-apps-gateway-config.md:1567,1583`.
 - **[high] §A.6 bullet 1; §A.10; Appendix B login terminals; §5 sign-in** (OTEL-04, OTEL-20)
   - **Current fact, three gaps:**
-    - **Header leak.** A managed `OTEL_EXPORTER_OTLP_ENDPOINT` removes only developer per-signal endpoints. No documented rule removes Dardanus's generic `OTEL_EXPORTER_OTLP_HEADERS` in that case; the "endpoint never pairs with credentials from another source" rule covers admin sources only. So Dardanus's bearer token, selectors, `OTEL_LOG_MANAGED_SETTINGS` and `OTEL_METRICS_INCLUDE_ENTRYPOINT` may reach the organization's collector. This is an inference and needs a spike.
-    - **Invisible before launch.** Server-managed settings need a Team/Enterprise plan. They reach only Team/Enterprise OAuth logins, `CLAUDE_CODE_OAUTH_TOKEN`, a direct API key or a `user_oauth` profile, not Pro/Max. Dardanus cannot read them before launch:
+    - **Header leak.** A managed `OTEL_EXPORTER_OTLP_ENDPOINT` removes only developer per-signal endpoints. No documented rule removes Monolith's generic `OTEL_EXPORTER_OTLP_HEADERS` in that case; the "endpoint never pairs with credentials from another source" rule covers admin sources only. So Monolith's bearer token, selectors, `OTEL_LOG_MANAGED_SETTINGS` and `OTEL_METRICS_INCLUDE_ENTRYPOINT` may reach the organization's collector. This is an inference and needs a spike.
+    - **Invisible before launch.** Server-managed settings need a Team/Enterprise plan. They reach only Team/Enterprise OAuth logins, `CLAUDE_CODE_OAUTH_TOKEN`, a direct API key or a `user_oauth` profile, not Pro/Max. Monolith cannot read them before launch:
       - `remote-settings.json` is on the brief's own skip list.
       - `claude doctor` names only where the policy loaded from or why it failed.
-      - `managed_settings_resolved` reaches Dardanus only while Dardanus's own exporter is active.
-    - **Timing.** Settings are fetched at startup and polled hourly, and OTel exporter changes apply only at the next launch. The exception, since 2.1.304 (below the 2.1.327 gate): after a startup sign-in (first run or after `/logout`), server-managed OTel applies in the same process. That sign-in waits up to 5 s for the fetch. So a profile signed in inside a Dardanus TUI can change destination without a relaunch. A delivered endpoint always needs the approval dialog in interactive sessions.
+      - `managed_settings_resolved` reaches Monolith only while Monolith's own exporter is active.
+    - **Timing.** Settings are fetched at startup and polled hourly, and OTel exporter changes apply only at the next launch. The exception, since 2.1.304 (below the 2.1.327 gate): after a startup sign-in (first run or after `/logout`), server-managed OTel applies in the same process. That sign-in waits up to 5 s for the fetch. So a profile signed in inside a Monolith TUI can change destination without a relaunch. A delivered endpoint always needs the approval dialog in interactive sessions.
   - **Change:**
     - Keep OTEL off by default for Team/Enterprise profiles and for profiles whose account type is unknown. Turn it on only through an explicit per-profile opt-in that says the org's own telemetry config wins.
     - Never set OTEL variables in login terminals.
@@ -64,10 +64,10 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
 #### §A.6 bullets 2-3 and Appendix B: the child environment
 
 - **[high] §A.6 bullets 2-3** (OTEL-18, OTEL-11, OTEL-12)
-  - **Current fact:** a settings-file `env` value replaces the inherited launch value: "the settings file value applies in most sessions". The only exception is a launch by the Desktop app or a self-hosted runner, and Dardanus is neither.
+  - **Current fact:** a settings-file `env` value replaces the inherited launch value: "the settings file value applies in most sessions". The only exception is a launch by the Desktop app or a self-hosted runner, and Monolith is neither.
     - User settings may set every OTEL variable: the content flags, `OTEL_LOG_RAW_API_BODIES` (including `file:<dir>`), the beta tracing pair, selectors, endpoint, protocol, headers and `otelHeadersHelper`. Only project and local settings are restricted (2.1.282+).
     - A per-signal endpoint or protocol replaces the generic value for its signal. Per-signal `*_HEADERS` are merged into the generic headers.
-    - So the default profile's `%USERPROFILE%\.claude\settings.json`, which Dardanus never edits, or a non-default profile's `settings.json` can turn content capture on or send exports elsewhere. Appendix B's strip alone does not make bullet 3 true.
+    - So the default profile's `%USERPROFILE%\.claude\settings.json`, which Monolith never edits, or a non-default profile's `settings.json` can turn content capture on or send exports elsewhere. Appendix B's strip alone does not make bullet 3 true.
     - Precedence is managed > `--settings` > local > project > user.
   - **Change:** move every non-secret OTEL variable into the per-session `--settings` `env`:
     - `CLAUDE_CODE_ENABLE_TELEMETRY=1`.
@@ -91,7 +91,7 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
     - Undocumented: whether the bearer token also goes to `BETA_TRACING_ENDPOINT`, and whether the beta flag turns export on without `CLAUDE_CODE_ENABLE_TELEMETRY`. Code Mode lists it as a separate cause of "OpenTelemetry is on".
   - **Change:**
     - Add the three names to the B.2 explicit removal list.
-    - Extend §A.6 bullet 3 to these names plus `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` and any traces exporter other than `none`, because Dardanus uses no traces.
+    - Extend §A.6 bullet 3 to these names plus `CLAUDE_CODE_ENHANCED_TELEMETRY_BETA` and any traces exporter other than `none`, because Monolith uses no traces.
     - Cover the three names in the B.7 poisoned-env test and in `clean-env.ps1`.
     - Optionally pin `"ENABLE_BETA_TRACING_DETAILED": "0"` in `--settings`.
   - **Evidence:** `pages/env-vars.md:189,487`, `pages/monitoring-usage.md:202,206,367,391,1690`, `pages/settings-reference.md:2479`, `pages/code-mode.md:303`.
@@ -115,8 +115,8 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
   - **Change:** state the temporality in §A.6. Either sum the deltas, or set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` in `--settings`.
   - **Evidence:** `pages/monitoring-usage.md:132,738`.
 - **[medium] §A.6; §A.12 gate** (OTEL-63)
-  - **Current fact:** `code-mode.md` says Code Mode can't start with OTel export on. The 2.1.329 CHANGELOG says Code Mode now works with OTel events and metrics, and only tracing keeps it off; the two sources disagree. On 2.1.327 and 2.1.328, which are inside the gate, Dardanus's OTEL would disable Code Mode, a visible difference from a plain terminal.
-  - **Change:** turn Dardanus OTEL on only from 2.1.329, or show that Code Mode is off because of Dardanus telemetry. Never enable tracing. Verify on 2.1.330.
+  - **Current fact:** `code-mode.md` says Code Mode can't start with OTel export on. The 2.1.329 CHANGELOG says Code Mode now works with OTel events and metrics, and only tracing keeps it off; the two sources disagree. On 2.1.327 and 2.1.328, which are inside the gate, Monolith's OTEL would disable Code Mode, a visible difference from a plain terminal.
+  - **Change:** turn Monolith OTEL on only from 2.1.329, or show that Code Mode is off because of Monolith telemetry. Never enable tracing. Verify on 2.1.330.
   - **Evidence:** `pages/code-mode.md:60,303`, `external/changelog-2.1.300-2.1.330.md:153`.
 - **[low] Appendix B.2; §10.1; §A.13** (OTEL-25) - `-p` and Agent SDK sessions read `TRACEPARENT`/`TRACESTATE` and stamp the caller's trace and span IDs on every event record. Add both to the B.2 removal list. `pages/monitoring-usage.md:221,223`.
 - **[low] §10.5 3b fallback; spikes** (OTEL-62) - Exporter failures appear as `[3P telemetry]` debug-log errors. `CLAUDE_CODE_OTEL_DIAG_STDERR=1` would print them into the PTY. Since 2.1.328, `/status` and `claude doctor` flag an exporter that has no endpoint. Use `--debug-file` in spikes and never set DIAG_STDERR for PTY sessions. `pages/monitoring-usage.md:44`, `pages/env-vars.md:358`, `external/changelog-2.1.300-2.1.330.md:284`.
@@ -190,7 +190,7 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
   - **Change:** split by `session.id` within one token, and order events by `event.timestamp`, then by `event.sequence`.
   - **Evidence:** `pages/env-vars.md:75`, `pages/server-managed-settings.md:270`, `pages/settings-reference.md:5410`, `pages/monitoring-usage.md:627,810`.
 
-#### §A.6 bullet 5 and §A.4: events Dardanus relies on
+#### §A.6 bullet 5 and §A.4: events Monolith relies on
 
 - **[medium] §A.6 bullet 5 `user_prompt`** (OTEL-34)
   - **Current fact:** the event is also logged for turns Claude Code starts on its own. The prompt is redacted by default, but built-in command names (`clear`, `compact`) are sent verbatim in `command_name`. Since 2.1.325, a message sent while tools run gets its own event with `delivery.mode` `mid_turn`, an attribute not in the documented list. Since 2.1.300, a prompt rewritten by a mod's `prompt.submit` hook is recorded as rewritten.
@@ -226,7 +226,7 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
 
 - **[medium] §8.5; §6.3 Workflow** (OTEL-36 not_found, GAP-OTEL-02, GAP-OTEL-05, GAP-OTEL-03)
   - **Current fact:** there is no workflow lifecycle event: no start, finish, status or phase event.
-    - `workflow.run_id` and `workflow.name` are on events only, never on metrics. The identical span attributes need beta tracing, which Dardanus doesn't set.
+    - `workflow.run_id` and `workflow.name` are on events only, never on metrics. The identical span attributes need beta tracing, which Monolith doesn't set.
     - OTEL can group a run and give its tokens and cost, by summing `api_request` per `workflow.run_id`.
     - Agent counts are approximate only: distinct `agent_id` values (2.1.310+), nested agents included, agents with no API or tool call yet missing.
   - The verifier added two points:
@@ -260,7 +260,7 @@ B2 checked 71 claims in this area (OTEL-01 to OTEL-64 and GAP-OTEL-01 to GAP-OTE
 
 - **[high] §A.6 bullet 2; §9.3; Appendix B.1** (OTEL-22) - It is undocumented whether OTLP exports to `http://127.0.0.1:<port>` bypass a user's `HTTPS_PROXY`. The loopback bypass is documented for WebSocket only, and 2.1.323 fixed only the default `localhost:4318`. **S2:** set a dummy proxy and check OTLP and HTTP hooks. If they don't reach loopback, add `127.0.0.1,localhost` to `NO_PROXY` in Appendix B.3, merged with the user's value. `external/changelog-2.1.300-2.1.330.md:1274,1818`, `pages/network-config.md:40,42`.
 - **[high] §10.2 S2; §10.5 3b** (OTEL-59) - Which `app.entrypoint` value `-p`, `--bg` and `attach` sessions report is undocumented. **S2:** run the check on an interactive PTY session. Record the `-p` and **S9** `--bg` values separately. `pages/monitoring-usage.md:630,1612`.
-- **[high] §10.2 S2; §10.5 3b** (OTEL-60) - How `terminal.type` is detected under `TERM_PROGRAM=Dardanus` is undocumented. **S2:** record the value. Accept `Dardanus`, an absent value or a generic one, and fail only on another product's name. `pages/monitoring-usage.md:636`.
+- **[high] §10.2 S2; §10.5 3b** (OTEL-60) - How `terminal.type` is detected under `TERM_PROGRAM=Monolith` is undocumented. **S2:** record the value. Accept `Monolith`, an absent value or a generic one, and fail only on another product's name. `pages/monitoring-usage.md:636`.
 - **[medium] §9.3** (OTEL-27) - The Content-Type and Content-Encoding of http/protobuf exports are undocumented, and a repo can turn compression on. **S2 (receiver work in S6):** record both headers, then pin compression in `--settings` or accept gzip. `pages/monitoring-usage.md:135`, `pages/env-vars.md:557`.
 
 Open questions raised by the delta items, to fold into the same spikes:
@@ -287,7 +287,7 @@ Open questions raised by the delta items, to fold into the same spikes:
 
 ### Confirmed
 
-- §A.6 bullet 1 - a managed `OTEL_EXPORTER_OTLP_*` value wins and removes conflicting developer variables. Exporter selectors follow per-key precedence, so Dardanus's would still apply (OTEL-01, OTEL-02; the OTEL-01 credentials refinement is merged into the OTEL-03 delta).
+- §A.6 bullet 1 - a managed `OTEL_EXPORTER_OTLP_*` value wins and removes conflicting developer variables. Exporter selectors follow per-key precedence, so Monolith's would still apply (OTEL-01, OTEL-02; the OTEL-01 credentials refinement is merged into the OTEL-03 delta).
 - §A.6 bullet 2:
   - `CLAUDE_CODE_ENABLE_TELEMETRY=1` is the required switch, ignored in project and local settings since 2.1.282 (OTEL-06).
   - `otlp` is valid for both selectors, and the logs exporter carries all `claude_code.*` events (OTEL-07, OTEL-08).
@@ -301,7 +301,7 @@ Open questions raised by the delta items, to fold into the same spikes:
 - §A.6 bullet 5:
   - `api_request`: cost, micros, tokens with the cache split (2.1.300+), duration (OTEL-30).
   - `tool_result`: `tool_use_id` equals the hooks' value; `request_id` 2.1.310+; not emitted for rejected calls (OTEL-31).
-  - `tool_decision` (OTEL-32). Refinement: Dardanus's hook-returned approvals show as `source=hook`. Label them "decided in Dardanus", and expect org telemetry to record them as hook decisions.
+  - `tool_decision` (OTEL-32). Refinement: Monolith's hook-returned approvals show as `source=hook`. Label them "decided in Monolith", and expect org telemetry to record them as hook decisions.
   - `api_error`: a single event after retries (OTEL-33).
   - `subagent_completed`: tokens of the final request only (OTEL-35).
   - `agent_id`/`parent_agent_id` 2.1.310+ (OTEL-37, OTEL-38).

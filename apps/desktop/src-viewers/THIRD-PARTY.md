@@ -14,7 +14,7 @@ on anything outside this table. Every licence is on the allow list of `deny.toml
 | `pdfjs/wasm/qcms_bg.wasm`                                                                                                  | qcms, built by Mozilla                | MIT                      | `pdfjs/wasm/LICENSE_QCMS`, `LICENSE_PDFJS_QCMS`         |
 | `pdfjs/iccs/CGATS001Compat-v2-micro.icc`                                                                                   | a colour profile, in `pdfjs-dist`     | CC0-1.0                  | `pdfjs/iccs/LICENSE`                                    |
 
-`dist/html/` holds only Dardanus's own code.
+`dist/html/` holds only Monolith's own code.
 
 | Files in `dist/model/`                                                                                                                                                                      | From                                                            | Licence    | Licence file                                          |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------- | ----------------------------------------------------- |

@@ -119,7 +119,7 @@ export function seedActivity(m1: MockSession): void {
     },
     2_000,
   );
-  s.text('The PTY code lives in `crates/dardanus-pty`.');
+  s.text('The PTY code lives in `crates/monolith-pty`.');
   s.turn(3_100, 420, 90, 12_000, 0.01);
   s.status('idle');
   m1.record(s);
@@ -150,7 +150,7 @@ export function playActivity(world: MockWorld, m1: MockSession): void {
         'Glob',
         'search',
         { pattern: 'crates/**/structured/*.rs' },
-        'crates\\dardanus-adapter-claude\\src\\structured\\mod.rs',
+        'crates\\monolith-adapter-claude\\src\\structured\\mod.rs',
         { parent },
       );
       s.add(
@@ -300,7 +300,7 @@ export function playForeground(s: MockSession): void {
   turn.user('Run the adapter tests while the agents work.', [], 600);
   turn.status('working', 20);
   turn.thinkingLive('', 1_600, 900);
-  turn.tool('Bash', 'bash', { command: 'cargo test -p dardanus-adapter-claude' }, null);
+  turn.tool('Bash', 'bash', { command: 'cargo test -p monolith-adapter-claude' }, null);
   s.play(turn);
 }
 
@@ -336,7 +336,7 @@ export function moveToBackground(world: MockWorld, s: MockSession, toolUseId: st
     taskId: MOVED,
     kind: 'shell',
     taskType: 'local_bash',
-    description: 'cargo test -p dardanus-adapter-claude',
+    description: 'cargo test -p monolith-adapter-claude',
     subagentType: null,
     parentTaskId: null,
   };
@@ -377,7 +377,7 @@ export function shellOutput(world: MockWorld, taskId: string): TaskOutputView | 
   const lines =
     taskId === SHELL
       ? [
-          '> dardanus-desktop@0.1.0 dev',
+          '> monolith-desktop@0.1.0 dev',
           '> vite --port 5173',
           '',
           '  VITE v8.0.16  ready in 312 ms',

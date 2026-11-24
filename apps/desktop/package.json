@@ -1,8 +1,8 @@
 {
-  "name": "@dardanus/desktop",
+  "name": "@monolith/desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "Dardanus desktop UI (SvelteKit SPA)",
+  "description": "Monolith desktop UI (SvelteKit SPA)",
   "type": "module",
   "license": "MIT OR Apache-2.0",
   "scripts": {
@@ -14,7 +14,7 @@
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
     "test": "vitest run && pnpm -C src-viewers test",
-    "icons": "node scripts/render-icon.mjs && tauri icon assets/icon/dardanus-1024.png && node scripts/render-icon.mjs --prune",
+    "icons": "node scripts/render-icon.mjs && tauri icon assets/icon/monolith-1024.png && node scripts/render-icon.mjs --prune",
     "tauri": "tauri"
   },
   "dependencies": {

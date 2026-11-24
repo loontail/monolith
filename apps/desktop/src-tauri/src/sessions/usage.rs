@@ -8,14 +8,14 @@
 //!   else; the runtime bounds what it yields (one request of each kind per turn), so a
 //!   repeated call writes nothing. A chat that is not open in this run is not started.
 //! - `session_check_plan_usage` is the click; the CLI calls the plan-usage endpoint for it
-//!   (hard constraint 12: Dardanus calls nothing).
+//!   (hard constraint 12: Monolith calls nothing).
 //! - `profile_plan_limits` reads the profile's record (a read, nothing reaches a CLI). The
 //!   record follows the chats' `rateLimitUpdated` and `planUsageReported` events: per
 //!   window the latest observation wins. It only informs (hard constraint 5): nothing
 //!   chooses or suggests an account from it.
 
 use super::*;
-use dardanus_adapter_claude::structured::ViewOpen;
+use monolith_adapter_claude::structured::ViewOpen;
 use serde_json::Value;
 
 /// The settings key of a profile's plan limits.
@@ -62,7 +62,7 @@ pub struct UsageViewReads {
 }
 
 fn clean(s: &str, max: usize) -> String {
-    dardanus_adapter_claude::stream::clean_text(dardanus_adapter_claude::stream::truncate(s, max).0)
+    monolith_adapter_claude::stream::clean_text(monolith_adapter_claude::stream::truncate(s, max).0)
 }
 
 /// The windows an event reports: a `rateLimitUpdated` (the window that decided, and every
@@ -190,7 +190,7 @@ pub async fn session_check_plan_usage(
         session_id,
         now(),
         EventKind::Other("planUsageReported".into()),
-        dardanus_core::EventSource::App,
+        monolith_core::EventSource::App,
         usage,
     );
     let rt = Arc::clone(&rt);
@@ -214,7 +214,7 @@ pub async fn profile_plan_limits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::EventSource;
+    use monolith_core::EventSource;
     use serde_json::json;
 
     fn event(kind: EventKind, ts: i64, payload: Value) -> Event {
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn rate_limit_events_and_plan_usage_fill_one_record_per_profile() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().to_path_buf() };
+        let paths = monolith_core::Paths { root: tmp.path().to_path_buf() };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let profile = ProfileId::new("abcd1234");
         assert_eq!(load_limits(&rt, &profile), PlanLimits::default());

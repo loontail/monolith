@@ -20,10 +20,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use dardanus_core::workspace::{FileVersion, RootPath, SaveEncoding};
-use dardanus_core::{Event, EventKind, SessionId};
-use dardanus_store::Store;
-use dardanus_workspace::Workspace;
+use monolith_core::workspace::{FileVersion, RootPath, SaveEncoding};
+use monolith_core::{Event, EventKind, SessionId};
+use monolith_store::Store;
+use monolith_workspace::Workspace;
 use serde_json::Value;
 use tauri::State;
 
@@ -178,9 +178,9 @@ pub fn trash_target(
     let stat = ws.stat(&rp.root, std::slice::from_ref(&rp.path)).map_err(fs_error)?;
     match stat.into_iter().next() {
         Some(Ok(s)) if s.version.size == expected.size && s.version.tag == expected.tag => Ok(rp),
-        Some(Ok(_)) => Err(fs_error(dardanus_core::workspace::FsErrorCode::Conflict)),
+        Some(Ok(_)) => Err(fs_error(monolith_core::workspace::FsErrorCode::Conflict)),
         Some(Err(code)) => Err(fs_error(code)),
-        None => Err(fs_error(dardanus_core::workspace::FsErrorCode::NotFound)),
+        None => Err(fs_error(monolith_core::workspace::FsErrorCode::NotFound)),
     }
 }
 
@@ -245,12 +245,12 @@ mod tests {
 
     use std::path::{Path, PathBuf};
 
-    use dardanus_core::workspace::{FsErrorCode, RootKind};
-    use dardanus_core::{
+    use monolith_core::workspace::{FsErrorCode, RootKind};
+    use monolith_core::{
         EventSource, Paths, PolicyFlags, Profile, ProfileId, Project, ProjectId, ProviderId, Session, SessionStatus,
         Timestamp, TransportKind,
     };
-    use dardanus_workspace::RootSpec;
+    use monolith_workspace::RootSpec;
     use serde_json::json;
 
     use super::*;

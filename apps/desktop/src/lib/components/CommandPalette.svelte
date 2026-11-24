@@ -113,7 +113,7 @@
       keys: SHORTCUT_KEYS.terminal,
       run: () => ui.toggleBottom('terminal'),
     },
-    // W4-08b: a tab of Dardanus's own browser.
+    // W4-08b: a tab of Monolith's own browser.
     {
       id: 'browser',
       label: t('browser.newTabAction'),

@@ -11,7 +11,7 @@
   import { BOTTOM_PANEL_VIEWS, clampHeight, DEFAULT_HEIGHT, MAX_SHARE, MIN_HEIGHT } from './bottom-panels';
 
   const t = i18n.t;
-  const HEIGHT_KEY = 'dardanus.bottomPanel.height';
+  const HEIGHT_KEY = 'monolith.bottomPanel.height';
 
   function loadHeight(): number {
     try {

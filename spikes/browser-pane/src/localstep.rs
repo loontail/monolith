@@ -134,12 +134,12 @@ pub fn run(ctx: &Ctx) -> Value {
         let (fa, fb) = (a.to_string_lossy().into_owned(), b.to_string_lossy().into_owned());
         let mapped = on_main_sync(move || {
             [
-                pane::map_folder(t, "site-a.dardanus.test", &fa, "deny_cors"),
-                pane::map_folder(t, "site-b.dardanus.test", &fb, "deny_cors"),
+                pane::map_folder(t, "site-a.monolith.test", &fa, "deny_cors"),
+                pane::map_folder(t, "site-b.monolith.test", &fb, "deny_cors"),
             ]
         });
         let m = ev_mark();
-        let mut v = probe(t, "site-a.dardanus.test", "site-b.dardanus.test", &abs, port);
+        let mut v = probe(t, "site-a.monolith.test", "site-b.monolith.test", &abs, port);
         v["mapped"] = json!(mapped);
         // A file: navigation the host did not cancel would load: what does WebView2 raise?
         let m_file = ev_mark();
@@ -180,7 +180,7 @@ pub fn run(ctx: &Ctx) -> Value {
         let tab: Result<u32, String> = on_main(move |tx| pane::create_tab(spec, tx));
         let Ok(t) = tab else { continue };
         let roots =
-            vec![("own-a.dardanus.test".to_string(), a.clone()), ("own-b.dardanus.test".to_string(), b.clone())];
+            vec![("own-a.monolith.test".to_string(), a.clone()), ("own-b.monolith.test".to_string(), b.clone())];
         let installed = on_main_sync(move || pane::install_file_server(t, roots, csp, filter));
         if script {
             let r: Result<(), String> = on_main(move |tx| {
@@ -189,7 +189,7 @@ pub fn run(ctx: &Ctx) -> Value {
             assert!(r.is_ok(), "start script");
         }
         let m = ev_mark();
-        let mut v = probe(t, "own-a.dardanus.test", "own-b.dardanus.test", &abs, port);
+        let mut v = probe(t, "own-a.monolith.test", "own-b.monolith.test", &abs, port);
         v["installed"] = json!(installed);
         v["served"] = json!(
             pane_events_since(m, Some(t), "fileServer")

@@ -1,5 +1,5 @@
 //! The main window. Its config lives in tauri.conf.json with `create: false`; it is built
-//! here so the webview gets Dardanus's navigation, new-window and download policies and
+//! here so the webview gets Monolith's navigation, new-window and download policies and
 //! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
 //! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
 //! reach the page and the terminal; devtools exist in debug builds only. Its form autofill is
@@ -18,7 +18,7 @@ use crate::{fsproto, navigation, viewproto};
 
 pub const MAIN_LABEL: &str = "main";
 /// The main window's title (tauri.conf.json); a second instance finds the window by it.
-pub const MAIN_TITLE: &str = "Dardanus";
+pub const MAIN_TITLE: &str = "Monolith";
 
 pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::ViewerHost>) -> anyhow::Result<()> {
     let config = app

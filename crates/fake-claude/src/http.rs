@@ -28,7 +28,7 @@ pub fn parse_url(s: &str) -> Result<Url, String> {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
-    // No IPv6 literals: hook URLs Dardanus generates use 127.0.0.1.
+    // No IPv6 literals: hook URLs Monolith generates use 127.0.0.1.
     let (host, port) = match authority.rsplit_once(':') {
         Some((h, p)) => (h.to_string(), p.parse::<u16>().map_err(|_| format!("bad port in {s}"))?),
         None => (authority.to_string(), 80),

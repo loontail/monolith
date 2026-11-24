@@ -1,5 +1,5 @@
 // `@` mentions in the composer (W3-06b; cli-features D3): `@path` asks Claude Code to read
-// that file or folder with the message. Dardanus only writes the text into the draft (C4):
+// that file or folder with the message. Monolith only writes the text into the draft (C4):
 // what the box shows is what is sent. The picker's query is the word after an `@` at the
 // caret; picking replaces that word with the mention and a space.
 

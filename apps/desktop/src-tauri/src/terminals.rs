@@ -14,9 +14,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use dardanus_adapter_claude::signin::LoginProcess;
-use dardanus_core::{ProfileId, SessionId};
-use dardanus_pty::PtySession;
+use monolith_adapter_claude::signin::LoginProcess;
+use monolith_core::{ProfileId, SessionId};
+use monolith_pty::PtySession;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;

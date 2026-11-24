@@ -39,7 +39,7 @@ describe('addresses (W4-08b)', () => {
     expect(siteOf('about:blank')).toEqual({ host: '', connection: 'none' });
     expect(siteOf('nonsense')).toEqual({ host: '', connection: 'none' });
     // A local page's own random host is never shown as a site.
-    expect(siteOf('https://0123.dardanus.test/x', true)).toEqual({ host: '', connection: 'file' });
+    expect(siteOf('https://0123.monolith.test/x', true)).toEqual({ host: '', connection: 'file' });
   });
 
   it('splits the shown address so the site stands out', () => {
@@ -85,7 +85,7 @@ describe('what was blocked', () => {
       'nas.local',
       'router',
       'db.internal',
-      'other.dardanus.test',
+      'other.monolith.test',
       'A.Example',
       '[::1]',
     ];

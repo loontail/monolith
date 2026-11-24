@@ -46,14 +46,14 @@ The allow and never lists also need to make the allowlist the rule that is enfor
 - **[high] §A.1, §A.10** (MOD-61) - On v2.1.326+, a policy mod in `prependPlugins` can return `{ refuse }` from `plugin.register`, directly or through a fail-closed `.catch` fallback. That keeps out the whole plugin, including its `hooks/hooks.json` hooks and its MCP servers. Returning `provides.modules: []` drops only the module, and `allowManagedModsOnly` and `disableAllHooks` stop only the mod. `plugin.register` also fires for plugins that have no module. So splitting the plugin protects only against policies aimed at the mod's events or calls; a blanket refusal of user-tier plugins removes both halves.
 
   Changes:
-  - Generate two `--plugin-dir` plugins (the flag can be repeated) with distinct names unique to Dardanus.
+  - Generate two `--plugin-dir` plugins (the flag can be repeated) with distinct names unique to Monolith.
   - The hooks-only plugin holds the HTTP hooks, the exec-form `SessionStart`/`Setup` relay and the optional `.mcp.json`.
   - The mod-only plugin holds `modules` plus `hooks/register.js`.
   - Add an §A.10 row for an organization policy mod (v2.1.326+), detected by `refused by <policy-mod>:` or `hooks module left out by <policy-mod>` in the debug log. On a blanket refusal, fall back to terminal-only mode.
   - Do not claim that a module load error also drops the `hooks.json` hooks; that is undocumented.
 
   Evidence: `pages/plugins__mods__admin.md:438,477`, `pages/plugins__mods__reference.md:195,471`, `pages/plugins__mods__overview.md:110`.
-- **[medium] §A.1, §12.7, §3.6** (MOD-07) - `claude plugin validate` fails a name that starts with `claude-`, `anthropic-`, `anthropics-` or `cc-plugin-`. It warns when `claude` appears as a whole word, when the name is not kebab-case, and when `version`, `description` or `author` is missing; `--strict` turns these warnings into failures. Generate `plugin.json` with an explicit name such as `dardanus-bridge`, plus `version`, `description` and `author.name`. Consider renaming `plugins/claude-bridge/` to `plugins/bridge/`, so that falling back to the directory name cannot hit the error. Evidence: `pages/plugins__manifest-reference.md:111,174,177`.
+- **[medium] §A.1, §12.7, §3.6** (MOD-07) - `claude plugin validate` fails a name that starts with `claude-`, `anthropic-`, `anthropics-` or `cc-plugin-`. It warns when `claude` appears as a whole word, when the name is not kebab-case, and when `version`, `description` or `author` is missing; `--strict` turns these warnings into failures. Generate `plugin.json` with an explicit name such as `monolith-bridge`, plus `version`, `description` and `author.name`. Consider renaming `plugins/claude-bridge/` to `plugins/bridge/`, so that falling back to the directory name cannot hit the error. Evidence: `pages/plugins__manifest-reference.md:111,174,177`.
 - **[medium] §A.1, §6.4** (MOD-71) - In interactive `--plugin-dir` sessions the CLI writes TypeScript declarations into the plugin's `.claude-plugin/types/`. It also adds a `tsconfig.json` at the root if there is none. Since 2.1.295 this does not happen in `-p` or SDK runs. The runtime-dir sweep and the 'runtime files contain no tokens' test must expect these files. Evidence: `pages/plugins__mods__create.md:266,276`, `external/changelog-2.1.260-2.1.299.md:352`.
 - **[medium] §A.1 (task item 12)** (MOD-19, not found) - The docs describe no load-time consent prompt for a `--plugin-dir` plugin or mod:
   - in an untrusted folder, no mod loads until the trust prompt is answered;
@@ -101,7 +101,7 @@ The allow and never lists also need to make the allowlist the rule that is enfor
 
   The design already fails on any `calls:` entry that is not allowed, so the gap is in the wording. Changes:
   - Call the Never list illustrative and extend it.
-  - Reword the check to fail on anything other than the allowed hooks, the five allowed calls and `DARDANUS_*` env reads.
+  - Reword the check to fail on anything other than the allowed hooks, the five allowed calls and `MONOLITH_*` env reads.
   - Note that the read-only `$.session.id`, `$.session.cwd`, `$.clock.now` and `$.prompt.read` also fail the check unless they are added.
   - Compare the list with the installed build's types.
 
@@ -134,7 +134,7 @@ The allow and never lists also need to make the allowlist the rule that is enfor
   - Run `claude plugin validate --strict` on CLI v2.1.323+, with `--json` where available.
   - Fail on a non-zero exit code.
   - Fail on any `hooks:` or `calls:` entry outside the lists, after reading continuation lines and stripping the suffixes.
-  - Fail on any `env reads:` name outside `DARDANUS_*`, and on any `env writes:` or `state` line.
+  - Fail on any `env reads:` name outside `MONOLITH_*`, and on any `env writes:` or `state` line.
   - Treat `gating hook` lines as informational.
   - Check `hosts.named` (127.0.0.1 only) once the gate reaches 2.1.328.
   - Keep the module as plain `.js`.
@@ -183,14 +183,14 @@ The allow and never lists also need to make the allowlist the rule that is enfor
 
   Add to §A.4:
   - The bridge manifest declares no `userConfig`.
-  - Every per-session value (token, port, session id) comes only from `DARDANUS_*` through `$.env.get`.
-  - Dardanus never runs `claude plugin configure` or `/plugin configure` for the bridge.
+  - Every per-session value (token, port, session id) comes only from `MONOLITH_*` through `$.env.get`.
+  - Monolith never runs `claude plugin configure` or `/plugin configure` for the bridge.
 
   Evidence: `pages/plugins__mods__reference.md:27,456`, `pages/settings-reference.md:4376,4398`, `pages/authentication.md:226,227`, `pages/plugins__mods__troubleshoot.md:95`.
 - **[high] §A.4, §3.9, §9.4, Appendix B** (MOD-70) - Claude Code watches a `--plugin-dir` directory and hot-reloads the hooks module when a file in it changes; writes made during a turn load at turn end. `/reload-plugins` also applies edits made on disk. So any write to `<runtime>\plugin\` replaces the fixed observe-only template in a running session.
 
   `CLAUDE_CODE_PLUGIN_DIR_WATCH` (v2.1.287+):
-  - by default, `--plugin-dir` mods reload only in interactive terminal sessions, which includes Dardanus PTY sessions;
+  - by default, `--plugin-dir` mods reload only in interactive terminal sessions, which includes Monolith PTY sessions;
   - `0` turns reloading off everywhere, and since 2.1.321 it also stops headless reload of `.claude/skills` mods;
   - whether it covers `dev-mods/` hot reload is undocumented.
 
@@ -198,7 +198,7 @@ The allow and never lists also need to make the allowlist the rule that is enfor
 
   Changes:
   - Note hot reload in §A.4.
-  - Add `CLAUDE_CODE_PLUGIN_DIR_WATCH=0` to Appendix B step 3. This also stops reload of the user's own skills-directory mods in Dardanus sessions.
+  - Add `CLAUDE_CODE_PLUGIN_DIR_WATCH=0` to Appendix B step 3. This also stops reload of the user's own skills-directory mods in Monolith sessions.
   - Mark the existing §9.4 `runtime/` deny as load-bearing for §3.9, and state that it does not stop subprocesses.
   - Regenerate the plugin dir from the embedded template on every spawn and resume.
   - Hash its files, except `.claude-plugin/types/`, while the session runs and at exit. On a mismatch, warn the user and treat that session's bridge data as untrusted.
@@ -221,7 +221,7 @@ The allow and never lists also need to make the allowlist the rule that is enfor
 
   Evidence: `pages/plugins__mods__troubleshoot.md:348`, `pages/plugins__mods__reference.md:149`, `pages/plugins__mods__api.md:15`.
 - **[medium] §A.4, §A.1** (MOD-74) - Mod `session.end` hooks share the SessionEnd budget: 1.5 s, counted from when the settings `SessionEnd` hooks finish. Only a per-hook timeout in a settings file or `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` can raise it. Do not depend on a final flush: flush small batches often and recover the tail from the transcript after the process exits. Evidence: `pages/plugins__mods__reference.md:410`, `pages/hooks.md:3712`.
-- **[medium] §A.4** (MOD-38) - `$.env.get` needs a string-literal name, so the module cannot scan for every `DARDANUS_*` variable by prefix. Validate names each variable on the `env reads:` line, and `mock.env` stands in for it in tests. Read each variable by its literal name (e.g. `$.env.get('DARDANUS_BRIDGE_TOKEN')`) and have the check allow exactly those names. Evidence: `pages/plugins__mods__api.md:422`, `pages/plugins__mods__admin.md:188`, `pages/plugins__mods__test.md:113`.
+- **[medium] §A.4** (MOD-38) - `$.env.get` needs a string-literal name, so the module cannot scan for every `MONOLITH_*` variable by prefix. Validate names each variable on the `env reads:` line, and `mock.env` stands in for it in tests. Read each variable by its literal name (e.g. `$.env.get('MONOLITH_BRIDGE_TOKEN')`) and have the check allow exactly those names. Evidence: `pages/plugins__mods__api.md:422`, `pages/plugins__mods__admin.md:188`, `pages/plugins__mods__test.md:113`.
 - **[medium] §A.4** (MOD-21) - The loader statically analyses the hooks module and refuses one it cannot read. The rules:
   - write every call in full as `$.namespace.method`;
   - pass `$` only to functions declared at the top level of the same file;

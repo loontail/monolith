@@ -1,7 +1,7 @@
 <script lang="ts">
   // The confirm step in front of every external link (brief 3.2, 9.2): the full address and
-  // its site, then the system browser only after a click on "Open in browser", or Dardanus's
-  // own (W4-08b) after a click on "Open in Dardanus". The system browser comes first unless
+  // its site, then the system browser only after a click on "Open in browser", or Monolith's
+  // own (W4-08b) after a click on "Open in Monolith". The system browser comes first unless
   // the user picked the pane in Settings › Browser.
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import Globe from '@lucide/svelte/icons/globe';
@@ -24,7 +24,7 @@
   };
 
   let open = $derived(links.pending !== null || links.problem !== null);
-  // Whether Dardanus's browser can show it: a look at the status, nothing starts.
+  // Whether Monolith's browser can show it: a look at the status, nothing starts.
   $effect(() => {
     if (links.pending) void browser.ensure();
   });

@@ -1,5 +1,5 @@
 //! fake-claude: a dev-only test double of the Claude Code CLI at the process boundary
-//! (docs/brief.md 12.2). It accepts the flags Dardanus passes, answers `--version`,
+//! (docs/brief.md 12.2). It accepts the flags Monolith passes, answers `--version`,
 //! `auth status`, `agents --json`, `mcp login`, `mcp list` and `plugin ...`, runs a tiny interactive
 //! TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the
 //! OSC 7501 terminal status protocol, and floods output for performance tests. It never
@@ -46,7 +46,7 @@ const LOGGED_ENV_VALUES: &[&str] = &[
     "TERM_PROGRAM_VERSION",
     // A worktree chat's ports (W2-11).
     "PORT",
-    "DARDANUS_PORT_RANGE",
+    "MONOLITH_PORT_RANGE",
 ];
 
 fn main() -> ExitCode {

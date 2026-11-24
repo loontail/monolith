@@ -1,6 +1,6 @@
 //! Managed policy for the UI (roadmap W2-12; docs/design/policy.md; brief §A.10, hard
 //! constraint 8). `policy_view` reads the policy of a profile, and of a project folder when
-//! given, through the adapter's read-only reader (`dardanus_adapter_claude::policy`): key
+//! given, through the adapter's read-only reader (`monolith_adapter_claude::policy`): key
 //! names, sources and effects, never values. The views the UI asked for are watched: every
 //! few seconds their files are read again, and a view that changed (a settings file edited,
 //! a managed source added or removed) is sent as the app event [`PolicyChanged`]. Nothing
@@ -16,10 +16,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
-use dardanus_adapter_claude::adapter::normalize_cwd;
-use dardanus_adapter_claude::detect::Version;
-use dardanus_adapter_claude::policy::{self, PolicyConfig, PolicyInputs};
-use dardanus_core::{PolicyEffect, PolicyView, ProfileId, ProjectId};
+use monolith_adapter_claude::adapter::normalize_cwd;
+use monolith_adapter_claude::detect::Version;
+use monolith_adapter_claude::policy::{self, PolicyConfig, PolicyInputs};
+use monolith_core::{PolicyEffect, PolicyView, ProfileId, ProjectId};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_specta::Event as _;
@@ -186,7 +186,7 @@ impl PolicyWatch {
 
 /// The managed policy that applies to a profile, and to a project folder when
 /// `project_id` is given: each key with its source and what it turns off, whether managed
-/// settings Dardanus cannot read may apply, and the sources it could not read. The view
+/// settings Monolith cannot read may apply, and the sources it could not read. The view
 /// is watched from then on: a change arrives as `policy-changed`.
 #[tauri::command]
 #[specta::specta]
@@ -210,14 +210,14 @@ pub async fn policy_view(
 
 #[cfg(test)]
 mod tests {
-    use dardanus_core::{PolicyFlags, PolicySourceKind, Profile, Project, ProviderId, Timestamp};
+    use monolith_core::{PolicyFlags, PolicySourceKind, Profile, Project, ProviderId, Timestamp};
 
     use super::*;
     use crate::store::StoreHandle;
 
     fn setup() -> (tempfile::TempDir, Arc<Runtime>, Profile, Project) {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         for d in paths.protected_dirs() {
             std::fs::create_dir_all(d).unwrap();
         }

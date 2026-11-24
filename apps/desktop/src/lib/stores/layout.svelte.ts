@@ -38,10 +38,10 @@ export interface PanelLayout {
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-const SETS = 'dardanus.layout.tabs.';
-const PANELS = 'dardanus.layout.panel.';
-const BOTTOM = 'dardanus.layout.bottom.';
-const WIDTH = 'dardanus.layout.panelWidth';
+const SETS = 'monolith.layout.tabs.';
+const PANELS = 'monolith.layout.panel.';
+const BOTTOM = 'monolith.layout.bottom.';
+const WIDTH = 'monolith.layout.panelWidth';
 
 export const PANEL_WIDTH = { min: 280, max: 560, default: 340 } as const;
 export const CHAT_SHARE = { min: 0.15, max: 0.85, default: 0.4 } as const;

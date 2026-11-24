@@ -128,7 +128,7 @@ pub fn mcp_login(name: &str, p: &Parsed) -> i32 {
 
 pub fn auth_status(text: bool) -> i32 {
     // FAKE_CLAUDE_AUTH_DELAY_MS: a slow `auth status` (token refresh), for the tests of
-    // Dardanus's wait limit and CLI lock.
+    // Monolith's wait limit and CLI lock.
     if let Some(ms) = std::env::var("FAKE_CLAUDE_AUTH_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
         std::thread::sleep(std::time::Duration::from_millis(ms.min(120_000)));
     }

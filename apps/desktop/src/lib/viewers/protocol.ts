@@ -12,7 +12,7 @@
 //   request is a read inside the same root through the guard.
 
 export const PROTOCOL_VERSION = 1;
-export const VIEW_ORIGIN = 'http://dardanus-view.localhost';
+export const VIEW_ORIGIN = 'http://monolith-view.localhost';
 
 export type ViewerPage = 'pdf' | 'html' | 'model';
 export const PAGES: readonly ViewerPage[] = ['pdf', 'html', 'model'];
@@ -246,7 +246,7 @@ function viewState(x: unknown): ViewState | null | undefined {
 
 /** A capability URL as `fs_capability_url` makes it, and nothing else. */
 export function isCapabilityUrl(x: unknown): x is string {
-  return typeof x === 'string' && /^http:\/\/dardanus-fs\.localhost\/c\/[A-Za-z0-9_-]{16,128}$/u.test(x);
+  return typeof x === 'string' && /^http:\/\/monolith-fs\.localhost\/c\/[A-Za-z0-9_-]{16,128}$/u.test(x);
 }
 
 function command(x: unknown): Command | null {
@@ -357,7 +357,7 @@ export function isOpenableLink(x: unknown): x is string {
   try {
     const u = new URL(x);
     // The app's own hosts are no web page (pdf.js turns addresses in the text into links).
-    if (/^(tauri|ipc|asset|dardanus-fs|dardanus-view)\.localhost$/u.test(u.hostname)) return false;
+    if (/^(tauri|ipc|asset|monolith-fs|monolith-view)\.localhost$/u.test(u.hostname)) return false;
     return (
       (u.protocol === 'https:' || u.protocol === 'http:' || u.protocol === 'mailto:') &&
       !u.username &&

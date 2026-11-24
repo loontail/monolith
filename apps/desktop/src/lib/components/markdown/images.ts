@@ -1,5 +1,5 @@
 // Images in Markdown (W3-06b; ide §8.3): who may load one. A chat view and the Markdown
-// viewer provide a resolver; it answers a `dardanus-fs` address only for a local image file
+// viewer provide a resolver; it answers a `monolith-fs` address only for a local image file
 // inside the chat's or the file's roots. Without a resolver (cards, Settings), and for any
 // remote, data or other address, the image stays its alt text and address as text: nothing
 // remote ever loads (brief 9.2).

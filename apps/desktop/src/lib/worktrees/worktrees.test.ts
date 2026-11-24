@@ -40,9 +40,9 @@ function planOf(extra: Partial<WorktreePlan> = {}): WorktreePlan {
     ],
     defaultBase: 'main',
     name: 'cedar-3f2',
-    branch: 'dardanus/cedar-3f2',
+    branch: 'monolith/cedar-3f2',
     path: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
-    location: 'dardanusHome',
+    location: 'monolithHome',
     hooksDir: 'C:\\src\\repo\\.githooks',
     hooksPathSetting: '.githooks',
     hooks: [{ name: 'post-checkout', path: 'C:\\src\\repo\\.githooks\\post-checkout' }],
@@ -60,7 +60,7 @@ function worktreeOf(extra: Partial<Worktree> = {}): Worktree {
     id: 'w1',
     projectId: 'p1',
     path: 'D:\\dh\\worktrees\\abc\\cedar-3f2',
-    branch: 'dardanus/cedar-3f2',
+    branch: 'monolith/cedar-3f2',
     base: 'main',
     baseCommit: '1111',
     mainCheckout: 'C:\\src\\repo',
@@ -132,7 +132,7 @@ describe('worktree model (W2-11)', () => {
     expect(canCreate(plan, 'main', true)).toBe(false);
     expect(portsText({ start: 41000, count: 10 })).toBe('41000–41009');
     expect(portsText(null)).toBeNull();
-    expect(shortBranch('dardanus/cedar-3f2')).toBe('cedar-3f2');
+    expect(shortBranch('monolith/cedar-3f2')).toBe('cedar-3f2');
   });
 
   it('names the CLI’s worktrees with their lock (F18: EnterWorktree leaves them locked)', () => {
@@ -238,7 +238,7 @@ describe('WorktreesStore (W2-11)', () => {
     const store = new WorktreesStore(() => rt, d);
     const onStarted = vi.fn();
     await store.begin(request({ onStarted }));
-    expect(store.create?.plan?.branch).toBe('dardanus/cedar-3f2');
+    expect(store.create?.plan?.branch).toBe('monolith/cedar-3f2');
     expect(store.create?.base).toBe('main');
     // Nothing is created or started before the click.
     expect(rt.worktrees.create).not.toHaveBeenCalled();
@@ -247,14 +247,14 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.create).toHaveBeenCalledWith('p1', 'main', 'cedar-3f2');
     expect(d.start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', worktreeId: 'w1' }));
     expect(store.create).toBeNull();
-    expect(store.get('w1')?.branch).toBe('dardanus/cedar-3f2');
+    expect(store.get('w1')?.branch).toBe('monolith/cedar-3f2');
   });
 
   it('refuses Create before the project trust and offers the trust gate, which reads the plan again', async () => {
     const plan = vi
       .fn<Runtime['worktrees']['plan']>()
       .mockResolvedValueOnce(ok(planOf({ trusted: false })))
-      .mockResolvedValueOnce(ok(planOf({ trusted: true, name: 'oak-001', branch: 'dardanus/oak-001' })));
+      .mockResolvedValueOnce(ok(planOf({ trusted: true, name: 'oak-001', branch: 'monolith/oak-001' })));
     const rt = worktreeRuntime({ plan });
     const d = deps();
     const store = new WorktreesStore(() => rt, d);
@@ -316,7 +316,7 @@ describe('WorktreesStore (W2-11)', () => {
     expect(rt.worktrees.removalCheck).toHaveBeenCalledTimes(2);
     expect(await store.confirmRemove()).toBe(true);
     expect(store.removal).toBeNull();
-    expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('dardanus/cedar-3f2'));
+    expect(d.notify).toHaveBeenCalledWith('info', expect.stringContaining('monolith/cedar-3f2'));
   });
 
   it('knows a removed worktree, whose chats offer no resume', () => {

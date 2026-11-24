@@ -1,4 +1,4 @@
-//! Dardanus's trust gate for chats (ADR 0008; docs/design/chat-structured.md §1, §4):
+//! Monolith's trust gate for chats (ADR 0008; docs/design/chat-structured.md §1, §4):
 //! `project_trust_status` shows what a project folder will run under `claude -p`, and
 //! `project_trust_accept` records the user's "Trust this folder" for exactly that
 //! fingerprint. Chats refuse to start (`trustRequired`) until it is recorded, and again
@@ -8,22 +8,22 @@
 //! folder (SDK-30): they are listed with the folder's items, and the user's trust is
 //! recorded for exactly those mods, per chat.
 //!
-//! A Dardanus worktree (W2-11) is its own folder: chats in it run in the worktree, so the
+//! A Monolith worktree (W2-11) is its own folder: chats in it run in the worktree, so the
 //! worktree asks for its own trust, recorded per worktree. The project's trust does not
 //! carry over (the worktree's files can differ from the checkout's at any time).
 //!
 //! The records live in the settings table (`project.trust.<projectId>`,
 //! `worktree.trust.<worktreeId>`, `session.trust.mods.<sessionId>`); the inspection reads
-//! only the project files `dardanus_adapter_claude::trust` lists and the chat's mods
+//! only the project files `monolith_adapter_claude::trust` lists and the chat's mods
 //! folder.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use dardanus_adapter_claude::adapter::normalize_cwd;
-use dardanus_adapter_claude::session::now;
-use dardanus_adapter_claude::trust::{self, TrustReport};
-use dardanus_core::{Project, ProjectId, Session, SessionId, Timestamp, Worktree, WorktreeId};
+use monolith_adapter_claude::adapter::normalize_cwd;
+use monolith_adapter_claude::session::now;
+use monolith_adapter_claude::trust::{self, TrustReport};
+use monolith_core::{Project, ProjectId, Session, SessionId, Timestamp, Worktree, WorktreeId};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -113,7 +113,7 @@ pub struct TrustStatus {
     pub blocking: bool,
     /// When the user last trusted this folder (possibly for an older fingerprint).
     pub accepted_at: Option<Timestamp>,
-    /// The folder was trusted before Dardanus checked as much as it does now (an older
+    /// The folder was trusted before Monolith checked as much as it does now (an older
     /// gate): it asks once more, and the dialog says why.
     pub gate_updated: bool,
     /// The inspected folder.
@@ -144,7 +144,7 @@ fn mods_place_of(rt: &Runtime, session: &Session) -> Option<(PathBuf, String, bo
         None => session.current_vendor_session().map(|v| v.vendor_session_id.clone()),
     }?;
     if let Some(fork) = session.pending_fork()
-        && !dardanus_adapter_claude::vendor::has_transcript(&dir, &id)
+        && !monolith_adapter_claude::vendor::has_transcript(&dir, &id)
     {
         return Some((dir, fork.parent_vendor_session.clone(), true));
     }
@@ -412,7 +412,7 @@ mod tests {
     #[test]
     fn trust_is_recorded_per_fingerprint_and_re_asked_after_a_change() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let folder = tmp.path().join("proj");
         std::fs::create_dir_all(folder.join(".git")).unwrap();
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn a_record_from_an_older_gate_asks_once_more_and_says_why() {
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::memory(false)));
         let folder = tmp.path().join("proj");
         std::fs::create_dir_all(folder.join(".git")).unwrap();
@@ -466,11 +466,11 @@ mod tests {
     /// own trust is not enough for them, and other chats are not affected.
     #[test]
     fn session_mods_are_listed_and_trusted_for_their_chat_only() {
-        use dardanus_core::{
+        use monolith_core::{
             PolicyFlags, Profile, ProfileId, ProviderId, SessionStatus, TransportKind, VendorSessionRef,
         };
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
         let folder = tmp.path().join("proj");
         std::fs::create_dir_all(folder.join(".git")).unwrap();

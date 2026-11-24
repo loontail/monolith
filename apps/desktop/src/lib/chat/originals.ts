@@ -1,5 +1,5 @@
 // The original of a stored image (W3-06b): the chat's attachments root, served read-only by
-// `dardanus-fs` (`<attachments>\<hash>`, its type sniffed from the bytes). The lightbox shows
+// `monolith-fs` (`<attachments>\<hash>`, its type sniffed from the bytes). The lightbox shows
 // it at full size; when it is not kept (only the thumbnail is), the thumbnail shows instead.
 
 import type { RootInfo } from '$lib/ipc/bindings';

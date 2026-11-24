@@ -1,5 +1,5 @@
 //! The browser pane's host (roadmap W4-08a, W4-08b; docs/design/browser.md): the engine of
-//! `dardanus-browser` placed in the main window, its IPC, and what only the app knows: the start
+//! `monolith-browser` placed in the main window, its IPC, and what only the app knows: the start
 //! guard, the app's own ports, the managed policy, the identities' choices.
 //!
 //! - **Started by the user only.** `browser_open` and `browser_open_file` start the engine;
@@ -8,7 +8,7 @@
 //!   nothing is created.
 //! - **Commands come from the main webview** (the app ACL, ADR 0003 T16). The pane has no Tauri
 //!   webview, so no page and no agent can call one. Agent tools (W5-01) get their own route,
-//!   with `dardanus_browser::approvals` in front of it.
+//!   with `monolith_browser::approvals` in front of it.
 //! - **Data.** An identity's folder is emptied when the app exits and when it starts, unless the
 //!   user chose to keep it ([`BrowserState::set_prefs`]). When the database is not available the
 //!   choice is not known and account folders are left alone.
@@ -28,15 +28,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use dardanus_adapter_claude::policy::{self, PolicyInputs};
-use dardanus_browser::data::{self, Retention};
-use dardanus_browser::{
+use monolith_adapter_claude::policy::{self, PolicyInputs};
+use monolith_browser::data::{self, Retention};
+use monolith_browser::{
     BrowserClick, BrowserEngine, Chord, DownloadInfo, EngineCapabilities, EngineConfig, EngineError,
     EnvironmentCleared, GuardProof, HistoryAction, Identity, IdentityPrefs, ManagedBrowser, OpenTab, PixelRect, Prompt,
     SharedPolicy, SiteBook, TabContent, TabId, TabInfo, UrlPolicy, WindowHandle,
 };
-use dardanus_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
-use dardanus_workspace::Workspace;
+use monolith_core::{Paths, PolicyEffect, PolicyView, ProfileId, RootId};
+use monolith_workspace::Workspace;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_specta::Event as _;
@@ -105,7 +105,7 @@ fn app_chords() -> Vec<Chord> {
 
 /// The browser pane's state (app state).
 pub struct BrowserState {
-    /// `<DARDANUS_HOME>\browser`.
+    /// `<MONOLITH_HOME>\browser`.
     root: PathBuf,
     store: Arc<StoreHandle>,
     policy: SharedPolicy,
@@ -217,7 +217,7 @@ impl BrowserState {
             .unwrap_or_default()
     }
 
-    /// Stores the user's choices for an identity ("Keep cookies after Dardanus closes"); only
+    /// Stores the user's choices for an identity ("Keep cookies after Monolith closes"); only
     /// from their click.
     pub fn set_prefs(
         &self,
@@ -260,7 +260,7 @@ impl BrowserState {
             if let Err(e) = started {
                 tracing::warn!(error = %e, "browser: no event thread; the pane's state will not update");
             }
-            dardanus_browser::create_engine(EngineConfig {
+            monolith_browser::create_engine(EngineConfig {
                 data_root: self.root.clone(),
                 parent,
                 ui: Arc::new(move |task| ui.run_on_main_thread(task).is_ok()),
@@ -293,7 +293,7 @@ impl BrowserState {
 
     /// What the user typed, as an address (or their search engine's).
     fn typed(&self, text: &str) -> Result<tauri::Url, CommandError> {
-        dardanus_browser::parse_input(text, self.settings().search())
+        monolith_browser::parse_input(text, self.settings().search())
             .map_err(|reason| engine_error(EngineError::Blocked(reason)))
     }
 
@@ -440,7 +440,7 @@ pub struct IdentityView {
     pub identity: Identity,
     /// InPrivate: nothing is written to disk.
     pub in_private: bool,
-    /// "Keep cookies after Dardanus closes".
+    /// "Keep cookies after Monolith closes".
     pub keep_data: bool,
     /// The one-time question about it was answered.
     pub keep_asked: bool,
@@ -467,7 +467,7 @@ pub struct BrowserStatus {
     pub settings: BrowserSettings,
     /// The managed keys in force.
     pub managed: ManagedBrowser,
-    /// Managed settings may apply that Dardanus cannot read.
+    /// Managed settings may apply that Monolith cannot read.
     pub managed_unknown: bool,
 }
 
@@ -507,7 +507,7 @@ pub async fn browser_status(
             .collect();
         identities.push(Identity::Clean);
         Ok(BrowserStatus {
-            capabilities: dardanus_browser::platform_capabilities(),
+            capabilities: monolith_browser::platform_capabilities(),
             refusals: (browser.guard)().err().unwrap_or_default(),
             identities: identities
                 .into_iter()

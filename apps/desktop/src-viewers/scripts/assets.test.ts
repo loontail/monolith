@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 function dist(files: Record<string, string>): string {
-  tmp = mkdtempSync(join(tmpdir(), 'dardanus-viewers-'));
+  tmp = mkdtempSync(join(tmpdir(), 'monolith-viewers-'));
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(tmp, path)), { recursive: true });
     writeFileSync(join(tmp, path), text);

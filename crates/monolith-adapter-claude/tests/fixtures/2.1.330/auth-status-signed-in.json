@@ -1,0 +1,7 @@
+{
+  "loggedIn": true,
+  "authMethod": "claude.ai",
+  "apiProvider": "firstParty",
+  "configDirectory": "C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\ab12cd34\\claude",
+  "loginExpiresAt": "2026-12-01T10:00:00.000Z"
+}

@@ -54,7 +54,7 @@ export function portsText(ports: PortRange | null | undefined): string | null {
   return ports.count === 1 ? `${ports.start}` : `${ports.start}–${end}`;
 }
 
-/** The last segment of a branch for narrow places (`dardanus/cedar-3f2` → `cedar-3f2`). */
+/** The last segment of a branch for narrow places (`monolith/cedar-3f2` → `cedar-3f2`). */
 export function shortBranch(branch: string): string {
   const i = branch.lastIndexOf('/');
   return i >= 0 && i < branch.length - 1 ? branch.slice(i + 1) : branch;

@@ -12,11 +12,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Harness, Options};
-use dardanus_adapter_claude::adapter::ClaudeAdapter;
-use dardanus_adapter_claude::extcli::{self, ExtFolder};
-use dardanus_adapter_claude::structured::{UserAction, ViewOpen};
-use dardanus_core::library::{LibraryAction, LibraryLists, LibraryOutcome, LibraryScope, MarketplaceTier};
-use dardanus_core::{Profile, Timestamp, error::CoreError};
+use monolith_adapter_claude::adapter::ClaudeAdapter;
+use monolith_adapter_claude::extcli::{self, ExtFolder};
+use monolith_adapter_claude::structured::{UserAction, ViewOpen};
+use monolith_core::library::{LibraryAction, LibraryLists, LibraryOutcome, LibraryScope, MarketplaceTier};
+use monolith_core::{Profile, Timestamp, error::CoreError};
 use serde_json::Value;
 
 const SECRET: &str = "fake-option-secret-c41d";
@@ -223,7 +223,7 @@ async fn option_secrets_travel_by_stdin_only() {
     }
     assert!(!all_files_under(&h).contains(SECRET), "no file holds it, the CLI's debug log included");
     let text = logs.text();
-    assert!(!text.contains(SECRET), "Dardanus's own logs never hold it");
+    assert!(!text.contains(SECRET), "Monolith's own logs never hold it");
     assert!(text.contains("library options saved"), "the log capture saw the run: {text}");
 }
 
@@ -233,7 +233,7 @@ async fn the_default_login_is_changed_only_after_an_extra_confirmation() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LIBRARY_MARKETS", "acme/tools")).await;
     let own = h.signed_in_profile().await;
     let mut default = own.clone();
-    default.id = dardanus_core::ProfileId::new("default");
+    default.id = monolith_core::ProfileId::new("default");
     default.home_dir = None;
     let before = argvs(&h).len();
     let folder = ExtFolder::Account;
@@ -261,7 +261,7 @@ async fn the_default_login_is_changed_only_after_an_extra_confirmation() {
     let last = starts.last().unwrap();
     assert_eq!(last["argv"][1], "install");
     assert!(last["env"].get("CLAUDE_CONFIG_DIR").is_none(), "{last}");
-    // A Dardanus account needs no extra confirmation.
+    // A Monolith account needs no extra confirmation.
     assert!(change(&h.adapter, &own, install("lint-rules@acme-tools", None)).await.ok);
 }
 
@@ -377,7 +377,7 @@ async fn commands_of_one_account_never_overlap() {
 }
 
 /// `mcp list` runs only when asked for, and its text (which can hold secrets) is neither
-/// logged nor kept by Dardanus.
+/// logged nor kept by Monolith.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_mcp_list_text_is_shown_and_never_logged() {
     let logs = common_log_capture();
@@ -394,7 +394,7 @@ async fn the_mcp_list_text_is_shown_and_never_logged() {
 }
 
 fn code(e: &CoreError) -> Option<&str> {
-    dardanus_adapter_claude::adapter::error_code(e)
+    monolith_adapter_claude::adapter::error_code(e)
 }
 
 /// Accept: the probe refuses an untrusted folder, and otherwise asks for the servers
@@ -448,7 +448,7 @@ async fn the_probe_needs_trust_writes_no_message_and_leaves_nothing_running() {
 }
 
 /// Without a project the probe runs in the account's own empty folder, and refuses to run
-/// there when something in it would run: Dardanus never trusts it for the user.
+/// there when something in it would run: Monolith never trusts it for the user.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_account_probe_runs_in_an_empty_folder_only() {
     let h = Harness::new(Options::default()).await;

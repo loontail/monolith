@@ -13,7 +13,7 @@ import { profile } from '$lib/testing';
 import { autoOff, groups, keyNames, rulesOff, shown, tone, viewKey } from './model';
 
 const MANAGED = 'C:\\Program Files\\ClaudeCode\\managed-settings.json';
-const USER = 'C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\work1234\\claude\\settings.json';
+const USER = 'C:\\Users\\<user>\\AppData\\Local\\Monolith\\profiles\\work1234\\claude\\settings.json';
 
 const key = (
   k: string,
@@ -168,7 +168,7 @@ describe('the Policy badge', () => {
   });
 
   it('offers nothing, and never another account (C5)', () => {
-    const out = html(view(), 'Settings for Work turn these features off. Dardanus follows them.');
+    const out = html(view(), 'Settings for Work turn these features off. Monolith follows them.');
     expect(out).not.toMatch(/<button|<a /);
     expect(out).not.toMatch(/another account|switch account|other account|Personal/i);
   });

@@ -1,6 +1,6 @@
 // DEV ONLY. Attention (W3-11): the notifications and the taskbar count answer as the core
 // would, without Windows: a notification is "shown" only while the page has no focus, and
-// every call is kept on `window.__dardanusDevAttention` for scripts/ui-snapshot.mjs to read.
+// every call is kept on `window.__monolithDevAttention` for scripts/ui-snapshot.mjs to read.
 // A notification click can be simulated with its `click(sessionId, requestId)`, which goes
 // through the same `onActivated` handler as a real one (it only opens the chat or the card).
 
@@ -24,7 +24,7 @@ export const attention: MockArea = {
       badge: null,
       click: (sessionId, requestId = null) => handler?.({ sessionId, requestId }),
     };
-    (globalThis as { __dardanusDevAttention?: DevAttention }).__dardanusDevAttention = log;
+    (globalThis as { __monolithDevAttention?: DevAttention }).__monolithDevAttention = log;
     return {
       attention: {
         notify: async (kind, sessionId, requestId) => {

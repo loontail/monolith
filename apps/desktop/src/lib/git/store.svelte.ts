@@ -9,7 +9,7 @@
 // - **Writes only on clicks** (hard constraint 4). A write first asks which of its hooks
 //   are present (`gitHooks`). With none it runs at once; otherwise a dialog names them, and
 //   the write runs on the dialog's button with exactly those names. Hooks run only after
-//   the folder's Dardanus trust (hard constraint 10), which the dialog can open for review.
+//   the folder's Monolith trust (hard constraint 10), which the dialog can open for review.
 // - Never fetch, pull or push (hard constraint 12): no command for them exists.
 
 import { Channel } from '@tauri-apps/api/core';

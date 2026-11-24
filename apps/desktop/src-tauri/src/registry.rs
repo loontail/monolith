@@ -22,14 +22,14 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use dardanus_adapter_claude::mcp_registry::{self, Entry, Page};
-use dardanus_adapter_claude::structured::UserAction;
-use dardanus_core::Timestamp;
-use dardanus_core::mcp_library::{McpRegistry, RegistryPage};
-use dardanus_lsp_manager::Fetcher;
-use dardanus_lsp_manager::catalog::{authority_host, banned_host};
-use dardanus_lsp_manager::grant::Grant;
-use dardanus_lsp_manager::net::{Limits, NetError, check_registry_url, is_loopback};
+use monolith_adapter_claude::mcp_registry::{self, Entry, Page};
+use monolith_adapter_claude::structured::UserAction;
+use monolith_core::Timestamp;
+use monolith_core::mcp_library::{McpRegistry, RegistryPage};
+use monolith_lsp_manager::Fetcher;
+use monolith_lsp_manager::catalog::{authority_host, banned_host};
+use monolith_lsp_manager::grant::Grant;
+use monolith_lsp_manager::net::{Limits, NetError, check_registry_url, is_loopback};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
@@ -49,7 +49,7 @@ const MAX_TIME: Duration = Duration::from_secs(20);
 const MAX_QUERY: usize = 200;
 const MAX_CUSTOM: usize = 10;
 
-/// A registry Dardanus knows by name.
+/// A registry Monolith knows by name.
 struct Known {
     id: &'static str,
     name: &'static str,
@@ -116,7 +116,7 @@ fn list(saved: &Saved) -> Vec<McpRegistry> {
 }
 
 /// A registry's base URL as kept: `https://` (or `http://` to this computer), no credentials,
-/// query or fragment, without the API's own path. Refuses a host Dardanus never contacts.
+/// query or fragment, without the API's own path. Refuses a host Monolith never contacts.
 fn base_url(input: &str) -> Result<String, CommandError> {
     let bad = |m: &str| Err(CommandError::refused("registryUrl", m));
     let url = input.trim();
@@ -136,7 +136,7 @@ fn base_url(input: &str) -> Result<String, CommandError> {
         return bad("a registry's address names a host, without a user");
     };
     if banned_host(&host) {
-        return Err(CommandError::refused("bannedHost", "Dardanus never contacts this host"));
+        return Err(CommandError::refused("bannedHost", "Monolith never contacts this host"));
     }
     if plain && !is_loopback(&host) {
         return bad("plain http:// is only for a registry on this computer");
@@ -397,7 +397,7 @@ pub async fn registry_add(
 
 fn add_custom(saved: &mut Saved, name: &str, url: &str) -> Result<(), CommandError> {
     let url = base_url(url)?;
-    let name = dardanus_adapter_claude::extcli::clean_line(name, 60);
+    let name = monolith_adapter_claude::extcli::clean_line(name, 60);
     let name = if name.is_empty() {
         url.split("://").nth(1).unwrap_or(&url).split('/').next().unwrap_or("").to_string()
     } else {
@@ -451,7 +451,7 @@ pub async fn registry_search(
     blocking(move || {
         let registry = turned_on(&rt, &registry_id)?;
         check_cdp(rt.cdp, &registry.url)?;
-        let at = dardanus_adapter_claude::session::now();
+        let at = monolith_adapter_claude::session::now();
         registries.search(&by, &registry, &query, cursor.as_deref(), refresh, Instant::now(), at)
     })
     .await
@@ -565,7 +565,7 @@ mod tests {
         assert!(head.starts_with("GET /v0.1/servers?limit=30&version=latest HTTP/1.1\r\n"), "{head}");
         let lower = head.to_lowercase();
         assert!(
-            !lower.contains("cookie") && !lower.contains("authorization") && lower.contains("user-agent: dardanus/")
+            !lower.contains("cookie") && !lower.contains("authorization") && lower.contains("user-agent: monolith/")
         );
     }
 
@@ -573,10 +573,10 @@ mod tests {
     /// that was loaded, and from nowhere else.
     #[test]
     fn an_entry_is_added_only_from_a_loaded_page_of_a_registry_that_is_on() {
-        use dardanus_core::library::LibraryScope;
-        use dardanus_core::mcp_library::{McpAddRequest, McpInputs, McpServerDef};
+        use monolith_core::library::LibraryScope;
+        use monolith_core::mcp_library::{McpAddRequest, McpInputs, McpServerDef};
         let tmp = tempfile::tempdir().unwrap();
-        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
         let registries = Registries::default();
         // A new installation: nothing is on, nothing was asked.

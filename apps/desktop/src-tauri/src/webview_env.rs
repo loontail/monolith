@@ -4,9 +4,9 @@
 //! WebView2 reads `WEBVIEW2_*` overrides from the process environment. An inherited value
 //! could open the privileged UI webview to remote debugging or a script debugger, swap its
 //! browser binary or move its data folder, so they are removed. The one exception is the dev
-//! loop (brief 12.7): a debug build started with `DARDANUS_DEV_CDP=1` exposes the main
+//! loop (brief 12.7): a debug build started with `MONOLITH_DEV_CDP=1` exposes the main
 //! webview over CDP on 127.0.0.1 for `scripts/ui-snapshot.mjs`, on port 9222 or on the port
-//! in `DARDANUS_DEV_CDP_PORT` (a second app beside the user's, roadmap 2.1). A port value that
+//! in `MONOLITH_DEV_CDP_PORT` (a second app beside the user's, roadmap 2.1). A port value that
 //! is not a port leaves CDP off rather than falling back to the user app's 9222. Never in
 //! release builds.
 //!
@@ -35,9 +35,9 @@ const OVERRIDES: [&str; 8] = [
 ];
 
 /// The dev loop's switch for the main webview's CDP (see [`prepare`]).
-const DEV_CDP: &str = "DARDANUS_DEV_CDP";
+const DEV_CDP: &str = "MONOLITH_DEV_CDP";
 
-/// The CDP port when `DARDANUS_DEV_CDP_PORT` is not set.
+/// The CDP port when `MONOLITH_DEV_CDP_PORT` is not set.
 #[cfg(debug_assertions)]
 const DEFAULT_CDP_PORT: u16 = 9222;
 
@@ -48,7 +48,7 @@ pub enum Cdp {
     Off,
     /// Debug builds: CDP listens on 127.0.0.1 at this port.
     On(u16),
-    /// Debug builds: `DARDANUS_DEV_CDP=1` with an unusable `DARDANUS_DEV_CDP_PORT` (the raw
+    /// Debug builds: `MONOLITH_DEV_CDP=1` with an unusable `MONOLITH_DEV_CDP_PORT` (the raw
     /// value); CDP stays off.
     BadPort(String),
 }
@@ -59,7 +59,7 @@ impl Cdp {
     }
 }
 
-/// The port in `DARDANUS_DEV_CDP_PORT`: unset or empty gives the default, anything but a
+/// The port in `MONOLITH_DEV_CDP_PORT`: unset or empty gives the default, anything but a
 /// whole number from 1024 to 65535 is refused.
 #[cfg(any(debug_assertions, test))]
 fn cdp_port(value: Option<&str>, default: u16) -> Option<u16> {
@@ -86,7 +86,7 @@ fn cdp_arguments(port: u16) -> String {
     format!("{WRY_FEATURES} --remote-debugging-port={port}")
 }
 
-/// Removes the inherited overrides and, in debug builds with `DARDANUS_DEV_CDP=1`, opens
+/// Removes the inherited overrides and, in debug builds with `MONOLITH_DEV_CDP=1`, opens
 /// the main webview to CDP.
 ///
 /// # Safety
@@ -100,7 +100,7 @@ pub unsafe fn prepare() -> Cdp {
     }
     #[cfg(debug_assertions)]
     if std::env::var_os(DEV_CDP).is_some_and(|v| v == "1") {
-        let raw = std::env::var_os("DARDANUS_DEV_CDP_PORT").map(|v| v.to_string_lossy().into_owned());
+        let raw = std::env::var_os("MONOLITH_DEV_CDP_PORT").map(|v| v.to_string_lossy().into_owned());
         let Some(port) = cdp_port(raw.as_deref(), DEFAULT_CDP_PORT) else {
             return Cdp::BadPort(raw.unwrap_or_default());
         };
@@ -154,7 +154,7 @@ pub trait PolicyReader {
 /// Why a WebView2 environment other than the main webview's may not be created now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
-    /// `DARDANUS_DEV_CDP` is set (any value, any build): the dev loop's CDP is or may be on.
+    /// `MONOLITH_DEV_CDP` is set (any value, any build): the dev loop's CDP is or may be on.
     DevCdp,
     /// A `WEBVIEW2_*` override is in this process's environment. `prepare` removed the
     /// inherited ones, so it was set since: the dev loop's CDP sets
@@ -189,7 +189,7 @@ impl std::fmt::Display for Refusal {
 pub struct SecondaryEnvironmentCleared(());
 
 /// The guard for every WebView2 environment other than the main webview's (W4-08a's
-/// browser pane is the first). Refuses while `DARDANUS_DEV_CDP` or a `WEBVIEW2_*` variable
+/// browser pane is the first). Refuses while `MONOLITH_DEV_CDP` or a `WEBVIEW2_*` variable
 /// is set, or while a WebView2 policy for this app adds browser arguments, swaps the browser
 /// binary or moves the data folder. Returns every reason, for the UI to say why and for the
 /// log. Reads a few registry values: call it off the UI thread.
@@ -364,7 +364,7 @@ mod tests {
     }
 
     fn ids() -> Vec<String> {
-        vec!["Dardanus.Desktop".to_owned(), "dardanus-desktop.exe".to_owned()]
+        vec!["Monolith.Desktop".to_owned(), "monolith-desktop.exe".to_owned()]
     }
 
     fn policies(values: &[(PolicyRoot, &'static str, &'static str)]) -> FakePolicies {
@@ -373,19 +373,19 @@ mod tests {
 
     #[test]
     fn a_clean_process_may_create_a_secondary_environment() {
-        let vars = env(&[("PATH", "x"), ("DARDANUS_DEV_CDP_PORT", "9273"), ("DARDANUS_HOME", "x")]);
+        let vars = env(&[("PATH", "x"), ("MONOLITH_DEV_CDP_PORT", "9273"), ("MONOLITH_HOME", "x")]);
         assert!(check(vars, &FakePolicies::default(), &ids()).is_ok());
     }
 
     #[test]
     fn the_dev_loop_cdp_refuses() {
-        // What `prepare` leaves in a debug build started with DARDANUS_DEV_CDP=1.
+        // What `prepare` leaves in a debug build started with MONOLITH_DEV_CDP=1.
         let cdp = cdp_arguments(9273);
-        let vars = env(&[("DARDANUS_DEV_CDP", "1"), ("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", &cdp)]);
+        let vars = env(&[("MONOLITH_DEV_CDP", "1"), ("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", &cdp)]);
         let refusals = check(vars, &FakePolicies::default(), &ids()).unwrap_err();
         assert_eq!(refusals, vec![Refusal::DevCdp, Refusal::Variable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")]);
         // Any value: the variable alone means the dev loop may be on.
-        let refusals = check(env(&[("DARDANUS_DEV_CDP", "")]), &FakePolicies::default(), &ids()).unwrap_err();
+        let refusals = check(env(&[("MONOLITH_DEV_CDP", "")]), &FakePolicies::default(), &ids()).unwrap_err();
         assert_eq!(refusals, vec![Refusal::DevCdp]);
     }
 
@@ -401,7 +401,7 @@ mod tests {
     fn a_policy_for_this_app_refuses_under_either_root() {
         for root in [PolicyRoot::LocalMachine, PolicyRoot::CurrentUser] {
             for (policy, _) in REFUSED_POLICIES {
-                for name in ["Dardanus.Desktop", "DARDANUS-DESKTOP.EXE"] {
+                for name in ["Monolith.Desktop", "MONOLITH-DESKTOP.EXE"] {
                     let refusals = check(env(&[]), &policies(&[(root, policy, name)]), &ids()).unwrap_err();
                     assert!(
                         matches!(refusals.as_slice(), [Refusal::Policy { root: r, policy: p, .. }] if *r == root && *p == policy),
@@ -426,7 +426,7 @@ mod tests {
     fn channel_policies_and_policies_for_other_apps_do_not_refuse() {
         let set = policies(&[
             (PolicyRoot::LocalMachine, "ChannelSearchKind", "*"),
-            (PolicyRoot::LocalMachine, "ReleaseChannels", "dardanus-desktop.exe"),
+            (PolicyRoot::LocalMachine, "ReleaseChannels", "monolith-desktop.exe"),
             (PolicyRoot::CurrentUser, "AdditionalBrowserArguments", "other.exe"),
         ]);
         assert!(check(env(&[]), &set, &ids()).is_ok());
@@ -453,13 +453,13 @@ mod tests {
         let policy = Refusal::Policy {
             root: PolicyRoot::CurrentUser,
             policy: "AdditionalBrowserArguments",
-            value_name: "dardanus-desktop.exe".to_owned(),
+            value_name: "monolith-desktop.exe".to_owned(),
         };
         assert_eq!(
             policy.to_string(),
-            r#"the WebView2 policy HKCU\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments is set for "dardanus-desktop.exe""#
+            r#"the WebView2 policy HKCU\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments is set for "monolith-desktop.exe""#
         );
-        assert!(Refusal::DevCdp.to_string().starts_with("DARDANUS_DEV_CDP is set"));
+        assert!(Refusal::DevCdp.to_string().starts_with("MONOLITH_DEV_CDP is set"));
     }
 
     #[test]
@@ -475,11 +475,11 @@ mod tests {
         // Read only: every user profile has HKCU\Environment with a TEMP value.
         let hive = crate::platform::Hive::CurrentUser;
         assert!(crate::platform::registry_value_exists(hive, "Environment", "TEMP").unwrap());
-        assert!(!crate::platform::registry_value_exists(hive, "Environment", "DARDANUS_NO_SUCH_VALUE").unwrap());
-        assert!(!crate::platform::registry_value_exists(hive, r"SOFTWARE\Dardanus-no-such-key", "x").unwrap());
+        assert!(!crate::platform::registry_value_exists(hive, "Environment", "MONOLITH_NO_SUCH_VALUE").unwrap());
+        assert!(!crate::platform::registry_value_exists(hive, r"SOFTWARE\Monolith-no-such-key", "x").unwrap());
         // And the real reader answers for this machine without failing.
         for root in [PolicyRoot::LocalMachine, PolicyRoot::CurrentUser] {
-            RegistryPolicies.has_value(root, "AdditionalBrowserArguments", "dardanus-desktop.exe").unwrap();
+            RegistryPolicies.has_value(root, "AdditionalBrowserArguments", "monolith-desktop.exe").unwrap();
         }
     }
 

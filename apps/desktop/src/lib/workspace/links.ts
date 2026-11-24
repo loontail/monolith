@@ -100,7 +100,7 @@ export interface Resolved {
   isDir: boolean;
   /** The root's folder plus the path, for the hover card. */
   display: string;
-  /** The root the path is in (its `dardanus-fs` addresses). */
+  /** The root the path is in (its `monolith-fs` addresses). */
   root: RootInfo;
   /** What `fs_stat` said (kind, size, type); null in older callers' fakes. */
   stat: FsStat | null;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A local page's way to the web (W4-08b; S8 recommendation 8): offline by default. The
   // popover names the hosts the page asked for; "Load from these sites" opens the page again
-  // with exactly these (the core refuses this computer, the local network, Dardanus's own
+  // with exactly these (the core refuses this computer, the local network, Monolith's own
   // addresses and the AI vendors). Per page, for this run.
   import Wifi from '@lucide/svelte/icons/wifi';
   import WifiOff from '@lucide/svelte/icons/wifi-off';

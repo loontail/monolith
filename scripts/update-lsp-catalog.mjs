@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// DEV ONLY, real network, not part of the gate: proposes updates to Dardanus's language-server
-// catalog (crates/dardanus-lsp-manager/catalog/servers.toml; W4-12, ADR 0014) for review.
+// DEV ONLY, real network, not part of the gate: proposes updates to Monolith's language-server
+// catalog (crates/monolith-lsp-manager/catalog/servers.toml; W4-12, ADR 0014) for review.
 //
 //   node scripts/update-lsp-catalog.mjs [--only=<id>,<id>...] [--lockfiles]
 //
@@ -29,8 +29,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createAllowSet, evaluateLicense, readDenyAllowList } from './check-npm-licenses.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const CATALOG = join(root, 'crates', 'dardanus-lsp-manager', 'catalog');
-const UA = 'dardanus-lsp-catalog-dev';
+const CATALOG = join(root, 'crates', 'monolith-lsp-manager', 'catalog');
+const UA = 'monolith-lsp-catalog-dev';
 
 // ---------------------------------------------------------------------------------------
 // Reading the catalog (a light reader for the fields this script needs; the Rust loader is
@@ -190,7 +190,7 @@ function lockfiles(entries, allowSet) {
   const out = [];
   for (const e of entries.filter((x) => x.npm)) {
     const dir = join(CATALOG, 'npm', e.id);
-    const tmp = mkdtempSync(join(tmpdir(), 'dardanus-lsp-lock-'));
+    const tmp = mkdtempSync(join(tmpdir(), 'monolith-lsp-lock-'));
     try {
       copyFileSync(join(dir, 'package.json'), join(tmp, 'package.json'));
       const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';

@@ -10,13 +10,13 @@ mod common;
 use std::sync::Arc;
 
 use common::{Harness, Options};
-use dardanus_adapter_claude::adapter::{AdapterError, ClaudeAdapter};
-use dardanus_adapter_claude::extcli::{self, ExtFolder};
-use dardanus_adapter_claude::mcp_login::McpLoginFolder;
-use dardanus_adapter_claude::structured::{UserAction, ViewOpen};
-use dardanus_core::Profile;
-use dardanus_core::library::LibraryScope;
-use dardanus_core::mcp_library::{
+use monolith_adapter_claude::adapter::{AdapterError, ClaudeAdapter};
+use monolith_adapter_claude::extcli::{self, ExtFolder};
+use monolith_adapter_claude::mcp_login::McpLoginFolder;
+use monolith_adapter_claude::structured::{UserAction, ViewOpen};
+use monolith_core::Profile;
+use monolith_core::library::LibraryScope;
+use monolith_core::mcp_library::{
     MASK, McpArg, McpDraft, McpField, McpOauth, McpOutcome, McpPlan, McpRemoval, McpServerDef, McpTransport,
 };
 use serde_json::Value;
@@ -152,7 +152,7 @@ async fn a_secret_travels_on_stdin_only_and_stays_in_no_file_or_log() {
     for secret in [SECRET, TOKEN, CLIENT_SECRET] {
         assert!(!argvs(&h).iter().flatten().any(|a| a.contains(secret)), "on a command line: {secret}");
         assert!(files_with(&h, secret).is_empty(), "in a file: {:?}", files_with(&h, secret));
-        assert!(!logs.text().contains(secret), "in Dardanus's logs: {secret}");
+        assert!(!logs.text().contains(secret), "in Monolith's logs: {secret}");
     }
     assert!(logs.text().contains("mcp server add"), "the log capture saw the run");
     // The CLI repeats the whole configuration in an error: none of it comes back.
@@ -252,7 +252,7 @@ async fn a_shared_project_server_takes_references_only() {
 async fn reserved_names_are_refused_before_anything_runs() {
     let h = Harness::new(Options::default()).await;
     let p = h.signed_in_profile().await;
-    for name in ["workspace", "computer-use", "Claude_Preview", "dardanus-browser", "claude_ai_Slack"] {
+    for name in ["workspace", "computer-use", "Claude_Preview", "monolith-browser", "claude_ai_Slack"] {
         let d = McpDraft { name: name.into(), ..local(LibraryScope::User, vec![]) };
         assert_eq!(h.adapter.ext_mcp_plan(&p, &ExtFolder::Account, &d).unwrap_err().code(), "reservedName", "{name}");
         let e = h.adapter.ext_mcp_add(&click(), &p, &ExtFolder::Account, &d, false, true).await.unwrap_err();
@@ -313,7 +313,7 @@ async fn the_default_login_and_the_project_guard_every_change() {
     let h = Harness::new(Options::default()).await;
     let p = h.signed_in_profile().await;
     let mut default = p.clone();
-    default.id = dardanus_core::ProfileId::new("default");
+    default.id = monolith_core::ProfileId::new("default");
     default.home_dir = None;
     let d = local(LibraryScope::User, vec![]);
     let r = removal("weather", LibraryScope::User, false);
@@ -353,7 +353,7 @@ async fn a_removal_signs_out_first_and_a_failed_sign_out_stops_it() {
     let p = h.signed_in_profile().await;
     let docs = remote(LibraryScope::User, vec![], None);
     assert!(add(&h.adapter, &p, &ExtFolder::Account, &docs).await.unwrap().1.ok);
-    // Signed in: the CLI keeps the token (here a marker), Dardanus sees none.
+    // Signed in: the CLI keeps the token (here a marker), Monolith sees none.
     let login = h.adapter.mcp_login_process(&p, "team-docs", &McpLoginFolder::Profile).unwrap();
     let code = tokio::task::spawn_blocking(move || login.wait(None)).await.unwrap();
     assert_eq!(code, Some(0));
@@ -407,7 +407,7 @@ async fn a_server_that_was_not_saved_is_not_a_success() {
     let a = h.with_options(Options::default().knob("FAKE_CLAUDE_MCP_REMOVE", "not-removed"));
     let (_, done) = remove(&a, &p, &ExtFolder::Account, &removal("weather", LibraryScope::User, false)).await.unwrap();
     assert!(!done.ok && done.state == "notSaved", "{done:?}");
-    // Never an option Dardanus does not pass.
+    // Never an option Monolith does not pass.
     for argv in argvs(&h) {
         assert!(!argv.iter().any(|a| extcli::FORBIDDEN_ARGS.contains(&a.as_str())), "{argv:?}");
     }

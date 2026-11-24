@@ -59,7 +59,7 @@ export const lifecycle: MockArea = {
     if (!world.flags.has('goal')) return;
     const m1 = world.session(world.chat('m1'));
     const s = new Script('m1-goal');
-    s.user('/goal all tests in crates/dardanus-pty pass and clippy is clean');
+    s.user('/goal all tests in crates/monolith-pty pass and clippy is clean');
     s.status('working');
     s.text('Goal set. Running the PTY tests first, then clippy.');
     s.turn(9_800, 600, 210, 30_000, 0.05);

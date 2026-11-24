@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use dardanus_core::Profile;
-use dardanus_store::SessionFilter;
+use monolith_core::Profile;
+use monolith_store::SessionFilter;
 use serde_json::Value;
 use tauri::State;
 
@@ -15,7 +15,7 @@ use crate::{links, platform};
 
 pub fn app_info_for(state: &AppState) -> AppInfo {
     AppInfo {
-        name: "Dardanus".to_string(),
+        name: "Monolith".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         debug: cfg!(debug_assertions),
         data_root: state.paths.root.to_string_lossy().into_owned(),
@@ -25,7 +25,7 @@ pub fn app_info_for(state: &AppState) -> AppInfo {
         },
         warnings: state.warnings.clone(),
         build: BuildInfo {
-            target: env!("DARDANUS_TARGET").to_string(),
+            target: env!("MONOLITH_TARGET").to_string(),
             profile: if cfg!(debug_assertions) { "debug" } else { "release" }.to_string(),
             tauri_version: tauri::VERSION.to_string(),
             webview_version: tauri::webview_version().ok(),
@@ -74,7 +74,7 @@ pub async fn settings_set(
     Ok(())
 }
 
-/// Profiles known to Dardanus (empty until profiles arrive in Phase 2).
+/// Profiles known to Monolith (empty until profiles arrive in Phase 2).
 #[tauri::command]
 #[specta::specta]
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, IpcError> {
@@ -130,7 +130,7 @@ mod tests {
     use super::*;
     use crate::ipc::{AppWarning, WarningCode};
     use crate::store::StoreHandle;
-    use dardanus_core::Paths;
+    use monolith_core::Paths;
 
     #[test]
     fn app_info_reports_memory_storage_and_warnings() {

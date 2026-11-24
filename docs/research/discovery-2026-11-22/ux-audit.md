@@ -23,7 +23,7 @@ Code paths are relative to `apps/desktop/src/lib/` unless they start with `docs/
 The chat UI is clean, fast and honest about what it does. The trust dialog, the refusal cards, the streaming markdown and the code blocks are good. The problems are about state and control:
 
 1. **Nothing shows that Claude is working after an approval.** This is a bug (`chat/view.ts:36`). In the real chat the screen stayed still for 8.4 s after "Allow once".
-2. **Progress is a single word.** There are no live thinking tokens, no elapsed time on tools, and no view of background tasks, agents or workflows. The CLI sends this data and Dardanus drops it.
+2. **Progress is a single word.** There are no live thinking tokens, no elapsed time on tools, and no view of background tasks, agents or workflows. The CLI sends this data and Monolith drops it.
 3. **There are fewer controls than in Claude Code.**
    - Three permission modes only: no Auto, which the CLI itself uses by default since 2.1.283, and no Bypass.
    - No way to save a permission rule yourself.
@@ -120,7 +120,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 
 **Problems.**
 - **Only three modes.** Chats offer Manual, Accept edits and Plan (`components/composer/OptionChips.svelte:3`). In the real chat the user switched to Plan, then 1.4 s later to Accept edits (Appendix B), and stopped at the most permissive mode on offer.
-- **No Auto.** Auto is the CLI's own starting mode for interactive sessions since 2.1.283 (`permission-modes.md:11`). The same task therefore asks the user more often in Dardanus than in their terminal. The official Desktop app offers Manual, Accept edits, Plan, Auto and Bypass permissions (`desktop.md:91-95`).
+- **No Auto.** Auto is the CLI's own starting mode for interactive sessions since 2.1.283 (`permission-modes.md:11`). The same task therefore asks the user more often in Monolith than in their terminal. The official Desktop app offers Manual, Accept edits, Plan, Auto and Bypass permissions (`desktop.md:91-95`).
 - **"Default" is the config value, not the name.** The product name is Manual (`desktop.md:91`; the CLI also accepts `manual`). In the header, "Default" reads like "Default model". A mode the CLI reports outside the three also shows as "Default" (E6).
 
 **Proposal.**
@@ -132,7 +132,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
  ○ Plan              Reads and plans; changes nothing until you approve
  ○ Auto              A classifier approves routine actions; risky ones still ask
  ─────────────────
- ○ Bypass permissions   This chat only · in a Dardanus worktree        Set up…
+ ○ Bypass permissions   This chat only · in a Monolith worktree        Set up…
      disabled, with the reason: "Not a worktree chat" / "Turned off by policy"
 ```
 
@@ -152,7 +152,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 **Screens:** `card-permission`, `card-edit`, `cards-closed`, `card-answered`.
 
 **Problems.**
-- **No persistent rule was offered.** The real card offered `allow-once`, a session rule and `deny`. For that request (a Read outside the folder) the CLI suggested no persistent rule (bugs-reported.md §2). Dardanus has no other way to save a rule: no Permissions view and no `/permissions`.
+- **No persistent rule was offered.** The real card offered `allow-once`, a session rule and `deny`. For that request (a Read outside the folder) the CLI suggested no persistent rule (bugs-reported.md §2). Monolith has no other way to save a rule: no Permissions view and no `/permissions`.
 - **Layout.**
   - Three full-width "Always allow …" rows sit above Allow once.
   - Raw names leak into labels ("Allow, and switch to acceptEdits mode").
@@ -167,7 +167,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 ```
  ┌ PERMISSION · Bash ──────────────────────────────────── auto-deny in 9:40 ┐
  │ Run the bridge tests                                                       │
- │ $ cargo test -p dardanus-bridge -- --nocapture                             │
+ │ $ cargo test -p monolith-bridge -- --nocapture                             │
  │ Asks because: no allow rule matches Bash(cargo test:*)                     │
  │                                                                            │
  │ [ Allow once  Enter ] [ Allow in this chat ] [ Always allow ▾ ] [ Deny Esc ]│
@@ -182,11 +182,11 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 - **Buttons.** Show a button only for what the CLI offered. "Always allow ▾" appears only when the CLI offered persistent rules; "Edit rules…" is always there.
 - **Keys.** 1-4, Enter and Esc work while the card has focus. A card without focus never takes keys, as today.
 - **Countdown.** It reads "auto-deny in m:ss" and appears only in the last 10 minutes.
-- **After the answer.** The card folds into its tool row: `Ran cargo test -p dardanus-bridge … · allowed once`.
+- **After the answer.** The card folds into its tool row: `Ran cargo test -p monolith-bridge … · allowed once`.
 - **Permissions view** (Settings → Permissions, also from the project menu).
   - It lists allow, ask and deny rules per scope: this project for me, shared with the repo, all my projects.
   - The user can add and remove rules, prefilled from a card.
-  - Files change only on Save. The lead decides whether Dardanus may write these files (§9).
+  - Files change only on Save. The lead decides whether Monolith may write these files (§9).
 
 ### P0-5. Model, effort and ultracode in one chip
 
@@ -235,7 +235,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
   - Chat titles start at 40 px, the project's name at 42 px (`components/ChatRow.svelte:16` against `components/ProjectRow.svelte:98`). Chats sit to the left of their parent, in the same 13 px type.
   - New chat and Search use the project's indent too, so the whole list reads as one flat list.
 - **Expansion.** The chevron shows only on hover (`components/ProjectRow.svelte:115-117`), and the expanded state is not saved (bugs-reported.md §3).
-- **Collapsed projects.** A collapsed project shows nothing about its chats. In `inbox-cards`, a chat inside the collapsed `dardanus` waits for approval and its project row shows no mark.
+- **Collapsed projects.** A collapsed project shows nothing about its chats. In `inbox-cards`, a chat inside the collapsed `monolith` waits for approval and its project row shows no mark.
 - **Chat rows.**
   - Each row ends in two small unlabeled dots: state and account colour (`components/ChatRow.svelte:23-29`).
   - There is no age and no mark for a new result.
@@ -245,7 +245,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 
 ```
  PROJECTS                                         +
- ▾ ▣ dardanus                        ◌ 2   ! 1          name 13 px / 500, chevron always shown
+ ▾ ▣ monolith                        ◌ 2   ! 1          name 13 px / 500, chevron always shown
  │  ! Review the bridge plugin's…   W   now             state glyph left, fixed column
  │  ◌ Wire the PTY host into the…   W   2m
  │  • Sketch the Usage pane         P   1h              • = finished, not yet seen
@@ -315,7 +315,7 @@ The chat UI is clean, fast and honest about what it does. The trust dialog, the 
 ```
  ACTIVITY                                              this chat
  Running
-  ◌ $ cargo test -p dardanus-pty            41s        [Stop]
+  ◌ $ cargo test -p monolith-pty            41s        [Stop]
   ◌ Agent Explore · callers of resize   3 tools · 12s  [Open]
   ◌ Workflow audit-imports  phase 2/3 · 8 agents       [Open] [Stop]
  Finished this turn
@@ -517,14 +517,14 @@ Later, with the extensions task: Settings → Extensions lists MCP servers, skil
 ## 7. Target layout
 
 ```
-┌ ☰ ✺ DARDANUS │ dardanus / Wire the PTY host ✎   ◌ Working  ⋯ │   [ Search… Ctrl K ]   Inbox 1   ◨ │ ─ ▢ ✕ ┐
+┌ ☰ ✺ MONOLITH │ monolith / Wire the PTY host ✎   ◌ Working  ⋯ │   [ Search… Ctrl K ]   Inbox 1   ◨ │ ─ ▢ ✕ ┐
 ├────────────────────┬──────────────────────────────────────────────────────┬──────────────────────────┤
 │ + New chat         │ [Chat] [session.rs ●] [Review: 3 files] [Browser]    │ Activity  Changes  Usage │
 │ ⌕ Search           │                                                      │                          │
 │ NEEDS YOU (1)      │   … conversation …                                   │ Running                  │
 │  ! Review the bri… │                                                      │  ◌ cargo test   41s Stop │
 │ PROJECTS         + │                                                      │  ◌ Agent Explore 12s     │
-│ ▾ ▣ dardanus ◌2 !1 │                                                      │ Changes  +12 −3 · 3 files│
+│ ▾ ▣ monolith ◌2 !1 │                                                      │ Changes  +12 −3 · 3 files│
 │ │ ! Review the…  W │                                                      │ Todos 1/4                │
 │ │ ◌ Wire the P…  W │ ┌ ◌ Thinking 14s · ~2.3k tokens   Todos 1/4  Esc ─┐  │ Context 42k · 21%        │
 │ │ • Sketch the…  P │ └──────────────────────────────────────────────────┘  │ Session: 3 MCP · 15 plug │
@@ -539,7 +539,7 @@ Later, with the extensions task: Settings → Extensions lists MCP servers, skil
 
 ## 8. Benchmarks
 
-| Topic | Claude Desktop Code tab | Codex CLI | Cursor | Zed | Dardanus now |
+| Topic | Claude Desktop Code tab | Codex CLI | Cursor | Zed | Monolith now |
 |---|---|---|---|---|---|
 | Progress | Session details panel shows what runs; Background tasks pane (`desktop.md:259`, `:527`) | Header shows model, reasoning effort and folder | — | — | A Working row in the list |
 | Tokens and context | Context card with a percentage; usage ring under the prompt; plan usage (`desktop.md:358-367`) | "N% context left" on the prompt line | — | Token count of the active thread, next to the profile selector | Usage tab only |
@@ -555,7 +555,7 @@ Later, with the extensions task: Settings → Extensions lists MCP servers, skil
 
 ## 9. Decisions for the lead
 
-1. **Auto mode in structured chats.** The CLI's classifier makes the decisions; Dardanus only passes the mode the user picked. Does that fit constraints 4 and 9? It is not verified what `-p` does when the CLI would show its classifier-charges notice.
+1. **Auto mode in structured chats.** The CLI's classifier makes the decisions; Monolith only passes the mode the user picked. Does that fit constraints 4 and 9? It is not verified what `-p` does when the CLI would show its classifier-charges notice.
 2. **Bypass.**
    - Prerequisites:
      - worktree chats;
@@ -564,19 +564,19 @@ Later, with the extensions task: Settings → Extensions lists MCP servers, skil
      - the per-chat warning text (SET-58/59, CLM-17).
    - Until then: show it disabled with the reason, or hide it?
 3. **Permission rules editor.**
-   - May Dardanus write allow, ask and deny rules on an explicit Save, into:
+   - May Monolith write allow, ask and deny rules on an explicit Save, into:
      - the project's `.claude/settings.local.json` and `.claude/settings.json`;
      - the profile's user settings?
    - The trust fingerprint already ignores local always-allow rules (`docs/design/chat-structured.md:33`).
    - The answer to a card stays an exact echo of the CLI's suggestion (brief §8.4).
-4. **Fable.** In `-p`, Fable bills usage credits without asking. Dardanus would show its own one-time confirmation per chat, worded as information and never as an offer.
+4. **Fable.** In `-p`, Fable bills usage credits without asking. Monolith would show its own one-time confirmation per chat, worded as information and never as an offer.
 5. **Account switch.** It is a fork into the other profile. It never appears in a limit or error message, and the account menu shows no usage numbers.
 6. **Data for the activity bar.** Map `system/thinking_tokens`, `tool_progress`, `system/task_*`, `background_tasks_changed` and `session_state_changed` (bugs-reported.md §7-8). They are transient and for display only.
 
 ## Appendix A. Reproduce
 
 ```
-git worktree add ../dardanus-wt/disc-uxaudit -b disc/uxaudit
+git worktree add ../monolith-wt/disc-uxaudit -b disc/uxaudit
 pnpm install
 pnpm -C apps/desktop exec vite --port 1437 --strictPort --host 127.0.0.1
 node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:1437/?devMocks=demo --scenario=mocks
@@ -623,7 +623,7 @@ The second turn:
 
 - **Code** at 6850eb9; file and line references are given in the text.
 - **Design docs and reports:** `docs/design/chat-structured.md`, `docs/design/ui-v2.md`, `docs/research/discovery-2026-11-22/bugs-reported.md`.
-- **Cached official docs**, snapshot of 2026-11-22, in `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\`:
+- **Cached official docs**, snapshot of 2026-11-22, in `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\`:
   - `desktop.md`, `permission-modes.md`, `model-config.md`, `workflows.md`, `auto-mode-classifier-billing.md`, `settings-reference.md` (`spinnerVerbs`);
   - `agent-sdk__typescript.md`: `SDKSystemMessage`, `SDKControlInitializeResponse`, `ModelInfo`, `McpServerStatus`, `SDKThinkingTokensMessage`, `SDKToolProgressMessage`, `SDKTaskStartedMessage`, `applyFlagSettings()`.
 - **Public docs**, fetched on 2026-11-22:

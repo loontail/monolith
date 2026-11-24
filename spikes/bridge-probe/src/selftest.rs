@@ -49,7 +49,7 @@ impl Checks {
 }
 
 /// The sample guard used when the harness runs outside clean-env (same shape as
-/// scripts/lib/DardanusDev.psm1 New-DevSettingsGuardJson).
+/// scripts/lib/MonolithDev.psm1 New-DevSettingsGuardJson).
 fn sample_guard() -> Value {
     let mut env = serde_json::Map::new();
     for n in [
@@ -154,7 +154,7 @@ fn metrics_request() -> Vec<u8> {
                             attributes: vec![
                                 kv("session.id", SESSION),
                                 kv("app.entrypoint", "cli"),
-                                kv("terminal.type", "Dardanus"),
+                                kv("terminal.type", "Monolith"),
                                 kv("organization.id", FAKE_ORG),
                                 kv("user.account_uuid", FAKE_ORG),
                             ],
@@ -203,7 +203,7 @@ fn logs_request() -> Vec<u8> {
     .encode_to_vec()
 }
 
-/// Runs the relay with exactly the given DARDANUS_* variables. Returns (exit code,
+/// Runs the relay with exactly the given MONOLITH_* variables. Returns (exit code,
 /// stdout, duration).
 fn run_relay(
     relay: &Path,
@@ -219,7 +219,7 @@ fn run_relay(
     for (k, _) in std::env::vars_os() {
         if k.to_string_lossy()
             .to_ascii_uppercase()
-            .starts_with("DARDANUS_")
+            .starts_with("MONOLITH_")
         {
             cmd.env_remove(k);
         }
@@ -585,8 +585,8 @@ fn http_checks(c: &mut Checks, x: &Ctx) {
 fn relay_checks(c: &mut Checks, x: &Ctx) {
     let relay = &x.layout.relay;
     let good = [
-        ("DARDANUS_BRIDGE_PORT", x.port.to_string()),
-        ("DARDANUS_BRIDGE_TOKEN", x.bridge.clone()),
+        ("MONOLITH_BRIDGE_PORT", x.port.to_string()),
+        ("MONOLITH_BRIDGE_TOKEN", x.bridge.clone()),
     ];
     let start =
         json!({ "hook_event_name": "SessionStart", "session_id": SESSION, "source": "startup" })
@@ -604,10 +604,10 @@ fn relay_checks(c: &mut Checks, x: &Ctx) {
     let sl = json!({ "session_id": SESSION, "version": "0.0.0-selftest", "model": { "id": "selftest" } }).to_string();
     let r = run_relay(relay, &["statusline"], &good, sl.as_bytes());
     let ok = r.as_ref().is_ok_and(|(code, out, _)| {
-        *code == Some(0) && String::from_utf8_lossy(out).trim_end() == "dardanus bridge"
+        *code == Some(0) && String::from_utf8_lossy(out).trim_end() == "monolith bridge"
     });
     c.check(
-        "relay statusline: exit 0, prints 'dardanus bridge'",
+        "relay statusline: exit 0, prints 'monolith bridge'",
         ok,
         format!(
             "{:?}",
@@ -617,8 +617,8 @@ fn relay_checks(c: &mut Checks, x: &Ctx) {
     );
 
     let bad = [
-        ("DARDANUS_BRIDGE_PORT", x.port.to_string()),
-        ("DARDANUS_BRIDGE_TOKEN", "f".repeat(64)),
+        ("MONOLITH_BRIDGE_PORT", x.port.to_string()),
+        ("MONOLITH_BRIDGE_TOKEN", "f".repeat(64)),
     ];
     let r = run_relay(relay, &["hook", "SessionStart"], &bad, start.as_bytes());
     let ok = r
@@ -636,13 +636,13 @@ fn relay_checks(c: &mut Checks, x: &Ctx) {
         .map(|a| a.port())
         .unwrap_or(9);
     let down = [
-        ("DARDANUS_BRIDGE_PORT", closed_port.to_string()),
-        ("DARDANUS_BRIDGE_TOKEN", x.bridge.clone()),
+        ("MONOLITH_BRIDGE_PORT", closed_port.to_string()),
+        ("MONOLITH_BRIDGE_TOKEN", x.bridge.clone()),
     ];
     let r = run_relay(relay, &["statusline"], &down, sl.as_bytes());
     let ok = r.as_ref().is_ok_and(|(code, out, d)| {
         *code == Some(0)
-            && String::from_utf8_lossy(out).trim_end() == "dardanus bridge (offline)"
+            && String::from_utf8_lossy(out).trim_end() == "monolith bridge (offline)"
             && *d < Duration::from_secs(3)
     });
     c.check(
@@ -733,8 +733,8 @@ fn file_checks(c: &mut Checks, x: &Ctx) {
     for e in HTTP_HOOK_EVENTS {
         let h = &hooks["hooks"][*e][0]["hooks"][0];
         let url_ok = h["url"] == format!("http://127.0.0.1:{}/hooks/{e}", x.port);
-        let hdr_ok = h["headers"] == json!({ "Authorization": "Bearer $DARDANUS_BRIDGE_TOKEN" });
-        let env_ok = h["allowedEnvVars"] == json!(["DARDANUS_BRIDGE_TOKEN"]);
+        let hdr_ok = h["headers"] == json!({ "Authorization": "Bearer $MONOLITH_BRIDGE_TOKEN" });
+        let env_ok = h["allowedEnvVars"] == json!(["MONOLITH_BRIDGE_TOKEN"]);
         let t = h["timeout"].as_u64().unwrap_or(0);
         let t_ok = match *e {
             "MessageDisplay" | "SessionEnd" => t == 1,
@@ -795,7 +795,7 @@ fn file_checks(c: &mut Checks, x: &Ctx) {
             .is_some_and(|a| a.contains(&json!(format!("http://127.0.0.1:{}/hooks/*", x.port))))
         && s["httpHookAllowedEnvVars"]
             .as_array()
-            .is_some_and(|a| a.contains(&json!("DARDANUS_BRIDGE_TOKEN")));
+            .is_some_and(|a| a.contains(&json!("MONOLITH_BRIDGE_TOKEN")));
     c.check("settings pin enabledPlugins, disableAllHooks false, terminal_bell, hook URL and env allowlists", pins_ok, "");
     let otel_ok = env["CLAUDE_CODE_ENABLE_TELEMETRY"] == "1"
         && env["OTEL_EXPORTER_OTLP_ENDPOINT"] == format!("http://127.0.0.1:{}", x.port)
@@ -820,7 +820,7 @@ fn file_checks(c: &mut Checks, x: &Ctx) {
     );
     let lint = generate::lint_mod(MOD_TEMPLATE);
     c.check(
-        "mod template hooks and calls only allowlisted names and DARDANUS_* variables",
+        "mod template hooks and calls only allowlisted names and MONOLITH_* variables",
         lint.is_empty(),
         lint.join("; "),
     );
@@ -950,7 +950,7 @@ fn post_checks(c: &mut Checks, rec: &Recorder, runtime: &Path) {
                 .otlp
                 .kept
                 .get("terminal.type")
-                .is_some_and(|s| s.contains("Dardanus"))
+                .is_some_and(|s| s.contains("Monolith"))
             && rec.otlp.identity.get("organization.id") == Some(&1)
             && rec.otlp.identity.get("user.email") == Some(&2),
         format!(
@@ -973,7 +973,7 @@ fn post_checks(c: &mut Checks, rec: &Recorder, runtime: &Path) {
 
 pub async fn run(verbose: bool, keep: bool) -> Result<ExitCode> {
     let relay_source = std::env::current_exe()?.with_file_name("relay.exe");
-    let tmp = std::env::temp_dir().join(format!("dardanus-s2-selftest-{}", short_id()?));
+    let tmp = std::env::temp_dir().join(format!("monolith-s2-selftest-{}", short_id()?));
     let fixtures = tmp.join("fixtures");
     fs::create_dir_all(&fixtures).with_context(|| format!("creating {}", fixtures.display()))?;
     let bridge = Token::generate()?;

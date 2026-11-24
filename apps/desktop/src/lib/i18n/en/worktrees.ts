@@ -26,7 +26,7 @@ export const worktrees = area(['worktree.'], {
 
   'worktree.create.title': 'New chat in a worktree',
   'worktree.create.body':
-    'Dardanus makes a git worktree on a new branch and starts the chat there. The chat is not allowed to edit the project’s own checkout.',
+    'Monolith makes a git worktree on a new branch and starts the chat there. The chat is not allowed to edit the project’s own checkout.',
   'worktree.create.loading': 'Reading the repository…',
   'worktree.create.branch': 'Branch',
   'worktree.create.fromBase': 'from',
@@ -69,10 +69,10 @@ export const worktrees = area(['worktree.'], {
 
   'worktree.remove.title': 'Remove worktree {branch}?',
   'worktree.remove.body':
-    'Dardanus deletes the worktree folder after these checks. Links inside it are removed as links; what they point to is never touched.',
+    'Monolith deletes the worktree folder after these checks. Links inside it are removed as links; what they point to is never touched.',
   'worktree.remove.refused': 'It cannot be removed yet. Commit, move or delete the work listed below first.',
   'worktree.remove.cliHint':
-    'Claude Code keeps a worktree it entered locked. Dardanus neither unlocks nor removes it: leave or remove it in Claude Code.',
+    'Claude Code keeps a worktree it entered locked. Monolith neither unlocks nor removes it: leave or remove it in Claude Code.',
   'worktree.remove.loading': 'Checking the worktree…',
   'worktree.remove.branchStays': 'The branch {branch} stays in the repository with its commits.',
   'worktree.remove.approvals': 'Approvals saved in this worktree’s settings go with it.',
@@ -98,7 +98,7 @@ export const worktrees = area(['worktree.'], {
   'worktree.check.cliWorktrees.blocks':
     'Claude Code worktrees inside it: {count}. Remove them in Claude Code first.',
   'worktree.check.outsideSessions.unknown':
-    'Sessions started outside Dardanus (a terminal, the agent view) cannot be seen. Close any that run in this folder.',
+    'Sessions started outside Monolith (a terminal, the agent view) cannot be seen. Close any that run in this folder.',
   'worktree.check.locked.ok': 'Not locked',
   'worktree.check.locked.blocks': 'Locked with “git worktree lock”: unlock it first',
   'worktree.check.savedApprovals.warns': 'This worktree has saved approvals; they go with it',

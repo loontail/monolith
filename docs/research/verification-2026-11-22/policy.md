@@ -17,7 +17,7 @@ On the product side, the current CLI has billing and survey dialogs that the §4
   - Consumer Terms §3 bars using the Services "To develop any products or services that compete with our Services".
   - Commercial Terms D.4 bars building a competing product or service (a) and reverse engineering or duplicating the Services (b).
 
-  Neither defines "compete". Whether they cover Dardanus is an open legal question: Dardanus is built with Claude Code, and R1 aims at parity with the desktop Code tab. It is also unclear whether "except as expressly approved by Anthropic" covers all of D.4(a). Brief changes:
+  Neither defines "compete". Whether they cover Monolith is an open legal question: Monolith is built with Claude Code, and R1 aims at parity with the desktop Code tab. It is also unclear whether "except as expressly approved by Anthropic" covers all of D.4(a). Brief changes:
   - add a §13 release-blocker question to Anthropic, asking whether approval is available;
   - record the answer in an ADR before publishing;
   - name both clauses in the §3 preamble;
@@ -85,7 +85,7 @@ On the product side, the current CLI has billing and survey dialogs that the §4
 
   Line 57 carves out an end user who signs in to the unmodified binary, also where a platform hosts Claude Code. The Agent SDK overview repeats the no-claude.ai-login rule, "Unless previously approved". Brief changes:
   - quote the paragraph in §3.2;
-  - in §5.2 step 3, replace "`claude auth login` with the method the user picked" with "open a terminal running the CLI's own sign-in", with no Dardanus login button or method picker. This step is the reader's interpretation: a Dardanus-side picker could look like Dardanus offering Claude.ai login.
+  - in §5.2 step 3, replace "`claude auth login` with the method the user picked" with "open a terminal running the CLI's own sign-in", with no Monolith login button or method picker. This step is the reader's interpretation: a Monolith-side picker could look like Monolith offering Claude.ai login.
   - list the paragraph among the §13 re-reads.
 
   `pages/legal-and-compliance.md:55,57`, `pages/agent-sdk__overview.md:45`, `brief-2026-11-22.md:88,152`.
@@ -156,8 +156,8 @@ On the product side, the current CLI has billing and survey dialogs that the §4
   - the texts that address products directly cover routing and identity, not automation (legal:55, 13189465:35, AUP:145).
 
   `external/legal-consumer-terms.txt:28,43,50`.
-- **[medium] §3.4** (POL-24, GAP-POL-04). `/loop`, routines, `autoContinueAtUsageLimit` and agent view are documented Anthropic features. `autoContinueAtUsageLimit` has been on by default since 2.1.234, and scheduled tasks draw subscription usage just as interactive sessions do. Change the stated basis from "fine because the CLI owns it" to "Anthropic ships and documents it", which is the Consumer Terms explicit-permission exception. Dardanus never starts, configures or answers these features for the user, including through its generated `--settings`. Do not adopt GAP-POL-04's "as long as the user enables it": the key is on by default. `pages/interactive-mode.md:795`, `pages/settings-reference.md:42,2680`, `pages/routines.md:462`, `external/legal-consumer-terms.txt:50`.
-- **[medium] §3.4, §4.1** (GAP-POL-16). Zed's `agent.terminal_init_command` sends a launch command to the shell as if the user typed it, with no keystroke from them. Note that Dardanus never types a launch command and spawns `claude.exe` directly. The Zed docs are web-only and were not verified against the cache; the note is consistent with §3.1 and §3.4 either way. `zed.dev/docs/ai/terminal-threads (web)`.
+- **[medium] §3.4** (POL-24, GAP-POL-04). `/loop`, routines, `autoContinueAtUsageLimit` and agent view are documented Anthropic features. `autoContinueAtUsageLimit` has been on by default since 2.1.234, and scheduled tasks draw subscription usage just as interactive sessions do. Change the stated basis from "fine because the CLI owns it" to "Anthropic ships and documents it", which is the Consumer Terms explicit-permission exception. Monolith never starts, configures or answers these features for the user, including through its generated `--settings`. Do not adopt GAP-POL-04's "as long as the user enables it": the key is on by default. `pages/interactive-mode.md:795`, `pages/settings-reference.md:42,2680`, `pages/routines.md:462`, `external/legal-consumer-terms.txt:50`.
+- **[medium] §3.4, §4.1** (GAP-POL-16). Zed's `agent.terminal_init_command` sends a launch command to the shell as if the user typed it, with no keystroke from them. Note that Monolith never types a launch command and spawns `claude.exe` directly. The Zed docs are web-only and were not verified against the cache; the note is consistent with §3.1 and §3.4 either way. `zed.dev/docs/ai/terminal-threads (web)`.
 
 #### §3.6: branding
 
@@ -212,7 +212,7 @@ On the product side, the current CLI has billing and survey dialogs that the §4
   - cite it neither as permission nor as prohibition;
   - for the hosting case, cite legal:57 and link it to the Commercial Terms condition;
   - note the tension with the June 15 note in 15036540, and that the Consumer Terms require users to accept added fees before being charged;
-  - record the open question in §13 step (2) and the policy ADR: is Dardanus a "third-party tool" (13189465) or a platform hosting Claude Code (legal page), and can its usage be billed to usage credits?
+  - record the open question in §13 step (2) and the policy ADR: is Monolith a "third-party tool" (13189465) or a platform hosting Claude Code (legal page), and can its usage be billed to usage credits?
 
   `external/support-13189465.txt:32,33`, `pages/legal-and-compliance.md:24,57`, `external/support-15036540.txt:23`, `external/legal-consumer-terms.txt:71`.
 - **[high] §4.1, §13** (POL-59). The brief does not mention enforcement without notice:
@@ -235,14 +235,14 @@ On the product side, the current CLI has billing and survey dialogs that the §4
   - do not cite Zed's "only way ... with your existing subscription" line, which was written before the change was paused.
 
   GAP-POL-15 (in Confirmed) carries the same qualifier. `brief-2026-11-22.md:110`, `pages/terminal-config.md:9,31,38`, `external/support-13189465.txt:32`, `external/support-15036540.txt:23`.
-- **[medium] §4.1** (POL-52). The plan articles say the plan or seat covers Claude Code in Cursor and other VS Code forks (third-party hosts running Anthropic's extension), billed like terminal use. vs-code.md also names Devin Desktop and Kiro. Add this as an Anthropic-sourced precedent; it is closer to Dardanus than JetBrains. `support-11145838 (web)`, `support-11845131 (web)`, `pages/vs-code.md:49`.
+- **[medium] §4.1** (POL-52). The plan articles say the plan or seat covers Claude Code in Cursor and other VS Code forks (third-party hosts running Anthropic's extension), billed like terminal use. vs-code.md also names Devin Desktop and Kiro. Add this as an Anthropic-sourced precedent; it is closer to Monolith than JetBrains. `support-11145838 (web)`, `support-11845131 (web)`, `pages/vs-code.md:49`.
 - **[low] §4.1** (POL-43). 13189465 was last updated 2026-11-21 at 20:17 UTC, not on 2026-11-22. `external/support-13189465.html:1`, `external/support-13189465.txt:20`.
 - **[low] §4.1, §2 R3** (POL-54). Since 2026-10-07, these plans include monthly Claude Platform credits for one linked Console organization:
   - Max: $100;
   - Ultra: $200;
   - Team: $20 or $100 per seat, pooled, capped at $500.
 
-  The credits never cover interactive Claude Code, so they never apply to Dardanus PTY sessions; they matter only for the deferred API-key profiles. `support-17154008 (web)`.
+  The credits never cover interactive Claude Code, so they never apply to Monolith PTY sessions; they matter only for the deferred API-key profiles. `support-17154008 (web)`.
 - **[low] §4.1, applied in §8.6** (POL-75). Team and Enterprise both have a usage-based billing variant (CHANGELOG 2.1.186). It is metered per request, with no reset windows, no `rate_limits` and no SDK usage report. For those profiles the cost figure tracks billed usage. It is still a list-price estimate unless the org deploys `modelPricing`. Brief changes to §8.6:
   - make the cost label depend on the billing mode;
   - for usage-based profiles, drop "Plan usage: run /usage in the terminal" and the "waiting for limit reset" text;
@@ -265,7 +265,7 @@ On the product side, the current CLI has billing and survey dialogs that the §4
 
 - **[medium] §5.5, R2** (POL-70). Under the Consumer Terms "Business Domains" clause, a consumer account on an employer-owned email address may be linked to the organization's enterprise account and monitored by its admin. Warn about this in §5.5 and in the add-profile flow. `external/legal-consumer-terms.txt:38`.
 - **[medium] §5.5, §5.6** (POL-71). ZDR and the HIPAA configuration exist only on Enterprise, not Team. ZDR covers only requests signed in to the ZDR organization. Ask the HIPAA/ZDR question only for Enterprise profiles. Warn that moving a chat out of a ZDR organization loses ZDR for the re-sent history. `pages/zero-data-retention.md:9,36,54`.
-- **[medium] §5.5, §5.6** (POL-72). On Enterprise, the HIPAA BAA covers the CLI and the Desktop Code tab, not the VS Code or JetBrains extensions. No source mentions third-party hosts, and Dardanus's archive, index and event log are outside the BAA. For HIPAA-configured profiles, warn the user, and either turn these off by default or mirror the organization's policy. `pages/legal-and-compliance.md:39`, `support-11845131 (web)`.
+- **[medium] §5.5, §5.6** (POL-72). On Enterprise, the HIPAA BAA covers the CLI and the Desktop Code tab, not the VS Code or JetBrains extensions. No source mentions third-party hosts, and Monolith's archive, index and event log are outside the BAA. For HIPAA-configured profiles, warn the user, and either turn these off by default or mirror the organization's policy. `pages/legal-and-compliance.md:39`, `support-11845131 (web)`.
 - **[low] §5.1, §5.5, §5.6** (POL-74). Local transcripts are kept 30 days by default, but sessions started or last continued in Claude Desktop or Cowork are exempt by default. This affects the default-profile note and archive timing. `pages/data-usage.md:56,58`.
 
 #### §10.2 S9: background sessions
@@ -296,14 +296,14 @@ On the product side, the current CLI has billing and survey dialogs that the §4
 
 #### §13: policy watch and release blockers
 
-- **[high] §13 release blocker (3), §3.1** (POL-57). The legal page's second condition for running Claude Code in a product: customers "may not pay for, resell, or intermediate Claude usage on their end users' behalf". Each end user authenticates with their own API key, plan credentials or third-party provider credentials and is billed directly. The brief names only the Commercial Terms requirement. The reader assesses that Dardanus's design appears to satisfy the condition. Add it to release blocker (3), or as a new hard constraint next to §3.1: never pay for, resell, pool, proxy or intermediate usage. The AUP adds a ban on reselling or proxying through consumer subscriptions. `pages/legal-and-compliance.md:24,27`, `external/legal-aup.txt:145`.
+- **[high] §13 release blocker (3), §3.1** (POL-57). The legal page's second condition for running Claude Code in a product: customers "may not pay for, resell, or intermediate Claude usage on their end users' behalf". Each end user authenticates with their own API key, plan credentials or third-party provider credentials and is billed directly. The brief names only the Commercial Terms requirement. The reader assesses that Monolith's design appears to satisfy the condition. Add it to release blocker (3), or as a new hard constraint next to §3.1: never pay for, resell, pool, proxy or intermediate usage. The AUP adds a ban on reselling or proxying through consumer subscriptions. `pages/legal-and-compliance.md:24,27`, `external/legal-aup.txt:145`.
 - **[high] §13 release blocker (1), (2)** (POL-47). 13189465 has a "Developers" section that the brief omits:
   - anyone building a product, application or tool for others should use API-key auth (Console or a cloud provider) or offer linked billing (article 18467110, not read);
   - misrepresenting or routing apps are prohibited.
 
   The section does not address a tool that never authenticates and only hosts the user's own signed-in CLI, and legal:57 points the other way. v1 (§14) offers neither path. Brief changes:
   - name the paragraph in release blocker (1) and (2), next to the legal:57 carve-out;
-  - ask whether a public, open-source Dardanus falls under the paragraph or under the carve-out.
+  - ask whether a public, open-source Monolith falls under the paragraph or under the carve-out.
 
   `external/support-13189465.txt:35`, `external/support-13189465.html:81`, `pages/legal-and-compliance.md:24,57`, `brief-2026-11-22.md:108,545`.
 - **[medium] §13 watch list** (POL-65). These pages carry billing or policy statements but are not on the watch list:
@@ -340,8 +340,8 @@ On the product side, the current CLI has billing and survey dialogs that the §4
   - The legal page forbids collecting, storing or intermediating Claude.ai credentials and session tokens, and requires Anthropic's own sign-in flow (POL-16).
   - The Consumer Terms forbid sharing credentials or making an account available to others; neither they nor the AUP have a clause on one person holding several accounts (POL-17).
   - `%APPDATA%\Anthropic`, `CLAUDE_CODE_OAUTH_TOKEN` and `claude setup-token` are correctly listed (POL-18).
-- **§3.3**: The AUP and 13189465 ban routing through consumer subscriptions and misrepresenting the client; the brief's identity rules are how Dardanus complies (POL-20).
-- **§3.4**: PTY input that comes only from the user is human access under the Consumer Terms. The usage-limit offer to continue on API credits is a usage-limit choice that Dardanus must never answer (POL-22, GAP-POL-03, GAP-POL-19).
+- **§3.3**: The AUP and 13189465 ban routing through consumer subscriptions and misrepresenting the client; the brief's identity rules are how Monolith complies (POL-20).
+- **§3.4**: PTY input that comes only from the user is human access under the Consumer Terms. The usage-limit offer to continue on API credits is a usage-limit choice that Monolith must never answer (POL-22, GAP-POL-03, GAP-POL-19).
 - **§3.5**: The AUP bans multi-account coordination to get around guardrails or bans. 13189465 bans routing third-party traffic against limits. Anthropic's advice at a limit never suggests another subscription account (POL-28).
 - **§3.6**: The legal page allows a plain-text statement that a product runs Claude Code, and bans the names and logos in product, feature or company names and in one's own logo (POL-29).
 - **§3.7**: Bare mode never reads OAuth credentials, the keychain, `CLAUDE_CODE_OAUTH_TOKEN` or Anthropic profiles (POL-34).

@@ -10,9 +10,9 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::*;
-use dardanus_adapter_claude::signin::SignInVerdict;
-use dardanus_core::{EventKind, ProfileId, SessionHandle, Timestamp};
-use dardanus_pty::PtyEvent;
+use monolith_adapter_claude::signin::SignInVerdict;
+use monolith_core::{EventKind, ProfileId, SessionHandle, Timestamp};
+use monolith_pty::PtyEvent;
 
 fn collect(
     rx: &mpsc::Receiver<PtyEvent>,
@@ -65,13 +65,13 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     assert_eq!(spec.cwd.as_deref(), Some(h.paths.profile_root(&profile.id).join("login").as_path()));
     let get = |n: &str| spec.env.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
     assert_eq!(get("CLAUDE_CONFIG_DIR"), Some(config_dir.display().to_string()));
-    assert_eq!(get("TERM_PROGRAM").as_deref(), Some("Dardanus"));
-    assert!(get("DARDANUS_BRIDGE_TOKEN").is_none(), "no bridge in the login terminal");
+    assert_eq!(get("TERM_PROGRAM").as_deref(), Some("Monolith"));
+    assert!(get("MONOLITH_BRIDGE_TOKEN").is_none(), "no bridge in the login terminal");
     assert!(!spec.env.iter().any(|(k, _)| k.starts_with("OTEL_")), "no OTEL in the login terminal");
     assert_eq!(h.adapter.login_command(&profile, true).unwrap().args, vec!["auth", "login"]);
 
     let (tx, rx) = mpsc::channel();
-    let make_sink = move || -> dardanus_pty::EventSink {
+    let make_sink = move || -> monolith_pty::EventSink {
         let tx = tx.clone();
         Box::new(move |e| {
             let _ = tx.send(e);
@@ -80,7 +80,7 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     let term = h.adapter.spawn_terminal(&spec, 100, 30, &make_sink).unwrap();
     let mut out = Vec::new();
     collect(&rx, &mut out, |o, _| String::from_utf8_lossy(o).contains("Select login method"));
-    // The user leaves the sign-in screen with Ctrl+C twice (their keys, not Dardanus's).
+    // The user leaves the sign-in screen with Ctrl+C twice (their keys, not Monolith's).
     term.pty.write(b"\x03").unwrap();
     std::thread::sleep(Duration::from_millis(150));
     term.pty.write(b"\x03").unwrap();
@@ -100,7 +100,7 @@ async fn the_login_terminal_runs_the_cli_sign_in_and_check_sign_in_pins_the_iden
     assert_eq!(check.verdict, SignInVerdict::SignedIn);
     let pin = check.pin.unwrap();
     assert_eq!(pin.auth_method, "claude.ai");
-    assert!(dardanus_adapter_claude::auth::paths_equivalent(&pin.config_directory, &config_dir));
+    assert!(monolith_adapter_claude::auth::paths_equivalent(&pin.config_directory, &config_dir));
     assert!(check.status.expires_at.is_some(), "loginExpiresAt is read");
     profile.identity_pin = Some(pin);
     assert_eq!(signed_in.check_sign_in(&profile).await.unwrap().verdict, SignInVerdict::SignedIn);
@@ -121,7 +121,7 @@ async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir()
     assert_eq!(found.check.verdict, SignInVerdict::SignedIn);
     assert!(found.config_dir.is_none());
     let pin = found.check.pin.clone().unwrap();
-    assert!(dardanus_adapter_claude::auth::paths_equivalent(&pin.config_directory, &h.home.join(".claude")));
+    assert!(monolith_adapter_claude::auth::paths_equivalent(&pin.config_directory, &h.home.join(".claude")));
 
     let profile = h.adapter.default_profile(&found, "", "#888", Timestamp(2)).unwrap();
     assert!(profile.id.is_default());
@@ -144,7 +144,7 @@ async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir()
     s.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 
-    // Forgetting the default profile deletes only Dardanus's own folder for it.
+    // Forgetting the default profile deletes only Monolith's own folder for it.
     assert!(h.adapter.remove_profile_files(&profile).unwrap());
     assert!(!h.paths.profile_root(&profile.id).exists());
     assert_eq!(std::fs::read(&marker).unwrap(), b"user data");
@@ -152,7 +152,7 @@ async fn the_default_login_is_detected_adopted_and_spawns_without_a_config_dir()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_persisted_config_dir_is_offered_as_the_existing_login() {
-    let custom = std::env::temp_dir().join(format!("dardanus-rt-custom-{}", std::process::id()));
+    let custom = std::env::temp_dir().join(format!("monolith-rt-custom-{}", std::process::id()));
     std::fs::create_dir_all(&custom).unwrap();
     let h = Harness::new(Options {
         extra_env: vec![("CLAUDE_CONFIG_DIR".into(), custom.display().to_string())],
@@ -168,7 +168,7 @@ async fn a_persisted_config_dir_is_offered_as_the_existing_login() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn logout_reports_the_cli_result_and_removal_deletes_only_dardanus_folders() {
+async fn logout_reports_the_cli_result_and_removal_deletes_only_monolith_folders() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     // fake-claude does not simulate `auth logout` (exit 1); the status still says signed in.
@@ -226,17 +226,17 @@ async fn other_profiles_are_denied_to_a_session() {
 
 /// Review finding 5: once the default login is adopted, every other profile's session is
 /// denied its folder and `~\.claude.json`; the default login's session is denied every
-/// Dardanus profile folder.
+/// Monolith profile folder.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_adopted_default_login_is_denied_to_other_sessions_and_back() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    let rules_of = |s: &dardanus_adapter_claude::ClaudeSession| -> Vec<String> {
+    let rules_of = |s: &monolith_adapter_claude::ClaudeSession| -> Vec<String> {
         let text = std::fs::read_to_string(h.paths.session_runtime(s.session_id()).join("settings.json")).unwrap();
         let v: serde_json::Value = serde_json::from_str(&text).unwrap();
         serde_json::from_value(v["permissions"]["deny"].clone()).unwrap()
     };
-    let home = dardanus_adapter_claude::plugin::permission_path(&h.home).unwrap();
+    let home = monolith_adapter_claude::plugin::permission_path(&h.home).unwrap();
 
     // Not adopted yet: nothing about ~\.claude.
     let (s, mut rec) = h.launch(&profile).await.unwrap();

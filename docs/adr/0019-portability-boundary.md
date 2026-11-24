@@ -8,7 +8,7 @@ decision-makers: the user (the port itself, 2026-11-24); the lead for the bounda
 
 ## Context and Problem Statement
 
-The user decided that Dardanus will run on macOS and Linux later (brief §1, §10.8). Today it is Windows-only in practice: 153 `cfg(windows)` sites, 16 source files that call the `windows` crate, 162 `unsafe` blocks, PowerShell dev scripts, an MSVC-only toolchain and CI, and product rules written for Windows paths, the registry, Job Objects and WebView2 (audit: [portability.md](../design/portability.md)). Some non-Windows branches already compile, but several return neutral values (empty files, "no managed policy", missing deny rules). Without a boundary, every new package adds Windows calls wherever it needs them, and the port's cost grows with each one.
+The user decided that Monolith will run on macOS and Linux later (brief §1, §10.8). Today it is Windows-only in practice: 153 `cfg(windows)` sites, 16 source files that call the `windows` crate, 162 `unsafe` blocks, PowerShell dev scripts, an MSVC-only toolchain and CI, and product rules written for Windows paths, the registry, Job Objects and WebView2 (audit: [portability.md](../design/portability.md)). Some non-Windows branches already compile, but several return neutral values (empty files, "no managed policy", missing deny rules). Without a boundary, every new package adds Windows calls wherever it needs them, and the port's cost grows with each one.
 
 Measured on 2026-11-24 from Windows, with stub C tools and nothing linked or run: with a one-line manifest change and about 60 lines of throwaway stubs, `cargo check` of the whole workspace (libraries and binaries) passes for `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`. So the compile is cheap; the behaviour behind the boundary is the work, and it is untested.
 
@@ -22,7 +22,7 @@ Measured on 2026-11-24 from Windows, with stub C tools and nothing linked or run
 
 ## Considered Options
 
-* A. One crate `dardanus-platform` with a per-OS implementation behind a small set of functions and five traits (chosen).
+* A. One crate `monolith-platform` with a per-OS implementation behind a small set of functions and five traits (chosen).
 * B. `cfg` blocks in each crate, as today, plus a lint.
 * C. A third-party cross-platform layer (`portable-pty`, `notify-rust`, `rfd`, Tauri plugins for shell, dialog and notification) instead of our own.
 * D. Windows-only until the port starts; design the boundary then.
@@ -31,7 +31,7 @@ Measured on 2026-11-24 from Windows, with stub C tools and nothing linked or run
 
 Chosen option: **A**, with B's lint as its enforcement and C's crates as *implementation details inside* the platform crate where their licence and behaviour fit (each one needs its own row in the ADR's follow-up list).
 
-* All OS calls live in `dardanus-platform` (`windows/`, `unix/`, `macos/`, `linux/`). Other crates use its functions or the traits `PtyHost`, `ProcessTree`, `SafeFs`, `PolicySource`, `ShellHost`.
+* All OS calls live in `monolith-platform` (`windows/`, `unix/`, `macos/`, `linux/`). Other crates use its functions or the traits `PtyHost`, `ProcessTree`, `SafeFs`, `PolicySource`, `ShellHost`.
 * The `windows` and `webview2-com` crates, `std::os::windows` and Win32 imports outside the crate are refused by a gate step (`scripts/check-platform.mjs`) with an allowlist that only shrinks (P-01).
 * Paths are compared through a `PathPolicy` value, never `cfg!(windows)`. Deny rules fold case and normalise to NFC on every OS.
 * **Refuse, never approximate.** A non-Windows function without a real implementation returns a typed error (`Unavailable`, `Unsupported`), and the UI says so. No empty, false or default values stand in for one.

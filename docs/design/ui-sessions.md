@@ -3,7 +3,7 @@
 Date: 2026-11-22. Status: draft by the lead. It is finalised once the runtime task's IPC surface lands; that surface is described in `docs/design/session-runtime.md`.
 
 This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and uses the Rust IPC from task/p2-runtime. Its goal is that the user can:
-- open Dardanus;
+- open Monolith;
 - add an account and sign in inside the app;
 - pick a project folder;
 - start a chat and work in the embedded terminal;
@@ -17,7 +17,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
    - If an existing Claude Code sign-in is detected (`profile_adopt_default_detect`), a card at the top offers "Use your existing Claude Code sign-in". It explains that chats then share history with the terminal/VS Code CLI, and that chats made in the official desktop app stay there (brief §5.1). The card has a [Use it] button.
    - The adoption only happens on that click.
 3. **Step 2: sign in.** The dialog widens to about 960×640 and shows the embedded terminal running the CLI's own sign-in (`profile_login_start`).
-   - The text above the terminal reads: "Finish signing in below. The sign-in happens in Claude Code itself; Dardanus never sees your password or tokens."
+   - The text above the terminal reads: "Finish signing in below. The sign-in happens in Claude Code itself; Monolith never sees your password or tokens."
    - The terminal has focus. The user handles the CLI's theme, sign-in method, browser, and trust screens.
    - The footer has [Check sign-in] (`profile_check_sign_in`) and [Cancel]. Cancel closes the terminal; the profile stays as "Needs sign-in" and can be removed.
 4. **Step 3: result.**
@@ -45,7 +45,7 @@ This wave builds on UI v2 (`docs/design/ui-v2.md`) and its visual system, and us
   - Ctrl+C copies when there is a selection and otherwise sends ^C.
   - Ctrl+V and Shift+Insert paste (bracketed paste). Right-click pastes, as in Windows Terminal.
   - Paste is a user action.
-- **Title:** use dardanus-pty `Title` events from the runtime, not xterm's title change.
+- **Title:** use monolith-pty `Title` events from the runtime, not xterm's title change.
 - **Performance:** the terminal keeps up with a flood (brief perf budget: rAF p95 < 16 ms), and an output burst does not block UI input.
 
 ## 3. Chat view (terminal mode)
@@ -120,7 +120,7 @@ Where the build differs from the sections above, and why:
   - Home Send (or Enter) starts the chat. The runtime takes no first prompt, so the text becomes the new chat's draft, kept in memory only (a UI reload drops it).
   - Esc interrupts only while a turn runs and the terminal does not have focus; Esc in the composer does the same.
   - Stop is graceful; when the CLI stays, a banner and the chat menu offer End process (the forced stop).
-  - Chat mode shows Split while the session is starting, blocked on a dialog Dardanus cannot show, or the bridge is silent (brief §4.2 terminal visibility).
+  - Chat mode shows Split while the session is starting, blocked on a dialog Monolith cannot show, or the bridge is silent (brief §4.2 terminal visibility).
   - The Chat tab is the event timeline: prompts, assistant lines, tool calls, card events, turns, start and exit, warnings.
 - **Cards (§4):**
   - The runtime's option labels are shown verbatim; "always" options add a chip with the exact scope name ("This project, for everyone" in amber with a people icon). A scope this build does not know is shown as sent.
@@ -133,4 +133,4 @@ Where the build differs from the sections above, and why:
   - Plan markdown goes through marked's lexer into a node tree rendered as elements and text (no `{@html}`, so no DOMPurify step).
 - **States (§5):** Settings › Command line and the `DEV` tooltip use `cli_status`. `runtime_status` warnings join the title-bar warnings.
 - **Dev mocks:** debug builds load an in-memory core and runtime with `?devMocks=<flags>` (`$lib/dev`), behind `import.meta.env.DEV`. `scripts/check-dev-mocks.mjs` checks that a production build has none of it. The live snapshot scenarios add the scratch project with `project_add` over CDP, because the native folder picker cannot be driven.
-- **Waiting for task/p2-runtime-fixes:** the "Quit Dardanus?" dialog (`quit-requested`, `app_quit`), the default-login re-login confirm, `SendResult` warnings (the composer already shows them when present) and the identity fingerprint.
+- **Waiting for task/p2-runtime-fixes:** the "Quit Monolith?" dialog (`quit-requested`, `app_quit`), the default-login re-login confirm, `SendResult` warnings (the composer already shows them when present) and the identity fingerprint.

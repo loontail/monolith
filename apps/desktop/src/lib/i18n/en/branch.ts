@@ -45,7 +45,7 @@ export const branch = area(['branch.'], {
     'Claude Code has no saved history of this chat in this account’s folder: it never got a message, or its retention removed it.',
   'branch.refusal.forkFailed.title': 'Claude Code did not branch this chat',
   'branch.refusal.forkFailed.body':
-    'Dardanus stopped it so the original chat’s conversation does not go on here. This chat stays readable; branch the original again.',
+    'Monolith stopped it so the original chat’s conversation does not go on here. This chat stays readable; branch the original again.',
   'branch.refusal.branchPoint.title': 'Branch from the latest message',
   'branch.refusal.branchPoint.body': 'Branching from an earlier message comes with conversation rewind.',
 });

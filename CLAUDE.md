@@ -1,4 +1,4 @@
-# Dardanus: agent guide
+# Monolith: agent guide
 
 Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude.exe` in a PTY and observes it through documented extension points. Spec and plan: [docs/brief.md](docs/brief.md). Current state: [docs/STATUS.md](docs/STATUS.md).
 
@@ -10,16 +10,16 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 ## Hard constraints (one-line summary; the full text in docs/brief.md §3 wins)
 1. Unmodified binary: spawn the installed `claude.exe` by absolute path; never patch, bundle, download-and-run it or hide its login methods.
 2. Credentials: never read, copy, store, proxy or parse `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; profile file ops skip the §3.2 list.
-3. Honest identity: child env per brief Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Dardanus`.
+3. Honest identity: child env per brief Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Monolith`.
 4. Human-initiated input: PTY writes only from a user action in the window; no timers, retries, auto-continue or app-chosen dialog answers.
 5. Accounts are identities, not capacity: no auto-rotation; never offer "move to another account" on limit or error UI.
 6. Branding: no vendor names or logos in product name, icons or UI chrome; non-affiliation notice in About and README.
 7. Flags: never `--bare` for subscription profiles. Bypass (`--allow-dangerously-skip-permissions` plus the mode) is allowed only:
    - per chat;
-   - after an opt-in in Dardanus's own dialog;
+   - after an opt-in in Monolith's own dialog;
    - never as a default;
    - where policy allows;
-   - in any folder: the user decided this on 2026-11-24, replacing "only in a Dardanus worktree".
+   - in any folder: the user decided this on 2026-11-24, replacing "only in a Monolith worktree".
 
    `--dangerously-skip-permissions` is never used.
 8. Managed policy: detect per profile and degrade; never work around it or install the bridge as a regular plugin.
@@ -30,38 +30,38 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 
 ## Agent rules (brief §0.2-§0.4, §10.1)
 - Never run `claude auth login` or `/login`, never touch credential files, never script prompts or keystrokes into an interactive real `claude`.
-- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Dardanus-dev\scratch\`, never in this repo; log each run in `docs/research/spikes.md`.
-- Dev and test data: `%LOCALAPPDATA%\Dardanus-dev\` (`DARDANUS_HOME` in debug builds); automated tests use a temp dir.
-- Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Dardanus data.
+- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Monolith-dev\scratch\`, never in this repo; log each run in `docs/research/spikes.md`.
+- Dev and test data: `%LOCALAPPDATA%\Monolith-dev\` (`MONOLITH_HOME` in debug builds); automated tests use a temp dir.
+- Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Monolith data.
 - Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
 - Research notes and fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
 - Portability (the app will be ported to macOS and Linux):
-  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `dardanus-platform` (once it exists, P-06) or the allowlisted files in `docs/design/portability.md` §2.
+  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `monolith-platform` (once it exists, P-06) or the allowlisted files in `docs/design/portability.md` §2.
   - Never compare paths by `cfg!(windows)`.
   - A non-Windows function without a real implementation returns a typed error, never an empty or default value.
 
 ## Dev loop
 - Scripts: `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`.
-- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only; `FAKE_CLAUDE_*` knobs pass only when `DARDANUS_DEV_CLAUDE_EXE` is the workspace-built fake-claude.
+- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only; `FAKE_CLAUDE_*` knobs pass only when `MONOLITH_DEV_CLAUDE_EXE` is the workspace-built fake-claude.
 - Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
 - Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
-- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
+- From Phase 1: `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
 - Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
-- Logs: stdout in debug builds and `<DARDANUS_HOME>\logs\`; filter with `RUST_LOG`.
-- UI check (debug builds only): `DARDANUS_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/`; `--launch=http://127.0.0.1:<vite>/` captures dev-mock scenarios without Tauri.
-- Agents' dev apps never use the user's ports 1420, 1421 or 9222 and never the user's data root. Run from your own worktree: `scripts\clean-env.ps1 -- DARDANUS_DEV_CLAUDE_EXE=target\debug\fake-claude.exe DARDANUS_HOME=%LOCALAPPDATA%\Dardanus-dev\<wp> DARDANUS_DEV_PORT=<p> DARDANUS_DEV_CDP=1 DARDANUS_DEV_CDP_PORT=<c> pnpm dev`.
+- Logs: stdout in debug builds and `<MONOLITH_HOME>\logs\`; filter with `RUST_LOG`.
+- UI check (debug builds only): `MONOLITH_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/`; `--launch=http://127.0.0.1:<vite>/` captures dev-mock scenarios without Tauri.
+- Agents' dev apps never use the user's ports 1420, 1421 or 9222 and never the user's data root. Run from your own worktree: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe MONOLITH_HOME=%LOCALAPPDATA%\Monolith-dev\<wp> MONOLITH_DEV_PORT=<p> MONOLITH_DEV_CDP=1 MONOLITH_DEV_CDP_PORT=<c> pnpm dev`.
   - Vite runs on `<p>` with HMR on `<p>+1`, both on loopback.
-  - Without `DARDANUS_DEV_PORT`, `pnpm dev` is plain `tauri dev` on 1420.
+  - Without `MONOLITH_DEV_PORT`, `pnpm dev` is plain `tauri dev` on 1420.
   - A second app from the same worktree needs `node scripts/dev.mjs -- --target-dir target/<name>`, which runs without the native helpers.
   - Stop only processes started from your own worktree.
-- Raw chat capture (debug builds only): `DARDANUS_DEV_CAPTURE=1` writes each chat's stdin/stdout stream-json lines to `<DARDANUS_HOME>\captures\<session>.ndjson` (local only, never commit; fixtures only via `crates/scrub-fixtures`).
-- Before rebuilding: `Get-Process dardanus* -ErrorAction SilentlyContinue | Stop-Process`.
+- Raw chat capture (debug builds only): `MONOLITH_DEV_CAPTURE=1` writes each chat's stdin/stdout stream-json lines to `<MONOLITH_HOME>\captures\<session>.ndjson` (local only, never commit; fixtures only via `crates/scrub-fixtures`).
+- Before rebuilding: `Get-Process monolith* -ErrorAction SilentlyContinue | Stop-Process`.
 
 ## Layout (brief §6.1; most of it arrives in Phase 1)
-- `crates/`: dardanus-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay, -git, -browser, -adapter-claude, fake-claude, scrub-fixtures
+- `crates/`: monolith-core (types, traits, Paths; no IO), -store, -pty, -bridge, -relay, -git, -browser, -adapter-claude, fake-claude, scrub-fixtures
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
-- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, `lib/DardanusDev.psm1`; later build-relay, perf, ui-snapshot
+- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, `lib/MonolithDev.psm1`; later build-relay, perf, ui-snapshot
 - `spikes/`: throwaway standalone Cargo projects (own empty `[workspace]`)
 - `docs/`: brief.md, STATUS.md, adr/, research/, perf/

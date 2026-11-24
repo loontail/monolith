@@ -5,9 +5,9 @@
 //! so "Use the new account" never moves the profile's older chats silently. Only stored
 //! values are used: nothing new is read from the CLI or the profile folder (C2).
 
-use dardanus_adapter_claude::identity::pin_fingerprint;
-use dardanus_core::{Profile, Session};
-use dardanus_store::{SessionFilter, Store};
+use monolith_adapter_claude::identity::pin_fingerprint;
+use monolith_core::{Profile, Session};
+use monolith_store::{SessionFilter, Store};
 
 /// The fingerprint a new chat of `profile` starts under (its pin now).
 pub(crate) fn current(profile: &Profile) -> Option<String> {
@@ -55,7 +55,7 @@ pub(crate) fn backfill(db: &Store) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dardanus_core::{
+    use monolith_core::{
         IdentityPin, PolicyFlags, ProfileId, Project, ProjectId, ProviderId, SessionId, SessionStatus, Timestamp,
         TransportKind,
     };

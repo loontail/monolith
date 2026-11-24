@@ -20,7 +20,7 @@ pub(super) fn replay_done(
         id.clone(),
         now(),
         EventKind::Other("replayDone".into()),
-        dardanus_core::EventSource::App,
+        monolith_core::EventSource::App,
         serde_json::json!({ "lastSeq": last_seq, "running": running, "options": options, "bypassOptIn": bypass_opt_in }),
     )
 }

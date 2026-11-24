@@ -157,7 +157,7 @@ export class ChatActionsStore {
     if (!this.deleting?.busy) this.deleting = null;
   }
 
-  /** The dialog's Delete: the chat leaves Dardanus; an open view of it goes home. */
+  /** The dialog's Delete: the chat leaves Monolith; an open view of it goes home. */
   async confirmDelete(): Promise<boolean> {
     const prompt = this.deleting;
     if (!prompt || prompt.busy) return false;

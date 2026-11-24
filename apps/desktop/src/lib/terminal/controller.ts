@@ -102,7 +102,7 @@ export class TerminalController {
     }
 
     this.host = document.createElement('div');
-    this.host.className = 'dardanus-terminal';
+    this.host.className = 'monolith-terminal';
     this.host.addEventListener('contextmenu', this.#onContextMenu);
 
     this.term.attachCustomKeyEventHandler((event) => {

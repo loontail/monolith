@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The status bar's CLI item (W3-11; brief 8.2; W2-04): the Claude Code version Dardanus
-  // runs, or, when it is not the one Dardanus was verified with, "CLI updated · re-verify"
+  // The status bar's CLI item (W3-11; brief 8.2; W2-04): the Claude Code version Monolith
+  // runs, or, when it is not the one Monolith was verified with, "CLI updated · re-verify"
   // until the user dismisses it for that version (once per version). Its popover explains
   // and links to Settings › Command line. Nothing here checks for updates (C12).
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';

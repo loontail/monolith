@@ -263,7 +263,7 @@ export class LibraryStore {
     } else await this.#run(flow, false);
   }
 
-  /** "This changes your own Claude Code setup outside Dardanus": yes (a second click). */
+  /** "This changes your own Claude Code setup outside Monolith": yes (a second click). */
   async confirmOwnSetup(event: UserEvent): Promise<void> {
     const flow = this.flow;
     if (flow?.phase !== 'ownSetup' || !flow.gate.takes(event)) return;

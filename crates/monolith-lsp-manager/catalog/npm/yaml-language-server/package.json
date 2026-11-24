@@ -1,0 +1,9 @@
+{
+  "name": "monolith-lsp-yaml-language-server",
+  "private": true,
+  "description": "Installs yaml-language-server 2.0.0 for Monolith's language-server manager (npm ci --ignore-scripts).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "yaml-language-server": "2.0.0"
+  }
+}

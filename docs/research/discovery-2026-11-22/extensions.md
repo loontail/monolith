@@ -3,16 +3,16 @@
 Date: 2026-11-22. Discovery wave, task "extensions". Claude Code 2.1.330 on the structured transport (ADR 0008). Research only: nothing here is built yet.
 
 Sources, cited inline:
-- `pages/<file>.md:<line>` or `§<heading>`: the cached docs snapshot in `%LOCALAPPDATA%\Dardanus-dev\research\docs-2026-11-22\pages\`.
+- `pages/<file>.md:<line>` or `§<heading>`: the cached docs snapshot in `%LOCALAPPDATA%\Monolith-dev\research\docs-2026-11-22\pages\`.
 - `help:<command>`: the 2.1.330 help texts. The subcommand helps were captured for this report, verbatim in [extensions-cli-help.md](extensions-cli-help.md).
 - `cl-<range>`: the changelogs in `...\external\`.
 - `query.py` and `sdk.d.ts`: the SDK sources, cited by URL in §9. The full control vocabulary is in [cli-features.md](cli-features.md) §6.
 - "The real chat": one structured chat in the dev DB, on the default profile (the user's own `~/.claude`); structure and counts only.
-- Dardanus code at `6ddf7e7`.
+- Monolith code at `6ddf7e7`.
 
 ## 0. Summary
 
-1. **The CLI already reports everything a chat has loaded.** Dardanus drops most of it, and the UI shows none of it.
+1. **The CLI already reports everything a chat has loaded.** Monolith drops most of it, and the UI shows none of it.
    - The CLI's sources: `system/init` lists `mcp_servers`, `plugins`, `plugin_errors`, `skills`, `agents`, `slash_commands` and `output_style`. The `initialize` response adds commands, agents and output styles. Read-only control requests (`mcp_status`, `get_context_usage {detail:"summary"}`) give per-server status, tools, sources and per-item token cost.
    - The real chat had 15 plugins, 3 MCP servers (2 from plugins, 1 account connector), 96 commands and 35 MCP tools. All three servers were `pending` at the first `init`.
 2. **The profile-wide inventory can come from documented CLI output**, without reading `.claude.json` or `.credentials.json` (constraint 2):
@@ -30,7 +30,7 @@ Sources, cited inline:
    - MCP OAuth through `claude mcp login <name>`, run like the existing browser sign-in.
 
    Two consequences:
-   - the official marketplace is auto-added only by an interactive session, so it is missing in Dardanus profiles;
+   - the official marketplace is auto-added only by an interactive session, so it is missing in Monolith profiles;
    - the Anthropic directory and claude.ai connector settings are link-outs only (constraint 12).
 5. **P0 safety gap in the trust gate.** The gate fingerprints only the names in `<cwd>\.claude\{skills,agents,commands}` (`trust.rs:278-285`). Under untrusted `-p` the CLI applies a project skill's `allowed-tools` and `hooks`, and its `` !`cmd` `` lines run without a prompt (`pages/permissions.md:830`, `pages/skills.md:625`, `:793`). It also loads skills and agents from every parent folder up to the repository root (`pages/skills.md:181`, `pages/sub-agents.md:167`). So a changed `SKILL.md` re-asks nothing, and parent folders are never shown.
 
@@ -38,7 +38,7 @@ Sources, cited inline:
 
 ### 1.1 MCP servers
 
-| Where defined | Stored in | Reported `source` | Dardanus may read it directly |
+| Where defined | Stored in | Reported `source` | Monolith may read it directly |
 |---|---|---|---|
 | local scope (the CLI's default) | `<config>\.claude.json`, under the project path | `local` | no: CLI only (constraint 2) |
 | user scope | `<config>\.claude.json` | `user` | no: CLI only |
@@ -46,7 +46,7 @@ Sources, cited inline:
 | plugin | plugin `.mcp.json` / `plugin.json`; server `plugin:<plugin>:<server>`, tools `mcp__plugin_<plugin>_<server>__<tool>` (`pages/mcp.md` §Plugin-provided MCP servers) | `plugin` | yes, plugin files |
 | account connectors | fetched from claude.ai for a claude.ai login; names like `claude.ai Slack` (`pages/mcp.md` §Use MCP servers from claude.ai) | `claudeai` | no (account side) |
 | organization | `managed-mcp.json`, `managedMcpServers` | `managed`, `enterprise` | read-only policy detection (brief §A.10) |
-| session | `--mcp-config`, `mcp_set_servers` | `dynamic` | Dardanus's own |
+| session | `--mcp-config`, `mcp_set_servers` | `dynamic` | Monolith's own |
 | agent file | inline `mcpServers` in agent frontmatter (project files need the CLI's folder trust; `-p` trust does not count, `pages/sub-agents.md` §Trust required for inline MCP servers) | `agent` | yes (agent file) |
 | built-in | reserved names `workspace`, `claude-in-chrome`, `computer-use`, `Claude Preview`, `Claude Browser` (`pages/mcp.md` §Configuration warnings) | n/a | n/a |
 
@@ -72,7 +72,7 @@ Sources, cited inline:
   - `remove` deletes stored tokens without revoking them; `logout` revokes where the server supports it (`pages/mcp.md` §Managing your servers).
   - `claude auth logout` also deletes MCP logins and plugin secrets (2.1.323, amendments §5.4).
   - `claude mcp get` documents redaction only for plugin servers (`pages/mcp.md:735`), so treat its other output, and `claude mcp list`, as secret-bearing.
-- **`${VAR}` and `${VAR:-default}`** expand in `command`, `args`, `env`, `url` and `headers`. Toward remote servers, credential-like names (Claude Code's own, cloud-provider ones, `NPM_TOKEN`, `HTTPS_PROXY`, ...) read as empty (`pages/mcp.md` §Credential variables that read as empty). Other user variables reach `claude` through Dardanus's base environment (`env.rs:34-51` removes only the vendor, telemetry and terminal families).
+- **`${VAR}` and `${VAR:-default}`** expand in `command`, `args`, `env`, `url` and `headers`. Toward remote servers, credential-like names (Claude Code's own, cloud-provider ones, `NPM_TOKEN`, `HTTPS_PROXY`, ...) read as empty (`pages/mcp.md` §Credential variables that read as empty). Other user variables reach `claude` through Monolith's base environment (`env.rs:34-51` removes only the vendor, telemetry and terminal families).
 - **Other behaviour:**
   - Tool search defers MCP tools by default; `alwaysLoad` per server, `ENABLE_TOOL_SEARCH` (`pages/mcp.md` §Scale with MCP tool search).
   - `@server:uri` resources stay plain text in `-p` (§Use MCP resources).
@@ -129,7 +129,7 @@ Sources, cited inline:
   - `configure`: `--json` gives the schema, choices, configured and unconfigured options; `--values-stdin` saves values;
   - `marketplace add` (`--scope`, `--sparse`, `--claudeai`, `--json`), `marketplace list` (`--json`), `marketplace remove` (`--scope`, `--json`), `marketplace update` (`--json` with a name);
   - `validate --json --strict`;
-  - `init` (writes into `<config>\skills`; Dardanus never runs it), `eval`, `tag`, `test`.
+  - `init` (writes into `<config>\skills`; Monolith never runs it), `eval`, `tag`, `test`.
 - **The `--json` contract** (`pages/plugins__cli-reference.md:111-155`):
   - one object on the **last** stdout line: `command`, `outcome`, `message`, `pluginId`, `scope`, `failureCode`;
   - `shownCommand{…, sha256, acceptCommandMatched}`, `unsetOptionCount`, `commandPrinted`, `commandFailed` (2.1.330), `keptData`, `savedKept`.
@@ -170,7 +170,7 @@ Sources, cited inline:
   - `initialize` gives `output_style` and `available_output_styles`; `reload_output_styles` rereads the files.
 - **Hooks of extensions:**
   - Plugin `hooks\hooks.json`, skill and agent frontmatter, and settings files.
-  - `--include-hook-events` adds `system/hook_started|hook_progress|hook_response {hook_id, hook_name, hook_event, exit_code, outcome, stdout, stderr}` to the stream (`pages/agent-sdk__typescript.md:5657-5718`). Dardanus ignores `system/hook_*` today (chat-structured.md:68).
+  - `--include-hook-events` adds `system/hook_started|hook_progress|hook_response {hook_id, hook_name, hook_event, exit_code, outcome, stdout, stderr}` to the stream (`pages/agent-sdk__typescript.md:5657-5718`). Monolith ignores `system/hook_*` today (chat-structured.md:68).
   - `get_hooks_listing` exists in `sdk.d.ts` but is undocumented.
 - **Saved workflows:** `.claude\workflows\` (closest one walking up), `<config>\workflows\` and plugin `workflows\` (`pages/workflows.md:190-212`). The orchestration report covers them.
 
@@ -196,7 +196,7 @@ CLI → host messages: `system/init` (`tools`, `mcp_servers[{name, status, sourc
 
 Real-chat fact (cli-features.md §8): `system/init` arrives per user message, so the second `init` already showed the three servers `connected` and 70 tools.
 
-## 2. Dardanus today
+## 2. Monolith today
 
 | Area | What it does | Where |
 |---|---|---|
@@ -222,7 +222,7 @@ New and extended core events (camelCase, stored unless marked):
 
 | Event | Payload | From | When |
 |---|---|---|---|
-| `vendorSessionStarted` (extended) | add `skills[]`, `agents[]`, `pluginErrors[{plugin, type, message, path?}]`, `mcpServers[{name, status, source?}]`, `plugins[{name, own}]` (`own` = the Dardanus bridge, `plugin::PLUGIN_ID`), `terminalSlashCommands[]` | `system/init` | each `init` |
+| `vendorSessionStarted` (extended) | add `skills[]`, `agents[]`, `pluginErrors[{plugin, type, message, path?}]`, `mcpServers[{name, status, source?}]`, `plugins[{name, own}]` (`own` = the Monolith bridge, `plugin::PLUGIN_ID`), `terminalSlashCommands[]` | `system/init` | each `init` |
 | `commandsChanged` (extended) | add `aliases[]`, `builtin`, a derived `origin: builtin \| skill \| command \| plugin \| mcpPrompt \| synced` | `initialize`, `system/commands_changed`, `reload_*` | as they arrive |
 | `sessionCatalog` (new) | `agents[{name, description, model}]`, `outputStyle`, `availableOutputStyles[]` (the model list belongs to the model picker task) | `initialize` response | once per process |
 | `mcpStatusChanged` (new) | `servers[McpServerView]`, the full set | `mcp_status` reply | after `initialize`; every 2, 5 and 15 s while a server is `pending` (bounded); when the panel opens; after a toggle, reconnect or sign-in |
@@ -250,11 +250,11 @@ Read-only requests (`mcp_status`, `get_context_usage` summary) may run without a
 | Personal skills, agents, commands, styles, workflows | read `<config>\{skills,agents,commands,output-styles,workflows}\` (not credential files, §3.2 list), including `skills\synced\` | frontmatter parsed with size caps; flags `allowedTools`, `hooks`, `injectedCommands`, `contextFork`, `mcpServers`, `permissionMode` |
 | Project skills, agents, commands, styles, workflows | the same folders in the cwd **and every parent up to the repository root** | the same parser as the trust gate (§4.6 rule 9) |
 | Switches | the profile's `settings.json` and the project's `.claude\settings*.json`: `enabledPlugins`, `skillOverrides`, `disabledMcpjsonServers`, `deniedMcpServers`, `outputStyle`, `syncClaudeAiSkills`, `syncClaudeAiPlugins`, `disableBundledSkills`, `disableClaudeAiConnectors` | never `.claude.json` |
-| MCP servers | (1) the open chat's latest `mcpStatusChanged`; (2) **probe**, on a click: start the structured command line with no user message, send `initialize`, `mcp_status` (until nothing is `pending`, at most 20 s) and `get_context_usage {detail:"summary"}`, then close stdin; (3) fallback `claude mcp list` text on a click, cleaned, shown verbatim, never logged | The probe runs project hooks and connects project servers, so it is gated by the folder trust like a chat; profile-only: an empty Dardanus-owned cwd |
+| MCP servers | (1) the open chat's latest `mcpStatusChanged`; (2) **probe**, on a click: start the structured command line with no user message, send `initialize`, `mcp_status` (until nothing is `pending`, at most 20 s) and `get_context_usage {detail:"summary"}`, then close stdin; (3) fallback `claude mcp list` text on a click, cleaned, shown verbatim, never logged | The probe runs project hooks and connects project servers, so it is gated by the folder trust like a chat; profile-only: an empty Monolith-owned cwd |
 | Policy | brief §A.10 sources, read-only: `strictKnownMarketplaces`, `blockedMarketplaces`, `allowManagedMcpServersOnly`, `managed-mcp.json`, `strictPluginOnlyCustomization`, `disableSideloadFlags` | shown as "set by your organization" |
 
 Refresh:
-- file parts and `plugin list --json` on open and after every mutation Dardanus runs;
+- file parts and `plugin list --json` on open and after every mutation Monolith runs;
 - the probe and `mcp list` only on a click;
 - one CLI subcommand per profile at a time, under the existing per-profile lock, never killed early: short commands that ended mid token-refresh signed users out (cl-2.1.300-330:1136, :2554).
 
@@ -263,7 +263,7 @@ Refresh:
 | Source | Access | Installs through | Rules |
 |---|---|---|---|
 | Plugin marketplaces added to the profile (official, community, `anthropic-agent-skills`, third-party, claude.ai-hosted) | `claude plugin list --json --available` (cached clones; refreshed by `marketplace update <name> --json` on a click) | `claude plugin install <id> --scope <s> --json` | §4.4; tier badge from the name and source |
-| "Add marketplace" | user-entered `owner/repo`, git URL, URL or path | `claude plugin marketplace add <src> --scope user --json` | the CLI's trust warning shown first; offer the official marketplace once per profile (missing in Dardanus profiles, §1.3) |
+| "Add marketplace" | user-entered `owner/repo`, git URL, URL or path | `claude plugin marketplace add <src> --scope user --json` | the CLI's trust warning shown first; offer the official marketplace once per profile (missing in Monolith profiles, §1.3) |
 | MCP registries (v0.1 OpenAPI) | `GET <base>/v0.1/servers?search=&limit=&cursor=`, `.../versions/latest`, on user action only, cached 1 h, size and time caps | `claude mcp add-json <name> - --scope <s>` (§4.2) | entries are untrusted text; no remote icons |
 | – official MCP Registry | `https://registry.modelcontextprotocol.io` | | "preview", data resets possible, no uptime or durability guarantee, "not intended to be directly consumed by host applications"; v0.1 frozen since 2025-10-24. Opt-in, off by default |
 | – GitHub MCP Registry | `https://api.mcp.github.com/v0.1/servers` (v0.1-shaped, checked 2026-11-22) | | curated subregistry, GitHub's terms [verify]; opt-in |
@@ -271,7 +271,7 @@ Refresh:
 | Account connectors and the Anthropic directory | none in-app | the user's own browser: `claude.ai/directory`, `claude.ai/customize/connectors` | link-out after showing the URL (constraint 12; §3.2 of the brief). Connectors then appear per account automatically |
 | Account skills and synced plugins | none in-app | claude.ai settings | show as "from your account"; only `@synced` disable (`claude plugin disable <name>@synced`) |
 | Curated lists (`modelcontextprotocol/servers`, `punkpeye/awesome-mcp-servers` MIT, `hesreallyhim/awesome-claude-code`) | link-out only | the user adds a server or marketplace from them by hand | not parsed into installable entries |
-| Loose skill folders from GitHub | none | **not a CLI install.** Option A (proposed): a Dardanus-owned local marketplace `<DARDANUS_HOME>\library\` with `strict: false` skill-bundle entries, added with `marketplace add <path>` and installed with `plugin install` (relative-path plugins load in place). Option B: copy into the profile's `skills\` (Dardanus profiles only) | lead decision; `claude plugin validate <dir> --json` first |
+| Loose skill folders from GitHub | none | **not a CLI install.** Option A (proposed): a Monolith-owned local marketplace `<MONOLITH_HOME>\library\` with `strict: false` skill-bundle entries, added with `marketplace add <path>` and installed with `plugin install` (relative-path plugins load in place). Option B: copy into the profile's `skills\` (Monolith profiles only) | lead decision; `claude plugin validate <dir> --json` first |
 
 `LibraryEntry (mcp)` = `{ sourceId, name (reverse DNS), title, description, version, status (active|deprecated|deleted), publishedAt, isLatest, repositoryUrl, websiteUrl, packages[{registryType, identifier, version, runtimeHint, transport, runtimeArguments, packageArguments, env[{name, required, secret, default, choices, description}]}], remotes[{type, url, headers[{name, required, secret}], variables}], installable, reason? }`.
 
@@ -290,7 +290,7 @@ Server name: a short `[A-Za-z0-9_-]` name from the last segment of the registry 
 
 | Choice | Next process start (`--settings`, flag layer) | Running process | Caveat |
 |---|---|---|---|
-| Plugin off or on | `enabledPlugins {"<id>": false/true, "dardanus-bridge@inline": true}`; `true` only for plugins `plugin list --json` reports installed | `apply_flag_settings {enabledPlugins: <full map>}` then `reload_plugins {hold_on_cache_impact: true}`; on `held`, ask "Apply now (the next message re-reads the conversation without cache)" or "At the next start" | managed `true`/`false` wins; plugin skills follow their plugin |
+| Plugin off or on | `enabledPlugins {"<id>": false/true, "monolith-bridge@inline": true}`; `true` only for plugins `plugin list --json` reports installed | `apply_flag_settings {enabledPlugins: <full map>}` then `reload_plugins {hold_on_cache_impact: true}`; on `held`, ask "Apply now (the next message re-reads the conversation without cache)" or "At the next start" | managed `true`/`false` wins; plugin skills follow their plugin |
 | Skill state | `skillOverrides {name: state}` | `apply_flag_settings {skillOverrides: <full map>}` (documented live, next turn) | not for plugin skills |
 | MCP server off | `deniedMcpServers [{serverName}]`; project servers also `disabledMcpjsonServers` | `mcp_toggle {serverName, enabled: false}` | `mcp_toggle` may persist into `.claude.json` per project (unverified); a `--settings` denylist entry may be labelled "Blocked by enterprise managed policy" (unverified) |
 | Agent off | `permissions.deny += "Agent(<name>)"` | none: never send `permissions` live, it would replace the generated deny rules (cli-features.md §3.2) | next start only; "Apply now" restarts the process on a click (transparent resume) |
@@ -299,7 +299,7 @@ Server name: a short `[A-Za-z0-9_-]` name from the last segment of the registry 
 
 Required code changes:
 - extend the `ALLOWED_SETTINGS_KEYS` allowlist (`plugin.rs:113-121`) and the deny-rule shapes (`plugin.rs:597-604`), with value validation and schema tests;
-- watch for `informational` `settings_not_in_effect`. In `-p` an invalid `--settings` file is ignored silently (cli-help.md CLI-H3), which would also drop the retention pin and the deny rules. If the warning names Dardanus's file, stop the chat with a warning.
+- watch for `informational` `settings_not_in_effect`. In `-p` an invalid `--settings` file is ignored silently (cli-help.md CLI-H3), which would also drop the retention pin and the deny rules. If the warning names Monolith's file, stop the chat with a warning.
 
 ### 4.2 Install an MCP server (library or manual)
 
@@ -315,15 +315,15 @@ Required code changes:
    - open chats of that profile and project: offer **Reconnect**, which sends `reload_plugins` for plugin servers or a new chat start. A newly added settings-file server usually needs a process restart [verify whether `mcp_reconnect` picks up a new server].
 6. **Remove:** offer `claude mcp logout <name>` first (revokes where the server supports it), then `claude mcp remove <name> --scope <s>`.
 
-### 4.3 Sign in to a remote MCP server (no tokens in Dardanus)
+### 4.3 Sign in to a remote MCP server (no tokens in Monolith)
 
 - **On a click,** run `claude mcp login <name>` with the profile's environment and the project cwd, like `profile_login_start` in browser mode:
   - on pipes, no console;
   - output drained and dropped, never parsed or stored;
   - the CLI opens the system browser and waits on its own localhost callback.
-- **Fallback.** If it needs the paste step (the redirect failed), offer the embedded console terminal for that command. Never pass `--no-browser` on the user's behalf, and never open the authorization URL in a Dardanus webview.
+- **Fallback.** If it needs the paste step (the redirect failed), offer the embedded console terminal for that command. Never pass `--no-browser` on the user's behalf, and never open the authorization URL in a Monolith webview.
 - **Result.** Success is exit 0 and then `mcp_status` showing `connected` after `mcp_reconnect` (sent as part of the same click).
-- **Tokens stay with the CLI** in the profile's credential store. Dardanus never reads them (constraint 2).
+- **Tokens stay with the CLI** in the profile's credential store. Monolith never reads them (constraint 2).
 - **Logout:** `claude mcp logout <name>`.
 - **Account connectors** cannot be authorized locally: link to `claude.ai/customize/connectors`. A `session token rejected` state needs a profile re-login (`pages/mcp.md` §Use MCP servers from claude.ai).
 
@@ -335,7 +335,7 @@ Required code changes:
   3. Never pass `-y`. Never accept on the user's behalf.
 - **Configure:**
   1. If `unsetOptionCount > 0` or `hasUserConfig`: `claude plugin configure <id> --json` gives the schema; render the form (sensitive fields masked).
-  2. Save with `--values-stdin`. The CLI stores sensitive values in its credential store; Dardanus keeps nothing.
+  2. Save with `--values-stdin`. The CLI stores sensitive values in its credential store; Monolith keeps nothing.
 - **Enable or disable** at a scope: `claude plugin enable|disable <id> --scope <s> --json`. Treat `already_in_goal_state` as success.
 - **Uninstall:** `claude plugin uninstall <id> --scope <s> --json`; `--keep-data` as an option. Say that it deletes the plugin's options, secrets and data (`pages/plugins__cli-reference.md` §What an uninstall deletes and keeps).
 - **Marketplaces:**
@@ -349,7 +349,7 @@ Required code changes:
 
 The default profile is the user's own `~/.claude`, also used by their terminal and IDE.
 - Reading and per-chat `--settings` overrides are fine.
-- Every mutation (install, enable, add marketplace, MCP add or remove, sign-in) asks with "This changes your own Claude Code setup outside Dardanus" (brief §5.1: Dardanus never edits those files itself; here the CLI does, on a click).
+- Every mutation (install, enable, add marketplace, MCP add or remove, sign-in) asks with "This changes your own Claude Code setup outside Monolith" (brief §5.1: Monolith never edits those files itself; here the CLI does, on a click).
 - Lead decision: allow this, or offer "Copy the command" instead.
 
 ### 4.6 Safety rules (proposed, binding once accepted)
@@ -376,14 +376,14 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
   - Reload (plugins and skills; held-reload dialog).
 - **MCP servers** (one row each):
   - status dot (connected, pending (spinner), needs sign-in, failed, off);
-  - source chip (Account, This project, This project (shared), Plugin <name>, Account connector, Organization, Dardanus);
+  - source chip (Account, This project, This project (shared), Plugin <name>, Account connector, Organization, Monolith);
   - "8 tools · 2 loaded"; "used 3×".
   - Row actions: Sign in, Reconnect, Off for this chat.
   - Details: tools with read-only, destructive and open-world marks; version; origin or program; env names; the error text.
 - **Plugins:**
   - `name@marketplace` and version, component counts, `plugin_errors` in red;
   - a switch "on in this chat";
-  - "Dardanus bridge (observe-only)" pinned last, with no switch.
+  - "Monolith bridge (observe-only)" pinned last, with no switch.
 - **Skills:** grouped by source (This project, Account, Plugin, Synced, Built-in), with tokens, mode (Claude and you, You only, Claude only), "used N×", a state menu (On, Name only, Hidden, Off), and "N not listed to Claude (budget)" from `includedSkills < totalSkills`.
 - **Agents:** source, model, tokens, used, a switch (next start).
 - **Instructions:** memory files with tokens.
@@ -414,8 +414,8 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
 | # | Feature | Status | Priority | Note |
 |---|---|---|---|---|
 | 1 | Trust gate covers skill, command and agent contents and parent folders | broken | P0 | §4.6 rule 9; `trust.rs:278-285`; the dialog text "runs nothing on its own" is wrong when skills have `allowed-tools` or injected commands |
-| 2 | Live MCP status (`mcp_status`) | missing | P0 | `init` shows `pending` and Dardanus never asks again; with `init` per message the next message fixes it, but tools and "needs sign-in" stay invisible meanwhile |
-| 3 | MCP sign-in (`claude mcp login`) and logout | missing | P0 | `needs-auth` cannot be fixed from Dardanus; `-p` has no OAuth (`pages/mcp.md:998`) |
+| 2 | Live MCP status (`mcp_status`) | missing | P0 | `init` shows `pending` and Monolith never asks again; with `init` per message the next message fixes it, but tools and "needs sign-in" stay invisible meanwhile |
+| 3 | MCP sign-in (`claude mcp login`) and logout | missing | P0 | `needs-auth` cannot be fixed from Monolith; `-p` has no OAuth (`pages/mcp.md:998`) |
 | 4 | `plugin_errors` and the other dropped `init` fields | missing | P0 | silent plugin failures, the bridge's own included (amendments CLM-71/72) |
 | 5 | "Loaded" panel and timeline badges | missing | P1 | §3.1, §5A |
 | 6 | Profile and project inventory | missing | P1 | §3.2, probe [verify] |
@@ -425,7 +425,7 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
 | 10 | Tool → server mapping by name | broken | P1 | wrong for plugin servers (`stream.rs:120-126`); use `mcp_status.tools[]` |
 | 11 | `/` menu source labels; `aliases`, `builtin`, `terminal_slash_commands` | partial | P1 | `stream.rs:903-925` |
 | 12 | Context cost per extension | missing | P1 | `get_context_usage {detail:"summary"}`, shared with the context meter fix (cli-features.md finding 8) |
-| 13 | `settings_not_in_effect` watch for Dardanus's own `--settings` | missing | P1 | needed before the settings allowlist grows |
+| 13 | `settings_not_in_effect` watch for Monolith's own `--settings` | missing | P1 | needed before the settings allowlist grows |
 | 14 | Output style per chat | missing | P2 | §4.1 |
 | 15 | Hook visibility (`--include-hook-events`, `get_hooks_listing`) | missing | P2 | keep metadata only (stdout and stderr may hold secrets) |
 | 16 | MCP Apps widgets (`ui://`) in a sandboxed view | missing | P2 | untrusted HTML: browser-pane rules (brief §9.6) |
@@ -440,10 +440,10 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
 - **The probe is the CLI started for real.** It runs SessionStart hooks, connects project servers, may sync skills and plugins and auto-update marketplaces (network), and may create session files [verify]. It needs the trust gate and a click.
 - **A wrong `--settings` file disables silently.** An invalid file is ignored in `-p`: the retention pin, the deny rules and the provider guard go with it. `apply_flag_settings` replaces whole top-level keys, so the full map must always be sent.
 - **Prompt cache.** Toggling servers or plugins mid-chat re-reads the whole conversation (account limits); `hold_on_cache_impact` exists to ask first.
-- **Secrets stay weak at rest.** The CLI keeps MCP and plugin secrets in plaintext files on Windows. The agent runs as the same user and can read them with Bash; Dardanus's `Read`/`Edit` deny rules bind only the file tools (amendments §9.4).
+- **Secrets stay weak at rest.** The CLI keeps MCP and plugin secrets in plaintext files on Windows. The agent runs as the same user and can read them with Bash; Monolith's `Read`/`Edit` deny rules bind only the file tools (amendments §9.4).
 - **Untrusted catalogs.** The official registry is in preview, delegates security scanning and moderates permissively. `npx -y` and `uvx` fetch code on every start. Third-party plugins auto-update after review. Typosquatted names.
 - **The default profile** is the user's real setup: mutations there affect their terminal and IDE.
-- **Synced skills and plugins** change in the background per account; they can only be disabled (`@synced`), not removed, from Dardanus.
+- **Synced skills and plugins** change in the background per account; they can only be disabled (`@synced`), not removed, from Monolith.
 - **Policy.** The product shows marketplace and connector names that contain vendor names. Keep them as data, not chrome (constraint 6). The legal review open in STATUS.md applies to the library as a distribution surface too.
 - **Windows.** Plugin paths near 260 characters (fixed in 2.1.3xx); per-profile plugin caches multiply disk use (keep them separate anyway; `CLAUDE_CODE_PLUGIN_CACHE_DIR` sharing would couple profiles).
 
@@ -459,7 +459,7 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
 8. `claude mcp login <name>` without a console (browser mode): opens the browser, waits for the callback, exit codes; then `mcp_reconnect` turns `needs-auth` into `connected`.
 9. `claude mcp add-json <name> -` with stdin JSON and `MCP_CLIENT_SECRET`: written as expected, nothing echoed.
 10. `claude plugin install <cmd-source plugin> --json` without a TTY: the `shownCommand` shape, then `--accept-command`.
-11. `claude plugin list --json --available` on a fresh Dardanus profile (the official marketplace is absent), then after `marketplace add anthropics/claude-plugins-official --json`.
+11. `claude plugin list --json --available` on a fresh Monolith profile (the official marketplace is absent), then after `marketplace add anthropics/claude-plugins-official --json`.
 12. `informational` `settings_not_in_effect` for a deliberately invalid flag key.
 13. `--include-hook-events` volume and fields in a session with the user's 15 plugins.
 14. The shape of `command_lifecycle` (also cli-features.md §9 item 11).
@@ -479,6 +479,6 @@ The default profile is the user's own `~/.claude`, also used by their terminal a
 ## Appendix A. CLI runs for `docs/research/spikes.md`
 
 31 non-model invocations of the installed claude.exe 2.1.330:
-- command: `scripts\clean-env.ps1 -ProfileId probe -WorkingDirectory %LOCALAPPDATA%\Dardanus-dev\scratch\disc-extensions-help -- claude <subcommand> --help`;
+- command: `scripts\clean-env.ps1 -ProfileId probe -WorkingDirectory %LOCALAPPDATA%\Monolith-dev\scratch\disc-extensions-help -- claude <subcommand> --help`;
 - subcommands: `mcp` add, add-json, get, list, login, logout, remove, serve, reset-project-choices, add-from-claude-desktop; `plugin` install, list, uninstall, enable, disable, update, details, configure, marketplace (+ add, list, remove, update), prune, init, restore-set-aside, eval, tag, test; `import`; `auto-mode`.
 - No session, sign-in or model turn. Output in [extensions-cli-help.md](extensions-cli-help.md), except `plugin eval` and `auto-mode`, which are left out as not relevant here.

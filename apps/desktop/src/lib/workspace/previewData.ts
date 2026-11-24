@@ -15,7 +15,7 @@ export function unframe(buffer: ArrayBuffer): { header: string; body: Uint8Array
   };
 }
 
-/** The header of `preview_archive_entry`'s body (dardanus-core's `EntryHeader`). */
+/** The header of `preview_archive_entry`'s body (monolith-core's `EntryHeader`). */
 export interface EntryHeader {
   view: 'text' | 'image' | 'hex';
   /** The image type ("" otherwise). */

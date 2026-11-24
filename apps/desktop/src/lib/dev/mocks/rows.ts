@@ -20,11 +20,11 @@ function waiting(now: number): Script {
   s.status('idle', 0);
   s.user('Run the bridge tests once more, then summarise the failures.');
   s.status('working');
-  s.tool('Read', 'read', { file_path: p('crates/dardanus-bridge/src/respond.rs') }, '…');
+  s.tool('Read', 'read', { file_path: p('crates/monolith-bridge/src/respond.rs') }, '…');
   const id = s.tool(
     'Bash',
     'bash',
-    { command: 'cargo test -p dardanus-bridge', description: 'Run the tests' },
+    { command: 'cargo test -p monolith-bridge', description: 'Run the tests' },
     null,
   );
   const card = permissionCard('m1', now);
@@ -56,7 +56,7 @@ function named(): Script {
     text: 'Reviewing the hook responses.',
     parentToolUseId: 'm1-named-skill',
   });
-  s.tool('Read', 'read', { file_path: p('crates/dardanus-bridge/src/respond.rs') }, '…', {
+  s.tool('Read', 'read', { file_path: p('crates/monolith-bridge/src/respond.rs') }, '…', {
     parent: 'm1-named-skill',
   });
   s.add('toolCallFinished', {
@@ -205,7 +205,7 @@ function warnings(): Script {
   s.status('working');
   s.add('warning', {
     code: 'runtimeFilesChanged',
-    message: 'Dardanus runtime files changed while the chat ran; stop the chat to be safe.',
+    message: 'Monolith runtime files changed while the chat ran; stop the chat to be safe.',
   });
   s.add('warning', { code: 'lineTooLong', message: 'A line from Claude Code was too long and was dropped.' });
   s.add('warning', { code: 'lineTooLong', message: 'A line from Claude Code was too long and was dropped.' });
@@ -213,7 +213,7 @@ function warnings(): Script {
   s.add('warning', {
     code: 'unknownMessage',
     type: 'system/something_new',
-    message: 'Claude Code sent a message type Dardanus does not know (system/something_new); it is ignored.',
+    message: 'Claude Code sent a message type Monolith does not know (system/something_new); it is ignored.',
   });
   s.add('warning', { code: 'creditsRequired', message: "The plan's included usage is used up." });
   s.text('Stopped here: the plan usage is used up.');
@@ -238,14 +238,14 @@ function edits(): Script {
   s.tool(
     'Edit',
     'edit',
-    { file_path: p('crates/dardanus-pty/src/session.rs'), old_string: SESSION_OLD, new_string: SESSION_NEW },
+    { file_path: p('crates/monolith-pty/src/session.rs'), old_string: SESSION_OLD, new_string: SESSION_NEW },
     'ok',
   );
   s.tool(
     'Edit',
     'edit',
     {
-      file_path: p('crates/dardanus-pty/src/lib.rs'),
+      file_path: p('crates/monolith-pty/src/lib.rs'),
       old_string: 'pub use session::Session;',
       new_string: 'pub use session::{Session, MAX_COLS, MAX_ROWS};',
     },
@@ -255,12 +255,12 @@ function edits(): Script {
     'Write',
     'write',
     {
-      file_path: p('crates/dardanus-pty/tests/resize.rs'),
-      content: 'use dardanus_pty::{MAX_COLS, MAX_ROWS};\n\n#[test]\nfn clamps() {}\n',
+      file_path: p('crates/monolith-pty/tests/resize.rs'),
+      content: 'use monolith_pty::{MAX_COLS, MAX_ROWS};\n\n#[test]\nfn clamps() {}\n',
     },
     'ok',
   );
-  s.tool('Bash', 'bash', { command: 'cargo test -p dardanus-pty' }, 'test result: ok. 3 passed', {
+  s.tool('Bash', 'bash', { command: 'cargo test -p monolith-pty' }, 'test result: ok. 3 passed', {
     ms: 4200,
   });
   s.text('Clamped, exported and covered by a test.');

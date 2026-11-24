@@ -38,13 +38,13 @@ export async function installDevMocks(scenario: string): Promise<void> {
   useApi(world.api());
   useRuntime(world.runtime());
   useWorkspace(world.workspace());
-  // W3-06b: mock images as data addresses (the real app serves dardanus-fs ones).
+  // W3-06b: mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
   // A fresh world each load, so fresh tab sets too (their chats and files are this world's).
   if (!flags.has('keep-layout')) {
     try {
       for (const key of Object.keys(localStorage))
-        if (key.startsWith('dardanus.layout.')) localStorage.removeItem(key);
+        if (key.startsWith('monolith.layout.')) localStorage.removeItem(key);
     } catch {
       // No storage: nothing kept anyway.
     }

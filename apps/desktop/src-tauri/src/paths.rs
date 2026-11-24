@@ -1,19 +1,19 @@
-//! Resolving and preparing Dardanus's folders (brief 6.4, 9.4). `dardanus_core::Paths`
+//! Resolving and preparing Monolith's folders (brief 6.4, 9.4). `monolith_core::Paths`
 //! knows the layout; this module does the IO.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context;
-use dardanus_core::Paths;
+use monolith_core::Paths;
 
 use crate::platform;
 
-/// Resolves the data root: DARDANUS_HOME when set, else the LocalAppData known folder
-/// (`Dardanus-dev` in debug builds). Never Tauri's app_data_dir().
+/// Resolves the data root: MONOLITH_HOME when set, else the LocalAppData known folder
+/// (`Monolith-dev` in debug builds). Never Tauri's app_data_dir().
 pub fn resolve() -> anyhow::Result<Paths> {
-    let home = match std::env::var_os("DARDANUS_HOME").filter(|v| !v.is_empty()) {
-        Some(home) => Some(std::path::absolute(PathBuf::from(home)).context("DARDANUS_HOME is not a usable path")?),
+    let home = match std::env::var_os("MONOLITH_HOME").filter(|v| !v.is_empty()) {
+        Some(home) => Some(std::path::absolute(PathBuf::from(home)).context("MONOLITH_HOME is not a usable path")?),
         None => None,
     };
     let local_app_data = platform::local_app_data()
@@ -23,13 +23,13 @@ pub fn resolve() -> anyhow::Result<Paths> {
 }
 
 /// The UI webview's WebView2 user-data folder. Kept under the data root because crash
-/// dumps and caches there are sensitive (brief 9.5). Proposed for `dardanus_core::Paths`.
+/// dumps and caches there are sensitive (brief 9.5). Proposed for `monolith_core::Paths`.
 pub fn ui_webview_dir(paths: &Paths) -> PathBuf {
     paths.root.join("webview")
 }
 
 /// The language-server store (W4-12, ADR 0014): downloaded servers, their install records
-/// and the user's choices. Proposed for `dardanus_core::Paths`.
+/// and the user's choices. Proposed for `monolith_core::Paths`.
 pub fn lsp_dir(paths: &Paths) -> PathBuf {
     paths.root.join("lsp")
 }
@@ -44,7 +44,7 @@ pub fn all_dirs(paths: &Paths) -> Vec<PathBuf> {
 
 /// Folders that get the protected DACL: the brief 9.4 list plus the UI webview data and
 /// the logs, which 9.5 also treats as sensitive, `bin\`, which holds the relay every
-/// session runs, and `lsp\`, which holds the language servers Dardanus starts (ADR 0014).
+/// session runs, and `lsp\`, which holds the language servers Monolith starts (ADR 0014).
 /// (Proposed for `Paths::protected_dirs`.)
 pub fn protected_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = paths.protected_dirs();

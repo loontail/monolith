@@ -1,7 +1,7 @@
 //! Helpers shared by the structured-transport runtime tests (`structured_*.rs`).
 
-use dardanus_adapter_claude::structured::{ChatMessage, ChatSession};
-use dardanus_core::{EventKind, InteractionAnswer, RequestId, SessionHandle};
+use monolith_adapter_claude::structured::{ChatMessage, ChatSession};
+use monolith_core::{EventKind, InteractionAnswer, RequestId, SessionHandle};
 use serde_json::Value;
 
 use super::{Harness, Recorder};
@@ -20,11 +20,11 @@ pub fn text(t: &str) -> ChatMessage {
     ChatMessage { text: t.into(), attachments: vec![] }
 }
 
-pub fn request_id(e: &dardanus_core::Event) -> RequestId {
+pub fn request_id(e: &monolith_core::Event) -> RequestId {
     serde_json::from_value(e.payload["request"]["id"].clone()).unwrap()
 }
 
-pub fn state(e: &dardanus_core::Event, s: &str) -> bool {
+pub fn state(e: &monolith_core::Event, s: &str) -> bool {
     e.kind == EventKind::StatusChanged && e.payload["state"] == s
 }
 

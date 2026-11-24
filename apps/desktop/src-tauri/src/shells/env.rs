@@ -1,18 +1,18 @@
 //! The environment of a shell (W3-15, hard constraint 3): the user's default environment
 //! block (`CreateEnvironmentBlock` with `bInherit = FALSE`: what a fresh Explorer-started
-//! program gets, never Dardanus's own environment) plus `TERM_PROGRAM=Dardanus`. Nothing
-//! else is added: no `DARDANUS_*`, profile, bridge or telemetry variable, no `TERM`.
+//! program gets, never Monolith's own environment) plus `TERM_PROGRAM=Monolith`. Nothing
+//! else is added: no `MONOLITH_*`, profile, bridge or telemetry variable, no `TERM`.
 //!
-//! Only Dardanus's own names are dropped from the block, in case a user stored one
+//! Only Monolith's own names are dropped from the block, in case a user stored one
 //! globally, and the per-drive `=C:` entries (never part of a default block). Everything
 //! else is the user's, so a `claude` they type in the shell runs under their own default
-//! sign-in and is not a Dardanus chat.
+//! sign-in and is not a Monolith chat.
 
 /// The one variable a shell gets on top of the user's block.
-pub const TERM_PROGRAM: (&str, &str) = ("TERM_PROGRAM", "Dardanus");
+pub const TERM_PROGRAM: (&str, &str) = ("TERM_PROGRAM", "Monolith");
 
-fn is_dardanus(name: &str) -> bool {
-    name.get(..9).is_some_and(|p| p.eq_ignore_ascii_case("DARDANUS_"))
+fn is_monolith(name: &str) -> bool {
+    name.get(..9).is_some_and(|p| p.eq_ignore_ascii_case("MONOLITH_"))
 }
 
 /// The shell's complete environment from `base` (the user's default block).
@@ -21,7 +21,7 @@ pub fn shell_env(base: &[(String, String)]) -> Vec<(String, String)> {
     for (name, value) in base {
         let well_formed = !name.is_empty() && !name.contains(['=', '\0']) && !value.contains('\0');
         let taken = out.iter().any(|(k, _)| k.eq_ignore_ascii_case(name));
-        if well_formed && !taken && !is_dardanus(name) && !name.eq_ignore_ascii_case(TERM_PROGRAM.0) {
+        if well_formed && !taken && !is_monolith(name) && !name.eq_ignore_ascii_case(TERM_PROGRAM.0) {
             out.push((name.clone(), value.clone()));
         }
     }
@@ -49,22 +49,22 @@ mod tests {
             ("EMPTY", ""),
         ]);
         let mut expected = base.clone();
-        expected.push(("TERM_PROGRAM".into(), "Dardanus".into()));
+        expected.push(("TERM_PROGRAM".into(), "Monolith".into()));
         assert_eq!(shell_env(&base), expected);
     }
 
     #[test]
-    fn dardanus_names_and_malformed_entries_never_pass() {
+    fn monolith_names_and_malformed_entries_never_pass() {
         let base = pairs(&[
             ("=C:", r"C:\work"),
-            ("DARDANUS_HOME", r"D:\dh"),
-            ("dardanus_bridge_token", "secret"),
+            ("MONOLITH_HOME", r"D:\dh"),
+            ("monolith_bridge_token", "secret"),
             ("TERM_PROGRAM", "vscode"),
             ("A", "1"),
             ("a", "2"),
             ("NUL", "x\0y"),
             ("", "x"),
         ]);
-        assert_eq!(shell_env(&base), pairs(&[("A", "1"), ("TERM_PROGRAM", "Dardanus")]));
+        assert_eq!(shell_env(&base), pairs(&[("A", "1"), ("TERM_PROGRAM", "Monolith")]));
     }
 }

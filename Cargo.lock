@@ -775,239 +775,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dardanus-adapter-claude"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "dardanus-bridge",
- "dardanus-core",
- "dardanus-pty",
- "futures-core",
- "getrandom 0.4.3",
- "image",
- "saphyr-parser",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "windows",
-]
-
-[[package]]
-name = "dardanus-bridge"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "dardanus-core",
- "getrandom 0.4.3",
- "http-body-util",
- "hyper",
- "hyper-util",
- "opentelemetry-proto",
- "prost",
- "serde_json",
- "subtle",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "dardanus-browser"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "dardanus-core",
- "getrandom 0.4.3",
- "rcgen",
- "rustls",
- "serde",
- "serde_json",
- "specta",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "url",
- "webview2-com",
- "windows",
-]
-
-[[package]]
-name = "dardanus-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "futures-core",
- "serde",
- "serde_json",
- "specta",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "dardanus-desktop"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "dardanus-adapter-claude",
- "dardanus-browser",
- "dardanus-core",
- "dardanus-git",
- "dardanus-lsp-manager",
- "dardanus-pty",
- "dardanus-store",
- "dardanus-workspace",
- "futures-util",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "specta",
- "specta-typescript",
- "tauri",
- "tauri-build",
- "tauri-specta",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-appender",
- "tracing-subscriber",
- "uuid",
- "webview2-com",
- "windows",
-]
-
-[[package]]
-name = "dardanus-git"
-version = "0.1.0"
-dependencies = [
- "dardanus-core",
- "getrandom 0.4.3",
- "ignore",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "dardanus-lsp-manager"
-version = "0.1.0"
-dependencies = [
- "base64 0.23.1",
- "blake2",
- "dardanus-pty",
- "flate2",
- "getrandom 0.4.3",
- "minisign-verify",
- "rcgen",
- "ring",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "specta",
- "tar",
- "tempfile",
- "thiserror 2.0.21",
- "toml 1.2.2+spec-1.1.0",
- "tracing",
- "ureq",
- "zip",
-]
-
-[[package]]
-name = "dardanus-preview"
-version = "0.1.0"
-dependencies = [
- "brotli-decompressor",
- "calamine",
- "dardanus-core",
- "encoding_rs",
- "flate2",
- "image",
- "lzma-rust2",
- "quick-xml",
- "rusqlite",
- "ruzstd",
- "saphyr-parser",
- "serde_json",
- "snap",
- "toml 1.2.2+spec-1.1.0",
-]
-
-[[package]]
-name = "dardanus-pty"
-version = "0.1.0"
-dependencies = [
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "windows",
-]
-
-[[package]]
-name = "dardanus-relay"
-version = "0.1.0"
-dependencies = [
- "dardanus-bridge",
- "dardanus-core",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "dardanus-store"
-version = "0.1.0"
-dependencies = [
- "dardanus-core",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "dardanus-workspace"
-version = "0.1.0"
-dependencies = [
- "chardetng",
- "csv",
- "dardanus-core",
- "dardanus-preview",
- "encoding_rs",
- "frizbee",
- "getrandom 0.4.3",
- "globset",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
- "image",
- "infer",
- "memchr",
- "notify",
- "resvg",
- "rusqlite",
- "serde_json",
- "sha2 0.11.1",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
- "windows",
- "zip",
-]
-
-[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1383,8 +1150,8 @@ dependencies = [
 name = "fake-claude"
 version = "0.1.0"
 dependencies = [
- "dardanus-adapter-claude",
- "dardanus-core",
+ "monolith-adapter-claude",
+ "monolith-core",
  "regex",
  "serde_json",
  "tempfile",
@@ -1396,7 +1163,7 @@ dependencies = [
 name = "fake-lsp"
 version = "0.1.0"
 dependencies = [
- "dardanus-lsp-manager",
+ "monolith-lsp-manager",
  "serde_json",
  "tempfile",
  "tracing",
@@ -2899,6 +2666,239 @@ dependencies = [
 ]
 
 [[package]]
+name = "monolith-adapter-claude"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-core",
+ "getrandom 0.4.3",
+ "image",
+ "monolith-bridge",
+ "monolith-core",
+ "monolith-pty",
+ "saphyr-parser",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "windows",
+]
+
+[[package]]
+name = "monolith-bridge"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "getrandom 0.4.3",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "monolith-core",
+ "opentelemetry-proto",
+ "prost",
+ "serde_json",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "monolith-browser"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "getrandom 0.4.3",
+ "monolith-core",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
+ "specta",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "url",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
+name = "monolith-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-core",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "monolith-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "futures-util",
+ "monolith-adapter-claude",
+ "monolith-browser",
+ "monolith-core",
+ "monolith-git",
+ "monolith-lsp-manager",
+ "monolith-pty",
+ "monolith-store",
+ "monolith-workspace",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "specta",
+ "specta-typescript",
+ "tauri",
+ "tauri-build",
+ "tauri-specta",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-appender",
+ "tracing-subscriber",
+ "uuid",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
+name = "monolith-git"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "ignore",
+ "monolith-core",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "monolith-lsp-manager"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "blake2",
+ "flate2",
+ "getrandom 0.4.3",
+ "minisign-verify",
+ "monolith-pty",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "specta",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 1.2.2+spec-1.1.0",
+ "tracing",
+ "ureq",
+ "zip",
+]
+
+[[package]]
+name = "monolith-preview"
+version = "0.1.0"
+dependencies = [
+ "brotli-decompressor",
+ "calamine",
+ "encoding_rs",
+ "flate2",
+ "image",
+ "lzma-rust2",
+ "monolith-core",
+ "quick-xml",
+ "rusqlite",
+ "ruzstd",
+ "saphyr-parser",
+ "serde_json",
+ "snap",
+ "toml 1.2.2+spec-1.1.0",
+]
+
+[[package]]
+name = "monolith-pty"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows",
+]
+
+[[package]]
+name = "monolith-relay"
+version = "0.1.0"
+dependencies = [
+ "monolith-bridge",
+ "monolith-core",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "monolith-store"
+version = "0.1.0"
+dependencies = [
+ "monolith-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "monolith-workspace"
+version = "0.1.0"
+dependencies = [
+ "chardetng",
+ "csv",
+ "encoding_rs",
+ "frizbee",
+ "getrandom 0.4.3",
+ "globset",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
+ "image",
+ "infer",
+ "memchr",
+ "monolith-core",
+ "monolith-preview",
+ "notify",
+ "resvg",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "windows",
+ "zip",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4000,12 +4000,12 @@ dependencies = [
 name = "runtime-tests"
 version = "0.1.0"
 dependencies = [
- "dardanus-adapter-claude",
- "dardanus-bridge",
- "dardanus-core",
- "dardanus-pty",
  "futures-core",
  "image",
+ "monolith-adapter-claude",
+ "monolith-bridge",
+ "monolith-core",
+ "monolith-pty",
  "regex",
  "serde_json",
  "tempfile",

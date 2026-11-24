@@ -4,11 +4,11 @@ date: 2026-11-24
 decision-makers: lead agent (roadmap L9 and the W3-06a scope, under the user's standing delegation of 2026-11-22); the user may override them
 ---
 
-# File access: workspace roots, the path guard and the `dardanus-fs` protocol
+# File access: workspace roots, the path guard and the `monolith-fs` protocol
 
 ## Context and Problem Statement
 
-Chat previews (W3-06b) and the IDE (W3-14, W4-01 … W4-05) read project files in the privileged UI webview, which renders hostile content (brief §9.2). Project folders hold what Dardanus must never read: credential and account files (hard constraint 2, brief §3.2), Dardanus's own data, other profiles' config folders. They also hold links that lead elsewhere, including to shares, where an open sends the user's NTLM credentials. This ADR records how every file read for previews and the IDE goes through one Rust service, how the webview gets bytes, and (since W3-14) how the editor's saves and the Files view's operations write. The research is `docs/research/discovery-2026-11-22/ide.md` §4.1, §4.4, §5 and §9, the measurements in `spike-ide.md` (S-IDE-1, S-IDE-2) and roadmap W3-06a and L9. Threat model rows: ADR 0003 T17, T18.
+Chat previews (W3-06b) and the IDE (W3-14, W4-01 … W4-05) read project files in the privileged UI webview, which renders hostile content (brief §9.2). Project folders hold what Monolith must never read: credential and account files (hard constraint 2, brief §3.2), Monolith's own data, other profiles' config folders. They also hold links that lead elsewhere, including to shares, where an open sends the user's NTLM credentials. This ADR records how every file read for previews and the IDE goes through one Rust service, how the webview gets bytes, and (since W3-14) how the editor's saves and the Files view's operations write. The research is `docs/research/discovery-2026-11-22/ide.md` §4.1, §4.4, §5 and §9, the measurements in `spike-ide.md` (S-IDE-1, S-IDE-2) and roadmap W3-06a and L9. Threat model rows: ADR 0003 T17, T18.
 
 ## Decision Drivers
 
@@ -22,7 +22,7 @@ Chat previews (W3-06b) and the IDE (W3-14, W4-01 … W4-05) read project files i
 ## Considered Options
 
 * A. Tauri's asset protocol and the fs plugin with scopes.
-* B. One Rust service, `dardanus-workspace`, with roots, a guard and its own protocol (chosen; L9).
+* B. One Rust service, `monolith-workspace`, with roots, a guard and its own protocol (chosen; L9).
 * C. B, with the protocol served by our own WebView2 `WebResourceRequested` handler instead of a Tauri-registered scheme.
 
 ## Decision Outcome
@@ -31,30 +31,30 @@ Chosen option: B. The asset protocol puts absolute paths in URLs, checks a glob 
 
 ### Roots
 
-A root is a folder (or one picked file) that Dardanus may serve and watch. Roots are built only in Rust, from store ids or a native dialog; the webview never names a path.
+A root is a folder (or one picked file) that Monolith may serve and watch. Roots are built only in Rust, from store ids or a native dialog; the webview never names a path.
 
 | Kind | Source | Access |
 |---|---|---|
 | `project` | the stored project | read and write (writes through W3-14's write path, below) |
-| `worktree` | the chat's Dardanus worktree, or a project's live worktrees | read and write |
+| `worktree` | the chat's Monolith worktree, or a project's live worktrees | read and write |
 | `chatCwd` | a worktree chat's folder when it is deeper than the worktree root | read and write |
 | `addedDir` | the chat's `--add-dir` folders | read and write |
 | `attachments` | the chat's `attachments\<profile>\<session>\` | read-only |
 | `pick` | one file from the open dialog | read-only |
 
-Each root has a `RootId` (IPC) and a 128-bit random token (URLs), both new every run. Roots belong to a scope (`chat:<id>`, `project:<id>`, `pick`): a link may lead into another root of the same scope, and only the scope's own attachments root is exempt from the data-root rule. A root inside the data root is refused, except an attachments root and anything under `<DARDANUS_HOME>\worktrees\`.
+Each root has a `RootId` (IPC) and a 128-bit random token (URLs), both new every run. Roots belong to a scope (`chat:<id>`, `project:<id>`, `pick`): a link may lead into another root of the same scope, and only the scope's own attachments root is exempt from the data-root rule. A root inside the data root is refused, except an attachments root and anything under `<MONOLITH_HOME>\worktrees\`.
 
-### The guard (`dardanus-workspace::guard`)
+### The guard (`monolith-workspace::guard`)
 
 Every operation, IPC or protocol, runs these steps:
 
 1. **Input**: a relative path with `/`; no empty, `.` or `..` components, no `:` (drives, alternate data streams), `\`, wildcards, quotes, NUL or control characters, no component ending in a dot or a space, no device names with any extension (`CON.txt`), at most 32 760 characters. A credential name is refused before anything is opened.
 2. **Join** to the root's final path, verbatim (`\\?\C:\…`), so long paths work.
 3. **Walk** the components without following links. Every symbolic link or mount point on the way has its target read (`FSCTL_GET_REPARSE_POINT`) and checked the same way from its drive root, before anything follows it. A target on a share, on a drive letter that is a mapped share, a WebDAV drive or a `subst` of one (`GetDriveTypeW`, `QueryDosDeviceW`), or in a form that is not a local drive or volume, is refused there, so no request reaches another machine (ide I5). After a link the walk continues at its target, as Windows resolves it. This step is new against ide §5.2, which checked the share only after the open.
-4. **Open** for attributes only, with read, write and delete sharing (Dardanus never blocks Claude, git or the user); folders with backup semantics.
+4. **Open** for attributes only, with read, write and delete sharing (Monolith never blocks Claude, git or the user); folders with backup semantics.
 5. **Final path** of that handle (`GetFinalPathNameByHandleW`, normalized, which expands 8.3 names): inside this root or another root of its scope, compared component-wise and case-insensitively (upper case one character at a time, as NTFS compares, so `ß` never equals `SS`). Without a link on the way it must name exactly the requested components, so an 8.3 alias is refused.
 6. **UNC**: a share path only when the root is on that share.
-7. **Deny list**: inside `DARDANUS_HOME` (except the worktrees folder and the scope's attachments root); inside `%APPDATA%\Anthropic`; a protected entry of a profile config folder (`%USERPROFILE%\.claude`, every profile's `CLAUDE_CONFIG_DIR`, a `CLAUDE_CONFIG_DIR` in the environment), using the adapter's skip list (`profiles::is_protected_entry`: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE locks), so skills and agents stay visible (L9); `.config.json` right inside the user's home; any component starting with `.credentials.json`, `.claude.json` or `.oauth_refresh.lock` (the adapter's `CREDENTIAL_NAMES`). `.config.json` elsewhere is an ordinary file (L9). Rule paths are compared in their given and final forms.
+7. **Deny list**: inside `MONOLITH_HOME` (except the worktrees folder and the scope's attachments root); inside `%APPDATA%\Anthropic`; a protected entry of a profile config folder (`%USERPROFILE%\.claude`, every profile's `CLAUDE_CONFIG_DIR`, a `CLAUDE_CONFIG_DIR` in the environment), using the adapter's skip list (`profiles::is_protected_entry`: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE locks), so skills and agents stay visible (L9); `.config.json` right inside the user's home; any component starting with `.credentials.json`, `.claude.json` or `.oauth_refresh.lock` (the adapter's `CREDENTIAL_NAMES`). `.config.json` elsewhere is an ordinary file (L9). Rule paths are compared in their given and final forms.
 8. **Hard links**: a file with more than one link is refused when any of its names (`FindFirstFileNameW`, prefixed with the volume root from `GetVolumePathNameW`) is denied, when the names cannot be listed, or when the checked handle's final path is not among them afterwards (the path was swapped). pnpm's store links pass.
 9. **Read from the checked handle**: files through `ReOpenFile` on it; folders, which `ReOpenFile` refuses, by their final path without following, checked to be the same file (volume and index).
 
@@ -62,14 +62,14 @@ Listings never open their entries: protected names and denied paths are left out
 
 ### Writes (W3-14)
 
-The editor's save (`fs_write_text`) and the Files view's New File, New Folder, Rename and move, Duplicate and Delete (`fs_create`, `fs_rename`, `fs_copy`, `fs_trash`) go through `dardanus-workspace`'s write path (`write.rs`, `ops.rs`). `fs_access` reports what a save would decide (`writable`, `readOnlyAttribute`, `readOnlyRoot`, `viewOnly`, `linked`), so the editor can open such files read-only.
+The editor's save (`fs_write_text`) and the Files view's New File, New Folder, Rename and move, Duplicate and Delete (`fs_create`, `fs_rename`, `fs_copy`, `fs_trash`) go through `monolith-workspace`'s write path (`write.rs`, `ops.rs`). `fs_access` reports what a save would decide (`writable`, `readOnlyAttribute`, `readOnlyRoot`, `viewOnly`, `linked`), so the editor can open such files read-only.
 
 1. **Input**: the guard's step 1 and the credential names; never the root itself; never in a read-only root (attachments, a picked file).
 2. **The chain. Writes never follow a link.** The root's own folders and the target's parent folders are opened from the volume root (a drive that passes the step 3 drive check, or the root's own share), one component at a time by path with `FILE_FLAG_OPEN_REPARSE_POINT`, and **held without delete sharing** until the write is done. A held folder cannot be renamed, deleted or swapped for a link meanwhile, so each next prefix opened by path passes only folders that are held and checked. A symbolic link or junction in the root's own chain is refused before anything follows it (a mount point of a local volume, `\??\Volume{…}\`, is the one exception: it is how a root under a mounted folder got its final path); a link below the root refuses the write too, even where the read guard lets reads through (`linked`). The last folder's final path must name exactly the requested components (no 8.3 alias). A sharing violation on a chain open is retried for about 250 ms, then `inUse`.
 3. **The target**: the deny list (step 7) on its path; it is opened without following: a link is refused, a folder is `invalid`, a hard-linked file with a denied name is refused (step 8).
 4. **View-only files** are refused in Rust for every write, create, rename (from or to), copy (to) and delete: `.mcp.json` at any depth, `.claude/settings.json` and `.claude/settings.local.json` at any depth, `managed-settings.json`, `managed-mcp.json`, anything in a `managed-settings.d` folder, and the machine's managed-settings folder (`C:\Program Files\ClaudeCode`, the new `view_only_trees` rule). Skill, agent, command and hook files stay editable.
 5. **The version check**: the save names the version it was edited from (`expected`: size and SHA-256; the exact tag when there is no hash). Another size or hash is `conflict` and nothing is written; `expected: null` means the file must not exist. A read-only file is `readOnly` until the user agrees; then the attribute is cleared (the file stays writable, as in VS Code).
-6. **The write**: the text is encoded first with the file's encoding and BOM (UTF-16 by hand; a character the encoding cannot store is `lossy` and nothing is written). Line breaks are written exactly as the text carries them. A temp file `.<name>.<hex>.dardanus-tmp` in the same folder is written and flushed, then `ReplaceFileW` swaps it in (keeping the ACL, attributes, creation time and streams) or, for a new file, `MoveFileExW` without replacing. A sharing violation on the replace is retried about 5 times over 250 ms, then `inUse`; any failure removes the temp file. The returned version is read from the file now at the target.
+6. **The write**: the text is encoded first with the file's encoding and BOM (UTF-16 by hand; a character the encoding cannot store is `lossy` and nothing is written). Line breaks are written exactly as the text carries them. A temp file `.<name>.<hex>.monolith-tmp` in the same folder is written and flushed, then `ReplaceFileW` swaps it in (keeping the ACL, attributes, creation time and streams) or, for a new file, `MoveFileExW` without replacing. A sharing violation on the replace is retried about 5 times over 250 ms, then `inUse`; any failure removes the temp file. The returned version is read from the file now at the target.
 7. **File operations**: moves stay in one root (the call names one root, and a target through a junction into a sibling root is refused, as every link is) and never replace (`exists`); a folder never moves into itself. A folder neither moves nor goes to the Recycle Bin when it is named `.claude`, holds `.mcp.json` or a `.claude` folder right inside it, is or holds a protected place (the data root, a config folder, a denied or view-only tree), or holds a protected name anywhere (a scan without following links, at most 20 000 entries, `tooLarge` beyond). A link entry may be renamed but is not deleted from here. Duplicate reads the source from the guard's checked handle after the target's chain is held.
 8. **Delete** goes to the Recycle Bin in one `IFileOperation` (`FOF_ALLOWUNDO`, `FOFX_RECYCLEONDELETE`, `FOF_WANTNUKEWARNING`, the main window as owner), so Explorer's Undo brings the items back. A volume without a Recycle Bin (`SHQueryRecycleBinW`) refuses it with `unavailable`, so nothing is deleted for good from here without the shell's own warning.
 
@@ -79,9 +79,9 @@ The new codes are `readOnly`, `lossy` and `exists`. Logs carry the root id and c
 
 Text decodes by BOM, then UTF-8, then a chardetng guess with the user's locale as the hint, through encoding_rs, and returns `TextMeta` (encoding, source, BOM, majority EOL, final newline, lossy) with a `FileVersion` (size, last write, an exact tag, SHA-256). Large text gets a line index (every 1024th line's offset; incremental for growing logs). CSV and TSV pages come from a record index. One notify `RecommendedWatcher` per root, no debouncer (the Windows `FileIdMap` cache walks every root through junctions; spike-ide 21), filtered in the event handler before batching (`node_modules`, the top-level `target`, `.git/objects`, generated folders, protected names; `.git/HEAD`, `index` and refs as a `git` flag), a 100 ms leading-edge throttle, 256-path batches (above that the top-level folders), rescans at most once a second.
 
-### The `dardanus-fs` protocol
+### The `monolith-fs` protocol
 
-`register_asynchronous_uri_scheme_protocol("dardanus-fs")`, served as `http://dardanus-fs.localhost`, answered on the blocking pool:
+`register_asynchronous_uri_scheme_protocol("monolith-fs")`, served as `http://monolith-fs.localhost`, answered on the blocking pool:
 
 * `/r/<rootToken>/<percent-encoded path>`, `/t/<rootToken>/<path>?w=16..1024` (PNG thumbnails: `image` with decoder limits; resvg without text or raster decoders, and with an `<image href>` resolver that takes data URLs only, because usvg's default one reads any path an SVG names, a share included), `/c/<capability>` (one file, minted over IPC, revoked with the tab).
 * GET, HEAD and OPTIONS, only when `webview_label()` is `main`; other webviews get 404 for everything. Frames inside `main` carry its label too (S-IDE-1 1.4), so tokens and capabilities carry that load; `Sec-Fetch-*` is not used (WebView2 does not pass it).
@@ -90,13 +90,13 @@ Text decodes by BOM, then UTF-8, then a chardetng guess with the user's locale a
 * `ETag` from size and the exact last-write time; `Accept-Ranges: bytes`; Range parts of at most 1 MiB (first part of a multi-part range); whole bodies over 32 MiB get 413; OPTIONS allows `Range`.
 * CORS by origin: the app origin, the dev server in `tauri dev`, and the viewer origin for `/c/` only. Refusals are a bare 404 without CORS headers.
 
-Option C (our own `WebResourceRequested` handler, as W4-01 does for viewer pages) would make the origin remote for IPC. It is not needed here because no document from `dardanus-fs` can run a script (the sandbox CSP on every response, `nosniff`, text types for code) and the origin is never in `frame-src` or the navigation allow-list; the Tauri scheme keeps the label check, the off-UI-thread responder and the mock-runtime tests. If a later viewer needs scripts from this origin, it moves to option C first.
+Option C (our own `WebResourceRequested` handler, as W4-01 does for viewer pages) would make the origin remote for IPC. It is not needed here because no document from `monolith-fs` can run a script (the sandbox CSP on every response, `nosniff`, text types for code) and the origin is never in `frame-src` or the navigation allow-list; the Tauri scheme keeps the label check, the off-UI-thread responder and the mock-runtime tests. If a later viewer needs scripts from this origin, it moves to option C first.
 
-The main CSP gains `http://dardanus-fs.localhost` in `img-src`, `media-src` and `font-src`; `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
+The main CSP gains `http://monolith-fs.localhost` in `img-src`, `media-src` and `font-src`; `connect-src` and `frame-src` stay unchanged (bytes for viewers come over IPC; frames are W4-01).
 
 ### Repositories (W4-04, SEC-01)
 
-The Git view runs `git.exe`, not the guard, so the guard decides before git does. A repository is listed, and answers by its id, only while the guard would let Dardanus show the folder, the work tree git resolves for it (`core.worktree`, a repository above the folder), its git folder (a `.git` file) and its common git folder (a worktree's main repository). A refused project folder lists nothing; a refused repository is named with its reason (`dataRoot`, `denied`, `unavailable`) and has no id. Every command checks again, because the folder may have become a link. The walk for nested repositories does not enter a denied place. Inside an allowed repository, files in a denied place, through a link to one, or a folder that holds one, are never diffed, staged or committed from here; their names may show in a list, as for credential files. Not covered: objects borrowed through `objects/info/alternates`, and the worktree dialog (`worktrees.rs`), which reads a project's branch names.
+The Git view runs `git.exe`, not the guard, so the guard decides before git does. A repository is listed, and answers by its id, only while the guard would let Monolith show the folder, the work tree git resolves for it (`core.worktree`, a repository above the folder), its git folder (a `.git` file) and its common git folder (a worktree's main repository). A refused project folder lists nothing; a refused repository is named with its reason (`dataRoot`, `denied`, `unavailable`) and has no id. Every command checks again, because the folder may have become a link. The walk for nested repositories does not enter a denied place. Inside an allowed repository, files in a denied place, through a link to one, or a folder that holds one, are never diffed, staged or committed from here; their names may show in a list, as for credential files. Not covered: objects borrowed through `objects/info/alternates`, and the worktree dialog (`worktrees.rs`), which reads a project's branch names.
 
 ### External apps
 
@@ -118,7 +118,7 @@ Quick open ranks with `frizbee` (MIT), not `nucleo-matcher` (MPL-2.0): L9 keeps 
 
 ### Previews of office files, data, archives and fonts (W5-05)
 
-`crates/dardanus-preview` turns bytes into plain models (text, tables, names of parts) and does no IO; `dardanus-workspace`'s `preview.rs` opens the file through the guard, reads it from the checked handle under the format's cap, and hands the bytes over. The UI shows the models as text nodes, tables and `<img>`.
+`crates/monolith-preview` turns bytes into plain models (text, tables, names of parts) and does no IO; `monolith-workspace`'s `preview.rs` opens the file through the guard, reads it from the checked handle under the format's cap, and hands the bytes over. The UI shows the models as text nodes, tables and `<img>`.
 
 1. **Caps before allocation.** Input 64 MiB (SQLite 256 MiB, notebooks 32 MiB, trees 8 MiB; archives and Parquet are read in parts, so any size). A package unpacks 256 MiB in all and 64 MiB a part, measured and not declared, so overlapping entries and lying sizes stop too. A sheet has 2 000 000 cells, 64 MiB of text, 512 columns; a document 40 000 blocks (table rows and cells count) and 8 MiB of text. Tar streams walk 1 GiB or 8 s; a SQLite query runs 3 s.
 2. **Own readers where a library takes sizes from the file.** zip (the `zip` crate reads a whole directory and unpacks to whatever an entry holds), tar (the `tar` crate reads a GNU long name of any length), XLS (calamine builds dense grids from the claimed size and clones shared strings), ODS, the compound file, Parquet, PSD, DOCX, PPTX, ODT, ODP and EPUB. calamine reads XLSX and XLSB through its streaming cell readers, after every part was measured.
@@ -127,13 +127,13 @@ Quick open ranks with `frizbee` (MIT), not `nucleo-matcher` (MPL-2.0): L9 keeps 
 5. **Archives are listed, never extracted.** One entry at a time is unpacked into memory, at most 16 MiB. A path that climbs out of its folder is marked. Entries with a credential name (step 7's `CREDENTIAL_NAMES`) are neither listed nor unpacked.
 6. **Pictures** Chromium does not draw come as PNG through `/t/`, at most 4096 pixels a side, decoded under `image`'s limits (16 384 pixels a side, 512 MiB). The `/t/` thumbnails of other files still accept PNG, JPEG, GIF and WebP only, whatever features the `image` crate has in the tree.
 7. **Panics** in a reader are damaged files. The panic hook logs the place only, since a message may quote the file.
-8. **LibreOffice** (`src-tauri/src/office.rs`) runs on a click only: a copy named `document.<ext>` in a temp folder of its own, a throwaway profile with macros, active content and link updates off and a proxy that answers nothing, the default environment without Claude's and Dardanus's names, a kill-on-close job, 90 s. The PDF becomes a read-only `pick` root of its own for the PDF frame and is deleted with its tab.
+8. **LibreOffice** (`src-tauri/src/office.rs`) runs on a click only: a copy named `document.<ext>` in a temp folder of its own, a throwaway profile with macros, active content and link updates off and a proxy that answers nothing, the default environment without Claude's and Monolith's names, a kill-on-close job, 90 s. The PDF becomes a read-only `pick` root of its own for the PDF frame and is deleted with its tab.
 
 HEIC, camera RAW and JPEG XR stay with their own app: the open decoders are LGPL (U5), and the Windows codecs would parse hostile files inside the process that holds every command.
 
 ### Logging
 
-The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, and usvg logs `<image href>` values at warn level, so the shell caps the first three at info and turns usvg and resvg off, after `RUST_LOG` (`dardanus_workspace::LOG_DIRECTIVES`). grep-regex logs the search pattern at debug and trace level; the grep crates are capped at info the same way (W4-05). Watch events with an 8.3-shaped component are dropped, since the handler may not open the file to expand the name.
+The service logs root ids and counts only. notify, ignore and globset log event paths and patterns at debug and trace level, and usvg logs `<image href>` values at warn level, so the shell caps the first three at info and turns usvg and resvg off, after `RUST_LOG` (`monolith_workspace::LOG_DIRECTIVES`). grep-regex logs the search pattern at debug and trace level; the grep crates are capped at info the same way (W4-05). Watch events with an 8.3-shaped component are dropped, since the handler may not open the file to expand the name.
 
 ### Consequences
 
@@ -149,10 +149,10 @@ The service logs root ids and counts only. notify, ignore and globset log event 
 
 ### Confirmation
 
-* `crates/dardanus-preview` (W5-05): unit tests per reader with hostile files and byte-by-byte damage, and `tests/hostile.rs`, a seeded fuzz run over every reader; `crates/dardanus-workspace/tests/preview.rs`: the guard, protected names in archives, what a preview keeps, the caps.
-* `crates/dardanus-workspace/tests/hostile.rs`: junctions out of the root and into the data root, a mount point whose stored target is a share and a chain to one, symbolic links (where the account may create them), hard links to a credential and to the database, 8.3 aliases (where the volume has short names), alternate data streams, device names, traversal, UNC paths from tool output, long and overlong paths, mixed case, config folders, picked files, capabilities.
-* `crates/dardanus-workspace/tests/write.rs` (W3-14): byte-exact round trips in CP1251, CP866, UTF-16LE and UTF-16BE with a BOM, and UTF-8 with and without one; mixed CRLF, LF and CR written as given, one edited line changing only its bytes; a lossy save refused; conflicts (an outside change, the same size with other bytes, a file that appeared or went away) and Keep mine; the read-only attribute; view-only files and the managed tree refused for every operation; protected names never created, renamed or copied to, and folders holding them kept; junctions out of the root, inside it and into a sibling root; the root and its parent replaced after registration by a mount point with a share target, refused with `denied` by every write and by `fs_access`; Delete found in the Recycle Bin.
-* `crates/dardanus-workspace/tests/search.rs` (W4-05): protected files never indexed, offered or searched, in a project and in the user's home, with a hard link to a credential and junctions into the data root and the home; ignored and generated files; the index after creates, removes, moves and a changed `.gitignore`; options, encodings, caps; cancel under 100 ms; replace only of the kept lines of the version the search showed. `tests/search_perf.rs` (ignored by default) holds the 200k-file numbers.
+* `crates/monolith-preview` (W5-05): unit tests per reader with hostile files and byte-by-byte damage, and `tests/hostile.rs`, a seeded fuzz run over every reader; `crates/monolith-workspace/tests/preview.rs`: the guard, protected names in archives, what a preview keeps, the caps.
+* `crates/monolith-workspace/tests/hostile.rs`: junctions out of the root and into the data root, a mount point whose stored target is a share and a chain to one, symbolic links (where the account may create them), hard links to a credential and to the database, 8.3 aliases (where the volume has short names), alternate data streams, device names, traversal, UNC paths from tool output, long and overlong paths, mixed case, config folders, picked files, capabilities.
+* `crates/monolith-workspace/tests/write.rs` (W3-14): byte-exact round trips in CP1251, CP866, UTF-16LE and UTF-16BE with a BOM, and UTF-8 with and without one; mixed CRLF, LF and CR written as given, one edited line changing only its bytes; a lossy save refused; conflicts (an outside change, the same size with other bytes, a file that appeared or went away) and Keep mine; the read-only attribute; view-only files and the managed tree refused for every operation; protected names never created, renamed or copied to, and folders holding them kept; junctions out of the root, inside it and into a sibling root; the root and its parent replaced after registration by a mount point with a share target, refused with `denied` by every write and by `fs_access`; Delete found in the Recycle Bin.
+* `crates/monolith-workspace/tests/search.rs` (W4-05): protected files never indexed, offered or searched, in a project and in the user's home, with a hard link to a credential and junctions into the data root and the home; ignored and generated files; the index after creates, removes, moves and a changed `.gitignore`; options, encodings, caps; cancel under 100 ms; replace only of the kept lines of the version the search showed. `tests/search_perf.rs` (ignored by default) holds the 200k-file numbers.
 * `tests/logs.rs` captures TRACE output of every operation (W3-14's writes and W4-05's searches included) and finds no path, name, content or token; `tests/watch.rs` and `tests/idle_cpu.rs` the watcher; `tests/big_log.rs` (ignored by default) the 1 GiB index.
 * `apps/desktop/src-tauri/src/fsproto/tests.rs`: label check on the app built with its real config on the mock runtime, headers, CSP on SVG and HTML, Range seeking, caps, refusals.
 * The `src/ipc/acl.rs` tests cover the new commands through `acl_commands.rs`.

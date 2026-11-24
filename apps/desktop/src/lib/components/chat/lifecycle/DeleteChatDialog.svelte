@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Delete… (W3-08): the chat, its history and its attachments leave Dardanus on the click
+  // Delete… (W3-08): the chat, its history and its attachments leave Monolith on the click
   // of Delete; Claude Code's own transcript follows its own retention, which the dialog says.
   // A running chat is stopped first. Cancel does nothing.
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';

@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{OutputTrigger, UserAction, ViewOpen};
-use dardanus_core::{Event, EventKind, SessionHandle, SessionId};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{OutputTrigger, UserAction, ViewOpen};
+use monolith_core::{Event, EventKind, SessionHandle, SessionId};
 
 /// The stdin lines the fake read so far (type and subtype only).
 fn stdin_lines(h: &Harness) -> Vec<serde_json::Value> {
@@ -29,9 +29,9 @@ fn other(e: &Event, name: &str) -> bool {
 /// A started chat that ran one message; the recorder's mark after its turn ended.
 async fn after_turn(
     h: &Harness,
-    profile: &dardanus_core::Profile,
+    profile: &monolith_core::Profile,
     message: &str,
-) -> (dardanus_adapter_claude::structured::ChatSession, Recorder, usize) {
+) -> (monolith_adapter_claude::structured::ChatSession, Recorder, usize) {
     let (chat, mut rec) = h.started_chat(profile).await;
     let from = rec.mark();
     chat.send(text(message)).await.unwrap();

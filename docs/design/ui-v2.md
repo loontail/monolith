@@ -36,14 +36,14 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 
 ```
 ┌───────────────────────────── title bar (44px, drag region) ─────────────────────────────┐
-│ [◧] ✺ DARDANUS DEV │ project / chat            [ Search…  Ctrl K ]     ⓘ ▣ ◨ │ ─ ▢ ✕ │
+│ [◧] ✺ MONOLITH DEV │ project / chat            [ Search…  Ctrl K ]     ⓘ ▣ ◨ │ ─ ▢ ✕ │
 ├───────────────┬─────────────────────────────────────────────────────────────────────────┤
 │ + New chat    │                                                                         │
 │ ⌕ Search      │                      What should we build?                              │
 │               │          ┌──────────────────────────────────────────────┐               │
 │ PROJECTS    + │          │ Describe a task…                             │               │
-│ ▾ dardanus    │          │                                              │               │
-│    chat A  •  │          │ [▣ dardanus ▾] [● work ▾]               (↑) │               │
+│ ▾ monolith    │          │                                              │               │
+│    chat A  •  │          │ [▣ monolith ▾] [● work ▾]               (↑) │               │
 │    chat B     │          └──────────────────────────────────────────────┘               │
 │ ▸ loontail    │                                                                         │
 │               │                                                                         │
@@ -53,11 +53,11 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 ```
 
 ### 2.1 Title bar (custom, frameless window)
-- The window is undecorated (`decorations: false`) and keeps the native shadow and rounded corners on Windows 11. The bar is a drag region: double-click toggles maximize. Window controls are Dardanus's own buttons, 46×44 each, in this order: minimize, maximize/restore (the icon swaps with the state), close (red `#c42b1c` on hover, white glyph). The glyphs are thin, Windows-style lines.
+- The window is undecorated (`decorations: false`) and keeps the native shadow and rounded corners on Windows 11. The bar is a drag region: double-click toggles maximize. Window controls are Monolith's own buttons, 46×44 each, in this order: minimize, maximize/restore (the icon swaps with the state), close (red `#c42b1c` on hover, white glyph). The glyphs are thin, Windows-style lines.
 - The left zone matches the sidebar width and the sidebar background, so the sidebar reads as one column from top to bottom. It holds:
   - the sidebar toggle (Ctrl+B);
   - the small brand mark;
-  - the `DARDANUS` eyebrow (letter-spaced caps, muted);
+  - the `MONOLITH` eyebrow (letter-spaced caps, muted);
   - a `DEV` tag in debug builds. The tag replaces the status bar's "Debug build"; its tooltip shows the version.
 - The main zone holds:
   - a breadcrumb of the current view (project / chat title), or nothing on the home screen;
@@ -75,7 +75,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
   - Open in Explorer;
   - Rename;
   - Show archived chats;
-  - Remove from Dardanus. This removes only Dardanus's record and never touches the folder; it is refused while the project has chats, and the menu says why.
+  - Remove from Monolith. This removes only Monolith's record and never touches the folder; it is refused while the project has chats, and the menu says why.
 - An expanded project lists its chats:
   - each chat row shows its title, a state dot and the account colour dot;
   - at most 5 chats show, then "Show all (N)";
@@ -85,12 +85,12 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
   - the profiles with their login state; the selected one is the default for new chats. Removed accounts are not listed and never the default; the state comes from the live view ("Signed in", or "Sign in" for any other state; W2-07b). Hard constraint 5: this is an identity choice, never a capacity switch, so the menu has no limit-driven suggestions;
   - Add account…;
   - Settings (`Ctrl+,`);
-  - About Dardanus.
+  - About Monolith.
 - Row metrics: 32px high, 8px radius, hover white/5%, selected white/8% with full-brightness text.
 - Chat rows (wave 1, bugs-reported.md item 3): the chats of a project hang from a 1 px tree line under the centre of the folder icon, 30 px rows, with the state icon first, a 12.5 px muted title (selected: foreground and a 2 px bar on the line), and the account dot last. Project rows show the chevron (always), the folder icon and the name (13 px, weight 500); a collapsed project shows how many of its chats work or need the user. W2-07b: the state icon reads working, needs you, failed, interrupted (an app exit cut its turn), a new result not opened yet (a solid dot) or idle (an exited chat is idle, never done); a collapsed project also counts failed chats; a project whose chat starts waiting expands once per waiting episode, and a collapse during it stays.
 
 ### 2.3 Projects (data)
-- A project is a folder Dardanus knows. It is added by the user through the folder picker or implicitly when a chat starts in a folder. Its name defaults to the folder name and can be renamed. Paths are canonicalized and deduplicated (`find_project_by_path`).
+- A project is a folder Monolith knows. It is added by the user through the folder picker or implicitly when a chat starts in a folder. Its name defaults to the folder name and can be renamed. Paths are canonicalized and deduplicated (`find_project_by_path`).
 - IPC:
   - `projects_list`;
   - `project_add(path)`;
@@ -196,13 +196,13 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 Where the build differs from the sections above, and why:
 
 - **Command line (§2.6)** shows "Not checked yet" with a one-line note. Install detection (path, version, gate) belongs to the adapter work and has no IPC command yet, so the section has no facts to show.
-- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Dardanus), not from a live `claude auth status`, which needs the session runtime. Superseded for the footer and the composer by W2-07b: they read the runtime's live view (`profiles_list`) and show nothing until it answers. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
+- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Monolith), not from a live `claude auth status`, which needs the session runtime. Superseded for the footer and the composer by W2-07b: they read the runtime's live view (`profiles_list`) and show nothing until it answers. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
 - **Default account:** the account chosen in the footer menu or the composer chip is saved as the new whitelisted setting `ui.defaultProfile` (a valid profile id), so the choice survives a restart.
 - **Project → account rules (§2.6)** have no working control yet, so Settings › Projects shows a one-line note instead of an empty editor.
 - **Rename** is inline in the sidebar row (Enter saves, Esc cancels). Rename in Settings › Projects closes the dialog and starts that inline rename.
-- **Remove from Dardanus** asks for confirmation first. While a project has chats the menu item is disabled and says so ("Has N chats; only empty projects can go"); archived chats count.
-- **Projects:** the core `Project` gained a `name` (serde default, so older rows read with an empty name and show the folder name). `project_add` also refuses Dardanus's own data folders (the data root and its data subfolders; a scratch folder inside the dev root stays allowed). The store reports a refused delete as the new `StoreError::InUse`; `delete_profile` keeps its `Invalid` error (store contract) and could be aligned later.
-- **Chat view (§2.5):** the header shows project, account and state (icon and text); the branch is left out until projects carry repo data. The view opens only for a chat that exists; the dev-only demo data (`crates/dardanus-store/examples/seed_ui_demo.rs`, data roots named `ui-demo*`) makes it visible before sessions exist. In a narrow chat column the Terminal | Chat | Split control shows icons only.
+- **Remove from Monolith** asks for confirmation first. While a project has chats the menu item is disabled and says so ("Has N chats; only empty projects can go"); archived chats count.
+- **Projects:** the core `Project` gained a `name` (serde default, so older rows read with an empty name and show the folder name). `project_add` also refuses Monolith's own data folders (the data root and its data subfolders; a scratch folder inside the dev root stays allowed). The store reports a refused delete as the new `StoreError::InUse`; `delete_profile` keeps its `Invalid` error (store contract) and could be aligned later.
+- **Chat view (§2.5):** the header shows project, account and state (icon and text); the branch is left out until projects carry repo data. The view opens only for a chat that exists; the dev-only demo data (`crates/monolith-store/examples/seed_ui_demo.rs`, data roots named `ui-demo*`) makes it visible before sessions exist. In a narrow chat column the Terminal | Chat | Split control shows icons only.
 - **Title bar:** the `DEV` tag tooltip shows the app version only; the CLI version joins it with install detection. The "N running" chip (§2.7) waits for the Tasks data. Windows 11 snap layouts do not appear on hover over the custom maximize button: that needs native caption-button hit testing, which a webview button cannot provide (snapping by dragging the bar works).
 - **Shortcuts:** Ctrl+Shift+N (new chat, brief 8.7) is added. Ctrl+K, Ctrl+B and Ctrl+, are not taken while a terminal has focus (brief 8.7); the reserved Ctrl+Shift chords always work.
 - **Theme at startup:** the window background is black and the page starts dark; with the Light theme saved, the first frame is black until the settings load (no inline script is allowed to apply it earlier).

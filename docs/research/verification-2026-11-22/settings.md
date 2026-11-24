@@ -65,10 +65,10 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
 
   **Change:**
   - The generated file never contains any of these keys, with any value.
-  - Dardanus never sets `CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS`.
+  - Monolith never sets `CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS`.
   - A unit test asserts that the generated JSON holds only allowlisted keys.
-  - Dardanus may show these keys' values read-only.
-  - In §3.4, note that `autoContinueAtUsageLimit` (default `true`) and `dialogExpiry` (default 5m) are CLI-owned defaults that Dardanus leaves untouched.
+  - Monolith may show these keys' values read-only.
+  - In §3.4, note that `autoContinueAtUsageLimit` (default `true`) and `dialogExpiry` (default 5m) are CLI-owned defaults that Monolith leaves untouched.
 
   Evidence: `settings.md:160,313`, `settings-reference.md:1172,1176,1202,1251,1267,1269,2658,2670,2676,2680,2782,2786`, `permission-modes.md:753`, `env-vars.md:434`.
 - **[medium] §A.1** (SET-10) - Because `--settings` outranks user settings, its `disableAllHooks: false` also overrides the user's own `true`. That re-enables user, project, local and plugin hooks, mods, the custom status line and the file-suggestion command the user had switched off. Document this, and either write the key only when a project or local file sets `true`, or tell the user. Evidence: `hooks.md:735`, `settings.md:212`.
@@ -78,16 +78,16 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
 - **[high] §3.7; §A.10** (SET-58, SET-13) - **Current fact:** the rule holds, but the brief understates how bypass can be enabled and where it is blocked.
 
   **Changes:**
-  - (a) **Name every enabler.** Three flags enable bypass: `--dangerously-skip-permissions`, its equivalent `--permission-mode bypassPermissions`, and `--allow-dangerously-skip-permissions`. The last one puts bypass in the Shift+Tab cycle and, in an interactive terminal, stops enforcing plan-mode blocks. All three must be per-session opt-in. `permissions.defaultMode: "bypassPermissions"` in user, managed or `--settings` files also starts sessions in bypass (project and local values are ignored since v2.1.257), so Dardanus never generates it.
+  - (a) **Name every enabler.** Three flags enable bypass: `--dangerously-skip-permissions`, its equivalent `--permission-mode bypassPermissions`, and `--allow-dangerously-skip-permissions`. The last one puts bypass in the Shift+Tab cycle and, in an interactive terminal, stops enforcing plan-mode blocks. All three must be per-session opt-in. `permissions.defaultMode: "bypassPermissions"` in user, managed or `--settings` files also starts sessions in bypass (project and local values are ignored since v2.1.257), so Monolith never generates it.
   - (b) **Rewrite "where policy allows".** `permissions.disableBypassPermissionsMode: "disable"` works from any scope, and the strictest value from any source wins. `--restricted` (v2.1.248+) also refuses bypass. Extend §A.10 detection to user, project and local settings, and treat the CLI's rejection as authoritative. Whether the CLI exits on a rejected flag is undocumented.
-  - (c) **A worktree is not isolation.** The docs require a container, VM or sandbox runtime "without internet access". A Dardanus worktree is not that boundary, and the opt-in UI must say so.
+  - (c) **A worktree is not isolation.** The docs require a container, VM or sandbox runtime "without internet access". A Monolith worktree is not that boundary, and the opt-in UI must say so.
   - (d) **First-launch warning.** The first interactive bypass launch per profile shows a warning dialog. Declining makes the CLI exit. Accepting writes `skipDangerousModePermissionPrompt: true` to user settings (for a per-profile config dir, presumably the profile's own settings; that is an inference).
-  - (e) **Never write the skip key.** Dardanus never writes or generates `skipDangerousModePermissionPrompt` anywhere.
+  - (e) **Never write the skip key.** Monolith never writes or generates `skipDangerousModePermissionPrompt` anywhere.
 
   The root/sudo refusal applies only on Linux and macOS.
 
   Evidence: `permission-modes.md:30,694,696,704,706,707,723,739`, `sandbox-environments.md:58`, `cli-reference.md:66,83`, `settings-reference.md:1148,1237,1269,5729`, `github-CHANGELOG.md:5580`, `permissions.md:783`.
-- **[medium] §3.7** (SET-59) - In an interactive terminal session where bypass is available, plan-mode blocks are not enforced; only ask rules and critical-path removals still prompt. Dardanus's plan-mode UI must not suggest that edits are blocked. Evidence: `permission-modes.md:688`.
+- **[medium] §3.7** (SET-59) - In an interactive terminal session where bypass is available, plan-mode blocks are not enforced; only ask rules and critical-path removals still prompt. Monolith's plan-mode UI must not suggest that edits are blocked. Evidence: `permission-modes.md:688`.
 
 #### §9.4 isolation deny rules (with §9.1, §9.8, §A.4)
 
@@ -176,7 +176,7 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
   Evidence: `permissions.md:803,807,830-835,837,841`, `plugins__org.md:90,104,105`, `mcp.md:1188,1269`, `settings-reference.md:1148,2469,3679,4278,4731,5233,5258,5274,5278,5311,5326,5354,5390,5408,5733`, `statusline.md:1151`, `authentication.md:45`.
 - **[medium] §4.4** (SET-30) - `--setting-sources user` also turns off the project's `CLAUDE.md`. Per the SDK source table, project rules, skills, commands and subagents depend on the project source too. Tell the user that until the folder is trusted, structured runs ignore the repository's instructions, skills and agents. Evidence: `debug-your-config.md:113`.
 - **[medium] §A.9; §4.2** (SET-37) - Since 2.1.326, passing `--add-dir` (or running `/add-dir`) for a folder the workspace trust doesn't cover shows a CLI trust prompt in interactive sessions, and `claude --bg` refuses such a folder. Expect the prompt, show the terminal and never answer it. Evidence: `permissions.md:695`, `github-CHANGELOG.md:928`.
-- **[low] §4.4** (SET-38) - The CLI's trust prompt now names the project settings files it will load and marks those that run commands (2.1.326), and says where the folder's hooks are declared (2.1.329). Dardanus's dialog can optionally follow the same layout. Evidence: `github-CHANGELOG.md:150,856`.
+- **[low] §4.4** (SET-38) - The CLI's trust prompt now names the project settings files it will load and marks those that run commands (2.1.326), and says where the folder's hooks are declared (2.1.329). Monolith's dialog can optionally follow the same layout. Evidence: `github-CHANGELOG.md:150,856`.
 - **[low] §4.4** (SET-39) - On Windows, `.claude/settings.local.json` stays in the session's start directory instead of moving to the repository root. The watcher behind "ask again when those files change" must look there. Evidence: `settings.md:89`.
 
 #### §A.10 managed policy (with §3.2, §3.8, §5.3, §A.12)
@@ -256,7 +256,7 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
   Add an OTEL cross-check: `managed_settings_resolved` events with trigger `refused`, whose `error.type` is one of helper_failed, policy_invalid, provider_not_allowed, consent_rejected, force_refresh_failed, gateway_rejected, version_below_minimum or _OTHER. The CLI does not export this event for an interactive session in an untrusted folder.
 
   Evidence: `plugins__troubleshooting.md:1189`, `settings-reference.md:5191,5366,5485,5656,5674,5686,5823`, `errors.md:1678,6251,6266,6291,6297,6310,6316,6363,6366,6393`, `monitoring-usage.md:1555,1566,1572`.
-- **[medium] §A.10** (SET-43) - The "Organization policy" line that 2.1.261 added to `claude doctor` and `/status` reports the organization's policy (Owner toggles, HIPAA status), not the managed-settings tier. Add `claude doctor`'s `Managed settings (remote)` line (v2.1.248+) and its per-source list of invalid entries as detection sources. `/status` also shows `Setting sources` and `Skipped sources`, but only inside the TUI, where Dardanus must not type. Evidence: `github-CHANGELOG.md:5308`, `managed-settings.md:300,306,447`, `server-managed-settings.md:102`.
+- **[medium] §A.10** (SET-43) - The "Organization policy" line that 2.1.261 added to `claude doctor` and `/status` reports the organization's policy (Owner toggles, HIPAA status), not the managed-settings tier. Add `claude doctor`'s `Managed settings (remote)` line (v2.1.248+) and its per-source list of invalid entries as detection sources. `/status` also shows `Setting sources` and `Skipped sources`, but only inside the TUI, where Monolith must not type. Evidence: `github-CHANGELOG.md:5308`, `managed-settings.md:300,306,447`, `server-managed-settings.md:102`.
 - **[medium] §A.10; §5.2** (SET-62) - The effective permission mode can change after startup:
   - Terminal sessions start in auto by default (v2.1.283+; on native Windows the auto default needs v2.1.233+).
   - Since 2.1.326, a session with no mode set starts in auto while the organization's policy is still loading.
@@ -264,7 +264,7 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
 
   Read the effective mode live (for example from the hooks' `permission_mode` field), not from launch flags, and expect auto as the default. Evidence: `permission-modes.md:77,86`, `github-CHANGELOG.md:896,902`.
 - **[medium] §A.10; §A.12** (SET-65) - The managed keys `requiredMinimumVersion` and `requiredMaximumVersion` (v2.1.163+) make the CLI exit at startup when its version is outside the range; `claude doctor`, update and install keep working. A managed ceiling below the 2.1.327 gate makes that profile unusable: show it as an organization-policy block. Evidence: `settings-reference.md:5467`.
-- **[low] §A.10; §9.6** (SET-56) - Only the desktop app reads `disableBrowserExternalNavigation`; the terminal CLI ignores it, and only the JSON Boolean `true` takes effect. So applying it in Dardanus's pane is a voluntary mirror. Also honor the sibling managed key `browserExternalPageTools` (`"disabled"` or `"disable"`) by keeping agent tools off external pages. Evidence: `settings-reference.md:5505,5521,5524`.
+- **[low] §A.10; §9.6** (SET-56) - Only the desktop app reads `disableBrowserExternalNavigation`; the terminal CLI ignores it, and only the JSON Boolean `true` takes effect. So applying it in Monolith's pane is a voluntary mirror. Also honor the sibling managed key `browserExternalPageTools` (`"disabled"` or `"disable"`) by keeping agent tools off external pages. Evidence: `settings-reference.md:5505,5521,5524`.
 
 #### §5.6 retention (with §5.2, Appendix B item 2)
 
@@ -277,7 +277,7 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
 
   **Change:** split §5.6 bullet 4.
   - (a) A managed or server-managed `cleanupPeriodDays`, or one capped by a managed mod's `settings.read` hook (v2.1.304+), drives "History kept N days".
-  - (b) If the variable is set from any source, Dardanus keeps nothing for that session either: no archive, no FTS rows, no content-bearing event log, no transcript-tail fallback, and no Resume, Move, Restore or Continue elsewhere. Settings and the session header say "History is not saved".
+  - (b) If the variable is set from any source, Monolith keeps nothing for that session either: no archive, no FTS rows, no content-bearing event log, no transcript-tail fallback, and no Resume, Move, Restore or Continue elsewhere. Settings and the session header say "History is not saved".
 
   **Appendix B item 2:** the variable can reach a session through a shell profile, a wrapper script or a parent process, so the `CLAUDE_*` strip would silently turn transcripts back on. Exempt it from the strip (pass it through when the base environment has it), and never clear it through `--settings` `env`.
 
@@ -295,7 +295,7 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
   `file-history` also keeps snapshots only for the 100 most recent checkpoints. Decide which of these the archive should cover so that restore works. Evidence: `claude-directory.md:306,310,314,363`.
 - **[medium] §5.6** (SET-21) - HIPAA and ZDR exist only on Enterprise plans, not Team.
   - **HIPAA** is visible locally: a startup notice, a `HIPAA configured` footer tag and a `/status` line. Under HIPAA, each sweep also trims `history.jsonl`.
-  - **ZDR** covers only Anthropic-side retention and defines no local behavior. Dardanus can learn about it only by asking the user, so mirroring local retention for ZDR is a Dardanus policy choice, not documented CLI behavior.
+  - **ZDR** covers only Anthropic-side retention and defines no local behavior. Monolith can learn about it only by asking the user, so mirroring local retention for ZDR is a Monolith policy choice, not documented CLI behavior.
 
   Evidence: `hipaa-setup.md:9,178,182`, `claude-directory.md:377`, `zero-data-retention.md:9`.
 - **[medium] §5.6** (SET-17) - The OTEL event `claude_code.retention_sweep` reports `result`, `period_days` (the merged value after `settings.read` hooks) and `skip_reason` (including `user_source_disabled`). Where OTEL is allowed, record it per profile to verify the retention the CLI actually used. Never launch with a `--setting-sources` list that lacks `user` unless `--settings` carries `cleanupPeriodDays`: before 2.1.101, that combination made cleanup ignore the setting and delete history older than 30 days. Evidence: `monitoring-usage.md:1520,1529,1532`, `github-CHANGELOG.md:8751`.
@@ -311,9 +311,9 @@ Evidence paths are relative to the B2 cache. They are under `pages/` unless note
   Add the dialog to §3.4's never-answer list and to the input gate now. Spike which credential types still see it on 2.1.327 and later: **S3 profiles**. Evidence: `server-managed-settings.md:98,328,334`, `github-CHANGELOG.md:165,1905`.
 - **[high] §A.10; §9.3** (SET-49) - 2.1.326 changed how `allowedHttpHookUrls` and `httpHookAllowedEnvVars` apply to managed hooks. Two questions are open:
   - Does a managed list without loopback still block `--plugin-dir` HTTP hooks?
-  - Does a project list that lacks Dardanus's URL or token variable block the bridge hooks or strip the token?
+  - Does a project list that lacks Monolith's URL or token variable block the bridge hooks or strip the token?
 
-  If the project case blocks them, add the loopback URL pattern and `DARDANUS_BRIDGE_TOKEN` to both keys in `--settings`. Use that only to counter repository lists, never to widen a managed list. Spike: **S2 bridge**. Evidence: `settings-reference.md:3594,3751`, `managed-settings.md:388`, `github-CHANGELOG.md:932`.
+  If the project case blocks them, add the loopback URL pattern and `MONOLITH_BRIDGE_TOKEN` to both keys in `--settings`. Use that only to counter repository lists, never to widen a managed list. Spike: **S2 bridge**. Evidence: `settings-reference.md:3594,3751`, `managed-settings.md:388`, `github-CHANGELOG.md:932`.
 - **[medium] §A.10** (SET-46) - The heuristic that treats no `SessionStart` within 10 s as a pre-session screen must also expect:
   - a managed-settings approval;
   - an "organization settings required" screen;
@@ -372,4 +372,4 @@ Spikes requested inside the deltas above:
   - "Respect and show" still holds for `forceLoginMethod`, `forceLoginOrgUUID`, `allowedProviders` (v2.1.285+) and `cleanupPeriodDays`. The badge should name each key's source rather than assume it is organization policy: `claudeai` or `console` can come from a project file, and `gateway` can come from user settings on a machine with no managed source (v2.1.295+) (SET-57).
 - **§3.7; §3.8; Appendix B item 4**
   - Bare mode never reads OAuth credentials or the keychain (SET-60).
-  - `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` is for host platforms. When it is set, the CLI ignores provider, endpoint and auth variables in settings files, so Dardanus must never set it (SET-61).
+  - `CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST` is for host platforms. When it is set, the CLI ignores provider, endpoint and auth variables in settings files, so Monolith must never set it (SET-61).

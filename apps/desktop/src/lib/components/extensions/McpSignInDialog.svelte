@@ -1,7 +1,7 @@
 <script lang="ts">
   // MCP sign-in (W3-02a; docs/design/extensions.md): Claude Code's own `claude mcp login
   // <server>`, started by the row's Sign in click. The CLI opens the browser and keeps the
-  // token; Dardanus never sees it (C2). "Use a console instead" runs the same sign-in in an
+  // token; Monolith never sees it (C2). "Use a console instead" runs the same sign-in in an
   // embedded console the user drives. When it ends with 0, the chat reconnects the server
   // (part of the same click) and the dialog shows its status. A chat on the adopted default login
   // asks once more before anything starts (D5).

@@ -17,7 +17,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
 #### §3 Hard constraints (item 4)
 - **[high] §3 item 4; §A.1 per-session --settings**
   - Fact: `autoContinueAtUsageLimit` defaults to true and is read only from user settings, `--settings` and managed settings. When none of those sets it, a project or local file that sets it turns the feature off. When `--settings` sets the key, `/config` hides the row. The docs say the setting "grants unattended execution".
-  - Change: the generated `--settings` never sets the key. Dardanus never writes it to project or local settings, worktrees included. The user's own user or managed value stays authoritative.
+  - Change: the generated `--settings` never sets the key. Monolith never writes it to project or local settings, worktrees included. The user's own user or managed value stays authoritative.
   - Evidence: settings-reference.md:2676, 2688; interactive-mode.md:795. (GAP-HOOK-12)
 
 #### §4.2 Default transport: PTY (input gate, sending)
@@ -71,7 +71,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Evidence: hooks.md:1534, 1536. (HOOK-13)
 - **[medium] §4.2 Sending (Interrupt)**
   - Fact: Esc pressed while hooks are still checking a prompt stops the check. The prompt does not reach Claude, and the typed text returns to the CLI input box. Esc during a turn keeps the queued messages and sends them right away.
-  - Change: count a message as delivered only after UserPromptSubmit arrives. The Interrupt control shows that queued messages will be sent at once, and Dardanus expects a UserPromptSubmit right after.
+  - Change: count a message as delivered only after UserPromptSubmit arrives. The Interrupt control shows that queued messages will be sent at once, and Monolith expects a UserPromptSubmit right after.
   - Evidence: hooks.md:1542; interactive-mode.md:392. (HOOK-14, HOOK-15)
 
 #### §4.3 Chat mirror
@@ -92,7 +92,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Change (optional): subscribe observe-only and return nothing, to label skill and slash-command turns. Its stdout is injected into context, see HOOK-64.
   - Evidence: hooks.md:1609, 1617. (HOOK-104)
 - **[low] §A.2; §4.3**
-  - Fact: on Windows without Git Bash, a failing shell-form PreToolUse or PermissionRequest command hook with `onFailure` unset can block the tool call. The PowerShell tool then replaces Bash entirely. This affects users' own hooks, not Dardanus's.
+  - Fact: on Windows without Git Bash, a failing shell-form PreToolUse or PermissionRequest command hook with `onFailure` unset can block the tool call. The PowerShell tool then replaces Bash entirely. This affects users' own hooks, not Monolith's.
   - Change: render PowerShell tool calls in the mirror and cards. Attribute "Git Bash wasn't found" blocks to the user's own hooks.
   - Evidence: hooks.md:946, 1881. (HOOK-103)
 
@@ -113,7 +113,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Opt-ins: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (2.1.233+, also accepted in a settings `env` block); a Task tool named in `--allowedTools` or listed in `--tools`; a background or cloud session.
   - Change, Plan pane: treat "no task list" as the normal state and still show the ExitPlanMode plan.
   - Change, Appendix B: step 2 strips an exported `CLAUDE_CODE_ENABLE_TODO_TOOLS` unless the per-profile allowlist keeps it or the profile's settings `env` sets it.
-  - Change, policy: Dardanus never turns the tools on by itself. At most it offers them as a user-chosen profile setting.
+  - Change, policy: Monolith never turns the tools on by itself. At most it offers them as a user-chosen profile setting.
   - Evidence: tools-reference.md:630, 632, 636, 637, 641, 643, 650; interactive-mode.md:724; model-config.md:499; env-vars.md:305; hooks.md:2740; CHANGELOG:5150, 6149. (HOOK-89)
 
 #### §8.2 Layout
@@ -129,7 +129,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
     - a dialog can withhold an option whose suggestion stays in the array, for example when managed `allowManagedPermissionRulesOnly` hides the always-allow choices;
     - a dialog can offer options that have no entry, such as "Yes, and switch to auto mode" (Bash prompts in Manual or acceptEdits mode when auto is available, 2.1.247+).
   - Echoing a received suggestion as `updatedPermissions` is still valid.
-  - Change, labels: present card options as Dardanus's own (suggestions plus Allow once / Deny) and do not claim they mirror the terminal.
+  - Change, labels: present card options as Monolith's own (suggestions plus Allow once / Deny) and do not claim they mirror the terminal.
   - Change, TUI-only options: leave them behind "Answer in terminal" and never synthesize a `setMode` for them.
   - Change, policy: under `allowManagedPermissionRulesOnly`, offer no rule-saving "Always" options. That includes `session` ones until a spike shows whether the CLI applies them.
   - Evidence: hooks.md:2177, 2270; settings-reference.md:815; permission-modes.md:186. (HOOK-34, HOOK-37)
@@ -154,7 +154,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Evidence: hooks.md:2104; hooks-guide.md:958. (HOOK-44)
 - **[medium] §8.4; §3.2**
   - Fact: for a URL-mode elicitation, a hook that returns `accept` skips the dialog, so the CLI never opens the URL. A decline from any matching hook overrides another hook's accept or cancel.
-  - Change: either open the URL in the system browser after the user's click and then return accept, or return no decision and let the TUI handle it. A user's own decline hook overrides Dardanus.
+  - Change: either open the URL in the system browser after the user's click and then return accept, or return no decision and let the TUI handle it. A user's own decline hook overrides Monolith.
   - Evidence: hooks.md:3805, 3816. (HOOK-101)
 - **[low] §8.4**
   - Fact: `askUserQuestionTimeout` (user or managed scope) can auto-continue an unanswered AskUserQuestion after 60 s, 5 m or 10 m idle, submitting the options already selected. Permission prompts and plan approval never auto-resolve. How this interacts with a pending hook is undocumented.
@@ -172,7 +172,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Evidence: hooks.md:2582, 2598, 2642, 2655; interactive-mode.md:744. (GAP-HOOK-01, GAP-HOOK-06, GAP-HOOK-19)
 - **[high] §A.2 Notification types; §3 item 4**
   - Fact: on `quota_auto_resume_stale`, the CLI shows "Your usage limit has reset" and "Press enter to continue", then waits for the user to press Enter.
-  - Change: §8.6/§8.8 show a toast or card whose click only focuses the terminal pane. Dardanus never writes Enter, or anything else, to the PTY in response.
+  - Change: §8.6/§8.8 show a toast or card whose click only focuses the terminal pane. Monolith never writes Enter, or anything else, to the PTY in response.
   - Evidence: hooks.md:2583; interactive-mode.md:756. (GAP-HOOK-03)
 - **[medium] §8.6**
   - Fact: no hook marks the start of a wait, and many endings fire no quota type:
@@ -196,7 +196,7 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
 - **[medium] §A.2 Notification types (quota semantics)**
   - `_fired`: fires at the reset, or earlier after `/usage-credits`, a sign-in after `/upgrade`, or `/model` during the wait. Under plan-mode model settings such as opusplan, the CLI waits for the reset instead. After a short sleep it also fires `_fired`, not `_stale`. The CLI then prompts Claude itself.
   - `_disabled`: fires when `autoContinueAtUsageLimit` was turned off, or the reset moved more than 24 h away, during a CLI-started wait; when the task kept hitting the limit; or when the continuation was blocked. It never fires on a user cancel.
-  - Change: add both definitions to §A.2. After `_fired`, the session becomes Working with no Dardanus input.
+  - Change: add both definitions to §A.2. After `_fired`, the session becomes Working with no Monolith input.
   - Evidence: hooks.md:2582, 2583, 2584; interactive-mode.md:755, 757, 775. (GAP-HOOK-02, GAP-HOOK-04)
 - **[medium] §A.2 Notification types (`idle_prompt`)**
   - Fact: `idle_prompt` fires ~60 s after Claude finishes, only if the user has not typed and no background agent is running, and never during a usage-limit wait.
@@ -208,21 +208,21 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Evidence: interactive-mode.md:765; hooks.md:2584. (GAP-HOOK-18)
 - **[low] §8.6**
   - Fact: automatic continue stops after three automatic continuations and shows "Automatic continue stopped after repeated usage-limit hits". The count resets when the user sends a prompt or picks an option in `/rate-limit-options`.
-  - Change (optional): note the cap. Dardanus does not offer to continue on the user's behalf.
+  - Change (optional): note the cap. Monolith does not offer to continue on the user's behalf.
   - Evidence: interactive-mode.md:759, 761. (GAP-HOOK-15)
 
 #### §9.3 Loopback servers and tokens
 - **[high] §9.3; §A.10 (changed)**
   - Fact, scope: `allowedHttpHookUrls` and `httpHookAllowedEnvVars` have scope "Any file" (user, project, local, managed), and their arrays merge across files. `--settings` sits above user, project and local and below managed.
   - Fact, effect: while either list is defined anywhere, an HTTP hook runs only if its URL matches the merged list. A header variable is interpolated only if both the hook's `allowedEnvVars` and the merged list name it; otherwise it becomes empty, so the Bearer header arrives empty.
-  - Fact, managed lists: a managed list, even an empty one, does not exclude Dardanus by itself: "a developer can add to an empty managed list". A repository's `.claude/settings.json` list, on the other hand, can block the bridge. Since 2.1.326 a managed list also restricts non-organization hooks, Dardanus's included.
+  - Fact, managed lists: a managed list, even an empty one, does not exclude Monolith by itself: "a developer can add to an empty managed list". A repository's `.claude/settings.json` list, on the other hand, can block the bridge. Since 2.1.326 a managed list also restricts non-organization hooks, Monolith's included.
   - Fact, default: unset allows any URL.
   - The brief contradicts itself: §9.3 says "run without the HTTP bridge", §A.10 says "exec-form hooks through the relay".
   - Change:
     - Evaluate the merged lists from every source, not the managed list alone.
-    - Treat the bridge as blocked when a merged list lacks a `http://127.0.0.1:<port>/hooks/*` pattern or `DARDANUS_BRIDGE_TOKEN`.
+    - Treat the bridge as blocked when a merged list lacks a `http://127.0.0.1:<port>/hooks/*` pattern or `MONOLITH_BRIDGE_TOKEN`.
     - Never define either key in `--settings` when no source defines it.
-    - Decide under hard constraint 8 whether Dardanus may append its entries to an existing list. Recommendation: only to project, user or local lists; degrade for a managed list unless the user opts in.
+    - Decide under hard constraint 8 whether Monolith may append its entries to an existing list. Recommendation: only to project, user or local lists; degrade for a managed list unless the user opts in.
     - Settle the §9.3 vs §A.10 conflict.
     - Confirm in a spike that `--settings` entries count toward the merged list.
   - Evidence: settings-reference.md:15, 3594, 3596, 3598, 3610, 3751; hooks.md:272, 509; managed-settings.md:371, 388; monitoring-usage.md:1758; claude-apps-gateway.md:473; settings.md:160; agent-sdk__typescript.md:598; CHANGELOG:932. (HOOK-50)
@@ -249,9 +249,9 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
 - **[high] §A.1; §3.9 (hard constraint 9); exec-form fallback (brief:632)**
   - Fact: on exit 0, a command or `mcp_tool` hook's plain-text stdout reaches the model. On SessionStart, UserPromptSubmit, UserPromptExpansion and PostModelSwitch it becomes context. On PreCompact it becomes instructions for the compaction summary.
   - Also: exit 2 rejects the prompt on UserPromptSubmit. Stderr on exit 0 is never seen. Setup's JSON output fields are discarded.
-  - Consequence: a stray log line from `dardanus-relay hook SessionStart`, or from any event in the exec-form fallback, breaks constraint 9 without anyone writing `additionalContext`.
+  - Consequence: a stray log line from `monolith-relay hook SessionStart`, or from any event in the exec-form fallback, breaks constraint 9 without anyone writing `additionalContext`.
   - Change:
-    - The relay writes nothing to stdout on observation events and logs only to `<DARDANUS_HOME>\logs\`.
+    - The relay writes nothing to stdout on observation events and logs only to `<MONOLITH_HOME>\logs\`.
     - It always exits 0 and never exits 2.
     - The only stdout allowed is one decision JSON for PermissionRequest or Elicitation in the exec-form fallback, after a user click.
     - HTTP handlers return empty 2xx bodies.
@@ -263,10 +263,10 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
   - Evidence: plugins__mods__reference.md:22; plugins__mods__create.md:128, 143. (HOOK-57)
 - **[medium] §A.1**
   - Fact: a `--plugin-dir` copy whose manifest name matches a managed `enabledPlugins` id is not loaded. A `--plugin-dir` plugin silently replaces a same-named installed plugin. Only one plugin per name registers hooks and a hooks module.
-  - Change: give the generated plugin a unique, Dardanus-specific manifest name and detect the "copy ... ignored" condition.
+  - Change: give the generated plugin a unique, Monolith-specific manifest name and detect the "copy ... ignored" condition.
   - Evidence: plugins__loading.md:425, 426, 437. (HOOK-59)
 - **[medium] §A.1; Appendix B**
-  - Fact: hook processes inherit Claude Code's environment minus the `OTEL_*` exporter variables. The CLI sets `CLAUDECODE=1`, `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_CODE_SESSION_ID` in them. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, credential-looking names are stripped, which likely includes `DARDANUS_BRIDGE_TOKEN`.
+  - Fact: hook processes inherit Claude Code's environment minus the `OTEL_*` exporter variables. The CLI sets `CLAUDECODE=1`, `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDE_CODE_SESSION_ID` in them. With `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`, credential-looking names are stripped, which likely includes `MONOLITH_BRIDGE_TOKEN`.
   - Change: the relay expects these markers and never passes them on. If the scrub removes the token (verify in S2), degrade the SessionStart signal rather than evade the scrub.
   - Evidence: hooks.md:775; env-vars.md:225, 421, 570. (HOOK-65)
 - **[low] §A.1**
@@ -317,9 +317,9 @@ Evidence references point into the B2 docs cache. The `pages/` prefix is dropped
 - **[high] §8.4** (HOOK-98): it is undocumented whether the TUI shows or accepts its own dialog while a PermissionRequest or Elicitation HTTP request is held open, and what happens to that request when the user answers in the terminal. **S2,** with the TUI part at U2.
 - **[medium] §4.2** (HOOK-08): the docs say only that settings-file hooks wait for workspace trust. They do not say whether a `--plugin-dir` SessionStart can fire before the trust, login or onboarding screens finish (hooks.md:4302). **S1/S2.**
 - **[medium] §9.3 / Appendix B** (HOOK-55): it is undocumented whether HTTP hook requests honour HTTPS_PROXY, HTTP_PROXY or NO_PROXY; the loopback exemption is documented only for WebSocket. **S2:** run with HTTPS_PROXY set. If hook requests are proxied, add `NO_PROXY=127.0.0.1,localhost` to Appendix B.
-- **[medium] §8.4** (HOOK-99): no merge order is documented for conflicting PermissionRequest decisions. Per the hooks guide, all matching hooks run to completion before results merge, so an open card may delay the user's own hooks for up to 600 s. Per the verifier, a user hook cannot decide before Dardanus in the TUI. **S2:** test a user hook returning allow, deny or nothing against each Dardanus answer (allow, deny, Answer in terminal, timeout). Add a "decided elsewhere" card state. **S5** covers the `--permission-prompt-tool`/canUseTool path, where the first decision wins.
+- **[medium] §8.4** (HOOK-99): no merge order is documented for conflicting PermissionRequest decisions. Per the hooks guide, all matching hooks run to completion before results merge, so an open card may delay the user's own hooks for up to 600 s. Per the verifier, a user hook cannot decide before Monolith in the TUI. **S2:** test a user hook returning allow, deny or nothing against each Monolith answer (allow, deny, Answer in terminal, timeout). Add a "decided elsewhere" card state. **S5** covers the `--permission-prompt-tool`/canUseTool path, where the first decision wins.
 - **[medium] §A.2 StopFailure** (GAP-HOOK-11): it is undocumented whether a claude.ai plan usage-limit stop fires `StopFailure(rate_limit)`, and in what order StopFailure, the wait, `quota_auto_resume_fired` and UserPromptSubmit arrive. **S2** fixture capture, only from a real limit hit on a dev profile; fake-claude cannot invent it.
-- **[low] §8.6 / §8.8** (GAP-HOOK-07): the docs give no `message` or `title` text for the quota types. **S2:** capture a real payload. Until then, toast wording is Dardanus's own and keyed on `notification_type` only.
+- **[low] §8.6 / §8.8** (GAP-HOOK-07): the docs give no `message` or `title` text for the quota types. **S2:** capture a real payload. Until then, toast wording is Monolith's own and keyed on `notification_type` only.
 
 Follow-up checks raised inside delta items:
 - **U2/S2** (HOOK-02): the gate state after "Answer in terminal" or a timeout.
@@ -329,12 +329,12 @@ Follow-up checks raised inside delta items:
 - **S2** (HOOK-34, HOOK-37): the effect of an echoed `addRules` under `allowManagedPermissionRulesOnly`.
 - **S2** (HOOK-40): which mode a hook approval restores after `--permission-mode plan`.
 - **S2** (HOOK-50): whether `--settings` entries count toward the merged URL and env-var lists.
-- **S2** (HOOK-65): whether `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` strips `DARDANUS_BRIDGE_TOKEN`.
+- **S2** (HOOK-65): whether `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` strips `MONOLITH_BRIDGE_TOKEN`.
 - **S2** (HOOK-30): whether a timeout in the generated `--settings` raises the SessionEnd budget.
 - **S2** (HOOK-54): payload sizes.
 
 ### Confirmed
-- §3 item 4: the CLI's usage-limit options menu (`/rate-limit-options`, which can open on its own) is a dialog Dardanus must not answer. `autoContinueAtUsageLimit` is CLI-owned, defaults to true and needs 2.1.234+. (GAP-HOOK-17, GAP-HOOK-13)
+- §3 item 4: the CLI's usage-limit options menu (`/rate-limit-options`, which can open on its own) is a dialog Monolith must not answer. `autoContinueAtUsageLimit` is CLI-owned, defaults to true and needs 2.1.234+. (GAP-HOOK-17, GAP-HOOK-13)
 - §4.2: the four gate notification types exist, and the Notification payload has `message`, an optional `title` and `notification_type`. UserPromptSubmit carries `prompt`, plus `session_title` when the session has a custom title. (HOOK-01, HOOK-09)
 - §4.3: the tool hook fields are as described. PreToolUse has `tool_name`, `tool_input` and `tool_use_id`, plus `mcp_server` for MCP tools (2.1.274+). PostToolUse adds `tool_response` and `duration_ms`. PostToolUseFailure has `error`, `is_interrupt` and `duration_ms`. PostToolBatch fires once per batch with `tool_calls[]`. Pre/PostCompact use the matcher values manual and auto, with `custom_instructions` and `compact_summary`. `Stop.last_assistant_message` is preferred over the lagging transcript. (HOOK-22, HOOK-26, HOOK-27)
 - §A.3 MessageDisplay: the event was added in 2.1.152.

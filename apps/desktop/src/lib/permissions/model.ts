@@ -52,7 +52,7 @@ export const SOURCE_FILES: Readonly<Record<string, MessageKey>> = {
 
 /**
  * Why a rule is not changed here, by where it lives: `managed` (your organization's policy),
- * `session` (this chat only, until Claude Code restarts), `launch` (Dardanus's launch
+ * `session` (this chat only, until Claude Code restarts), `launch` (Monolith's launch
  * settings, which protect its own data), `file` (a settings file: it changes only there),
  * `command` (a command granted it), `other`.
  */

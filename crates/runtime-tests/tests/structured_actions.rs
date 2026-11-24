@@ -9,9 +9,9 @@ mod common;
 
 use common::chat::*;
 use common::*;
-use dardanus_adapter_claude::adapter::error_code;
-use dardanus_adapter_claude::structured::{ChatSession, UserAction};
-use dardanus_core::{Event, EventKind, SendOutcome, SessionHandle};
+use monolith_adapter_claude::adapter::error_code;
+use monolith_adapter_claude::structured::{ChatSession, UserAction};
+use monolith_core::{Event, EventKind, SendOutcome, SessionHandle};
 use serde_json::{Value, json};
 
 /// The control subtypes fake-claude received on stdin, in order.
@@ -32,7 +32,7 @@ fn item_id(e: &Event) -> String {
 }
 
 /// The bubble's Take back: W2-10's cancel, on the click.
-async fn take_back(chat: &ChatSession, id: &str) -> Result<(), dardanus_core::CoreError> {
+async fn take_back(chat: &ChatSession, id: &str) -> Result<(), monolith_core::CoreError> {
     chat.cancel_queued(&UserAction::clicked("session_cancel_queued"), id).await
 }
 
@@ -70,7 +70,7 @@ async fn a_rename_while_running_writes_one_rename_session_and_a_title_event() {
     assert_eq!(count(&control_subtypes(&h), "rename_session"), 1);
     stop_and_check(&h, &chat, &mut rec).await;
 
-    // Without a process only Dardanus's title changes: nothing is written.
+    // Without a process only Monolith's title changes: nothing is written.
     let from = rec.mark();
     assert!(!chat.rename("Offline title").await.unwrap());
     assert_eq!(count(&control_subtypes(&h), "rename_session"), 1, "no process, no request");
@@ -78,7 +78,7 @@ async fn a_rename_while_running_writes_one_rename_session_and_a_title_event() {
     assert_eq!(renamed.payload["cli"], false);
     assert_eq!(renamed.payload["title"], "Offline title");
 
-    // A CLI that refuses it: the title still changes in Dardanus.
+    // A CLI that refuses it: the title still changes in Monolith.
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_RENAME", "error")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Quiet marks in the stream: compaction, an interrupt, a turn that stopped with an error,
-  // and what the CLI tells the chat besides: its notifications and Dardanus's own notices
+  // and what the CLI tells the chat besides: its notifications and Monolith's own notices
   // (the CLI-version notice), and a refused answer (with the model that answered instead).
   // W2-05: a runtime warning, one row per code and process with its repeats counted
   // (BT-05), and auto mode's classifier-charges notice, once per chat. None of them offers

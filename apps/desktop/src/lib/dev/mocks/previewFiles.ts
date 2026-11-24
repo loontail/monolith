@@ -2,7 +2,7 @@
 // (SVG, the logo with a script that must never run), a guide in Markdown with formulas and
 // images, JSON, CSV, a log with ANSI colours and a few bytes of a binary. Placeholders only;
 // nothing here touches a disk. Images load from `data:` addresses in the mocks (the real app
-// uses `dardanus-fs`).
+// uses `monolith-fs`).
 
 const CHART = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
 <rect width="640" height="360" fill="none"/>
@@ -43,7 +43,7 @@ A remote image stays text: ![remote](https://example.com/remote.png)
 
 const JSON_TEXT = JSON.stringify(
   {
-    name: 'dardanus-previews',
+    name: 'monolith-previews',
     version: '0.1.0',
     viewers: ['image', 'svg', 'video', 'audio', 'markdown', 'json', 'table', 'lines', 'hex'],
     limits: { jsonMegabytes: 50, rangePartKiB: 1024, wholeBodyMiB: 32 },
@@ -114,7 +114,7 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/ci.yaml': 'name: ci\n',
 };
 
-/** `data:` addresses for the mock images (the real app serves them through `dardanus-fs`). */
+/** `data:` addresses for the mock images (the real app serves them through `monolith-fs`). */
 export function mockImageUrl(path: string): string | null {
   const text = PREVIEW_FILES[path];
   if (typeof text !== 'string' || !/\.(png|svg|tiff)$/u.test(path)) return null;

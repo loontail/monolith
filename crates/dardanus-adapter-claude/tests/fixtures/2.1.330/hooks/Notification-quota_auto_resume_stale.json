@@ -1,9 +1,0 @@
-{
-  "session_id": "0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21",
-  "transcript_path": "C:\\Users\\<user>\\AppData\\Local\\Dardanus\\profiles\\ab12cd34\\claude\\projects\\C--work-demo\\0b6c5e3a-1f2d-4c3b-9a8e-7d6c5b4a3f21.jsonl",
-  "cwd": "C:\\work\\demo",
-  "hook_event_name": "Notification",
-  "message": "Your usage limit has reset",
-  "title": "Claude Code",
-  "notification_type": "quota_auto_resume_stale"
-}

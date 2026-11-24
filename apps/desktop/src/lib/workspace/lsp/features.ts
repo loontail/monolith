@@ -5,7 +5,7 @@
 // (Ctrl+F12), references (Shift+F12), document formatting (Shift+Alt+F) and diagnostics (with
 // gutter marks).
 //
-// Dardanus's own, over `LSPClient.request`:
+// Monolith's own, over `LSPClient.request`:
 // - hover, drawn by the safe Markdown renderer (no HTML string; brief §9.2);
 // - rename (F2) and code actions (Ctrl+.), whose edits become a preview the user applies
 //   (edits.ts), never a direct write; a code action's command runs with its
@@ -83,7 +83,7 @@ export interface FeatureHost {
   notify(kind: 'info' | 'error', text: string): void;
 }
 
-/** The capabilities Dardanus's own features add to lsp-client's. */
+/** The capabilities Monolith's own features add to lsp-client's. */
 const capabilities: LSPClientExtension = {
   clientCapabilities: {
     workspace: {

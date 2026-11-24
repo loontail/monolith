@@ -75,7 +75,7 @@ const CAPPED = fileURLToPath(new URL('../model/inflate.ts', import.meta.url));
  */
 export function vendor() {
   return {
-    name: 'dardanus-vendor',
+    name: 'monolith-vendor',
     enforce: 'pre',
     resolveId(source, importer) {
       const from = importer?.replaceAll('\\', '/') ?? '';

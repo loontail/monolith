@@ -1,6 +1,6 @@
 // The browser pane's data model (W4-08b; docs/design/browser.md "UI"): what a tab shows of its
 // page, as pure functions over the engine's reports. Everything a page says (titles, dialog
-// texts, file names) is shown as the page's words, never as Dardanus's.
+// texts, file names) is shown as the page's words, never as Monolith's.
 
 import type {
   BlockReason,

@@ -16,7 +16,7 @@ export interface RowSources {
 }
 
 /** The context key (tests pass `new Map([[ROW_SOURCES, sources]])` to `render`). */
-export const ROW_SOURCES = Symbol('dardanus.rowSources');
+export const ROW_SOURCES = Symbol('monolith.rowSources');
 
 /** The sources of a chat's session (reactive: each call reads the session's state). */
 export function sessionSources(session: () => LiveSession | null | undefined): RowSources {

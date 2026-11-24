@@ -128,7 +128,7 @@ const ACTION: Readonly<Record<OptionKind, SessionAction>> = {
 };
 
 /** Where the chats with a confirmed Fable pick are remembered (a per-window convenience). */
-const FABLE_KEY = 'dardanus.fable.confirmed';
+const FABLE_KEY = 'monolith.fable.confirmed';
 const MAX_IDS = 500;
 
 function loadIds(): string[] {

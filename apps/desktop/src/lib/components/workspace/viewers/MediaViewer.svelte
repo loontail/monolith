@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Video and audio (W3-06b; ide-program §2.5): Chromium's player over `dardanus-fs`, which
+  // Video and audio (W3-06b; ide-program §2.5): Chromium's player over `monolith-fs`, which
   // answers Range requests in parts of at most 1 MiB, so seeking a large file reads only what
   // it shows. Containers the player may not take (MKV, AVI, WMV) are tried, with "Open with
   // the default app" beside them; nothing plays until the user presses play.

@@ -1,5 +1,5 @@
-//! The dev raw capture (`DARDANUS_DEV_CAPTURE=1`, debug builds): every stream-json line
-//! of a chat lands in `<DARDANUS_HOME>\captures\<session>.ndjson`, without the account of
+//! The dev raw capture (`MONOLITH_DEV_CAPTURE=1`, debug builds): every stream-json line
+//! of a chat lands in `<MONOLITH_HOME>\captures\<session>.ndjson`, without the account of
 //! the `initialize` response and without the rest of `get_settings`. Its own test binary,
 //! since the switch is the process environment.
 
@@ -8,14 +8,14 @@
 mod common;
 
 use common::*;
-use dardanus_adapter_claude::structured::ChatMessage;
-use dardanus_core::{EventKind, SessionHandle};
+use monolith_adapter_claude::structured::ChatMessage;
+use monolith_core::{EventKind, SessionHandle};
 use serde_json::Value;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_capture_holds_both_directions_without_the_account_or_settings_values() {
     // SAFETY: the only test of this binary; nothing else reads the environment meanwhile.
-    unsafe { std::env::set_var(dardanus_adapter_claude::capture::ENV, "1") };
+    unsafe { std::env::set_var(monolith_adapter_claude::capture::ENV, "1") };
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.started_chat(&profile).await;
@@ -24,7 +24,7 @@ async fn a_capture_holds_both_directions_without_the_account_or_settings_values(
     rec.next_kind(from, EventKind::TurnCompleted).await;
     rec.wait("settings", |e| is_other(e, "settingsReported")).await;
     chat.stop().await.unwrap();
-    let file = dardanus_adapter_claude::capture::path(&h.paths, chat.session_id());
+    let file = monolith_adapter_claude::capture::path(&h.paths, chat.session_id());
     let text = std::fs::read_to_string(&file).unwrap();
     let lines: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     let dir = |d: &str| lines.iter().filter(|l| l["dir"] == d).count();

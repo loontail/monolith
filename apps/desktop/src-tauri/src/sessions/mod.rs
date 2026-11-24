@@ -14,17 +14,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use dardanus_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
-use dardanus_adapter_claude::session::now;
-use dardanus_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest, ChatSession, EffectiveSettings};
-use dardanus_adapter_claude::vendor;
-use dardanus_core::{
+use futures_util::StreamExt;
+use monolith_adapter_claude::adapter::{new_session_id, new_vendor_session_id};
+use monolith_adapter_claude::session::now;
+use monolith_adapter_claude::structured::{ChatAttachment, ChatMessage, ChatRequest, ChatSession, EffectiveSettings};
+use monolith_adapter_claude::vendor;
+use monolith_core::{
     Event, EventKind, EventStream, InteractionAnswer, InteractionRequest, Profile, ProfileId, Project, ProjectId,
     ProviderId, RateLimit, RequestId, SendOutcome, Session, SessionHandle, SessionId, SessionStatus, StartSession,
     TransportKind, VendorSessionRef, Worktree, WorktreeId,
 };
-use dardanus_store::InteractionState;
-use futures_util::StreamExt;
+use monolith_store::InteractionState;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -32,7 +32,7 @@ use tauri::ipc::Channel;
 use crate::ops::ProfileOp;
 use crate::profiles::{get_profile, is_removed};
 use crate::runtime::{CommandError, Runtime};
-use dardanus_core::Timestamp;
+use monolith_core::Timestamp;
 
 pub(crate) mod attach;
 pub(crate) mod branch;
@@ -191,7 +191,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
         // later launches until the user picks Bypass again.
         let mut o = load_options(rt, &live.id);
-        if o.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+        if o.permission_mode.as_deref() == Some(monolith_adapter_claude::bypass::BYPASS_MODE) {
             o.permission_mode = e.payload["permissionMode"].as_str().map(str::to_string);
             save_options(rt, &live.id, &o);
         }
@@ -201,7 +201,7 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         tracing::warn!(error = %err, "cannot append an event");
         return e;
     }
-    let result: Result<(), dardanus_store::StoreError> = (|| {
+    let result: Result<(), monolith_store::StoreError> = (|| {
         match &e.kind {
             EventKind::StatusChanged => {
                 if let Ok(status) = serde_json::from_value::<SessionStatus>(e.payload["status"].clone()) {
@@ -337,7 +337,7 @@ pub async fn chat_rename(
     if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
         return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
     }
-    let title = dardanus_adapter_claude::stream::clean_text(&title);
+    let title = monolith_adapter_claude::stream::clean_text(&title);
     if title.is_empty() {
         return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
     }
@@ -366,7 +366,7 @@ pub async fn chat_rename(
 /// An app event of a chat that is not open in this run: stored in its log, and sent to a
 /// view whose channel waits for the chat (BT-01).
 fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::Value) -> Result<(), CommandError> {
-    let mut e = Event::new(id.clone(), now(), EventKind::Other(kind.into()), dardanus_core::EventSource::App, payload);
+    let mut e = Event::new(id.clone(), now(), EventKind::Other(kind.into()), monolith_core::EventSource::App, payload);
     rt.db()?.append_event(&mut e)?;
     if let Some(channel) = lock(&rt.sessions.waiting).get(id)
         && channel.send(vec![e]).is_err()

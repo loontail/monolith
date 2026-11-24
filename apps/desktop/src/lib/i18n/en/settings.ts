@@ -26,18 +26,18 @@ export const settings = area(['settings.', 'cli.'], {
   'settings.theme.light': 'Light',
   'settings.theme.system': 'System',
   'settings.saved': 'Changes apply right away.',
-  'settings.notPersisted': 'Changes last until you close Dardanus.',
+  'settings.notPersisted': 'Changes last until you close Monolith.',
   'settings.accounts.body': 'Each account keeps its own CLI sign-in, settings and history.',
   'settings.accounts.empty': 'No accounts yet.',
-  'settings.accounts.addNote': 'Signing in from Dardanus arrives with the session runtime.',
+  'settings.accounts.addNote': 'Signing in from Monolith arrives with the session runtime.',
   'settings.accounts.default': 'Default',
   'settings.projects.body':
-    'Folders Dardanus knows. Removing one forgets it here and never touches the folder.',
+    'Folders Monolith knows. Removing one forgets it here and never touches the folder.',
   'settings.projects.empty': 'No projects yet.',
   'settings.projects.add': 'Add project',
   'settings.projects.rulesNote': 'Rules that pick an account per folder arrive with sessions.',
   'settings.cli.body':
-    'Dardanus runs the claude.exe you installed, by its absolute path. It never downloads, patches or updates it.',
+    'Monolith runs the claude.exe you installed, by its absolute path. It never downloads, patches or updates it.',
   'settings.cli.status': 'Not checked yet',
   'settings.cli.statusNote':
     'Detection of the installed CLI, its version and gate arrives with the session runtime.',
