@@ -97,12 +97,14 @@ pub(super) fn chat_request(
     o: &ChatOptions,
     trusted: Option<String>,
     resume: bool,
+    bypass_opt_in: bool,
 ) -> ChatRequest {
     ChatRequest {
         start: start_request(session, profile, project, worktree, o),
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
+        bypass_opt_in,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
     }
 }
@@ -147,6 +149,10 @@ pub async fn session_start(
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
+    // Bypass needs the chat's own opt-in, which only an open chat can get (W3-03, D2).
+    if options.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+        return Err(CommandError::invalid("a new chat cannot start in Bypass permissions; turn it on in the chat"));
+    }
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
@@ -193,7 +199,8 @@ pub async fn session_start(
     };
     let id = session.id.clone();
     let opened =
-        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
+        // A new chat never starts with the bypass opt-in (D2: never a default).
+        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false, false));
     let chat = match opened {
         Ok(c) => c,
         Err(e) => {
@@ -264,7 +271,9 @@ pub(super) async fn open_or_reopen(
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
     }
     let options = load_options(rt, session_id);
-    let chat = rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, trusted, true))?;
+    let bypass = super::bypass::load_bypass(&rt.store, session_id);
+    let chat =
+        rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, trusted, true, bypass))?;
     // A view attached before the chat opened (after an app restart) gets its live events:
     // the registry hands it the waiting channel.
     Ok(register(rt, chat, None))

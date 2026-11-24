@@ -141,6 +141,9 @@ pub struct SessionListItem {
     pub running_subagents: u32,
     /// An app exit cut this chat's turn or wait (the startup pass); it is exited now.
     pub interrupted: bool,
+    /// A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
+    /// Bypass permissions. The sidebar marks it.
+    pub bypass: bool,
 }
 
 impl From<dardanus_store::SessionRow> for SessionListItem {
@@ -154,6 +157,7 @@ impl From<dardanus_store::SessionRow> for SessionListItem {
             open_interactions: row.open_interactions,
             running_subagents: row.running_subagents,
             interrupted: row.interrupted,
+            bypass: false,
         }
     }
 }
@@ -218,6 +222,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::interactions::interaction_answer,
             crate::sessions::lifecycle::profile_idle_chats,
             crate::sessions::lifecycle::profile_stop_idle_chats,
+            crate::sessions::bypass::session_set_bypass_opt_in,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----

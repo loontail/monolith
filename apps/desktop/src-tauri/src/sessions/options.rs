@@ -285,7 +285,8 @@ mod tests {
         assert_eq!(models[0].supported_effort_levels, vec!["low", "xhigh"]);
         assert!(models[0].supports_auto_mode);
         assert_eq!(models[1].display_name, None);
-        let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default());
+        let marker = replay_done(&SessionId::new("s1"), 7, true, &ChatOptions::default(), true);
+        assert_eq!(marker.payload["bypassOptIn"], true);
         assert_eq!(marker.payload["running"], true);
         assert!(!marker.kind.is_transient() && marker.seq == 0);
         assert_eq!(marker.payload["lastSeq"], 7);

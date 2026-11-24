@@ -60,6 +60,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "interaction_answer",
     "profile_idle_chats",
     "profile_stop_idle_chats",
+    "session_set_bypass_opt_in",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
