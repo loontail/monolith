@@ -14,8 +14,8 @@ use crate::Result;
 use crate::package::{Package, Rel};
 use crate::xml::{Tag, Tok, Xml};
 
-/// Blocks, characters and pictures of one document.
-const BLOCK_CAP: usize = 20_000;
+/// Blocks (table rows and cells count too), characters and pictures of one document.
+const BLOCK_CAP: usize = 40_000;
 const TEXT_CAP: usize = 8 << 20;
 const IMAGE_CAP: usize = 1000;
 /// Tables inside tables.
@@ -651,10 +651,11 @@ impl<'a> Reader<'a> {
                     "p" => self.end_para(),
                     "hyperlink" => self.href = None,
                     "tc" => {
+                        let room = self.b.block();
                         if let Some(t) = self.tables.last_mut() {
                             t.in_cell = false;
                             let cell = std::mem::take(&mut t.cell);
-                            if t.row.len() < CELLS_PER_ROW {
+                            if t.row.len() < CELLS_PER_ROW && room {
                                 if t.merged {
                                     merge_up(&mut t.rows, t.row.iter().map(|c| c.colspan.max(1)).sum());
                                     // The place stays taken, so the columns line up.
@@ -666,9 +667,12 @@ impl<'a> Reader<'a> {
                         }
                     }
                     "tr" => {
+                        let room = self.b.block();
                         if let Some(t) = self.tables.last_mut() {
                             let row = std::mem::take(&mut t.row);
-                            t.rows.push(row);
+                            if !row.is_empty() && room {
+                                t.rows.push(row);
+                            }
                         }
                     }
                     "tbl" => {
@@ -882,6 +886,17 @@ mod tests {
         let d = read(part(&many)).unwrap();
         assert_eq!(d.sections[0].blocks.len(), BLOCK_CAP);
         assert!(d.notes.iter().any(|n| n.code == PreviewNoteCode::Truncated));
+    }
+
+    #[test]
+    fn a_table_of_merged_cells_is_bounded() {
+        // Two million rows of one cell that continues the one above: each would look up.
+        let rows = "<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr></w:tc></w:tr>".repeat(1_000_000);
+        let t0 = std::time::Instant::now();
+        let d =
+            read(build(&[Part::new("word/document.xml", format!("<w:document><w:tbl>{rows}</w:tbl></w:document>"))]));
+        assert!(t0.elapsed() < std::time::Duration::from_secs(20), "{:?}", t0.elapsed());
+        assert!(d.unwrap().notes.iter().any(|n| n.code == PreviewNoteCode::Truncated));
     }
 
     #[test]

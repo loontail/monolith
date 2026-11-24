@@ -468,17 +468,22 @@ impl<'a> Reader<'a> {
                     "notes" => self.notes_page = false,
                     "frame" => self.title_frame = false,
                     "table-cell" | "covered-table-cell" => {
+                        let room = self.b.block();
                         if let Some(t) = self.tables.last_mut()
                             && let Some(c) = t.cell.take()
                             && t.row.len() < 256
+                            && room
                         {
                             t.row.push(c);
                         }
                     }
                     "table-row" => {
+                        let room = self.b.block();
                         if let Some(t) = self.tables.last_mut() {
                             let row = std::mem::take(&mut t.row);
-                            t.rows.push(row);
+                            if !row.is_empty() && room {
+                                t.rows.push(row);
+                            }
                         }
                     }
                     "table" => {
@@ -605,12 +610,16 @@ pub fn read_sheet(content: &str, index: usize, out: &mut SheetBuilder) -> Result
                         Some("boolean") => (boolean.map_or(text, |b| b.to_ascii_uppercase()), false),
                         _ => (text, false),
                     };
-                    if !v.is_empty() && cells.len() < crate::sheet::COLUMN_CAP {
-                        let k = n.min(REPEAT_COLS);
+                    // Past the columns shown nothing is kept, however often it repeats.
+                    let room = (crate::sheet::COLUMN_CAP as u32).saturating_sub(col);
+                    if !v.is_empty() {
+                        let k = n.min(REPEAT_COLS).min(room);
                         if k < n {
                             out.cut();
                         }
-                        cells.push((col, k, v, numeric));
+                        if k > 0 && cells.len() < crate::sheet::COLUMN_CAP {
+                            cells.push((col, k, v, numeric));
+                        }
                     }
                     col = col.saturating_add(n);
                 }
@@ -638,6 +647,11 @@ pub fn read_sheet(content: &str, index: usize, out: &mut SheetBuilder) -> Result
                         }
                     }
                     row = row.saturating_add(row_repeat);
+                    // Past the last row there is nothing to show.
+                    if row >= crate::sheet::ROW_CAP {
+                        out.cut();
+                        break;
+                    }
                 }
                 "table" => break,
                 _ => {}
@@ -816,6 +830,17 @@ mod tests {
         ))
         .unwrap();
         let sh = w.sheet(0).unwrap();
+        // Cells past the columns shown, each repeated, in many rows: skipped, not walked.
+        let cell = r#"<table:table-cell table:number-columns-repeated="256" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>"#;
+        let row = format!(
+            r#"<table:table-row table:number-rows-repeated="1000"><table:table-cell table:number-columns-repeated="600"/>{}</table:table-row>"#,
+            cell.repeat(200)
+        );
+        let far =
+            Workbook::open(ods(&format!(r#"<table:table table:name="S">{}</table:table>"#, row.repeat(900)))).unwrap();
+        let t0 = std::time::Instant::now();
+        assert_eq!(far.sheet(0).unwrap().page(0, 1).rows.len(), 0);
+        assert!(t0.elapsed() < std::time::Duration::from_secs(10), "{:?}", t0.elapsed());
         assert!(sh.page(0, 1).notes.iter().any(|n| n.code == PreviewNoteCode::Truncated));
         assert!(sh.weight() < 64 << 20);
     }

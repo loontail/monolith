@@ -4,6 +4,8 @@
 //! many cells, would end the process. Here cells stay sparse, a shared string is stored once,
 //! and one sheet is read at a time.
 
+use std::collections::HashMap;
+
 use dardanus_core::workspace::FsErrorCode;
 
 use crate::cfb::Cfb;
@@ -119,7 +121,7 @@ impl Book {
             is_1904: false,
             macros,
         };
-        let mut formats: Vec<(u16, Style)> = Vec::new();
+        let mut formats: HashMap<u16, Style> = HashMap::new();
         let mut xfs: Vec<u16> = Vec::new();
         let mut at = 0;
         let mut first = true;
@@ -144,11 +146,11 @@ impl Book {
                     }
                 }
                 // Format
-                0x041E if formats.len() < 10_000 => {
+                0x041E => {
                     if let Some(id) = u16_le(r.data, 0) {
                         let mut s = String::new();
                         if unicode(r.data.get(2..).unwrap_or(&[]), &mut s).is_some() {
-                            formats.push((id, style_of(&s)));
+                            formats.insert(id, style_of(&s));
                         }
                     }
                 }
@@ -164,10 +166,7 @@ impl Book {
         if first {
             return Err(FsErrorCode::Damaged);
         }
-        book.styles = xfs
-            .iter()
-            .map(|id| formats.iter().rev().find(|(f, _)| f == id).map_or_else(|| builtin_style(*id), |(_, s)| *s))
-            .collect();
+        book.styles = xfs.iter().map(|id| formats.get(id).copied().unwrap_or_else(|| builtin_style(*id))).collect();
         book.stream = stream;
         Ok(book)
     }

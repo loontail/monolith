@@ -13,6 +13,8 @@ use crate::{FILE_CAP, Result};
 /// Decoded images may not be wider or taller than this, nor allocate more.
 pub const MAX_SIDE: u32 = 16_384;
 pub const MAX_ALLOC: u64 = 512 << 20;
+/// Decoded HDR and OpenEXR pictures.
+const MAX_FLOAT: u64 = 160 << 20;
 /// Pixels of a PSD.
 const PSD_PIXELS: u64 = 48_000_000;
 /// The shown picture's longest side.
@@ -75,7 +77,9 @@ fn decode(name: &str, bytes: &[u8]) -> Result<DynamicImage> {
     let mut decoder = r.into_decoder().map_err(fail)?;
     // Not every decoder checks its limits itself.
     let (w, h) = decoder.dimensions();
-    if w > MAX_SIDE || h > MAX_SIDE || decoder.total_bytes() > MAX_ALLOC {
+    // Floats grow again on their way to eight bits.
+    let cap = if matches!(format, ImageFormat::Hdr | ImageFormat::OpenExr) { MAX_FLOAT } else { MAX_ALLOC };
+    if w > MAX_SIDE || h > MAX_SIDE || decoder.total_bytes() > cap {
         return Err(FsErrorCode::TooLarge);
     }
     let orientation = decoder.orientation().ok();

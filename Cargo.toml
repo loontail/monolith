@@ -94,11 +94,10 @@ tar = { version = "0.4.46", default-features = false }
 flate2 = "1.1.11"
 toml = { version = "1.2.2", default-features = false, features = ["std", "serde", "parse"] }
 minisign-verify = "0.3.0"
-# File previews (W5-05), exact pins. calamine reads XLSX, XLSB and XLS; ttf-parser font
-# metadata; snap and ruzstd Parquet pages and .zst; lzma-rust2 .xz; brotli-decompressor (already
-# in the tree through Tauri) WOFF2. quick-xml is the version plist already brings.
+# File previews (W5-05), exact pins. calamine reads XLSX and XLSB; snap and ruzstd Parquet
+# pages and .zst; lzma-rust2 .xz; brotli-decompressor (already in the tree through Tauri)
+# WOFF2. quick-xml is the version plist already brings.
 calamine = { version = "=0.38.0", default-features = false }
-ttf-parser = { version = "=0.25.1", default-features = false, features = ["std", "variable-fonts"] }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 snap = "=1.1.2"
 lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std", "xz"] }

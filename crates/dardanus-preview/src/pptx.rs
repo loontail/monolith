@@ -224,8 +224,10 @@ impl Reader<'_> {
                         }
                     }
                     "tc" => {
+                        let room = self.b.block();
                         if let Some(mut c) = cell.take()
                             && row.len() < 256
+                            && room
                         {
                             if covered {
                                 c.rowspan = 0;
@@ -234,7 +236,10 @@ impl Reader<'_> {
                         }
                     }
                     "tr" => {
-                        if let Some(r) = &mut rows {
+                        if let Some(r) = &mut rows
+                            && !row.is_empty()
+                            && self.b.block()
+                        {
                             r.push(std::mem::take(&mut row));
                         }
                     }

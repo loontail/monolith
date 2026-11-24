@@ -174,6 +174,10 @@ impl Database {
         self.deadline.at.store(at.as_millis() as u64, Ordering::Relaxed);
     }
 
+    fn late(&self) -> bool {
+        self.deadline.base.elapsed().as_millis() as u64 > self.deadline.at.load(Ordering::Relaxed)
+    }
+
     fn list(&mut self) -> Result<()> {
         let conn = self.conn.get_mut().unwrap_or_else(PoisonError::into_inner);
         let mut names: Vec<(String, DataTableKind)> = Vec::new();
@@ -254,6 +258,10 @@ impl Database {
         {
             let mut q = st.query([count, start]).map_err(|e| sql(&e))?;
             while let Some(row) = q.next().map_err(|e| sql(&e))? {
+                // One step of a hostile view may build a large value without many operations.
+                if self.late() {
+                    return Err(FsErrorCode::TooLarge);
+                }
                 let mut cells = Vec::with_capacity(columns.len());
                 for (i, n) in numeric.iter_mut().enumerate() {
                     let v = row.get_ref(i).map_err(|e| sql(&e))?;
@@ -401,6 +409,15 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(db.page(0, 0, 10).err(), Some(FsErrorCode::TooLarge));
         assert!(t0.elapsed() < Duration::from_secs(10));
+        // Large values built in single steps stop too.
+        let db = open(&build(
+            "CREATE TABLE t(a); INSERT INTO t WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x < 900) SELECT x FROM c;
+             CREATE VIEW wide AS SELECT printf('%.*c', 60000000 + a, 'x') AS b FROM t;",
+        ))
+        .unwrap();
+        let t0 = Instant::now();
+        assert_eq!(db.page(1, 0, 1000).err(), Some(FsErrorCode::TooLarge));
+        assert!(t0.elapsed() < Duration::from_secs(12), "{:?}", t0.elapsed());
         // A view that calls a function outside the list does not run.
         let db = open(&build("CREATE VIEW f AS SELECT randomblob(100000000) AS b;")).unwrap();
         assert!(db.page(0, 0, 10).is_err());

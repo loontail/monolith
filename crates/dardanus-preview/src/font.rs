@@ -2,12 +2,11 @@
 //! OpenType, WOFF, WOFF2 and collections. The glyphs are drawn by the webview from the file
 //! itself (Chromium sanitizes web fonts); nothing here touches glyph data. Character ranges
 //! are read as ranges, never walked character by character, so a font that claims every code
-//! point a thousand times costs nothing.
+//! point a thousand times costs nothing. Written here because only a few fixed-size tables are
+//! read, and `ttf-parser` is unmaintained (RUSTSEC-2026-0192).
 
 use dardanus_core::preview::{FontAxis, FontFacePreview, FontPreview, FontRange, PreviewNote, PreviewNoteCode};
 use dardanus_core::workspace::FsErrorCode;
-use ttf_parser::name::name_id;
-use ttf_parser::{Face, PlatformId, RawFaceTables};
 
 use crate::Result;
 
@@ -40,15 +39,16 @@ fn read_inner(b: &[u8]) -> Result<FontPreview> {
     }
     let mut notes = Vec::new();
     let (format, faces) = match b.get(..4).ok_or(FsErrorCode::Damaged)? {
-        b"wOFF" => ("WOFF", vec![from_tables(&woff(b)?)?]),
-        b"wOF2" => ("WOFF2", vec![from_tables(&woff2(b)?)?]),
+        b"wOFF" => ("WOFF", vec![unpacked(&woff(b)?)?]),
+        b"wOF2" => ("WOFF2", vec![unpacked(&woff2(b)?)?]),
         b"ttcf" => {
             let n = be32(b, 8).ok_or(FsErrorCode::Damaged)? as usize;
             let mut faces = Vec::new();
             for i in 0..n.min(FACE_CAP) {
-                if let Ok(f) = Face::parse(b, i as u32) {
-                    let cmap = be32(b, 12 + i * 4).and_then(|at| table_of(b, at as usize, b"cmap"));
-                    faces.push(face(&f, cmap));
+                if let Some(at) = be32(b, 12 + i * 4)
+                    && let Ok(f) = face(&|tag| table_of(b, at as usize, tag))
+                {
+                    faces.push(f);
                 }
             }
             if faces.is_empty() {
@@ -61,9 +61,12 @@ fn read_inner(b: &[u8]) -> Result<FontPreview> {
             ("Collection", faces)
         }
         magic => {
-            let f = Face::parse(b, 0).map_err(|_| FsErrorCode::Damaged)?;
-            let format = if magic == b"OTTO" { "OpenType" } else { "TrueType" };
-            (format, vec![face(&f, table_of(b, 0, b"cmap"))])
+            let format = match magic {
+                b"OTTO" => "OpenType",
+                b"\0\x01\0\0" | b"true" => "TrueType",
+                _ => return Err(FsErrorCode::Damaged),
+            };
+            (format, vec![face(&|tag| table_of(b, 0, tag))?])
         }
     };
     Ok(FontPreview { format: format.to_string(), faces, notes })
@@ -85,7 +88,7 @@ fn table_of<'a>(b: &'a [u8], at: usize, tag: &[u8; 4]) -> Option<&'a [u8]> {
 type Tables = Vec<([u8; 4], Vec<u8>)>;
 
 /// The tables metadata needs.
-const WANTED: [&[u8; 4]; 8] = [b"head", b"hhea", b"maxp", b"name", b"OS/2", b"post", b"cmap", b"fvar"];
+const WANTED: [&[u8; 4]; 7] = [b"head", b"maxp", b"name", b"OS/2", b"post", b"cmap", b"fvar"];
 
 fn woff(b: &[u8]) -> Result<Tables> {
     let bad = FsErrorCode::Damaged;
@@ -181,68 +184,79 @@ fn woff2(b: &[u8]) -> Result<Tables> {
     Ok(out)
 }
 
-fn from_tables(t: &Tables) -> Result<FontFacePreview> {
-    let get = |tag: &[u8; 4]| t.iter().find(|(x, _)| x == tag).map(|(_, d)| d.as_slice());
-    let raw = RawFaceTables {
-        head: get(b"head").ok_or(FsErrorCode::Damaged)?,
-        hhea: get(b"hhea").ok_or(FsErrorCode::Damaged)?,
-        maxp: get(b"maxp").ok_or(FsErrorCode::Damaged)?,
-        name: get(b"name"),
-        os2: get(b"OS/2"),
-        post: get(b"post"),
-        ..RawFaceTables::default()
-    };
-    let f = Face::from_raw_tables(raw).map_err(|_| FsErrorCode::Damaged)?;
-    let mut out = face(&f, get(b"cmap"));
-    out.axes = get(b"fvar").map(axes).unwrap_or_default();
-    Ok(out)
+fn unpacked(t: &Tables) -> Result<FontFacePreview> {
+    face(&|tag| t.iter().find(|(x, _)| x == tag).map(|(_, d)| d.as_slice()))
 }
 
-fn face(f: &Face<'_>, cmap: Option<&[u8]>) -> FontFacePreview {
-    let name = |id: u16| pick_name(f, id);
-    let (characters, ranges) = cmap.map(coverage).unwrap_or_default();
-    FontFacePreview {
-        family: name(name_id::TYPOGRAPHIC_FAMILY).or_else(|| name(name_id::FAMILY)),
-        subfamily: name(name_id::TYPOGRAPHIC_SUBFAMILY).or_else(|| name(name_id::SUBFAMILY)),
-        full_name: name(name_id::FULL_NAME),
-        postscript_name: name(name_id::POST_SCRIPT_NAME),
-        version: name(name_id::VERSION),
-        copyright: name(name_id::COPYRIGHT_NOTICE),
-        trademark: name(name_id::TRADEMARK),
-        manufacturer: name(name_id::MANUFACTURER),
-        designer: name(name_id::DESIGNER),
-        license: name(name_id::LICENSE),
-        license_url: name(name_id::LICENSE_URL),
-        glyphs: u32::from(f.number_of_glyphs()),
-        units_per_em: u32::from(f.units_per_em()),
-        weight: u32::from(f.weight().to_number()),
-        italic: f.is_italic(),
-        monospaced: f.is_monospaced(),
-        axes: f.raw_face().table(ttf_parser::Tag::from_bytes(b"fvar")).map(axes).unwrap_or_default(),
+/// The facts of one face, from its tables.
+fn face<'a>(table: &dyn Fn(&[u8; 4]) -> Option<&'a [u8]>) -> Result<FontFacePreview> {
+    let bad = FsErrorCode::Damaged;
+    let head = table(b"head").ok_or(bad)?;
+    if be32(head, 12) != Some(0x5F0F_3CF5) {
+        return Err(bad);
+    }
+    let maxp = table(b"maxp").ok_or(bad)?;
+    let (os2, post) = (table(b"OS/2").unwrap_or(&[]), table(b"post").unwrap_or(&[]));
+    let names = table(b"name").unwrap_or(&[]);
+    let name = |id: u16| pick_name(names, id);
+    let (characters, ranges) = table(b"cmap").map(coverage).unwrap_or_default();
+    // Italic or oblique in OS/2, italic in head, or a slant in post.
+    let italic = be16(os2, 62).is_some_and(|f| f & 0x0201 != 0)
+        || be16(head, 44).is_some_and(|f| f & 2 != 0)
+        || be32(post, 4).is_some_and(|a| a != 0);
+    Ok(FontFacePreview {
+        family: name(16).or_else(|| name(1)),
+        subfamily: name(17).or_else(|| name(2)),
+        full_name: name(4),
+        postscript_name: name(6),
+        version: name(5),
+        copyright: name(0),
+        trademark: name(7),
+        manufacturer: name(8),
+        designer: name(9),
+        license: name(13),
+        license_url: name(14),
+        glyphs: u32::from(be16(maxp, 4).ok_or(bad)?),
+        units_per_em: u32::from(be16(head, 18).ok_or(bad)?),
+        weight: u32::from(be16(os2, 4).unwrap_or(400).clamp(1, 1000)),
+        italic,
+        monospaced: be32(post, 12).is_some_and(|f| f != 0),
+        axes: table(b"fvar").map(axes).unwrap_or_default(),
         characters,
         ranges,
-    }
+    })
 }
 
 /// The Windows English name, else any Unicode one, else an old Macintosh one.
-fn pick_name(f: &Face<'_>, id: u16) -> Option<String> {
+fn pick_name(b: &[u8], id: u16) -> Option<String> {
+    let n = usize::from(be16(b, 2)?).min(4096);
+    let strings = b.get(usize::from(be16(b, 4)?)..)?;
     let mut best: Option<(u8, String)> = None;
-    for n in f.names().into_iter().take(4096).filter(|n| n.name_id == id) {
-        let rank = match (n.platform_id, n.language_id) {
-            (PlatformId::Windows, 0x0409) => 3,
-            _ if n.is_unicode() => 2,
-            (PlatformId::Macintosh, 0) => 1,
+    for i in 0..n {
+        let r = 6 + i * 12;
+        let field = |k: usize| be16(b, r + k * 2);
+        if field(3) != Some(id) {
+            continue;
+        }
+        let (Some(platform), Some(encoding), Some(language)) = (field(0), field(1), field(2)) else { break };
+        let (rank, unicode) = match (platform, encoding, language) {
+            (3, 0 | 1 | 10, 0x0409) => (3, true),
+            (0, _, _) | (3, 0 | 1 | 10, _) => (2, true),
+            (1, 0, 0) => (1, false),
             _ => continue,
         };
         if best.as_ref().is_some_and(|(r, _)| *r >= rank) {
             continue;
         }
-        let s = if n.is_unicode() {
-            n.to_string()
+        let (Some(len), Some(at)) = (field(4), field(5)) else { break };
+        let Some(raw) = strings.get(usize::from(at)..usize::from(at) + usize::from(len)) else { continue };
+        let mut s = if unicode {
+            let units = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]));
+            char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect()
         } else {
-            Some(encoding_rs::MACINTOSH.decode_without_bom_handling(n.name).0.into_owned())
+            encoding_rs::MACINTOSH.decode_without_bom_handling(raw).0.into_owned()
         };
-        if let Some(mut s) = s.filter(|s| !s.trim().is_empty()) {
+        if !s.trim().is_empty() {
             crate::cut(&mut s, NAME_CAP);
             best = Some((rank, s));
         }
@@ -337,9 +351,6 @@ pub(crate) mod fixture {
         head[..4].copy_from_slice(&[0, 1, 0, 0]);
         head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
         head[18..20].copy_from_slice(&1000u16.to_be_bytes());
-        let mut hhea = vec![0u8; 36];
-        hhea[..4].copy_from_slice(&[0, 1, 0, 0]);
-        hhea[34..36].copy_from_slice(&1u16.to_be_bytes());
         let maxp = [&0x0000_5000u32.to_be_bytes()[..], &42u16.to_be_bytes()].concat();
         let mut os2 = vec![0u8; 78];
         os2[4..6].copy_from_slice(&700u16.to_be_bytes());
@@ -390,7 +401,6 @@ pub(crate) mod fixture {
             (*b"cmap", cmap),
             (*b"fvar", fvar),
             (*b"head", head),
-            (*b"hhea", hhea),
             (*b"maxp", maxp),
             (*b"name", name),
             (*b"post", post),
@@ -519,6 +529,38 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn a_collection_and_the_old_names() {
+        // Two faces over one font's tables, and an offset that points nowhere.
+        let t = fixture::ttf();
+        let mut ttc = b"ttcf\0\x01\0\0".to_vec();
+        let base = 12 + 3 * 4;
+        for v in [3u32, base, base, 0xFFFF_0000] {
+            ttc.extend_from_slice(&v.to_be_bytes());
+        }
+        let at = ttc.len();
+        ttc.extend_from_slice(&t);
+        // The tables' offsets count from the file's start.
+        let n = usize::from(be16(&t, 4).unwrap());
+        for i in 0..n {
+            let r = at + 12 + i * 16 + 8;
+            let moved = be32(&ttc, r).unwrap() + at as u32;
+            ttc[r..r + 4].copy_from_slice(&moved.to_be_bytes());
+        }
+        let p = read(&ttc).unwrap();
+        assert_eq!((p.format.as_str(), p.faces.len()), ("Collection", 2));
+        assert_eq!(p.faces[1].family.as_deref(), Some("Proba"));
+        assert_eq!(p.notes.len(), 2);
+        // A Macintosh Roman name, used when there is no Unicode one.
+        let mut name = vec![0, 0, 0, 1, 0, 18];
+        for v in [1u16, 0, 0, 1, 4, 0] {
+            name.extend_from_slice(&v.to_be_bytes());
+        }
+        name.extend_from_slice(b"Caf\x8E");
+        assert_eq!(pick_name(&name, 1).as_deref(), Some("Café"));
+        assert_eq!(pick_name(&name, 2), None);
     }
 
     #[test]

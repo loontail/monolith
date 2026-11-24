@@ -26,7 +26,7 @@ pub const PAGE_CAP: u64 = 1000;
 /// Sheets listed.
 pub const SHEET_CAP: usize = 512;
 /// The last row a sheet has room for.
-const ROW_CAP: u32 = 1_048_576;
+pub const ROW_CAP: u32 = 1_048_576;
 
 /// What calamine reads without a cap of its own, per part.
 const PART_LIMITS: &[(&str, u64)] = &[
