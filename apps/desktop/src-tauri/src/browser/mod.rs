@@ -308,12 +308,13 @@ impl BrowserState {
             Retention::Keep | Retention::Unknown => EXIT_GRACE,
         });
         for identity in engine.started() {
+            let Some(dir) = data::identity_dir(&self.root, &identity) else { continue };
             if retention(&identity) != Retention::Wipe {
+                // What is kept keeps no more than its share of crash reports.
+                data::prune_crash_reports(&dir, SystemTime::now());
                 continue;
             }
-            if let Some(dir) = data::identity_dir(&self.root, &identity)
-                && !data::wipe_within(&dir, WIPE_WITHIN)
-            {
+            if !data::wipe_within(&dir, WIPE_WITHIN) {
                 tracing::warn!(identity = %identity.key(), "browser: the data is emptied at the next start");
             }
         }

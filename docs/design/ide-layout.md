@@ -51,7 +51,7 @@ Built in phase B:
 | Title bar | `TitleBar.svelte`, `layout/TabStrip.svelte`, `layout/ChatTab.svelte` | Compact tabs (§3.2), the chat tab first, overflow into "+N", pointer reordering, middle-click close, a right-click menu, a 56 px drag gap, search as an icon, "+" for a new chat. |
 | Chat header | removed (`chat/ChatHeader.svelte`, `chat/SessionPopover.svelte`) | The chat tab carries:<ul><li>the state icon;</li><li>the title, renamed inline with F2 or the menu;</li><li>`HEADER_BADGES` as glyphs (`compact`);</li><li>every `HEADER_MENU_ITEMS` entry, plus Session details.</li></ul>Model, mode and account are composer chips. |
 | Centre | `layout/CenterArea.svelte` | One tab on screen. Chat tabs stay mounted while hidden: invisible and inert, not `display: none`, so the windowed list keeps its measures. |
-| Tab views | `layout/{ChatTabView,FileTabView,PlaceholderTabView}.svelte`, `workspace/ReviewTab.svelte` | `file`: a read-only viewer over `fs_read_text`, opened at a line or at an Edit's first added line (W3-14 swaps in the editor). `review` and `diff` (W4-03): a chat's review queue, and one file of it. `gitRepo` and `browser`: placeholders that nothing opens yet. |
+| Tab views | `layout/{ChatTabView,FileTabView}.svelte`, `workspace/ReviewTab.svelte`, `browser/BrowserTab.svelte` | `file`: a read-only viewer over `fs_read_text`, opened at a line or at an Edit's first added line (W3-14 swaps in the editor). `review` and `diff` (W4-03): a chat's review queue, and one file of it. `gitRepo` (W4-04) and `browser` (W4-08b, docs/design/browser.md "UI") have their views. |
 | Context panel | `layout/ContextPanel.svelte`, `layout/PanelTabs.svelte`, `layout/FilesView.svelte` | Two sections with slim tabs, folding, a resizable divider and a resizable width (280–560 px). It floats under 1100 px and narrows to 300 px under 1280 px. Files lists `ws_roots` and `fs_list` lazily, with a root switcher (the project and its worktrees). |
 | Path links | `lib/workspace/links.ts`, `chat/paths.ts`, `markdown/CodeSpan.svelte`, `chat/rows/ToolRow.svelte` | §7, resolved through `fs_resolve` and `fs_stat`, with the touched-file suffix fallback. |
 | Bottom panel | `layout/BottomPanel.svelte`, `terminal/TerminalPanel.svelte` | W3-15's panel under the centre; its height per project; Maximize in its strip. |
@@ -59,7 +59,7 @@ Built in phase B:
 
 Deviations from the proposal:
 - **The chat section keeps the name `PANEL_TABS`,** and the project section is a separate registry, `PROJECT_VIEWS`, instead of one `CONTEXT_VIEWS` with a scope field. The work packages that register panel tabs now (W3-02a's Extensions and others) need no rebase.
-- **Git is registered but not listed** until W4-04 fills it (`PROJECT_VIEW_SHOWN`; ui-v2 R1, no teasers); Search is listed since W4-05. For the same reason nothing opens the `gitRepo` and `browser` kinds yet. The approved scenes 3 and 4 therefore wait for W4-04.
+- **Git is registered but not listed** until W4-04 fills it (`PROJECT_VIEW_SHOWN`; ui-v2 R1, no teasers); Search is listed since W4-05. For the same reason nothing opened the `gitRepo` and `browser` kinds until their packages landed. The approved scenes 3 and 4 therefore wait for W4-04.
 - **A tool row's path is a mouse shortcut** inside the row's button: a button cannot hold another button. The same file opens by keyboard from Changes ("Open as a tab") and Files.
 - **Tabs are reordered with pointer events.** Tauri's file-drop handling, on by default, swallows HTML5 drag-and-drop in WebView2.
 
@@ -123,7 +123,7 @@ The screenshots are in §12, and the three questions for the user in §13.
 | `preview` | W3-06b | type | yes | images, media, Markdown, CSV, JSON, hex |
 | `diff`, `review` | W4-03 | compare | yes | working tree against HEAD; the review queue |
 | `repo` | W4-04 | graph | yes | one repository's full git view (§6.3); titled "Git", with the repo's name as the faint hint |
-| `browser` | W4-08b | globe | yes | per chat |
+| `browser` | W4-08b | the site's icon, else a globe | yes | per project (as built); a web page's tab is not restored, an HTML file's is |
 
 ### 2.2 Scope: one tab set per project (recommended)
 

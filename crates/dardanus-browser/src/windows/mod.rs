@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::ThreadId;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -327,6 +327,24 @@ fn environment_ready(identity: &Identity, result: EngineResult<ICoreWebView2Envi
     }
 }
 
+/// The options of every environment of the pane.
+fn environment_options(arguments: String, language: String) -> ICoreWebView2EnvironmentOptions {
+    let options = CoreWebView2EnvironmentOptions::default();
+    // SAFETY: plain setters on an object no one else has yet.
+    unsafe {
+        options.set_additional_browser_arguments(arguments);
+        options.set_language(language);
+        options.set_allow_single_sign_on_using_os_primary_account(false);
+        options.set_exclusive_user_data_folder_access(true);
+        // C12: the engine uploads crash dumps by default. With this they stay in the data
+        // folder (`data::prune_crash_reports` bounds them) and nothing is sent.
+        options.set_is_custom_crash_reporting_enabled(true);
+        options.set_enable_tracking_prevention(true);
+        options.set_are_browser_extensions_enabled(false);
+    }
+    options.into()
+}
+
 /// Starts an environment. `cleared` (the start guard's proof) ends here.
 fn create_environment(
     shared: &Arc<Shared>,
@@ -342,19 +360,9 @@ fn create_environment(
     let arguments = args::browser_arguments(&config.policy.get(), identity, choices, web);
     #[cfg(test)]
     let arguments = format!("{arguments} {}", lock(&shared.test_args));
-    let options = CoreWebView2EnvironmentOptions::default();
-    // SAFETY: plain setters on an object no one else has yet.
-    unsafe {
-        options.set_additional_browser_arguments(arguments);
-        options.set_language(config.language.clone());
-        options.set_allow_single_sign_on_using_os_primary_account(false);
-        options.set_exclusive_user_data_folder_access(true);
-        // Crash dumps stay in the data folder; nothing is uploaded.
-        options.set_is_custom_crash_reporting_enabled(true);
-        options.set_enable_tracking_prevention(true);
-        options.set_are_browser_extensions_enabled(false);
-    }
-    let options: ICoreWebView2EnvironmentOptions = options.into();
+    let options = environment_options(arguments, config.language.clone());
+    // What a crash of an earlier run left stays within its bounds.
+    data::prune_crash_reports(&dir, SystemTime::now());
     let started = Instant::now();
     let handler = {
         let (identity, dir, shared) = (identity.clone(), dir.clone(), Arc::downgrade(shared));

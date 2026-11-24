@@ -20,8 +20,9 @@ use dardanus_core::ProfileId;
 use serde_json::{Value, json};
 use url::Url;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2_13, ICoreWebView2Settings3,
-    ICoreWebView2Settings4,
+    GetAvailableCoreWebView2BrowserVersionString, ICoreWebView2, ICoreWebView2_13, ICoreWebView2Environment11,
+    ICoreWebView2EnvironmentOptions2, ICoreWebView2EnvironmentOptions3, ICoreWebView2EnvironmentOptions5,
+    ICoreWebView2EnvironmentOptions6, ICoreWebView2Settings3, ICoreWebView2Settings4,
 };
 use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, WebMessageReceivedEventHandler};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -977,6 +978,65 @@ fn identities_are_apart_and_wiped_at_exit() {
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(&root, marker), Vec::<String>::new(), "{marker}");
     }
+}
+
+/// C12: no environment of the pane uploads crash dumps. The option is set, read back from the
+/// object the environment is made from; it is the only such object; and each kind of identity
+/// starts with it and keeps its reports in its own folder. (Nothing is crashed to see it.)
+#[test]
+fn crash_dumps_stay_local_in_every_environment() {
+    let options = environment_options("--x".into(), "en-US".into());
+    let (crash, sso, exclusive, tracking, extensions) = unsafe {
+        let o3: ICoreWebView2EnvironmentOptions3 = options.cast().unwrap();
+        let o2: ICoreWebView2EnvironmentOptions2 = options.cast().unwrap();
+        let o5: ICoreWebView2EnvironmentOptions5 = options.cast().unwrap();
+        let o6: ICoreWebView2EnvironmentOptions6 = options.cast().unwrap();
+        (
+            com::flag(|b| o3.IsCustomCrashReportingEnabled(b)),
+            com::flag(|b| options.AllowSingleSignOnUsingOSPrimaryAccount(b)),
+            com::flag(|b| o2.ExclusiveUserDataFolderAccess(b)),
+            com::flag(|b| o5.EnableTrackingPrevention(b)),
+            com::flag(|b| o6.AreBrowserExtensionsEnabled(b)),
+        )
+    };
+    assert!(crash, "crash dumps would be uploaded");
+    assert_eq!((sso, exclusive, tracking, extensions), (false, true, true, false));
+    // One place makes environments, with these options.
+    let source = include_str!("mod.rs").replace("\r\n", "\n");
+    assert_eq!(source.matches("CoreWebView2EnvironmentOptions::default()").count(), 1);
+    assert_eq!(source.matches("CreateCoreWebView2EnvironmentWithOptions(PCWSTR").count(), 1);
+    assert!(source.contains("let options = environment_options("));
+
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let folder = Folder(HashMap::from([("index.html", "<p>x</p>")]), Mutex::default());
+    let site = LocalSite::new(Arc::new(folder)).unwrap();
+    let web = site.with_web(&UrlPolicy::default(), &["cdn.example".to_string()]).unwrap();
+    let local = |site: &LocalSite| TabContent::Local(site.clone(), site.url("index.html").unwrap());
+    let blank = TabContent::Page(Url::parse("about:blank").unwrap());
+    for (identity, content) in [
+        (account("ab12cd34"), blank.clone()),
+        (Identity::Clean, blank),
+        (Identity::LocalPages, local(&site)),
+        (Identity::LocalWeb(1), local(&web)),
+    ] {
+        let open = OpenTab { identity: identity.clone(), content, choices: choices() };
+        let tab = live.engine.open_tab(cleared(), open).unwrap().id;
+        let dir = data::identity_dir(&live.root, &identity).unwrap().to_string_lossy().to_lowercase();
+        let of = identity.clone();
+        let reports = live.on_ui(move || {
+            let env = ui(|u| u.slots.get(&of).and_then(|s| s.env.clone())).unwrap();
+            // SAFETY: reads an out-parameter.
+            com::text(|p| unsafe { env.cast::<ICoreWebView2Environment11>().unwrap().FailureReportFolderPath(p) })
+        });
+        assert!(reports.to_lowercase().starts_with(&dir), "{identity:?}: {reports}");
+        let line = process::command_line_of(live.pid(tab)).unwrap();
+        assert!(line.contains("--edge-webview-disable-crash-reporting=1"), "{identity:?}: {line}");
+        live.engine.close_tab(tab).unwrap();
+    }
+    live.stop();
 }
 
 /// The app crashed (or was ended) with a page no window owns still open: its browser processes

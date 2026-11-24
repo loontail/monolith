@@ -201,6 +201,11 @@ pub(super) fn is_alive(pid: u32) -> bool {
 }
 
 #[cfg(test)]
+pub(super) fn command_line_of(pid: u32) -> Option<String> {
+    command_line(&open(pid).ok()?)
+}
+
+#[cfg(test)]
 pub(super) fn pids(env: &ICoreWebView2Environment) -> Vec<u32> {
     helper_pids(env)
 }
