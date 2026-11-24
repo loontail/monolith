@@ -22,6 +22,7 @@ import { lsp } from './lsp';
 import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
+import { previews } from './previews';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -54,6 +55,7 @@ export const EN_AREAS = {
   terminal,
   layout,
   lsp,
+  previews,
   permissions,
 };
 

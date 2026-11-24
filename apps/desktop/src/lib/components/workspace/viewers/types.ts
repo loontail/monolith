@@ -1,0 +1,33 @@
+// What every preview viewer gets (W3-06b): the root and the file, what `fs_stat` said, and
+// whether its tab is on screen (a hidden viewer pauses: no reads, no watching).
+
+import type { Component } from 'svelte';
+import type { FsStat, RootInfo } from '$lib/ipc/bindings';
+import type { TabTarget } from '$lib/layout/tabs';
+import type { ViewerKind } from '$lib/workspace/preview';
+
+export interface ViewerProps {
+  root: RootInfo;
+  target: TabTarget;
+  stat: FsStat;
+  viewer: ViewerKind;
+  visible: boolean;
+  /** The line a link asked for (the line viewer scrolls to it). */
+  line?: number | null;
+}
+
+export type ViewerModule = { default: Component<ViewerProps> };
+
+/** Each viewer is its own chunk, loaded when a tab of its kind first shows. */
+export const VIEWERS: Readonly<Record<ViewerKind, () => Promise<ViewerModule>>> = {
+  image: () => import('./ImageViewer.svelte'),
+  svg: () => import('./ImageViewer.svelte'),
+  video: () => import('./MediaViewer.svelte'),
+  audio: () => import('./MediaViewer.svelte'),
+  markdown: () => import('./MarkdownViewer.svelte'),
+  json: () => import('./JsonViewer.svelte'),
+  table: () => import('./TableViewer.svelte'),
+  lines: () => import('./LinesViewer.svelte'),
+  hex: () => import('./HexViewer.svelte'),
+  external: () => import('./ExternalViewer.svelte'),
+};

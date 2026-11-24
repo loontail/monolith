@@ -64,6 +64,7 @@ export const notConnected: Runtime = {
     remove: refuse,
     exportMarkdown: refuse,
     thumbnail: refuse,
+    fileSuggestions: refuse,
     terminalCommand: refuse,
     branch: refuse,
     lineage: refuse,

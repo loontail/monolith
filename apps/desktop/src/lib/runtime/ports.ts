@@ -15,6 +15,7 @@ import type {
   AccountSettings,
   FolderRule,
   TerminalCommand,
+  FileSuggestionView,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -297,6 +298,13 @@ export interface SessionPort {
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
+  /**
+   * -> `session_file_suggestions(sessionId, query)`: the CLI's own matches for the composer's
+   * `@` picker (W3-06b; D1 (a)): only while the picker the user opened by typing `@` shows,
+   * debounced 150 ms. `notRunning` without a ready process (the picker lists the folder
+   * itself then), `tooSoon` under 100 ms, `invalidQuery`. A read: nothing is inserted.
+   */
+  fileSuggestions(sessionId: SessionId, query: string): Promise<Result<FileSuggestionView[]>>;
   /**
    * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
    * lines that resume the chat in the user's own terminal, and whether Dardanus's process

@@ -4,9 +4,16 @@
   // the result carried (a screenshot, a Read of an image) show as thumbnails first (W2-09).
   // A denial without a card says who denied it and why; a web search lists its result
   // links and a fetch its address (cli-features D6), each opened through the link dialog.
+  //
+  // W3-06b: rich cards from the structured result. A Read shows its excerpt with the
+  // file's own line numbers; an Edit or a Write its own patch with Review and Open; a shell
+  // call what the CLI said about it; an MCP call its resource links. Paths and web addresses
+  // in any output are links. The images moved under the row (ToolRow). The cards load with
+  // the first row that shows one (their own chunks).
   import CircleX from '@lucide/svelte/icons/circle-x';
-  import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import DiffView from '$lib/components/cards/DiffView.svelte';
+  import { editFacts, patchOf, readExcerpt, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
+  import { chatPaths } from '../paths';
   import { formatBytes } from '$lib/chat/composer';
   import { todosOf } from '$lib/chat/events';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
@@ -30,7 +37,21 @@
   let todos = $derived(
     tool.toolKind === 'todo' ? todosOf((tool.input as Record<string, Value> | null)?.todos) : [],
   );
-  let images = $derived(tool.result?.images ?? []);
+  let structured = $derived(tool.result?.structured ?? null);
+  let filePath = $derived.by(() => {
+    const f = tool.input as Record<string, Value> | null;
+    const p = f && typeof f === 'object' ? (f.file_path ?? f.notebook_path) : null;
+    return typeof p === 'string' ? p : null;
+  });
+  let read = $derived(tool.toolKind === 'read' ? readFacts(structured) : null);
+  let excerpt = $derived(read?.type === 'text' && tool.result ? readExcerpt(tool.result.text) : []);
+  let hunks = $derived(
+    (tool.toolKind === 'edit' || tool.toolKind === 'write') && !tool.denial ? patchOf(structured) : null,
+  );
+  let edit = $derived(editFacts(structured));
+  let shell = $derived(tool.toolKind === 'bash' ? shellFacts(structured) : null);
+  let resources = $derived(resourceLinks(structured));
+  const paths = chatPaths();
   let results = $derived(
     tool.toolKind === 'web' && tool.result && (tool.name === 'WebSearch' || tool.name === 'web_search')
       ? webLinks(tool.result.text)
@@ -41,7 +62,6 @@
     const f = tool.input as Record<string, Value> | null;
     return f && typeof f === 'object' && typeof f.url === 'string' ? safeHref(f.url) : null;
   });
-  let large = $state(false);
 </script>
 
 {#snippet outputBlock()}
@@ -58,9 +78,10 @@
       <p class="px-3.5 py-2 text-[12px] text-faint">{t('tool.noOutput')}</p>
     {:else}
       <pre
-        class="max-h-[420px] overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-body select-text [overflow-wrap:anywhere]">{full
-          ? body
-          : shown.text}</pre>
+        class="max-h-[420px] overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-body select-text [overflow-wrap:anywhere]"
+        data-tool-output>{#await import('./cards/OutputText.svelte')}{full
+            ? body
+            : shown.text}{:then m}<m.default text={full ? body : shown.text} />{/await}</pre>
       {#if shown.more || tool.result?.truncated}
         <div class="flex items-center gap-3 border-t border-border px-3.5 py-1.5 text-[11.5px]">
           {#if shown.more}
@@ -135,29 +156,23 @@
       </ul>
     </div>
   {/if}
-  {#if images.length > 0}
-    <div class="flex flex-wrap items-start gap-2" data-tool-images={images.length}>
-      {#each images as image, i (image.hash)}
-        <button
-          type="button"
-          class="overflow-hidden rounded-lg border border-border transition-[max-height] duration-150 hover:border-border-strong"
-          title={large ? t('attachment.shrink') : t('attachment.enlarge')}
-          aria-label={large ? t('attachment.shrink') : t('attachment.enlarge')}
-          aria-pressed={large}
-          onclick={() => (large = !large)}
-        >
-          <AttachmentImage
-            {image}
-            alt={t('attachment.toolImage', { index: i + 1 })}
-            class={large
-              ? 'max-h-[560px] w-auto max-w-full object-contain'
-              : 'h-40 w-auto max-w-[min(100%,360px)]'}
-          />
-        </button>
-      {/each}
-    </div>
-  {/if}
-  {#if diffs && diffs.length > 0}
+  {#if hunks && edit && filePath}
+    <!-- The CLI's own patch, with the file's real line numbers. -->
+    {#await import('./cards/PatchView.svelte') then m}
+      <m.default
+        {hunks}
+        facts={edit}
+        path={filePath}
+        shownPath={relativePath(filePath, cwd)}
+        sessionId={paths?.chatId ?? null}
+      />
+    {/await}
+    {#if tool.error}
+      <div class="overflow-hidden rounded-lg border border-border bg-code">
+        {@render outputBlock()}
+      </div>
+    {/if}
+  {:else if diffs && diffs.length > 0}
     <DiffView {diffs} />
     {#if tool.error}
       <div class="overflow-hidden rounded-lg border border-border bg-code">
@@ -182,6 +197,11 @@
         </li>
       {/each}
     </ul>
+  {:else if read && read.type === 'text' && excerpt.length > 0 && filePath && tool.result && !tool.error}
+    {@const result = tool.result}
+    {#await import('./cards/ReadCard.svelte') then m}
+      <m.default text={result.text} facts={read} path={filePath} />
+    {/await}
   {:else if tool.toolKind === 'bash'}
     <div class="overflow-hidden rounded-lg border border-border bg-code">
       <pre
@@ -189,6 +209,29 @@
           class="text-faint select-none"
           >$ </span>{input.text}</pre>
       {@render outputBlock()}
+      {#if shell && (shell.interrupted || shell.returnCode || shell.backgroundTaskId || shell.persistedPath)}
+        <p
+          class="flex flex-wrap gap-x-3 border-t border-border px-3.5 py-1.5 text-[11.5px] text-faint"
+          data-shell-facts
+        >
+          {#if shell.interrupted}<span class="text-state-attention">
+              {t('toolCard.shell.interrupted')}
+            </span>{/if}
+          {#if shell.returnCode}<span><VisibleText text={shell.returnCode} /></span>{/if}
+          {#if shell.backgroundTaskId}<span>
+              {t('toolCard.shell.background', { id: shell.backgroundTaskId })}
+            </span>{/if}
+          {#if shell.persistedPath}
+            <!-- Shown, never opened: the CLI's own file. -->
+            <span class="min-w-0 truncate" title={shell.persistedPath}>
+              {t('toolCard.shell.persisted', {
+                size: shell.persistedBytes !== null ? formatBytes(shell.persistedBytes) : '',
+              })}
+              <span class="font-mono">{shell.persistedPath}</span>
+            </span>
+          {/if}
+        </p>
+      {/if}
     </div>
   {:else}
     <div class="overflow-hidden rounded-lg border border-border bg-code">
@@ -202,5 +245,27 @@
       {/if}
       {@render outputBlock()}
     </div>
+  {/if}
+  {#if read && read.type !== 'text' && read.type !== 'pdf' && read.type !== 'parts'}
+    <p class="text-[11.5px] text-faint tabular-nums" data-read-facts={read.type}>
+      {#if read.type === 'image'}
+        {[
+          read.width !== null && read.height !== null ? `${read.width} × ${read.height}` : null,
+          read.mediaType,
+          read.bytes !== null ? formatBytes(read.bytes) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      {:else if read.type === 'notebook'}
+        {t('toolCard.read.notebook', { count: read.cells ?? 0 })}
+      {:else}
+        {t('toolCard.read.unchanged')}
+      {/if}
+    </p>
+  {/if}
+  {#if resources.length > 0}
+    {#await import('./cards/ResourceLinks.svelte') then m}
+      <m.default links={resources} />
+    {/await}
   {/if}
 </div>

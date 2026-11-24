@@ -507,6 +507,11 @@ pub enum ReadRequest {
     /// The rules the session applies, with their sources, its workspace folders, managed-only
     /// and the settings files it skipped (W3-07): an open Permissions view, on open only.
     ListPermissionRules,
+    /// The CLI's own `@` matches for what the user types in the composer's `@` picker
+    /// (W3-06b; D1: while the picker is open, debounced, at most every 100 ms).
+    FileSuggestions {
+        query: String,
+    },
 }
 
 impl ReadRequest {
@@ -518,6 +523,7 @@ impl ReadRequest {
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
             ReadRequest::ListPermissionRules => ControlSubtype::ListPermissionRules,
+            ReadRequest::FileSuggestions { .. } => ControlSubtype::FileSuggestions,
         }
     }
 
@@ -543,6 +549,8 @@ impl ReadRequest {
             ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
             // shape: sdk.d.ts:5125-5127, no fields.
             ReadRequest::ListPermissionRules => json!({ "subtype": "list_permission_rules" }),
+            // shape: sdk.d.ts:4247 (`file_suggestions {query}`); V2 checks the reply.
+            ReadRequest::FileSuggestions { query } => json!({ "subtype": "file_suggestions", "query": query }),
         }
     }
 }
@@ -558,6 +566,8 @@ impl ControlSubtype {
                 Some(Duration::from_secs(1))
             }
             ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
+            // The `@` picker sends one per pause in the typing (150 ms in the UI).
+            ControlSubtype::FileSuggestions => Some(Duration::from_millis(100)),
             _ => None,
         }
     }
@@ -1251,6 +1261,7 @@ mod tests {
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
             ReadRequest::ListPermissionRules,
+            ReadRequest::FileSuggestions { query: "src/ma".into() },
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1467,6 +1478,7 @@ mod tests {
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
             ReadRequest::ListPermissionRules,
+            ReadRequest::FileSuggestions { query: "q".into() },
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [

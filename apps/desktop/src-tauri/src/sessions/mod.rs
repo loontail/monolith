@@ -42,6 +42,7 @@ pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod manage;
+pub(crate) mod mentions;
 pub(crate) mod options;
 pub(crate) mod permissions;
 pub(crate) mod tasks;
@@ -426,6 +427,7 @@ mod tests {
             ".chat.mcp_view(",
             ".chat.mcp_toggle(",
             ".chat.mcp_reconnect(",
+            ".chat.file_suggestions(",
             ".chat.permission_rules(",
         ];
         let sources = production_sources();

@@ -21,11 +21,14 @@
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, chatActions, layout, lineage, links, sessions, ui } from '$lib/stores';
-  import { targetId } from '$lib/layout/tabs';
-  import { resolvePath, touchedPaths, type Resolved } from '$lib/workspace/links';
-  import { workspace } from '$lib/workspace';
+  import { accounts, app, chatActions, lineage, links, sessions, ui } from '$lib/stores';
+  import { createResolver, touchedPaths } from '$lib/workspace/links';
+  import { fileUrl, workspace } from '$lib/workspace';
+  import { openResolved } from '$lib/workspace/open';
+  import { viewerOf } from '$lib/workspace/preview';
+  import { setMarkdownImages } from './markdown/images';
   import { setChatPaths } from './chat/paths';
+  import { PathMenuState } from './chat/pathMenuState.svelte';
   import ActivityLine from './activity/ActivityLine.svelte';
   import KeptNote from './activity/KeptNote.svelte';
   import LineageDivider from './chat/LineageDivider.svelte';
@@ -52,30 +55,30 @@
   let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
 
   // Paths in this chat open as tabs (docs/design/ide-layout.md §7): resolved by the core in
-  // the chat's roots, else the one file the chat touched that ends with the path.
-  // A cache of this view's resolved paths, not state.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const found = new Map<string, Resolved>();
+  // the chat's roots, else the one file the chat touched that ends with the path. W3-06b:
+  // the rows on screen resolve together (one batch per tick), a file opens in the tab its
+  // kind wants (a viewer, or the source at a line), a right click opens the path menu, and
+  // a Markdown image inside the roots loads through `dardanus-fs`.
+  const resolver = createResolver(workspace, { kind: 'chat', id: untrack(() => chat.session.id) }, () => {
+    const timeline = live?.timeline;
+    const tools = timeline ? [...timeline.edits, ...timeline.items.filter((i) => 'toolKind' in i)] : [];
+    return touchedPaths(tools.map((tool) => ('input' in tool ? tool.input : null)));
+  });
+  const pathMenu = new PathMenuState();
   setChatPaths({
-    resolve: async (path) => {
-      const hit = found.get(path);
-      if (hit) return hit;
-      const timeline = live?.timeline;
-      const tools = timeline ? [...timeline.edits, ...timeline.items.filter((i) => 'toolKind' in i)] : [];
-      const touched = touchedPaths(tools.map((tool) => ('input' in tool ? tool.input : null)));
-      const resolved = await resolvePath(workspace, { kind: 'chat', id }, path, touched);
-      if (resolved) found.set(path, resolved);
-      return resolved;
-    },
-    open: (resolved, line, options) => {
-      if (resolved.isDir) return;
-      const target = resolved.target;
-      const title = target.path.split('/').pop() || target.base;
-      const { keep, background, find } = options;
-      layout.open(
-        { id: targetId('file', target), kind: 'file', title, target, line, find },
-        { keep, background },
-      );
+    chatId: untrack(() => chat.session.id),
+    resolve: (path) => resolver.resolve(path),
+    peek: (path) => resolver.peek(path),
+    open: (resolved, line, options) => openResolved(resolved, line, options),
+    menu: (event, item) => pathMenu.show(event, item),
+  });
+  setMarkdownImages({
+    resolve: async (href) => {
+      const resolved = await resolver.resolve(href);
+      const viewer = resolved && !resolved.isDir ? viewerOf(resolved.target.path, resolved.stat) : null;
+      return resolved && (viewer === 'image' || viewer === 'svg')
+        ? fileUrl(resolved.root, resolved.target.path)
+        : null;
     },
   });
 
@@ -378,4 +381,10 @@
       {/if}
     </div>
   </section>
+  {#if pathMenu.used}
+    <!-- The path menu loads the first time it opens (W3-06b). -->
+    {#await import('./chat/PathMenu.svelte') then m}
+      <m.default menu={pathMenu} sessionId={id} {cwd} />
+    {/await}
+  {/if}
 </div>

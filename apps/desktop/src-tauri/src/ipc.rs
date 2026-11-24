@@ -239,6 +239,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
+            // W3-06b: the composer's @ picker (sessions/mentions.rs).
+            crate::sessions::mentions::session_file_suggestions,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
