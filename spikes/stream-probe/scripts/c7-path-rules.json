@@ -1,0 +1,58 @@
+{
+ "purpose": "Part C, no turn: Edit and Write path deny rules from --settings and --disallowedTools, and their sources",
+ "cwd": "v1-git",
+ "files": {},
+ "settings_extra": {
+  "permissions": {
+   "deny": [
+    "Edit(//c/v1-none/**)",
+    "Write(//c/v1-none/**)"
+   ]
+  }
+ },
+ "args": [
+  "--session-id",
+  "{{uuid:c7}}",
+  "--model",
+  "haiku",
+  "--permission-mode",
+  "default",
+  "--disallowedTools",
+  "Edit(//c/v1-cli/**),Write(//c/v1-cli/**)"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1"
+ },
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "control": {
+    "subtype": "list_permission_rules"
+   },
+   "id": "lr"
+  },
+  {
+   "await_response": "lr",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 30
+  }
+ ],
+ "name": "c7-path-rules"
+}

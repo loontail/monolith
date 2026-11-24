@@ -1,0 +1,168 @@
+{
+ "name": "b2-resume",
+ "purpose": "Part B: resume with --model default and --add-dir, rules after a resume, images, PDF and todo tools",
+ "cwd": "v1-a",
+ "allow_project_settings": true,
+ "files": {},
+ "args": [
+  "--resume",
+  "{{state:last_init_session.b1-main}}",
+  "--model",
+  "default",
+  "--permission-mode",
+  "default",
+  "--add-dir",
+  "{{scratch}}\u000b1-extra"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
+  "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1"
+ },
+ "settings_env": {
+  "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"
+ },
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "control": {
+    "subtype": "get_settings"
+   },
+   "id": "gs0"
+  },
+  {
+   "await_response": "gs0",
+   "timeout": 30
+  },
+  {
+   "control": {
+    "subtype": "set_model",
+    "model": "haiku"
+   },
+   "id": "sm"
+  },
+  {
+   "await_response": "sm",
+   "timeout": 30
+  },
+  {
+   "transcript_of": "{{state:last_init_session.b1-main}}"
+  },
+  {
+   "user": "Read {{scratch}}\u000b1-extra\\extra.txt with the Read tool. Then run these Bash commands one at a time, each as its own Bash call: touch local.txt ; mkdir userdir -p ; cp notes.txt sess.txt . Then reply with only the first word of the file you read.",
+   "uuid": "{{uuid:r1}}"
+  },
+  {
+   "await_permission": "*",
+   "timeout": 60,
+   "optional": true,
+   "save_as": "b2.perm1",
+   "answer": {
+    "behavior": "allow"
+   }
+  },
+  {
+   "await_permission": "*",
+   "timeout": 20,
+   "optional": true,
+   "save_as": "b2.perm2",
+   "answer": {
+    "behavior": "allow"
+   }
+  },
+  {
+   "await_permission": "*",
+   "timeout": 20,
+   "optional": true,
+   "save_as": "b2.perm3",
+   "answer": {
+    "behavior": "allow"
+   }
+  },
+  {
+   "await_permission": "*",
+   "timeout": 20,
+   "optional": true,
+   "save_as": "b2.perm4",
+   "answer": {
+    "behavior": "allow"
+   }
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 120
+  },
+  {
+   "user": [
+    {
+     "type": "text",
+     "text": "In one short line: what color is the image, and what word is in the PDF? Then create one task 'demo' with TaskCreate and mark it completed with TaskUpdate."
+    },
+    {
+     "type": "image",
+     "source": {
+      "type": "base64",
+      "media_type": "image/png",
+      "data": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGO4IydHEmIY1TCqYfhqAACaMxgQdGu1YAAAAABJRU5ErkJggg=="
+     }
+    },
+    {
+     "type": "document",
+     "source": {
+      "type": "base64",
+      "media_type": "application/pdf",
+      "data": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAyMDAgMTAwXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzOSA+PgpzdHJlYW0KQlQgL0YxIDE4IFRmIDIwIDUwIFRkIChIRUxMTyBQREYpIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwMzMwIDAwMDAwIG4gCnRyYWlsZXIgPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDAwCiUlRU9GCg=="
+     },
+     "title": "hello.pdf"
+    }
+   ],
+   "uuid": "{{uuid:r2}}"
+  },
+  {
+   "await_permission": "*",
+   "timeout": 15,
+   "optional": true,
+   "answer": {
+    "behavior": "allow"
+   }
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 120
+  },
+  {
+   "control": {
+    "subtype": "get_settings"
+   },
+   "id": "gs"
+  },
+  {
+   "await_response": "gs",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 30
+  },
+  {
+   "transcript_of": "{{state:last_init_session.b1-main}}"
+  }
+ ]
+}

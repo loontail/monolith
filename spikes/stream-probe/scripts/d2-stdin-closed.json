@@ -1,0 +1,56 @@
+{
+ "name": "d2-stdin-closed",
+ "purpose": "Part D: stdin closed while a background Bash runs; how long the process stays (default ceiling)",
+ "cwd": "v1-e",
+ "files": {},
+ "args": [
+  "--session-id",
+  "{{uuid:d2}}",
+  "--model",
+  "haiku",
+  "--permission-mode",
+  "default"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
+  "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1"
+ },
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "auto_answer": {
+    "Bash": {
+     "behavior": "allow",
+     "contains": "ping -n 1500"
+    }
+   }
+  },
+  {
+   "user": "Call Bash with command `ping -n 1500 127.0.0.1` and run_in_background true, then reply with only STARTED. Call no other tool.",
+   "uuid": "{{uuid:d2m}}"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 180
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 1800
+  }
+ ]
+}
