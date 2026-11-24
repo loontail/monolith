@@ -18,7 +18,10 @@ import { MockWorld } from './world';
 
 export { FLAGS, MOCK_AREAS } from './areas';
 
-/** Puts the mocks behind `api` and the runtime, then applies `open:<id>` / `panel:<tab>`. */
+/**
+ * Puts the mocks behind `api` and the runtime, then applies `open:<id>` / `panel:<tab>` /
+ * `unseen:<id>` (a result the user has not opened yet, as a live finished turn leaves it).
+ */
 export async function installDevMocks(scenario: string): Promise<void> {
   if (!import.meta.env.DEV) return;
   const flags = new Set(
@@ -36,6 +39,7 @@ export async function installDevMocks(scenario: string): Promise<void> {
       const chat = world.chats.find((c) => c.id === id);
       if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
     }
+    if (flag.startsWith('unseen:')) ui.resultArrived(flag.slice(7));
     if (flag.startsWith('panel:')) {
       const tab = panelTabOf(flag.slice(6));
       if (tab)

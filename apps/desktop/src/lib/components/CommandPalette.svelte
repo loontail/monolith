@@ -19,7 +19,7 @@
   import { Command, Dialog as DialogPrimitive } from 'bits-ui';
   import type { Component } from 'svelte';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
-  import { chatState, lastActivity } from '$lib/chats';
+  import { lastActivity, rowState } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { SHORTCUT_KEYS } from '$lib/keys';
@@ -111,7 +111,7 @@
     if (counts.some((s) => !s.session.archived && s.session.status.state === 'background')) {
       list.push({ id: 'background', label: t('cmd.filterBackground'), token: 'is:background', icon: Layers });
     }
-    if (counts.some((s) => !s.session.archived && chatState(s.session.status) === 'attention')) {
+    if (counts.some((s) => !s.session.archived && rowState(s) === 'attention')) {
       list.push({
         id: 'needs-you',
         label: t('cmd.filterNeedsYou'),
@@ -144,7 +144,10 @@
         : app.projects.slice(0, 6),
   );
   let shownChats = $derived.by((): SessionListItem[] => {
-    const ctx = { projectName: (item: SessionListItem) => app.project(item.session.projectId)?.name ?? '' };
+    const ctx = {
+      projectName: (item: SessionListItem) => app.project(item.session.projectId)?.name ?? '',
+      unseen: (item: SessionListItem) => ui.unseen.has(item.session.id),
+    };
     const list = searching
       ? app.sessions.filter((s) => matchesChat(s, parsed, ctx))
       : app.sessions.filter((s) => !s.session.archived);
@@ -264,7 +267,7 @@
                       class={item}
                       onSelect={() => run(() => ui.openChat(chat.session.id, chat.session.projectId))}
                     >
-                      <StateIcon state={chatState(chat.session.status)} />
+                      <StateIcon state={rowState(chat, ui.unseen.has(chat.session.id))} />
                       <span class="min-w-0 flex-1 truncate">{chat.session.title}</span>
                       <span class="max-w-[35%] truncate text-[12px] text-faint">
                         {app.project(chat.session.projectId)?.name ?? ''}

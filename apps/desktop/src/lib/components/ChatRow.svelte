@@ -3,7 +3,7 @@
   // under the project's tree line, the state first, then the title in muted, smaller type
   // than the project's name, then the account's colour. The open chat is bright, with a
   // short bar on the tree line. Badges come from the sidebar slots (./sidebar/slots.ts).
-  import { chatState, safeColor } from '$lib/chats';
+  import { rowState, safeColor } from '$lib/chats';
   import type { SessionListItem } from '$lib/ipc/client';
   import { ui } from '$lib/stores';
   import { cn } from '$lib/utils';
@@ -33,7 +33,7 @@
   {#each slots.leading as badge (badge.id)}
     <badge.component {item} />
   {/each}
-  <StateIcon state={chatState(item.session.status)} />
+  <StateIcon state={rowState(item, ui.unseen.has(item.session.id))} />
   {#each slots.glyphs as glyph (glyph.id)}
     <glyph.component {item} />
   {/each}

@@ -9,6 +9,7 @@ import {
   initials,
   loginState,
   projectChatCount,
+  rowState,
   safeColor,
   visibleChats,
   VISIBLE_CHATS,
@@ -63,8 +64,30 @@ describe('chatState', () => {
     expect(chatState({ state: 'background' })).toBe('working');
     expect(chatState({ state: 'blocked', kind: 'question' })).toBe('attention');
     expect(chatState({ state: 'failed' })).toBe('error');
-    expect(chatState({ state: 'exited' })).toBe('done');
+    // A chat without a process is idle, not done: its next message resumes it (UX-P1-done).
+    expect(chatState({ state: 'exited' })).toBe('idle');
     expect(chatState({ state: 'idle' })).toBe('idle');
+  });
+
+  it('gives each row one state, in order of what the user must do', () => {
+    const exited = { status: { state: 'exited' as const } };
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }))).toBe('working');
+    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'dialog' } }))).toBe('attention');
+    // An open card needs the user even before the status says so.
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }, 0, { openInteractions: 1 }))).toBe(
+      'attention',
+    );
+    expect(rowState(chat('a', 'p', { status: { state: 'failed' } }, 0, { openInteractions: 1 }))).toBe(
+      'error',
+    );
+    expect(rowState(chat('a', 'p', exited))).toBe('idle');
+    expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }))).toBe('interrupted');
+    // Only an exited chat can be interrupted (a later run clears it).
+    expect(rowState(chat('a', 'p', {}, 0, { interrupted: true }))).toBe('idle');
+    expect(rowState(chat('a', 'p'), true)).toBe('result');
+    expect(rowState(chat('a', 'p', exited), true)).toBe('result');
+    expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
   });
 });
 

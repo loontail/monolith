@@ -2,11 +2,24 @@
 
 import type { Profile, ProjectId, SessionListItem, SessionStatus } from '$lib/ipc/client';
 
-/** What a chat's state means to the user; each also has an icon or text, never hue alone. */
-export type ChatState = 'working' | 'attention' | 'error' | 'done' | 'idle';
+/**
+ * What a chat's state means to the user (ux-audit P1-5); each also has an icon or text,
+ * never hue alone. Process facts (running or not) are not states: a chat without a process
+ * is idle, not done. `interrupted`: an app exit cut its turn or wait; `result`: a finished
+ * answer the user has not opened yet (the sidebar's "•").
+ */
+export type ChatState = 'working' | 'attention' | 'error' | 'interrupted' | 'result' | 'idle';
 
-export const CHAT_STATES: readonly ChatState[] = ['working', 'attention', 'error', 'done', 'idle'];
+export const CHAT_STATES: readonly ChatState[] = [
+  'working',
+  'attention',
+  'error',
+  'interrupted',
+  'result',
+  'idle',
+];
 
+/** The state a stored status alone says (no `interrupted` or `result`: see `rowState`). */
 export function chatState(status: SessionStatus): ChatState {
   switch (status.state) {
     case 'starting':
@@ -17,11 +30,26 @@ export function chatState(status: SessionStatus): ChatState {
       return 'attention';
     case 'failed':
       return 'error';
-    case 'exited':
-      return 'done';
     default:
+      // `exited` included: the chat resumes with its next message (UX-P1-done).
       return 'idle';
   }
+}
+
+/**
+ * A chat row's state, in this order: working, needs you (a block or an open card), failed,
+ * interrupted by an app exit, a result not yet seen (`unseen`, the UI's own record), idle.
+ * The project counts use the same function, so they always match the rows.
+ */
+export function rowState(
+  item: Pick<SessionListItem, 'session' | 'openInteractions'> & { interrupted?: boolean },
+  unseen = false,
+): ChatState {
+  const state = chatState(item.session.status);
+  if (state === 'attention' || (state !== 'error' && item.openInteractions > 0)) return 'attention';
+  if (state !== 'idle') return state;
+  if (item.session.status.state === 'exited' && item.interrupted === true) return 'interrupted';
+  return unseen ? 'result' : 'idle';
 }
 
 /** Most recent activity first. */

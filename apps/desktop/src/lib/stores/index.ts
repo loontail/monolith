@@ -26,6 +26,7 @@ export const sessions = new SessionsStore(runtime, {
   projectOf: (id) => app.chat(id)?.session.projectId ?? null,
   profileOf: (id) => app.chat(id)?.session.profileId ?? null,
   titleOf: (id) => app.chat(id)?.session.title ?? '',
+  resultArrived: (id) => ui.resultArrived(id),
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);

@@ -168,6 +168,8 @@ export interface SessionHooks {
   profileOf?(id: SessionId): ProfileId | null;
   /** The chat's stored title ('' when it has none yet). */
   titleOf?(id: SessionId): string;
+  /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
+  resultArrived?(id: SessionId): void;
 }
 
 const outgoing = (text: string, attachments: readonly DraftAttachment[]): OutgoingMessage => ({
@@ -662,6 +664,10 @@ export class SessionsStore {
       case 'processStarted':
         if (!session.replaying) session.running = true;
         session.exitCode = null;
+        break;
+      case 'turnCompleted':
+        // News only when it happens, not when an opened chat replays its history.
+        if (!session.replaying) this.#hooks.resultArrived?.(session.id);
         break;
       case 'processExited': {
         session.running = false;

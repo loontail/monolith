@@ -1,7 +1,8 @@
 <script lang="ts">
-  // A chat's state: a small icon plus its name for assistive tech; hue is never the only cue.
+  // A chat's state: a small icon plus its name for assistive tech and a tooltip; hue is
+  // never the only cue (ui-v2 3). Working pulses; a new result is a solid dot; idle a ring.
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  import CirclePause from '@lucide/svelte/icons/circle-pause';
   import CircleX from '@lucide/svelte/icons/circle-x';
   import type { ChatState } from '$lib/chats';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -13,15 +14,25 @@
     working: 'chat.state.working',
     attention: 'chat.state.attention',
     error: 'chat.state.error',
-    done: 'chat.state.done',
+    interrupted: 'chat.state.interrupted',
+    result: 'chat.state.result',
     idle: 'chat.state.idle',
   };
+  // A longer tooltip where the name alone does not say why.
+  const hint: Partial<Record<ChatState, MessageKey>> = {
+    interrupted: 'chat.state.interruptedHint',
+    result: 'chat.state.resultHint',
+  };
+  let name = $derived(i18n.t(label[state]));
+  let tip = $derived(i18n.t(hint[state] ?? label[state]));
 </script>
 
 <span
   class={cn('inline-grid size-3.5 shrink-0 place-items-center', className)}
   role="img"
-  aria-label={i18n.t(label[state])}
+  aria-label={name}
+  title={tip}
+  data-state={state}
 >
   {#if state === 'working'}
     <span class="working size-2 rounded-full bg-state-working"></span>
@@ -29,8 +40,10 @@
     <CircleAlert class="size-3.5 text-state-attention" strokeWidth={2.25} />
   {:else if state === 'error'}
     <CircleX class="size-3.5 text-state-error" strokeWidth={2.25} />
-  {:else if state === 'done'}
-    <CircleCheck class="size-3.5 text-state-done" strokeWidth={2.25} />
+  {:else if state === 'interrupted'}
+    <CirclePause class="size-3.5 text-muted-foreground" strokeWidth={2.25} />
+  {:else if state === 'result'}
+    <span class="size-[7px] rounded-full bg-state-done"></span>
   {:else}
     <span class="size-2 rounded-full border-[1.5px] border-state-idle"></span>
   {/if}

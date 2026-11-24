@@ -1,9 +1,10 @@
 // View state of the window: sidebar, palette, settings dialog, the open chat and its
-// panels, and which projects are expanded.
+// panels, which projects are expanded and which chats hold a result not yet seen.
 
 import { SvelteSet } from 'svelte/reactivity';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { ProjectId } from '$lib/ipc/client';
+import type { SessionId } from '$lib/runtime/types';
 
 /**
  * A registry entry: an id the view state keeps and the label of its button. Each view
@@ -41,20 +42,25 @@ export function panelTabOf(name: string): PanelTab | null {
 
 /** Where the expanded projects are remembered (a per-window convenience, not a setting). */
 const EXPANDED_KEY = 'dardanus.sidebar.expanded';
+/** Where the chats with a result not yet seen are remembered (the same kind of convenience). */
+const UNSEEN_KEY = 'dardanus.sidebar.unseen';
+const MAX_IDS = 500;
 
-function loadExpanded(): string[] {
+function loadIds(key: string): string[] {
   try {
-    const raw = globalThis.localStorage?.getItem(EXPANDED_KEY);
+    const raw = globalThis.localStorage?.getItem(key);
     const list: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string').slice(0, 500) : [];
+    return Array.isArray(list)
+      ? list.filter((x): x is string => typeof x === 'string').slice(0, MAX_IDS)
+      : [];
   } catch {
     return [];
   }
 }
 
-function saveExpanded(ids: Iterable<string>): void {
+function saveIds(key: string, ids: Iterable<string>): void {
   try {
-    globalThis.localStorage?.setItem(EXPANDED_KEY, JSON.stringify([...ids]));
+    globalThis.localStorage?.setItem(key, JSON.stringify([...ids].slice(-MAX_IDS)));
   } catch {
     // No storage (private window, tests): the set lives for this run.
   }
@@ -75,7 +81,9 @@ export class UiStore {
   terminalFocused = $state(false);
   panelOpen = $state(false);
   panelTab = $state<PanelTab>('changes');
-  expanded = new SvelteSet<ProjectId>(loadExpanded());
+  expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
+  /** Chats with a finished answer the user has not opened yet (the sidebar's "•"). */
+  unseen = new SvelteSet<SessionId>(loadIds(UNSEEN_KEY));
   /** Projects whose chat list shows every chat, not only the first few. */
   showAll = new SvelteSet<ProjectId>();
   /** The project being renamed or removed (their dialogs). */
@@ -111,15 +119,23 @@ export class UiStore {
 
   openChat(id: string, projectId: ProjectId): void {
     this.chatId = id;
+    if (this.unseen.delete(id)) saveIds(UNSEEN_KEY, this.unseen);
     if (!this.expanded.has(projectId)) {
       this.expanded.add(projectId);
-      saveExpanded(this.expanded);
+      saveIds(EXPANDED_KEY, this.expanded);
     }
   }
 
   toggleExpanded(id: ProjectId): void {
     if (this.expanded.has(id)) this.expanded.delete(id);
     else this.expanded.add(id);
-    saveExpanded(this.expanded);
+    saveIds(EXPANDED_KEY, this.expanded);
+  }
+
+  /** A chat finished an answer (a live `turnCompleted`): marked unless it is open. */
+  resultArrived(id: SessionId): void {
+    if (this.chatId === id || this.unseen.has(id)) return;
+    this.unseen.add(id);
+    saveIds(UNSEEN_KEY, this.unseen);
   }
 }

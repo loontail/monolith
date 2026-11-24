@@ -1,22 +1,24 @@
 // The command palette's query language (docs/design/ui-v2.md 2.8, R2): free words match
 // titles and labels; filter tokens narrow the chat list. Tokens are `key:value`, with
 // `key:"two words"` for values that contain spaces:
-//   account:<profile name>  vendor:<claude>  state:<working|needs-you|error|done|idle>
+//   account:<profile name>  vendor:<claude>
+//   state:<working|needs-you|error|interrupted|new|idle>
 //   is:<archived|background>  project:<project name>
 
-import { chatState, type ChatState } from '$lib/chats';
+import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
 
 export type FilterKey = 'account' | 'vendor' | 'state' | 'is' | 'project';
 
 export const FILTER_KEYS: readonly FilterKey[] = ['account', 'vendor', 'state', 'is', 'project'];
 
-/** The `state:` words; "needs-you" is the attention state. */
+/** The `state:` words; "needs-you" is the attention state, "new" a result not yet seen. */
 export const STATE_WORDS: Readonly<Record<ChatState, string>> = {
   working: 'working',
   attention: 'needs-you',
   error: 'error',
-  done: 'done',
+  interrupted: 'interrupted',
+  result: 'new',
   idle: 'idle',
 };
 
@@ -69,6 +71,8 @@ export function filterToken(key: FilterKey, value: string): string {
 
 export interface ChatContext {
   projectName: (item: SessionListItem) => string;
+  /** A result the user has not opened yet (the sidebar's "•"). */
+  unseen?: (item: SessionListItem) => boolean;
 }
 
 /** Whether a chat matches the query. Archived chats match only with `is:archived`. */
@@ -78,7 +82,7 @@ export function matchesChat(item: SessionListItem, parsed: ParsedQuery, ctx: Cha
   for (const { key, value } of parsed.filters) {
     if (key === 'account' && !item.profileLabel.toLocaleLowerCase().includes(value)) return false;
     if (key === 'vendor' && item.session.providerId.toLocaleLowerCase() !== value) return false;
-    if (key === 'state' && STATE_WORDS[chatState(item.session.status)] !== value) return false;
+    if (key === 'state' && STATE_WORDS[rowState(item, ctx.unseen?.(item))] !== value) return false;
     if (key === 'project' && !ctx.projectName(item).toLocaleLowerCase().includes(value)) return false;
     if (key === 'is' && value === 'background' && item.session.status.state !== 'background') return false;
   }
