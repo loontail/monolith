@@ -698,6 +698,54 @@ export function cardHeadline(
   }
 }
 
+/** What a tool's call asks for, in Dardanus's words (2.1.331 sends no `title`, V1 F16). */
+const TOOL_ASK: Readonly<Record<string, MessageKey>> = {
+  Bash: 'card.ask.command',
+  PowerShell: 'card.ask.command',
+  Read: 'card.ask.read',
+  Edit: 'card.ask.edit',
+  MultiEdit: 'card.ask.edit',
+  Write: 'card.ask.write',
+  NotebookEdit: 'card.ask.notebook',
+  Glob: 'card.ask.search',
+  Grep: 'card.ask.search',
+  WebFetch: 'card.ask.fetch',
+  WebSearch: 'card.ask.webSearch',
+  Skill: 'card.ask.skill',
+  Agent: 'card.ask.agent',
+  Task: 'card.ask.agent',
+};
+
+/**
+ * A permission card's title without the CLI's own sentence: its display name when that is not
+ * just the tool's, else what the tool does; null when the tool's name says it best (a
+ * Workflow's name, an MCP tool).
+ */
+export function askTitle(
+  p: Pick<PermissionPayload, 'tool' | 'displayTitle' | 'displayName'>,
+): { text: string } | { key: MessageKey } | null {
+  if (p.displayTitle) return null;
+  if (p.displayName && p.displayName !== p.tool) return { text: p.displayName };
+  const key = TOOL_ASK[p.tool];
+  return key ? { key } : null;
+}
+
+/**
+ * The line under the command or path: the CLI's description, else the one the call carries
+ * (Bash's `description`); null when it only repeats what is shown above it (V1: the command
+ * itself, or the path with `~` for the home folder).
+ */
+export function askDescription(p: Pick<PermissionPayload, 'tool' | 'input' | 'description'>): string | null {
+  const own = asStr(asObj(p.input)?.description)?.trim() ?? '';
+  const text = p.description ?? (own === '' ? null : own);
+  if (text === null) return null;
+  const fold = (t: string) => t.replaceAll('\\', '/').toLowerCase();
+  const shown = fold(commandText(p.tool, p.input));
+  const said = fold(text);
+  const repeats = said.startsWith('~') ? shown.endsWith(said.slice(1)) : shown === said;
+  return repeats ? null : text;
+}
+
 /**
  * Requests this build cannot show, or that offer no option: they are shown read-only and
  * the CLI denies the call when it times out (nothing is ever approved by the app).

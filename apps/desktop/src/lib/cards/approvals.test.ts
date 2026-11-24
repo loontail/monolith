@@ -28,7 +28,9 @@ import { chat } from '$lib/testing';
 import { DIFF_ROW_CAP, editDiffs, foldContext, lineDiff, MAX_DIFF_CELLS, MAX_SYNC_CELLS } from './diff';
 import {
   answerFor,
+  askDescription,
   askedBecause,
+  askTitle,
   capText,
   cardGuard,
   cardHeadline,
@@ -442,6 +444,49 @@ describe('plans (ux-audit P1-6)', () => {
     expect(card).toContain('data-question-other="q0"');
     expect(card).toContain('data-question-other="q1"');
     expect(card).not.toContain('data-card-note');
+  });
+});
+
+describe('a card without the CLI’s own sentence reads well (F16)', () => {
+  // V1: no `title`, `display_name` is the tool's name.
+  const real = (tool: string, input: Record<string, string>, extra: Record<string, string> = {}) => ({
+    ...permissionCard('s1', NOW),
+    title: tool,
+    payload: {
+      ...(permissionCard('s1', NOW).payload as Record<string, never>),
+      toolName: tool,
+      toolInput: input,
+      displayName: tool,
+      displayTitle: null,
+      ...extra,
+    },
+  });
+
+  it('names what it asks for; the eyebrow names the tool', () => {
+    const bash = html(entry(real('Bash', { command: 'touch local.txt' })));
+    expect(bash).toMatch(/<h3[^>]*>\s*Run a command\s*<\/h3>/u);
+    expect(bash).toMatch(/normal-case">\s*Bash/u);
+    expect(html(entry(real('Read', { file_path: 'C:\\x\\a.txt' })))).toMatch(/Read a file\s*<\/h3>/u);
+    // A tool of its own keeps its name; a display name that says more wins.
+    expect(html(entry(real('mcp__db__query', {})))).toMatch(/mcp__db__query\s*<\/h3>/u);
+    expect(askTitle({ tool: 'Bash', displayTitle: null, displayName: 'Bash command' })).toEqual({
+      text: 'Bash command',
+    });
+    expect(
+      askTitle({ tool: 'Bash', displayTitle: 'Claude wants to run ls', displayName: 'Bash' }),
+    ).toBeNull();
+  });
+
+  it('does not repeat the command or the path as its description', () => {
+    const described = (tool: string, input: Record<string, string>, description: string | null) =>
+      askDescription({ tool, input, description });
+    expect(described('Bash', { command: 'ping -n 100 127.0.0.1' }, 'ping -n 100 127.0.0.1')).toBeNull();
+    expect(described('Bash', { command: 'touch a' }, 'Create empty file a')).toBe('Create empty file a');
+    expect(described('Bash', { command: 'touch a', description: 'Create a' }, null)).toBe('Create a');
+    const path = 'C:\\Users\\<user>\\AppData\\x\\extra.txt';
+    expect(described('Read', { file_path: path }, '~\\AppData\\x\\extra.txt')).toBeNull();
+    expect(described('Read', { file_path: path }, path)).toBeNull();
+    expect(described('Read', { file_path: path }, null)).toBeNull();
   });
 });
 

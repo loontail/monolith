@@ -29,6 +29,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import {
     answerFor,
+    askTitle,
     cannotAnswer,
     cardGuard,
     cardHeadline,
@@ -169,11 +170,17 @@
     sessions.focusRequest = null;
   });
 
+  // Without the CLI's own sentence (2.1.331 sends none), what the tool does (F16).
+  let asks = $derived.by((): string | null => {
+    if (kind !== 'permission' || cardVariant(request) !== 'permission') return null;
+    const ask = askTitle(perm);
+    return ask && ('key' in ask ? t(ask.key) : ask.text);
+  });
   let title = $derived(
     kind === 'elicitation' && elicitation
       ? (elicitation.displayTitle ??
           t('card.elicitation.asks', { server: elicitation.displayName ?? elicitation.server }))
-      : cardHeadline(request),
+      : (asks ?? cardHeadline(request)),
   );
   // An answered URL-mode elicitation waits for its server's confirmation.
   let urlConfirm = $derived.by(() => {
@@ -185,9 +192,11 @@
     const server = elicitation.displayName ?? elicitation.server;
     return { done, text: t(done ? 'card.elicitation.confirmed' : 'card.elicitation.waiting', { server }) };
   });
-  // With the CLI's own sentence as the title, the eyebrow names the tool.
+  // With a sentence as the title, the eyebrow names the tool.
   let eyebrowTool = $derived(
-    kind === 'permission' && perm.displayTitle && cardVariant(request) === 'permission' ? perm.tool : null,
+    kind === 'permission' && (perm.displayTitle || asks) && cardVariant(request) === 'permission'
+      ? perm.tool
+      : null,
   );
 
   // "Always" rules: where the user chose to save each (the CLI's suggestion until picked).
