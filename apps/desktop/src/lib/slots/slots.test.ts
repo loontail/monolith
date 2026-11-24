@@ -42,7 +42,7 @@ describe('slots (W2-00b)', () => {
     expect(duplicateIds([{ id: 'a' }, { id: 'b' }, { id: 'a' }])).toEqual(['a']);
     expect(HEADER_MENU_ITEMS.map((e) => e.id)).toEqual(['rename', 'stop']);
     expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['inbox', 'warnings']);
-    expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working']);
+    expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed']);
   });
 
   it('chat row: leading, glyph and trailing entries render around the state and title', () => {

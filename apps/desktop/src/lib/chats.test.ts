@@ -13,6 +13,7 @@ import {
   safeColor,
   visibleChats,
   VISIBLE_CHATS,
+  waitingProjects,
 } from './chats';
 import { nextPrerequisite } from './prerequisites';
 import { chat, profile, project } from './testing';
@@ -88,6 +89,17 @@ describe('chatState', () => {
     expect(rowState(chat('a', 'p', exited), true)).toBe('result');
     expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
     expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
+  });
+
+  it('lists the projects with a waiting chat', () => {
+    const items = [
+      chat('a', 'p1', { status: { state: 'blocked', kind: 'question' } }),
+      chat('b', 'p2', {}, 0, { openInteractions: 2 }),
+      chat('c', 'p3', { status: { state: 'blocked', kind: 'question' }, archived: true }),
+      chat('d', 'p4', { status: { state: 'working' } }),
+    ];
+    expect([...waitingProjects(items)].sort()).toEqual(['p1', 'p2']);
+    expect(waitingProjects([]).size).toBe(0);
   });
 });
 

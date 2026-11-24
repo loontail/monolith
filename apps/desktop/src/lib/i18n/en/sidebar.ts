@@ -21,6 +21,7 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'project.noChats': 'No chats yet',
   'project.working': '{count} working',
   'project.waiting': '{count} need you',
+  'project.failed': '{count} failed',
   'project.showAll': 'Show all ({count})',
   'project.showFewer': 'Show fewer',
   'project.reveal': 'Open in Explorer',

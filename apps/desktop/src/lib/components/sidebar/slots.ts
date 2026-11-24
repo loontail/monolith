@@ -3,11 +3,14 @@
 // `trailing` (before the account dot, e.g. a running-work badge). A collapsed project shows
 // its counts (PROJECT_COUNTS): each counts some of its chats and renders when non-zero. A WP
 // adds its component and one line in a list; nothing here may offer another account (C5).
+// The state counts (W2-07b) count by `rowState`, the function behind each row's state icon,
+// so they always match the rows.
 
 import type { Component } from 'svelte';
-import { chatState } from '$lib/chats';
+import { rowState, type ChatState } from '$lib/chats';
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
+import FailedCount from './FailedCount.svelte';
 import WaitingCount from './WaitingCount.svelte';
 import WorkingCount from './WorkingCount.svelte';
 
@@ -38,18 +41,14 @@ export interface ProjectCount {
   readonly component: Component<ProjectCountProps>;
 }
 
+/** How many of the chats are in `state` (a result not yet seen is not counted). */
+const inState = (state: ChatState) => (chats: readonly SessionListItem[]) =>
+  chats.filter((c) => rowState(c) === state).length;
+
 export const PROJECT_COUNTS: readonly ProjectCount[] = [
-  {
-    id: 'waiting',
-    count: (chats) =>
-      chats.filter((c) => chatState(c.session.status) === 'attention' || c.openInteractions > 0).length,
-    component: WaitingCount,
-  },
-  {
-    id: 'working',
-    count: (chats) => chats.filter((c) => chatState(c.session.status) === 'working').length,
-    component: WorkingCount,
-  },
+  { id: 'waiting', count: inState('attention'), component: WaitingCount },
+  { id: 'working', count: inState('working'), component: WorkingCount },
+  { id: 'failed', count: inState('error'), component: FailedCount },
 ];
 
 /** The counts a collapsed project shows: the non-zero ones, in list order. */

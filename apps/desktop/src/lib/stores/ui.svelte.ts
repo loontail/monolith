@@ -84,6 +84,8 @@ export class UiStore {
   expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
   /** Chats with a finished answer the user has not opened yet (the sidebar's "•"). */
   unseen = new SvelteSet<SessionId>(loadIds(UNSEEN_KEY));
+  /** Projects in a waiting episode, each expanded once for it (`expandWaiting`). */
+  #waiting: readonly ProjectId[] = [];
   /** Projects whose chat list shows every chat, not only the first few. */
   showAll = new SvelteSet<ProjectId>();
   /** The project being renamed or removed (their dialogs). */
@@ -137,5 +139,19 @@ export class UiStore {
     if (this.chatId === id || this.unseen.has(id)) return;
     this.unseen.add(id);
     saveIds(UNSEEN_KEY, this.unseen);
+  }
+
+  /**
+   * The projects with a chat that needs the user now. Each one whose waiting episode starts
+   * here expands, once (ux-audit P0-6): a collapse while its chats still wait stays, and
+   * the episode ends when none of them waits. Returns the projects whose episode started.
+   */
+  expandWaiting(waiting: ReadonlySet<ProjectId>): ProjectId[] {
+    const started = [...waiting].filter((id) => !this.#waiting.includes(id));
+    this.#waiting = [...waiting];
+    const closed = started.filter((id) => !this.expanded.has(id));
+    for (const id of closed) this.expanded.add(id);
+    if (closed.length > 0) saveIds(EXPANDED_KEY, this.expanded);
+    return started;
   }
 }

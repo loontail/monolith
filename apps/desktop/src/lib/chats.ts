@@ -52,6 +52,14 @@ export function rowState(
   return unseen ? 'result' : 'idle';
 }
 
+/** The projects with a live (not archived) chat that needs the user. */
+export function waitingProjects(items: readonly SessionListItem[]): Set<ProjectId> {
+  const out = new Set<ProjectId>();
+  for (const item of items)
+    if (!item.session.archived && rowState(item) === 'attention') out.add(item.session.projectId);
+  return out;
+}
+
 /** Most recent activity first. */
 export function lastActivity(item: SessionListItem): number {
   return item.lastEventAt ?? item.session.createdAt;

@@ -1,13 +1,15 @@
 <script lang="ts">
   // The sidebar (docs/design/ui-v2.md 2.2): New chat, Search, Projects with their chats,
-  // Background and Archived only when they hold something, and the account footer.
+  // Background and Archived only when they hold something, and the account footer. A
+  // project whose chat starts waiting opens itself once (ux-audit P0-6, ui.expandWaiting).
   import Archive from '@lucide/svelte/icons/archive';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Layers from '@lucide/svelte/icons/layers';
   import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import SquarePen from '@lucide/svelte/icons/square-pen';
-  import { chatCounts, chatsByProject, projectChatCount } from '$lib/chats';
+  import { untrack } from 'svelte';
+  import { chatCounts, chatsByProject, projectChatCount, waitingProjects } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, projects, ui } from '$lib/stores';
   import AccountMenu from './AccountMenu.svelte';
@@ -19,6 +21,11 @@
   let byProject = $derived(chatsByProject(app.sessions));
   let counts = $derived(chatCounts(app.sessions));
   let home = $derived(ui.chatId === null);
+
+  $effect(() => {
+    const waiting = waitingProjects(app.sessions);
+    untrack(() => ui.expandWaiting(waiting));
+  });
 </script>
 
 <aside
