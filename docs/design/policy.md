@@ -36,8 +36,8 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 | `disableAutoMode`, `permissions.disableAutoMode` | `"disable"` | any | `autoUnavailable`: Auto disabled with "Turned off by policy"; a chat launched in Auto runs in Manual with an `autoOffByPolicy` warning | W1 (fixed forward here), W2-06 |
 | `allowManagedPermissionRulesOnly` | `true` | managed | `noRememberRules`: no rule-saving options on cards (setMode and directory options stay); deny rules travel in `--disallowedTools` | W1 (fixed forward here), W2-06, W2-11 |
 | `permissions.denyInsteadOfPrompting` | `true` | managed or the profile's settings | `noPrompts`: a chat notice that no cards appear; AskUserQuestion and plan tools unavailable | W2-05, W2-06 |
-| `allowManagedHooksOnly` | `true` | managed | `noHookRoute`: no Elicitation hook route | W3-07 |
-| `disableAllHooks` | `true` | managed | `noHookRoute` | W3-07 |
+| `allowManagedHooksOnly` | `true` | managed | `noHookRoute`: no Elicitation hook route; a structured chat loads no plugin (no `--plugin-dir`, no bridge address or token) and takes MCP elicitations as `elicitation` control requests (ADR 0015) | W3-07 |
+| `disableAllHooks` | `true` | managed | `noHookRoute` (as above) | W3-07 |
 | `strictPluginOnlyCustomization` | `true` or a non-empty list | managed | `extensionsReadOnly` | W3-02b, W4-06 |
 | `enabledPlugins` | an object | managed | `extensionsReadOnly` | W3-02b, W4-06 |
 | `managed-mcp.json` | the file exists | managed folder | `mcpRestricted`: `--mcp-config` blocked or filtered | W4-07, W5-01, W5-06 |
