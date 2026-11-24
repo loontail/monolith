@@ -198,6 +198,7 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_EDIT_MS` | How long an `editfile` Edit stays in flight before it writes the file (default 1500, at most 60000). |
   | `FAKE_CLAUDE_SCREENSHOT_PX` | `<w>x<h>` of the `screenshot` and `FAKE_CLAUDE_READ=image` PNGs (default 1280x800). |
   | `FAKE_CLAUDE_RESUME_EMPTY_RESULT` | `1`: a resumed process reports a background task that did not finish (`task_notification` `stopped`, before the `initialize` reply) and, before its first turn, an init and an empty result (`num_turns: 0`, `origin.kind: "task-notification"`, `queued_turn_count: 1`), as 2.1.331 does after background work (V1). |
+  | `FAKE_CLAUDE_COMMANDS_CHANGED` | The three `system/commands_changed` after the `initialize` reply (V1: the account's skills load): the same list each time (`same`, the default), one more `anthropic-skills:` command each time (`grow`), or none (`none`). |
   | `FAKE_CLAUDE_CAPABILITIES` | A comma-separated list that replaces init's `capabilities` (unset: the 22 of 2.1.330; empty: `[]`; items trimmed, empty items dropped). The interrupt receipt, `cancel_queued` and `command_lifecycle` follow the list. |
   | `FAKE_CLAUDE_PLAN` | The plan of `account.subscriptionType`, sent as its display name (`max`, the default: `Claude Max`; `team_premium`: `Claude Team Premium`; empty: none). |
   | `FAKE_CLAUDE_HEARTBEAT_MS` | The heartbeat interval (default 30000; `0`: none). |

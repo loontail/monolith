@@ -551,6 +551,8 @@ pub(crate) struct ChatShared {
     policy: Mutex<Option<PolicyView>>,
     /// Transient task progress waiting for its frame (W2-10).
     progress: Mutex<stream::ProgressFrames>,
+    /// `system/commands_changed` lists waiting to be folded into one (F12).
+    commands: Mutex<stream::extensions::CommandFold>,
     /// The last output read per task and when (the tail and `get_task_output` rates, D1).
     outputs: Mutex<HashMap<String, (Timestamp, TaskOutput)>>,
     /// When each rate-bounded read-only request last went out (`ControlClient::read`).
@@ -640,6 +642,7 @@ impl ChatShared {
     }
 
     fn publish(&self, out: Vec<Event>) {
+        lock(&self.commands).publishing(&out);
         self.bus.publish(out);
     }
 

@@ -16,6 +16,7 @@ use crate::knobs::{Knob, knob};
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_CAPABILITIES", "<a,b,...> (empty: none)", "the 22 of 2.1.330", "structured mode: replaces the `capabilities` of system/init (interrupt receipts, cancel_queued and command_lifecycle follow it)"),
     knob("FAKE_CLAUDE_PLAN", "<plan word> (empty: none)", "max", "structured mode: the plan of initialize's `account.subscriptionType`, sent as its display name (max: `Claude Max`; claude.ai sign-in only)"),
+    knob("FAKE_CLAUDE_COMMANDS_CHANGED", "same|grow|none", "same", "structured mode: the three system/commands_changed after initialize (2.1.331, as the account's skills load): the same list (same), each with one more account skill (grow), or none"),
     knob("FAKE_CLAUDE_INITIALIZE_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering `initialize` (a slow start; at most 30 s)"),
 ];
 
@@ -347,6 +348,25 @@ impl Chat {
             !self.ext.hides(name) && !self.ext.skill_off(name)
         });
         commands
+    }
+
+    /// `system/commands_changed`, three times after the `initialize` reply: the account's
+    /// skills load meanwhile, and each frame holds the whole list (V1, a1-control:60-62).
+    pub(super) fn commands_changed(&mut self) {
+        let mode = std::env::var("FAKE_CLAUDE_COMMANDS_CHANGED").unwrap_or_default();
+        let grow = match mode.trim() {
+            "none" => return,
+            "grow" => true,
+            _ => false,
+        };
+        let mut commands = self.command_rows();
+        for n in 1..=3 {
+            if grow {
+                commands
+                    .push(json!({ "name": format!("anthropic-skills:skill-{n}"), "description": "A synced skill" }));
+            }
+            self.system(json!({ "subtype": "commands_changed", "commands": commands }));
+        }
     }
 
     /// `initialize` `agents` (`AgentInfo` rows; also `reload_plugins`'): `[]` with

@@ -314,6 +314,7 @@ impl ClaudeAdapter {
             timer_wakeups: AtomicU64::new(0),
             policy: Mutex::new(None),
             progress: Mutex::new(stream::ProgressFrames::default()),
+            commands: Mutex::new(stream::extensions::CommandFold::default()),
             outputs: Mutex::new(HashMap::new()),
             read_rates: Mutex::new(HashMap::new()),
             mcp_last: Mutex::new(None),
@@ -707,6 +708,8 @@ impl ChatShared {
         // Task progress goes out in frames at least 16 ms apart, the latest per task.
         let frame = lock(&self.progress).take(&mut events, ts);
         events.extend(frame);
+        // The `/` commands change up to three times while the account's skills load (F12).
+        lock(&self.commands).take(&mut events, ts);
         self.keep_attachments(mapped.attachments, &mut events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
@@ -894,6 +897,9 @@ impl ChatShared {
         if let Some(t) = lock(&self.progress).due(now()) {
             consider(t);
         }
+        if let Some(t) = lock(&self.commands).due() {
+            consider(t);
+        }
         next
     }
 
@@ -943,6 +949,7 @@ impl ChatShared {
         }
         // Progress whose frame is due.
         out.extend(lock(&self.progress).flush_due(ts));
+        out.extend(lock(&self.commands).flush_due(ts));
         // Jobs whose time ran out no longer hold the chat; the idle clock starts again.
         let expired_jobs = lock(&self.mapper).expire_schedule(ts);
         if let Some((event, left)) = expired_jobs {
@@ -1175,6 +1182,7 @@ async fn finish(
     }
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
     lock(&shared.progress).clear();
+    out.extend(lock(&shared.commands).flush(ts));
     for (_, tx) in lock(&proc.outgoing).drain() {
         let _ = tx.send(Err(ControlError::Ended));
     }

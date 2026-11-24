@@ -220,6 +220,9 @@ impl Chat {
                 );
                 self.initialize_delay();
                 emit(&self.initialize_reply(&id));
+                if !self.legacy.initialize {
+                    self.commands_changed();
+                }
             }
             Some("stop_task") => {
                 // V1 (b3-background.ndjson): `{}` also for an unknown or ended task.

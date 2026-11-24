@@ -399,10 +399,7 @@ fn fake() -> Seen {
 const EXPECTED_DIFFERENCES: &[(&str, &str)] = &[];
 
 /// Frame keys only the real CLI sends in these fixtures, and what becomes of them.
-const REAL_ONLY: &[(&str, &str)] = &[(
-    "system/commands_changed",
-    "sent up to three times after initialize while the account's skills load; the fake never sends it (fix-forward F12)",
-)];
+const REAL_ONLY: &[(&str, &str)] = &[];
 
 /// Top-level fields (and fields of `request` and `rate_limit_info`) the real CLI sends and
 /// the fake does not. Dardanus reads none of them today unless spike-v1.md's fix-forward
