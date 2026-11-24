@@ -28,6 +28,7 @@ import type {
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
+import { PREVIEW_DOCS } from './previewDocs';
 import { okData, type MockArea } from './registry';
 import { PROJECTS } from './sidebar';
 import type { MockWorld } from './world';
@@ -462,6 +463,7 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       }) as never;
     },
     wsWatch: async () => okData(1) as never,
+    ...PREVIEW_DOCS,
     wsPickFile: async () => okData(null) as never,
     fsReadText: async (root: string, path: string) => {
       const text = treeOf(root)[path];

@@ -83,6 +83,12 @@ pub fn init(logs_dir: &Path) -> (LogGuard, Option<String>) {
 
     // Panic messages go through the same redacting writers instead of raw stderr.
     std::panic::set_hook(Box::new(|info| {
+        // A preview reader's panic message may quote the file (brief 9.5): its place only.
+        if dardanus_workspace::reading_a_preview() {
+            let at = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
+            tracing::warn!(target: "panic", at, "a preview reader gave up on a file");
+            return;
+        }
         tracing::error!(target: "panic", "{info}");
     }));
 

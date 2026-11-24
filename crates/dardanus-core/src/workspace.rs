@@ -362,6 +362,12 @@ pub enum FsErrorCode {
     Lossy,
     /// The target of a create, rename or copy exists already.
     Exists,
+    /// A preview (W5-05) found the file broken, cut off or not what its name says.
+    Damaged,
+    /// The file needs a password (an encrypted document or archive entry).
+    Encrypted,
+    /// A variant of the format that is not read here.
+    Unsupported,
     /// The request itself is malformed (an unknown root, a bad range, an unknown encoding).
     Invalid,
     /// The system call failed for another reason.
@@ -380,6 +386,9 @@ impl FsErrorCode {
             FsErrorCode::ReadOnly => "readOnly",
             FsErrorCode::Lossy => "lossy",
             FsErrorCode::Exists => "exists",
+            FsErrorCode::Damaged => "damaged",
+            FsErrorCode::Encrypted => "encrypted",
+            FsErrorCode::Unsupported => "unsupported",
             FsErrorCode::Invalid => "invalid",
             FsErrorCode::Unavailable => "unavailable",
         }
@@ -410,6 +419,9 @@ mod tests {
             FsErrorCode::ReadOnly,
             FsErrorCode::Lossy,
             FsErrorCode::Exists,
+            FsErrorCode::Damaged,
+            FsErrorCode::Encrypted,
+            FsErrorCode::Unsupported,
             FsErrorCode::Invalid,
             FsErrorCode::Unavailable,
         ] {

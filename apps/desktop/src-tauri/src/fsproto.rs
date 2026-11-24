@@ -2,7 +2,9 @@
 //! as `http://dardanus-fs.localhost`:
 //!
 //! - `/r/<rootToken>/<percent-encoded path>`: a file of a root;
-//! - `/t/<rootToken>/<path>?w=<16..1024>`: its PNG thumbnail (images and SVG);
+//! - `/t/<rootToken>/<path>?w=<16..1024>`: its PNG thumbnail (images and SVG), and up to 4096
+//!   for the pictures the webview does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR,
+//!   PSD; W5-05);
 //! - `/c/<capability>`: one file minted over IPC (`fs_capability_url`), for viewer frames.
 //!
 //! Requests: GET, HEAD and OPTIONS, from the `main` webview only (the browser pane or any
@@ -21,6 +23,7 @@
 //! origin. OPTIONS allows the `Range` header (suffix and multi-part ranges are preflighted,
 //! spike-ide 12). `Sec-Fetch-*` is not used: WebView2 does not pass it (13).
 
+use std::io::{Seek, SeekFrom};
 use std::sync::Arc;
 
 use dardanus_core::workspace::FsErrorCode;
@@ -157,7 +160,7 @@ fn route<'a>(path: &'a str, query: Option<&str>) -> Option<Route<'a>> {
                 .find_map(|kv| kv.strip_prefix("w="))
                 .and_then(|w| w.parse::<u32>().ok())
                 .unwrap_or(thumb::DEFAULT_WIDTH)
-                .clamp(thumb::MIN_WIDTH, thumb::MAX_WIDTH);
+                .clamp(thumb::MIN_WIDTH, thumb::PICTURE_WIDTH);
             Some(Route::Thumb { token, rel, width })
         }
         "c" if !rest.contains('/') => Some(Route::Cap { token: rest }),
@@ -270,7 +273,7 @@ fn thumbnail(mut s: Served, width: u32, head: bool, req: &Request<Vec<u8>>) -> R
         return finish(b.status(StatusCode::NOT_MODIFIED), Vec::new());
     }
     let name = s.name.clone();
-    match thumb::render(&name, &mut s.file, s.size, width) {
+    match rendered(&name, &mut s, width) {
         Ok(png) => {
             let b = b.header(header::CONTENT_LENGTH, png.len().to_string());
             finish(b, if head { Vec::new() } else { png })
@@ -278,6 +281,17 @@ fn thumbnail(mut s: Served, width: u32, head: bool, req: &Request<Vec<u8>>) -> R
         Err(FsErrorCode::TooLarge) => empty(StatusCode::PAYLOAD_TOO_LARGE),
         Err(_) => empty(StatusCode::UNSUPPORTED_MEDIA_TYPE),
     }
+}
+
+/// The PNG, smaller when it would pass the body cap.
+fn rendered(name: &str, s: &mut Served, width: u32) -> Result<Vec<u8>, FsErrorCode> {
+    let png = thumb::render(name, &mut s.file, s.size, width)?;
+    if (png.len() as u64) <= WHOLE_MAX {
+        return Ok(png);
+    }
+    s.file.seek(SeekFrom::Start(0)).map_err(|_| FsErrorCode::Unavailable)?;
+    let png = thumb::render(name, &mut s.file, s.size, width / 2)?;
+    if (png.len() as u64) <= WHOLE_MAX { Ok(png) } else { Err(FsErrorCode::TooLarge) }
 }
 
 /// Registers the protocol. Requests are answered on the blocking pool, off the UI thread.

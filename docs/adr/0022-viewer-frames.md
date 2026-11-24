@@ -81,6 +81,10 @@ Three layers, each enough alone to stop scripts:
 
 Relative images, style sheets and fonts are inlined as `data:` addresses. `@import` and root-relative addresses are not followed, and links keep their text with the address as a tooltip. Pages with scripts are the browser pane's (W4-08b).
 
+### EPUB chapters and notebook HTML outputs (W5-05)
+
+Both use the `html` page as it is. A chapter is rebuilt as HTML in Rust first (an allow list of elements and attributes, no scripts, handlers, frames, forms or remote addresses), and its resource requests are answered from the book, through the core, by the type of their first bytes. A notebook's HTML output shows on a click, and every resource it asks for gets nothing.
+
 ### 3D models (W5-04)
 
 `three` 0.187.0 and `fflate` 0.8.3, pinned, MIT. The page owns the canvas and the pointer; **everything that touches the file runs in one dedicated worker per opened file**, with an `OffscreenCanvas`: reading, parsing, checking and drawing. A parser that loops or a file that exhausts memory costs that worker. The page stays free, ends the worker after a limit that grows with the file (30 s to 3 min), and says so; the tab has its own, slightly longer limit for a renderer that died.
@@ -93,7 +97,7 @@ Relative images, style sheets and fonts are inlined as `data:` addresses. `@impo
 * **Names** of textures that were not used come from the file, so the page lists them itself, as text; the parent gets their number.
 * **STEP, IGES, BREP** are never parsed here (OCCT is LGPL, U5). The core looks for an installed FreeCAD in its installer's folders, read-only, and starts it with the file on the user's click (`external/freecad.rs`).
 
-### Adding a viewer (W5-05b)
+### Adding a viewer
 
 A folder in `src-viewers/`, a `Page` with its policy in `viewproto.rs`, the page id in `protocol.ts`, the reviewed file list in `scripts/assets.mjs` and `THIRD-PARTY.md`, and a section in the frame probe.
 

@@ -33,6 +33,7 @@
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
   import { openTarget } from '$lib/workspace/open';
+  import { hasTree } from '$lib/workspace/preview';
   import { refusals } from '$lib/workspace/refused.svelte';
   import {
     canMoveInto,
@@ -223,6 +224,12 @@
     openTarget(target, entry ? { kind: entry.kind, size: entry.size } : null, { keep });
     // A kept file tab (a double click, Enter) takes the focus; a preview leaves it in the tree.
     if (keep) focusEditor(targetId('file', target));
+  }
+
+  /** The tree of a YAML, TOML or XML file (W5-05). */
+  function openTree(path: string): void {
+    const target = targetOf(path);
+    if (target) openTarget(target, null, { asTree: true, keep: true });
   }
 
   /** Focuses the editor of tab `id` once it is on screen (it may still be loading). */
@@ -761,6 +768,11 @@
   <DropdownMenu.Content customAnchor={menuAnchor} align="start" class="w-56">
     {#if menuOne && !menuIsDir}
       <DropdownMenu.Item onSelect={() => openFile(menuOne ?? '', false)}>{t('files.open')}</DropdownMenu.Item>
+      {#if hasTree(menuOne, entryAt(menuOne)?.size)}
+        <DropdownMenu.Item onSelect={() => openTree(menuOne ?? '')}>
+          {t('preview.tree.open')}
+        </DropdownMenu.Item>
+      {/if}
       <DropdownMenu.Item onSelect={() => openFile(menuOne ?? '', true)}>
         {t('files.openKeep')}
       </DropdownMenu.Item>

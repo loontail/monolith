@@ -9,7 +9,8 @@
 
       fmt              cargo fmt --all --check
       clippy           cargo clippy --workspace --all-targets -- -D warnings
-      cargo-test       cargo test --workspace
+      cargo-test       builds the viewer pages (pnpm -C apps/desktop/src-viewers build), then
+                       cargo test --workspace, so the desktop tests check this source's pages
       deny             cargo deny check (deny.toml: licenses, advisories, bans, sources)
       lint             pnpm -C apps/desktop lint
       svelte-check     pnpm -C apps/desktop check
@@ -51,7 +52,7 @@ $usage = 'Usage: check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]'
 $steps = @(
     [pscustomobject]@{ Name = 'fmt'; InFast = $true; Command = 'cargo fmt --all --check' }
     [pscustomobject]@{ Name = 'clippy'; InFast = $true; Command = 'cargo clippy --workspace --all-targets -- -D warnings' }
-    [pscustomobject]@{ Name = 'cargo-test'; InFast = $false; Command = 'cargo test --workspace' }
+    [pscustomobject]@{ Name = 'cargo-test'; InFast = $false; Command = 'pnpm -C apps/desktop/src-viewers build; cargo test --workspace' }
     [pscustomobject]@{ Name = 'deny'; InFast = $false; Command = 'cargo deny check' }
     [pscustomobject]@{ Name = 'lint'; InFast = $true; Command = 'pnpm -C apps/desktop lint' }
     [pscustomobject]@{ Name = 'svelte-check'; InFast = $true; Command = 'pnpm -C apps/desktop check' }
@@ -189,6 +190,14 @@ function Invoke-DesktopScript([string]$Name) {
     return (Invoke-Tool 'pnpm' @('-C', 'apps/desktop', $Name))
 }
 
+function Invoke-CargoTest {
+    # build.rs embeds apps/desktop/src-viewers/dist and the desktop tests check what it holds.
+    # Built first: a missing or stale dist/ would be tested as if it were this source.
+    $pages = Invoke-Tool 'pnpm' @('-C', 'apps/desktop/src-viewers', 'build')
+    if ($pages.Status -ne 'PASS') { return (New-Result 'FAIL' ('viewer pages: {0}' -f $pages.Detail)) }
+    return (Invoke-Tool 'cargo' @('test', '--workspace'))
+}
+
 function Invoke-Deny {
     if (-not (Resolve-Tool 'cargo-deny')) { return (New-Result 'FAIL' 'cargo-deny was not found on PATH (cargo install --locked cargo-deny; it needs rustc 1.95+)') }
     $cargo = Resolve-Tool 'cargo'
@@ -252,7 +261,7 @@ function Invoke-Step([string]$Name) {
     switch ($Name) {
         'fmt' { return (Invoke-Tool 'cargo' @('fmt', '--all', '--check')) }
         'clippy' { return (Invoke-Tool 'cargo' @('clippy', '--workspace', '--all-targets', '--', '-D', 'warnings')) }
-        'cargo-test' { return (Invoke-Tool 'cargo' @('test', '--workspace')) }
+        'cargo-test' { return (Invoke-CargoTest) }
         'deny' { return (Invoke-Deny) }
         'lint' { return (Invoke-DesktopScript 'lint') }
         'svelte-check' { return (Invoke-DesktopScript 'check') }

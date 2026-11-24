@@ -56,6 +56,23 @@ export type WorkspaceApi = Pick<
   | 'cadStatus'
   | 'reviewWrite'
   | 'reviewTrash'
+  // W5-05: previews of spreadsheets, databases, documents, books, notebooks, archives and
+  // fonts, and the user's LibreOffice (on a click).
+  | 'previewTables'
+  | 'previewTablePage'
+  | 'previewArchive'
+  | 'previewArchiveEntry'
+  | 'previewDocument'
+  | 'previewPart'
+  | 'previewEpub'
+  | 'previewEpubChapter'
+  | 'previewNotebook'
+  | 'previewFont'
+  | 'previewTree'
+  | 'previewRelease'
+  | 'officeStatus'
+  | 'officeConvert'
+  | 'officeDiscard'
 > & {
   /** `ws_watch` with its channel: `onBatch` hears the root's changes; the watch id, or null. */
   watchRoot(root: RootId, onBatch: (batch: FsChangeBatch) => void): Promise<number | null>;
@@ -169,6 +186,14 @@ export function useFileUrls(next: FileUrls | null): void {
  */
 export function fileUrl(root: FileRoot, path: string): string | null {
   return urls(root, path, null);
+}
+
+/**
+ * A picture the webview does not draw itself (TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD), drawn by
+ * the core as PNG, no side above 4096 (W5-05).
+ */
+export function pictureUrl(root: FileRoot, path: string): string | null {
+  return urls(root, path, 4096);
 }
 
 /** A PNG thumbnail of an image in a root (`/t/`, 16-1024 px wide). */

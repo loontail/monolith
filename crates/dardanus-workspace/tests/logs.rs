@@ -141,6 +141,34 @@ fn no_path_name_content_or_token_is_logged() {
         .chain([ReplaceFile { path: ".credentials.json".into(), version: read.version.clone(), lines: vec![1] }])
         .collect();
     let _ = c.ws.replace(r, &opts, &format!("{name}-replacement"), &replace);
+    // W5-05's previews, readable and broken.
+    for (ext, body) in [
+        ("ipynb", format!(r#"{{"cells":[{{"cell_type":"code","source":"{SECRET}"}}]}}"#)),
+        ("yaml", format!("{SECRET}: 1\n")),
+        ("xml", format!("<a>{SECRET}</b>")),
+        ("zip", format!("PK\u{5}\u{6}{SECRET}")),
+        ("docx", SECRET.to_string()),
+        ("xlsx", SECRET.to_string()),
+        ("ttf", SECRET.to_string()),
+        ("epub", SECRET.to_string()),
+        ("tiff", format!("II*\0{SECRET}")),
+    ] {
+        let f = format!("{name}-p.{ext}");
+        write(&c.proj.join(&f), &body);
+        let _ = c.ws.preview_tables(r, &f);
+        let _ = c.ws.preview_table_page(r, &f, 0, 0, 10);
+        let _ = c.ws.preview_archive(r, &f);
+        let _ = c.ws.preview_archive_entry(r, &f, 0);
+        let _ = c.ws.preview_document(r, &f);
+        let _ = c.ws.preview_part(r, &f, &format!("{name}.png"));
+        let _ = c.ws.preview_epub(r, &f);
+        let _ = c.ws.preview_notebook(r, &f);
+        let _ = c.ws.preview_font(r, &f);
+        let _ = c.ws.preview_tree(r, &f);
+        let mut served = c.ws.open_token(&token, &f).unwrap();
+        let _ = dardanus_workspace::thumb::render(&served.name.clone(), &mut served.file, served.size, 4096);
+        c.ws.preview_release(r, &f);
+    }
     write(&c.proj.join(format!("{name}-2.txt")), SECRET);
     write(&c.proj.join(".git").join("HEAD"), "ref: x\n");
     std::thread::sleep(Duration::from_millis(400));
