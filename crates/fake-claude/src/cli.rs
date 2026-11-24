@@ -79,6 +79,8 @@ const ROOT: &[Spec] = &[
     flag(&["--forward-subagent-text"], "forward-subagent-text"),
     flag(&["--include-hook-events"], "include-hook-events"),
     val(&["--permission-prompt-tool"], "permission-prompt-tool", "<tool>"),
+    // Hidden in 2.1.330's help; the SDKs pass it (protocol.md §1.1).
+    choice(&["--thinking-display"], "thinking-display", "<display>", &["summarized", "omitted"]),
     val(&["--max-turns"], "max-turns", "<turns>"),
     val(&["--max-budget-usd"], "max-budget-usd", "<amount>"),
     flag(&["--bg", "--background"], "bg"),

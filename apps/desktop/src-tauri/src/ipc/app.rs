@@ -51,15 +51,25 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
     Ok(value.filter(|v| key.validate(v).is_ok()))
 }
 
-/// Saves a whitelisted setting after checking its value.
+/// Saves a whitelisted setting after checking its value. "Show thinking summaries" applies
+/// from the next chat launch on.
 #[tauri::command]
 #[specta::specta]
-pub async fn settings_set(state: State<'_, AppState>, key: SettingKey, value: Value) -> Result<(), IpcError> {
+pub async fn settings_set(
+    state: State<'_, AppState>,
+    rt: State<'_, Arc<crate::runtime::Runtime>>,
+    key: SettingKey,
+    value: Value,
+) -> Result<(), IpcError> {
     key.validate(&value).map_err(|reason| IpcError::InvalidValue(format!("{}: {reason}", key.as_str())))?;
     let store = Arc::clone(&state.store);
-    tauri::async_runtime::spawn_blocking(move || store.setting_set(key.as_str(), &value))
+    let saved = value.clone();
+    tauri::async_runtime::spawn_blocking(move || store.setting_set(key.as_str(), &saved))
         .await
         .map_err(join_error)??;
+    if key == SettingKey::ChatThinkingSummaries {
+        rt.adapter.set_thinking_summaries(value.as_bool().unwrap_or(true));
+    }
     tracing::info!(key = key.as_str(), "setting saved");
     Ok(())
 }

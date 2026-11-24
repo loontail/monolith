@@ -2,9 +2,11 @@
   // The user's message: a quiet surface, aligned right, with thumbnails of attached images.
   import Check from '@lucide/svelte/icons/check';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
+  import CircleSlash from '@lucide/svelte/icons/circle-slash';
   import Copy from '@lucide/svelte/icons/copy';
   import ImageIcon from '@lucide/svelte/icons/image';
   import type { UserItem } from '$lib/chat/timeline.svelte';
+  import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let { item }: { item: UserItem } = $props();
@@ -26,12 +28,13 @@
   {#if item.attachments.length > 0}
     <div class="flex max-w-[85%] flex-wrap justify-end gap-2">
       {#each item.attachments as a, i (i)}
-        {#if a.url}
-          <img
-            src={a.url}
+        {#if a.url || a.image}
+          <!-- A new message's local preview, else the thumbnail the runtime kept (W2-09). -->
+          <AttachmentImage
+            image={a.image}
+            url={a.url}
             alt={t('user.attachment', { name: a.name })}
-            title={a.name}
-            class="size-20 rounded-xl border border-border object-cover"
+            class="size-20 rounded-xl border border-border"
           />
         {:else}
           <span
@@ -69,6 +72,10 @@
   {#if item.notSent}
     <p class="mr-1 flex items-center gap-1.5 text-[12px] text-state-error" role="status">
       <CircleAlert class="size-3.5" />{t('user.notSent')}
+    </p>
+  {:else if item.cancelled}
+    <p class="mr-1 flex items-center gap-1.5 text-[12px] text-muted-foreground" role="status" data-cancelled>
+      <CircleSlash class="size-3.5" />{t('user.cancelled')}
     </p>
   {/if}
 </div>

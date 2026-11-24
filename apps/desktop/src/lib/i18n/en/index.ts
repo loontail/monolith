@@ -7,6 +7,7 @@
 
 import { accounts } from './accounts';
 import { app } from './app';
+import { attachments } from './attachments';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
@@ -34,6 +35,7 @@ export const EN_AREAS = {
   usage,
   trust,
   policy,
+  attachments,
   worktrees,
 };
 

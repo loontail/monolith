@@ -15,7 +15,11 @@
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
 //! without writing anything and publishes `controlRequestRefused`; none of the requests
-//! sent today has a requirement.
+//! sent today has a requirement. Before a process's first init (2.1.330 sends it only after
+//! the first message) the capabilities are the profile's last reported ones, when that
+//! record names the running CLI's version ([`crate::reports`]); otherwise there are none. A
+//! field that needs a capability of its own is left out where it is not offered: Stop's
+//! `cancel_queued` (`interrupt_cancel_queued_v1`).
 //!
 //! Subtypes the SDK bundle has but its public typings do not (`claude_authenticate`,
 //! `claude_oauth_*`, `set_cwd`, `submit_feedback`, `remote_control`, …; protocol.md §1.8)
@@ -284,19 +288,31 @@ impl FlagSettings {
     }
 }
 
+/// The capability Stop's `cancel_queued` needs (protocol.md §1.8).
+pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
+
 /// A request of class [`ControlClass::UserAction`]; sent only with a [`UserAction`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum UserRequest {
-    Interrupt,
-    SetModel { model: String },
-    SetPermissionMode { mode: String },
+    /// `cancel_queued` (Stop): the queued messages are dropped too; left out where the CLI
+    /// does not offer [`CANCEL_QUEUED_CAPABILITY`].
+    Interrupt {
+        cancel_queued: bool,
+    },
+    /// `None` is "Default": the request carries no `model`, which resets it (E4 = P21).
+    SetModel {
+        model: Option<String>,
+    },
+    SetPermissionMode {
+        mode: String,
+    },
     ApplyFlagSettings(FlagSettings),
 }
 
 impl UserRequest {
     pub fn subtype(&self) -> ControlSubtype {
         match self {
-            UserRequest::Interrupt => ControlSubtype::Interrupt,
+            UserRequest::Interrupt { .. } => ControlSubtype::Interrupt,
             UserRequest::SetModel { .. } => ControlSubtype::SetModel,
             UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
             UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
@@ -306,8 +322,10 @@ impl UserRequest {
     /// The `request` object on the wire.
     pub fn body(&self) -> Value {
         match self {
-            UserRequest::Interrupt => json!({ "subtype": "interrupt" }),
-            UserRequest::SetModel { model } => json!({ "subtype": "set_model", "model": model }),
+            UserRequest::Interrupt { cancel_queued: false } => json!({ "subtype": "interrupt" }),
+            UserRequest::Interrupt { cancel_queued: true } => json!({ "subtype": "interrupt", "cancel_queued": true }),
+            UserRequest::SetModel { model: Some(model) } => json!({ "subtype": "set_model", "model": model }),
+            UserRequest::SetModel { model: None } => json!({ "subtype": "set_model" }),
             UserRequest::SetPermissionMode { mode } => json!({ "subtype": "set_permission_mode", "mode": mode }),
             UserRequest::ApplyFlagSettings(FlagSettings(settings)) => {
                 json!({ "subtype": "apply_flag_settings", "settings": settings })
@@ -401,13 +419,21 @@ impl ControlClient<'_> {
         }
     }
 
-    /// A state-changing request, on the user's action.
+    /// A state-changing request, on the user's action. A field the CLI does not offer is
+    /// left out (Stop's `cancel_queued`).
     pub(super) async fn user(
         &self,
         by: &UserAction,
         request: UserRequest,
         timeout: Duration,
     ) -> Result<Value, ControlError> {
+        let request = match request {
+            UserRequest::Interrupt { cancel_queued: true } if !self.offers(CANCEL_QUEUED_CAPABILITY) => {
+                tracing::debug!(session = %self.shared.id, "cancel_queued is not offered; a plain interrupt");
+                UserRequest::Interrupt { cancel_queued: false }
+            }
+            other => other,
+        };
         tracing::debug!(session = %self.shared.id, command = by.command(), subtype = request.subtype().wire(), "control request");
         self.send(request.subtype(), request.body(), timeout).await
     }
@@ -423,15 +449,29 @@ impl ControlClient<'_> {
         self.send(request.subtype(), request.body(), timeout).await
     }
 
-    /// Whether the running CLI offers `subtype` (its init capabilities and version); the
+    /// Whether the running CLI lists `capability`: in this process's latest init, or
+    /// before its first one in the profile's last report for the same CLI version
+    /// ([`crate::reports`]); never without either.
+    fn offers(&self, capability: &str) -> bool {
+        if let Some(caps) = lock(&self.proc.capabilities).as_ref() {
+            return caps.iter().any(|c| c == capability);
+        }
+        let profile = lock(&self.shared.state).start.profile.id.clone();
+        let version = lock(&self.shared.cli_version).clone();
+        self.shared
+            .adapter
+            .cli_report(&profile)
+            .is_some_and(|r| !version.is_empty() && r.cli_version == version && r.offers(capability))
+    }
+
+    /// Whether the running CLI offers `subtype` (its capabilities and version); the
     /// missing requirement otherwise.
     fn offered(&self, subtype: ControlSubtype) -> Result<(), String> {
         let req = subtype.requirement();
-        if let Some(cap) = req.capability {
-            let caps = lock(&self.proc.capabilities);
-            if !caps.as_ref().is_some_and(|c| c.iter().any(|c| c == cap)) {
-                return Err(cap.to_string());
-            }
+        if let Some(cap) = req.capability
+            && !self.offers(cap)
+        {
+            return Err(cap.to_string());
         }
         if let Some(min) = req.min_version {
             let version = crate::detect::Version::parse(&lock(&self.shared.cli_version));
@@ -530,30 +570,101 @@ impl ChatShared {
         let r = self.client(proc).read(grant, ReadRequest::GetSettings, self.options.chat_control_timeout).await;
         r.ok().map(|response| effective_settings(&response))
     }
+
+    /// The process a model, mode or effort change goes to (BT-04): after a launch that
+    /// runs now, and once the process is ready (at most `chat_ready_wait`); `None` when no
+    /// process runs, it ended or it was refused (the change applies at the next start).
+    async fn settled(&self) -> Option<Arc<Proc>> {
+        if lock(&self.state).launching {
+            // The launch holds the lock until its process exists (a send, also until its
+            // message is written); it reads the requested values again just before it
+            // builds its arguments.
+            drop(self.launch_lock.lock().await);
+        }
+        let p = self.current()?;
+        if !*p.ready.borrow() && !*p.exited.borrow() {
+            let mut ready = p.ready.subscribe();
+            let mut exited = p.exited.clone();
+            let _ = tokio::time::timeout(self.options.chat_ready_wait, async {
+                loop {
+                    if *ready.borrow() || *exited.borrow() {
+                        break;
+                    }
+                    tokio::select! {
+                        r = ready.changed() => if r.is_err() { break },
+                        r = exited.changed() => if r.is_err() { break },
+                    }
+                }
+            })
+            .await;
+        }
+        let usable = *p.ready.borrow() && !*p.exited.borrow() && !p.refused.load(Ordering::Acquire);
+        usable.then_some(p)
+    }
+
+    /// The interrupt, on the user's action; with `cancel_queued` (Stop) the messages that
+    /// wait for turns of their own are dropped too, where the CLI offers it (BT-09). The
+    /// receipt's `cancelled` uuids (the `userPrompt` item ids) become `messagesCancelled`.
+    pub(super) async fn interrupt(
+        &self,
+        proc: &Arc<Proc>,
+        by: &UserAction,
+        cancel_queued: bool,
+        timeout: Duration,
+    ) -> Result<Value, ControlError> {
+        let receipt = self.client(proc).user(by, UserRequest::Interrupt { cancel_queued }, timeout).await?;
+        let cancelled: Vec<Value> = receipt
+            .get("cancelled")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter(|u| !u.is_empty() && u.len() <= 64)
+            .take(100)
+            .map(|u| Value::String(stream::clean_text(u)))
+            .collect();
+        if !cancelled.is_empty() {
+            let cancelled = json!({ "itemIds": cancelled });
+            self.publish(vec![app_event(&self.id, EventKind::Other("messagesCancelled".into()), cancelled)]);
+        }
+        Ok(receipt)
+    }
+}
+
+/// One `set_permission_mode` call in flight ([`ChatState`] `mode_pending`), counted down
+/// however the call ends.
+struct ModePending<'a>(&'a ChatShared);
+
+impl Drop for ModePending<'_> {
+    fn drop(&mut self) {
+        let mut st = lock(&self.0.state);
+        st.mode_pending = st.mode_pending.saturating_sub(1);
+    }
 }
 
 impl ChatSession {
-    /// The model for this chat: a control request while a process runs, otherwise (or when
-    /// the CLI refuses it) from the next launch on.
+    /// The model for this chat (`None`: "Default"): a control request while a process runs,
+    /// also for "Default" (no `model`, E4); otherwise (or when the CLI refuses it) from the
+    /// next launch on. During a launch it waits for the process to be ready (BT-04).
     pub async fn set_model(&self, model: Option<String>) -> Result<Applied, CoreError> {
         let by = UserAction::clicked("session_set_model");
         {
-            let mut st = lock(&self.shared.state);
+            let st = lock(&self.shared.state);
             let mut probe = st.start.clone();
             probe.model = model.clone();
             check_launch_options(&probe).map_err(AdapterError::into_core)?;
-            st.start.model = model.clone();
         }
-        let applied = match (self.shared.current(), &model) {
-            (Some(p), Some(m)) if *p.ready.borrow() && !*p.exited.borrow() => {
-                let r = self
-                    .shared
-                    .client(&p)
-                    .user(&by, UserRequest::SetModel { model: m.clone() }, self.shared.options.chat_control_timeout)
-                    .await;
+        // At once, in the order of the clicks: a launch that runs now reads it when it builds
+        // its arguments; the request waits for the changes before it.
+        lock(&self.shared.state).start.model = model.clone();
+        let _one = self.shared.options_lock.lock().await;
+        let applied = match self.shared.settled().await {
+            Some(p) => {
+                let request = UserRequest::SetModel { model: model.clone() };
+                let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
                 if r.is_ok() { Applied::Now } else { Applied::NextStart }
             }
-            _ => Applied::NextStart,
+            None => Applied::NextStart,
         };
         self.shared.publish(vec![app_event(
             &self.id,
@@ -571,22 +682,35 @@ impl ChatSession {
             return Err(invalid(format!("permission mode {mode:?} is not offered")));
         }
         let by = UserAction::clicked("session_set_permission_mode");
-        let before = std::mem::replace(&mut lock(&self.shared.state).mode, mode.to_string());
-        let applied = match self.shared.current() {
-            Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
+        // The requested mode, kept apart from what the CLI reports until this call is done:
+        // a launch that runs now passes it, and an init meanwhile does not undo it (BT-04).
+        let before = {
+            let mut st = lock(&self.shared.state);
+            st.mode_pending += 1;
+            std::mem::replace(&mut st.mode, mode.to_string())
+        };
+        let _pending = ModePending(&self.shared);
+        let _one = self.shared.options_lock.lock().await;
+        let applied = match self.shared.settled().await {
+            Some(p) => {
                 let request = UserRequest::SetPermissionMode { mode: mode.to_string() };
                 let r = self.shared.client(&p).user(&by, request, self.shared.options.chat_control_timeout).await;
                 match r {
                     Ok(_) => Applied::Now,
                     Err(ControlError::NoResponse | ControlError::Ended) => Applied::NextStart,
                     Err(e) => {
-                        lock(&self.shared.state).mode = before;
+                        let mut st = lock(&self.shared.state);
+                        // Unless a later click chose another mode meanwhile.
+                        if st.mode == mode {
+                            st.mode = before;
+                        }
+                        drop(st);
                         let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
                         return Err(policy("modeRefused", message));
                     }
                 }
             }
-            _ => Applied::NextStart,
+            None => Applied::NextStart,
         };
         self.shared.publish(vec![app_event(
             &self.id,
@@ -615,9 +739,10 @@ impl ChatSession {
             st.ultracode = ultracode;
             before
         };
+        let _one = self.shared.options_lock.lock().await;
         let mut effective = None;
-        let applied = match self.shared.current() {
-            Some(p) if *p.ready.borrow() && !*p.exited.borrow() => {
+        let applied = match self.shared.settled().await {
+            Some(p) => {
                 // Only these two keys (`FlagSettings` refuses `permissions`, `env`, `hooks`,
                 // which would replace the generated settings' own; cli-features.md §3.2).
                 let settings = FlagSettings::effort(effort.as_deref(), ultracode);
@@ -632,14 +757,16 @@ impl ChatSession {
                     Err(ControlError::NoResponse | ControlError::Ended) => Applied::NextStart,
                     Err(e) => {
                         let mut st = lock(&self.shared.state);
-                        (st.start.effort, st.ultracode) = before;
+                        if (&st.start.effort, st.ultracode) == (&effort, ultracode) {
+                            (st.start.effort, st.ultracode) = before;
+                        }
                         drop(st);
                         let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
                         return Err(policy("settingsRefused", message));
                     }
                 }
             }
-            _ => Applied::NextStart,
+            None => Applied::NextStart,
         };
         let mut payload = json!({ "effort": effort, "ultracode": ultracode, "applied": applied.as_str() });
         if let Some(e) = &effective {
@@ -697,9 +824,9 @@ impl ChatSession {
             st.interrupt_sent = true;
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("interruptSent".into()), json!({}))]);
+        // The turn only: a message queued behind it still runs (Stop drops those too).
         self.shared
-            .client(&proc)
-            .user(&by, UserRequest::Interrupt, self.shared.options.chat_control_timeout)
+            .interrupt(&proc, &by, false, self.shared.options.chat_control_timeout)
             .await
             .map(|_| ())
             .map_err(|e| policy("interruptFailed", e))
@@ -757,8 +884,10 @@ mod tests {
     #[test]
     fn typed_requests_carry_their_class_and_internal_subtypes_cannot_be_built() {
         let user = [
-            UserRequest::Interrupt,
-            UserRequest::SetModel { model: "opus".into() },
+            UserRequest::Interrupt { cancel_queued: false },
+            UserRequest::Interrupt { cancel_queued: true },
+            UserRequest::SetModel { model: Some("opus".into()) },
+            UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
         ];
@@ -865,12 +994,12 @@ mod tests {
                 "{\"request\":{\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
             ),
             (
-                UserRequest::Interrupt.body(),
+                UserRequest::Interrupt { cancel_queued: false }.body(),
                 json!({ "subtype": "interrupt" }),
                 "{\"request\":{\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
             ),
             (
-                UserRequest::SetModel { model: "claude-opus-5-5".into() }.body(),
+                UserRequest::SetModel { model: Some("claude-opus-5-5".into()) }.body(),
                 json!({ "subtype": "set_model", "model": "claude-opus-5-5" }),
                 "{\"request\":{\"model\":\"claude-opus-5-5\",\"subtype\":\"set_model\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n",
             ),
@@ -899,6 +1028,45 @@ mod tests {
             assert_eq!(wire("r1", new), bytes);
             assert_eq!(wire("r1", old), bytes);
         }
+        // W2-04: "Default" while running resets the model; Stop drops the queued messages.
+        assert_eq!(
+            wire("r1", UserRequest::SetModel { model: None }.body()),
+            "{\"request\":{\"subtype\":\"set_model\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::Interrupt { cancel_queued: true }.body()),
+            "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+    }
+
+    /// The thinking display has no control request (ADR 0009: D1 part (b) is declined; the
+    /// launch flag only): `set_max_thinking_tokens` is a user-action subtype that no
+    /// read-only and no typed request builds, so nothing can write it at all, let alone
+    /// without a [`UserAction`]; no production code names it but its wire row here.
+    #[test]
+    fn set_max_thinking_tokens_cannot_be_written_without_a_user_action() {
+        assert_eq!(ControlSubtype::SetMaxThinkingTokens.class(), ControlClass::UserAction);
+        let reads =
+            [ReadRequest::GetSettings, ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() }];
+        assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
+        let users = [
+            UserRequest::Interrupt { cancel_queued: true },
+            UserRequest::SetModel { model: None },
+            UserRequest::SetPermissionMode { mode: "plan".into() },
+            UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+        ];
+        assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
+        // A `UserRequest` goes out only through `ControlClient::user`, which takes the proof.
+        let needle = concat!("\"set_max", "_thinking_tokens\"");
+        let mut named = 0;
+        for (path, code) in production_sources() {
+            for line in code.lines().filter(|l| l.contains(needle)) {
+                assert!(path.ends_with("control.rs") && line.contains("SetMaxThinkingTokens =>"), "{path}: {line}");
+                named += 1;
+            }
+            assert!(!code.contains(concat!("thinking", "_display\"")), "no thinking_display request field ({path})");
+        }
+        assert_eq!(named, 1, "only the wire name of the subtype");
     }
 
     /// The production code of this crate, file by file (everything before `#[cfg(test)]`).

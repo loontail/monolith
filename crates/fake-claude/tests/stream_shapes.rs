@@ -620,3 +620,64 @@ fn message_delta_has_the_output_count_and_assistant_messages_the_placeholder() {
     assert!(stream_event(&frames[first - 1], "content_block_stop").is_some());
     assert!(!frames[first]["message"]["stop_reason"].is_null());
 }
+
+/// W2-04's scenarios: `notify`, `refusal`, `declined`, `diskfull`; the settings notice
+/// knob; "Default" in `set_model`; `--thinking-display`.
+#[test]
+fn w2_04_notices_refusals_lost_writes_and_the_settings_notice() {
+    let dirs = Dirs::new();
+    let settings = dirs.cwd.join("dardanus-settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let path = settings.display().to_string();
+    let mut chat = Chat::start(&dirs, &["--settings", &path], &[("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "flag")]);
+    chat.user("notify refusal declined diskfull", Some(UUID_A));
+    chat.result();
+    chat.user("again", Some(UUID_B));
+    chat.result();
+    chat.control("m-1", json!({ "subtype": "set_model", "model": "opus" }));
+    chat.reply("m-1");
+    chat.control("m-2", json!({ "subtype": "set_model" }));
+    chat.reply("m-2");
+    chat.user("which model", None);
+    chat.result();
+    let frames = chat.finish();
+    let notice = |v: &Value| v["tag"] == "settings_not_in_effect";
+    assert_eq!(count(&frames, notice), 1, "once per process");
+    let n = frames.iter().find(|v| notice(v)).unwrap();
+    assert!(n["content"].as_str().unwrap().contains(&path), "{n}");
+    let first_init = position(&frames, "init", |v| is(v, "system", Some("init")));
+    assert!(position(&frames, "notice", notice) > first_init);
+    let note = frames.iter().find(|v| is(v, "system", Some("notification"))).unwrap();
+    assert_eq!((note["key"].as_str(), note["priority"].as_str()), (Some("fake-notice"), Some("medium")));
+    let fallback = frames.iter().find(|v| is(v, "system", Some("model_refusal_fallback"))).unwrap();
+    let retracted = fallback["retracted_message_uuids"][0].as_str().unwrap();
+    assert!(frames.iter().any(|v| v["type"] == "assistant" && v["uuid"] == retracted), "it retracts a sent message");
+    assert_eq!(fallback["refused_user_message_uuid"], UUID_A);
+    assert_eq!(count(&frames, |v| is(v, "system", Some("model_refusal_no_fallback"))), 1);
+    let lost = frames.iter().find(|v| is(v, "system", Some("session_writes_lost"))).unwrap();
+    assert_eq!(lost["error_code"], "ENOSPC");
+    // "Default": the request without a model resets it.
+    let inits: Vec<&Value> = frames.iter().filter(|v| is(v, "system", Some("init"))).collect();
+    assert_eq!(inits.last().unwrap()["model"], "fake-model");
+
+    // `--thinking-display summarized` streams the thinking text; the user settings notice
+    // names the config folder's file.
+    let mut chat = Chat::start(
+        &dirs,
+        &["--thinking-display", "summarized", "--model", "default"],
+        &[("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "user")],
+    );
+    chat.user("think", None);
+    chat.result();
+    let frames = chat.finish();
+    assert!(
+        frames
+            .iter()
+            .any(|v| stream_event(v, "content_block_delta").is_some_and(|e| e["delta"]["type"] == "thinking_delta"))
+    );
+    let n = frames.iter().find(|v| v["tag"] == "settings_not_in_effect").unwrap();
+    assert!(
+        n["content"].as_str().unwrap().contains("settings.json") && !n["content"].as_str().unwrap().contains(&path)
+    );
+    assert_eq!(frames.iter().find(|v| is(v, "system", Some("init"))).unwrap()["model"], "fake-model");
+}

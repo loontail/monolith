@@ -56,6 +56,12 @@ fn run(argv: &[String]) -> i32 {
     if argv.first().map(String::as_str) == Some("--fake-hook-sink") {
         return sink::run(&argv[1..]);
     }
+    if argv.first().map(String::as_str) == Some("--fake-linger") {
+        // Fake-only: a helper that holds the inherited pipes for a while (`vanish`).
+        let ms = argv.get(1).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0).min(10_000);
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+        return 0;
+    }
     if log::enabled() {
         let names: Vec<String> = std::env::vars_os().map(|(k, _)| k.to_string_lossy().into_owned()).collect();
         let values: serde_json::Map<String, serde_json::Value> = LOGGED_ENV_VALUES

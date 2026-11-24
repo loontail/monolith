@@ -43,15 +43,22 @@
 //!
 //! What a turn does follows words in the prompt (case-insensitive; combinable):
 //! `think` (a thinking block with `system/thinking_tokens` frames), `ponder` (a long
-//! thinking block), `slow` (a long streamed reply, interruptible), `read`
+//! thinking block), `slow` (a long streamed reply, interruptible), `lengthy` (a reply
+//! that streams for about 12 s), `read`
 //! (Read, no approval), `tool` (Bash, no approval), `perm` (Bash that needs approval),
 //! `agent` (an Explore subagent that reads a file), `background` (an Explore subagent
 //! launched in the background: `async_launched`, later `task_notification` and a
 //! task-notification turn), `todo` (TodoWrite, only with
 //! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
 //! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
-//! `hidden` (a tool input with a bidi control), `apierror` (an API error result), `bye`
-//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn).
+//! `hidden` (a tool input with a bidi control), `bgshell` (a background Bash task in the
+//! live set), `watcher` (an ambient task in the live set), `wakeup` (a ScheduleWakeup
+//! call), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
+//! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
+//! `diskfull` (`system/session_writes_lost`), `apierror` (an API error result), `bye`
+//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn), `vanish` (asks
+//! for a Bash approval, then exits at once). A message that is exactly `/clear` resets the
+//! conversation (`conversation_reset`, a new id; `FAKE_CLAUDE_CLEAR_ID`).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),
@@ -92,6 +99,8 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_STREAM_INIT", "per-message|start|first-message", "per-message", "structured mode: system/init after every user message (2.1.330), once at start, or once before the first turn"),
     knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
     knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
+    knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
+    knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "same", "structured mode: after `/clear`, later messages carry conversation_reset's new_conversation_id (same) or another id (other)"),
 ];
 
 /// Every knob of the structured mode, for the registry.
@@ -257,6 +266,12 @@ struct Chat {
     running: Option<Running>,
     /// Background agents still running (`background`); they end while the chat is idle.
     background: Vec<scenarios::Background>,
+    /// The other live background tasks (`work.rs`: shells, ambient watchers), until the
+    /// process ends; `background_tasks_changed` carries them with the agents.
+    live_tasks: Vec<Value>,
+    /// `FAKE_CLAUDE_CLEAR_ID=other`: after `/clear` the next messages carry an id other
+    /// than `new_conversation_id` (PY:1843-1859 says it is not theirs).
+    clear_id_other: bool,
 }
 
 fn emit(v: &Value) {
@@ -308,7 +323,10 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     let mut c = Chat {
         flag_effort: None,
         ultracode,
-        thinking_omitted: scenarios::thinking_omitted(var("FAKE_CLAUDE_THINKING_DISPLAY").as_deref()),
+        // `--thinking-display` wins over the knob, as the API's display follows the flag.
+        thinking_omitted: scenarios::thinking_omitted(
+            p.value("thinking-display").map(str::to_string).or_else(|| var("FAKE_CLAUDE_THINKING_DISPLAY")).as_deref(),
+        ),
         background: Vec::new(),
         rx,
         queue: VecDeque::new(),
@@ -339,6 +357,15 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         rate_limit_sent: false,
         open_request: None,
         running: None,
+        live_tasks: Vec::new(),
+        clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
+            Some("other") => true,
+            Some("" | "same") | None => false,
+            Some(other) => {
+                log("knob_ignored", json!({ "knob": "FAKE_CLAUDE_CLEAR_ID", "value": other }));
+                false
+            }
+        },
         s,
     };
     if let Some(tool) = p.value("permission-prompt-tool")

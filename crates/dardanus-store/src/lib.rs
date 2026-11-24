@@ -9,13 +9,15 @@
 //! implemented by the store task.
 //!
 //! Implementation notes:
-//! - Schema: `migrations/0001_initial.sql`. Domain structs are stored whole as JSON next
-//!   to denormalized, indexed columns (ids, status, archived, timestamps, path key); one
-//!   write path per table keeps the two in step.
+//! - Schema: `migrations/0001_initial.sql`; the attachment index is
+//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
+//!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
+//!   timestamps, path key); one write path per table keeps the two in step.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
 //!   (another process) waits on `busy_timeout` instead of failing on a lock upgrade.
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
 
+mod attachments;
 mod codec;
 mod fts;
 mod migrations;
@@ -33,6 +35,7 @@ use dardanus_core::{
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+pub use crate::attachments::{AttachmentOrigin, AttachmentRow};
 use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_key, path_text, split_tagged, to_i64, to_u64};
 
 #[derive(Debug, thiserror::Error)]
@@ -711,6 +714,7 @@ impl Store {
     ///
     /// Events by `ts`; interactions (answered, expired, handed back) by when the store
     /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
+    /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
     pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
         let open = enum_text(&InteractionState::Open)?;
         self.write(|conn| {
@@ -745,13 +749,14 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
     let transport = enum_text(&session.transport)?;
     conn.prepare_cached(
         "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, transport,
-             title, status, archived, created_at, data)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             title, status, archived, created_at, data, started_identity)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
              project_id = excluded.project_id, worktree_id = excluded.worktree_id,
              parent_session_id = excluded.parent_session_id, transport = excluded.transport,
              title = excluded.title, status = excluded.status, archived = excluded.archived,
-             created_at = excluded.created_at, data = excluded.data",
+             created_at = excluded.created_at, data = excluded.data,
+             started_identity = excluded.started_identity",
     )?
     .execute(params![
         session.id.as_str(),
@@ -765,7 +770,8 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
         status,
         session.archived,
         session.created_at.0,
-        data
+        data,
+        session.started_identity
     ])?;
     Ok(())
 }

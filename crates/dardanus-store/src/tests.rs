@@ -55,6 +55,7 @@ fn session(id: &str, profile: &str, project: &str, created: i64) -> Session {
         parent_session_id: None,
         created_at: Timestamp(created),
         archived: false,
+        started_identity: None,
     }
 }
 
@@ -166,6 +167,7 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         "rate_limits",
         "search_docs",
         "search_fts",
+        "attachments",
     ] {
         let found =
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));
@@ -185,6 +187,43 @@ fn failed_migration_rolls_back_to_previous_version() -> TestResult {
     assert_eq!(half, 0);
     let fixed = [migrations::MIGRATIONS[0], "CREATE TABLE half_done (a INTEGER);"];
     assert_eq!(migrations::migrate_with(&mut conn, &fixed)?, 2);
+    Ok(())
+}
+
+#[test]
+fn the_started_identity_migration_keeps_old_rows_and_copies_the_column() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("dardanus.sqlite");
+    // A version-1 database with a session stored before `startedIdentity` existed.
+    {
+        let mut conn = Connection::open(&path)?;
+        assert_eq!(migrations::migrate_with(&mut conn, &migrations::MIGRATIONS[..1])?, 1);
+        conn.execute(
+            "INSERT INTO profiles (id, provider_id, label, color, created_at, data) VALUES ('alpha', 'claude', 'Work', '#4f9fd5', 1, ?1)",
+            [serde_json::to_string(&profile("alpha", "Work", 1))?],
+        )?;
+        conn.execute(
+            "INSERT INTO projects (id, path, path_key, data) VALUES ('p1', 'C:\\w', 'c:\\w', ?1)",
+            [serde_json::to_string(&project("p1", r"C:\w"))?],
+        )?;
+        let mut old = serde_json::to_value(session("s1", "alpha", "p1", 1000))?;
+        old.as_object_mut().unwrap().remove("startedIdentity");
+        conn.execute(
+            "INSERT INTO sessions (id, provider_id, profile_id, project_id, transport, title, status, created_at, data)
+             VALUES ('s1', 'claude', 'alpha', 'p1', 'pty', 'Session s1', 'idle', 1000, ?1)",
+            [old.to_string()],
+        )?;
+    }
+    let store = Store::open(&path)?;
+    assert_eq!(store.schema_version()?, migrations::LATEST);
+    let s1 = store.get_session(&sid("s1"))?.unwrap();
+    assert_eq!(s1.started_identity, None, "an old row has none until the startup pass fills it");
+    assert_eq!(count(&store, "SELECT count(*) FROM sessions WHERE started_identity IS NULL"), 1);
+    store.upsert_session(&Session { started_identity: Some("0a1b2c3d4e5f60718293a4b5".into()), ..s1 })?;
+    assert_eq!(store.get_session(&sid("s1"))?.unwrap().started_identity.as_deref(), Some("0a1b2c3d4e5f60718293a4b5"));
+    let column: String =
+        store.lock().query_row("SELECT started_identity FROM sessions WHERE id = 's1'", [], |r| r.get(0))?;
+    assert_eq!(column, "0a1b2c3d4e5f60718293a4b5", "the column copies the JSON");
     Ok(())
 }
 
@@ -1114,6 +1153,61 @@ fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
     Ok(())
 }
 
+// Attachment index (W2-09)
+
+fn image(session: &str, hash_seed: &str, origin: AttachmentOrigin, original: u64, at: i64) -> AttachmentRow {
+    use std::fmt::Write as _;
+    let mut hash = String::new();
+    for b in hash_seed.bytes().cycle().take(32) {
+        let _ = write!(hash, "{:02x}", b);
+    }
+    AttachmentRow {
+        session_id: sid(session),
+        hash,
+        origin,
+        media_type: "image/png".into(),
+        bytes: original,
+        original_bytes: Some(original),
+        thumb_bytes: Some(10),
+        width: Some(1920),
+        height: Some(1080),
+        created_at: Timestamp(at),
+    }
+}
+
+#[test]
+fn the_attachment_index_merges_records_of_one_hash() -> TestResult {
+    let store = seeded()?;
+    let tool = image("s1", "shot", AttachmentOrigin::Tool, 500, 100);
+    store.put_attachment(&tool)?;
+    // The same image sent by the user later: one row, first age kept, origin user.
+    store.put_attachment(&AttachmentRow {
+        origin: AttachmentOrigin::User,
+        created_at: Timestamp(900),
+        ..tool.clone()
+    })?;
+    let rows = store.attachments(&sid("s1"))?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].origin, rows[0].created_at), (AttachmentOrigin::User, Timestamp(100)));
+    // A tool record does not turn it back into a tool image.
+    store.put_attachment(&tool)?;
+    assert_eq!(store.attachment(&sid("s1"), &tool.hash)?.unwrap().origin, AttachmentOrigin::User);
+    // Evicted, then stored again.
+    store.set_attachment_files(&sid("s1"), &tool.hash, None, Some(10))?;
+    assert_eq!(store.attachment(&sid("s1"), &tool.hash)?.unwrap().original_bytes, None);
+    store.put_attachment(&AttachmentRow { thumb_bytes: None, ..tool.clone() })?;
+    let row = store.attachment(&sid("s1"), &tool.hash)?.unwrap();
+    assert_eq!((row.original_bytes, row.thumb_bytes), (Some(500), Some(10)));
+    assert!(matches!(store.set_attachment_files(&sid("s2"), &tool.hash, None, None), Err(StoreError::NotFound(_))));
+    // Other chats are apart; rows read oldest first.
+    store.put_attachment(&image("s2", "b", AttachmentOrigin::Tool, 7, 50))?;
+    store.put_attachment(&image("s2", "a", AttachmentOrigin::Tool, 7, 60))?;
+    let s2: Vec<i64> = store.attachments(&sid("s2"))?.iter().map(|r| r.created_at.0).collect();
+    assert_eq!(s2, [50, 60]);
+    assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
+    Ok(())
+}
+
 #[test]
 fn a_0001_database_migrates_to_the_worktree_registry() -> TestResult {
     let mut conn = Connection::open_in_memory()?;
@@ -1126,5 +1220,44 @@ fn a_0001_database_migrates_to_the_worktree_registry() -> TestResult {
     let tables: i64 =
         conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = 'worktrees'", [], |r| r.get(0))?;
     assert_eq!(tables, 1);
+    Ok(())
+}
+
+#[test]
+fn the_attachment_index_refuses_bad_hashes_and_unknown_chats() -> TestResult {
+    let store = seeded()?;
+    for bad in ["", "abc", "../../etc/passwd", &"A".repeat(64), &format!("{}/", "a".repeat(63))] {
+        let row = AttachmentRow { hash: bad.to_string(), ..image("s1", "x", AttachmentOrigin::Tool, 1, 1) };
+        assert!(matches!(store.put_attachment(&row), Err(StoreError::Invalid(_))), "{bad}");
+    }
+    // The schema checks too.
+    let raw = store.lock().execute(
+        "INSERT INTO attachments (session_id, hash, origin, media_type, bytes, created_at) VALUES ('s1', ?1, 'tool', 'image/png', 1, 1)",
+        [format!("../{}", "a".repeat(61))],
+    );
+    assert!(raw.is_err());
+    let row = image("nope", "x", AttachmentOrigin::Tool, 1, 1);
+    assert!(matches!(store.put_attachment(&row), Err(StoreError::NotFound(_))));
+    Ok(())
+}
+
+#[test]
+fn attachments_follow_chat_deletion_and_retention() -> TestResult {
+    let store = seeded()?;
+    store.put_attachment(&image("s1", "old", AttachmentOrigin::Tool, 1, 100))?;
+    store.put_attachment(&image("s1", "new", AttachmentOrigin::User, 1, 900))?;
+    store.put_attachment(&image("s2", "old2", AttachmentOrigin::User, 1, 100))?;
+    store.put_attachment(&image("s3", "beta", AttachmentOrigin::Tool, 1, 100))?;
+    // Retention of profile alpha before 500: s1's and s2's old images, not beta's.
+    let mut gone = store.purge_attachments_older_than(&ProfileId::new("alpha"), Timestamp(500))?;
+    gone.sort();
+    let sessions: Vec<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(sessions, ["s1", "s2"]);
+    assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
+    assert_eq!(store.attachments(&sid("s3"))?.len(), 1);
+    // Deleting a chat drops its rows.
+    store.delete_session(&sid("s1"))?;
+    assert_eq!(count(&store, "SELECT count(*) FROM attachments WHERE session_id = 's1'"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM attachments"), 1);
     Ok(())
 }

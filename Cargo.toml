@@ -47,6 +47,9 @@ sha2 = "0.11.1"
 # The trust gate's YAML frontmatter (skills, commands, agents): an event parser only, so the
 # loader keeps its own node budget (W2-08).
 saphyr-parser = { version = "0.4.0", default-features = false }
+# Attachment thumbnails (W2-09): decoders for the four image types Claude Code takes, and
+# the PNG and JPEG encoders; no default formats, no rayon.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 # Bridge (hyper as served by axum in spikes/bridge-probe, now driven directly so the
 # bridge owns its timers and connection limits)
 hyper = { version = "1.12.0", default-features = false, features = ["http1", "server"] }
@@ -86,6 +89,23 @@ expect_used = "warn"
 
 # SQLite is compiled from C; optimize it even in debug builds so dev runs and tests are fast.
 [profile.dev.package.libsqlite3-sys]
+opt-level = 3
+
+# Thumbnails are made while a chat's stdout is read (attachments.rs): the image codecs are
+# optimized in debug builds too, so a screenshot does not stall the stream for a second.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.gif]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
 opt-level = 3
 
 [profile.release]

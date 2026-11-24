@@ -18,7 +18,9 @@
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop) and the launch the
 //! user started (its `initialize` request and one read-only `get_settings` for the effort
-//! the CLI applies). The only other writes are refusals: the denial of a card whose
+//! the CLI applies). A model, mode or effort change made while a launch runs waits inside
+//! the same call until the process is ready and then goes out (BT-04); the launch also
+//! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
 //! ceiling closes stdin (an end of input, not a write). [`SessionHandle::terminate`] (app
 //! exit without the user's confirmation) writes nothing: the job ends the process tree.
@@ -43,6 +45,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_launch_options};
+use crate::attachments::{NewAttachment, Origin};
 use crate::capture::Capture;
 use crate::hub::SessionQueue;
 use crate::locks::LaunchGuard;
@@ -63,6 +66,7 @@ pub use control::{
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
+pub use lifecycle::{CloseFacts, EXIT_GRACE, end_all};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
 pub const STREAM_FLAGS: &[&str] = &[
@@ -138,7 +142,8 @@ pub struct ChatRequest {
     /// fingerprint, combined with the session mods' once the user trusted those
     /// ([`trust::launch_fingerprint`]).
     pub trusted_fingerprint: Option<String>,
-    /// The conversation exists already: the first launch resumes it.
+    /// The conversation was started in an earlier app run (its cost before this run is
+    /// unknown). Whether a launch resumes depends on its transcript (BT-07).
     pub resume: bool,
     /// The chat's Ultracode switch (with `start.effort`, the effort settings of its launches).
     pub ultracode: bool,
@@ -256,6 +261,23 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// base64 image blocks, PDFs as base64 documents, text files as text documents). Returns
 /// the blocks and the attachment list for the `userPrompt` event.
 pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), CoreError> {
+    message_parts(msg).map(|p| (p.blocks, p.listed))
+}
+
+/// A message as it is sent, listed and kept ([`message_parts`]).
+#[derive(Debug)]
+pub struct MessageParts {
+    /// The content blocks for stdin.
+    pub blocks: Vec<Value>,
+    /// The `userPrompt` attachment list (no data).
+    pub listed: Vec<Value>,
+    /// The images to store, one per hash.
+    pub images: Vec<NewAttachment>,
+}
+
+/// [`content_blocks`] and the images to keep: each image that sniffs as one becomes a
+/// [`NewAttachment`] and its `userPrompt` entry carries the `hash` (W2-09).
+pub fn message_parts(msg: &ChatMessage) -> Result<MessageParts, CoreError> {
     if msg.text.len() > MAX_TEXT_BYTES {
         return Err(invalid(format!("the text is longer than {} KiB", MAX_TEXT_BYTES >> 10)));
     }
@@ -270,6 +292,7 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
         blocks.push(json!({ "type": "text", "text": msg.text }));
     }
     let mut listed = Vec::new();
+    let mut images = Vec::new();
     let mut total = 0usize;
     for a in &msg.attachments {
         let name: String = a.name.chars().filter(|c| !c.is_control()).take(200).collect();
@@ -305,9 +328,18 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
             return Err(invalid(format!("{name}: {media} attachments are not supported")));
         };
         blocks.push(block);
-        listed.push(json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() }));
+        let mut entry = json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() });
+        if kind == "image"
+            && let Some(a) = NewAttachment::new(data, Origin::User)
+        {
+            entry["hash"] = json!(a.hash);
+            if !images.iter().any(|i: &NewAttachment| i.hash == a.hash) {
+                images.push(a);
+            }
+        }
+        listed.push(entry);
     }
-    Ok((blocks, listed))
+    Ok(MessageParts { blocks, listed, images })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -326,8 +358,11 @@ struct Proc {
     exited: watch::Receiver<bool>,
     stop_requested: AtomicBool,
     idle_exit: AtomicBool,
-    /// Refused (`apiKeySource`): terminated, never ready for input.
+    /// Refused (`apiKeySource`, or Dardanus's settings not in effect): terminated, never
+    /// ready for input.
     refused: AtomicBool,
+    /// Why it was refused (`processExited.refused`): `apiKeySource` or `settingsNotInEffect`.
+    refused_by: std::sync::OnceLock<&'static str>,
     stderr: Arc<Mutex<Tail>>,
     runtime_files: GeneratedSession,
     files_checked_at: Mutex<Timestamp>,
@@ -346,11 +381,17 @@ struct Proc {
 struct ChatState {
     start: StartSession,
     trusted: Option<String>,
-    resumable: bool,
-    /// The conversation the next launch resumes (a canonical UUID).
+    /// The conversation the next launch continues (a canonical UUID): `--resume` when its
+    /// transcript exists, else `--session-id` with the same id (BT-07).
     vendor: Option<String>,
-    /// The permission mode the next launch passes (whitelisted).
+    /// The permission mode the user asked for: the next launch passes it (whitelisted).
+    /// A mode the CLI reports replaces it, except while a mode change of the user is still
+    /// on its way (`mode_pending`; BT-04).
     mode: String,
+    /// `set_permission_mode` calls that run (waiting for a launch, or for the CLI's
+    /// answer): reported modes (init, `system/status`) do not overwrite the requested one
+    /// meanwhile.
+    mode_pending: u32,
     /// The chat's Ultracode switch (the next launch's, and the last one sent).
     ultracode: bool,
     proc: Option<Arc<Proc>>,
@@ -361,7 +402,12 @@ struct ChatState {
     pending: HashMap<RequestId, Card>,
     turn_running: bool,
     interrupt_sent: bool,
+    /// The last `background_tasks_changed` set of this process, ambient tasks included.
     background: usize,
+    /// This process called a scheduling tool (ScheduleWakeup, CronCreate): a wakeup or a
+    /// session cron may be pending, which Dardanus does not track before W2-10, so the
+    /// chat counts as busy for [`CloseFacts::may_close`] until the process ends.
+    schedule_unknown: bool,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,
@@ -381,6 +427,9 @@ pub(crate) struct ChatShared {
     mapper: Mutex<StreamMapper>,
     /// One launch or send at a time (a send may start the process first).
     launch_lock: tokio::sync::Mutex<()>,
+    /// One model, mode or effort change at a time, in the order the user made them (a
+    /// change during a launch waits for it, BT-04).
+    options_lock: tokio::sync::Mutex<()>,
     options: SessionOptions,
     seq: AtomicU64,
     cli_version: Mutex<String>,
@@ -471,6 +520,16 @@ impl ChatShared {
 
     fn publish(&self, out: Vec<Event>) {
         self.bus.publish(out);
+    }
+
+    /// Stores the images `events` reference in the chat's attachment folder before they
+    /// are published, and marks the references with what was stored (W2-09).
+    async fn keep_attachments(&self, items: Vec<NewAttachment>, events: &mut [Event]) {
+        if items.is_empty() {
+            return;
+        }
+        let profile = lock(&self.state).start.profile.id.clone();
+        crate::attachments::keep(&self.adapter.config.paths, &profile, &self.id, items, events).await;
     }
 
     fn current(&self) -> Option<Arc<Proc>> {
@@ -634,6 +693,7 @@ mod tests {
         assert_eq!(listed[0]["kind"], "image");
         assert_eq!(listed[1]["kind"], "file");
         assert!(listed.iter().all(|l| l.get("data").is_none()), "no data in the event");
+        assert!(listed[0].get("hash").is_none(), "four bytes are no image: nothing to keep");
         assert!(content_blocks(&ChatMessage::default()).is_err());
         assert!(content_blocks(&ChatMessage { text: "x".repeat(MAX_TEXT_BYTES + 1), attachments: vec![] }).is_err());
         let exe = ChatAttachment {
@@ -642,6 +702,21 @@ mod tests {
             data_base64: "AA==".into(),
         };
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
+    }
+
+    #[test]
+    fn image_attachments_are_hashed_for_the_store() {
+        use crate::attachments::tests::{b64, png};
+        let shot = png(20, 10, false);
+        let image = ChatAttachment { name: "shot.png".into(), media_type: "image/png".into(), data_base64: b64(&shot) };
+        let msg = ChatMessage { text: "see".into(), attachments: vec![image.clone(), image] };
+        let MessageParts { blocks, listed, images } = message_parts(&msg).unwrap();
+        let hash = crate::attachments::sha256_hex(&shot);
+        assert_eq!(blocks.len(), 3, "both blocks are sent");
+        assert_eq!(listed[0]["hash"], hash.as_str());
+        assert_eq!(listed[1]["hash"], hash.as_str());
+        assert_eq!(images.len(), 1, "one file per hash");
+        assert_eq!((images[0].origin, images[0].data.as_slice()), (Origin::User, shot.as_slice()));
     }
 
     #[test]

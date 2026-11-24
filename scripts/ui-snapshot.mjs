@@ -419,6 +419,14 @@ const SCENARIOS = {
     await typeInComposer(page, 'Also add a test for the empty case.');
     await pause(page, 900);
   }),
+  // W2-04: the CLI-version notice, a notification, a refusal fallback, an interrupted
+  // partial with its mark, a message Stop cancelled; Settings › Chats.
+  'chat-notices': mock('notices,open:m1', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+  }),
+  'settings-chats': mock('demo', (page) => openSettings(page, 'Chats')),
+  'settings-chats-available': mock('demo,thinking-display', (page) => openSettings(page, 'Chats')),
   'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
   'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
@@ -600,6 +608,25 @@ const SCENARIOS = {
   'refusal-bridge': mock('refusal-bridge,open:m3', (page) => typeInComposer(page, 'Continue')),
   'refusal-signin': mock('refusal-signin,open:m3', (page) => typeInComposer(page, 'Continue')),
   'home-refusal': mock('refusal-signin', (page) => startFromHome(page, 'Add a Usage pane', 700)),
+  // The profile cap (W2-03, BT-10): idle chats of the same account to stop, or none; a chat
+  // whose account signed in as someone else (T10); a card whose process ended (BT-16).
+  'refusal-cap': mock('refusal-cap,open:m1', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+  }),
+  'refusal-cap-stopped': mock('refusal-cap,open:m1', async (page) => {
+    await typeInComposer(page, 'Continue');
+    await pause(page, 400);
+    await page.getByRole('button', { name: /^Stop idle chats of / }).click();
+    await pause(page, 1500);
+  }),
+  'home-refusal-cap': mock('refusal-cap', async (page) => {
+    await startFromHome(page, 'Add a Usage pane', 700);
+    await pause(page, 400);
+  }),
+  'refusal-busy': mock('refusal-busy,open:m1', (page) => typeInComposer(page, 'Continue')),
+  'refusal-identity-changed': mock('refusal-identity-changed,open:m1', (page) => typeInComposer(page, 'Continue')),
+  'card-session-ended': mock('card-session-ended,open:m2', (page) => pause(page, 600)),
   'home-ready': mock('demo', (page) => pause(page, 300)),
   'home-typed': mock('demo', async (page) => {
     await page.getByRole('textbox', { name: 'Task description' }).click();

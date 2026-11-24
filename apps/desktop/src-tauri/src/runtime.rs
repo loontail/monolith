@@ -11,7 +11,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use dardanus_adapter_claude::adapter::{AdapterConfig, AdapterError, ClaudeAdapter, error_code};
 use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
@@ -251,6 +250,7 @@ impl Runtime {
             }
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
+        adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));
 
         if let Ok(env) = adapter.neutral_env() {
             let notices = env.notices();
@@ -323,22 +323,25 @@ impl Runtime {
         }
     }
 
-    /// On app exit. A quit the user confirmed has already stopped the sessions with the
-    /// CLI's exit keys (`app_quit`, quit.rs). Any other exit writes nothing to a session
-    /// (no user asked for it, hard constraint 4): the pseudo consoles and job objects end
-    /// what is left (brief §6.5, §6.6). Sign-in terminals are closed.
+    /// On app exit. A quit the user confirmed has already ended the chats (`app_quit`,
+    /// quit.rs). Any other exit writes nothing to a chat (no user asked for it, hard
+    /// constraint 4): every stdin closes at once (an end of input), then the job objects
+    /// end what is left after `EXIT_GRACE` in total (BT-15; a kill mid-save can empty
+    /// `.claude.json`, amendments CLN-102). Sign-in terminals are closed.
     pub fn shutdown_blocking(self: &Arc<Self>) {
-        let live = self.sessions.all();
+        let chats: Vec<_> = self.sessions.all().into_iter().map(|s| Arc::clone(&s.chat)).collect();
         for t in self.terminals.all() {
             t.close();
         }
-        if live.is_empty() {
+        if chats.is_empty() {
             return;
         }
-        tracing::info!(sessions = live.len(), "ending the remaining sessions on exit");
+        tracing::info!(sessions = chats.len(), "ending the remaining chats on exit");
         tauri::async_runtime::block_on(async move {
-            for s in &live {
-                let _ = tokio::time::timeout(Duration::from_secs(2), s.handle.terminate()).await;
+            let grace = dardanus_adapter_claude::structured::EXIT_GRACE;
+            let killed = dardanus_adapter_claude::structured::end_all(&chats, None, grace).await;
+            if killed > 0 {
+                tracing::warn!(killed, "chats the job objects had to end on exit");
             }
         });
     }
@@ -402,7 +405,8 @@ pub fn install_relay(shipped: &Path, bin: &Path) -> std::io::Result<PathBuf> {
 }
 
 /// Startup pass over the store: expire cards left open, mark sessions that were running
-/// as exited, and record both in their event logs (`interactionClosed` `sessionEnded`,
+/// as exited, record a started identity for chats stored before it existed (T10), and
+/// record the first two in their event logs (`interactionClosed` `sessionEnded`,
 /// `processExited` and `statusChanged` `exited` with `appExit`), so a replay of such a chat
 /// ends as it really did instead of "Working" with answerable cards (CU-04). The archive
 /// pass (brief §5.6) is not implemented yet (TODO, documented).
@@ -464,6 +468,8 @@ fn startup_pass(db: &Store) {
         }
         Err(e) => tracing::warn!(error = %e, "cannot list sessions"),
     }
+    // T10: chats stored before their started identity existed take their profile's pin.
+    crate::sessions::identity::backfill(db);
     tracing::debug!("archive pass: not implemented yet (docs/design/session-runtime.md)");
 }
 
@@ -520,6 +526,10 @@ pub struct CliInfo {
     pub candidates: Vec<dardanus_core::InstallCandidate>,
     /// A debug-build executable override is active (fake-claude).
     pub override_active: bool,
+    /// Chats can show thinking summaries: the CLI is verified to take `--thinking-display`
+    /// (E1). While false, the "Show thinking summaries" setting reads "Not available in
+    /// this Claude Code version".
+    pub thinking_display: bool,
 }
 
 /// The installed CLI: every candidate, the one launched, its version and the gate.
@@ -535,6 +545,7 @@ pub async fn cli_status(rt: State<'_, Arc<Runtime>>) -> Result<CliInfo, CommandE
         problem: s.problem,
         candidates: s.installation.candidates,
         override_active: s.override_active,
+        thinking_display: dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED,
     })
 }
 
@@ -688,6 +699,7 @@ mod tests {
             parent_session_id: None,
             created_at: Timestamp(1),
             archived: false,
+            started_identity: None,
         };
         db.upsert_session(&session).unwrap();
         // A second chat sat idle at its prompt: the exit ends its process, no turn.

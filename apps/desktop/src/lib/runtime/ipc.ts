@@ -291,6 +291,9 @@ export const ipcRuntime: Runtime = {
     attachEvents: (sessionId, afterSeq, onEvents) =>
       run(() => commands.sessionAttachEvents(sessionId, afterSeq, eventsChannel(onEvents))),
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
+    idleChats: (profileId) => run(() => commands.profileIdleChats(profileId)),
+    stopIdle: (profileId, sessionIds) => run(() => commands.profileStopIdleChats(profileId, sessionIds)),
+    thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
   },
   trust: {
     status: (projectId, sessionId, worktreeId) =>

@@ -33,6 +33,24 @@ export const session = area(['session.', 'refusal.'], {
   'refusal.removed.body': 'Its chats stay readable, but it cannot start new ones.',
   'refusal.busy.title': 'This chat or account is busy',
   'refusal.busy.body': 'It is already open, or the account runs as many chats as it may at once.',
+  'refusal.cap.title': 'This account runs as many chats as it may at once',
+  'refusal.cap.body':
+    'These chats of {account} are idle. Stop them to make room; each one continues when you send to it again.',
+  'refusal.cap.bodyNoAccount':
+    'These chats of this account are idle. Stop them to make room; each one continues when you send to it again.',
+  'refusal.cap.approvals': 'Approvals you gave in these chats will be asked again.',
+  'refusal.cap.stop': 'Stop idle chats of {account}',
+  'refusal.cap.stopNoAccount': 'Stop the idle chats',
+  'refusal.cap.loading': 'Looking for idle chats…',
+  'refusal.cap.none': 'None of its chats is idle any more.',
+  'refusal.cap.untitled': 'Untitled chat',
+  'refusal.cap.list': 'Idle chats to stop',
+  'refusal.profileBusy.title': 'All chats of this account are busy',
+  'refusal.profileBusy.body':
+    'It runs as many chats as it may at once, and each of them is working, waiting for you or running background work. Try again when one of them is idle.',
+  'refusal.chatIdentity.title': 'This chat started under a different sign-in',
+  'refusal.chatIdentity.body':
+    'This account is signed in as someone else now than when the chat started, so it cannot continue here. The chat stays readable.',
   'refusal.other.title': 'The chat could not start',
   'refusal.other.body': 'Claude Code reported:',
   'refusal.terminalSession.title': 'This chat ran in a terminal',

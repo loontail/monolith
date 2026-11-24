@@ -25,12 +25,17 @@
 //! - [`console`]: pseudo-console spawns with the bundled ConPTY and the inbox fallback.
 //! - [`signin`]: add profile, login command, "Check sign-in", default-login adoption,
 //!   logout, removal.
+//! - [`reports`]: each profile's last reported CLI version and capabilities (gating before
+//!   a process's first init, the CLI-version notice).
+//! - [`attachments`]: images of chats (user attachments, tool-result images) stored by
+//!   content hash with thumbnails, caps and the eviction order.
 //!
 //! Nothing here reads credential or account files or talks to the network (hard
 //! constraints 2 and 12). PTY writes happen only in [`session`], from user actions
 //! (hard constraint 4); bridge input never writes or answers (hard constraint 11).
 
 pub mod adapter;
+pub mod attachments;
 pub mod auth;
 pub mod capture;
 pub mod console;
@@ -45,6 +50,7 @@ pub mod platform;
 pub mod plugin;
 pub mod policy;
 pub mod profiles;
+pub mod reports;
 pub mod runner;
 pub mod session;
 pub mod signin;

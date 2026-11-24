@@ -1,4 +1,4 @@
--- 0002 (W2-11; the lead renumbers it at the merge): the worktree registry (brief 6.7).
+-- 0004 (W2-11): the worktree registry (brief 6.7).
 --
 -- One row per git worktree Dardanus created for chats. `data` holds the Worktree JSON;
 -- the columns beside it are copies for lookups. A removed worktree keeps its row

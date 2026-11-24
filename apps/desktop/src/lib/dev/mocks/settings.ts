@@ -18,6 +18,7 @@ function cliInfo(world: MockWorld): CliInfo {
       problem: 'No claude.exe was found on PATH or in the default install folders.',
       candidates: [],
       overrideActive: false,
+      thinkingDisplay: false,
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
   return {
@@ -36,6 +37,8 @@ function cliInfo(world: MockWorld): CliInfo {
       },
     ],
     overrideActive: false,
+    // E1: verified only with the `thinking-display` flag (W2-02 sets the constant).
+    thinkingDisplay: world.flags.has('thinking-display'),
   };
 }
 
@@ -43,6 +46,7 @@ export const settings: MockArea = {
   flags: {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
+    'thinking-display': 'the installed CLI takes --thinking-display (Settings › Chats offers summaries)',
   },
   api: () => {
     const values = new Map<SettingKey, Value>();

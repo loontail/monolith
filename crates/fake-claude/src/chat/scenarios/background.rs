@@ -125,7 +125,8 @@ impl Chat {
         let uuid = self.s.uuid();
         emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": b.tool_use_id, "agent_id": b.task_id,
                       "session_id": self.s.session_id, "uuid": uuid }));
-        self.tool_result(&read, json!("1\t[workspace]\n"), false, Some(&b.tool_use_id), Value::Null);
+        let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
+        self.tool_result(&read, json!(content), false, Some(&b.tool_use_id), super::results::read_text(&path, content));
         let status = end_status();
         let ms = b.started.elapsed().as_millis() as u64;
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "patch": { "status": status } }));
@@ -176,13 +177,15 @@ impl Chat {
         self.interrupted = false;
     }
 
-    /// `system/background_tasks_changed` with the agents still running.
-    fn background_set(&mut self) {
-        let tasks: Vec<Value> = self
+    /// `system/background_tasks_changed` with the whole live set: the background agents
+    /// plus the other live tasks (`work.rs`: background shells, ambient watchers).
+    pub(in crate::chat) fn background_set(&mut self) {
+        let mut tasks: Vec<Value> = self
             .background
             .iter()
             .map(|b| json!({ "task_id": b.task_id, "task_type": "local_agent", "subagent_type": "Explore", "description": DESCRIPTION }))
             .collect();
+        tasks.extend(self.live_tasks.iter().cloned());
         self.system(json!({ "subtype": "background_tasks_changed", "tasks": tasks }));
     }
 

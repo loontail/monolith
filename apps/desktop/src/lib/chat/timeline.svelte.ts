@@ -45,6 +45,8 @@ export class UserItem {
   pending = $state(false);
   /** The runtime reported that the line could not be written (`inputNotSent`). */
   notSent = $state(false);
+  /** Stop dropped it before its turn (`messagesCancelled`, BT-09). */
+  cancelled = $state(false);
   itemId: string | null = null;
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
@@ -73,6 +75,8 @@ abstract class StreamedItem {
 
 export class TextItem extends StreamedItem {
   readonly kind = 'text';
+  /** An interrupt cut the block: its text is what streamed until then. */
+  interrupted = $state(false);
   #md = new MarkdownStream();
   #finished: string | null = null;
   #final: Block[] = [];
@@ -215,13 +219,16 @@ export class FailedItem {
   ) {}
 }
 
-export type NoticeKind = 'compacting' | 'compacted' | 'interrupted';
+export type NoticeKind = 'compacting' | 'compacted' | 'interrupted' | 'notification' | 'refusal';
 
 export class NoticeItem {
   readonly kind = 'notice';
   constructor(
     readonly key: string,
     readonly notice: NoticeKind,
+    /** The text of a notification or a refusal notice. */
+    readonly text: string = '',
+    readonly level: 'info' | 'notice' | 'warning' = 'info',
   ) {}
 }
 
@@ -304,6 +311,9 @@ export class ChatTimeline {
   #local = 0;
   /** Text items of the current turn, for the footer's Copy. */
   #turnText: TextItem[] = [];
+  /** The text shown last per notification key (a repeat is not shown again). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #noticed = new Map<string, string>();
 
   constructor(schedule: Schedule = defaultSchedule) {
     this.#schedule = schedule;
@@ -495,10 +505,14 @@ export class ChatTimeline {
       }
       case 'text':
       case 'thinking': {
-        const item = this.#streamed(e.type, e, prevTs);
+        const item =
+          e.type === 'text' && e.interrupted
+            ? this.#interruptedText(e, prevTs)
+            : this.#streamed(e.type, e, prevTs);
         this.#pending.delete(item);
         item.text = e.text;
         item.streaming = false;
+        if (item instanceof TextItem && e.type === 'text' && e.interrupted) item.interrupted = true;
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
@@ -506,6 +520,27 @@ export class ChatTimeline {
         if (e.parent === null) this.#lastStep = e.ts;
         break;
       }
+      case 'notice': {
+        // The same text again under its key is no news.
+        if (e.key !== null) {
+          if (this.#noticed.get(e.key) === e.message) break;
+          this.#noticed.set(e.key, e.message);
+        }
+        this.#append(null, new NoticeItem(`notice:${e.seq || e.ts}`, 'notification', e.message, e.level));
+        break;
+      }
+      case 'refusal':
+        this.#append(
+          null,
+          new NoticeItem(`refusal:${e.seq || e.ts}`, 'refusal', e.message, e.fallback ? 'notice' : 'warning'),
+        );
+        break;
+      case 'cancelled':
+        for (const id of e.itemIds) {
+          const item = this.#byItemId.get(id);
+          if (item) item.cancelled = true;
+        }
+        break;
       case 'cardAnswered':
         this.#lastStep = e.ts;
         break;
@@ -628,6 +663,8 @@ export class ChatTimeline {
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn();
+        // A queued message runs next: the chat keeps working (BT-09).
+        if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
       }
       case 'turnFailed': {
@@ -644,6 +681,7 @@ export class ChatTimeline {
         this.#turnText = [];
         this.#lastStep = e.ts;
         this.#endTurn();
+        if (e.queuedTurns > 0) this.#beginTurn(e.ts);
         break;
       }
       case 'compaction':
@@ -721,6 +759,29 @@ export class ChatTimeline {
       kind === 'text' ? new TextItem(key, e.parent, e.ts) : new ThinkingItem(key, e.parent, thinkingStart);
     this.#append(e.parent, item);
     if (item instanceof TextItem && e.parent === null) this.#turnText.push(item);
+    return item;
+  }
+
+  /**
+   * The final text of a block an interrupt cut (`aborted`). It belongs above the turn's
+   * "Interrupted" mark: a block first seen after that mark (its deltas never reached this
+   * view) goes in before it, so the mark always follows the text it ended.
+   */
+  #interruptedText(
+    e: { messageId: string; blockIndex: number; parent: string | null; ts: number },
+    prevTs: number,
+  ): TextItem {
+    const key = `t:${e.messageId}:${e.blockIndex}`;
+    const known = this.#byKey.get(key);
+    if (known instanceof TextItem) return known;
+    const last = this.#root.at(-1);
+    const item = this.#streamed('text', e, prevTs) as TextItem;
+    if (e.parent === null && last instanceof NoticeItem && last.notice === 'interrupted') {
+      const at = this.#root.indexOf(item);
+      this.#root.splice(at, 1);
+      this.#root.splice(this.#root.indexOf(last), 0, item);
+      this.#dirty.add(null);
+    }
     return item;
   }
 

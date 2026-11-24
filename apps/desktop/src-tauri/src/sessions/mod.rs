@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
@@ -113,14 +114,18 @@ impl SessionRegistry {
         lock(&self.live).get(id).cloned()
     }
 
+    /// Opens a chat in this run; a view that attached while it was not open (its channel
+    /// waits) gets its live events from now on (BT-01). Under the waiting lock, so an
+    /// attach either finds the chat open or leaves its channel for it.
     fn insert(&self, s: Arc<LiveSession>) {
-        lock(&self.waiting).remove(&s.id);
+        let mut waiting = lock(&self.waiting);
+        if let Some(channel) = waiting.remove(&s.id) {
+            let mut timeline = lock(&s.timeline);
+            if timeline.is_none() {
+                *timeline = Some(channel);
+            }
+        }
         lock(&self.live).insert(s.id.clone(), s);
-    }
-
-    /// The channel a view attached to a chat that was not open then.
-    fn take_waiting(&self, id: &SessionId) -> Option<Channel<Vec<Event>>> {
-        lock(&self.waiting).remove(id)
     }
 
     fn remove(&self, id: &SessionId) -> Option<Arc<LiveSession>> {
@@ -163,6 +168,9 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                 }
             }
             EventKind::VendorSessionStarted if e.payload["main"] == true => {
+                if e.payload["source"] == "init" {
+                    options::remember_cli_report(rt, live.chat.profile_id(), &e);
+                }
                 // The chat checked the id (a UUID from the CLI's own stdout); checked again
                 // here because a later resume runs what is stored.
                 if let Some(vid) = e.payload["vendorSessionId"].as_str().and_then(vendor::session_id)
@@ -220,6 +228,8 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             }
             _ => {}
         }
+        // The images the event references (W2-09): indexed, then the chat's cap.
+        crate::attachments::index_event(&rt.adapter.config().paths, db, live.chat.profile_id(), &e)?;
         Ok(())
     })();
     if let Err(err) = result {
@@ -251,6 +261,8 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
     let chat = Arc::new(chat);
     let handle: Arc<dyn SessionHandle> = Arc::clone(&chat) as Arc<dyn SessionHandle>;
     let id = chat.session_id().clone();
+    // The profile's last CLI report, before the chat's first launch (gating, the notice).
+    options::seed_cli_report(rt, chat.profile_id());
     let events = chat.events();
     let live = Arc::new(LiveSession {
         id,
@@ -327,6 +339,7 @@ mod tests {
             ".handle.interrupt(",
             ".handle.stop(",
             ".handle.answer(",
+            ".chat.close_idle(",
         ];
         let sources = production_sources();
         let mut seen = 0;

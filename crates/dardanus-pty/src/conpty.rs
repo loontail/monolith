@@ -232,7 +232,7 @@ pub(crate) fn spawn(config: &PtyConfig) -> Result<Spawned> {
     }
     let console = Console { hpc, funcs };
 
-    let job = if config.job { Some(create_job(config.breakaway_ok)?) } else { None };
+    let job = if config.job { Some(create_job(config.breakaway_ok, false)?) } else { None };
 
     let count = if job.is_some() { 2 } else { 1 };
     let mut attrs = AttrList::new(count)?;

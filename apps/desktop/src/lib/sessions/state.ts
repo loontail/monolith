@@ -60,6 +60,9 @@ export type RefusalKind =
   | 'notSignedIn'
   | 'removed'
   | 'busy'
+  | 'cap'
+  | 'profileBusy'
+  | 'chatIdentity'
   | 'apiKey'
   | 'terminalSession'
   | 'policy'
@@ -89,8 +92,12 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   bridge: 'bridge',
   notSignedIn: 'notSignedIn',
   profileRemoved: 'removed',
-  profileBusy: 'busy',
+  // The profile cap (BT-10): with idle chats of that account to stop, or with none.
+  profileCap: 'cap',
+  profileBusy: 'profileBusy',
   conversationOpen: 'busy',
+  // The chat started under another sign-in of its account (T10).
+  chatIdentityChanged: 'chatIdentity',
   apiKeySource: 'apiKey',
   apiKeyInUse: 'apiKey',
   terminalSession: 'terminalSession',
@@ -112,6 +119,11 @@ const COPY: Readonly<
   notSignedIn: { title: 'refusal.notSignedIn.title', body: 'refusal.notSignedIn.body', action: 'signIn' },
   removed: { title: 'refusal.removed.title', body: 'refusal.removed.body', action: null },
   busy: { title: 'refusal.busy.title', body: 'refusal.busy.body', action: null },
+  // Its one action, "Stop idle chats of <account>", lives in the refusal card (CapRefusal).
+  cap: { title: 'refusal.cap.title', body: 'refusal.cap.body', action: null },
+  profileBusy: { title: 'refusal.profileBusy.title', body: 'refusal.profileBusy.body', action: null },
+  // No other account and no sign-in: the chat stays readable (W4-09 adds a linked copy).
+  chatIdentity: { title: 'refusal.chatIdentity.title', body: 'refusal.chatIdentity.body', action: null },
   apiKey: { title: 'refusal.apiKey.title', body: 'refusal.apiKey.body', action: null },
   terminalSession: {
     title: 'refusal.terminalSession.title',

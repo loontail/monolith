@@ -35,7 +35,8 @@ impl Chat {
         let found = match self.read_ask(&rinput, &path, &read, Some(&agent_id))? {
             Decision::Allow { .. } => {
                 self.pause(self.delay)?;
-                self.tool_result(&read, json!("1\t# Fake project\n"), false, Some(&task), Value::Null);
+                let content = "1\t# Fake project\n";
+                self.tool_result(&read, json!(content), false, Some(&task), super::results::read_text(&path, content));
                 "The README is at the root."
             }
             Decision::Deny(message) => {
@@ -53,7 +54,13 @@ impl Chat {
             json!([{ "type": "text", "text": found }]),
             false,
             None,
-            json!({ "status": "completed" }),
+            super::results::agent_completed(
+                &agent_id,
+                "Explore",
+                "Find the README",
+                found,
+                2 * self.delay.as_millis() as u64,
+            ),
         );
         notes.push(if found.starts_with("The README") { "The agent found the README.".into() } else { found.into() });
         Ok(())

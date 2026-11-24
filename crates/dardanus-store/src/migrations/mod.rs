@@ -11,7 +11,12 @@ use crate::{Result, StoreError};
 /// `PRAGMA application_id` of a Dardanus database ("DRDN"), set by migration 1.
 pub(crate) const APPLICATION_ID: i64 = 0x4452_444E;
 
-pub(crate) const MIGRATIONS: &[&str] = &[include_str!("0001_initial.sql"), include_str!("0002_w2-11_worktrees.sql")];
+pub(crate) const MIGRATIONS: &[&str] = &[
+    include_str!("0001_initial.sql"),
+    include_str!("0002_w2-03_started_identity.sql"),
+    include_str!("0003_w2-09_attachments.sql"),
+    include_str!("0004_w2-11_worktrees.sql"),
+];
 
 /// The schema version this build creates and understands.
 pub(crate) const LATEST: u32 = MIGRATIONS.len() as u32;

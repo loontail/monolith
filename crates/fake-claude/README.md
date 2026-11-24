@@ -24,12 +24,13 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | no subcommand | Interactive TUI, see below. A positional prompt is submitted after SessionStart. |
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--flood <MB/s\|max>` | Fake-only. Writes ANSI-coloured lines at that rate (1 MB = 10^6 bytes; `max` or `0` = unthrottled) until killed, stdout closes, or `FAKE_CLAUDE_FLOOD_SECONDS` elapse. |
+| `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
 | `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "dardanus_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `DARDANUS_*` variables are recorded by name only. |
 | `auth logout`, `install`, `update`, `mcp`, `plugin`, `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing is ever installed or signed in. |
 
 ## Flags
 
-Accepted and recorded in the debug log: `--plugin-dir` (repeatable), `--settings` (file, or inline JSON when the value starts with `{`), `--session-id`, `-r/--resume <uuid | absolute .jsonl>`, `--fork-session`, `-n/--name`, `--permission-mode`, `--model`, `--effort`, `--mcp-config`, `--add-dir`, `--fallback-model`, `--setting-sources`, `--allowedTools`/`--allowed-tools`, `--disallowedTools`/`--disallowed-tools`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `-p/--print`, `--input-format`, `--output-format`, `--verbose`, `--include-partial-messages`, `--replay-user-messages`, `--forward-subagent-text`, `--include-hook-events`, `--permission-prompt-tool`, `--max-turns`, `--max-budget-usd`, `--bg/--background`, `--ide`, `-h/--help`.
+Accepted and recorded in the debug log: `--plugin-dir` (repeatable), `--settings` (file, or inline JSON when the value starts with `{`), `--session-id`, `-r/--resume <uuid | absolute .jsonl>`, `--fork-session`, `-n/--name`, `--permission-mode`, `--model`, `--effort`, `--mcp-config`, `--add-dir`, `--fallback-model`, `--setting-sources`, `--allowedTools`/`--allowed-tools`, `--disallowedTools`/`--disallowed-tools`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `-p/--print`, `--input-format`, `--output-format`, `--verbose`, `--include-partial-messages`, `--replay-user-messages`, `--forward-subagent-text`, `--include-hook-events`, `--permission-prompt-tool`, `--thinking-display` (`summarized` or `omitted`; hidden in 2.1.330's help), `--max-turns`, `--max-budget-usd`, `--bg/--background`, `--ide`, `-h/--help`.
 
 Parsing follows the real CLI's commander.js behaviour:
 
@@ -57,7 +58,8 @@ Effects:
 
 - `--permission-mode manual` arrives in hooks as `default`.
 - `--dangerously-skip-permissions` sets `bypassPermissions`.
-- `--model` sets the model shown in hooks and the init message (default `fake-model`, or `FAKE_CLAUDE_MODEL`).
+- `--model` sets the model shown in hooks and the init message (default `fake-model`, or `FAKE_CLAUDE_MODEL`); `--model default` is that default.
+- `--thinking-display summarized` streams thinking text in structured mode (it wins over `FAKE_CLAUDE_THINKING_DISPLAY`).
 - `--effort` adds `effort: {"level": ...}` to tool and Stop hooks, and `CLAUDE_EFFORT` to hook processes.
 - `-n` adds `session_title` and sets the terminal title.
 - Bare names in `--disallowedTools` are removed from the init message's `tools`.
@@ -157,14 +159,17 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
 - Control protocol:
   - `initialize` (F5) answers with commands (with `aliases` and `builtin`), `agents` (`AgentInfo`: `general-purpose`, `Explore`, `Plan`), `output_style` and `available_output_styles`, the model catalog `models` (`supportedEffortLevels`, `supportsAutoMode`, ...), and `account`. The session checks the account's `apiKeySource`; `subscriptionType` comes from `FAKE_CLAUDE_PLAN` (claude.ai only); the placeholder e-mail is one Dardanus must drop. It also carries `fast_mode_state`, `fast_mode_disabled_reason` and `claude_code_version`. The success wrapper carries `pending_permission_requests`, the open `can_use_tool` request if there is one, and `pending_user_dialog_requests`.
   - `interrupt` (F7): the receipt `{still_queued: [<queued uuids>]}` comes before the turn's result. With `cancel_queued: true` and `interrupt_cancel_queued_v1`, the queued uuid-stamped messages are dropped. The receipt then reads `{still_queued: [], cancelled: [...]}`, and each dropped message gets a `cancelled` `command_lifecycle` frame. Without `interrupt_receipt_v1` the answer is `{}`. A block the interrupt cuts arrives as an `assistant` message with `aborted: true`, the text streamed so far and `stop_reason: null`, followed by its `content_block_stop`, `message_delta` and `message_stop`. The turn ends with `error_during_execution`, `errors: ["Request was aborted."]`.
-  - `set_model`, `set_permission_mode` (followed by `system/status`), `apply_flag_settings` and `get_settings` are answered.
+  - `set_model`, `set_permission_mode` (followed by `system/status`), `apply_flag_settings` and `get_settings` are answered. `set_model` without `model`, with `null` or with `"default"` returns to the default model (logged with `model_key`).
+  - `initialize` waits `FAKE_CLAUDE_INITIALIZE_DELAY_MS` before it answers (a slow start: the process is not ready meanwhile).
   - Other subtypes (for example `mcp_read_resource`) get `{"type":"control_response","response":{"subtype":"error","request_id":<same>,"error":"fake-claude: unsupported control request Some(\"<subtype>\")"}}` and the chat goes on.
 - Permission host (F6): with `--permission-prompt-tool stdio`, a call that needs approval, AskUserQuestion and ExitPlanMode send `can_use_tool` control requests and wait for the `control_response`. An allow runs the call with `updatedInput`; ExitPlanMode applies a `setMode` in `updatedPermissions`.
   - The request carries `tool_name`, `input`, `permission_suggestions` and `tool_use_id`, with `decision_reason` and `decision_reason_type`. It adds the display copy `title`, `display_name` and `description` (the wording is the fake's), plus `blocked_path`, `agent_id`, `matched_ask_rule` and `requires_user_interaction` where they apply.
   - An ask rule in `--settings` `permissions.ask` (`Tool`, `Tool(content)`, `Tool(prefix:*)`) makes the Bash or Read call it matches ask, with `decision_reason_type: "rule"` and `matched_ask_rule {source: "flagSettings", tool_name, rule_content}`. This covers the subagent's Read, which then carries `agent_id`.
   - AskUserQuestion carries `requires_user_interaction: true`. It and ask-rule calls ask in bypass and auto mode too.
   - Without the flag, AskUserQuestion and ExitPlanMode are unavailable and approvals go to a PermissionRequest hook or are denied.
-- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Prompt words: `think`, `ponder` (a long omitted thinking block), `slow` (a long reply streamed in 40 pieces, interruptible), `lengthy` (a reply streamed in 300 pieces, about 12 s: a UI reload lands in the middle), `read`, `tool`, `perm`, `agent` (an Explore subagent), `todo` (TodoWrite, only with `FAKE_CLAUDE_LEGACY=tools`), `ask`, `plan`, `elicit` (the Elicitation hook), `big` (a 100 KB result), `hidden` (a bidi control in the Bash input), `bgshell` (a Bash call with `run_in_background`; its task joins the live set, `system/background_tasks_changed`, until the process ends), `watcher` (an ambient task joins the live set), `wakeup` (a ScheduleWakeup call), `screenshot` (an MCP browser screenshot: a PNG image block and `resourceLinks`), `vanish` (a `can_use_tool` request, then the process exits at once while a helper, `--fake-linger`, holds stdout for 2.5 s and nothing reads stdin: the host's answer cannot be written), `notify` (a `system/notification` with `key`, `text` and `priority`), `refusal` (a refused answer, then `system/model_refusal_fallback` retracting it; the closing reply is the fallback's), `declined` (`system/model_refusal_no_fallback`), `diskfull` (`system/session_writes_lost`, `ENOSPC`), `apierror`, `bye` (exit 0 after the result), `crash` (exit 3 mid-turn).
+- Tool results carry `tool_use_result` in the documented shape of their tool (Read, Bash, Agent, Grep, TodoWrite, ExitPlanMode, AskUserQuestion, MCP; W2-09), unless `FAKE_CLAUDE_TOOL_USE_RESULT` says `none` or `unknown`.
+- `/clear` (a message that is exactly that): a `conversation_reset` with a fresh `new_conversation_id`, `trigger: "clear"` and the message's `user_message_uuid`, then the command's `result` (no model call). Later messages carry that id (`FAKE_CLAUDE_CLEAR_ID=other`: another one, as the Python SDK says they may); the new conversation's transcript appears with the next message.
 - Knobs, all listed in `fake-claude --help`:
 
   | Knob | Effect |
@@ -173,15 +178,22 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_API_KEY_SOURCE` | Overrides `apiKeySource` in init and `initialize`. |
   | `FAKE_CLAUDE_STREAM_INIT` | `per-message` (default), `start` or `first-message`. |
   | `FAKE_CLAUDE_THINKING_DISPLAY` | `omitted` (default) or `summarized`. |
+  | `FAKE_CLAUDE_TOOL_USE_RESULT` | `full` (default: the documented shape per tool), `none`, or `unknown` (an unknown shape for every tool). |
+  | `FAKE_CLAUDE_READ` | `text` (default: the README) or `image` (a PNG: an image block and the image `tool_use_result`). |
+  | `FAKE_CLAUDE_SCREENSHOT_PX` | `<w>x<h>` of the `screenshot` and `FAKE_CLAUDE_READ=image` PNGs (default 1280x800). |
   | `FAKE_CLAUDE_CAPABILITIES` | A comma-separated list that replaces init's `capabilities` (unset: the 22 of 2.1.330; empty: `[]`; items trimmed, empty items dropped). The interrupt receipt, `cancel_queued` and `command_lifecycle` follow the list. |
   | `FAKE_CLAUDE_PLAN` | `account.subscriptionType` (default `max`; empty: none). |
   | `FAKE_CLAUDE_HEARTBEAT_MS` | The heartbeat interval (default 30000; `0`: none). |
+  | `FAKE_CLAUDE_CONTROL_DELAY_MS` | Wait before answering `set_model`, `set_permission_mode` and `apply_flag_settings` (a control request stays pending; default 0). |
+  | `FAKE_CLAUDE_CLEAR_ID` | `same` (default) or `other`: the id the messages after `/clear` carry. |
   | `FAKE_CLAUDE_LEGACY` | The earlier fake shapes, item by item (below). |
+  | `FAKE_CLAUDE_INITIALIZE_DELAY_MS` | Wait before answering `initialize` (at most 30 s). |
+  | `FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT` | `flag`: after the first init, `system/informational` with `tag: "settings_not_in_effect"` naming the `--settings` file by its path; `user`: the same naming the user settings of `CLAUDE_CONFIG_DIR`. Once per process. |
 
 - Log events:
   - `stdin`: the type and subtype of every line, never content.
   - `user_message`: the `origin` kind and block types.
-  - `permission_answer`: the behavior, whether `updatedInput` came, the count of `updatedPermissions` and the answers.
+  - `permission_answer`: the behavior, whether `updatedInput` came, the count of `updatedPermissions`, the answers, whether the answer names its call (`toolUseID`) and its `decisionClassification`.
   - `interrupt`: whether a turn ran, whether `cancel_queued` came, and the queue length.
   - `permission_cancelled`, `set_model`, `set_permission_mode`, `elicitation_answer`, `crash`, and `knob_ignored` for a knob value the fake does not know.
 
@@ -326,7 +338,8 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
     - the display copy in `can_use_tool`;
     - whether `system/status` `requesting` carries `permissionMode` (Q10);
     - the `control_cancel_request` for an open card on interrupt (Q9);
-    - one `rate_limit_event` per process.
+    - one `rate_limit_event` per process;
+    - the shapes and order of `model_refusal_fallback`, `session_writes_lost` and `settings_not_in_effect` (their fields are protocol.md §1.4's; the texts and the order are the fake's).
 - Structured mode queues a message sent during a turn as a turn of its own. The real CLI reads a `priority: next` message in the running turn.
 - Behaviour the fake decides because it is undocumented:
   - What happens to an open PermissionRequest HTTP request when the user answers in the terminal (the fake cancels it, HOOK-98).
