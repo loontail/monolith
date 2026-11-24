@@ -77,10 +77,10 @@ lsp_output(hostId) -> string                                      // stderr, in 
 ```
 
 - **Gates.** `lsp_start` needs the folder's Dardanus trust (the chats' gate, `trust::require_trusted_in`) and a recorded confirmation for exactly that launch fingerprint, server and folder (`lsp.confirm.project.<id>.<server>` or `lsp.confirm.worktree.<id>.<server>` in the settings table). A changed command line asks again (`launchChanged`). Errors: `trustRequired`, `confirmationNeeded`, `tampered`, `notConfigured`, `runtimeMissing`.
-- **One server per (launch, folder).** A second `lsp_start` for the same language and folder attaches the new channels to the running server (`attached: true`), so a UI reload keeps the server.
+- **One server per (launch, folder).** A second `lsp_start` for the same language and folder attaches the new channels to the running server (`attached: true`). The check and the spawn are one step under a lock. W4-10's client stops an attached server and starts it again: `initialize` runs once per process, so a new client cannot take over the old one's session.
 - **Messages.** One LSP body per `ArrayBuffer` on `onMessage`, in order; the transport decodes UTF-8 and hands the string to `@codemirror/lsp-client`. `lsp_send` takes one JSON string; Rust adds the `Content-Length` header. Rust neither reads nor rewrites messages.
 - **Caps.** 16 MiB per message in either direction (`host::MAX_MESSAGE`, to calibrate), 8 KiB of headers, 256 queued messages (a full queue is `queueFull`, not growth). An oversize or malformed frame from the server ends it with `HostEvent::Failed { code: "messageTooLarge" | "badHeader" | … }`.
-- **Lifecycle.** `HostEvent::Exited { code }` when the process ends. `lsp_stop` closes stdin, then ends the job after 2 s. Every server ends with the app (its kill-on-close job, and `LspState::shutdown` on exit). W4-10 adds `initialize`/`shutdown`, the idle stop and the one automatic restart.
+- **Lifecycle.** `HostEvent::Exited { code }` when the process ends. `lsp_stop` closes stdin, then ends the job after 2 s. Every server ends with the app (its kill-on-close job, and `LspState::shutdown` on exit). W4-10's client adds `initialize`/`shutdown`, the idle stop and the one automatic restart (`lib/workspace/lsp/server.svelte.ts`; ADR 0020).
 - **Environment.** The user's default environment block (`CreateEnvironmentBlock`, never Dardanus's own) without the Appendix B families (Claude, Anthropic, OTEL, VSCODE, `TERM_PROGRAM`, tracing, …) and without `DARDANUS_*`; plus the launch's `env_additions`, which cannot bring a removed name back. A desktop test checks the lists cover the chats' (`servers_lose_every_name_a_chat_loses`).
 - **Process.** `dardanus_pty::process::PipeConfig`: absolute program, complete environment, the folder as the working directory, its own kill-on-close job, no console window.
 
@@ -136,7 +136,7 @@ Updates: a version newer than the catalog's is offered only with the publisher's
 
 ## 7. Open points
 
-- **Real-layout check.** The launch paths of the zips are unverified until one real install each (the live test covers ZLS). Recommended at W4-10's manual check with real servers.
+- **Real-layout check.** rust-analyzer 2026-11-23 was installed for real and its launch path is right (W4-10; docs/research/spikes.md). The other zips stay unverified until one real install each: `DARDANUS_LSP_LIVE=1 DARDANUS_LSP_LIVE_SERVER=<id>` runs one.
 - **ADR 0003 rows.** The threat-model rows for W4-12 are ADR 0003 T29-T32 (numbered at the W4-12 merge; the browser pane's rows take T33 onward).
 - **Signatures for npm.** The registry's ECDSA `signatures` are not verified in Rust. The pinned integrity in the reviewed catalog, and the registry's own `dist.integrity` at install time, are checked.
 - **More entries.** taplo (no published digest), PowerShell Editor Services, elixir-ls, OmniSharp, csharp-ls, gopls and the others in ide-program's table come with later catalog updates; Custom covers them now.
