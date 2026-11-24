@@ -43,13 +43,23 @@
 //!   `mcp_reconnect` (`mcp.rs`: the server presets of `FAKE_CLAUDE_MCP`, the launch
 //!   folder's `.mcp.json`, pending servers that settle, the `mcp login` marker),
 //!   `list_permission_rules` (`rules.rs`: the command line's rules, the host's grants and
-//!   `FAKE_CLAUDE_PERMISSION_RULES`); any other subtype gets an error response. MCP
-//!   elicitations go to the Elicitation hook first, then, with the stdio host, as
+//!   `FAKE_CLAUDE_PERMISSION_RULES`), `reload_plugins`, `reload_skills` and
+//!   `reload_output_styles` (`extensions.rs`); any other subtype gets an error response.
+//!   MCP elicitations go to the Elicitation hook first, then, with the stdio host, as
 //!   `elicitation` control requests (`scenarios/elicit.rs`).
 //! - **Extensions in init.** `mcp_servers` (`{name, status, source}` from the current MCP
 //!   state), `skills` (with the launch folder's `.claude/skills/<name>/SKILL.md` names),
 //!   `terminal_slash_commands`; `FAKE_CLAUDE_EXTENSIONS=rich` adds skills, plugins, a
 //!   `plugin_errors` entry, agents, commands and an output style to init and `initialize`.
+//! - **Extension choices** (W3-02b, `extensions.rs`). The `--settings` keys
+//!   `enabledPlugins` (an install that is off takes its skills, agents, commands, output
+//!   styles and `plugin:<name>:...` MCP servers with it; `lint-kit@market: true` loads
+//!   lint-kit; `true` for an id not installed logs `plugin_fetch`), `skillOverrides`
+//!   (`off` drops a skill), `outputStyle`, `deniedMcpServers`, `disabledMcpjsonServers`,
+//!   `disableClaudeAiConnectors` and `permissions.deny` `Agent(<name>)` shape every list
+//!   (logged once as `extension_settings`). `apply_flag_settings` takes the full
+//!   `enabledPlugins` map (applied at the next `reload_plugins`, which may hold a changed
+//!   set: `FAKE_CLAUDE_RELOAD_HOLD`) and the full `skillOverrides` map (the next init).
 //! - **Auto mode** approves the calls that would ask (the classifier), logged as
 //!   `auto_approved`.
 //! - **Permission host.** With `--permission-prompt-tool stdio`, a call that needs
@@ -100,20 +110,22 @@
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),
 //! `FAKE_CLAUDE_API_KEY_SOURCE` (overrides `apiKeySource`), `FAKE_CLAUDE_STREAM_INIT`,
 //! `FAKE_CLAUDE_THINKING_DISPLAY`, `FAKE_CLAUDE_CAPABILITIES`, `FAKE_CLAUDE_PLAN`,
-//! `FAKE_CLAUDE_HEARTBEAT_MS` and `FAKE_CLAUDE_LEGACY` (the earlier fake shapes, item by
-//! item). Every stdin line is logged by type and subtype only (`stdin`), every permission
-//! answer by its shape (`permission_answer`, with the `updatedPermissions` types,
-//! destinations and added directories, and `interrupt`), and every interrupt (`interrupt`,
-//! with `cancel_queued`). The `start` line lists the argv, `--add-dir` folders included.
+//! `FAKE_CLAUDE_HEARTBEAT_MS`, `FAKE_CLAUDE_RELOAD_HOLD` and `FAKE_CLAUDE_LEGACY` (the
+//! earlier fake shapes, item by item). Every stdin line is logged by type and subtype
+//! only (`stdin`), every permission answer by its shape (`permission_answer`, with the
+//! `updatedPermissions` types, destinations and added directories, and `interrupt`), and
+//! every interrupt (`interrupt`, with `cancel_queued`). The `start` line lists the argv,
+//! `--add-dir` folders included.
 //!
 //! Modules: this file holds the chat state, the stdin thread and the event loop;
 //! `init` the `system/init` frame and the `initialize` response; `turn` one user
 //! message turn (model calls, tool results, the `result` frame); `control` the host's
 //! control requests and the `can_use_tool` requests the fake sends; `mcp` the MCP
-//! servers and their control requests; `scenarios` one file per prompt-triggered
-//! scenario.
+//! servers and their control requests; `extensions` the per-chat extension choices and
+//! the reload requests; `scenarios` one file per prompt-triggered scenario.
 
 mod control;
+mod extensions;
 mod init;
 pub(crate) mod mcp;
 mod rules;
@@ -147,7 +159,14 @@ const KNOBS: &[Knob] = &[
 
 /// Every knob of the structured mode, for the registry.
 pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(mcp::KNOBS).chain(rules::KNOBS).chain(scenarios::knobs())
+    KNOBS
+        .iter()
+        .chain(init::KNOBS)
+        .chain(turn::KNOBS)
+        .chain(mcp::KNOBS)
+        .chain(extensions::KNOBS)
+        .chain(rules::KNOBS)
+        .chain(scenarios::knobs())
 }
 
 /// When `system/init` is sent (`FAKE_CLAUDE_STREAM_INIT`).
@@ -336,6 +355,11 @@ struct Chat {
     mcp: mcp::Mcp,
     /// `FAKE_CLAUDE_EXTENSIONS=rich`: the richer init and `initialize` lists.
     rich: bool,
+    /// The per-chat extension choices (`extensions.rs`): loaded plugins, skill states, the
+    /// output style, denied agents.
+    ext: extensions::Extensions,
+    /// Turns run in this process so far (`reload_plugins`' hold).
+    turns_run: u64,
     /// The session's goal (`/goal <condition>`), until `/goal clear` or `/clear`.
     goal: Option<String>,
     /// The texts of this process's last user messages (`/recap`), at most 50.
@@ -398,12 +422,18 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     // The legacy tool list keeps TodoWrite and never offers the task tools.
     let task_tools = task_tools && !legacy.tools;
     log("task_tools", json!({ "on": task_tools, "source": task_tools_from, "legacy_tools": legacy.tools }));
+    let rich = mcp::rich_extensions();
+    let (ext, left_out) = extensions::Extensions::from_settings(&s.settings, rich);
     // The MCP clock starts with the structured mode (`FAKE_CLAUDE_MCP_CONNECT_MS`).
-    let mcp = mcp::Mcp::from_env(&s.cwd);
+    let mut mcp = mcp::Mcp::from_env(&s.cwd);
+    mcp.leave_out(&left_out);
+    mcp.hide_plugins(&ext.unloaded());
     log("mcp_servers", json!({ "names": mcp.names() }));
     let mut c = Chat {
         mcp,
-        rich: mcp::rich_extensions(),
+        rich,
+        ext,
+        turns_run: 0,
         flag_effort: None,
         ultracode,
         task_tools,

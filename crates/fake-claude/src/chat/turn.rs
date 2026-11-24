@@ -441,6 +441,7 @@ impl Chat {
 
     /// Runs one turn; `Some(code)` ends the process.
     pub(super) fn turn(&mut self, msg: &Value) -> Option<i32> {
+        self.turns_run += 1;
         self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
         if let Some(uuid) = self.answering.clone() {
             self.lifecycle(&uuid, "started");

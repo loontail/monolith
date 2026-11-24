@@ -1,9 +1,11 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
 //! `get_settings`, `get_context_usage`, `get_usage`, `rename_session`, the task controls
-//! `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message`, and the MCP
-//! requests `mcp_status`, `mcp_toggle`, `mcp_reconnect` (`mcp.rs`); any other subtype gets
-//! an error response) and the `can_use_tool` requests it sends to the permission host.
+//! `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message`, the MCP
+//! requests `mcp_status`, `mcp_toggle`, `mcp_reconnect` (`mcp.rs`), and the reloads
+//! `reload_plugins`, `reload_skills`, `reload_output_styles` (`extensions.rs`); any other
+//! subtype gets an error response) and the `can_use_tool` requests it sends to the
+//! permission host.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -319,6 +321,9 @@ impl Chat {
                 if let Some(u) = settings.get("ultracode") {
                     self.ultracode = u.as_bool() == Some(true);
                 }
+                // W3-02b: the flag layer's `enabledPlugins` (loaded at the next
+                // `reload_plugins`), `skillOverrides` and `outputStyle` (the next init).
+                self.ext.apply_flags(&settings);
                 ok(json!({}));
             }
             Some("get_settings") => {
@@ -345,6 +350,9 @@ impl Chat {
             Some("mcp_toggle") => answer(self.mcp.toggle_request(&req)),
             Some("mcp_reconnect") => answer(self.mcp.reconnect_request(&req)),
             Some("list_permission_rules") => answer(self.permission_rules_reply()),
+            Some("reload_plugins") => answer(self.reload_plugins(&req)),
+            Some("reload_skills") => ok(self.reload_skills()),
+            Some("reload_output_styles") => ok(self.reload_output_styles()),
             Some("set_permission_mode") => {
                 let mode = req.get("mode").and_then(Value::as_str).unwrap_or("default").to_string();
                 self.s.permission_mode = mode.clone();

@@ -2,7 +2,7 @@
 
 Dev-only test double of the Claude Code CLI at the process boundary (docs/brief.md §12.2). Every adapter test and performance budget in Dardanus runs against it, so automated tests never start the real CLI or call a model.
 
-It accepts the flags Dardanus passes, answers `--version`, `auth status`, `agents --json` and `mcp login`, runs a small interactive TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal-status protocol, and floods output for performance tests.
+It accepts the flags Dardanus passes, answers `--version`, `auth status`, `agents --json`, `mcp login` and `plugin list`, runs a small interactive TUI or `-p` print mode that fire the documented hooks, writes a transcript, speaks the OSC 7501 terminal-status protocol, and floods output for performance tests.
 
 Safety rules it keeps:
 
@@ -21,13 +21,14 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | `auth status [--json\|--text]` | JSON by default: `loggedIn`, `authMethod`, `configDirectory`, `loginExpiresAt`, in that order. `configDirectory` is `CLAUDE_CONFIG_DIR`, else `%USERPROFILE%\.claude`. `loginExpiresAt` is an ISO time one year ahead for `claude.ai` and `null` otherwise. Exits 0 when signed in, 1 when not. |
 | `agents --json [--all] [--cwd <p>]` | Prints `[]`, or echoes the file named by `FAKE_CLAUDE_AGENTS` verbatim. `--all` and `--cwd` are accepted but not applied. Any option placed before `agents` fails with `error: unknown option '<opt>'`, as in the real CLI. Without `--json`: exit 1 (no agent view). |
 | `mcp login [--no-browser] <name>` | A simulated OAuth sign-in to an MCP server of the current set (`FAKE_CLAUDE_MCP` plus the cwd's `.mcp.json`) whose transport is `http`, `sse` or `claudeai-proxy`; see [MCP servers](#mcp-servers). An unknown name exits 1 with `No MCP server found with name: <name>`, a stdio server with `... does not use OAuth`. Options before `mcp` fail with `error: unknown option '<opt>'`, as for `agents`. |
+| `plugin list [--json]` (also `plugins list`) | The plugin installs as a JSON array, pretty-printed, exit 0: none without `FAKE_CLAUDE_EXTENSIONS=rich`, four with it; see [Extension choices](#extension-choices-w3-02b). Without `--json`, one id per line (`No plugins installed.` when there are none). `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1 with an error on stderr and nothing on stdout; `garbage` prints text that is not JSON and exits 0. Options before `plugin` fail with `error: unknown option '<opt>'`, as for `agents`. Logged as `plugin_list` (`count`, `json`). |
 | `-p` / `--print` | Print mode, see below. |
 | no subcommand | Interactive TUI, see below. A positional prompt is submitted after SessionStart. |
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--flood <MB/s\|max>` | Fake-only. Writes ANSI-coloured lines at that rate (1 MB = 10^6 bytes; `max` or `0` = unthrottled) until killed, stdout closes, or `FAKE_CLAUDE_FLOOD_SECONDS` elapse. |
 | `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
 | `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "dardanus_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `DARDANUS_*` variables are recorded by name only. |
-| `auth logout`, `install`, `update`, `mcp` other than `mcp login` (`mcp list`, `mcp add`, ...), `plugin`, `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing is ever installed or signed in. |
+| `auth logout`, `install`, `update`, `mcp` other than `mcp login` (`mcp list`, `mcp add`, ...), `plugin` other than `plugin list` (`plugin install`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing is ever installed or signed in. |
 
 ## Flags
 
@@ -139,7 +140,7 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
 - One turn per `user` line; more lines queue. A message sent while a turn runs gets its own turn after it. The real CLI folds a `priority: next` message into the running turn instead. A `priority: "now"` message with `origin.kind` `human` (W3-08's Send now) interrupts the running turn (`error_during_execution`) and runs next, ahead of the queue (logged as `priority_now`); the real CLI may move the running work to the background instead. End of input finishes the queued turns and exits 0; a permission request still open gets a `control_cancel_request` and is denied.
 - Per turn, in order:
   1. `command_lifecycle` (`state: "started"`, `user_message_uuid`) for a message that carries a `uuid`, while init lists `msg_lifecycle_v1`.
-  2. `system/init`, after every user message and never before the first (F1; `FAKE_CLAUDE_STREAM_INIT`). It lists 2.1.330's 22 `capabilities` (F4) and its built-in tools: `Task` for subagents, no `TodoWrite` (F11). AskUserQuestion and ExitPlanMode appear only with `--permission-prompt-tool stdio`. With `CLAUDE_CODE_ENABLE_TODO_TOOLS` `1` or `true` it adds TaskCreate, TaskGet, TaskList and TaskUpdate, as 2.1.330 does on Opus 5.5 (W3-01c's checklist switch): the `env` block of `--settings` wins over the process env, also to turn them off; `FAKE_CLAUDE_LEGACY=tools` keeps its TodoWrite list. The `task_tools` log line has `on` and `source` (`settings`, `env` or null). It has no `effort`. What the chat loaded is in [MCP servers](#mcp-servers): `mcp_servers`, `skills`, `plugins`, `plugin_errors`, `agents`, `slash_commands` and `terminal_slash_commands`.
+  2. `system/init`, after every user message and never before the first (F1; `FAKE_CLAUDE_STREAM_INIT`). It lists 2.1.330's 22 `capabilities` (F4) and its built-in tools: `Task` for subagents, no `TodoWrite` (F11). AskUserQuestion and ExitPlanMode appear only with `--permission-prompt-tool stdio`. With `CLAUDE_CODE_ENABLE_TODO_TOOLS` `1` or `true` it adds TaskCreate, TaskGet, TaskList and TaskUpdate, as 2.1.330 does on Opus 5.5 (W3-01c's checklist switch): the `env` block of `--settings` wins over the process env, also to turn them off; `FAKE_CLAUDE_LEGACY=tools` keeps its TodoWrite list. The `task_tools` log line has `on` and `source` (`settings`, `env` or null). It has no `effort`. What the chat loaded is in [MCP servers](#mcp-servers) and [Extension choices](#extension-choices-w3-02b): `mcp_servers`, `skills`, `plugins`, `plugin_errors`, `agents`, `slash_commands`, `terminal_slash_commands` and `output_style`.
   3. Per model call: `system/status` with `status: "requesting"`; with `--include-partial-messages`, the partial `stream_event`s of the main conversation (`message_start`, block start/delta/stop with `text_delta`, `thinking_delta`, `signature_delta` and `input_json_delta`, `message_delta`, `message_stop`); one `assistant` message per content block, before that block's `content_block_stop`.
      - Every `assistant` message of a call has the same message id and `stop_reason: null`, and carries the `message_start` usage, whose `output_tokens` is a placeholder of at most 8.
      - The real output count is in `message_delta.usage`, beside the input and cache counts.
@@ -160,13 +161,14 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
 - Control protocol:
   - `initialize` (F5) answers with commands (with `aliases` and `builtin`), `agents` (`AgentInfo`: `general-purpose`, `Explore`, `Plan`), `output_style` and `available_output_styles`, the model catalog `models` (`supportedEffortLevels`, `supportsAutoMode`, ...), and `account`. The session checks the account's `apiKeySource`; `subscriptionType` comes from `FAKE_CLAUDE_PLAN` (claude.ai only); the placeholder e-mail is one Dardanus must drop. It also carries `fast_mode_state`, `fast_mode_disabled_reason` and `claude_code_version`. The success wrapper carries `pending_permission_requests`, the open `can_use_tool` request if there is one, and `pending_user_dialog_requests`.
   - `interrupt` (F7): the receipt `{still_queued: [<queued uuids>]}` comes before the turn's result. With `cancel_queued: true` and `interrupt_cancel_queued_v1`, the queued uuid-stamped messages are dropped. The receipt then reads `{still_queued: [], cancelled: [...]}`, and each dropped message gets a `cancelled` `command_lifecycle` frame. Without `interrupt_receipt_v1` the answer is `{}`. A block the interrupt cuts arrives as an `assistant` message with `aborted: true`, the text streamed so far and `stop_reason: null`, followed by its `content_block_stop`, `message_delta` and `message_stop`. The turn ends with `error_during_execution`, `errors: ["Request was aborted."]`.
-  - `set_model`, `set_permission_mode` (followed by `system/status`), `apply_flag_settings` and `get_settings` are answered. `set_model` without `model`, with `null` or with `"default"` returns to the default model (logged with `model_key`).
+  - `set_model`, `set_permission_mode` (followed by `system/status`), `apply_flag_settings` and `get_settings` are answered. `apply_flag_settings` also takes the extension keys `enabledPlugins`, `skillOverrides` and `outputStyle` (see [Extension choices](#extension-choices-w3-02b)). `set_model` without `model`, with `null` or with `"default"` returns to the default model (logged with `model_key`).
   - `initialize` waits `FAKE_CLAUDE_INITIALIZE_DELAY_MS` before it answers (a slow start: the process is not ready meanwhile).
   - `initialize` reads `perTaskStopAffordance` and `forwardSubagentText` (logged as `initialize`). Without `perTaskStopAffordance` an interrupt during a turn also ends the background agents (`stopped`, no notification turn), as the CLI "fails closed"; background shells live on.
   - The task controls (W2-10; shapes from sdk.d.ts 0.3.330): `stop_task {task_id}` ends a background agent (its children first), a workflow run, or a live shell or watcher: `task_updated` (`killed`), `task_notification` (`stopped`), the smaller set, `{}`; an unknown id is an error. `background_tasks {tool_use_id?}` answers `{backgrounded: [<running main-thread call>]}` (it moves nothing), else an error. `get_task_output {task_id}` answers `{output, total_bytes, truncated}` for a shell or watcher; an agent's or an unknown id is an error. Each is logged by name.
   - `cancel_async_message {message_uuid}` (W2-10's cancel, W3-08's Take back and Send now): a queued message with that uuid leaves the queue, gets a `cancelled` `command_lifecycle` frame and the receipt `{cancelled: true}`; one that is not queued gets `{cancelled: false}` (protocol.md §1.8). `FAKE_CLAUDE_CANCEL_ASYNC=missed` always answers `false` (the CLI read it first), `error` with an error response. Logged as `cancel_async_message` with `found`, `cancelled` and the mode.
   - `rename_session {title, source}` (W3-08) is answered `{}` and, once the transcript exists, appends a `custom-title` entry (`customTitle`, `sessionId`); logged as `rename_session` with the title and source, and `custom_title` with `written`. `FAKE_CLAUDE_RENAME=error` answers with an error response.
   - `mcp_status`, `mcp_toggle` and `mcp_reconnect`: see [MCP servers](#mcp-servers).
+  - `reload_plugins`, `reload_skills` and `reload_output_styles`: see [Extension choices](#extension-choices-w3-02b).
   - Other subtypes (for example `mcp_read_resource`) get `{"type":"control_response","response":{"subtype":"error","request_id":<same>,"error":"fake-claude: unsupported control request Some(\"<subtype>\")"}}` and the chat goes on.
 - MCP elicitations (W3-07, `src/chat/scenarios/elicit.rs`): `elicit` asks the Elicitation hook first; when no hook settled it and the stdio host is present, it sends an `elicitation` control request (form mode: `color` and `shade` with `property_order: ["shade","color"]`; with `link`, URL mode with an `elicitation_id`, a display title and description) and waits for `{action, content?}`; without either it declines. An accepted URL request is followed by `system/elicitation_complete`. An interrupt or the end of input withdraws the request (`control_cancel_request`).
 - `list_permission_rules` (W3-07, `src/chat/rules.rs`): `--settings` `permissions` as `flagSettings` (read-only), `--disallowedTools` as `cliArg`, the rules and folders the host granted on `can_use_tool` answers (`session` grants as `session`, other destinations as saved), `--add-dir` folders as workspace folders; the `FAKE_CLAUDE_PERMISSION_RULES` items add the rest.
@@ -203,7 +205,8 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   | `FAKE_CLAUDE_ELICIT_COMPLETE` | `after` (default) or `early`: a URL-mode `elicit link` sends `system/elicitation_complete` after the host accepts, or while the request is still open (settling it). |
   | `FAKE_CLAUDE_LEGACY` | The earlier fake shapes, item by item (below). |
   | `FAKE_CLAUDE_INITIALIZE_DELAY_MS` | Wait before answering `initialize` (at most 30 s). |
-  | `FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT` | `flag`: after the first init, `system/informational` with `tag: "settings_not_in_effect"` naming the `--settings` file by its path; `user`: the same naming the user settings of `CLAUDE_CONFIG_DIR`. Once per process. |
+  | `FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT` | `flag`: after the first init, `system/informational` with `tag: "settings_not_in_effect"` naming the `--settings` file by its path; `user`: the same naming the user settings of `CLAUDE_CONFIG_DIR`; `key:<name>` (W3-02b): the `flag` notice, sent only when the `--settings` JSON has the top-level key `<name>` (a CLI that rejects that key; the fake still applies the file). Once per process. |
+  | `FAKE_CLAUDE_RELOAD_HOLD` | `auto` (default), `always` or `never`: when `reload_plugins` with `hold_on_cache_impact` holds a changed plugin set; see [Extension choices](#extension-choices-w3-02b). |
   | `FAKE_CLAUDE_BACKGROUND_MS`, `FAKE_CLAUDE_BACKGROUND_STATUS` | The `background` agent's and the `workflow` run's idle time before it ends (400) and its end status (`completed`). |
   | `FAKE_CLAUDE_TASK_PROGRESS_MS` | A running `background` agent or `workflow` run sends `system/task_progress` this often (default 0: none). |
   | `FAKE_CLAUDE_WAKEUP_S` | The `wakeup` delay in seconds (default 600). |
@@ -218,7 +221,8 @@ The transport of Dardanus chats (ADR 0008), in `src/chat/` (`init.rs`, `turn.rs`
   - `interrupt`: whether a turn ran, whether `cancel_queued` came, and the queue length.
   - `task_tools`: whether the task tools are on, where the switch came from (`settings`, `env` or null) and `legacy_tools`.
   - `workflow_started` (`task_id`, `run_id`, `tool_use_id`) and `workflow_denied`; the run's end and stop share the agents' `background_agent_ended` and `background_agent_stopped` (with `kind: "workflow"`).
-  - `mcp_servers` (the names at start), `mcp_status` (`servers` and `pending` counts), `mcp_toggle` (`server`, `enabled`), `mcp_reconnect` (`server` and the status after), and from `mcp login` `mcp_login` (`name`, `console`, `no_browser`, `cwd`): names and counts, never a `config` value, an error text or the authorization code.
+  - `extension_settings` (once at start: `plugins_off` and `plugins_on` ids, the counts `skills_off`, `denied_servers`, `disabled_mcpjson`, `agents_denied`, and `output_style`, `connectors_off`), `plugin_fetch` (`id`), `skill_override_ignored` (`name`), `reload_plugins` (`hold`, `held`, `plugins`, `refused`), `reload_skills` (`commands`), `reload_output_styles` (`styles`), and from `plugin list` `plugin_list` (`count`, `json`): ids, names and counts, never a path or the plugin's env value.
+  - `mcp_servers` (the names at start, after the settings left servers out), `mcp_status` (`servers` and `pending` counts), `mcp_toggle` (`server`, `enabled`), `mcp_reconnect` (`server` and the status after), and from `mcp login` `mcp_login` (`name`, `console`, `no_browser`, `cwd`): names and counts, never a `config` value, an error text or the authorization code.
   - `permission_cancelled`, `set_model`, `set_permission_mode`, `crash`, and `knob_ignored` for a knob value the fake does not know.
   - `elicitation_answer` (`action`; `route`: `hook`, `stdio` or `none`; for the stdio route the response's `keys`, `content_keys` and `content`), `elicitation_complete` (`early`), `elicitation_cancelled`, `list_permission_rules` (the knob, the number of grants).
 
@@ -244,13 +248,45 @@ Presets (`FAKE_CLAUDE_MCP`):
 - **Skills**: init's `skills` lists the names of the launch folder's `.claude/skills/<name>/` folders that hold a `SKILL.md` (sorted, at most 50).
 - **`FAKE_CLAUDE_EXTENSIONS=rich`** makes the lists richer:
   - init `skills` adds `release-notes`, `triage`, `issue-kit:triage-plus` and `pr-summary`;
-  - init `plugins` adds `issue-kit` and `ship`, with paths under `<config>\plugins\cache\market\<name>\<version>`, after the `--plugin-dir` ones;
+  - init `plugins` adds `issue-kit` and `ship`, with paths under `<config>\plugins\cache\market\<name>\<version>`, after the `--plugin-dir` ones (the loaded installs of `plugin list`; `lint-kit` is installed but off, `broken-kit` fails to load; see [Extension choices](#extension-choices-w3-02b));
   - init `plugin_errors` is `[{plugin: "broken-kit", type: "hooks-invalid", message, path}]`; without the knob the key is absent;
   - init `agents` adds `issue-kit:triager` and `reviewer`, and `initialize` `agents` adds their rows (the first with `model: "sonnet"`);
   - init `slash_commands` and `initialize` `commands` add `release-notes`, `issue-kit:triage`, `mcp__issues__summarize` and `anthropic-skills:pdf` (descriptions and argument hints in `initialize`);
   - `initialize` `available_output_styles` adds `issue-kit:Terse`;
   - the `skill` prompt's Skill call uses the plugin's `issue-kit:triage-plus`, and the `agent` prompt's subagent is the plugin's `issue-kit:triager` (W3-02c's source chips).
 - init always carries `terminal_slash_commands: ["config", "login", "theme", "vim"]`.
+
+### Extension choices (W3-02b)
+
+`src/plugins.rs` (the installs) and `src/chat/extensions.rs` (the choices and reloads). Dardanus writes a chat's extension choices into its generated `--settings` file and changes some of them live; the fake applies them to init, `initialize` and the MCP set. Nothing is downloaded, read from or written to the plugin paths.
+
+- **Installs** (`plugin list --json`; rich only, `<config>` is `CLAUDE_CONFIG_DIR` or the default config directory, paths under `<config>\plugins\cache\market\<name>\<version>`):
+
+  | id | Version | Scope | `enabled` | Notes |
+  |---|---|---|---|---|
+  | `issue-kit@market` | 1.2.0 | user | true | `mcpServers.tracker` `{command: "npx", args: ["-y", "issue-kit-mcp"], env: {ISSUE_KIT_TOKEN: "fake-plugin-secret-7f3a"}}`: a fake secret the host must never keep or log. With `FAKE_CLAUDE_MCP=mixed` or `pending`, its server is `plugin:issue-kit:tracker`. |
+  | `ship@market` | 0.9.0 | user | true | |
+  | `lint-kit@market` | 2.0.1 | user | false | Installed but off in the user's settings. |
+  | `broken-kit@market` | 0.3.0 | project | true | `projectPath` (the cwd) and `errors: ["hooks/hooks.json: Unexpected token } in JSON at position 41"]`: it never loads; while enabled it is init's `plugin_errors` entry. |
+
+- **`--settings` keys** (top level), read at start and logged once as `extension_settings`:
+  - `enabledPlugins` (id -> bool). An install loads when its entry is `true`, or without an entry when its `enabled` is true. `"<name>@market": false` unloads it: its skills, agents and commands (names starting `<name>:`) leave init `skills`, `agents` and `slash_commands` and `initialize` `agents` and `commands`, its output styles leave `available_output_styles`, and its MCP servers (`plugin:<name>:...`) leave the MCP set. `"lint-kit@market": true` loads lint-kit: init `plugins` gains `{name: "lint-kit", path}` and `skills` gains `lint-kit:lint`. A `--plugin-dir` plugin is `<name>@inline` (always loaded; its entry is accepted silently). `true` for any other id that is not installed logs `plugin_fetch` with the id (the real CLI would fetch it from its marketplace) and loads nothing. Without rich nothing is installed, so only `plugin_fetch` follows from the map.
+  - `skillOverrides` (name -> `on`, `name-only`, `user-invocable-only` or `off`): `off` drops the skill from init `skills` and `slash_commands` and from the command lists (`initialize`, `reload_skills`, `reload_plugins`); the other states keep it listed. An unknown state counts as `on` and logs `skill_override_ignored` with the name.
+  - `outputStyle`: init and `initialize` `output_style` report it (default `default`).
+  - `deniedMcpServers` (`[{serverName}]`; entries naming a command or URL are not simulated), `disabledMcpjsonServers` (names of project servers: `.mcp.json`, and `issues` of `mixed`) and `disableClaudeAiConnectors: true` (every `claudeai` server): those servers are not started, so they are absent from init `mcp_servers` and `mcp_status`, and `mcp_toggle` and `mcp_reconnect` answer `Server not found` (`// shape:`: the real CLI may list a denied server `failed` with a "Blocked by ..." text; V2 checks).
+  - `permissions.deny` entries `Agent(<name>)`: the agent leaves init `agents` and `initialize` `agents`.
+  - The `agent` and `skill` prompts use the plugin's `issue-kit:triager` and `issue-kit:triage-plus` only while the chat lists them; otherwise `Explore` and `review`.
+- **`apply_flag_settings`** (the flag layer; each key replaces the `--settings` value, as the CLI merges layers per top-level key; `null` falls back to `--settings`):
+  - `enabledPlugins` (the full map): applied only by the next `reload_plugins` (plugins load at reload). An install without an entry in the flag map falls back to the user's settings, not to the `--settings` map.
+  - `skillOverrides` (the full map): replaces the skill states from the next init.
+  - `outputStyle`: from the next init and `reload_output_styles` (an addition of the fake). The answer stays `{}`.
+- **`reload_plugins {hold_on_cache_impact?, refuse_if_busy?}`** computes the plugin set from the current map (the flag layer's if set, else `--settings`'). It answers `{commands, agents, plugins: [{name, path, version}], mcpServers, error_count}` for the loaded set after it (the `initialize` rows, the `mcp_status` rows, the count of `plugin_errors` entries):
+  - With `hold_on_cache_impact: true`, a set that differs from the loaded one and at least one turn run in this process, nothing is applied: the answer is the current set with `held: true` and `cache_impact: {mcp_servers_added, mcp_servers_removed, lsp_tool_change: null}`, naming the plugin servers (`plugin:<p>:<s>`, not left out by settings) the change would add and drop.
+  - Otherwise the set is applied (the plugins, their skills, agents, commands, styles and MCP servers follow; the next init reflects it), with `held: false` when `hold_on_cache_impact` was passed and no `held` otherwise; `cache_impact` only comes with a hold. A later `reload_plugins` without the hold applies a held set.
+  - `FAKE_CLAUDE_RELOAD_HOLD`: `auto` (default, as above), `always` (holds a changed set when asked, also before the first turn), `never`.
+  - `refuse_if_busy: true` while a turn runs gets the error `Cannot reload plugins while a turn is running` (the fake's text).
+  - Logged as `reload_plugins` (`hold`, `held`, `plugins`, `refused`); `plugin_fetch` follows an applied set as at start.
+- **`reload_skills`** answers `{commands}` (the `initialize` rows with the current skill states; `// shape:`, the response is undocumented), logged as `reload_skills`. **`reload_output_styles`** answers `{output_style, available_output_styles}` (`// shape:`), logged as `reload_output_styles`.
 
 ### Legacy shapes
 
@@ -357,7 +393,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 ## Environment variables
 
-`fake-claude --help` lists every knob with its values and default, from the registry in `src/knobs.rs` (a unit test fails when the sources read a `FAKE_CLAUDE_*` name the registry lacks). A knob is one line in the table next to the code that reads it: `src/knobs.rs`, `src/chat/mod.rs` (and its `init.rs`, `turn.rs`, `mcp.rs`), or a scenario file under `src/chat/scenarios/`.
+`fake-claude --help` lists every knob with its values and default, from the registry in `src/knobs.rs` (a unit test fails when the sources read a `FAKE_CLAUDE_*` name the registry lacks). A knob is one line in the table next to the code that reads it: `src/knobs.rs`, `src/chat/mod.rs` (and its `init.rs`, `turn.rs`, `mcp.rs`, `extensions.rs`), or a scenario file under `src/chat/scenarios/`.
 
 | Variable | Effect |
 |---|---|
@@ -366,6 +402,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. |
 | `FAKE_CLAUDE_AUTH_DELAY_MS` | `auth status` sleeps this long before it answers (at most 120 s; a slow token refresh). |
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |
+| `FAKE_CLAUDE_PLUGIN_LIST` | `refuse` (`plugin list` exits 1 with an error on stderr) or `garbage` (it prints text that is not JSON); unset, it answers. |
 | `FAKE_CLAUDE_SEED` | Seed (a number or any string) for session ids, message ids, tool ids and reply and flood text. Timestamps stay wall-clock. The same seed gives the same session id, so use a fresh `CLAUDE_CONFIG_DIR` per run, or pass `--session-id`. |
 | `FAKE_CLAUDE_MODEL` | Default model name (`fake-model`). |
 | `FAKE_CLAUDE_FORK_KEEPS_ID`, `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID`, `FAKE_CLAUDE_FORK_TRANSCRIPT` | `--fork-session` that keeps the resumed id, a fork that takes an id of its own, and when the fork's transcript is written (`start` or `first-message`); see Transcript. |
@@ -397,7 +434,8 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
     - the `control_cancel_request` for an open card on interrupt (Q9);
     - one `rate_limit_event` per process;
     - the shapes and order of `model_refusal_fallback`, `session_writes_lost` and `settings_not_in_effect` (their fields are protocol.md §1.4's; the texts and the order are the fake's);
-    - the MCP rows (whether a server that is not connected keeps `serverInfo` and tools, the scope of a plugin server, a `.mcp.json` `config` without `type`), the answer to `mcp_reconnect` for a server that still needs sign-in, the error and sign-in texts, and `plugin_errors` being absent when nothing failed (V2).
+    - the MCP rows (whether a server that is not connected keeps `serverInfo` and tools, the scope of a plugin server, a `.mcp.json` `config` without `type`), the answer to `mcp_reconnect` for a server that still needs sign-in, the error and sign-in texts, and `plugin_errors` being absent when nothing failed (V2);
+    - W3-02b's shapes: the `plugin list --json` rows, `reload_plugins`' `held` and `cache_impact`, the `reload_skills` and `reload_output_styles` answers, and a denied MCP server being left out rather than listed `failed` (V2).
 - Structured mode queues a message sent during a turn as a turn of its own. The real CLI reads a `priority: next` message in the running turn.
 - Behaviour the fake decides because it is undocumented:
   - What happens to an open PermissionRequest HTTP request when the user answers in the terminal (the fake cancels it, HOOK-98).
