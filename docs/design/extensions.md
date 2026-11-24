@@ -83,7 +83,8 @@ The answer to `mcp_status`: `{servers[McpServerView], trigger: "view" | "action"
 #[tauri::command] async fn session_extensions_view(session_id, opened: bool) -> McpViewReadView
 // { asked: bool, nextInMs: number | null }: the view's read (the handler creates ViewOpen);
 // `opened` on open, false for the follow-ups the answer's `nextInMs` asks for.
-#[tauri::command] async fn session_mcp_toggle(session_id, server: String, enabled: bool) -> McpViewReadView
+#[tauri::command] async fn session_mcp_toggle(session_id, server: String, enabled: bool,
+    own_setup_confirmed: bool) -> ChoiceView  // W3-02b; ownSetupConfirm: W4-07
 #[tauri::command] async fn session_mcp_reconnect(session_id, server: String) -> McpViewReadView
 // The click's request (UserAction), then one mcp_status; `nextInMs` for an open view.
 // Refused without a write: notRunning, unknownServer, policyLocked; a CLI error is
@@ -142,7 +143,7 @@ A chat turns extensions off or on for itself only, without editing the user's or
 
 - **Plugins:** `apply_flag_settings {enabledPlugins: <full map>}` (the flag layer is replaced per top-level key; the bridge entry while the process loaded it, `true` only for ids the click's own `plugin list --json` lists), then `reload_plugins {hold_on_cache_impact: true, refuse_if_busy: true}` (`refuse_if_busy` only where `reload_plugins_refuse_if_busy_v1` is offered). An answer with `held: true` is not applied: the result is `applied: "held"` with `cacheImpact {serversAdded, serversRemoved, lspToolChange}` (plugin-authored names, checked, at most 50), and the UI asks "Apply now: the next message re-reads the conversation without cache" (`session_extensions_reload(plugins, hold: false)`, a second click) or "At the next start" (nothing is sent).
 - **Skills:** `apply_flag_settings {skillOverrides: <full map>}`; from the next turn.
-- **MCP servers:** while `MCP_TOGGLE_LIVE` (adapter `structured::MCP_TOGGLE_LIVE`, mirrored by `lib/extensions/model.ts`, a desktop test pins it) the same click also sends W3-02a's `mcp_toggle` and one `mcp_status`. If V2 shows that `mcp_toggle` writes `.claude.json`, the constant goes `false`: the switch then only records the choice for the next start, offered for any row (`rowActions`' `next`), with "Apply now" restarting the chat.
+- **MCP servers:** while `MCP_TOGGLE_LIVE` (adapter `structured::MCP_TOGGLE_LIVE`, mirrored by `lib/extensions/model.ts`, a desktop test pins it) the same click also sends W3-02a's `mcp_toggle` and one `mcp_status`. **On the adopted default login** (D5, W4-07) the core first refuses with `ownSetupConfirm`, whether or not a process runs, and `McpToggleDialog.svelte` asks "This changes your own Claude Code setup outside Dardanus"; "Change it" repeats the call with the answer. `session_extensions_choose` never carries that answer, so there a server's switch on that login is refused. If V2 shows that `mcp_toggle` writes `.claude.json`, the constant goes `false`: the switch then only records the choice for the next start, offered for any row (`rowActions`' `next`), with "Apply now" restarting the chat.
 - **Account connectors, agents, the output style:** next start only. `permissions` is never sent live (it would replace the generated deny rules; `FlagSettings` has typed builders only, a test scans production code).
 - **Policy (C8), refused without a write (`policyLocked`):** plugins and skills under `extensionsReadOnly`; a `managed`/`enterprise` server under `mcpRestricted`, a plugin server under `extensionsReadOnly`; agents under `noRememberRules`.
 - **"Apply now"** (`ChatSession::restart_for_choices`, the restart dialog's click): refused while the chat may not close (`chatBusy`: a turn, a card, background work, W2-03's predicate); otherwise a notice `extensionsRestart` ("Restarting this chat to apply your extension choices. Approvals you gave in this chat will be asked again.", L21), stdin closes, the job ends the process after the grace, and a new launch resumes the conversation (BT-07) with the choices.
@@ -164,7 +165,7 @@ A chat turns extensions off or on for itself only, without editing the user's or
 ```rust
 #[tauri::command] async fn session_extensions_choose(session_id, change: ExtensionChange) -> ChoiceView
 // {applied, choices, pending, cacheImpact?, skipped[], mcp?}; kept in ChatOptions.extensions.
-#[tauri::command] async fn session_mcp_toggle(session_id, server, enabled) -> ChoiceView
+#[tauri::command] async fn session_mcp_toggle(session_id, server, enabled, own_setup_confirmed) -> ChoiceView
 // The server's per-chat switch (a `server` change); live mcp_toggle behind MCP_TOGGLE_LIVE.
 #[tauri::command] async fn session_extensions_plugins(session_id) -> Vec<InstalledPluginView>
 // {id, name, scope?, version?, enabled, errors}: an open Extensions view's read, once per open;
@@ -336,7 +337,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ### Tests, mocks and fake-claude
 
-`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`, `ext-own-setup`; snapshot scenarios `mcp-*`. The scenarios `library-own-setup-double-click`, `library-own-setup-focus`, `library-options-double-click`, `mcp-own-setup-double-click`, `mcp-own-setup-focus`, `mcp-sign-in-double-click` and `ext-signin-own-setup` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
+`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`, `ext-own-setup`; snapshot scenarios `mcp-*`. The scenarios `library-own-setup-double-click`, `library-own-setup-focus`, `library-options-double-click`, `mcp-own-setup-double-click`, `mcp-own-setup-focus`, `mcp-sign-in-double-click`, `ext-signin-own-setup`, `ext-toggle-own-setup` and `ext-toggle-own-setup-done` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
 
 ## Decisions taken here
 
@@ -373,7 +374,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ## Open questions
 
-- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route. If it stays, a chat on the adopted default login needs D5's question for it: today the switch sends it without one.
+- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route. On the adopted default login the switch asks D5's question first (W4-07).
 - `mcp_status` shapes for raw clients, `liveReply`, the name normalization of qualified tool names, and `claude mcp login` in browser mode (V2).
 - W3-02b (V2): `enabledPlugins` through `apply_flag_settings` plus `reload_plugins` (the `held` and `cache_impact` shapes, the wire field names), the label and start behaviour of a `deniedMcpServers` entry from `--settings`, `skillOverrides` timing, the `reload_skills` and `reload_output_styles` responses, and the `settings_not_in_effect` text for a refused key.
 - W4-06 (V2): see the list in [reports/w4-06.md](../reports/w4-06.md) "V2 must confirm".
