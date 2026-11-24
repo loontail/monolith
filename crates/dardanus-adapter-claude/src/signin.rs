@@ -350,6 +350,7 @@ impl ClaudeAdapter {
             timeout: LOGOUT_TIMEOUT,
             kill_on_timeout: false,
             hold: Some(hold.handle()),
+            stdin: None,
         };
         let out = join(tokio::task::spawn_blocking(move || runner.run(&request)).await)?.map_err(|e| match e {
             crate::runner::RunError::Timeout(d) => AdapterError::Auth(auth::AuthError::StillRunning(d)),

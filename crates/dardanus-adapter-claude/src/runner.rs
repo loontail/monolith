@@ -1,8 +1,10 @@
-//! Runs short CLI subcommands (`--version`, `auth status`) with an explicit environment.
+//! Runs short CLI subcommands (`--version`, `auth status`, the library's `plugin …`) with an
+//! explicit environment.
 //!
 //! The trait lets tests stub the CLI; [`SystemRunner`] is the real implementation:
 //! `std::process::Command` with `env_clear` plus the given pairs, stdin from the null
-//! device, captured stdout and stderr, no console window, and a deadline. The spawn
+//! device (or, for a request that carries [`Stdin`], those bytes and then end of file),
+//! captured stdout and stderr, no console window, and a deadline. The spawn
 //! itself is serialized with every other spawn in the app through
 //! [`dardanus_pty::spawn_lock`] (ADR 0002 requirement 7).
 
@@ -16,6 +18,38 @@ use crate::locks::{CliGuard, HeldLock};
 
 /// Captured output is cut at this many bytes per stream (the rest is drained and dropped).
 pub const MAX_CAPTURE: usize = 1 << 20;
+
+/// Bytes a command reads on stdin (W4-06: plugin option values, which may be secrets, go
+/// to the CLI this way and never on its command line). Never shown by `Debug` or logged;
+/// the buffer is overwritten when the last clone is dropped.
+#[derive(Clone)]
+pub struct Stdin(std::sync::Arc<StdinBytes>);
+
+struct StdinBytes(Vec<u8>);
+
+impl Drop for StdinBytes {
+    fn drop(&mut self) {
+        self.0.fill(0);
+        // Keeps the wipe from being optimized away (best effort).
+        std::hint::black_box(&self.0);
+    }
+}
+
+impl Stdin {
+    pub fn new(bytes: Vec<u8>) -> Stdin {
+        Stdin(std::sync::Arc::new(StdinBytes(bytes)))
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0.0
+    }
+}
+
+impl fmt::Debug for Stdin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{} bytes>", self.0.0.len())
+    }
+}
 
 /// One CLI invocation. `env` is the complete child environment (nothing is inherited).
 #[derive(Clone)]
@@ -33,6 +67,8 @@ pub struct RunRequest {
     /// The profile's CLI lock: when the deadline passes and the process is not killed,
     /// the runner keeps the lock until the process exits ([`HeldLock::detach`]).
     pub hold: Option<HeldLock>,
+    /// What the command reads on stdin, then end of file; `None`: the null device.
+    pub stdin: Option<Stdin>,
 }
 
 impl fmt::Debug for RunRequest {
@@ -47,6 +83,7 @@ impl fmt::Debug for RunRequest {
             .field("timeout", &self.timeout)
             .field("kill_on_timeout", &self.kill_on_timeout)
             .field("hold", &self.hold.is_some())
+            .field("stdin", &self.stdin)
             .finish()
     }
 }
@@ -104,7 +141,7 @@ impl CommandRunner for SystemRunner {
             .env_clear()
             .envs(request.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .current_dir(&request.cwd)
-            .stdin(Stdio::null())
+            .stdin(if request.stdin.is_some() { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(windows)]
@@ -116,6 +153,15 @@ impl CommandRunner for SystemRunner {
             let _guard = dardanus_pty::spawn_lock();
             cmd.spawn().map_err(|e| RunError::Spawn { program: program.clone(), message: e.to_string() })?
         };
+        if let (Some(input), Some(mut pipe)) = (request.stdin.clone(), child.stdin.take()) {
+            // Written from its own thread (a large input must not block the deadline), then
+            // closed: the command reads to the end of file.
+            let _ = std::thread::Builder::new().name("cli-stdin".into()).spawn(move || {
+                use std::io::Write;
+                let _ = pipe.write_all(input.bytes());
+                drop(pipe);
+            });
+        }
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let out_reader = std::thread::spawn(move || read_capped(stdout));
@@ -255,6 +301,7 @@ mod tests {
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
             hold: None,
+            stdin: None,
         };
         let text = format!("{r:?}");
         assert!(text.contains("DARDANUS_BRIDGE_TOKEN"));
@@ -271,6 +318,7 @@ mod tests {
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
             hold: None,
+            stdin: None,
         };
         assert!(matches!(SystemRunner.run(&r), Err(RunError::Spawn { .. })));
     }
@@ -289,10 +337,34 @@ mod tests {
             timeout: Duration::from_secs(20),
             kill_on_timeout: true,
             hold: None,
+            stdin: None,
         };
         let out = SystemRunner.run(&r).unwrap();
         assert_eq!(out.exit_code, Some(0));
         assert_eq!(out.stdout.trim(), "visible");
+    }
+
+    /// W4-06: stdin bytes reach the command and its end of file; `Debug` shows a count only.
+    #[cfg(windows)]
+    #[test]
+    fn system_runner_writes_stdin_then_closes_it() {
+        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        // findstr.exe is a stand-in for a command that reads stdin to its end; never claude.
+        let r = RunRequest {
+            program: PathBuf::from(&system_root).join("System32").join("findstr.exe"),
+            args: vec!["keep".into()],
+            env: vec![("SystemRoot".into(), system_root)],
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_secs(20),
+            kill_on_timeout: true,
+            hold: None,
+            stdin: Some(Stdin::new(b"keep this line\r\ndrop s3cr3t-stdin\r\n".to_vec())),
+        };
+        assert!(!format!("{r:?}").contains("s3cr3t-stdin"), "{r:?}");
+        assert!(format!("{r:?}").contains("bytes>"));
+        let out = SystemRunner.run(&r).unwrap();
+        assert_eq!(out.exit_code, Some(0));
+        assert_eq!(out.stdout.trim(), "keep this line");
     }
 
     /// Review finding 8: a command that outlives its wait (not killed) keeps the profile's
@@ -315,6 +387,7 @@ mod tests {
             timeout: Duration::from_millis(200),
             kill_on_timeout: false,
             hold: Some(hold.handle()),
+            stdin: None,
         };
         let result = tokio::task::spawn_blocking(move || SystemRunner.run(&r)).await.unwrap();
         assert!(matches!(result, Err(RunError::Timeout(_))), "{result:?}");
@@ -340,6 +413,7 @@ mod tests {
             timeout: Duration::from_secs(1),
             kill_on_timeout: true,
             hold: None,
+            stdin: None,
         };
         assert_eq!(runner.run(&r).unwrap().stdout, "a");
         assert_eq!(runner.run(&r).unwrap().exit_code, Some(1));

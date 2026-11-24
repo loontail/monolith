@@ -11,6 +11,11 @@
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, mod, `--settings` file).
 //! - [`choices`]: a chat's extension choices as settings keys and live maps, and the
 //!   profile's installed plugins (`claude plugin list --json`).
+//! - [`extcli`]: the extension library through the CLI's own `plugin`, `plugin marketplace`
+//!   and `mcp list` commands (typed, guarded, one at a time per account).
+//! - [`extfiles`]: the account's and the project's extension folders and settings keys,
+//!   read when the library opens (no process, no credential file, no link followed).
+//! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
 //! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
@@ -47,6 +52,9 @@ pub mod choices;
 pub mod console;
 pub mod detect;
 pub mod env;
+pub mod extcli;
+pub mod extfiles;
+pub mod extprobe;
 pub mod gate;
 pub mod hub;
 pub mod identity;

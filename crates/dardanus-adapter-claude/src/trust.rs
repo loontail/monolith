@@ -35,7 +35,7 @@
 //! an "always allow" answer writes to `settings.local.json`) do not re-ask; any change to
 //! what runs does. A new [`SCHEME`] changes every fingerprint once (the dialog says why).
 
-mod frontmatter;
+pub(crate) mod frontmatter;
 pub mod scan;
 
 use std::path::{Path, PathBuf};
@@ -207,6 +207,23 @@ fn read_json(path: &Path) -> Result<Option<Value>, ()> {
     let text = String::from_utf8_lossy(&bytes);
     let text = text.trim_start_matches('\u{feff}');
     serde_json::from_str(text).map(Some).map_err(|_| ())
+}
+
+/// A settings file as JSON (bounded, never through a link): `Ok(None)` when absent, `Err` when
+/// it cannot be read. For the extension inventory ([`crate::extfiles`]).
+pub(crate) fn read_settings(path: &Path) -> Result<Option<Value>, ()> {
+    read_json(path)
+}
+
+/// A brief §3.2 name: listed nowhere and never opened by the extension inventory.
+pub(crate) fn is_protected_name(name: &str) -> bool {
+    scan::protected(name)
+}
+
+/// The project folder and its parents that Claude Code loads project extensions from, each
+/// with its `..\` prefix (the trust gate's layers).
+pub(crate) fn project_layers(cwd: &Path, home: Option<&Path>) -> Vec<(PathBuf, String)> {
+    scan::layers(cwd, home).into_iter().map(|p| (p.dir, p.rel)).collect()
 }
 
 /// A short, one-line description of a hook entry: `<type>: <command | url | ...>`.

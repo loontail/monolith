@@ -435,6 +435,7 @@ impl<R: CommandRunner> Detector<R> {
             timeout: VERSION_TIMEOUT,
             kill_on_timeout: true,
             hold: None,
+            stdin: None,
         };
         let out = self.runner.run(&request).map_err(|e| e.to_string())?;
         if out.exit_code != Some(0) {
