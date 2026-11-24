@@ -311,6 +311,38 @@ export const commands = {
 	 *  plan usage"); empty when none did. A read; nothing reaches a CLI.
 	 */
 	profilePlanLimits: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_plan_limits", { profileId }, options)),
+	/**
+	 *  The read of an Extensions view (the Extensions tab, the Session popover) that the user
+	 *  opened and that is on screen (D1): `opened` when it opens, then only the follow-ups the
+	 *  answer's `nextInMs` asks for. The runtime sends `mcp_status` only on its schedule; the
+	 *  answer arrives as `mcpStatusChanged`. A chat that is not open, or has no process, asks
+	 *  for nothing.
+	 */
+	sessionExtensionsView: (sessionId: SessionId, opened: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_extensions_view", { sessionId, opened }, options)),
+	/**
+	 *  Turn off or Turn on (`mcp_toggle`), the user's click; then one `mcp_status`. Refused:
+	 *  `notRunning`, `unknownServer`, `policyLocked`, `controlRequestRefused`.
+	 */
+	sessionMcpToggle: (sessionId: SessionId, server: string, enabled: boolean, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_toggle", { sessionId, server, enabled }, options)),
+	/**  Reconnect (`mcp_reconnect`), the user's click; then one `mcp_status`. */
+	sessionMcpReconnect: (sessionId: SessionId, server: string, options?: InvokeOptions) => typedError<McpViewReadView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_reconnect", { sessionId, server }, options)),
+	/**
+	 *  "Sign in" for an MCP server the chat's latest status reports `needs-auth` (the user's
+	 *  click): `claude mcp login <server>` with the profile's environment.
+	 * 
+	 *  - `mode: browser`: on pipes, no console; the CLI opens the system browser. `onEvents`
+	 *    gets `started`, then `exited`; `onOutput` stays silent (the output is dropped, never
+	 *    parsed or stored).
+	 *  - `mode: console` (the fallback): the same command in the embedded console of `cols` x
+	 *    `rows`, which the user drives.
+	 * 
+	 *  When it ends with 0, the chat reconnects the server and reads its status, as part of
+	 *  this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
+	 *  `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
+	 *  `trustRequired` (a project server's folder is not trusted), `signInRunning`,
+	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+	 */
+	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
 	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
 	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
@@ -1115,6 +1147,25 @@ export type LoginMode =
 "browser" | 
 /**  The CLI's own sign-in in an embedded console (the fallback). */
 "console";
+
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
+
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView_Deserialize = {
+	/**  `mcp_status` was written now. */
+	asked: boolean,
+	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
+	nextInMs?: number | null,
+};
+
+/**  What an Extensions view's call (or an MCP click) did. */
+export type McpViewReadView_Serialize = {
+	/**  `mcp_status` was written now. */
+	asked: boolean,
+	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
+	nextInMs: number | null,
+};
 
 /**  A profile's model catalog as its CLI last reported it. */
 export type ModelCatalog = ModelCatalog_Serialize | ModelCatalog_Deserialize;
@@ -2038,7 +2089,12 @@ export type TerminalEvent_Deserialize =
 /**  The process ended. */
 { type: "exited"; exitCode?: number | null } | 
 /**  The sign-in check that runs after the process ended. */
-{ type: "signIn"; profile: ProfileView_Deserialize };
+{ type: "signIn"; profile: ProfileView_Deserialize } | 
+/**
+ *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ */
+{ type: "mcpReconnected"; status?: string | null };
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent_Serialize = 
@@ -2054,7 +2110,12 @@ export type TerminalEvent_Serialize =
 /**  The process ended. */
 { type: "exited"; exitCode: number | null } | 
 /**  The sign-in check that runs after the process ended. */
-{ type: "signIn"; profile: ProfileView_Serialize };
+{ type: "signIn"; profile: ProfileView_Serialize } | 
+/**
+ *  An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+ *  after the reconnect (`None` when the reconnect failed or the chat stopped).
+ */
+{ type: "mcpReconnected"; status: string | null };
 
 export type TerminalInfo = {
 	terminalId: string,
@@ -2068,7 +2129,9 @@ export type TerminalKind =
  *  Not used any more: chats have no terminal (ADR 0008). Kept so the shape the old
  *  session UI knows stays valid until that UI is replaced.
  */
-{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode };
+{ type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
+/**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
+{ type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode };
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;

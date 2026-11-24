@@ -21,7 +21,15 @@ import { optionsOf } from '$lib/chat/events/lifecycle';
 import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
-import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
+import type {
+  EventsHandler,
+  IdentityConfirm,
+  McpRead,
+  McpSignInEvent,
+  Runtime,
+  SignInHandle,
+  TerminalSource,
+} from './ports';
 import { BufferedTerminal } from './terminal';
 import type {
   Applied,
@@ -217,6 +225,19 @@ function browserLogin(onEvent: (event: SignInEvent) => void): {
   return { output, events };
 }
 
+/** An Extensions view's read or an MCP click's answer. */
+const mcpReadOf = (r: { asked: boolean; nextInMs?: number | null }): McpRead => ({
+  asked: r.asked,
+  nextInMs: typeof r.nextInMs === 'number' && r.nextInMs >= 0 ? r.nextInMs : null,
+});
+
+/** An MCP sign-in's terminal events (`started` is implied). */
+export function mcpSignInEventOf(event: TerminalEvent): McpSignInEvent | null {
+  if (event.type === 'exited') return { type: 'exited', exitCode: event.exitCode ?? null };
+  if (event.type === 'mcpReconnected') return { type: 'reconnected', status: event.status ?? null };
+  return null;
+}
+
 const handleOf = (terminalId: string): SignInHandle => ({
   cancel: () => void run(() => commands.terminalClose(terminalId)),
 });
@@ -368,6 +389,41 @@ export const ipcRuntime: Runtime = {
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
     openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
+  },
+  extensions: {
+    view: (sessionId, opened) => map(() => commands.sessionExtensionsView(sessionId, opened), mcpReadOf),
+    toggle: (sessionId, server, enabled) =>
+      map(() => commands.sessionMcpToggle(sessionId, server, enabled), mcpReadOf),
+    reconnect: (sessionId, server) => map(() => commands.sessionMcpReconnect(sessionId, server), mcpReadOf),
+    signIn: (sessionId, server, onEvent) => {
+      // A browser sign-in: no output is read (it is drained and dropped by the runtime).
+      const output = new Channel<ArrayBuffer>();
+      const events = new Channel<TerminalEvent_Deserialize>();
+      events.onmessage = (raw) => {
+        const event = mcpSignInEventOf(raw as TerminalEvent);
+        if (event) onEvent(event);
+      };
+      return map(
+        () => commands.sessionMcpSignIn(sessionId, server, 'browser', 80, 24, output, events),
+        handleOf,
+      );
+    },
+    signInConsole: async (sessionId, server, size) => {
+      const terminal = new ChannelTerminal(false);
+      const result = await run(() =>
+        commands.sessionMcpSignIn(
+          sessionId,
+          server,
+          'console',
+          size.cols,
+          size.rows,
+          terminal.output,
+          terminal.events,
+        ),
+      );
+      if (result.status === 'error') return result;
+      return { status: 'ok', data: terminal.ready(result.data) };
+    },
   },
   usage: {
     view: (sessionId) =>

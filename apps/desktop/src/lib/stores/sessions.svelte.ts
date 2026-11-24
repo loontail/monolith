@@ -250,7 +250,7 @@ export class SessionsStore {
     this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
     this.cards = new CardsStore(ctx);
     this.activity = new ActivityStore(ctx);
-    this.extensions = new ExtensionsStore();
+    this.extensions = new ExtensionsStore(ctx);
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
     this.usage = new UsageStore(ctx);

@@ -13,6 +13,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { extensions } from './extensions';
 import { home } from './home';
 import { panel } from './panel';
 import { policy } from './policy';
@@ -41,6 +42,7 @@ export const EN_AREAS = {
   worktrees,
   activity,
   bypass,
+  extensions,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
