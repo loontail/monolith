@@ -16,6 +16,8 @@
   import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
+  import { pathCandidate } from '$lib/workspace/links';
+  import { chatPaths } from '../paths';
   import ChatRowView from './ChatRowView.svelte';
   import ToolDetails from './ToolDetails.svelte';
   import ToolIcon from './ToolIcon.svelte';
@@ -67,6 +69,40 @@
   });
   let rows = $derived(open && tool.children.length > 0 ? chatRows(tool.children) : []);
   let reason = $derived(tool.denial ? tool.denial.reason || tool.denial.message : '');
+
+  // The file a Read, Edit or Write names opens in a tab from its target (W3-13 phase B):
+  // an Edit at its new text, Ctrl+click keeps the tab. The row itself still expands.
+  const paths = chatPaths();
+  let file = $derived.by(() => {
+    if (!paths || !['read', 'edit', 'write'].includes(tool.toolKind)) return null;
+    const input = tool.input as Record<string, unknown> | null;
+    const path = input?.file_path ?? input?.notebook_path;
+    return typeof path === 'string' && pathCandidate(path) ? path : null;
+  });
+  let find = $derived.by(() => {
+    const input = tool.input as Record<string, unknown> | null;
+    const edits = Array.isArray(input?.edits) ? (input.edits as Record<string, unknown>[]) : [];
+    const text = input?.new_string ?? edits[0]?.new_string;
+    const before = input?.old_string ?? edits[0]?.old_string;
+    if (typeof text !== 'string') return null;
+    // The first line the edit added, else its first line.
+    const old = new Set(typeof before === 'string' ? before.split('\n') : []);
+    const lines = text.split('\n').filter((l) => l.trim());
+    return lines.find((l) => !old.has(l)) ?? lines[0] ?? null;
+  });
+
+  async function openFile(event: MouseEvent): Promise<void> {
+    if (!paths || !file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const resolved = await paths.resolve(file);
+    if (resolved)
+      paths.open(resolved, null, {
+        keep: event.ctrlKey || event.metaKey,
+        background: event.button === 1,
+        find,
+      });
+  }
 </script>
 
 <div data-tool-row={tool.toolKind} data-phase={tool.phase} data-status={status}>
@@ -110,7 +146,20 @@
           </span>
         {/if}
         {#if view.target}
-          <code class="min-w-0 truncate font-mono text-[12.5px] text-body">
+          <!-- The path is a mouse shortcut inside the row's button (its keys expand the row); the
+               same file opens by keyboard from Changes and Files (W3-13 phase B). -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <code
+            class={cn('min-w-0 truncate font-mono text-[12.5px] text-body', file && 'path-link')}
+            title={file ? t('layout.tab.openHint', { path: file }) : undefined}
+            data-path-link={file ? 'tool' : undefined}
+            onclick={file ? (e) => void openFile(e) : undefined}
+            onauxclick={file
+              ? (e) => {
+                  if (e.button === 1) void openFile(e);
+                }
+              : undefined}
+          >
             <VisibleText text={view.target} />
           </code>
         {/if}
