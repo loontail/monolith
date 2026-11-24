@@ -20,6 +20,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, worktrees } from '$lib/stores';
   import { portsText } from '$lib/worktrees/model';
+  import CliWorktrees from './CliWorktrees.svelte';
   import { problemText } from './text';
 
   const t = i18n.t;
@@ -190,23 +191,7 @@
                 <p class="mt-0.5 flex items-start gap-1.5 text-[12px] text-state-attention">
                   <TriangleAlert class="mt-0.5 size-3 shrink-0" />{t('worktree.create.cliHint')}
                 </p>
-                <ul class="mt-1.5 flex flex-col gap-1">
-                  {#each plan.cliWorktrees as cli (cli.path)}
-                    <li class="flex items-baseline gap-2 rounded-lg border border-border bg-card px-3 py-1.5">
-                      <span
-                        class="min-w-0 flex-1 font-mono text-[12px] break-all text-muted-foreground select-text"
-                      >
-                        {cli.path}
-                      </span>
-                      {#if cli.branch}<span class="shrink-0 font-mono text-[11.5px] text-faint">
-                          {cli.branch}
-                        </span>{/if}
-                      {#if cli.locked}
-                        <span class="shrink-0 text-[11px] text-faint">{t('worktree.create.cliLocked')}</span>
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
+                <CliWorktrees items={plan.cliWorktrees} />
               </section>
             {/if}
           </div>

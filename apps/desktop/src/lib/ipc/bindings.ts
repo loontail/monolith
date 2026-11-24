@@ -3829,6 +3829,11 @@ export type RemovalCheck_Deserialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Deserialize[],
 };
 
 export type RemovalCheck_Serialize = {
@@ -3838,6 +3843,11 @@ export type RemovalCheck_Serialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Serialize[],
 };
 
 export type RemovalDone = {
@@ -3852,7 +3862,7 @@ export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
 export type RemovalItem_Deserialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -3867,7 +3877,7 @@ export type RemovalItem_Deserialize = {
 export type RemovalItem_Serialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
