@@ -4,6 +4,10 @@
 
 use super::*;
 
+/// How long a process refused at `initialize` may take to end after its stdin closed,
+/// before the job ends it (BT-15).
+pub(super) const REFUSAL_GRACE: Duration = Duration::from_secs(2);
+
 impl ChatShared {
     /// A conversation id from init or a reset: checked (a UUID), recorded for the next
     /// resume, and the event payload replaced with the checked value.
@@ -36,12 +40,15 @@ impl ChatShared {
                 started_at: ts,
             });
         }
-        st.resumable = true;
     }
 
-    /// `apiKeySource` is not `none`: the session is stopped at once, writing nothing (an
-    /// API-key or helper login must not run a subscription chat, B2 SDK-70/71).
-    pub(super) async fn refuse_api_key(&self, proc: &Arc<Proc>, source: &str) {
+    /// `apiKeySource` is not `none`: the session is stopped, writing nothing (an API-key or
+    /// helper login must not run a subscription chat, B2 SDK-70/71). `graceful` (the
+    /// `initialize` response, before any message): stdin closes first and the job ends the
+    /// process only if it is still there after [`REFUSAL_GRACE`], since a kill mid-save can
+    /// empty `.claude.json` (BT-15, amendments CLN-102). From a `system/init`, a turn under
+    /// that key has started: the job ends it at once.
+    pub(super) async fn refuse_api_key(&self, proc: &Arc<Proc>, source: &str, graceful: bool) {
         if proc.refused.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -66,7 +73,17 @@ impl ChatShared {
         }
         self.publish(out);
         proc.stop_requested.store(true, Ordering::Release);
-        proc.child.terminate();
+        if graceful {
+            drop(lock(&proc.stdin).take());
+            let child = Arc::clone(&proc.child);
+            tokio::task::spawn_blocking(move || {
+                if child.wait(Some(REFUSAL_GRACE)).is_none() {
+                    child.terminate();
+                }
+            });
+        } else {
+            proc.child.terminate();
+        }
         // Wakes a send that waits for the process; it finds the refusal.
         proc.ready.send_replace(true);
     }
@@ -81,7 +98,7 @@ impl ChatShared {
                     && source != "none"
                 {
                     let source = source.to_string();
-                    self.refuse_api_key(proc, &source).await;
+                    self.refuse_api_key(proc, &source, true).await;
                     return;
                 }
                 proc.ready.send_replace(true);

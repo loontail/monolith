@@ -15,6 +15,7 @@ use common::chat::*;
 use common::*;
 use dardanus_adapter_claude::adapter::error_code;
 use dardanus_adapter_claude::structured::{FORBIDDEN_FLAGS, STREAM_FLAGS};
+use dardanus_adapter_claude::vendor;
 use dardanus_core::{EventKind, SendOutcome, SessionHandle};
 use serde_json::json;
 
@@ -150,7 +151,7 @@ async fn the_idle_ceiling_ends_the_process_and_a_send_resumes() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_changes() {
     // The trusted chat stops before its first message and is sent to later (BT-07).
-    let h = Harness::new(until_bt07(Options::default())).await;
+    let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let (chat, _rec) = h.open_chat(&h.adapter, &profile, None, None);
     let err = chat.launch().await.unwrap_err();
@@ -199,7 +200,7 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
     // The send after the refusal starts the process again with `--resume` (BT-07).
-    let h = Harness::new(until_bt07(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY"))).await;
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
     chat.launch().await.unwrap();
@@ -207,8 +208,12 @@ async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
         rec.wait("apiKeySource warning", |e| e.kind == EventKind::Warning && e.payload["code"] == "apiKeySource").await;
     assert_eq!(w.payload["apiKeySource"], "ANTHROPIC_API_KEY");
     rec.wait("error", |e| state(e, "error") && e.payload["reason"] == "apiKeySource").await;
-    rec.wait_kind(EventKind::ProcessExited).await;
+    let exit = rec.wait_kind(EventKind::ProcessExited).await;
+    // BT-12: the exit says it was the refusal; BT-15: stdin closed first, no job kill.
+    assert_eq!(exit.payload["refused"], "apiKeySource");
+    assert_eq!(exit.payload["exitCode"], 0, "it ended on its own after its input closed");
     assert!(chat.wait_stopped(Duration::from_secs(10)).await);
+    assert_eq!(chat.state(), "error", "the error stays the chat's state");
     let err = chat.send(text("hi")).await.unwrap_err();
     let err = error_code(&err).unwrap_or_default().to_string();
     assert_eq!(err, "apiKeySource");
@@ -338,4 +343,134 @@ async fn an_open_card_past_the_idle_deadline_does_not_spin_the_timer() {
     // Once nothing runs, the idle ceiling still ends the process.
     rec.wait_from(from, "idle exit", |e| is_other(e, "idleExit")).await;
     rec.next_kind(from, EventKind::ProcessExited).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_id() {
+    // BT-07: no transcript yet, so the next launch passes the same id with --session-id.
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let config = profile.home_dir.clone().unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let id = chat.vendor_session().unwrap();
+    chat.stop().await.unwrap();
+    assert!(!vendor::has_transcript(&config, &id), "2.1.330 writes it with the first message");
+
+    let from = rec.mark();
+    assert_eq!(chat.send(text("now a message")).await.unwrap(), SendOutcome::Sent);
+    let started = rec.next_kind(from, EventKind::ProcessStarted).await;
+    assert_eq!(started.payload["resumed"], false);
+    assert_eq!(started.payload["vendorSessionId"], id.as_str());
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let starts = h.chat_starts();
+    assert_eq!(argv_after(&starts[1], "--session-id").as_deref(), Some(id.as_str()));
+    assert_eq!(argv_after(&starts[1], "--resume"), None);
+    assert!(vendor::has_transcript(&config, &id), "the transcript exists afterwards");
+
+    // With a transcript, the next launch resumes it.
+    chat.stop().await.unwrap();
+    let from = rec.mark();
+    chat.send(text("and again")).await.unwrap();
+    assert_eq!(rec.next_kind(from, EventKind::ProcessStarted).await.payload["resumed"], true);
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(argv_after(&h.chat_starts()[2], "--resume").as_deref(), Some(id.as_str()));
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn after_clear_and_an_idle_exit_the_resume_names_the_next_inits_id() {
+    // P20: `new_conversation_id` need not be the id of the messages after it (the fake
+    // gives them another with FAKE_CLAUDE_CLEAR_ID=other); the next init's id is the one.
+    let h = Harness::new(
+        Options { chat_idle_exit: Some(Duration::from_millis(800)), ..Options::default() }
+            .knob("FAKE_CLAUDE_CLEAR_ID", "other"),
+    )
+    .await;
+    let profile = h.signed_in_profile().await;
+    let config = profile.home_dir.clone().unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let first = chat.vendor_session().unwrap();
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let from = rec.mark();
+    chat.send(text("/clear")).await.unwrap();
+    let reset = rec
+        .wait_from(from, "reset", |e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "reset")
+        .await;
+    let reset_id = reset.payload["vendorSessionId"].as_str().unwrap().to_string();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let from = rec.mark();
+    chat.send(text("after the clear")).await.unwrap();
+    let init = rec
+        .wait_from(from, "init", |e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "init")
+        .await;
+    let next = init.payload["vendorSessionId"].as_str().unwrap().to_string();
+    assert!(next != reset_id && next != first, "the fake's later id differs");
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    rec.wait_from(from, "idle exit", |e| is_other(e, "idleExit")).await;
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(chat.vendor_session().as_deref(), Some(next.as_str()));
+
+    let from = rec.mark();
+    chat.send(text("are you back")).await.unwrap();
+    let started = rec.next_kind(from, EventKind::ProcessStarted).await;
+    assert_eq!(started.payload["vendorSessionId"], next.as_str());
+    assert_eq!(started.payload["resumed"], true);
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let starts = h.chat_starts();
+    assert_eq!(argv_after(&starts[1], "--resume").as_deref(), Some(next.as_str()));
+
+    // A `/clear`, then an exit before the next message: its id has no transcript, so the
+    // next launch starts it with --session-id (the chat stays cleared and goes on).
+    let from = rec.mark();
+    chat.send(text("/clear")).await.unwrap();
+    let reset = rec
+        .wait_from(from, "reset", |e| e.kind == EventKind::VendorSessionStarted && e.payload["source"] == "reset")
+        .await;
+    let cleared = reset.payload["vendorSessionId"].as_str().unwrap().to_string();
+    rec.wait_from(from, "idle exit", |e| is_other(e, "idleExit")).await;
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    assert!(!vendor::has_transcript(&config, &cleared));
+    let from = rec.mark();
+    chat.send(text("fresh start")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let starts = h.chat_starts();
+    assert_eq!(argv_after(&starts[2], "--session-id").as_deref(), Some(cleared.as_str()));
+    chat.terminate().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn after_a_pin_change_the_resume_refuses_and_writes_nothing() {
+    // T10: "Use the new account" replaced the profile's pin; the chat started under the old one.
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    chat.stop().await.unwrap();
+    rec.drain().await;
+
+    let mut changed = profile.clone();
+    changed.identity_pin.as_mut().unwrap().email_hash = Some("another-account-hash".into());
+    chat.set_context(changed, h.project.clone(), Some(h.trusted()));
+    let (starts, stdin, auth) = (h.chat_starts().len(), h.log_events("stdin").len(), h.log_events("auth_status").len());
+    let from = rec.mark();
+    for refused in [chat.send(text("continue")).await.unwrap_err(), chat.launch().await.unwrap_err()] {
+        assert_eq!(error_code(&refused), Some("chatIdentityChanged"), "{refused}");
+    }
+    rec.drain().await;
+    assert!(rec.seen[from..].is_empty(), "no event: {:?}", &rec.kinds()[from..]);
+    assert_eq!(h.chat_starts().len(), starts, "nothing was spawned");
+    assert_eq!(h.log_events("stdin").len(), stdin, "nothing was written");
+    assert_eq!(h.log_events("auth_status").len(), auth, "nothing new was read");
+    assert_eq!(chat.state(), "exited", "the chat stays as it was (readable)");
+
+    // Under the pin it started with, it continues.
+    chat.set_context(profile.clone(), h.project.clone(), Some(h.trusted()));
+    let from = rec.mark();
+    chat.send(text("continue")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    stop_and_check(&h, &chat, &mut rec).await;
 }

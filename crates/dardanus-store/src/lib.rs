@@ -648,13 +648,14 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
     let transport = enum_text(&session.transport)?;
     conn.prepare_cached(
         "INSERT INTO sessions (id, provider_id, profile_id, project_id, worktree_id, parent_session_id, transport,
-             title, status, archived, created_at, data)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             title, status, archived, created_at, data, started_identity)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
          ON CONFLICT (id) DO UPDATE SET provider_id = excluded.provider_id, profile_id = excluded.profile_id,
              project_id = excluded.project_id, worktree_id = excluded.worktree_id,
              parent_session_id = excluded.parent_session_id, transport = excluded.transport,
              title = excluded.title, status = excluded.status, archived = excluded.archived,
-             created_at = excluded.created_at, data = excluded.data",
+             created_at = excluded.created_at, data = excluded.data,
+             started_identity = excluded.started_identity",
     )?
     .execute(params![
         session.id.as_str(),
@@ -668,7 +669,8 @@ fn write_session(conn: &Connection, session: &Session) -> Result<()> {
         status,
         session.archived,
         session.created_at.0,
-        data
+        data,
+        session.started_identity
     ])?;
     Ok(())
 }

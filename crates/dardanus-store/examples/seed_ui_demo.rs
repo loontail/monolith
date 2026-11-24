@@ -79,6 +79,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             parent_session_id: None,
             created_at: Timestamp(now - minutes_ago * MINUTE),
             archived,
+            started_identity: None,
         })?;
     }
 

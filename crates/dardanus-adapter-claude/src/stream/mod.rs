@@ -182,7 +182,8 @@ pub enum Signal {
     TurnEnded { failed: bool, total_cost_usd: Option<f64> },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
-    /// The live background-task set (`system/background_tasks_changed`).
+    /// The size of the live background-task set (`system/background_tasks_changed`),
+    /// ambient tasks included.
     BackgroundTasks(usize),
 }
 

@@ -1187,6 +1187,7 @@ mod tests {
                 parent_session_id: None,
                 created_at: Timestamp(1),
                 archived: false,
+                started_identity: None,
             },
             profile: Profile {
                 id: ProfileId::new("ab12cd34"),

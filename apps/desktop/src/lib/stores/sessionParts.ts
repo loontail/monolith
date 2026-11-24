@@ -11,7 +11,8 @@ import type { Runtime } from '$lib/runtime/ports';
 import type { Effort, ProjectId, Result, SessionEvent, SessionId } from '$lib/runtime/types';
 import type { LiveSession, SessionHooks, TrustPrompt } from './sessions.svelte';
 
-export type SessionAction = 'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'effort' | 'rename';
+export type SessionAction =
+  'interrupt' | 'stop' | 'retry' | 'model' | 'mode' | 'effort' | 'rename' | 'stopIdle';
 
 /** What the init event told about the running CLI. */
 export interface InitInfo {

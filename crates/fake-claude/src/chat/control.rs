@@ -173,6 +173,15 @@ impl Chat {
                 &json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": response } }),
             );
         };
+        // `FAKE_CLAUDE_CONTROL_DELAY_MS`: the host's change requests stay pending a while.
+        if matches!(
+            req.get("subtype").and_then(Value::as_str),
+            Some("set_model" | "set_permission_mode" | "apply_flag_settings")
+        ) && let Some(ms) =
+            std::env::var("FAKE_CLAUDE_CONTROL_DELAY_MS").ok().and_then(|v| v.trim().parse::<u64>().ok())
+        {
+            std::thread::sleep(Duration::from_millis(ms.min(60_000)));
+        }
         match req.get("subtype").and_then(Value::as_str) {
             Some("initialize") => emit(&self.initialize_reply(&id)),
             Some("interrupt") => {

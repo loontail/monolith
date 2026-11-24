@@ -176,13 +176,15 @@ impl Chat {
         self.interrupted = false;
     }
 
-    /// `system/background_tasks_changed` with the agents still running.
-    fn background_set(&mut self) {
-        let tasks: Vec<Value> = self
+    /// `system/background_tasks_changed` with the whole live set: the background agents
+    /// plus the other live tasks (`work.rs`: background shells, ambient watchers).
+    pub(in crate::chat) fn background_set(&mut self) {
+        let mut tasks: Vec<Value> = self
             .background
             .iter()
             .map(|b| json!({ "task_id": b.task_id, "task_type": "local_agent", "subagent_type": "Explore", "description": DESCRIPTION }))
             .collect();
+        tasks.extend(self.live_tasks.iter().cloned());
         self.system(json!({ "subtype": "background_tasks_changed", "tasks": tasks }));
     }
 
