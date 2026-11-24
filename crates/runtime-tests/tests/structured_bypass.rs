@@ -1,11 +1,12 @@
-//! Bypass permissions in Dardanus worktree chats (roadmap W3-03, ADR 0011) with
-//! fake-claude on the structured transport: no launch path of a plain project chat or of a
-//! worktree chat without the opt-in passes a bypass flag; every launch of an opted-in
-//! worktree chat passes `--allow-dangerously-skip-permissions`, and `--permission-mode
-//! bypassPermissions` only while the chat's last pick is Bypass; the pick is refused before
-//! the opt-in; a policy in any readable scope turns it off; the CLI's own refusal is shown
-//! as it is; a runtime-file change ends a bypass chat; turning the opt-in off drops the
-//! flag at the next launch.
+//! Bypass permissions per chat, in any folder (roadmap W3-03, W3-03b; ADR 0011 as amended by
+//! the user on 2026-11-24) with fake-claude on the structured transport: no launch path of a
+//! chat without the opt-in passes a bypass flag, in its project folder or a worktree; every
+//! launch of an opted-in chat passes `--allow-dangerously-skip-permissions`, in the project's
+//! own folder as in a worktree, and `--permission-mode bypassPermissions` only while the
+//! chat's last pick is Bypass; a removed worktree's chat is refused; the pick is refused
+//! before the opt-in; a policy in any readable scope turns it off; the CLI's own refusal is
+//! shown as it is; a runtime-file change ends a bypass chat; turning the opt-in off drops
+//! the flag at the next launch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -127,33 +128,28 @@ fn mode_requests(h: &Harness) -> Vec<String> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn no_launch_without_the_opt_in_or_outside_a_worktree_passes_a_bypass_flag() {
+async fn no_launch_without_the_opt_in_passes_a_bypass_flag() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
 
-    // A plain project chat, even one whose stored pick and opt-in say Bypass (a stale or
-    // edited store): the adapter checks the place itself and launches in Manual.
+    // A project chat whose stored pick says Bypass but which has no opt-in (a stale or
+    // edited store): the adapter launches it in Manual and says why.
     let plain = h.chat_session(&profile);
-    let (chat, mut rec) = open(&h, &profile, &plain, None, Some(BYPASS_MODE), true, false);
+    let (chat, mut rec) = open(&h, &profile, &plain, None, Some(BYPASS_MODE), false, false);
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap().clone();
     assert_eq!(started.payload["permissionMode"], "default");
-    assert_eq!(
-        started.payload["bypass"],
-        serde_json::json!({ "optIn": true, "flag": false, "blocked": "notWorktree" })
-    );
-    let n = rec.seen.iter().find(|e| notice(e, "bypassUnavailable")).expect("the notice says why");
-    assert!(n.payload["message"].as_str().unwrap().contains("worktree"), "{}", n.payload);
+    assert_eq!(started.payload["bypass"], serde_json::json!({ "optIn": false, "flag": false, "blocked": null }));
+    assert!(rec.seen.iter().any(|e| notice(e, "bypassOff")), "the notice says why");
     assert!(
         rec.seen.iter().any(|e| is_other(e, "permissionModeChanged") && e.payload["reason"] == "bypassUnavailable")
     );
     assert_eq!(chat.permission_mode(), "default");
     assert_no_bypass(&h.chat_starts()[0]);
-    let err = chat.set_bypass_opt_in(true).await.unwrap_err();
-    assert_eq!(error_code(&err), Some("bypassUnavailable"));
     let err = chat.set_permission_mode(BYPASS_MODE).await.unwrap_err();
-    assert_eq!(error_code(&err), Some("bypassUnavailable"));
+    assert_eq!(error_code(&err), Some("bypassNotOptedIn"), "{err}");
+    assert!(mode_requests(&h).is_empty(), "nothing was written: {:?}", mode_requests(&h));
     // Resumed after Stop: the same.
     stop_and_check(&h, &chat, &mut rec).await;
     turn(&chat, &mut rec, "are you back").await;
@@ -187,12 +183,12 @@ async fn no_launch_without_the_opt_in_or_outside_a_worktree_passes_a_bypass_flag
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_opted_in_worktree_chat_passes_the_flag_on_every_launch_until_turned_off() {
+async fn an_opted_in_project_chat_passes_the_flag_on_every_launch_until_turned_off() {
+    // The project's own folder, no worktree (the user's decision of 2026-11-24).
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    let w = worktree(&h);
-    let session = worktree_session(&h, &profile, &w);
-    let (chat, mut rec) = open(&h, &profile, &session, Some(&w), None, false, false);
+    let session = h.chat_session(&profile);
+    let (chat, mut rec) = open(&h, &profile, &session, None, None, false, false);
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     assert!(!has_flag(&h.chat_starts()[0]));
@@ -249,7 +245,7 @@ async fn an_opted_in_worktree_chat_passes_the_flag_on_every_launch_until_turned_
     turn(&chat, &mut rec, "are you back").await;
     stop_and_check(&h, &chat, &mut rec).await;
     chat.close().await;
-    let (chat, mut rec) = open(&h, &profile, &session, Some(&w), Some(BYPASS_MODE), true, true);
+    let (chat, mut rec) = open(&h, &profile, &session, None, Some(BYPASS_MODE), true, true);
     turn(&chat, &mut rec, "after a restart").await;
     for s in &h.chat_starts()[2..] {
         assert!(has_flag(s), "{:?}", argv(s));
@@ -281,28 +277,57 @@ async fn an_opted_in_worktree_chat_passes_the_flag_on_every_launch_until_turned_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_policy_turns_bypass_off_from_any_scope() {
+async fn a_worktree_chat_gets_the_flag_too_but_a_removed_worktrees_chat_is_refused() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let w = worktree(&h);
+    let session = worktree_session(&h, &profile, &w);
+    let (chat, mut rec) = open(&h, &profile, &session, Some(&w), Some(BYPASS_MODE), true, false);
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let start = &h.chat_starts()[0];
+    assert!(has_flag(start));
+    assert_eq!(argv_after(start, "--permission-mode").as_deref(), Some(BYPASS_MODE));
+    assert_clean_settings(start);
+    stop_and_check(&h, &chat, &mut rec).await;
+    chat.close().await;
+
+    // A removed worktree's chat can only be read: the opt-in and the pick are refused.
+    let mut gone = w.clone();
+    gone.removed_at = Some(Timestamp(2));
+    let (chat, _rec) = open(&h, &profile, &session, Some(&gone), None, false, false);
+    let err = chat.set_bypass_opt_in(true).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("bypassUnavailable"));
+    assert!(err.to_string().contains("removed"), "{err}");
+    chat.close().await;
+    let (chat, _rec) = open(&h, &profile, &session, Some(&gone), None, true, false);
+    let err = chat.set_permission_mode(BYPASS_MODE).await.unwrap_err();
+    assert_eq!(error_code(&err), Some("bypassUnavailable"));
+    assert!(mode_requests(&h).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_policy_turns_bypass_off_from_any_scope() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
     let off = r#"{ "permissions": { "disableBypassPermissionsMode": "disable" } }"#;
     let user = profile.home_dir.clone().unwrap().join("settings.json");
-    let project = w.chat_dir().join(".claude").join("settings.json");
-    let local = w.chat_dir().join(".claude").join("settings.local.json");
+    let project = h.project.path.join(".claude").join("settings.json");
+    let local = h.project.path.join(".claude").join("settings.local.json");
     let managed = h.managed_dir().join("managed-settings.json");
     for (scope, file) in [("managed", &managed), ("user", &user), ("project", &project), ("local", &local)] {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, off).unwrap();
-        let session = worktree_session(&h, &profile, &w);
+        let session = h.chat_session(&profile);
         // Turning it on is refused, with the reason.
-        let (chat, rec) = open(&h, &profile, &session, Some(&w), None, false, false);
+        let (chat, rec) = open(&h, &profile, &session, None, None, false, false);
         let err = chat.set_bypass_opt_in(true).await.unwrap_err();
         assert_eq!(error_code(&err), Some("bypassUnavailable"), "{scope}");
         assert!(err.to_string().contains("policy"), "{scope}: {err}");
         assert!(!chat.bypass_opt_in());
         chat.close().await;
         // A chat opted in before the policy came launches without the flag, in Manual.
-        let (chat, mut rec2) = open(&h, &profile, &session, Some(&w), Some(BYPASS_MODE), true, false);
+        let (chat, mut rec2) = open(&h, &profile, &session, None, Some(BYPASS_MODE), true, false);
         drop(rec);
         chat.launch().await.unwrap();
         chat_idle(&mut rec2).await;
@@ -324,11 +349,10 @@ async fn the_policy_turns_bypass_off_from_any_scope() {
 async fn the_clis_own_refusal_is_shown_as_it_is() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_BYPASS_DISABLED", "1")).await;
     let profile = h.signed_in_profile().await;
-    let w = worktree(&h);
-    let session = worktree_session(&h, &profile, &w);
+    let session = h.chat_session(&profile);
     // Dardanus reads no policy here (server-managed, `--restricted`): the opt-in is taken
     // and the flag goes; the CLI refuses the switch, and its text comes back unchanged.
-    let (chat, mut rec) = open(&h, &profile, &session, Some(&w), None, true, false);
+    let (chat, mut rec) = open(&h, &profile, &session, None, None, true, false);
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     assert!(has_flag(&h.chat_starts()[0]));
@@ -360,9 +384,8 @@ async fn the_clis_own_refusal_is_shown_as_it_is() {
 async fn a_runtime_file_change_ends_a_bypass_chat() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
-    let w = worktree(&h);
-    let session = worktree_session(&h, &profile, &w);
-    let (chat, mut rec) = open(&h, &profile, &session, Some(&w), Some(BYPASS_MODE), true, false);
+    let session = h.chat_session(&profile);
+    let (chat, mut rec) = open(&h, &profile, &session, None, Some(BYPASS_MODE), true, false);
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
     let start = h.chat_starts()[0].clone();

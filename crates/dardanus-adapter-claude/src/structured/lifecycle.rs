@@ -399,10 +399,8 @@ impl ChatShared {
         let mut probe = req.start.clone();
         (probe.permission_mode, probe.model) = (Some(mode.clone()), model.clone());
         check_chat_options(&probe)?;
-        let bypass = crate::bypass::BypassLaunch::resolve(
-            opted_in,
-            crate::bypass::block(&req.start, &self.adapter.config.paths.worktrees(), Some(&prepared.policy)),
-        );
+        let bypass =
+            crate::bypass::BypassLaunch::resolve(opted_in, crate::bypass::block(&req.start, Some(&prepared.policy)));
         let (mode, mut policy_events) = self.launch_policy(&prepared.policy, &mode);
         let (mode, bypass_events) = self.launch_bypass(&bypass, &mode);
         policy_events.extend(bypass_events);
@@ -417,7 +415,7 @@ impl ChatShared {
         let passed: Vec<&String> = folders.iter().skip(1).step_by(2).collect();
         let passed = json!(passed);
         args.extend(folders);
-        // The opt-in's flag on every launch of an opted-in worktree chat (resumes too).
+        // The opt-in's flag on every launch of an opted-in chat (resumes too).
         args.extend(bypass.args());
         args.extend(["--permission-mode".to_string(), mode.clone()]);
         args.extend(crate::adapter::model_args(model.as_deref(), prepared.resumed));

@@ -1068,7 +1068,7 @@ pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
 /// Permission modes a launch may pass (`--permission-mode`). `auto` is the CLI's own
 /// classifier mode (the CLI refuses it for a model without it and starts in Manual).
 /// `bypassPermissions` is not in this list: only a structured chat may hold it as its pick,
-/// and a launch passes it only for an opted-in Dardanus worktree chat where policy allows
+/// and a launch passes it only for a chat the user opted in, in any folder, where policy allows
 /// ([`crate::bypass`], ADR 0011); every other launch refuses it. Never `dontAsk` either: it
 /// denies instead of asking, which an attended chat never wants (amendments §A.13).
 pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
