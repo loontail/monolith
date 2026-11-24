@@ -4,12 +4,13 @@
 // swap in the dev mocks ($lib/dev). Components never call the core for these directly.
 //
 // Every method that reaches a CLI process (SessionPort.send, interrupt, stop, setModel,
-// setPermissionMode, applySettings, InteractionPort.answer, TrustPort.accept, the sign-in
-// starts, TerminalSource.write) is called only from a user action in the window: a key in
-// the composer or the focused login console, a click (hard constraint 4).
+// setPermissionMode, setBypassOptIn, applySettings, InteractionPort.answer,
+// TrustPort.accept, the sign-in starts, TerminalSource.write) is called only from a user
+// action in the window: a key in the composer or the focused login console, a click (hard
+// constraint 4).
 
 import type {
-  Applied,
+  ApplyOutcome,
   BackgroundResult,
   ChatOptions,
   ChatSendResult,
@@ -19,9 +20,10 @@ import type {
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
+  BypassResult,
+  ChatMode,
   ModelInfo,
   OutgoingMessage,
-  PermissionMode,
   PolicyView,
   ProfileId,
   ProfileView,
@@ -157,10 +159,28 @@ export interface SessionPort {
    * it through the job at once.
    */
   stop(sessionId: SessionId, force?: boolean): Promise<Result<{ exited: boolean }>>;
-  /** -> `session_set_model`: now while the process runs, otherwise at the next start. */
-  setModel(sessionId: SessionId, model: string | null): Promise<Result<Applied>>;
-  /** -> `session_set_permission_mode`: now while the process runs, otherwise at the next start. */
-  setPermissionMode(sessionId: SessionId, mode: PermissionMode): Promise<Result<Applied>>;
+  /**
+   * -> `session_set_model`: now while the process runs, otherwise at the next start; with the
+   * chat's stored options after it.
+   */
+  setModel(sessionId: SessionId, model: string | null): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_set_permission_mode`: as `setModel`. Bypass only after the chat's opt-in
+   * (`bypassNotOptedIn`), where the runtime allows it (`bypassUnavailable`); a process
+   * started before the opt-in takes it at its restart.
+   */
+  setPermissionMode(sessionId: SessionId, mode: ChatMode): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_options(sessionId)`: the chat's stored options, what its next start or resume
+   * uses (CU-15). A read; nothing reaches a CLI.
+   */
+  options(sessionId: SessionId): Promise<Result<ChatOptions>>;
+  /**
+   * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
+   * which shows each time, or "Turn off" (W3-03). Refused with `bypassUnavailable` outside a
+   * Dardanus worktree or under policy. A running process restarts at the next message.
+   */
+  setBypassOptIn(sessionId: SessionId, on: boolean): Promise<Result<BypassResult>>;
   /**
    * -> `session_apply_settings(sessionId, {effort, ultracode})`: always both. Now while the
    * process runs (then what the CLI applies), otherwise at the next start.

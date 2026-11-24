@@ -7,6 +7,13 @@ use serde_json::{Value, json};
 use super::{MAX_INPUT_BYTES, Mapped, StreamMapper, ToolCall, clean_text, has_hidden, s};
 
 /// The tool kind the chat shows (spec §2) and, for MCP tools, the server name.
+///
+/// The 2.1.330 tools have kinds of their own (E10 = protocol.md P25): `workflow`
+/// (Workflow), `skill` (Skill), `message` (SendMessage, SendToProject*), `schedule`
+/// (ScheduleWakeup, Cron*, RemoteTrigger), `worktree` (EnterWorktree, ExitWorktree),
+/// `agents` (ListAgents), `notify` (PushNotification), `findings` (ReportFindings) and
+/// `checklist` (TaskCreate, TaskUpdate, TaskList, TaskGet; P25 calls it `task`, which has
+/// meant the subagent tool since the first version of the contract).
 pub fn tool_kind(name: &str) -> (&'static str, Option<String>) {
     if let Some(rest) = name.strip_prefix("mcp__") {
         let server = rest.split("__").next().filter(|s| !s.is_empty()).map(str::to_string);
@@ -16,13 +23,25 @@ pub fn tool_kind(name: &str) -> (&'static str, Option<String>) {
         "Read" | "NotebookRead" => "read",
         "Edit" | "MultiEdit" | "NotebookEdit" => "edit",
         "Write" => "write",
-        "Bash" | "BashOutput" | "KillShell" | "KillBash" | "TaskStop" | "PowerShell" | "Monitor" => "bash",
+        "Bash" | "BashOutput" | "KillShell" | "KillBash" | "TaskStop" | "TaskOutput" | "PowerShell" | "Monitor" => {
+            "bash"
+        }
         "Grep" | "Glob" | "LS" | "ToolSearch" | "LSP" => "search",
         "WebFetch" | "WebSearch" | "web_search" | "web_fetch" => "web",
         "Task" | "Agent" => "task",
         "TodoWrite" => "todo",
         "ExitPlanMode" | "EnterPlanMode" => "plan",
         "AskUserQuestion" => "question",
+        "Workflow" => "workflow",
+        "Skill" => "skill",
+        "SendMessage" => "message",
+        n if n.starts_with("SendToProject") => "message",
+        "ScheduleWakeup" | "CronCreate" | "CronDelete" | "CronList" | "RemoteTrigger" => "schedule",
+        "EnterWorktree" | "ExitWorktree" => "worktree",
+        "ListAgents" => "agents",
+        "PushNotification" => "notify",
+        "ReportFindings" => "findings",
+        "TaskCreate" | "TaskUpdate" | "TaskList" | "TaskGet" => "checklist",
         _ => "other",
     };
     (kind, None)
@@ -122,6 +141,41 @@ mod tests {
         assert_eq!(tool_kind("AskUserQuestion").0, "question");
         assert_eq!(tool_kind("mcp__github__create_issue"), ("mcp", Some("github".into())));
         assert_eq!(tool_kind("Whatever").0, "other");
+    }
+
+    /// E10 = P25: the 2.1.330 tools that read "Used a tool" before (bugs-reported.md E10).
+    #[test]
+    fn tools_of_2_1_330_have_kinds_of_their_own() {
+        for (name, kind) in [
+            ("Workflow", "workflow"),
+            ("Skill", "skill"),
+            ("SendMessage", "message"),
+            ("SendToProjectSession", "message"),
+            ("ScheduleWakeup", "schedule"),
+            ("CronCreate", "schedule"),
+            ("CronDelete", "schedule"),
+            ("CronList", "schedule"),
+            ("RemoteTrigger", "schedule"),
+            ("EnterWorktree", "worktree"),
+            ("ExitWorktree", "worktree"),
+            ("ListAgents", "agents"),
+            ("PushNotification", "notify"),
+            ("ReportFindings", "findings"),
+            ("TaskCreate", "checklist"),
+            ("TaskUpdate", "checklist"),
+            ("TaskList", "checklist"),
+            ("TaskGet", "checklist"),
+            ("TaskStop", "bash"),
+            ("DesignSync", "other"),
+        ] {
+            assert_eq!(tool_kind(name), (kind, None), "{name}");
+        }
+        // The provisional row of a streaming input carries the same kind (E3).
+        let mut m = mapper();
+        m.map(&json!({ "type": "stream_event", "event": { "type": "message_start", "message": { "id": "m1", "usage": {} } } }), Timestamp(1));
+        let start = m.map(&json!({ "type": "stream_event", "event": { "type": "content_block_start", "index": 0, "content_block": { "type": "tool_use", "id": "s1", "name": "Skill", "input": {} } } }), Timestamp(2));
+        assert_eq!(start.events[0].kind, EventKind::ToolInputProgress);
+        assert_eq!(start.events[0].payload["kind"], "skill");
     }
 
     #[test]

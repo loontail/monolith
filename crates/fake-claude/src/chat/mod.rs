@@ -27,7 +27,9 @@
 //!   `aborted` assistant message; the turn ends with `error_during_execution`; an open
 //!   permission request gets a `control_cancel_request`), `set_model`,
 //!   `set_permission_mode` (`auto` only on a model with Auto: "Cannot set permission mode to
-//!   auto: auto mode unavailable for this model"), `apply_flag_settings` (`effortLevel`,
+//!   auto: auto mode unavailable for this model"; `bypassPermissions` only in a session
+//!   started with `--allow-dangerously-skip-permissions` or in bypass, and never under
+//!   `FAKE_CLAUDE_BYPASS_DISABLED`), `apply_flag_settings` (`effortLevel`,
 //!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /
 //!   `applied.ultracode`, plus an `effective.env` value a host must not keep), the task
 //!   controls `stop_task`, `background_tasks`, `get_task_output` and
@@ -62,10 +64,13 @@
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
 //! call), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
-//! `diskfull` (`system/session_writes_lost`), `apierror` (an API error result), `bye`
-//! (exit 0 after the result), `crash` (exit 3 in the middle of the turn), `vanish` (asks
-//! for a Bash approval, then exits at once). A message that is exactly `/clear` resets the
-//! conversation (`conversation_reset`, a new id; `FAKE_CLAUDE_CLEAR_ID`).
+//! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `autodeny` and
+//! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
+//! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
+//! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
+//! of the turn), `vanish` (asks for a Bash approval, then exits at once). A message that is
+//! exactly `/clear` resets the conversation (`conversation_reset`, a new id;
+//! `FAKE_CLAUDE_CLEAR_ID`).
 //!
 //! Knobs (all in `--help`): `FAKE_CLAUDE_STREAM_DELAY_MS` (pause between streamed pieces,
 //! default 2; `slow` turns use at least 40, `ponder` at least 80),

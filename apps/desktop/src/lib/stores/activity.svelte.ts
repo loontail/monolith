@@ -1,6 +1,7 @@
 // What a chat's CLI is doing besides the conversation, a sub-store of the session store
 // (W2-00b): API retries shown on the Working row, the runtime's warning codes of this run,
-// and its background work (docs/design/activity.md).
+// its background work (docs/design/activity.md), and what the conversation's live region
+// announces (CU-22: a finished turn, a card that asks; live events only, never a replay).
 //
 // Background work (W2-10, on W2-13's minimum): every task the chat's CLI reported (by task
 // id: shells, agents, workflows, monitors, with their run, parent, usage and end), the CLI's
@@ -61,8 +62,18 @@ export interface StopConfirm {
   busy: boolean;
 }
 
+/** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
+export interface Announcement {
+  n: number;
+  kind: 'finished' | 'card';
+  /** The tool a card asks about (its title). */
+  tool: string;
+}
+
 /** One chat's activity (`session.parts.activity`). */
 export class SessionActivity {
+  /** The latest live announcement, or null. */
+  announcement = $state.raw<Announcement | null>(null);
   /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
   retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
   /** Runtime warning codes of this run. */
@@ -142,6 +153,13 @@ export class ActivityStore implements SessionPart {
 
   onEvent(session: LiveSession, event: ChatEvent): void {
     const activity = session.parts.activity;
+    // Live news only: a replay rebuilds the view, it is not news (CU-22).
+    if (!session.replaying && (event.type === 'turnCompleted' || event.type === 'cardOpened'))
+      activity.announcement = {
+        n: (activity.announcement?.n ?? 0) + 1,
+        kind: event.type === 'turnCompleted' ? 'finished' : 'card',
+        tool: event.type === 'cardOpened' ? event.request.title : '',
+      };
     switch (event.type) {
       case 'status':
         if (event.state !== 'working') session.retrying = null;

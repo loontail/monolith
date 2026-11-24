@@ -415,6 +415,7 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
             resume: false,
             ultracode: false,
             add_dirs: vec![outside.display().to_string(), h.project.path.join("missing").display().to_string()],
+            bypass_opt_in: false,
         })
         .unwrap();
     let mut rec = Recorder::of(&other);

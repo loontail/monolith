@@ -5,6 +5,8 @@
 // through the confirm dialog.
 
 import { lexer, type Token, type Tokens } from 'marked';
+import { token } from '$lib/cards/visibleText';
+import { namedReference } from './entities';
 
 export type Inline =
   | { t: 'text'; text: string }
@@ -34,18 +36,44 @@ export type Block =
 /** Plans are shown in full, but a runaway text is cut here. */
 export const MAX_MARKDOWN = 200_000;
 
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  '#39': "'",
-};
+/**
+ * Characters a reference must not bring into the text: C0 controls but tab and line breaks,
+ * DEL, C1 and the bidirectional controls (a "Trojan source" reorder). They show as tokens
+ * (⟨U+202E⟩), never as the character.
+ */
+const CONTROLS =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
-/** Resolves the few character references marked leaves in text tokens. */
+function shownControls(text: string): string {
+  return text.replace(CONTROLS, (ch) => token(ch.codePointAt(0) ?? 0));
+}
+
+/** A numeric reference's character: U+FFFD for 0, surrogates and code points past U+10FFFF. */
+function numeric(cp: number): string {
+  if (!Number.isFinite(cp) || cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return '\ufffd';
+  return String.fromCodePoint(cp);
+}
+
+/**
+ * Resolves the character references marked leaves in text tokens (CU-18), as CommonMark
+ * reads them: every HTML5 named reference with its ";" (`&copy;`, `&nbsp;`), decimal ones of
+ * 1-7 digits and hex ones of 1-6. Anything else stays as written (`&bogus;`, `&copy`). A
+ * control or bidirectional character, from a reference or one marked already resolved, shows
+ * as a token. Code spans and code blocks are never decoded: they show their source.
+ */
 export function decodeEntities(text: string): string {
-  return text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (_, name: string) => ENTITIES[name] ?? _);
+  const decoded = text.includes('&')
+    ? text.replace(
+        /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/gu,
+        (ref, dec, hex, name) => {
+          if (dec !== undefined) return numeric(Number.parseInt(dec as string, 10));
+          if (hex !== undefined) return numeric(Number.parseInt(hex as string, 16));
+          return namedReference(name as string) ?? ref;
+        },
+      )
+    : text;
+  return shownControls(decoded);
 }
 
 export function safeHref(href: string): string | null {
@@ -71,7 +99,8 @@ function inline(tokens: readonly Token[] | undefined): Inline[] {
         out.push({ t: 'text', text: (token as Tokens.Escape).text });
         break;
       case 'codespan':
-        out.push({ t: 'code', text: decodeEntities((token as Tokens.Codespan).text) });
+        // CommonMark: no references in code spans; the source as it is (CU-18).
+        out.push({ t: 'code', text: shownControls((token as Tokens.Codespan).text) });
         break;
       case 'strong':
       case 'em':

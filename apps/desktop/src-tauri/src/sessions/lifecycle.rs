@@ -2,7 +2,7 @@
 //! its first action after an app restart.
 
 use super::*;
-use dardanus_adapter_claude::structured::UserAction;
+use dardanus_adapter_claude::structured::{SentMessage, UserAction};
 
 /// What `session_start` returns.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -42,6 +42,9 @@ pub struct SendResult {
     pub reason: Option<String>,
     /// Notes about the text (none for chats today; kept for the composer).
     pub warnings: Vec<String>,
+    /// The item id of the message's `userPrompt` event: the composer's bubble is confirmed
+    /// by it (W2-07a). `None` when nothing was written (`held`).
+    pub item_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -59,12 +62,17 @@ pub struct StopResult {
     pub exited: bool,
 }
 
-pub(super) fn send_result(outcome: SendOutcome) -> SendResult {
-    match outcome {
-        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] },
-        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![] },
+pub(super) fn send_result(sent: SentMessage) -> SendResult {
+    let item_id = sent.item_id.map(|id| id.as_str().to_string());
+    match sent.outcome {
+        SendOutcome::Sent => {
+            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![], item_id }
+        }
+        SendOutcome::Queued => {
+            SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![], item_id }
+        }
         SendOutcome::Held(code) => {
-            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![] }
+            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![], item_id: None }
         }
     }
 }
@@ -103,6 +111,9 @@ pub(super) fn chat_request(
         trusted_fingerprint: trusted,
         resume,
         ultracode: o.ultracode == Some(true),
+        // A chat opens without the bypass opt-in (D2: never a default); a reopen restores
+        // the stored one (`open_or_reopen`).
+        bypass_opt_in: false,
         add_dirs: o.add_dirs.clone().unwrap_or_default(),
     }
 }
@@ -147,6 +158,10 @@ pub async fn session_start(
 ) -> Result<SessionStarted, CommandError> {
     let rt = Arc::clone(&rt);
     rt.check_cdp()?;
+    // Bypass needs the chat's own opt-in, which only an open chat can get (W3-03, D2).
+    if options.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+        return Err(CommandError::invalid("a new chat cannot start in Bypass permissions; turn it on in the chat"));
+    }
     // No logout, removal or sign-in of the profile while it starts (ops.rs).
     let _op = rt.profile_ops.begin(&profile_id, ProfileOp::Launch)?;
     check_launchable_profile(&rt, &profile_id)?;
@@ -192,6 +207,7 @@ pub async fn session_start(
         .map_err(CommandError::join)??
     };
     let id = session.id.clone();
+    // A new chat never starts with the bypass opt-in (D2: never a default).
     let opened =
         rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, Some(trusted), false));
     let chat = match opened {
@@ -275,7 +291,11 @@ pub(super) async fn open_or_reopen(
         return Err(CommandError::refused("nothingToResume", "the chat has no conversation to resume"));
     }
     let options = load_options(rt, session_id);
-    let chat = rt.adapter.open_chat(chat_request(session, profile, project, worktree, &options, trusted, true))?;
+    let bypass = super::bypass::load_bypass(&rt.store, session_id);
+    let chat = rt.adapter.open_chat(ChatRequest {
+        bypass_opt_in: bypass,
+        ..chat_request(session, profile, project, worktree, &options, trusted, true)
+    })?;
     // A view attached before the chat opened (after an app restart) gets its live events:
     // the registry hands it the waiting channel.
     Ok(register(rt, chat, None))
@@ -319,18 +339,18 @@ pub async fn session_send(
     // idle chat of the same account makes room inside this click and the send runs once
     // more (automatic eviction, BT-10, L19).
     let by = UserAction::clicked("session_send");
-    let mut sent = live.chat.send(msg.clone()).await;
+    let mut sent = live.chat.send_message(msg.clone()).await;
     if is_cap(&sent)
         && let Some(victim) = eviction_candidate(&rt, &profile, &session_id)
     {
         let title = rt.db().ok().and_then(|db| db.get_session(&session_id).ok().flatten()).map(|s| s.title);
         if victim.chat.evict(&by, &session_id, title.as_deref()).await {
             victim.wait_exited(rt.adapter.config().session.stop_grace).await;
-            sent = live.chat.send(msg).await;
+            sent = live.chat.send_message(msg).await;
         }
     }
-    let outcome = sent.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
-    Ok(send_result(outcome))
+    let sent = sent.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
+    Ok(send_result(sent))
 }
 
 /// A launch the profile cap refused (`profileBusy`).
@@ -493,21 +513,34 @@ mod tests {
 
     #[test]
     fn send_outcomes_map_to_results() {
+        let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(dardanus_core::ItemId::new) };
         assert_eq!(
-            send_result(SendOutcome::Sent),
-            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] }
+            send_result(sent(SendOutcome::Sent, Some("u-1"))),
+            SendResult {
+                outcome: SendKind::Sent,
+                written: true,
+                reason: None,
+                warnings: vec![],
+                item_id: Some("u-1".into())
+            }
         );
-        assert_eq!(send_result(SendOutcome::Queued).outcome, SendKind::Queued);
-        assert!(send_result(SendOutcome::Queued).written, "the CLI queues it");
+        let queued = send_result(sent(SendOutcome::Queued, Some("u-2")));
+        assert_eq!(queued.outcome, SendKind::Queued);
+        assert!(queued.written, "the CLI queues it");
+        assert_eq!(queued.item_id.as_deref(), Some("u-2"), "the bubble is confirmed by this id");
         assert_eq!(
-            send_result(SendOutcome::Held("internalError".into())),
+            send_result(sent(SendOutcome::Held("internalError".into()), Some("never"))),
             SendResult {
                 outcome: SendKind::Held,
                 written: false,
                 reason: Some("internalError".into()),
-                warnings: vec![]
+                warnings: vec![],
+                item_id: None
             }
         );
+        // The wire shape the UI reads.
+        let json = serde_json::to_value(send_result(sent(SendOutcome::Sent, Some("u-3")))).unwrap();
+        assert_eq!(json["itemId"], "u-3");
     }
 
     #[test]

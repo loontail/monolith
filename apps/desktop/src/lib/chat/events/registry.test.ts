@@ -38,11 +38,14 @@ describe('event parser registry (W2-00b)', () => {
         'notification',
         'modelRefusal',
         'messagesCancelled',
+        'messagesRetracted',
         'agentThinkingProgress',
         'outputProgress',
         'toolCallStarted',
         'toolCallFinished',
         'toolCallFailed',
+        'toolInputProgress',
+        'permissionDenied',
         'subagentStarted',
         'subagentStopped',
         'taskListChanged',
@@ -70,6 +73,7 @@ describe('event parser registry (W2-00b)', () => {
         'foldersChanged',
         'effortChanged',
         'commandsChanged',
+        'bypassChanged',
       ].sort(),
     );
   });

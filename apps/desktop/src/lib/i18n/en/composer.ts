@@ -18,7 +18,25 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'composer.attach.count': 'At most {max} images per message.',
   'composer.commands': 'Commands',
   'composer.noCommands': 'No matching command',
+  'composer.commandsMore': '{count} more, keep typing',
   'composer.send': 'Send',
+  'composer.pasteImage': 'Ctrl+Shift+V pastes the copied picture as an image.',
+  'composer.nextStart': 'Applies when the chat resumes: {changes}',
+  'composer.pending': 'Changing…',
+  'composer.account': 'This chat runs under {account}',
+  'composer.fable.title': 'Use {model} in this chat?',
+  'composer.fable.titleDraft': 'Start this chat with {model}?',
+  'composer.fable.body':
+    'In Dardanus chats Fable bills usage credits without asking: Claude Code shows no prompt before a request that needs them. Dardanus asks you once per chat.',
+  'composer.fable.use': 'Use {model}',
+  'composer.fable.keep': 'Keep the current model',
+  'composer.banner.runtimeFilesChanged.title': 'Dardanus’s files for this chat changed while it ran',
+  'composer.banner.runtimeFilesChanged.body':
+    'Its requests are denied from now on. Stop the chat to be safe; your next message starts it again with fresh files.',
+  'composer.banner.internalError.title': 'Dardanus hit an internal error in this chat',
+  'composer.banner.internalError.body':
+    'Its requests are denied and new messages are held. Stop it, then start a new chat.',
+  'composer.banner.stop': 'Stop the chat',
 
   'model.label': 'Model',
   'model.default': 'Default model',
@@ -44,7 +62,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.auto.unavailable': 'Not available for {model}.',
   'mode.auto.unknown': 'Available once Claude Code lists a model that supports it.',
   'mode.bypass': 'Bypass permissions',
-  'mode.bypass.hint': 'Only in isolated worktree chats (coming soon).',
   'mode.dontAsk': 'Don’t ask',
 
   'effort.label': 'Effort',

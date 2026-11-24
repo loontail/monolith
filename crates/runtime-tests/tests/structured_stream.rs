@@ -295,3 +295,48 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     assert_eq!(notice.payload["message"], "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330");
     stop_and_check(&h, &chat, &mut rec).await;
 }
+
+/// W2-05: what Claude Code denies without asking reaches the chat as its own stored event
+/// (auto mode's classifier, a deny rule), the call's row fails, the classifier-charges
+/// notice carries its code, and the 2.1.330 tools have kinds of their own (E10).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn denials_without_a_card_the_classifier_notice_and_named_tools() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("autodeny ruledeny classifier skill")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let denials = of_kind(&rec, from, &EventKind::PermissionDenied);
+    assert_eq!(denials.len(), 2, "one per denied call");
+    assert!(denials.iter().all(|d| !d.kind.is_transient()), "stored: the rows survive a reload");
+    let by_type = |t: &str| denials.iter().find(|d| d.payload["reasonType"] == t).copied().unwrap();
+    let auto = by_type("classifier");
+    assert_eq!(auto.payload["toolName"], "Bash");
+    assert_eq!(auto.payload["reason"], "The command deletes files outside the working directory");
+    assert!(auto.payload["message"].as_str().unwrap().starts_with("Permission to use Bash has been denied"));
+    let rule = by_type("rule");
+    assert_eq!(rule.payload["toolName"], "Read");
+    assert!(rule.payload["reason"].as_str().unwrap().contains("deny rules"));
+    for d in &denials {
+        let id = d.payload["toolUseId"].as_str().unwrap();
+        assert_eq!(d.item_id.as_ref().map(|i| i.as_str()), Some(id));
+        assert!(
+            of_kind(&rec, from, &EventKind::ToolCallStarted).iter().any(|e| e.payload["toolUseId"] == id),
+            "the row exists before its denial"
+        );
+        assert!(of_kind(&rec, from, &EventKind::ToolCallFailed).iter().any(|e| e.payload["toolUseId"] == id));
+    }
+    let notice = of_kind(&rec, from, &EventKind::Notification)
+        .into_iter()
+        .find(|e| e.payload["code"] == "classifierCharges")
+        .expect("the classifier-charges notice");
+    assert_eq!(notice.payload["level"], "warning");
+    let skill =
+        of_kind(&rec, from, &EventKind::ToolCallStarted).into_iter().find(|e| e.payload["name"] == "Skill").unwrap();
+    assert_eq!(skill.payload["kind"], "skill");
+    assert_eq!(skill.payload["input"]["skill"], "review");
+    let done = rec.seen[from..].iter().rev().find(|e| e.kind == EventKind::TurnCompleted).unwrap();
+    assert_eq!(done.payload["permissionDenials"], 2);
+    stop_and_check(&h, &chat, &mut rec).await;
+}

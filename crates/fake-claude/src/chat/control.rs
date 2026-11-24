@@ -273,6 +273,20 @@ impl Chat {
                 }
             }
             Some("set_permission_mode")
+                if req.get("mode").and_then(Value::as_str) == Some("bypassPermissions")
+                    && (crate::session::bypass_disabled() || !self.s.bypass_allowed) =>
+            {
+                let (reason, text) = if crate::session::bypass_disabled() {
+                    ("disabled", crate::session::BYPASS_DISABLED_SET)
+                } else {
+                    ("notEnabled", crate::session::BYPASS_NOT_ENABLED)
+                };
+                log("set_permission_mode_refused", json!({ "mode": "bypassPermissions", "reason": reason }));
+                emit(
+                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": text } }),
+                );
+            }
+            Some("set_permission_mode")
                 if req.get("mode").and_then(Value::as_str) == Some("auto") && !supports_auto(&self.s.model) =>
             {
                 log("set_permission_mode_refused", json!({ "mode": "auto" }));

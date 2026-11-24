@@ -49,6 +49,8 @@ const VARIANTS = new Set([
   'toolProgress',
   'sessionStateChanged',
   'scheduleChanged',
+  'permissionDenied',
+  'toolInputProgress',
 ]);
 
 const kindOf = (name: string): EventKind =>
@@ -63,6 +65,10 @@ export class MockSession {
   cards: InteractionRequest[] = [];
   /** What the chat starts with (the stored `chat.options.<id>`). */
   options: ChatOptions = { ...DEFAULT_OPTIONS };
+  /** The chat's bypass opt-in (the stored `chat.bypass.<id>`, mocks/bypass.ts). */
+  bypassOptIn = false;
+  /** The running process got the opt-in's flag (set when it starts). */
+  bypassFlag = false;
   /** Replies streamed so far (mocks/chat.ts). */
   replies = 0;
   #timers: ReturnType<typeof setTimeout>[] = [];
@@ -139,7 +145,8 @@ export class MockSession {
 
   boot(): void {
     this.running = true;
-    this.emit('processStarted', { pid: 4242 });
+    this.bypassFlag = this.bypassOptIn && !!this.chat.worktreeId;
+    this.emit('processStarted', { pid: 4242, bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag } });
     this.emit('statusChanged', { state: 'starting' });
   }
 

@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod bypass;
 pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
@@ -163,6 +164,15 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         let mut o = load_options(rt, &live.id);
         o.add_dirs = (!folders.is_empty()).then_some(folders);
         save_options(rt, &live.id, &o);
+    }
+    if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
+        // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
+        // later launches until the user picks Bypass again.
+        let mut o = load_options(rt, &live.id);
+        if o.permission_mode.as_deref() == Some(dardanus_adapter_claude::bypass::BYPASS_MODE) {
+            o.permission_mode = e.payload["permissionMode"].as_str().map(str::to_string);
+            save_options(rt, &live.id, &o);
+        }
     }
     let Ok(db) = rt.db() else { return e };
     if let Err(err) = db.append_event(&mut e) {
@@ -340,6 +350,7 @@ mod tests {
             "UserAction::clicked(",
             ".chat.launch(",
             ".chat.send(",
+            ".chat.send_message(",
             ".chat.set_model(",
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",
@@ -355,6 +366,7 @@ mod tests {
             ".chat.task_output(",
             ".chat.cancel_queued(",
             "ViewOpen::visible(",
+            ".chat.set_bypass_opt_in(",
         ];
         let sources = production_sources();
         let mut seen = 0;

@@ -44,7 +44,7 @@ use dardanus_pty::process::{PipeChild, PipeConfig};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_launch_options};
+use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_chat_options};
 use crate::attachments::{NewAttachment, Origin};
 use crate::capture::Capture;
 use crate::hub::SessionQueue;
@@ -55,12 +55,14 @@ use crate::session::{EventBus, FILES_CHECK_MS, SessionOptions, now, remove_runti
 use crate::stream::{self, ControlIn, Signal, StreamMapper};
 use crate::{trust, vendor};
 
+mod bypass;
 mod control;
 mod init;
 mod interactions;
 mod lifecycle;
 mod tasks;
 
+pub use bypass::BypassOptIn;
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, ViewOpen,
@@ -84,13 +86,11 @@ pub const STREAM_FLAGS: &[&str] = &[
 ];
 
 /// Flags no structured launch ever passes (hard constraint 7; B2 SDK-13, SDK-56).
-pub const FORBIDDEN_FLAGS: &[&str] = &[
-    "--bare",
-    "--dangerously-skip-permissions",
-    "--allow-dangerously-skip-permissions",
-    "--permission-prompts",
-    "--no-session-persistence",
-];
+/// `--allow-dangerously-skip-permissions` is not here: it is the opt-in's flag, passed only
+/// for an opted-in Dardanus worktree chat where policy allows ([`crate::bypass::check_args`]
+/// refuses it on every other launch; ADR 0011).
+pub const FORBIDDEN_FLAGS: &[&str] =
+    &["--bare", "--dangerously-skip-permissions", "--permission-prompts", "--no-session-persistence"];
 
 /// Dardanus's own environment additions for structured launches ([`crate::env::STRUCTURED_ADDITIONS`]):
 /// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
@@ -154,6 +154,10 @@ pub struct ChatRequest {
     /// ([`crate::adapter::add_dir_args`]). It grows only from the user's answer on an
     /// `addDirectories` card option and shrinks only from the user's removal.
     pub add_dirs: Vec<String>,
+    /// The chat's bypass opt-in as stored (given only in Dardanus's dialog, on a click,
+    /// [`ChatSession::set_bypass_opt_in`]): a launch passes the bypass flag only with it,
+    /// in a Dardanus worktree, where policy allows ([`crate::bypass`]). `false` for a new chat.
+    pub bypass_opt_in: bool,
 }
 
 /// One file the user attached (base64 as the UI sends it).
@@ -169,6 +173,14 @@ pub struct ChatAttachment {
 pub struct ChatMessage {
     pub text: String,
     pub attachments: Vec<ChatAttachment>,
+}
+
+/// What [`ChatSession::send_message`] did with one message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentMessage {
+    pub outcome: SendOutcome,
+    /// The item id of the message's `userPrompt` event; `None` when nothing was written.
+    pub item_id: Option<dardanus_core::ItemId>,
 }
 
 /// Where a model or permission-mode change took effect.
@@ -411,6 +423,10 @@ struct Proc {
     capabilities: Mutex<Option<Vec<String>>>,
     /// Debug builds with `DARDANUS_DEV_CAPTURE=1`: the raw stream-json lines ([`crate::capture`]).
     capture: Option<Capture>,
+    /// What this process's launch did about bypass: the opt-in it saw and whether it passed
+    /// the flag. A process whose opt-in differs from the chat's is restarted at the next
+    /// message sent while it may close (ADR 0011).
+    bypass: crate::bypass::BypassLaunch,
 }
 
 struct ChatState {
@@ -429,6 +445,8 @@ struct ChatState {
     mode_pending: u32,
     /// The chat's Ultracode switch (the next launch's, and the last one sent).
     ultracode: bool,
+    /// The chat's bypass opt-in ([`ChatRequest::bypass_opt_in`]).
+    bypass_opt_in: bool,
     /// The Folders list, passed as `--add-dir` on every launch ([`ChatRequest::add_dirs`]).
     add_dirs: Vec<String>,
     proc: Option<Arc<Proc>>,

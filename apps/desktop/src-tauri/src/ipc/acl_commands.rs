@@ -55,6 +55,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_apply_settings",
     "session_remove_folder",
     "profile_models",
+    "session_options",
     "chat_rename",
     "interactions_open",
     "interaction_answer",
@@ -64,6 +65,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_background",
     "session_task_output",
     "session_cancel_queued",
+    "session_set_bypass_opt_in",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----

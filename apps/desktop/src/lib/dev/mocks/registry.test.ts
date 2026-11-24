@@ -60,6 +60,8 @@ describe('dev mock registry (W2-00b)', () => {
       'worktree',
       'worktree-untrusted',
       'worktree-dirty',
+      'bypass',
+      'bypass-cli-refusal',
     ])
       expect(FLAGS, flag).toContain(flag);
   });

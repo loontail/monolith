@@ -80,6 +80,9 @@
             const el = entry.target as HTMLElement;
             if (el === scroller) {
               viewport = el.clientHeight;
+              // A shorter view at the bottom (the composer grew, e.g. the `/` menu opened)
+              // keeps showing the latest rows (ux-audit P2-10).
+              if (stick) setTop(el.scrollHeight);
               continue;
             }
             const key = el.dataset.key;
@@ -173,15 +176,20 @@
   }
 </script>
 
-<!-- A scroll container: wheel and keys only tell it that the user scrolls up. -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- A scroll container: wheel and keys only tell it that the user scrolls up. It takes focus
+     (Tab), so PageUp/PageDown and the arrows scroll it from the keyboard (CU-22). -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_no_noninteractive_tabindex -->
 <div
   bind:this={scroller}
-  class={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', className)}
+  class={cn(
+    // The app's focus outline, drawn inside the scroller (outside it would be clipped).
+    'min-h-0 overflow-y-auto [overflow-anchor:none] focus-visible:[outline-offset:-2px]',
+    className,
+  )}
   role="log"
   aria-label={label}
   aria-live="off"
-  tabindex="-1"
+  tabindex="0"
   {onscroll}
   {onwheel}
   {onkeydown}

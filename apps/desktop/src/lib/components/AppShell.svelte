@@ -94,7 +94,11 @@
       {/if}
       <main class="min-w-0 flex-1">
         {#if chat}
-          <ChatView {chat} />
+          <!-- One view per chat: its scroll position, measured rows and composer state
+               start fresh on a switch (CU-11). -->
+          {#key chat.session.id}
+            <ChatView {chat} />
+          {/key}
         {:else}
           <Home />
         {/if}
