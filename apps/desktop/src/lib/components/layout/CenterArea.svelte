@@ -4,6 +4,7 @@
   // its draft and its live rows; other tabs mount when shown (they read again then).
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import ViewerFrames from '../workspace/ViewerFrames.svelte';
   import { CENTER_TAB_VIEWS } from './tab-kinds';
 
   let set = $derived(layout.set);
@@ -27,4 +28,6 @@
       </section>
     {/if}
   {/each}
+  <!-- W4-01: the viewer frames, over their tabs' slots (they survive a hidden tab). -->
+  <ViewerFrames />
 </main>

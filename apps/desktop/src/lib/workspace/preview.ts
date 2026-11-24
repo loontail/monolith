@@ -1,7 +1,8 @@
 // Which view opens a file (W3-06b; docs/design/ide-program.md §2): the `file` tab (code and
 // text, W3-14's editor) or one of the `preview` tab's viewers. Decided from the name, with
 // the core's `fs_stat` kind and size when known. Risky formats stay out of the webview:
-// PDF, HTML and office files wait for W4-01's frames and open with their own app on a click.
+// PDF and static HTML open in W4-01's viewer frames (a second origin without IPC); office
+// files and the rest open with their own app on a click.
 
 import type { FileKind, FsStat } from '$lib/ipc/bindings';
 
@@ -16,6 +17,10 @@ export type ViewerKind =
   /** The large-text and log viewer (line index, ANSI colours, tail). */
   | 'lines'
   | 'hex'
+  /** pdf.js in a viewer frame (W4-01). */
+  | 'pdf'
+  /** A static HTML page in a viewer frame, without scripts or network (W4-01). */
+  | 'html'
   /** Known but not shown here (PDF, office, archives, fonts, 3D, other images): facts and Open with. */
   | 'external';
 
@@ -44,6 +49,7 @@ const MARKDOWN = new Set(['md', 'markdown', 'mdown', 'mkd']);
 const JSON_EXT = new Set(['json', 'jsonc', 'json5', 'geojson', 'webmanifest', 'har']);
 const LINES = new Set(['log', 'jsonl', 'ndjson', 'out', 'err']);
 const TABLE = new Set(['csv', 'tsv', 'tab']);
+const HTML = new Set(['html', 'htm', 'xhtml']);
 /** Executables and installers: bytes only, never their app (ide §5.6, W3-06a's block list). */
 const EXECUTABLE = new Set([
   'exe',
@@ -69,10 +75,6 @@ const EXECUTABLE = new Set([
   'wasm',
 ]);
 const EXTERNAL = new Set([
-  'pdf',
-  'html',
-  'htm',
-  'xhtml',
   'docx',
   'doc',
   'odt',
@@ -134,6 +136,8 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
   if (TABLE.has(ext)) return 'table';
   if (LINES.has(ext)) return 'lines';
   if (EXECUTABLE.has(ext)) return 'hex';
+  if (ext === 'pdf') return 'pdf';
+  if (HTML.has(ext)) return 'html';
   if (EXTERNAL.has(ext)) return 'external';
   return fromKind(stat?.kind ?? null, stat?.size ?? 0);
 }
@@ -142,8 +146,9 @@ function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
   switch (kind) {
     case 'binary':
       return 'hex';
-    case 'image':
     case 'pdf':
+      return 'pdf';
+    case 'image':
     case 'archive':
     case 'font':
     case 'model3d':
@@ -181,7 +186,12 @@ export function isExecutable(name: string): boolean {
 /** A viewer whose file is also text: it offers "Open as text" (the file tab). */
 export function hasSource(viewer: ViewerKind): boolean {
   return (
-    viewer === 'svg' || viewer === 'markdown' || viewer === 'json' || viewer === 'table' || viewer === 'lines'
+    viewer === 'svg' ||
+    viewer === 'markdown' ||
+    viewer === 'json' ||
+    viewer === 'table' ||
+    viewer === 'lines' ||
+    viewer === 'html'
   );
 }
 

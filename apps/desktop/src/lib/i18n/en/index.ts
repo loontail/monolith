@@ -29,6 +29,7 @@ import { sidebar } from './sidebar';
 import { terminal } from './terminal';
 import { trust } from './trust';
 import { usage } from './usage';
+import { viewers } from './viewers';
 import { worktrees } from './worktrees';
 
 export const EN_AREAS = {
@@ -57,6 +58,7 @@ export const EN_AREAS = {
   lsp,
   previews,
   permissions,
+  viewers,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

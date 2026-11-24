@@ -24,6 +24,10 @@ export type WorkspaceApi = Pick<
   | 'wsUnwatch'
   | 'wsPickFile'
   | 'openExternal'
+  // W4-01: capability URLs for viewer frames, and whether those frames can show.
+  | 'fsCapabilityUrl'
+  | 'fsCapabilityRevoke'
+  | 'viewerStatus'
 >;
 
 let target: WorkspaceApi = commands;
