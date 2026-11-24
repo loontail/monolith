@@ -1253,6 +1253,8 @@ dependencies = [
 name = "fake-claude"
 version = "0.1.0"
 dependencies = [
+ "dardanus-adapter-claude",
+ "dardanus-core",
  "regex",
  "serde_json",
  "tempfile",

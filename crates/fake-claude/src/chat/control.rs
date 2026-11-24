@@ -222,29 +222,22 @@ impl Chat {
                 emit(&self.initialize_reply(&id));
             }
             Some("stop_task") => {
-                // shape: sdk.d.ts:5657 `{task_id}`; Python SDK `stop_task`. The answer is `{}`.
+                // V1 (b3-background.ndjson): `{}` also for an unknown or ended task.
                 let task = req.get("task_id").and_then(Value::as_str).unwrap_or("").to_string();
                 let stopped = self.stop_background(&task, "stop_task") || self.stop_live_task(&task);
                 log("stop_task", json!({ "task_id": task, "stopped": stopped }));
-                if stopped {
-                    ok(json!({}));
-                } else {
-                    emit(
-                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": format!("No task found with ID: {task}") } }),
-                    );
-                }
+                ok(json!({}));
             }
             Some("background_tasks") => {
                 // shape: sdk.d.ts:4185-4194 `{tool_use_id?}` -> `{backgrounded}` (Ctrl+B). The
-                // fake moves nothing; it names the running main-thread call.
+                // fake moves nothing; it names the running main-thread call. With nothing in
+                // the foreground the answer is `{}` (V1, a1-control.ndjson).
                 let asked = req.get("tool_use_id").and_then(Value::as_str).map(str::to_string);
                 let running = self.running.as_ref().map(|r| r.tool_use_id.clone());
                 log("background_tasks", json!({ "tool_use_id": asked, "running": running.is_some() }));
                 match running.filter(|r| asked.as_ref().is_none_or(|a| a == r)) {
                     Some(call) => ok(json!({ "backgrounded": [call] })),
-                    None => emit(
-                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Nothing is running in the foreground" } }),
-                    ),
+                    None => ok(json!({})),
                 }
             }
             Some("get_task_output") => {
@@ -514,6 +507,20 @@ impl Chat {
         answer
     }
 
+    /// What an interrupt leaves in the conversation for a call whose card was open (V1,
+    /// b1-main.ndjson): the call's rejection, then the interruption note.
+    fn reject_interrupted(&mut self, tool_use_id: &str) {
+        let text = "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.";
+        self.tool_result(tool_use_id, json!(text), true, None, Value::Null);
+        emit(&json!({
+            "type": "user",
+            "message": { "role": "user", "content": [{ "type": "text", "text": "[Request interrupted by user for tool use]" }] },
+            "parent_tool_use_id": null,
+            "session_id": self.s.session_id,
+            "uuid": self.s.uuid()
+        }));
+    }
+
     /// Waits for the host's answer to `can_use_tool` `id`; an interrupt or the end of
     /// input withdraws the request.
     fn wait_answer(&mut self, id: &str, tool: &str, input: &Value, id_of_call: &str) -> Result<Decision, Stop> {
@@ -571,6 +578,9 @@ impl Chat {
             if self.interrupted || self.eof {
                 emit(&json!({ "type": "control_cancel_request", "request_id": id }));
                 log("permission_cancelled", json!({ "tool": tool }));
+                if self.interrupted && !self.legacy.interrupt {
+                    self.reject_interrupted(&id_of_call);
+                }
                 return Err(if self.interrupted { Stop::Interrupted } else { Stop::Eof });
             }
             match self.rx.recv_timeout(Duration::from_millis(20)) {
