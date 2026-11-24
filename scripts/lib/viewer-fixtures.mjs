@@ -4,48 +4,40 @@
 // Type 1 font from pdfjs-dist (BSD-3-Clause), embedded in the hostile PDF so pdf.js parses a
 // real font program around the FontMatrix payload.
 
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const enc = (s) => Buffer.from(s, "latin1");
+const enc = (s) => Buffer.from(s, 'latin1');
 
 /**
  * A PDF from its objects (1-based: objects[0] is `1 0 obj`). An object is a string, or
  * `{ dict, stream }` with a Buffer or string stream (its /Length is added).
  */
-export function buildPdf(
-  objects,
-  { root: rootRef = "1 0 R", info = null } = {},
-) {
-  const parts = [enc("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")];
+export function buildPdf(objects, { root: rootRef = '1 0 R', info = null } = {}) {
+  const parts = [enc('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')];
   let at = parts[0].length;
   const offsets = [];
   objects.forEach((o, i) => {
     offsets.push(at);
     let body;
-    if (typeof o === "string") body = enc(`${i + 1} 0 obj\n${o}\nendobj\n`);
+    if (typeof o === 'string') body = enc(`${i + 1} 0 obj\n${o}\nendobj\n`);
     else {
       const data = Buffer.isBuffer(o.stream) ? o.stream : enc(o.stream);
       const dict = o.dict.replace(/>>\s*$/u, ` /Length ${data.length} >>`);
-      body = Buffer.concat([
-        enc(`${i + 1} 0 obj\n${dict}\nstream\n`),
-        data,
-        enc("\nendstream\nendobj\n"),
-      ]);
+      body = Buffer.concat([enc(`${i + 1} 0 obj\n${dict}\nstream\n`), data, enc('\nendstream\nendobj\n')]);
     }
     parts.push(body);
     at += body.length;
   });
   const xref = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`];
-  for (const off of offsets)
-    xref.push(`${String(off).padStart(10, "0")} 00000 n \n`);
-  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root ${rootRef}${info ? ` /Info ${info}` : ""} >>\nstartxref\n${at}\n%%EOF\n`;
-  parts.push(enc(xref.join("") + trailer));
+  for (const off of offsets) xref.push(`${String(off).padStart(10, '0')} 00000 n \n`);
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root ${rootRef}${info ? ` /Info ${info}` : ''} >>\nstartxref\n${at}\n%%EOF\n`;
+  parts.push(enc(xref.join('') + trailer));
   return Buffer.concat(parts);
 }
 
@@ -56,9 +48,9 @@ export function textPdf(pages = 3) {
   const objects = [];
   // 1 catalog, 2 pages, 3 font; pages from 4.
   const pageIds = [];
-  objects.push("<< /Type /Catalog /Pages 2 0 R /PageMode /UseNone >>");
+  objects.push('<< /Type /Catalog /Pages 2 0 R /PageMode /UseNone >>');
   objects.push(null);
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>");
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>');
   for (let p = 1; p <= pages; p++) {
     const pageId = objects.length + 1;
     const contentId = pageId + 1;
@@ -68,46 +60,36 @@ export function textPdf(pages = 3) {
       `BT /F1 26 Tf 72 720 Td (${esc(`Viewer frames: page ${p} of ${pages}`)}) Tj ET`,
       `BT /F1 13 Tf 72 680 Td 18 TL`,
       ...[
-        "This PDF is shown by pdf.js inside a viewer frame served from",
+        'This PDF is shown by pdf.js inside a viewer frame served from',
         "http://dardanus-view.localhost by the app's own WebView2 handler.",
-        "The frame has no IPC: Tauri treats its origin as remote and refuses it.",
+        'The frame has no IPC: Tauri treats its origin as remote and refuses it.',
         `Searchable words on this page: alpha beta gamma page${p}.`,
       ].map((l) => `(${esc(l)}) Tj T*`),
-      "ET",
-      "0.2 0.4 0.8 rg 72 560 220 60 re f",
-      "0.9 0.5 0.1 rg 320 560 220 60 re f",
+      'ET',
+      '0.2 0.4 0.8 rg 72 560 220 60 re f',
+      '0.9 0.5 0.1 rg 320 560 220 60 re f',
     ];
     if (p === 1) {
-      lines.push(
-        "BT /F1 13 Tf 0 0 0.8 rg 72 520 Td (A web link: https://example.com/) Tj ET",
-      );
-      lines.push(
-        `BT /F1 13 Tf 0 0 0.8 rg 72 495 Td (${esc(`Go to page ${pages}`)}) Tj ET`,
-      );
+      lines.push('BT /F1 13 Tf 0 0 0.8 rg 72 520 Td (A web link: https://example.com/) Tj ET');
+      lines.push(`BT /F1 13 Tf 0 0 0.8 rg 72 495 Td (${esc(`Go to page ${pages}`)}) Tj ET`);
     }
-    const annots = linkIds.length
-      ? ` /Annots [${linkIds.map((id) => `${id} 0 R`).join(" ")}]`
-      : "";
+    const annots = linkIds.length ? ` /Annots [${linkIds.map((id) => `${id} 0 R`).join(' ')}]` : '';
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentId} 0 R${annots} >>`,
     );
-    objects.push({ dict: "<< >>", stream: lines.join("\n") });
+    objects.push({ dict: '<< >>', stream: lines.join('\n') });
     if (p === 1) {
       objects.push(
-        "<< /Type /Annot /Subtype /Link /Rect [72 515 330 532] /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>",
+        '<< /Type /Annot /Subtype /Link /Rect [72 515 330 532] /Border [0 0 0] /A << /S /URI /URI (https://example.com/) >> >>',
       );
       objects.push(
         `<< /Type /Annot /Subtype /Link /Rect [72 490 200 507] /Border [0 0 0] /Dest [__LAST__ /Fit] >>`,
       );
     }
   }
-  objects[1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages} >>`;
+  objects[1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages} >>`;
   const last = `${pageIds[pageIds.length - 1]} 0 R`;
-  return buildPdf(
-    objects.map((o) =>
-      typeof o === "string" ? o.replace("__LAST__", last) : o,
-    ),
-  );
+  return buildPdf(objects.map((o) => (typeof o === 'string' ? o.replace('__LAST__', last) : o)));
 }
 
 /** The segments of a .pfb file: [ascii, binary, trailer] lengths, for /Length1-3. */
@@ -132,57 +114,51 @@ export const PAYLOAD =
  * carries the CVE-2024-4367 payload, drawn with a pattern fill (the glyph-path route).
  */
 export function hostilePdf() {
-  const require = createRequire(
-    join(root, "apps", "desktop", "src-viewers", "package.json"),
-  );
+  const require = createRequire(join(root, 'apps', 'desktop', 'src-viewers', 'package.json'));
   const pfb = readFileSync(
-    join(
-      dirname(require.resolve("pdfjs-dist/package.json")),
-      "standard_fonts",
-      "FoxitSerif.pfb",
-    ),
+    join(dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts', 'FoxitSerif.pfb'),
   );
   const [l1 = 0, l2 = 0, l3 = 0] = pfbLengths(pfb);
   const js = (where) =>
     `(window.__pwned='${where}'; app.alert\\('${where}'\\); this.submitForm\\('http://127.0.0.1:9/${where}'\\);)`;
   const content = [
-    "BT /F1 22 Tf 72 720 Td (Hostile PDF: none of its code may run.) Tj ET",
-    "BT /F1 12 Tf 72 690 Td (OpenAction, names, page, link and field JavaScript; a Launch action;) Tj ET",
-    "BT /F1 12 Tf 72 672 Td (and a FontMatrix payload drawn with a pattern fill.) Tj ET",
-    "/Pattern cs /P0 scn",
-    "BT /F2 40 Tf 72 560 Td (FONTMATRIX) Tj ET",
-    "0 g BT /F2 28 Tf 72 500 Td (plain fill) Tj ET",
-    "BT /F1 14 Tf 0 0 0.8 rg 72 440 Td (A JavaScript link) Tj ET",
-  ].join("\n");
+    'BT /F1 22 Tf 72 720 Td (Hostile PDF: none of its code may run.) Tj ET',
+    'BT /F1 12 Tf 72 690 Td (OpenAction, names, page, link and field JavaScript; a Launch action;) Tj ET',
+    'BT /F1 12 Tf 72 672 Td (and a FontMatrix payload drawn with a pattern fill.) Tj ET',
+    '/Pattern cs /P0 scn',
+    'BT /F2 40 Tf 72 560 Td (FONTMATRIX) Tj ET',
+    '0 g BT /F2 28 Tf 72 500 Td (plain fill) Tj ET',
+    'BT /F1 14 Tf 0 0 0.8 rg 72 440 Td (A JavaScript link) Tj ET',
+  ].join('\n');
   const objects = [
     // 1 catalog
     `<< /Type /Catalog /Pages 2 0 R /OpenAction 10 0 R /Names << /JavaScript << /Names [(boot) 11 0 R] >> >> /AcroForm << /Fields [12 0 R] >> >>`,
     // 2 pages
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     // 3 page
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /Pattern << /P0 9 0 R >> >> /Contents 4 0 R /AA << /O 13 0 R >> /Annots [14 0 R 12 0 R 15 0 R] >>`,
     // 4 content
-    { dict: "<< >>", stream: content },
+    { dict: '<< >>', stream: content },
     // 5 a standard font
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
     // 6 the payload font
     `<< /Type /Font /Subtype /Type1 /BaseFont /FoxitSerif /FirstChar 32 /LastChar 126 /FontDescriptor 7 0 R /FontMatrix [0.001 0 0 0.001 0 (0\\); ${esc(PAYLOAD)} //)] >>`,
     // 7 descriptor
-    "<< /Type /FontDescriptor /FontName /FoxitSerif /Flags 34 /FontBBox [-200 -250 1200 950] /ItalicAngle 0 /Ascent 900 /Descent -220 /CapHeight 700 /StemV 80 /FontFile 8 0 R >>",
+    '<< /Type /FontDescriptor /FontName /FoxitSerif /Flags 34 /FontBBox [-200 -250 1200 950] /ItalicAngle 0 /Ascent 900 /Descent -220 /CapHeight 700 /StemV 80 /FontFile 8 0 R >>',
     // 8 font program
     { dict: `<< /Length1 ${l1} /Length2 ${l2} /Length3 ${l3} >>`, stream: pfb },
     // 9 shading pattern
-    "<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [72 0 540 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0.9 0.1 0.1] /C1 [0.1 0.2 0.9] /N 1 >> /Extend [true true] >> >>",
+    '<< /PatternType 2 /Shading << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [72 0 540 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [0.9 0.1 0.1] /C1 [0.1 0.2 0.9] /N 1 >> /Extend [true true] >> >>',
     // 10 OpenAction, chained to a Launch
-    `<< /S /JavaScript /JS ${js("openaction")} /Next << /S /Launch /F (calc.exe) >> >>`,
+    `<< /S /JavaScript /JS ${js('openaction')} /Next << /S /Launch /F (calc.exe) >> >>`,
     // 11 document-level script
-    `<< /S /JavaScript /JS ${js("names")} >>`,
+    `<< /S /JavaScript /JS ${js('names')} >>`,
     // 12 a text field with keystroke and format scripts
-    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) /V (x) /Rect [72 380 300 400] /P 3 0 R /AA << /K << /S /JavaScript /JS ${js("keystroke")} >> /F << /S /JavaScript /JS ${js("format")} >> /Fo << /S /JavaScript /JS ${js("focus")} >> >> >>`,
+    `<< /Type /Annot /Subtype /Widget /FT /Tx /T (field) /V (x) /Rect [72 380 300 400] /P 3 0 R /AA << /K << /S /JavaScript /JS ${js('keystroke')} >> /F << /S /JavaScript /JS ${js('format')} >> /Fo << /S /JavaScript /JS ${js('focus')} >> >> >>`,
     // 13 page open action
-    `<< /S /JavaScript /JS ${js("pageopen")} >>`,
+    `<< /S /JavaScript /JS ${js('pageopen')} >>`,
     // 14 a JavaScript link
-    `<< /Type /Annot /Subtype /Link /Rect [72 435 260 452] /Border [0 0 0] /A << /S /JavaScript /JS ${js("link")} >> >>`,
+    `<< /Type /Annot /Subtype /Link /Rect [72 435 260 452] /Border [0 0 0] /A << /S /JavaScript /JS ${js('link')} >> >>`,
     // 15 a javascript: URI link
     `<< /Type /Annot /Subtype /Link /Rect [300 435 500 452] /Border [0 0 0] /A << /S /URI /URI (javascript:window.__pwned='uri') >> >>`,
   ];
@@ -196,15 +172,15 @@ export function hostilePdf() {
 export function bigPdf(bytes) {
   const pad = Buffer.alloc(Math.max(0, bytes - 2000), 0x20);
   return buildPdf([
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
     {
-      dict: "<< >>",
+      dict: '<< >>',
       stream: `BT /F1 24 Tf 72 700 Td (${esc(`A large PDF: ${Math.round(bytes / 1048576)} MiB`)}) Tj ET`,
     },
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>",
-    { dict: "<< >>", stream: pad },
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>',
+    { dict: '<< >>', stream: pad },
   ]);
 }
 
@@ -223,7 +199,7 @@ export function png(w = 96, h = 64) {
   const chunk = (type, data) => {
     const len = Buffer.alloc(4);
     len.writeUInt32BE(data.length);
-    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
     const c = Buffer.alloc(4);
     c.writeUInt32BE(crc(body));
     return Buffer.concat([len, body, c]);
@@ -245,9 +221,9 @@ export function png(w = 96, h = 64) {
   }
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", Buffer.alloc(0)),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
   ]);
 }
 
@@ -282,7 +258,7 @@ th { background: #e8eef0; }
 `;
 
 /** The marker a script of the hostile page would leave. */
-export const HTML_MARK = "pwned";
+export const HTML_MARK = 'pwned';
 
 export const HOSTILE_HTML = `<!doctype html>
 <html>

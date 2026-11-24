@@ -65,7 +65,9 @@ export class Lease {
   /** Runs when the frame leaves its owner (the tab closed, or the frame was removed). */
   onRelease: (() => void) | null = null;
   #queue: [ToFrame, Transferable[]][] = [];
-  /** The last message of each kind from the document it holds. */
+  /** The last message of each kind from the document it holds. Not state: a tab that shows
+   * again reads it once. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
   #said = new Map<FromFrame['type'], FromFrame>();
 
   constructor(id: number, page: ViewerPage) {

@@ -212,7 +212,8 @@ impl Pages {
 /// that starts with a dot (`.`, `..`, hidden names). One trailing `/` names a folder's index.
 fn plain(path: &str) -> bool {
     let trimmed = path.strip_suffix('/').unwrap_or(path);
-    !path.contains(['%', '\\', ':', '\0', ' ']) && trimmed.split('/').all(|seg| !seg.is_empty() && !seg.starts_with('.'))
+    !path.contains(['%', '\\', ':', '\0', ' '])
+        && trimmed.split('/').all(|seg| !seg.is_empty() && !seg.starts_with('.'))
 }
 
 fn content_type(path: &str) -> &'static str {
@@ -265,9 +266,7 @@ fn nothing(status: u16) -> Served {
 /// dev page) and if a Tauri change ever dropped it. A later frame of another origin must be
 /// added here and to `frame-src` together.
 pub fn frame_may_navigate(uri: &str) -> bool {
-    uri == "about:blank"
-        || uri == "about:srcdoc"
-        || uri.strip_prefix(ORIGIN).is_some_and(|rest| rest.starts_with('/'))
+    uri == "about:blank" || uri == "about:srcdoc" || uri.strip_prefix(ORIGIN).is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// The handler's state, for `viewer_status`.
@@ -373,7 +372,11 @@ mod platform {
 
     /// Answers a request for a claimed URI; every claimed URI gets an answer (a 404 at
     /// worst), because one without an answer would go to the network.
-    unsafe fn respond(env: &ICoreWebView2Environment, args: &ICoreWebView2WebResourceRequestedEventArgs, pages: &Pages) {
+    unsafe fn respond(
+        env: &ICoreWebView2Environment,
+        args: &ICoreWebView2WebResourceRequestedEventArgs,
+        pages: &Pages,
+    ) {
         // SAFETY: see `install`.
         unsafe {
             let Ok(request) = args.Request() else { return };

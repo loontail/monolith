@@ -102,7 +102,9 @@ fn every_answer_carries_its_page_policy_workers_and_errors_included() {
     // The pdf.js worker takes its policy from this very response (S-IDE-1 2.4).
     let worker = get("/pdf/pdfjs/pdf.worker.min.mjs");
     assert_eq!(worker.header("Content-Type"), Some("text/javascript; charset=utf-8"));
-    assert!(worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/pdf/"));
+    assert!(
+        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/pdf/")
+    );
     assert_eq!(get("/pdf/pdfjs/wasm/openjpeg.wasm").header("Content-Type"), Some("application/wasm"));
     // Errors carry a policy too.
     for path in ["/pdf/missing.js", "/html/nope", "/", "/other/x", "/pdf/../html/index.html"] {
