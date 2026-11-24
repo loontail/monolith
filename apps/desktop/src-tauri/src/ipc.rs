@@ -279,6 +279,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_stat,
             crate::workspace::fs::fs_resolve,
             crate::workspace::fs::fs_read_text,
+            crate::workspace::fs::fs_open_text,
             crate::workspace::fs::fs_read_range,
             crate::workspace::fs::fs_line_index,
             crate::workspace::fs::fs_read_lines,

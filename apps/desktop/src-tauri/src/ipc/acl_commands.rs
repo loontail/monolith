@@ -114,6 +114,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_stat",
     "fs_resolve",
     "fs_read_text",
+    "fs_open_text",
     "fs_read_range",
     "fs_line_index",
     "fs_read_lines",

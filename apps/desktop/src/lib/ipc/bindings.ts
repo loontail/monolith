@@ -467,6 +467,14 @@ export const commands = {
 	fsResolve: (scope: WsScope, paths: string[], options?: InvokeOptions) => typedError<(RootPath | null)[], CommandError_Serialize>(__TAURI_INVOKE("fs_resolve", { scope, paths }, options)),
 	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
 	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
+	/**
+	 *  A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+	 *  many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
+	 *  goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
+	 *  JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
+	 *  `tooLarge` before reading them.
+	 */
+	fsOpenText: (root: RootId, path: string, encoding: string | null, maxBytes: number | null, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_open_text", { root, path, encoding, maxBytes }, options)),
 	/**  Up to 4 MiB from `offset` (fewer at the end of the file), raw. */
 	fsReadRange: (root: RootId, path: string, offset: number, len: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_read_range", { root, path, offset, len }, options)),
 	/**  Indexes a large text's lines (a 1 GB log in well under a second). */

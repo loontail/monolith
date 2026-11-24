@@ -104,6 +104,57 @@ impl specta::Type for FsBytes {
     }
 }
 
+/// The editor's header of `fs_open_text` (W3-14): what `fs_read_text` returns besides the
+/// text, plus whether a save may write the file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenTextHeader {
+    meta: dardanus_core::workspace::TextMeta,
+    version: dardanus_core::workspace::FileVersion,
+    access: dardanus_core::workspace::FileAccess,
+}
+
+/// A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+/// many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
+/// goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
+/// JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
+/// `tooLarge` before reading them.
+#[tauri::command]
+#[specta::specta]
+pub async fn fs_open_text(
+    ws: State<'_, Arc<Workspace>>,
+    root: RootId,
+    path: String,
+    encoding: Option<String>,
+    max_bytes: Option<u64>,
+) -> Result<FsBytes, CommandError> {
+    let ws = Arc::clone(&ws);
+    blocking(move || {
+        if let Some(max) = max_bytes {
+            let stat = ws.stat(&root, std::slice::from_ref(&path)).map_err(fs_error)?;
+            match stat.into_iter().next() {
+                Some(Ok(s)) if s.is_dir => return Err(fs_error(FsErrorCode::Invalid)),
+                Some(Ok(s)) if s.size > max => return Err(fs_error(FsErrorCode::TooLarge)),
+                Some(Ok(_)) => {}
+                Some(Err(code)) => return Err(fs_error(code)),
+                None => return Err(fs_error(FsErrorCode::Invalid)),
+            }
+        }
+        let file = ws.read_text(&root, &path, encoding.as_deref()).map_err(fs_error)?;
+        // A file the write path would refuse opens read-only (the core refuses the write anyway).
+        let access = ws.access(&root, &path).unwrap_or(dardanus_core::workspace::FileAccess::ReadOnlyRoot);
+        let header = serde_json::to_vec(&OpenTextHeader { meta: file.meta, version: file.version, access })
+            .map_err(|_| fs_error(FsErrorCode::Unavailable))?;
+        let len = u32::try_from(header.len()).map_err(|_| fs_error(FsErrorCode::Unavailable))?;
+        let mut body = Vec::with_capacity(4 + header.len() + file.text.len());
+        body.extend_from_slice(&len.to_le_bytes());
+        body.extend_from_slice(&header);
+        body.extend_from_slice(file.text.as_bytes());
+        Ok(FsBytes(body))
+    })
+    .await
+}
+
 /// Up to 4 MiB from `offset` (fewer at the end of the file), raw.
 #[tauri::command]
 #[specta::specta]
