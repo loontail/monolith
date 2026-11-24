@@ -25,6 +25,7 @@ import {
 export type WorkspaceApi = Pick<
   typeof commands,
   | 'wsRoots'
+  | 'wsRefusedRoots'
   | 'fsList'
   | 'fsResolve'
   | 'fsStat'

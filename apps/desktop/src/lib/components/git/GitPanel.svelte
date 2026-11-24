@@ -15,14 +15,17 @@
   import { orderRepos } from '$lib/git/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, worktrees } from '$lib/stores';
+  import { refusals } from '$lib/workspace/refused.svelte';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
+  import RefusedFolder from '../workspace/RefusedFolder.svelte';
   import RepoRow from './RepoRow.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();
   const t = i18n.t;
 
   $effect(() => {
+    void refusals.check(projectId);
     void git.ensure(projectId);
   });
   // While this shows, the project's folders are watched (one refresh per burst).
@@ -30,6 +33,9 @@
 
   let pstate = $derived(git.state(projectId));
   let list = $derived(pstate?.list ?? null);
+  // A refused project folder, when there is no repository to list: the reason says why. Git
+  // itself still lists a repository there.
+  let refused = $derived(refusals.of(projectId) !== null && (list?.repos.length ?? 0) === 0);
   let live = $derived(chat ? sessions.get(chat.session.id) : undefined);
   let chatFolder = $derived(
     chat
@@ -92,13 +98,18 @@
       label={t('git.panel.refresh')}
       size="icon-xs"
       disabled={pstate?.loading}
-      onclick={() => void git.refresh(projectId)}
+      onclick={() => {
+        void refusals.check(projectId);
+        void git.refresh(projectId);
+      }}
     >
       {#if pstate?.loading}<LoaderCircle class="animate-spin" />{:else}<RefreshCw />{/if}
     </IconButton>
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto pb-2">
-    {#if pstate?.error}
+    {#if refused}
+      <RefusedFolder {projectId} />
+    {:else if pstate?.error}
       <p class="px-2.5 py-1 text-[12px] text-state-error select-text" role="alert">{pstate.error.message}</p>
     {:else if list?.problem}
       <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">

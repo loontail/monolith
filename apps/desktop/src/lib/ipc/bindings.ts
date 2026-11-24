@@ -531,6 +531,11 @@ export const commands = {
 	 */
 	wsRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RootInfo[], CommandError_Serialize>(__TAURI_INVOKE("ws_roots", { scope }, options)),
 	/**
+	 *  The folders of a chat or a project that are not among its roots, and why, so that the
+	 *  views can say it instead of showing nothing.
+	 */
+	wsRefusedRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RefusedRoot[], CommandError_Serialize>(__TAURI_INVOKE("ws_refused_roots", { scope }, options)),
+	/**
 	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
 	 *  cancels.
 	 */
@@ -3804,6 +3809,12 @@ export type RefView_Serialize = {
 	worktree: string | null,
 };
 
+/**  A folder of a scope that is not a root, and why. No path: the UI has the project's own. */
+export type RefusedRoot = {
+	kind: RootKind,
+	reason: RootRefusal,
+};
+
 /**  What a reload did. */
 export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
 
@@ -4097,6 +4108,18 @@ export type RootPath = {
 	path: string,
 	isDir: boolean,
 };
+
+/**  Why a folder is not a root (what the UI says in place of its files). */
+export type RootRefusal = 
+/**  The folder is in Dardanus's data folder (worktrees and attachments aside). */
+"dataRoot" | 
+/**
+ *  Refused otherwise: a protected place, a device path, or a folder Windows does not let
+ *  this user open.
+ */
+"denied" | 
+/**  The folder is gone, is not a folder, or could not be read. */
+"unavailable";
 
 /**  What a rule does with a matching tool call. */
 export type RuleBehavior = "allow" | "ask" | "deny";

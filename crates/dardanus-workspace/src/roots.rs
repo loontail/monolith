@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use dardanus_core::RootId;
-use dardanus_core::workspace::{FsErrorCode, RootInfo, RootKind};
+use dardanus_core::workspace::{FsErrorCode, RootInfo, RootKind, RootRefusal};
 
 use crate::deny::DenyRules;
 use crate::paths;
@@ -112,6 +112,31 @@ pub fn check_root(rules: &DenyRules, spec: &RootSpec) -> Result<(String, bool), 
 #[cfg(not(windows))]
 pub fn check_root(_rules: &DenyRules, _spec: &RootSpec) -> Result<(String, bool), FsErrorCode> {
     Err(FsErrorCode::Unavailable)
+}
+
+/// Why [`check_root`] refuses `spec`, or `None` when it does not. The data folder is told
+/// apart by the folder's final path, so a link into it counts as it does in the check.
+pub fn refusal(rules: &DenyRules, spec: &RootSpec) -> Option<RootRefusal> {
+    match check_root(rules, spec) {
+        Ok(_) => None,
+        Err(FsErrorCode::Denied) if ends_in_data_root(rules, spec) => Some(RootRefusal::DataRoot),
+        Err(FsErrorCode::Denied) => Some(RootRefusal::Denied),
+        Err(_) => Some(RootRefusal::Unavailable),
+    }
+}
+
+#[cfg(windows)]
+fn ends_in_data_root(rules: &DenyRules, spec: &RootSpec) -> bool {
+    use crate::win;
+    paths::verbatim(&spec.path)
+        .and_then(|v| win::open_meta(&v, false).ok())
+        .and_then(|h| win::final_path(&h).ok())
+        .is_some_and(|f| rules.in_data_root(&paths::comps(&f)))
+}
+
+#[cfg(not(windows))]
+fn ends_in_data_root(_rules: &DenyRules, _spec: &RootSpec) -> bool {
+    false
 }
 
 /// The display name of a root: its last component (the drive for a drive root).

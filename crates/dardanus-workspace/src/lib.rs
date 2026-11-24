@@ -58,7 +58,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use dardanus_core::RootId;
 use dardanus_core::workspace::{
     FileKind, FileVersion, FsEntry, FsErrorCode, FsListing, FsStat, LineIndexInfo, LinkKind, RootInfo, RootKind,
-    RootPath, TablePage, TextFile, TextLines,
+    RootPath, RootRefusal, TablePage, TextFile, TextLines,
 };
 
 pub use deny::{ConfigEntryProtected, DenyRules, DenyRulesSpec};
@@ -245,6 +245,12 @@ impl Workspace {
         let info = root.info();
         list.push(root);
         Ok(info)
+    }
+
+    /// Why [`Workspace::add_root`] refuses `spec`, or `None` when it does not. Registers
+    /// nothing.
+    pub fn refusal(&self, spec: &RootSpec) -> Option<RootRefusal> {
+        roots::refusal(&self.rules(), spec)
     }
 
     /// The roots of a scope, in the order they were added.

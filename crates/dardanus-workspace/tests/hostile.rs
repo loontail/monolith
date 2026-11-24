@@ -10,7 +10,7 @@ mod common;
 
 use common::{SECRET, corpus, mklink_j, raw_junction, short_name, write};
 use dardanus_core::RootId;
-use dardanus_core::workspace::{FsErrorCode, LinkKind, RootKind};
+use dardanus_core::workspace::{FsErrorCode, LinkKind, RootKind, RootRefusal};
 use dardanus_workspace::{RootSpec, Workspace};
 
 /// Every read of `rel` in `root` is refused with `denied`, and nothing of it is listed by
@@ -296,6 +296,37 @@ fn the_data_root_is_refused_except_worktrees_and_the_own_attachments() {
     // The own attachments through a junction in the project: the scope's attachments root.
     mklink_j(&c.proj.join("att1"), &c.home.join("attachments").join("p1").join("s1"));
     assert_eq!(c.ws.read_text(&c.root.id, "att1/img.txt", None).unwrap().text, "own attachment");
+}
+
+#[test]
+fn a_refused_root_says_why() {
+    let c = corpus();
+    let why = |kind, path: std::path::PathBuf| {
+        let spec = RootSpec { kind, path, scope: "x".into(), read_only: false };
+        let why = c.ws.refusal(&spec);
+        // The reason and the refusal come from one check.
+        assert_eq!(why.is_none(), c.ws.add_root(spec).is_ok());
+        why
+    };
+    let project = |path| why(RootKind::Project, path);
+    assert_eq!(project(c.proj.clone()), None);
+    assert_eq!(why(RootKind::Worktree, c.home.join("worktrees").join("w1")), None);
+    assert_eq!(project(c.home.clone()), Some(RootRefusal::DataRoot));
+    assert_eq!(project(c.home.join("db")), Some(RootRefusal::DataRoot));
+    // A junction into the data folder is a folder there; one into its worktrees is not refused.
+    let into = c.base.join("into-home");
+    mklink_j(&into, &c.home.join("db"));
+    assert_eq!(project(into), Some(RootRefusal::DataRoot));
+    let into_worktrees = c.base.join("into-worktrees");
+    mklink_j(&into_worktrees, &c.home.join("worktrees"));
+    assert_eq!(project(into_worktrees), None);
+    // Protected places outside the data folder.
+    for path in [c.user.join("AppData").join("Roaming").join("Anthropic"), c.user.join(".claude").join("backups")] {
+        assert_eq!(project(path), Some(RootRefusal::Denied));
+    }
+    // Gone, a file, or a path that names no folder.
+    assert_eq!(project(c.base.join("no-such-folder")), Some(RootRefusal::Unavailable));
+    assert_eq!(project(c.proj.join("ok.txt")), Some(RootRefusal::Unavailable));
 }
 
 #[test]
