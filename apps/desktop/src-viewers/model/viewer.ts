@@ -94,12 +94,7 @@ export class Viewer {
     this.#events = events;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.toneMapping = NeutralToneMapping;
-    const room = new RoomEnvironment();
-    const pmrem = new PMREMGenerator(this.renderer);
-    this.#scene.environment = pmrem.fromScene(room, 0.04).texture;
-    this.#scene.environmentIntensity = 0.55;
-    pmrem.dispose();
-    room.dispose();
+    this.#environment();
     // The environment lights only the physical materials; OBJ and FBX bring Phong and Lambert.
     this.#scene.add(new AmbientLight(0xffffff, 0.4));
     const key = new DirectionalLight(0xffffff, 1.6);
@@ -115,6 +110,9 @@ export class Viewer {
     canvas.addEventListener('webglcontextrestored', () => {
       if (this.#lost) clearTimeout(this.#lost);
       this.#lost = null;
+      // three sends the model again; what was drawn on the card is made again here.
+      this.#environment();
+      this.#paint();
       this.#pacer.restart(this.#width * this.#dpr, this.#height * this.#dpr);
       this.invalidate();
     });
@@ -226,6 +224,17 @@ export class Viewer {
   }
 
   // ---- the scene -------------------------------------------------------------------------
+
+  /** The light around the model: a small room, drawn once into a texture on the card. */
+  #environment(): void {
+    this.#scene.environment?.dispose();
+    const room = new RoomEnvironment();
+    const pmrem = new PMREMGenerator(this.renderer);
+    this.#scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.#scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+    room.dispose();
+  }
 
   #collect(root: Object3D): void {
     root.traverse((o) => {
