@@ -1,31 +1,116 @@
 # Activity: running work in the chat and app-wide
 
-Date: 2026-11-24. Status: stub (W2-00a); the owning work packages fill it.
+Date: 2026-11-24. Status: W2-10's backend contract (below); the UI owners (W3-01a, W3-01b, W3-01c) build on it.
 
-Owned by W3-01a (it names this file), W3-01b and W3-01c (`docs/research/discovery-2026-11-22/roadmap.md` §4). W2-10 (roadmap §3) is the backend half of the W2-10/W3-01a pair: it fixes its task events and controls here before code (roadmap §2.1, "Contract first"). Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/activity.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
+Owned by W3-01a (it names this file), W3-01b and W3-01c (`docs/research/discovery-2026-11-22/roadmap.md` §4). W2-10 (roadmap §3) is the backend half of the W2-10/W3-01a pair: it fixed its task events and controls here before code (roadmap §2.1, "Contract first"). Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/activity.ts`), and the fake-claude scenarios. New events of this area are documented here, not in `chat-structured.md` §2.
+
+Sources: the cached Agent SDK reference (TS, `pages/agent-sdk__typescript.md`) and `sdk.d.ts` 0.3.330 (protocol.md, orchestration.md). V1 (W2-02) has not run yet: every shape below is the documented one, marked `// shape:` in the code, and V1 must confirm it (last section).
 
 ## Events
 
-W2-13's minimal background-agent contract (CU-05 = BT-13); W2-10 extends it (task events keyed by `task_id` with run ids, `parent_task_id`, `spawn_depth`, `subagentBackgrounded`).
+Payloads are camelCase; strings the model or a tool wrote are cleaned (`clean_text`: C0, DEL, C1 and bidirectional controls removed) and capped (descriptions and summaries at 2000 bytes, a task end's summary at 64 KiB). Ids are cleaned and at most 128 bytes.
 
-| kind | payload | notes |
-|---|---|---|
-| `toolCallFinished` (Agent) | adds `background: { status: "async_launched" \| "remote_launched", taskId }` | the Agent call returned at once and its subagent runs on (`tool_use_result.status`); `taskId` is the result's `agentId` (`async_launched`) or `taskId` (`remote_launched`), null when absent; the result text is the CLI's launch placeholder, not a report; no `subagentStopped` follows |
-| `taskEnded` | `{ taskId, toolUseId, status: "completed" \| "failed" \| "stopped", summary, ambient? }` | stored; from `system/task_notification`; `toolUseId` is the notification's `tool_use_id`, else the Agent call whose launch named `taskId` (the mapper keeps that map across the chat's processes); an unknown status reads `stopped`; `summary` cleaned, cut at 64 KiB; `output_file`, `usage`, `reason`, `run_id` are not mapped yet (W2-10) |
+### The task registry (`stream/tasks.rs`)
 
-`system/task_started`, `task_progress` and `task_updated` stay known and quiet until W2-10.
+The adapter keeps the CLI's task registry per chat, across its processes (at most 512 tasks, ended ones dropped first). A task is keyed by `task_id`, which is a subagent's `agent_id`, a background shell's `backgroundTaskId`, a Monitor's `taskId` or a Workflow's `taskId`. A resumed task keeps its id and gets a new `run_id`; run ids sort in start order, so a `task_progress` or `task_updated` of an older run than the latest `task_started` is late and dropped (TS:5793-5805).
+
+`kind` is derived from `task_type`: `local_bash` (and PowerShell's tasks) `shell`, `local_agent` `agent`, `local_workflow` `workflow`, `local_monitor`/`monitor` `monitor`, `mcp_task` `mcp`, `remote_agent` `remote`, anything else `other`.
+
+| kind | stored | payload | notes |
+|---|---|---|---|
+| `taskStarted` | yes | `{ taskId, runId, toolUseId, rootToolUseId, parentTaskId, depth, taskType, kind, subagentType, workflowName, description, background, ambient }` | `system/task_started`. `toolUseId` is the call that started this run; `rootToolUseId` the call of its first run (the subagent block's key: after a resume the task's frames carry the resuming call, TS:1755-1757). `depth` is `spawn_depth`; a nested task has `parentTaskId`. `background` is `is_backgrounded`. `prompt` is not kept (the Agent call's input has it) |
+| `taskUpdated` | yes | `{ taskId, runId, status?, description?, error?, endTime?, pausedMs?, background? }` | `system/task_updated`: only the patch fields that came. `status`: `pending`, `running`, `completed`, `failed`, `killed`, `paused` |
+| `taskProgress` | transient | `{ taskId, runId, usage: { tokens, toolUses, durationMs } \| null, lastTool, summary }` | `system/task_progress`. Coalesced (below). `summary` is a model-written line only with `agentProgressSummaries`, which stays off (L5), or an MCP server's status |
+| `taskEnded` | yes | `{ taskId, toolUseId, runId, status, reason, summary, usage, kind, ambient? }` | `system/task_notification` (W2-13 started it). `status`: `completed`, `failed` or `stopped` (an unknown one reads `stopped`). `toolUseId` is the notification's own, else the call the registry knows for the task (a notification from an earlier process may carry neither run nor call). `output_file` stays in the registry for the output tail: it is never in an event |
+| `backgroundTasksChanged` | yes | `{ tasks: [{ taskId, runId, taskType, kind, description, subagentType, parentTaskId }], ambient }` | `system/background_tasks_changed`: the CLI's full live set (replace semantics; nothing is sent at startup, so the set starts empty per process). Ambient tasks (`ambient: true`, housekeeping and live-update watchers, also the ones the user asked for) are not listed; `ambient` counts them. A backgrounded task of the registry that the set no longer lists has ended. Counts in the UI come from this set, never from start/end pairs (brief §8.5) |
+| `subagentBackgrounded` (`other`) | yes | `{ toolUseId, taskId, via: "launch" \| "moved", status? }` | `launch`: after the `toolCallFinished` of an Agent call whose result is `async_launched` or `remote_launched` (`status`); `moved`: a `task_updated` with `is_backgrounded: true` for a foreground Agent call that still runs (the user's `session_background`, Ctrl+B). Either way its block runs on until `taskEnded`; for `moved` the later result carries `background.status: "moved"` and no `subagentStopped` follows |
+| `toolProgress` | transient | `{ toolUseId, toolName, parentToolUseId, elapsedS, taskId, retry?: { attempt, maxRetries, delayMs, errorStatus } }` | `tool_progress` heartbeats (every 30 s for main-thread calls, foreground Agent included); `retry` from `subagent_retry` (a subagent waiting out an API error; D9). Coalesced (below) |
+| `sessionStateChanged` | yes | `{ state: "idle" \| "running" \| "requiresAction" }` | `system/session_state_changed`, sent because structured chats set `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` (D7 (1), P15). It stays `running` while background agents or workflows live. The close predicate uses it as a cross-check (below); W2-10 does not end turns on it |
+
+`toolCallFinished` (Agent) keeps W2-13's `background: { status, taskId }` (`status` now also `moved`).
+
+**Coalescing (D9).** `taskProgress` and `toolProgress` wait in the chat (`stream::ProgressFrames`): the latest frame per task (or call) is kept, and all waiting frames go out together at most once every 16 ms (`PROGRESS_FRAME_MS`), on the next stdout line or on the chat's timer, never lost. A waiting frame of a task whose `taskEnded` (or a call whose result) goes out first is dropped. The desktop's 16 ms timeline batches come on top.
+
+### Scheduled work (`stream/schedule.rs`)
+
+| kind | stored | payload | notes |
+|---|---|---|---|
+| `scheduleChanged` | yes | `{ jobs: [{ id, source: "wakeup" \| "cron", toolUseId, humanSchedule, recurring, durable, nextFireAt, expiresAt }], reason }` | the whole list (replace semantics). `reason`: `scheduled`, `stopped`, `deleted`, `listed`, `fired`, `expired`, `processExited` |
+
+From the main thread's results only (W2-09's projections; never a job's `prompt`): ScheduleWakeup (`scheduledFor`, `stopped`, `cancelledWakeups`) adds a wakeup (`id: "wakeup:<toolUseId>"`) or drops pending ones; CronCreate adds `cron:<id>`; CronDelete removes it; CronList replaces the crons with the CLI's list. Times are ms since the epoch.
+
+- A wakeup is pending until a turn the CLI started for it ends (a `result` whose `origin.kind` is none of `human`, `task-notification`, `peer`, `channel`, `auto-continuation`, at most 90 s before its time), or until `WAKEUP_GRACE_MS` (5 min) after its time: it may fire late, after a busy turn, or never.
+- A recurring cron is pending until `maxAgeMs` after it was created (30 days when the result does not say, 2.1.330); a one-shot cron like a wakeup.
+- At a process end the list empties (`processExited`); `--resume` restoring durable crons is not tracked (V1).
+- A ScheduleWakeup or CronCreate result Dardanus cannot read, or one from inside a subagent, holds the chat until its process ends (missing data counts as busy).
+
+### Turns, notes and the checklist
+
+| kind | change |
+|---|---|
+| `turnCompleted`, `turnFailed` | gain `origin: { kind, runId? } \| null` (G13): what started the turn (`human`, `task-notification` with `runId`, `peer`, `channel`, `auto-continuation`, or a scheduled fire) |
+| `userMessage` (`other`) | an `isReplay` message whose `origin.kind` is `peer` or `channel` (a turn another session or a channel injected) is no longer dropped: `{ text, truncated, parentToolUseId, synthetic, origin, injected: true }`. Replays of Dardanus's own messages stay dropped. Labelling it in the timeline is W3-01a's |
+| `taskListChanged` | also from TaskCreate, TaskUpdate and TaskList (G9): `{ todos: [{ id, content, activeForm, status }], toolUseId, source: "tasks" }`, the whole checklist with ids (`deleted` removes an item; a TaskList replaces the list) |
+| `processStarted` | gains `forwardSubagentText` (true: `initialize.forwardSubagentText`, G10, L5; subagents' text and thinking arrive with `parentToolUseId` and fold into their block) and `perTaskStopAffordance` (false until W3-01a, L4) |
+| `idleCeilingHeld` (`other`) | `{ reasons: ["background" \| "watcher" \| "schedule" \| "cliBusy"], until, message }`: the idle ceiling's time passed but background work holds the chat (once per hold). `until` is the latest pending job's `expiresAt`, or null. Extending the ceiling writes nothing |
+| `chatEvicted` (`other`) | `{ forSessionId, forTitle, message }`: this idle chat was closed to make room for another chat of its account (below). `message`: "Closed to make room for “<title>”. Approvals you gave in this chat will be asked again." (`a new chat` without a title) |
+| `messagesCancelled` (`other`) | W2-04's event, also after `session_cancel_queued` |
+
+## The close predicate (`structured::CloseFacts`)
+
+W2-03's `may_close` now reads: a process runs, is ready and is not ending; no turn; no open card; no pending control request; the last live set is empty (ambient tasks included); no backgrounded task of the registry still runs; no wakeup or cron is pending (not expired) and no scheduling result was unreadable; and the CLI's own session state is not `running` or `requiresAction`. `CloseFacts` has `background_tasks`, `ambient_tasks`, `running_tasks`, `scheduled`, `schedule_unknown`, `cli_busy` beside W2-03's fields; `quiet()` (no turn, card or pending request) and `held_by()` (the reasons above) explain a hold.
+
+Everything that closes a chat's process without the user's Stop uses it:
+- **Idle ceiling.** After `chat_idle_exit` (15 min) while `may_close` holds, stdin closes. While a quiet chat is held, the ceiling's time brings one `idleCeilingHeld` note per hold and the chat stays; each pending job's expiry wakes the timer, and an expiry restarts the idle clock (the ceiling "resumes after it fires or expires").
+- **"Stop idle chats of <account>"** (W2-03, the click).
+- **Automatic eviction (BT-10, L19).** Inside the user's own `session_start` or `session_send` whose launch meets the profile cap (`profileBusy`), the oldest chat of that account that passes `may_close` (never the chat that needs the room, never another account's, C5) is closed (`ChatSession::evict`: stdin closes, nothing is written, its `chatEvicted` note goes out), the call waits up to `stop_grace` for it to end, and the launch or send runs once more. Without such a chat, or when it did not end, the refusal is W2-03's (`profileCap` or `profileBusy`).
+
+**`backgroundWork` (BT-14).** A send or launch that finds the chat's process with its input closed but still running (the CLI finishing background work) waits 2 s (`BACKGROUND_WORK_WAIT`) and then refuses with `backgroundWork` ("Claude Code is finishing background work in this chat; stop it to continue") instead of a 20 s wait and `conversationOpen`. A process that already ended is still waited for (its cleanup is bounded).
 
 ## IPC
 
-## UI
+Every control is the user's click (hard constraint 4; the proof is created in the command handler) and needs a running chat (`notRunning`). What a control names is checked against what the chat knows before anything is written. These requests are undocumented for raw clients: an error answer from the CLI, or no answer, is `notAvailable`. No capability gates them (2.1.330's init lists none for them).
 
-W2-13 minimum (the settle rule W2-10 keeps):
-- A subagent block whose Agent result is a background launch stays `running` and reads "Running in background"; `taskEnded` for its call (or its task id) closes it: `completed` reads done, `failed` failed, `stopped` "Stopped"; its children still running settle with it; the summary shows in the block.
-- Turn-end settling (`turnCompleted`, `turnFailed`) skips backgrounded blocks and their children; a process exit and a replay that ends without a process settle them as failed.
-- The activity sub-store (`stores/activity.svelte.ts`, `session.parts.activity.tasks`) keeps the chat's background tasks by task id (`running`, then the end status and summary); W2-10 adds the other task events there.
+| command | returns | refusals | wire |
+|---|---|---|---|
+| `session_stop_task(sessionId, taskId)` | `null` | `unknownTask` (not a task the chat knows runs: the registry or the CLI's live set; ended, unknown, or not id-shaped), `notAvailable` | `{"subtype":"stop_task","task_id":…}`; the task then ends `stopped` (`taskEnded`) |
+| `session_background(sessionId, toolUseId \| null)` | `BackgroundResult { backgrounded: string[] }` | `noTurnRunning`, `unknownTask` (the named call is not a running main-thread Bash, PowerShell or Agent call), `notAvailable` | `{"subtype":"background_tasks","tool_use_id"?:…}` (Ctrl+B) |
+| `session_task_output(sessionId, taskId, visible)` | `TaskOutputView { text, totalBytes, truncated, source: "file" \| "cli", cached }` | `unknownTask`, `notAvailable` (an agent, workflow or remote task has no output to read; the CLI refused), `tooSoon` | the passive tail first (no write); else `{"subtype":"get_task_output","task_id":…}` |
+| `session_cancel_queued(sessionId, itemId)` | `null` | `notQueued` (not a message this chat sent while a turn ran that no turn answered yet), `notAvailable` | `{"subtype":"cancel_async_message","message_uuid":…}`, then `messagesCancelled { itemIds: [itemId] }` |
+| `session_stop(sessionId, force)` | (unchanged) | | the `backgroundWork` refusal's Stop uses `force: true`: the input is closed already, so the job ends the process |
+
+**Task output (D1 (a), ADR 0009).** `visible: false` is the user's click (an output expander opened, a Refresh); `visible: true` is the refresh of an expander the user opened while it shows (`ViewOpen`, the "view open" read grant). Never from always-visible chips, hidden chats or timers of their own. The output file is the one the CLI named (`task_notification.output_file`) or `<CLAUDE_CODE_TMPDIR>\claude\<project>\<conversation>\tasks\<taskId>.output` (the profile's tmp folder); it must resolve inside that folder with no link or junction on the way. It is read at most once a second per task (the last 8 KiB); `get_task_output` at most every 2 s per task, for both triggers. Sooner, the last read comes back with `cached: true` (`tooSoon` when there is none). Text is untrusted: CSI, OSC and other escapes and the cleaned controls are removed; render it as plain text.
+
+## UI (W2-10's minimum; W3-01a owns the Activity view)
+
+- **Store.** `stores/activity.svelte.ts` (`session.parts.activity`): `tasks` (every task the chat knows, by id: kind, title, run, parent and depth, background, ambient, status, usage, last tool, summary, the call), `live` (the CLI's set: ids and ambient count), `schedule` (the pending jobs), `cliState`, `held` (the last `idleCeilingHeld`) and `confirm` (the open Stop confirm). The parsers are in `lib/chat/events/tasks.ts`.
+- **Subagent block.** A backgrounded agent's block reads "Running in background" until its task ends and has a small Stop (`session_stop_task` on the click). Turn-end settling skips backgrounded agents and their children (W2-13's settle rule; `subagentBackgrounded` marks a moved agent too).
+- **Esc and Stop confirm.** While background tasks run (not ambient) and `perTaskStopAffordance` is off, Esc, the composer's Stop and the chat menu's Stop open a confirm that lists what ends ("Stop also ends 2 background agents") with **Stop all** and **Cancel**, and write nothing until it is answered. Stop all stops each listed task (`session_stop_task`), then sends the interrupt or Stop it stood for, on the same click. The process Stop's list also names the pending jobs and watchers.
+- **`backgroundWork` refusal.** "Claude Code is finishing background work" with **Stop**; Stop opens the same confirm (what ends), then `session_stop(force)`. The message stays in the composer.
+- **Notes.** `idleCeilingHeld` ("A loop is scheduled: this chat stays open past its idle time", "A watcher is running: …") and `chatEvicted` (with the approvals sentence, L21) render as notice rows.
 
 ## fake-claude
 
-The `background` prompt word (`chat/scenarios/background.rs`): an Explore Agent call with `run_in_background`, `system/task_started` and `background_tasks_changed` with the task, the `async_launched` result, and the turn ends. After `FAKE_CLAUDE_BACKGROUND_MS` (default 400) of idle time the subagent reads a file (messages with `parent_tool_use_id`), then `task_updated`, `task_notification` with `FAKE_CLAUDE_BACKGROUND_STATUS` (`completed`, `failed` or `stopped`), the empty `background_tasks_changed`, and a task-notification turn (a user message with `origin.kind: "task-notification"`, a reply and its `result`). End of input before that delivers the notification at once, without the turn.
+Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work}.rs`):
+- `background`: an Explore agent launched in the background (W2-13), now with `run_id`, `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS` while it runs, and a `task-notification` turn whose `origin` has `runId`; `nested` adds a child agent (`parent_task_id`, `spawn_depth: 2`).
+- `bgshell`: `task_started` (`local_bash`), the live set, and its output file under an explicit `CLAUDE_CODE_TMPDIR` (`FAKE_CLAUDE_TASK_OUTPUT=cli` writes none).
+- `watcher` (ambient), `cron` (CronCreate, a 5-minute recurring session cron), `wakeup` (ScheduleWakeup, fires after `FAKE_CLAUDE_WAKEUP_S`, 600; `soon`: 3 s; `stale`: 298 s in the past, never fires), `peer` (an injected `isReplay` turn).
+- Controls: `stop_task` (an agent: `task_updated killed`, `task_notification stopped`, the smaller set, no turn; a shell or watcher likewise; unknown: an error), `background_tasks` (names the running main-thread call, else an error), `get_task_output` (shells and watchers; an agent or unknown id: an error), `cancel_async_message` (drops a queued message with a `cancelled` `command_lifecycle`). `initialize` reads `perTaskStopAffordance` and `forwardSubagentText`; without the first, an interrupt ends the background agents.
+- `session_state_changed` stays `running` while a background agent runs and turns `idle` when the last one ends.
+- `FAKE_CLAUDE_EOF_LINGER_MS`: the process outlives its input (BT-14's `backgroundWork`).
+
+## What V1 (W2-02, Parts B and D) must confirm
+
+- The task frames for raw stream-json clients with the fields above (`run_id`, `parent_task_id`, `spawn_depth`, `workflow_name`); whether a foreground Bash or Agent emits `task_started` with `is_backgrounded: false`, and whether it gets a `task_notification` (if not, the registry ends it only through the live set).
+- `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message` from a raw client: replies, and the errors for unknown, ended and agent ids; whether `stop_task` works on a cron or wakeup.
+- `perTaskStopAffordance` and `forwardSubagentText` in `initialize`, the first-client-wins rule across Dardanus's resumes, and what an interrupt does to background shells with and without the flag.
+- The `origin` of a wakeup's and a cron's turn (`scheduled-trigger` is a guess), the CronCreate and ScheduleWakeup `tool_use_result` shapes, and whether `background_tasks_changed` lists scheduled jobs.
+- The 30-minute background limit in a stream-json chat; what the process does after stdin closes with background work running (exit, or linger: `backgroundWork`).
+- `session_state_changed` order against `result` (Q11) and `requires_action` while `can_use_tool` is open.
+- The `subagent_retry` fields of `tool_progress`, the output file's path under `CLAUDE_CODE_TMPDIR`, and the rate of `task_progress` and `thinking_tokens` frames on Opus 5.5.
+- `isReplay` peer and channel turns (their `origin` and text).
 
 ## Open questions
+
+- W3-01a: turning `perTaskStopAffordance` on replaces the Esc confirm with "N background tasks keep running · Stop all" after an interrupt.
+- W3-01c: the checklist switch (task tools per profile, L17) and the Scheduled section; a cron cancel is a prefilled user message (no control request cancels a cron).
