@@ -35,7 +35,9 @@ fn a_servers_stderr_never_reaches_the_logs() {
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    // Global, not `set_default`: that one is thread-local, and the host reads stderr (and logs
+    // the end) on threads of its own, exactly where a leak would be.
+    tracing::subscriber::set_global_default(subscriber).unwrap();
 
     let dir = tempfile::tempdir().unwrap();
     let marker = "stderr marker one, C:\\Users\\someone\\private.txt";
@@ -54,6 +56,7 @@ fn a_servers_stderr_never_reaches_the_logs() {
 
     let text = String::from_utf8_lossy(&logs.0.lock().unwrap()).into_owned();
     assert!(text.contains("language server: started"), "the host logged: {text}");
+    assert!(text.contains("language server: ended"), "its reader thread's lines are captured too: {text}");
     assert!(!text.contains("stderr marker one"), "{text}");
     assert!(!text.contains("stderr marker two"), "{text}");
     assert!(!text.contains("private.txt"), "{text}");
@@ -68,7 +71,8 @@ fn helper_app_that_hosts_a_server() {
         return;
     }
     let dir = std::env::temp_dir();
-    let mut c = Client::start(&dir, &[]);
+    // It outlives its input, so only the job can end it.
+    let mut c = Client::start(&dir, &["--ignore-eof"]);
     c.initialize(&dir);
     println!("SERVER_PID={}", c.host.pid());
     std::io::stdout().flush().unwrap();

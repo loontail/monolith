@@ -6,7 +6,8 @@
 //!
 //! - diagnostics: every whole word `bad` is an error (`no-bad`), every `TODO` a warning;
 //! - hover: the word under the cursor, as Markdown;
-//! - completion: the documents' words plus `fake_alpha` and `fake_beta`;
+//! - completion: the documents' words plus `fake_alpha` (whose documentation carries raw HTML,
+//!   as does signature help: the client must never make elements of it) and `fake_beta`;
 //! - definition: the first `fn|def|function|class|struct|const <word>` in the open documents,
 //!   then in the files under the root (those come back as `file:///c%3A/…` URIs, the way
 //!   VS Code spells them, so the client's URI matching is exercised);
@@ -22,6 +23,8 @@
 //! - `--apply-edit-on-open`: sends an unsolicited `workspace/applyEdit` after the first
 //!   `didOpen` (the client must answer `applied: false`);
 //! - `--show-document <uri>`: asks the client to show `<uri>` after `initialized`;
+//! - `--ignore-eof`: stays up after its input closes, as a stuck server would (only the host's
+//!   kill-on-close job can end it);
 //! - `--crash-on-open`: exits with code 3 at the first `didOpen` (the client's one restart).
 //!
 //! Test hooks: the request `fake/echo` answers its params; `fake/state` answers what the
@@ -252,6 +255,7 @@ struct Doc {
 struct Opts {
     apply_edit_on_open: bool,
     crash_on_open: bool,
+    ignore_eof: bool,
     show_document: Option<String>,
 }
 
@@ -277,6 +281,11 @@ enum Flow {
 }
 
 const BAD: &str = "bad";
+
+/// Documentation a hostile server could send: raw HTML that must never become elements.
+const HOSTILE_DOC: &str = "Offers **alpha**.
+
+<img src=x onerror=alert(1)><a href=\"https://example.com\">press</a><style>*{display:none}</style>";
 
 impl Server {
     fn request(&mut self, out: &mut dyn Write, method: &str, params: Value, reply_to: Option<Value>) {
@@ -374,6 +383,7 @@ impl Server {
                         "hoverProvider": true,
                         "completionProvider": { "triggerCharacters": ["."] },
                         "definitionProvider": true,
+                        "signatureHelpProvider": { "triggerCharacters": ["("] },
                         "renameProvider": true,
                         "documentFormattingProvider": true,
                         "codeActionProvider": { "codeActionKinds": ["quickfix", "source"] },
@@ -470,12 +480,18 @@ impl Server {
                     }
                 }
                 let mut items = vec![
-                    json!({ "label": "fake_alpha", "kind": 3, "detail": "fn fake_alpha()", "documentation": "A function fake-lsp offers." }),
+                    json!({ "label": "fake_alpha", "kind": 3, "detail": "fn fake_alpha()",
+                            "documentation": { "kind": "markdown", "value": HOSTILE_DOC } }),
                     json!({ "label": "fake_beta", "kind": 6, "detail": "let fake_beta: u32" }),
                 ];
                 items.extend(labels.into_iter().take(200).map(|l| json!({ "label": l, "kind": 1 })));
                 Ok(json!({ "isIncomplete": false, "items": items }))
             }
+            "textDocument/signatureHelp" => Ok(json!({
+                "signatures": [{ "label": "helper(a: u32)", "documentation": { "kind": "markdown", "value": HOSTILE_DOC },
+                                 "parameters": [{ "label": "a: u32" }] }],
+                "activeSignature": 0, "activeParameter": 0,
+            })),
             "textDocument/definition" => Ok(match self.word_at_params(&params) {
                 Some((_, word, _, _)) => {
                     let mut found = Value::Null;
@@ -613,6 +629,7 @@ fn main() {
             "--stderr" => eprintln!("{}", args.next().unwrap_or_default()),
             "--apply-edit-on-open" => server.opts.apply_edit_on_open = true,
             "--crash-on-open" => server.opts.crash_on_open = true,
+            "--ignore-eof" => server.opts.ignore_eof = true,
             "--show-document" => server.opts.show_document = args.next(),
             "--version" => {
                 println!("fake-lsp {}", env!("CARGO_PKG_VERSION"));
@@ -632,6 +649,9 @@ fn main() {
             let _ = out.flush();
             std::process::exit(code);
         }
+    }
+    if server.opts.ignore_eof {
+        std::thread::sleep(std::time::Duration::from_secs(120));
     }
 }
 
