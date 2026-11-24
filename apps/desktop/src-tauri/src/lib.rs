@@ -9,6 +9,7 @@
 
 mod accounts;
 mod attachments;
+mod extensions;
 mod instance;
 mod ipc;
 mod links;
