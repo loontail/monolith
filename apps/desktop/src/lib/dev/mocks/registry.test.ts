@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { notConnected } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { FLAGS, MOCK_AREAS } from './areas';
+import { rowState } from '$lib/chats';
 import { composeRuntime, type RuntimeParts } from './registry';
 import { MockWorld } from './world';
 
@@ -52,6 +53,7 @@ describe('dev mock registry (W2-00b)', () => {
       'cli-old',
       'cli-missing',
       'perf',
+      'sidebar-states',
     ])
       expect(FLAGS, flag).toContain(flag);
   });
@@ -102,6 +104,29 @@ describe('dev mock registry (W2-00b)', () => {
       .runtime()
       .sessions.start('mockp1', 'mockwork', notConnectedOptions, () => {});
     expect(start).toMatchObject({ status: 'error', error: { code: 'trustRequired' } });
+  });
+});
+
+describe('the sidebar states mock (W2-07b)', () => {
+  it('lists a row in each stored state, and the interrupted one', async () => {
+    const list = await world('sidebar-states').api().listSessions(false);
+    const rows = list.status === 'ok' ? list.data : [];
+    const byId = Object.fromEntries(rows.map((r) => [r.session.id, rowState(r)]));
+    expect(byId).toMatchObject({
+      m1: 'working',
+      m2: 'attention',
+      m3: 'idle',
+      m4: 'idle',
+      m5: 'error',
+      m7: 'interrupted',
+      m8: 'working',
+    });
+    expect(
+      rows
+        .filter((r) => r.session.projectId === 'mockp2')
+        .map((r) => r.session.id)
+        .sort(),
+    ).toEqual(['m5', 'm6', 'm8']);
   });
 });
 
