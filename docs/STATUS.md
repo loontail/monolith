@@ -57,6 +57,15 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-09 (aa9d4d1), structured tool results and the attachment store.
+- **Tool results:** `toolCallFinished.structured {v:1, kind, tool, …}` projects each tool family. Every shape comes from the cached SDK typings, pending V1.
+- **Attachment store:** images are stored by SHA-256 under `<DARDANUS_HOME>\attachments\<profile>\<session>\`, with thumbnails capped at 1024 px and 200 MiB per chat.
+  - Eviction removes tool-result originals first.
+  - Migration 0003 adds the index.
+  - `attachment_thumbnail` returns raw bytes.
+- **UI:** user bubbles and tool details show thumbnails after a restart. The `image` crate is built with only the png, jpeg, webp and gif features.
+- **Open:** no retention pass calls the attachment purge yet; that waits for the archive pass in W6-01.
+
 **Point 2A reached (2026-11-24): `stable` fast-forwarded to f1bcc54.** Before it, a live smoke of main ran with fake-claude:
 - sign-in, project, trust dialog, chat with thinking tokens;
 - a permission card with a scope picker, then interrupt.
@@ -142,7 +151,7 @@ Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-06: cards and approvals. V1 items wait behind constants; for example, `QUESTION_FREE_TEXT_VERIFIED = false`.
 - W2-11: isolated worktree chats. Until S3, worktrees live outside the repository at `<DARDANUS_HOME>\worktrees\<repo-hash>\<name>`.
 - W2-04: stream mapping and control fixes. Before V1 there is no fix-forward; the `--thinking-display` flag is gated by `THINKING_DISPLAY_FLAG_VERIFIED = false`.
-- W2-09: structured tool results and the attachment store. It uses the documented shapes until V1's fixtures arrive.
+- W3-00, started early because it is independent: webview hardening, an app ACL manifest, a guard for non-main WebView2 environments, the CSP, and ADR 0003 T16-T24.
 
 The other wave-2 packages fork after W2-00a and W2-00b merge, in the merge order of roadmap §3. W2-02 starts once the profiles are signed in.
 
