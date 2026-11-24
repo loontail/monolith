@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 7463fb8 (W3-05 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at f4738b8 (W3-06a merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-06a (f4738b8), the workspace service and the `dardanus-fs` protocol (report: [reports/w3-06a.md](reports/w3-06a.md); ADR 0012 file access; ADR 0003 T18 marked). Gate green (12/12). Nothing is visible to the user yet; W3-06b, W3-14 and W4-05 build on it.
+- **New crate `dardanus-workspace`:** roots per chat (project or worktree, `chatCwd`, `--add-dir` folders, attachments read-only) and per project (the project and its live worktrees). A path guard denies the data root (except `worktrees\`), `%APPDATA%\Anthropic`, the config folders, `%USERPROFILE%`'s `.config.json` and the credential names. Reads cover text (encoding detection, 64 MiB), ranges, line indexes, CSV pages and thumbnails, plus one watcher per root. The file operations are Windows-only.
+- **IPC:** 15 commands (`ws_*`, `fs_*`, `open_external`), all in the ACL list. Errors carry an `FsErrorCode` and never a path.
+- **Protocol:** `http://dardanus-fs.localhost` answers only the `main` webview. Every response carries the sandbox CSP and `nosniff`. Range parts are capped at 1 MiB and whole bodies at 32 MiB. Refusals are a bare 404. The app CSP adds the protocol to `img-src`, `media-src` and `font-src`.
+- **`open_external`:** VS Code, Cursor and Zed through their registered URL handlers, Explorer through `SHOpenFolderAndSelectItems`. The default app refuses folders and executable or dangerous types.
+- **Tests:** `tests/hostile.rs` (14 cases). The symbolic-link and 8.3-alias cases are skipped on this machine, since Developer Mode is off. Other measurements: idle CPU 0.0 ms in 5 s with three watched roots; a 1 GiB log indexed in 164 ms (release); no paths in logs at TRACE.
+- **Licences:** new crates (notify, chardetng, encoding_rs, ignore, csv, infer, resvg/usvg, tiny-skia) pass `deny` with no new exceptions.
 
 Merged: W3-05 (7463fb8), context ring, Usage tab, effective effort and plan limits (report: [reports/w3-05.md](reports/w3-05.md); ADR 0009 updated, D1 built for the Usage views). Gate green (12/12).
 - **ControlClient:** the Usage views reuse W2-10's `ViewOpen` grant (1 s floor) plus a per-process `ViewLedger`. `get_context_usage` and `get_settings` go out at most once before the first finished turn and once after each one. `get_context_usage` is always `detail: "summary"`. `get_usage` is sent only by the "Check plan usage" click.
@@ -275,7 +283,6 @@ Running (wave 3, plus W4-12 early):
 - **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
 - **W3-15 (terminal panel).**
 - **W4-12 (language-server manager: download, verify and host).**
-- **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -342,6 +349,7 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.
