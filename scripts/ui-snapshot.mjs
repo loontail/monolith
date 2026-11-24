@@ -1457,6 +1457,25 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Take back' }).click();
     await pause(page, 1500);
   },
+  // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
+  // chat opens with the parent's history above the divider; live-branch-top shows its start.
+  'live-branch': async (page) => {
+    await openLiveChat(page, false);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 500);
+    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 6000);
+  },
+  'live-branch-top': async (page) => {
+    await pause(page, 800);
+    const branch = page.locator('[data-chat-row-wrap]').filter({ has: page.locator('[data-branch-glyph]') });
+    await branch.first().locator('button[data-chat-row]').click();
+    await pause(page, 1500);
+    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 800);
+  },
   'live-export': async (page) => {
     await openLiveChat(page, false);
     await openChatMenu(page);
