@@ -105,7 +105,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_rules_set",
     "profile_set_kind",
     "session_terminal_command",
-    // ---- Workspace (workspace.rs) ----
+    // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads) ----
     "ws_roots",
     "ws_pick_file",
     "ws_watch",
