@@ -800,8 +800,8 @@ const SCENARIOS = {
     await pause(page, 900);
     await scrollChat(page, 1);
   }),
-  'settings-chats': mock('demo', (page) => openSettings(page, 'Chats')),
-  'settings-chats-available': mock('demo,thinking-display', (page) => openSettings(page, 'Chats')),
+  'settings-chats': mock('demo,no-thinking-display', (page) => openSettings(page, 'Chats')),
+  'settings-chats-available': mock('demo', (page) => openSettings(page, 'Chats')),
   'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
   'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
@@ -3093,7 +3093,7 @@ const SCENARIOS = {
     await mcp.click();
     await pause(page, 800);
   },
-  // The `@` picker over the chat's CLI (`file_suggestions` while it shows), then a PDF and a
+  // The `@` picker over the chat folder's index (a running chat too, W2-02f), then a PDF and a
   // JSON file attached (their chips), sent: the bubble lists them as documents.
   'live-preview-at': async (page) => {
     await openLiveChat(page);
@@ -3125,7 +3125,42 @@ const SCENARIOS = {
     await page.screenshot({ path: join(outDir, `live-preview-open-${name}.png`) });
     console.log(`ui-snapshot: title after ${name}: ${await page.title()}`);
   },
+  // W5-04 live (after live-previews in a folder that scripts/lib/model-fixtures.mjs filled):
+  // one of each 3D format, opened from the reply and drawn; writes live-model-<name>.png.
+  // UI_SNAPSHOT_MODELS names other files (comma-separated).
+  'live-models': async (page) => {
+    const files = (process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(',')).split(',');
+    for (const file of files) {
+      await openLiveChat(page);
+      await page.locator('[data-center-tab="chat"]').first().click();
+      const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
+      await span.click();
+      const viewer = page.locator(`[data-tab-view$="|${file}"] [data-model-viewer]`);
+      await page.locator(`[data-tab-view$="|${file}"] [data-model-viewer="shown"]`).waitFor({ timeout: 60000 });
+      await pause(page, 1500);
+      const facts = (await viewer.locator('[data-model-facts]').innerText()).replace(/\s+/g, ' ');
+      const noted = viewer.locator('[data-model-notes]');
+      if ((await noted.count()) > 0) {
+        await noted.click();
+        await pause(page, 400);
+      }
+      const name = file.split('/').pop();
+      await page.screenshot({ path: join(outDir, `live-model-${name}.png`) });
+      console.log(`ui-snapshot: ${file}: ${facts}`);
+    }
+  },
 };
+
+/** One model of each format the 3D page reads (scripts/lib/model-fixtures.mjs). */
+const LIVE_MODELS = [
+  'models/ring.glb',
+  'models/parts.gltf',
+  'models/scene.obj',
+  'models/bracket.stl',
+  'models/ring.ply',
+  'models/crate.fbx',
+  'models/plate.3mf',
+];
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).

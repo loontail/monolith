@@ -34,6 +34,7 @@
   import { files } from '$lib/workspace/files';
   import { openTarget } from '$lib/workspace/open';
   import { isPage } from '$lib/workspace/preview';
+  import { refusals } from '$lib/workspace/refused.svelte';
   import {
     canMoveInto,
     duplicateName,
@@ -52,6 +53,7 @@
   } from '$lib/workspace/tree';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
+  import RefusedFolder from './RefusedFolder.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();
   const t = i18n.t;
@@ -85,13 +87,14 @@
   });
 
   async function loadRoots(): Promise<void> {
+    const id = projectId;
     roots = null;
     failed = false;
     try {
-      const listed = await files.roots({ kind: 'project', id: projectId }, true);
-      roots = listed.filter((r) => !r.isFile);
+      const [listed] = await Promise.all([files.roots({ kind: 'project', id }, true), refusals.check(id)]);
+      if (projectId === id) roots = listed.filter((r) => !r.isFile);
     } catch {
-      failed = true;
+      if (projectId === id) failed = true;
     }
   }
 
@@ -727,10 +730,13 @@
     </span>
   </div>
 
+  <RefusedFolder reason={refusals.of(projectId)} />
   {#if failed}
     <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.failed')}</p>
   {:else if roots && !root}
-    <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.empty')}</p>
+    {#if !refusals.of(projectId)}
+      <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('layout.files.empty')}</p>
+    {/if}
   {:else if root}
     <div
       bind:this={scroller}

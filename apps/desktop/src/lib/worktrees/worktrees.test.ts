@@ -1,4 +1,6 @@
+import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
+import CliWorktrees from '$lib/components/worktrees/CliWorktrees.svelte';
 import { checkText, problemText } from '$lib/components/worktrees/text';
 import { MOCK_AREAS } from '$lib/dev/mocks/areas';
 import { MockWorld } from '$lib/dev/mocks/world';
@@ -84,6 +86,7 @@ function removal(items: RemovalItem[]): RemovalCheck {
     checks: items,
     canRemove: !items.some((c) => c.state === 'blocks'),
     needsConfirm: items.filter((c) => c.state === 'unknown').map((c) => c.id),
+    cliWorktrees: [],
   };
 }
 
@@ -132,6 +135,18 @@ describe('worktree model (W2-11)', () => {
     expect(shortBranch('dardanus/cedar-3f2')).toBe('cedar-3f2');
   });
 
+  it('names the CLI’s worktrees with their lock (F18: EnterWorktree leaves them locked)', () => {
+    const path = 'C:\\src\\repo\\.claude\\worktrees\\v1wt';
+    const html = render(CliWorktrees, {
+      props: { items: [{ path, branch: 'worktree-v1wt', locked: true }] },
+    }).body;
+    expect(html).toContain(path);
+    expect(html).toContain('worktree-v1wt');
+    expect(html).toMatch(/locked\s*<\/span>/u);
+    const open = render(CliWorktrees, { props: { items: [{ path, branch: null, locked: false }] } }).body;
+    expect(open).not.toMatch(/locked\s*<\/span>/u);
+  });
+
   it('has words for every check the core reports, and for its problems', () => {
     const t = i18n.t;
     const generic = t('worktree.check.other', { id: 'x' });
@@ -142,6 +157,7 @@ describe('worktree model (W2-11)', () => {
       commitsPastBase: ['ok', 'warns'],
       unpushed: ['ok', 'warns'],
       liveChats: ['ok', 'blocks'],
+      cliWorktrees: ['ok', 'blocks'],
       outsideSessions: ['unknown'],
       locked: ['ok', 'blocks'],
       savedApprovals: ['warns'],

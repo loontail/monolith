@@ -81,4 +81,43 @@ describe('reading for the frames', () => {
     expect(await readResource({ id: 'r' }, 'site/index.html', '../../secret.png')).toBeNull();
     expect(reads.map(([p]) => p)).toEqual(['site/img/a.png']);
   });
+
+  it('reads a model’s buffers, materials and textures, and nothing else (W5-04)', async () => {
+    for (const [name, mime] of [
+      ['a.bin', 'application/octet-stream'],
+      ['scene.MTL', 'text/plain'],
+      ['t.png', 'image/png'],
+      ['t.ktx2', 'image/ktx2'],
+      ['t.tga', 'image/x-tga'],
+    ])
+      expect(resourceMime(name ?? '', 'model'), name).toBe(mime);
+    for (const name of [
+      'a.svg',
+      'a.css',
+      'a.html',
+      'a.js',
+      'a.json',
+      'a.env',
+      '.env',
+      'id_rsa',
+      'a.exe',
+      'a.gltf',
+    ])
+      expect(resourceMime(name, 'model'), name).toBeNull();
+    expect(resourceMime('a.bin'), 'a static page reads no buffers').toBeNull();
+    fakeFiles({
+      'models/tex/a.png': new Uint8Array([1, 2]),
+      'models/a.bin': new Uint8Array(20 * 1024 * 1024),
+      'secret.env': new Uint8Array([1]),
+    });
+    expect(await readResource({ id: 'r' }, 'models/m.gltf', 'tex/a.png', 'model')).toMatchObject({
+      mime: 'image/png',
+    });
+    // A buffer may be larger than a page's resource.
+    expect((await readResource({ id: 'r' }, 'models/m.gltf', 'a.bin', 'model'))?.data.byteLength).toBe(
+      20 * 1024 * 1024,
+    );
+    expect(await readResource({ id: 'r' }, 'models/m.gltf', '../secret.env', 'model')).toBeNull();
+    expect(await readResource({ id: 'r' }, 'models/m.gltf', '../../a.png', 'model')).toBeNull();
+  });
 });

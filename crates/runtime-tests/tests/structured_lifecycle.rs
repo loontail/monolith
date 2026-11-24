@@ -228,8 +228,14 @@ async fn the_trust_gate_refuses_until_the_folder_is_trusted_and_again_when_it_ch
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
-    // The send after the refusal starts the process again with `--resume` (BT-07).
-    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
+    // The send after the refusal starts the process again with `--resume` (BT-07). A CLI that
+    // reports it in `initialize` (2.1.331 does not, V1; the next test).
+    let h = Harness::new(
+        Options::default()
+            .knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")
+            .knob("FAKE_CLAUDE_LEGACY", "initialize"),
+    )
+    .await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, None, Some(h.trusted()));
     chat.launch().await.unwrap();
@@ -247,6 +253,23 @@ async fn an_api_key_source_other_than_none_stops_the_chat_before_any_message() {
     let err = error_code(&err).unwrap_or_default().to_string();
     assert_eq!(err, "apiKeySource");
     assert!(h.log_events("user_message").is_empty(), "no message ever reached the CLI");
+}
+
+/// F17 (V1, a1-control:2): 2.1.331's `initialize` has no `apiKeySource`; the first init, after
+/// the first message, does. The job ends that turn's process at once and the chat is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_api_key_source_in_the_first_init_stops_the_chat_at_once() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_API_KEY_SOURCE", "ANTHROPIC_API_KEY")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("slow story")).await.unwrap();
+    rec.wait_from(from, "the warning", |e| e.kind == EventKind::Warning && e.payload["code"] == "apiKeySource").await;
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["refused"], "apiKeySource");
+    assert!(!rec.seen[from..].iter().any(|e| e.kind == EventKind::TurnCompleted), "the turn never ran to its end");
+    assert_eq!(chat.state(), "error");
+    assert_eq!(h.log_events("user_message").len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -407,6 +430,74 @@ async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_i
     assert_eq!(rec.next_kind(from, EventKind::ProcessStarted).await.payload["resumed"], true);
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(argv_after(&h.chat_starts()[2], "--resume").as_deref(), Some(id.as_str()));
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// F14 (V1, a3-resume-missing): a conversation the CLI does not know refuses the start with a
+/// result that names no reason; the errors do, and the chat says so.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resume_of_an_unknown_conversation_says_why_it_did_not_start() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let config = profile.home_dir.clone().unwrap();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    chat.stop().await.unwrap();
+    rec.next_kind(from, EventKind::ProcessExited).await;
+    // The transcript is in another project's folder: Dardanus finds it, the fake does not.
+    let id = chat.vendor_session().unwrap();
+    let projects = config.join("projects");
+    let old = std::fs::read_dir(&projects)
+        .unwrap()
+        .flatten()
+        .map(|d| d.path().join(format!("{id}.jsonl")))
+        .find(|p| p.is_file())
+        .expect("the transcript");
+    std::fs::create_dir_all(projects.join("elsewhere")).unwrap();
+    std::fs::rename(&old, projects.join("elsewhere").join(format!("{id}.jsonl"))).unwrap();
+
+    let from = rec.mark();
+    let sent = chat.send(text("are you there")).await;
+    let failed = rec.next_kind(from, EventKind::TurnFailed).await;
+    assert_eq!(failed.payload["startFailed"], true, "{}", failed.payload);
+    assert_eq!(failed.payload["startupFailureReason"], "conversationNotFound");
+    assert!(failed.payload["message"].as_str().unwrap().contains(&id));
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["exitCode"], 1);
+    rec.wait_from(from, "error", |e| state(e, "error")).await;
+    assert!(!chat.is_running());
+    drop(sent);
+}
+
+/// F6 (V1, b4-fork): a conversation resumed after background work sends an empty result
+/// before its first turn. It is no turn: no `turnCompleted` (so no footer and no "finished"),
+/// and the chat stays working until the user's own turn ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_result_before_a_resumed_chats_first_turn_is_no_turn() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(h.log_events("empty_result").is_empty(), "a new conversation has none");
+    chat.stop().await.unwrap();
+
+    let from = rec.mark();
+    chat.send(text("and again")).await.unwrap();
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("and again"), "{}", done.payload);
+    assert_eq!(done.payload["userMessageIds"].as_array().unwrap().len(), 1);
+    rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    assert_eq!(h.log_events("empty_result").len(), 1);
+    let turns = rec.seen[from..].iter().filter(|e| e.kind == EventKind::TurnCompleted).count();
+    assert_eq!(turns, 1, "the empty result is no turn");
+    let seen = &rec.seen[from..];
+    let prompt = seen.iter().position(|e| e.kind == EventKind::UserPrompt).unwrap();
+    let end = seen.iter().position(|e| e.kind == EventKind::TurnCompleted).unwrap();
+    assert!(!seen[prompt..end].iter().any(|e| state(e, "idle")), "working until the user's turn ends");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

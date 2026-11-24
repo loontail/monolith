@@ -268,7 +268,7 @@ pub enum CheckState {
 #[serde(rename_all = "camelCase")]
 pub struct RemovalItem {
     /// `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-    /// `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+    /// `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
     pub id: String,
     pub state: CheckState,
     pub count: u32,
@@ -287,6 +287,9 @@ pub struct RemovalCheck {
     pub can_remove: bool,
     /// The ids of the checks the user must confirm.
     pub needs_confirm: Vec<String>,
+    /// The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+    /// in the dialog. Dardanus never unlocks or removes one.
+    pub cli_worktrees: Vec<ForeignWorktree>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -351,13 +354,26 @@ fn plan_blocking(rt: &Runtime, project_id: &ProjectId) -> Result<WorktreePlan, C
 
 /// The CLI's own worktrees of a checkout (`<checkout>\.claude\worktrees\*`, BG-52, BG-62).
 fn cli_worktrees(git: &Git, top: &Path) -> Vec<ForeignWorktree> {
-    let root = top.join(".claude").join("worktrees");
+    cli_worktrees_under(git, top, &[top])
+}
+
+/// The CLI's own worktrees inside `roots`, as the repository at `top` lists them.
+fn cli_worktrees_under(git: &Git, top: &Path, roots: &[&Path]) -> Vec<ForeignWorktree> {
+    let homes: Vec<PathBuf> = roots.iter().map(|r| r.join(".claude").join("worktrees")).collect();
+    let cli = |p: &Path| homes.iter().any(|h| dardanus_git::path_within(p, h) && !dardanus_git::same_path(p, h));
     git.worktrees(top)
         .unwrap_or_default()
         .into_iter()
-        .filter(|w| dardanus_git::path_within(&w.path, &root) && !dardanus_git::same_path(&w.path, &root))
+        .filter(|w| cli(&w.path))
         .map(|w| ForeignWorktree { path: w.path.display().to_string(), branch: w.branch, locked: w.locked.is_some() })
         .collect()
+}
+
+/// The CLI's worktrees of the repository `w` belongs to: in its main checkout, and in `w`
+/// itself (a chat there used EnterWorktree).
+fn cli_worktrees_near(git: &Git, w: &Worktree) -> Vec<ForeignWorktree> {
+    let top = if w.main_checkout.is_dir() { &w.main_checkout } else { &w.path };
+    cli_worktrees_under(git, top, &[&w.main_checkout, &w.path])
 }
 
 fn taken_ports(rt: &Runtime) -> Result<Vec<PortRange>, CommandError> {
@@ -518,6 +534,10 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
         .map(|s| if s.title.is_empty() { s.id.to_string() } else { s.title.clone() })
         .collect();
     out.push(listed("liveChats", live));
+    // A CLI worktree inside this one would go with the folder, its uncommitted work too.
+    let inside =
+        cli_worktrees_near(git, w).into_iter().filter(|c| dardanus_git::path_within(Path::new(&c.path), &w.path));
+    out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
     // Terminals and the CLI's agent view are not visible from here (BG-56: say so).
     out.push(unknown("outsideSessions", "sessions started outside Dardanus cannot be seen"));
     let lock_reason = git
@@ -558,13 +578,14 @@ fn removable(rt: &Runtime, id: &WorktreeId) -> Result<(Worktree, Arc<Git>), Comm
 fn check_blocking(rt: &Runtime, id: &WorktreeId) -> Result<RemovalCheck, CommandError> {
     let (w, git) = removable(rt, id)?;
     let checks = if w.path.is_dir() { checks(rt, &git, &w)? } else { Vec::new() };
-    Ok(summary(w, checks))
+    let cli = cli_worktrees_near(&git, &w);
+    Ok(summary(w, checks, cli))
 }
 
-fn summary(worktree: Worktree, checks: Vec<RemovalItem>) -> RemovalCheck {
+fn summary(worktree: Worktree, checks: Vec<RemovalItem>, cli_worktrees: Vec<ForeignWorktree>) -> RemovalCheck {
     let can_remove = !checks.iter().any(|c| c.state == CheckState::Blocks);
     let needs_confirm = checks.iter().filter(|c| c.state == CheckState::Unknown).map(|c| c.id.clone()).collect();
-    RemovalCheck { worktree, checks, can_remove, needs_confirm }
+    RemovalCheck { worktree, checks, can_remove, needs_confirm, cli_worktrees }
 }
 
 fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Result<RemovalDone, CommandError> {
@@ -578,7 +599,7 @@ fn remove_blocking(rt: &Runtime, id: &WorktreeId, confirmed: &[String]) -> Resul
         return Ok(RemovalDone { links_removed: 0 });
     }
     // The checks run again at the click: what the dialog showed may be stale.
-    let check = summary(w.clone(), checks(rt, &git, &w)?);
+    let check = summary(w.clone(), checks(rt, &git, &w)?, Vec::new());
     if !check.can_remove {
         let blocking: Vec<&str> =
             check.checks.iter().filter(|c| c.state == CheckState::Blocks).map(|c| c.id.as_str()).collect();
@@ -889,6 +910,43 @@ mod tests {
         assert!(f.rt.db().unwrap().get_worktree(&w.id).unwrap().unwrap().is_removed());
         assert_eq!(usable(&f.rt, &f.project, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
         assert_eq!(check_blocking(&f.rt, &w.id).unwrap_err().code.as_deref(), Some("worktreeRemoved"));
+    }
+
+    /// F18 (V1, c4-enterworktree:41): EnterWorktree leaves `.claude\worktrees\<name>` on the
+    /// branch `worktree-<name>`, locked. The dialog names it; one inside the worktree blocks.
+    #[test]
+    fn removal_names_the_clis_worktrees_as_locked_and_keeps_one_inside() {
+        let Some(f) = fixture() else { return };
+        trust_project(&f);
+        let w = create(&f).worktree;
+        let enter = |top: &Path, name: &str| {
+            let path = top.join(".claude").join("worktrees").join(name);
+            f.git(top, &["worktree", "add", "-q", "-b", &format!("worktree-{name}"), &path.display().to_string()]);
+            f.git(top, &["worktree", "lock", "--reason", "claude", &path.display().to_string()]);
+            path
+        };
+        let beside = enter(&f.repo, "v1wt");
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert!(check.can_remove, "one in the main checkout is only named: {:?}", check.checks);
+        assert_eq!(check_of(&check, "locked").state, CheckState::Ok, "this worktree itself is not locked");
+        assert_eq!(check_of(&check, "cliWorktrees").state, CheckState::Ok);
+        let [named] = &check.cli_worktrees[..] else { panic!("{:?}", check.cli_worktrees) };
+        assert!(dardanus_git::same_path(Path::new(&named.path), &beside));
+        assert_eq!((named.branch.as_deref(), named.locked), (Some("worktree-v1wt"), true));
+        // Inside this worktree, in an ignored folder: git itself would not see it.
+        std::fs::write(f.repo.join(".git").join("info").join("exclude"), ".claude/\n").unwrap();
+        let inside = enter(&w.path, "nested");
+        std::fs::write(inside.join("notes.md"), "new\n").unwrap();
+        let check = check_blocking(&f.rt, &w.id).unwrap();
+        assert_eq!(check_of(&check, "untracked").state, CheckState::Ok);
+        let nested = check_of(&check, "cliWorktrees");
+        assert_eq!(nested.state, CheckState::Blocks);
+        assert_eq!(nested.items, [Path::new(".claude").join("worktrees").join("nested").display().to_string()]);
+        assert_eq!(check.cli_worktrees.len(), 2);
+        assert!(!check.can_remove);
+        let err = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("worktreeNotClean"));
+        assert!(inside.join("notes.md").is_file() && beside.is_dir());
     }
 
     #[cfg(windows)]

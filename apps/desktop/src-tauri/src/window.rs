@@ -162,8 +162,8 @@ mod viewer_frames {
             let mut token = 0i64;
             core.add_WebResourceRequested(&handler, &mut token)?;
 
-            // Frames go nowhere but the viewer origin, whatever the page's CSP says (the dev
-            // page has none: `tauri dev` loads the Vite server directly).
+            // Frames go nowhere but the viewer origin, whatever the page's CSP says (in
+            // `tauri dev` the Vite server sends it, not Tauri).
             let guard = NavigationStartingEventHandler::create(Box::new(|_, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut uri = PWSTR::null();

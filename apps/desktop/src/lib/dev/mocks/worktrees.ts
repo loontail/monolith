@@ -109,11 +109,14 @@ function plan(world: MockWorld, projectId: string): WorktreePlan {
     includes: ['.env.local', 'apps/desktop/.env', 'config/dev.local.toml'],
     includesTotal: 3,
     ports: { start: 41000 + taken * 10, count: 10 },
-    cliWorktrees: [
-      { path: `${CHECKOUT}\\.claude\\worktrees\\quick-fix`, branch: 'worktree-quick-fix', locked: false },
-    ],
+    cliWorktrees: CLI_WORKTREES,
   };
 }
+
+const CLI_WORKTREES = [
+  // As EnterWorktree leaves it (V1): on `worktree-<name>`, locked.
+  { path: `${CHECKOUT}\\.claude\\worktrees\\quick-fix`, branch: 'worktree-quick-fix', locked: true },
+];
 
 const item = (
   id: string,
@@ -140,6 +143,7 @@ function check(world: MockWorld, w: Worktree): RemovalCheck {
     dirty ? item('commitsPastBase', 'warns', 2, [], w.base) : item('commitsPastBase', 'ok', 0, [], w.base),
     dirty ? item('unpushed', 'warns', 2) : item('unpushed', 'ok'),
     live.length > 0 ? item('liveChats', 'blocks', live.length, live) : item('liveChats', 'ok'),
+    item('cliWorktrees', 'ok'),
     item('outsideSessions', 'unknown', 0, [], 'sessions started outside Dardanus cannot be seen'),
     item('locked', 'ok'),
     item('savedApprovals', 'warns', 1),
@@ -151,6 +155,7 @@ function check(world: MockWorld, w: Worktree): RemovalCheck {
     checks,
     canRemove: !blocks,
     needsConfirm: checks.filter((c) => c.state === 'unknown').map((c) => c.id),
+    cliWorktrees: CLI_WORKTREES,
   };
 }
 

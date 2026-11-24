@@ -95,8 +95,14 @@
   >
     <CircleAlert class="mt-0.5 size-4 shrink-0 text-state-error" />
     <div class="min-w-0 flex-1">
-      <p class="text-[13px] font-medium text-foreground">{t('turn.failed')}</p>
-      <p class="text-[12.5px] text-muted-foreground">{t(FAILED[item.subtype] ?? 'turn.failed.other')}</p>
+      <p class="text-[13px] font-medium text-foreground">{t(item.start ? 'turn.start' : 'turn.failed')}</p>
+      <p class="text-[12.5px] text-muted-foreground" data-turn-failed={item.start?.reason ?? item.subtype}>
+        {#if item.start}
+          {t(item.start.reason === 'conversationNotFound' ? 'turn.start.notFound' : 'turn.start.other')}
+        {:else}
+          {t(FAILED[item.subtype] ?? 'turn.failed.other')}
+        {/if}
+      </p>
       {#if item.message}
         <p class="mt-0.5 font-mono text-[12px] leading-5 break-words text-body select-text">{item.message}</p>
       {/if}

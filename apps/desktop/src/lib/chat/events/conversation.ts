@@ -95,6 +95,9 @@ export type ConversationEvent =
       subtype: string;
       message: string;
       interrupted: boolean;
+      /** The process refused to start (no turn ran); the CLI's reason when it has one. */
+      startFailed: boolean;
+      startReason: string | null;
       queuedTurns: number;
       origin: TurnOrigin | null;
       credentialExpiresAt: number | null;
@@ -124,6 +127,8 @@ export type ConversationEvent =
    * `reason`), or withdrawn by the user's Take back or Send now (W3-08: the bubble goes).
    */
   | { type: 'cancelled'; itemIds: string[]; reason: 'takenBack' | 'sendNow' | null }
+  /** Claude reads these queued messages now (`command_lifecycle started`, E5). */
+  | { type: 'started'; itemIds: string[] }
   /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
@@ -235,6 +240,8 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     subtype: text(p.subtype) || 'error',
     message: text(p.message) || text(p.error),
     interrupted: p.interrupted === true,
+    startFailed: p.startFailed === true,
+    startReason: str(p.startupFailureReason),
     queuedTurns: num(p.queuedTurns) ?? 0,
     origin: originOf(p.origin),
     credentialExpiresAt: num(p.credentialExpiresAt),
@@ -267,6 +274,11 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     type: 'cancelled',
     itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
     reason: p.reason === 'takenBack' || p.reason === 'sendNow' ? p.reason : null,
+  }),
+  messagesStarted: ({ p, base }) => ({
+    ...base,
+    type: 'started',
+    itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
   }),
   messagesRetracted: ({ p, base }) => ({
     ...base,

@@ -4,11 +4,26 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 6dd1e22 (W4-08a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at dbda4d1 (W2-02F merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
-**Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
+
+Merged: W2-02F (dbda4d1), the V1 fix-forward (report: [reports/w2-02f.md](reports/w2-02f.md); ADR 0009 and ADR 0015 updated; a note in ADR 0008). Gate green (12/12). All 19 rows F1-F19 are done; no real `claude` was run.
+- **Flips (F1):** `THINKING_DISPLAY_FLAG_VERIFIED` and `QUESTION_FREE_TEXT_VERIFIED` are true, `VERIFIED_CLI_VERSION` is 2.1.331.
+- **`@` picker (F7):** it asks W4-05's index; `file_suggestions` is gone from the code.
+- **Ends (F19):** what outlives its closed input ends through the job after the grace, with idle close, Stop and quit included.
+- **Conformance:** values are compared too; the fields only the real CLI sends went from 60 to 1.
+- **Also (F18):** a CLI worktree inside a Dardanus worktree now blocks its removal.
+- **Limits:** only F19's fixes were mutation-tested at the end; the Haiku plan note has seen Haiku 5.5 only.
+
+Merged: SEC-01 (e131a35), the dev page CSP and the refused-folder messages (report: [reports/sec-01.md](reports/sec-01.md); notes in ADR 0003 T17, T22 and T23, ADR 0012 and ADR 0022). Gate green (12/12).
+- **Dev CSP:** Vite sends the shipped `csp` on every response, plus the HMR websocket and a hash per inline script, so dev and production cannot drift. `devCsp` is gone from `tauri.conf.json`. A test fails without the header.
+- **Refused folders:** Files, Git and Search say why a project's folder shows nothing (`ws_refused_roots`: `dataRoot`, `denied` or `unavailable`, no path).
+- **Git refuses what the guard refuses:** a repository gets an id only if its folder, its work tree and both git folders pass the guard, and every git command checks again.
+- **Fonts:** KaTeX fonts are files in the build, so the production CSP allows them all; the packaged build had lost one.
+- **Not verified, per the report:** the default port 1420, `denied` and `unavailable` on screen, the KaTeX font in a packaged build on screen, and objects borrowed through `objects/info/alternates`.
 
 Merged: W4-08a (6dd1e22), the browser pane's engine (report: [reports/w4-08a.md](reports/w4-08a.md); design: [design/browser.md](design/browser.md); ADR 0023, accepted; ADR 0003 T33-T45, proposed). Gate green (12/12) at 6dd1e22; two later commits change comments, one assertion message and ADRs (fast gate 8/8 at 612ab46).
 - **Crate `dardanus-browser`:** a `BrowserEngine` trait with capability flags, the URL policy, the request guard, identities and data folders; the Windows engine, and a refusing engine elsewhere. 8 commands in the app ACL. The only UI is a development pane, kept out of production builds.
@@ -40,8 +55,7 @@ Merged: W4-05 (3b92d45), quick open, project search and replace (report: [report
 Merged: W2-02 (d1cfdd2), V1: the real-CLI verification on 2.1.331 ([spike-v1.md](research/discovery-2026-11-22/spike-v1.md); fixtures in `fixtures/claude/2.1.331/stream/`; harness in `spikes/stream-probe`). Gate green (12/12) at d1cfdd2. No product code changed; fake-claude's defaults follow the recorded shapes.
 - **Turns:** 18 Haiku and 2 Opus 5.5, no Fable. One Haiku turn mostly ran on Sonnet 5.5, because the CLI plans on Sonnet when Haiku is selected.
 - **Conformance test:** `crates/fake-claude/tests/conformance.rs`. The mapper knows every real frame; all kinds match except `system/commands_changed`, which the fake never sends.
-- **To flip (F1):** `THINKING_DISPLAY_FLAG_VERIFIED` and `QUESTION_FREE_TEXT_VERIFIED` to true, `VERIFIED_CLI_VERSION` to 2.1.331.
-- **Fix-forward list F1-F19** in the report; a package for it is being dispatched.
+- **Fix-forward list F1-F19** in the report; done in W2-02F (dbda4d1).
 - **Went wrong, in the report's words:** a script answered every card with a catch-all allow, so a `Glob` over `%LOCALAPPDATA%\Dardanus-dev` was allowed by accident (one file name returned); the harness now denies any call a script did not name. A run wrote `Bash(mkdir userdir *)` to the spike profile's user settings; it was removed.
 
 Merged: W4-10 (3b9d1ab), language servers in the editor (contract: [design/lsp.md](design/lsp.md); ADR 0020, accepted). Gate green (12/12) at 528ffaa. There is no report file: the harness blocked the agent from writing one.
@@ -300,7 +314,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS` unchanged;
   - (3) TODO tools behind a per-profile switch, off by default;
   - (4) SDK file checkpointing behind a per-profile switch, off by default, with an Appendix B amendment in its ADR;
-  - (5) `--thinking-display summarized`: V1 confirmed the flag is accepted (thinking text seen on Haiku 5.5, not on Opus 5.5); the flip is F1;
+  - (5) `--thinking-display summarized`: V1 confirmed the flag is accepted (thinking text seen on Haiku 5.5, not on Opus 5.5); flipped in W2-02F;
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 - **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
@@ -310,10 +324,11 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
-- **Dev CSP (SEC-01):** the daily app runs a dev build, and `tauri dev` applies no page CSP. Vite must therefore send the `devCsp` from `tauri.conf.json` as a response header in dev, with the HMR websocket allowed. Until then W4-01's core navigation guard is the mitigation.
+- **Dev CSP (SEC-01):** done at e131a35. Vite sends the shipped `csp` in dev; `devCsp` is gone.
 - **Extension library (W4-06):** ADR 0021 is accepted; it records D5, which the lead adopted under the user's delegation. The all-or-nothing policy lock is acceptable for now.
-- **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
+- **`@` picker (W4-05, V1 F7):** done in W2-02F. The picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
+- **`apiKeySource` (W2-02F):** 2.1.331 sends none in `initialize`, so a wrong source is refused only at the first init, after the first message. The lead takes that as enough for ADR 0008 (note there, open to the user's override): the pre-spawn `claude auth status` check, the stripped environment and the refused project `apiKeyHelper` stand before it.
 - **Browser pane engine (W4-08a):**
   - One WebView2 environment per browser identity, as built and per brief §9.6, not a shared `wv2` folder with profiles. Cost per identity: about 180 MB private and 21 MB on disk.
   - Vendor hosts (Anthropic, OpenAI) are blocked as subresources in the pane too, so a user's page cannot call them from there (C12, D4).
@@ -338,7 +353,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Permissions (W3-07):** the card link reads "View rules…", because the view is read-only (L2).
 - **`/` menu and chips (W3-02c):**
   - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
-  - The 96-command `/` fixture is synthetic; V1 captured the real list (a1-control, 57 commands), and replacing it is F12.
+  - The 96-command `/` fixture is synthetic; V1 captured the real list (a1-control, 57 commands), and W2-02F tests it (F12).
 - **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02b built the missing half: the account sign-in waits for a running MCP sign-in.
 
 Merged in wave 2: W2-00b (52a3248), covering:
@@ -407,7 +422,7 @@ Also merged: W2-06 (merge at c91661a^), cards and approvals.
 - Big diffs: LCS in a worker, 400 rows then "Show all", no long tasks.
 - Plan approval with a mode choice, and a Plan tab.
 - The chat Folders list as `--add-dir` (`session_remove_folder`, `foldersChanged`).
-- `QUESTION_FREE_TEXT_VERIFIED = false`; V1 verified it, and the flip is F1.
+- `QUESTION_FREE_TEXT_VERIFIED` is true since W2-02F.
 
 Also merged: W3-00 (early), webview hardening.
 - An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
@@ -430,7 +445,7 @@ Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/1
   - model-refusal fallback and retracted messages;
   - `session_writes_lost` and `settings_not_in_effect`, which stop the chat;
   - `cliVersionChanged`, once per profile and version.
-- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED = false`; V1 verified the flag, and the flip is F1.
+- **Thinking display:** the "Show thinking summaries" setting sits behind `THINKING_DISPLAY_FLAG_VERIFIED`, true since W2-02F.
 - **Capabilities:** each profile's last capabilities per CLI version gate requests before the first init.
 - **Answers:** user messages carry `priority: "next"`; answers carry `toolUseID` and `decisionClassification`.
 
@@ -525,8 +540,7 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running:
-- **W2-02F (V1 fix-forward, F1-F19):** `task/w2-02f`.
-- **SEC-01 (dev CSP, refused-root messages).**
+- **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
 - **W4-07 (MCP library).**
 - **W5-05 (office, notebooks, archives, fonts, data).**
 - **W5-04 (3D and CAD viewer).**
@@ -560,13 +574,17 @@ The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `st
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
 Next:
+- **W3-09 (V2):** the next real-CLI run. V1's raw captures may be deleted now; the lead does that.
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
-- **V1 fix-forward:** W2-02F, F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
-- **After W2-02F merges:** delete V1's unscrubbed raw captures, `%LOCALAPPDATA%\Dardanus-dev\scratch1-raw` (44 files, outside the repository).
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
+
+Waiting for the user:
+- **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
+- **`E:\workspace
+un.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
 
 Open follow-ups:
 - **Bridge:**
@@ -593,12 +611,15 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
-- **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
 - **Browser pane (W4-08a), for W4-08b:** why two of four first starts took about 5 s; registry overrides are covered by a fake reader only.
-- **SEC-01:** Vite sends the `devCsp` header in dev (decision above). A package starts after the merge queue.
 - **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
 - **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
+- **Docs (SEC-01):** brief §9.2 still says to use `devCsp` for the dev server; it is now the shipped `csp`, sent by Vite.
+- **Worktrees (SEC-01):** the worktree dialog (`worktrees.rs`) still works in a project whose folder is refused. Decide with the next worktree touch.
+- **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
+- **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
+- **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
@@ -611,7 +632,6 @@ Open follow-ups:
 - **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; for the rust-analyzer one, the lead reports: told the user before it ran, no explicit yes.
 - **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
-- **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
 - **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".

@@ -10,7 +10,8 @@ use super::*;
 pub const EXIT_GRACE: Duration = Duration::from_millis(2500);
 
 /// How long a send or launch waits for a process whose input is closed but that has not
-/// ended yet, before it says Claude Code is finishing background work (BT-14).
+/// ended yet, before it says Claude Code is finishing background work (BT-14). The job ends
+/// such a process after `stop_grace` ([`ChatShared::close_input`]).
 pub const BACKGROUND_WORK_WAIT: Duration = Duration::from_secs(2);
 
 /// What the shared close predicate looks at (roadmap W2-03, W2-10; [`CloseFacts::may_close`]).
@@ -126,15 +127,12 @@ pub async fn end_all(chats: &[Arc<ChatSession>], by: Option<&UserAction>, grace:
     join_all(chats.iter().map(|c| c.end_input(by)).collect()).await;
     let left = grace.saturating_sub(started.elapsed());
     join_all(chats.iter().map(|c| c.wait_stopped(left)).collect()).await;
-    let mut killed = 0;
-    for chat in chats {
-        if chat.is_running() {
-            killed += 1;
-            tracing::warn!(session = %chat.id, "the chat did not end within the exit grace; ending it through the job");
-            let _ = chat.terminate_process().await;
-        }
+    let left: Vec<&Arc<ChatSession>> = chats.iter().filter(|c| c.is_running()).collect();
+    for chat in &left {
+        tracing::warn!(session = %chat.id, "the chat did not end within the exit grace; ending it through the job");
     }
-    killed
+    join_all(left.iter().map(|c| c.terminate_process()).collect::<Vec<_>>()).await;
+    left.len()
 }
 
 /// A bounded tail of stderr (never stored raw; an excerpt explains a failed start).
@@ -314,6 +312,7 @@ impl ClaudeAdapter {
             timer_wakeups: AtomicU64::new(0),
             policy: Mutex::new(None),
             progress: Mutex::new(stream::ProgressFrames::default()),
+            commands: Mutex::new(stream::extensions::CommandFold::default()),
             outputs: Mutex::new(HashMap::new()),
             read_rates: Mutex::new(HashMap::new()),
             mcp_last: Mutex::new(None),
@@ -336,7 +335,8 @@ impl ChatShared {
             // Its cleanup releases the conversation lock the next launch needs. A process
             // that ended already is cleaning up (bounded); one that still runs with its input
             // closed is finishing background work: a short wait, then the user is told and
-            // may stop it (BT-14), instead of a long wait and `conversationOpen`.
+            // may stop it (BT-14), instead of a long wait and `conversationOpen`. The job
+            // ends it after the grace.
             let ended = *p.exited.borrow() || p.child.wait(Some(Duration::ZERO)).is_some();
             let wait = if ended { Duration::from_secs(20) } else { BACKGROUND_WORK_WAIT };
             let mut rx = p.exited.clone();
@@ -707,6 +707,8 @@ impl ChatShared {
         // Task progress goes out in frames at least 16 ms apart, the latest per task.
         let frame = lock(&self.progress).take(&mut events, ts);
         events.extend(frame);
+        // The `/` commands change up to three times while the account's skills load (F12).
+        lock(&self.commands).take(&mut events, ts);
         self.keep_attachments(mapped.attachments, &mut events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
@@ -751,6 +753,19 @@ impl ChatShared {
                             st.turn_running = true;
                         }
                     }
+                    Signal::MessageStarted(uuid) => {
+                        // E5: a queued message Claude reads now can no longer be taken back;
+                        // its bubble joins the conversation here.
+                        let before = st.queued.len();
+                        st.queued.retain(|q| q.uuid != *uuid);
+                        if st.queued.len() < before {
+                            events.push(app_event(
+                                &self.id,
+                                EventKind::Other("messagesStarted".into()),
+                                json!({ "itemIds": [uuid] }),
+                            ));
+                        }
+                    }
                     Signal::TurnEnded { failed, total_cost_usd, queued, answered } => {
                         // An open Usage view may read once more (D1, `ViewLedger`).
                         lock(&proc.view_reads).turn_ended();
@@ -784,6 +799,15 @@ impl ChatShared {
                                 }
                                 _ => {}
                             }
+                        }
+                    }
+                    Signal::EmptyResult { total_cost_usd, queued } => {
+                        // No turn ended (F6); the running cost it names is where the next
+                        // turn's counts from, and what waits keeps the chat working.
+                        st.turn_running = *queued > 0;
+                        st.queue.waiting = *queued;
+                        if let Some(t) = total_cost_usd {
+                            st.last_total_cost = Some(*t);
                         }
                     }
                     Signal::PermissionMode(m) => {
@@ -872,6 +896,9 @@ impl ChatShared {
         if let Some(t) = lock(&self.progress).due(now()) {
             consider(t);
         }
+        if let Some(t) = lock(&self.commands).due() {
+            consider(t);
+        }
         next
     }
 
@@ -895,6 +922,34 @@ impl ChatShared {
             schedule_unknown: st.schedule_unknown,
             cli_busy: st.cli_busy,
         }
+    }
+
+    /// Closes the process's stdin (an end of input: nothing is written, C4) and has the job
+    /// end the process if it is still there after `grace`. The CLI outlives its input for as
+    /// long as a background shell runs (V1 Part D: 22 minutes and more, silent, F19), so
+    /// nothing waits for it past the grace.
+    pub(super) fn close_input(&self, proc: &Arc<Proc>, grace: Duration) {
+        if lock(&proc.stdin).take().is_none() {
+            return;
+        }
+        let id = self.id.clone();
+        let child = Arc::clone(&proc.child);
+        let mut exited = proc.exited.clone();
+        tokio::spawn(async move {
+            let ended = tokio::time::timeout(grace, async {
+                while !*exited.borrow() {
+                    if exited.changed().await.is_err() {
+                        break;
+                    }
+                }
+            })
+            .await
+            .is_ok();
+            if !ended {
+                tracing::info!(session = %id, "the process outlived its closed input; ending it through the job");
+                child.terminate();
+            }
+        });
     }
 
     pub(super) async fn on_timer(&self, proc: &Arc<Proc>) {
@@ -921,6 +976,7 @@ impl ChatShared {
         }
         // Progress whose frame is due.
         out.extend(lock(&self.progress).flush_due(ts));
+        out.extend(lock(&self.commands).flush_due(ts));
         // Jobs whose time ran out no longer hold the chat; the idle clock starts again.
         let expired_jobs = lock(&self.mapper).expire_schedule(ts);
         if let Some((event, left)) = expired_jobs {
@@ -944,7 +1000,7 @@ impl ChatShared {
             };
             if close && !proc.idle_exit.swap(true, Ordering::AcqRel) {
                 tracing::info!(session = %self.id, "idle ceiling: closing stdin");
-                drop(lock(&proc.stdin).take());
+                self.close_input(proc, self.options.stop_grace);
                 out.push(app_event(&self.id, EventKind::Other("idleExit".into()), json!({})));
             }
             if let Some((reasons, until)) = held {
@@ -1153,6 +1209,7 @@ async fn finish(
     }
     out.extend(lock(&shared.mapper).abandon(ts, "processExited"));
     lock(&shared.progress).clear();
+    out.extend(lock(&shared.commands).flush(ts));
     for (_, tx) in lock(&proc.outgoing).drain() {
         let _ = tx.send(Err(ControlError::Ended));
     }
@@ -1357,11 +1414,8 @@ impl ChatSession {
         if working {
             let _ = self.shared.interrupt(&proc, &by, true, Duration::from_secs(2)).await;
         }
-        drop(lock(&proc.stdin).take());
-        if !self.wait_stopped(self.shared.options.stop_grace).await {
-            proc.child.terminate();
-            let _ = self.wait_stopped(Duration::from_secs(5)).await;
-        }
+        self.shared.close_input(&proc, self.shared.options.stop_grace);
+        let _ = self.wait_stopped(self.shared.options.close_wait()).await;
         Ok(())
     }
 
@@ -1380,8 +1434,9 @@ impl ChatSession {
 
     /// "Stop idle chats of <account>" (BT-10, the user's click): closes stdin (an end of
     /// input; nothing is written) if the close predicate still holds, checked again here.
-    /// Returns whether it closed; the caller waits for the exit. One send or launch at a
-    /// time: a send that is under way finishes first (and then the chat is busy).
+    /// Returns whether it closed; the caller waits for the exit (at most
+    /// [`SessionOptions::close_wait`]: the job ends what outlives the grace). One send or
+    /// launch at a time: a send that is under way finishes first (and then the chat is busy).
     pub async fn close_idle(&self, by: &UserAction) -> bool {
         let _one = self.shared.launch_lock.lock().await;
         let Some(proc) = self.shared.current() else { return false };
@@ -1394,7 +1449,7 @@ impl ChatSession {
         }
         tracing::info!(session = %self.id, by = by.command(), "closing an idle chat's input");
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("stopRequested".into()), json!({}))]);
-        drop(lock(&proc.stdin).take());
+        self.shared.close_input(&proc, self.shared.options.stop_grace);
         true
     }
 
@@ -1420,7 +1475,8 @@ impl ChatSession {
                 let _ = self.shared.interrupt(&proc, by, true, Duration::from_secs(1)).await;
             }
         }
-        drop(lock(&proc.stdin).take());
+        // [`end_all`] ends through the job what is left after its own, shorter grace.
+        self.shared.close_input(&proc, self.shared.options.stop_grace);
     }
 
     /// Ends the process tree at once through the job; nothing is written ("End process",

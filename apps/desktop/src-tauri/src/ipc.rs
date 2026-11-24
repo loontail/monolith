@@ -239,8 +239,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
-            // W3-06b: the composer's @ picker (sessions/mentions.rs).
-            crate::sessions::mentions::session_file_suggestions,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -292,6 +290,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
+            crate::workspace::ws_refused_roots,
             crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
@@ -307,6 +306,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs::fs_capability_url,
             crate::workspace::fs::fs_capability_revoke,
             crate::workspace::fs::open_external,
+            crate::workspace::fs::cad_status,
             crate::workspace::ops::fs_access,
             crate::workspace::ops::fs_write_text,
             crate::workspace::ops::fs_create,
@@ -522,6 +522,7 @@ mod tests {
             "profileSetKind",
             "sessionTerminalCommand",
             "wsRoots",
+            "wsRefusedRoots",
             "wsPickFile",
             "wsWatch",
             "wsUnwatch",

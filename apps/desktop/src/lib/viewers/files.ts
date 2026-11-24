@@ -1,10 +1,11 @@
 // What the parent does for a viewer frame (W4-01): it reads the file through the workspace
 // guard (frames never see paths), and for an HTML document it resolves the relative
-// resources the frame asks for inside the document's own root.
+// resources the frame asks for inside the document's own root; for a 3D model, its buffers,
+// materials and textures the same way (W5-04).
 
 import type { RootInfo, ViewerStatus } from '$lib/ipc/bindings';
 import { workspace } from '$lib/workspace';
-import { RESOURCE_MAX } from './protocol';
+import { MODEL_RESOURCE_MAX, RESOURCE_MAX } from './protocol';
 
 /** fs_read_range's largest answer. */
 const CHUNK = 4 * 1024 * 1024;
@@ -97,27 +98,49 @@ const MIME: Readonly<Record<string, string>> = {
   otf: 'font/otf',
 };
 
-/** The type a static page's resource is sent as; null for anything else (not read). */
-export function resourceMime(path: string): string | null {
+/** What a 3D model's file may ask for: buffers, materials and textures. */
+const MODEL_MIME: Readonly<Record<string, string>> = {
+  bin: 'application/octet-stream',
+  glbin: 'application/octet-stream',
+  mtl: 'text/plain',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  tga: 'image/x-tga',
+  ktx2: 'image/ktx2',
+};
+
+/** Whose resources are read: a static page's, or a 3D model's. */
+export type ResourceFor = 'html' | 'model';
+
+/** The type a resource is sent as; null for anything else (not read). */
+export function resourceMime(path: string, of: ResourceFor = 'html'): string | null {
   const name = path.split('/').pop() ?? '';
   const dot = name.lastIndexOf('.');
-  return dot > 0 ? (MIME[name.slice(dot + 1).toLowerCase()] ?? null) : null;
+  const types = of === 'model' ? MODEL_MIME : MIME;
+  return dot > 0 ? (types[name.slice(dot + 1).toLowerCase()] ?? null) : null;
 }
 
-/** Reads one resource of a static page: an image, a style sheet or a font of the same root. */
+/** Reads one resource of the same root: a static page's image, style sheet or font, or a 3D
+ * model's buffer, material file or texture. */
 export async function readResource(
   root: Pick<RootInfo, 'id'>,
   docPath: string,
   ref: string,
+  of: ResourceFor = 'html',
 ): Promise<{ mime: string; data: ArrayBuffer } | null> {
   const path = resolveResource(docPath, ref);
-  const mime = path ? resourceMime(path) : null;
+  const mime = path ? resourceMime(path, of) : null;
   if (!path || !mime) return null;
   try {
     const st = await workspace.fsStat(root.id, [path]);
     const item = st.status === 'ok' ? st.data[0] : null;
     if (!item?.stat || item.stat.isDir) return null;
-    const r = await readWhole(root, path, item.stat.size, RESOURCE_MAX);
+    const cap = of === 'model' ? MODEL_RESOURCE_MAX : RESOURCE_MAX;
+    const r = await readWhole(root, path, item.stat.size, cap);
     return r.ok ? { mime, data: r.data } : null;
   } catch {
     return null;

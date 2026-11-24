@@ -254,11 +254,34 @@ pub async fn open_external(
             external::ExternalError::Executable => CommandError::refused("executable", e.to_string()),
             external::ExternalError::NotInstalled => CommandError::refused("notInstalled", e.to_string()),
             external::ExternalError::Folder => CommandError::refused("folder", e.to_string()),
+            external::ExternalError::NotCad => CommandError::refused("notCad", e.to_string()),
+            external::ExternalError::Unsupported => CommandError::new(CommandErrorKind::Platform, None, e.to_string()),
             external::ExternalError::System(detail) => {
                 tracing::warn!(target = ?target, "opening a file elsewhere failed");
                 CommandError::new(CommandErrorKind::Platform, None, format!("the system refused: {detail}"))
             }
         })
+    })
+    .await
+}
+
+/// The user's own FreeCAD (W5-04): whether STEP, IGES and BREP files can be opened in it.
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CadStatus {
+    pub installed: bool,
+    /// From its folder's name (`1.0`).
+    pub version: Option<String>,
+}
+
+/// Looks for an installed FreeCAD in the standard folders, read-only; nothing starts.
+#[tauri::command]
+#[specta::specta]
+pub async fn cad_status() -> Result<CadStatus, CommandError> {
+    blocking(move || {
+        let found = external::freecad::detect()
+            .map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e.to_string()))?;
+        Ok(CadStatus { installed: found.is_some(), version: found.and_then(|f| f.version) })
     })
     .await
 }

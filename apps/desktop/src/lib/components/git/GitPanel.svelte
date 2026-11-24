@@ -17,6 +17,7 @@
   import { sessions, worktrees } from '$lib/stores';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
+  import RefusedFolder from '../workspace/RefusedFolder.svelte';
   import RepoRow from './RepoRow.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();
@@ -30,6 +31,8 @@
 
   let pstate = $derived(git.state(projectId));
   let list = $derived(pstate?.list ?? null);
+  // What the workspace guard refuses is not listed, and the panel says why.
+  let refusedRepos = $derived(pstate?.error ? [] : (list?.refusedRepos ?? []));
   let live = $derived(chat ? sessions.get(chat.session.id) : undefined);
   let chatFolder = $derived(
     chat
@@ -104,8 +107,12 @@
       <p class="px-2.5 py-1 text-[12px] text-muted-foreground select-text">
         {list.problemDetail ?? list.problem}
       </p>
+    {:else if list?.refused}
+      <RefusedFolder reason={list.refused} />
     {:else if list && list.repos.length === 0}
-      <p class="px-2.5 py-1 text-[12px] text-faint">{t('git.panel.none')}</p>
+      {#if refusedRepos.length === 0}
+        <p class="px-2.5 py-1 text-[12px] text-faint">{t('git.panel.none')}</p>
+      {/if}
     {:else if single}
       <RepoRow
         {projectId}
@@ -155,5 +162,8 @@
         <p class="px-2.5 py-1 text-[11.5px] text-faint">{t('git.panel.more', { count: list.more })}</p>
       {/if}
     {/if}
+    {#each refusedRepos as entry (entry.path)}
+      <RefusedFolder reason={entry.reason} repository={entry.rel || entry.path} />
+    {/each}
   </div>
 </div>

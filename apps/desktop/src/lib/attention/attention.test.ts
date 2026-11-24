@@ -399,15 +399,19 @@ describe('sign-in expiry (B2 CLN-13)', () => {
 });
 
 describe('"Claude Code updated: re-verify" (W2-04)', () => {
-  const info = (version: string | null) => ({ version, verifiedVersion: '2.1.330' });
+  const info = (version: string | null) => ({ version, verifiedVersion: '2.1.331' });
 
-  it('shows for another version than the verified one, once per version', () => {
-    expect(cliNotice(info('2.1.330'), null)).toBeNull();
+  it('shows for a version newer than the verified one, once per version', () => {
+    expect(cliNotice(info('2.1.331'), null)).toBeNull();
     expect(cliNotice(info(null), null)).toBeNull();
-    expect(cliNotice(info('2.1.400'), null)).toEqual({ version: '2.1.400', verified: '2.1.330' });
+    expect(cliNotice(info('2.1.400'), null)).toEqual({ version: '2.1.400', verified: '2.1.331' });
     // Dismissed for 2.1.400: gone; the next version shows again.
     expect(cliNotice(info('2.1.400'), '2.1.400')).toBeNull();
-    expect(cliNotice(info('2.1.401'), '2.1.400')).toEqual({ version: '2.1.401', verified: '2.1.330' });
+    expect(cliNotice(info('2.1.401'), '2.1.400')).toEqual({ version: '2.1.401', verified: '2.1.331' });
+    // F1: a user still on 2.1.330 (the gate admits it) sees no note: nothing updated.
+    expect(cliNotice(info('2.1.330'), null)).toBeNull();
+    expect(cliNotice(info('2.2.0'), null)).not.toBeNull();
+    expect(cliNotice(info('2.1.332-beta'), null)).not.toBeNull();
   });
 
   it("a chat's live cliVersionChanged reads the CLI facts again", async () => {

@@ -21,6 +21,17 @@ describe('which view opens a file (W3-06b)', () => {
     expect(hasSource('html')).toBe(true);
     expect(hasSource('pdf')).toBe(false);
     // Office files and the rest open with their own app: never rendered in the webview.
+    for (const name of ['a.glb', 'b.GLTF', 'c.obj', 'd.stl', 'e.ply', 'f.fbx', 'g.3mf', 'h.vrm'])
+      expect(viewerOf(name), name).toBe('model');
+    for (const name of ['a.step', 'b.STP', 'c.iges', 'd.igs', 'e.brep', 'f.brp'])
+      expect(viewerOf(name), name).toBe('cad');
+    // A material file is text; the 3D formats not read yet say what they are.
+    expect(viewerOf('scene.mtl', { kind: 'model3d', size: 10 })).toBeNull();
+    expect(viewerOf('a.ifc', { kind: 'model3d', size: 10 })).toBe('external');
+    expect(hasSource('model', 'a.obj') && hasSource('model', 'a.gltf') && hasSource('cad', 'a.step')).toBe(
+      true,
+    );
+    expect(hasSource('model', 'a.glb') || hasSource('model', 'a.stl')).toBe(false);
     for (const name of ['b.docx', 'c.xlsx', 'd.zip', 'e.tiff']) expect(viewerOf(name), name).toBe('external');
     // Code and text: the file tab.
     expect(viewerOf('src/main.rs')).toBeNull();
@@ -42,6 +53,8 @@ describe('which view opens a file (W3-06b)', () => {
     expect(openAs('shot.png', null, true)).toEqual({ kind: 'preview', viewer: 'image' });
     expect(openAs('app.log', null, true)).toEqual({ kind: 'preview', viewer: 'lines' });
     expect(openAs('main.rs', null, true)).toEqual({ kind: 'file' });
+    expect(openAs('part.obj', null, true)).toEqual({ kind: 'file' });
+    expect(openAs('part.stl', null, true)).toEqual({ kind: 'preview', viewer: 'model' });
     expect(hasSource('svg')).toBe(true);
     expect(hasSource('image')).toBe(false);
     expect(mayNotPlay('movie.mkv')).toBe(true);

@@ -137,8 +137,9 @@ impl ChatShared {
 
     /// One init's capabilities and version: the control client gates on them from now on,
     /// the profile's record takes them, and a version the profile has not reported before
-    /// (or, without a record, one other than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
-    /// one notice and a `cliVersionChanged` event (brief §8.2; once per profile and version).
+    /// (or, without a record, one newer than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
+    /// a `cliVersionChanged` event, with one notice while it is newer than the verified one
+    /// (brief §8.2; once per profile and version).
     pub(super) fn note_init(
         &self,
         proc: &Proc,
@@ -156,16 +157,18 @@ impl ChatShared {
         }
         let version = report.cli_version;
         tracing::info!(session = %self.id, %profile, version, "Claude Code reports another version");
-        out.push(app_event(
-            &self.id,
-            EventKind::Notification,
-            json!({
-                "message": crate::reports::version_notice(&version),
-                "level": "notice",
-                "source": "dardanus",
-                "code": "cliVersionChanged",
-            }),
-        ));
+        if crate::reports::newer_than_verified(&version) {
+            out.push(app_event(
+                &self.id,
+                EventKind::Notification,
+                json!({
+                    "message": crate::reports::version_notice(&version),
+                    "level": "notice",
+                    "source": "dardanus",
+                    "code": "cliVersionChanged",
+                }),
+            ));
+        }
         out.push(app_event(
             &self.id,
             EventKind::CliVersionChanged,
@@ -257,13 +260,7 @@ impl ChatShared {
         self.publish(out);
         proc.stop_requested.store(true, Ordering::Release);
         if graceful {
-            drop(lock(&proc.stdin).take());
-            let child = Arc::clone(&proc.child);
-            tokio::task::spawn_blocking(move || {
-                if child.wait(Some(REFUSAL_GRACE)).is_none() {
-                    child.terminate();
-                }
-            });
+            self.close_input(proc, REFUSAL_GRACE);
         } else {
             proc.child.terminate();
         }
@@ -271,7 +268,7 @@ impl ChatShared {
         proc.ready.send_replace(true);
     }
 
-    pub(super) async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, String>) {
+    pub(super) async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, stream::Refusal>) {
         let mut out = Vec::new();
         match &result {
             Ok(r) => {
@@ -342,14 +339,14 @@ impl ChatShared {
                         shared.publish(vec![app_event(
                             &shared.id,
                             EventKind::Other("settingsReported".into()),
-                            json!({ "effort": effective.effort, "ultracode": effective.ultracode }),
+                            effective.payload(),
                         )]);
                     }
                 });
             }
             Err(e) => {
                 proc.ready.send_replace(true);
-                tracing::debug!(session = %self.id, error = %e, "initialize was refused; continuing without it");
+                tracing::debug!(session = %self.id, error = %e.message, "initialize was refused; continuing without it");
             }
         }
         let mut st = lock(&self.state);

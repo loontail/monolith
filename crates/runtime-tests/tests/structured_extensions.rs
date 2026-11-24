@@ -68,6 +68,33 @@ fn status_of(servers: &[Value], name: &str) -> Option<String> {
     servers.iter().find(|s| s["name"] == name).and_then(|s| s["status"].as_str()).map(str::to_string)
 }
 
+/// F12 (V1): three `commands_changed` while the account's skills load are one event with the
+/// last list, after `initialize`'s; a list that stayed the same is none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn commands_that_change_while_skills_load_reach_the_chat_once() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_COMMANDS_CHANGED", "grow")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let has = |e: &dardanus_core::Event, name: &str| {
+        e.payload["commands"].as_array().unwrap().iter().any(|c| c["name"] == name)
+    };
+    let grown =
+        rec.wait("the grown list", |e| is_other(e, "commandsChanged") && has(e, "anthropic-skills:skill-1")).await;
+    assert!(has(&grown, "anthropic-skills:skill-3"), "the last list");
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    rec.drain().await;
+    assert_eq!(rec.seen.iter().filter(|e| is_other(e, "commandsChanged")).count(), 2, "initialize's, then one");
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2600)).await;
+    rec.drain().await;
+    assert_eq!(rec.seen.iter().filter(|e| is_other(e, "commandsChanged")).count(), 1, "nothing changed");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 /// A started chat that has run one turn (2.1.330's init comes with the first message).
 async fn chat_after_a_turn(h: &Harness) -> (ChatSession, Recorder) {
     let profile = h.signed_in_profile().await;

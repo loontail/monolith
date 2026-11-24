@@ -56,20 +56,17 @@ impl Chat {
             "tool_use",
             2,
         )?;
-        // shape: field meanings from PY `ToolPermissionContext`; the wording is the fake's.
-        let ask = Ask {
-            decision_reason: Some("Running a workflow requires approval".into()),
-            decision_reason_type: Some("other"),
-            title: Some(format!("Claude wants to run the workflow {NAME}")),
-            display_name: Some("Workflow".into()),
-            description: Some(DESCRIPTION.into()),
-            ..Ask::default()
+        // V1 (o2-ultracode:43): the script's description, no reason and no suggestions.
+        let ask = Ask { description: Some(DESCRIPTION.into()), ..Ask::default() };
+        let suggestions = if self.legacy.permission {
+            let rules = json!([{ "toolName": "Workflow", "ruleContent": NAME }]);
+            json!([
+                { "type": "addRules", "rules": rules, "behavior": "allow", "destination": "localSettings" },
+                { "type": "addRules", "rules": rules, "behavior": "allow", "destination": "session" }
+            ])
+        } else {
+            json!([])
         };
-        let rules = json!([{ "toolName": "Workflow", "ruleContent": NAME }]);
-        let suggestions = json!([
-            { "type": "addRules", "rules": rules, "behavior": "allow", "destination": "localSettings" },
-            { "type": "addRules", "rules": rules, "behavior": "allow", "destination": "session" }
-        ]);
         match self.permission("Workflow", &input, suggestions, &call, ask)? {
             Decision::Allow { .. } => self.launch_workflow(&call, notes),
             Decision::Deny(message) => {

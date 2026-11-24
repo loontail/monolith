@@ -164,7 +164,7 @@
       data-task-stop
       onclick={stop}
     >
-      <Square class="size-3" />{t('activity.stop')}
+      <Square class="size-3" />{t(stopping ? 'activity.row.stopping' : 'activity.stop')}
     </button>
   {/if}
   {#if open}

@@ -207,6 +207,10 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'turn.failed.execution': 'An error occurred while it ran.',
   'turn.failed.budget': 'It reached the budget limit.',
   'turn.failed.other': 'Claude Code reported an error.',
+  'turn.start': 'Claude Code did not start.',
+  'turn.start.notFound':
+    'It does not find this conversation in the account’s folder. The chat stays readable here.',
+  'turn.start.other': 'It refused to start this chat.',
 
   'notice.compacting': 'Compacting the conversation…',
   'notice.compacted': 'Conversation compacted',

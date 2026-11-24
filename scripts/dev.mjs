@@ -3,15 +3,15 @@
 //
 // Without DARDANUS_DEV_PORT it runs exactly that command (Vite on 1420). With
 // DARDANUS_DEV_PORT=<port> (roadmap 2.1: a second app beside the user's) Vite listens on
-// <port> with HMR on <port>+1 (apps/desktop/vite.config.js reads the same variable), and
-// `tauri dev --config` points the devUrl and the dev CSP at them; the override file goes
+// <port> with HMR on <port>+1 (apps/desktop/vite.config.js reads the same variable, for the
+// page's CSP too), and `tauri dev --config` points the devUrl at it; the override file goes
 // to target/dev-ports/. Other arguments are passed on to `tauri dev` unchanged.
 //
 //   pnpm dev [<tauri dev arguments>]
 //   scripts\clean-env.ps1 -- DARDANUS_HOME=<root> DARDANUS_DEV_PORT=1441 pnpm dev
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devServerPorts, tauriDevOverride } from './lib/dev-ports.mjs';
@@ -36,8 +36,7 @@ try {
 
 const tauriArgs = ['-C', 'apps/desktop', 'tauri', 'dev'];
 if (ports.isolated) {
-  const conf = JSON.parse(readFileSync(join(root, 'apps', 'desktop', 'src-tauri', 'tauri.conf.json'), 'utf8'));
-  const override = tauriDevOverride(ports.port, conf.app.security.devCsp);
+  const override = tauriDevOverride(ports.port);
   const dir = join(root, 'target', 'dev-ports');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `tauri.dev-port-${ports.port}.json`);

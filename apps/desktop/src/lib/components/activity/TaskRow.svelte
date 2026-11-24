@@ -71,6 +71,7 @@
     completed: 'activity.status.completed',
     failed: 'activity.status.failed',
     stopped: 'activity.status.stopped',
+    ended: 'activity.status.ended',
   };
   const CONFIRM: Partial<Record<BackgroundTask['kind'], MessageKey>> = {
     agent: 'activity.row.confirm.agent',
@@ -82,6 +83,7 @@
     const out: string[] = [];
     // A running task is in the background unless it says otherwise (the turn's own call).
     if (running) {
+      if (stopping) out.push(t('activity.row.stopping'));
       if (!task.background) out.push(t('activity.row.foreground'));
     } else out.push(t(STATUS[task.status as Exclude<BackgroundTask['status'], 'running'>]));
     if (facts.tools !== null)
@@ -121,7 +123,7 @@
         <LoaderCircle class="size-[14px] animate-spin text-muted-foreground" />
       {:else if task.status === 'failed'}
         <CircleX class="size-[14px] text-state-error" />
-      {:else if task.status === 'stopped'}
+      {:else if task.status === 'stopped' || task.status === 'ended'}
         <CircleStop class="size-[14px] text-muted-foreground" />
       {:else}
         <CircleCheck class="size-[14px] text-state-done" />
@@ -148,7 +150,7 @@
         data-task-stop
         onclick={() => stop(false)}
       >
-        <Square class="size-3" />{stopping ? t('activity.row.stopping') : t('activity.row.stop')}
+        <Square class="size-3" />{t('activity.row.stop')}
       </button>
     {/if}
   </div>

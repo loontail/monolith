@@ -12,6 +12,8 @@ const APP: &str = "http://tauri.localhost";
 static FILES: &[(&str, &[u8])] = &[
     ("html/assets/main.js", b"export {};"),
     ("html/index.html", b"<!doctype html><title>html</title>"),
+    ("model/assets/worker.js", b"self.onmessage = () => {};"),
+    ("model/index.html", b"<!doctype html><title>model</title>"),
     ("pdf/assets/main.js", b"export {};"),
     ("pdf/index.html", b"<!doctype html><title>pdf</title>"),
     ("pdf/pdfjs/cmaps/78-H.bcmap", b"\x01\x02"),
@@ -42,7 +44,7 @@ fn directives(csp: &str) -> std::collections::BTreeMap<String, Vec<String>> {
 fn the_bundle_list_is_sorted() {
     assert!(FILES.windows(2).all(|w| w[0].0 < w[1].0));
     assert!(pages().is_built());
-    assert!(!Pages::new(&FILES[..2], &[]).is_built(), "the PDF page is missing");
+    assert!(!Pages::new(&FILES[..4], &[]).is_built(), "the PDF page is missing");
 }
 
 #[test]
@@ -50,9 +52,10 @@ fn each_page_has_its_own_policy() {
     let ancestors = format!("{APP} tauri://localhost");
     let pdf = directives(&Page::Pdf.csp(&ancestors));
     let html = directives(&Page::Html.csp(&ancestors));
+    let model = directives(&Page::Model.csp(&ancestors));
     let own = |p: &str| format!("{ORIGIN}/{p}/");
 
-    for (name, d) in [("pdf", &pdf), ("html", &html)] {
+    for (name, d) in [("pdf", &pdf), ("html", &html), ("model", &model)] {
         assert_eq!(d["default-src"], ["'none'"], "{name}");
         assert_eq!(d["frame-ancestors"], [APP, "tauri://localhost"], "{name}");
         assert_eq!(d["object-src"], ["'none'"], "{name}");
@@ -79,6 +82,14 @@ fn each_page_has_its_own_policy() {
     assert_eq!(html["worker-src"], ["'none'"]);
     assert_eq!(html["img-src"], ["blob:", "data:"]);
     assert!(!html.contains_key("frame-src"), "the nested static document is a srcdoc frame (default-src applies)");
+    // The 3D view (W5-04): wasm decoders and its worker from its folder, capability URLs; no
+    // image, font or media address at all (textures are decoded from bytes).
+    assert_eq!(model["script-src"], [own("model"), "'wasm-unsafe-eval'".to_owned()]);
+    assert_eq!(model["worker-src"], [own("model")], "no blob: workers");
+    assert_eq!(model["connect-src"], [own("model"), "http://dardanus-fs.localhost/c/".to_owned()]);
+    for none in ["img-src", "font-src", "media-src", "frame-src"] {
+        assert_eq!(model[none], ["'none'"], "{none}");
+    }
     assert!(
         !Page::Html.csp(&ancestors).contains("wasm-unsafe-eval"),
         "'wasm-unsafe-eval' only where a viewer loads wasm (L10)"
@@ -89,7 +100,7 @@ fn each_page_has_its_own_policy() {
 fn every_answer_carries_its_page_policy_workers_and_errors_included() {
     let p = pages();
     for (path, _) in FILES {
-        let page = if path.starts_with("pdf/") { Page::Pdf } else { Page::Html };
+        let page = Page::ALL.into_iter().find(|p| path.starts_with(p.folder())).unwrap();
         let s = p.serve("GET", &format!("{ORIGIN}/{path}"), false);
         assert_eq!(s.status, 200, "{path}");
         assert_eq!(s.header("Content-Security-Policy"), Some(page.csp(&p.ancestors).as_str()), "{path}");
@@ -104,6 +115,11 @@ fn every_answer_carries_its_page_policy_workers_and_errors_included() {
     assert_eq!(worker.header("Content-Type"), Some("text/javascript; charset=utf-8"));
     assert!(
         worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/pdf/")
+    );
+    let worker = get("/model/assets/worker.js");
+    assert!(
+        worker.header("Content-Security-Policy").unwrap().contains("connect-src http://dardanus-view.localhost/model/"),
+        "the model's worker takes its policy from its own response"
     );
     assert_eq!(get("/pdf/pdfjs/wasm/openjpeg.wasm").header("Content-Type"), Some("application/wasm"));
     // Errors carry a policy too.
@@ -193,6 +209,7 @@ fn frames_navigate_to_the_viewer_origin_only() {
     for uri in [
         "http://dardanus-view.localhost/pdf/",
         "http://dardanus-view.localhost/html/index.html?x",
+        "http://dardanus-view.localhost/model/",
         "about:blank",
         "about:srcdoc",
     ] {
@@ -243,9 +260,9 @@ fn the_status_is_unavailable_until_installed() {
 }
 
 /// The build embedded by build.rs, when one was made (`pnpm -C apps/desktop/src-viewers
-/// build`; the gate's svelte-check step builds and checks it too): only the two pages'
-/// folders, no Liberation fonts (GPL with a font exception, L12), nothing of pdf.js's
-/// scripting (QuickJS), no source maps.
+/// build`; the gate's svelte-check step builds and checks it too): only the pages' folders, no
+/// Liberation fonts (GPL with a font exception, L12), nothing of pdf.js's scripting (QuickJS),
+/// no source maps; the 3D page's licences and its two reviewed wasm files.
 #[test]
 fn the_embedded_build_holds_only_reviewed_files() {
     let p = Pages::embedded(&[APP.to_owned()]);
@@ -254,15 +271,26 @@ fn the_embedded_build_holds_only_reviewed_files() {
         eprintln!("no viewer build embedded; the svelte-check step checks dist/");
         return;
     }
-    assert!(p.is_built(), "both pages' index.html");
+    assert!(p.is_built(), "every page's index.html");
     for f in &files {
-        assert!(f.starts_with("pdf/") || f.starts_with("html/"), "{f}");
+        assert!(Page::of(f).is_some(), "{f}");
+        if f.starts_with("model/") && f.ends_with(".wasm") {
+            assert!(f.contains("/draco_decoder-") || f.contains("/basis_transcoder-"), "{f}");
+        }
         let lower = f.to_ascii_lowercase();
         assert!(!lower.contains("liberation"), "{f}: Liberation fonts are GPL (L12)");
         assert!(!lower.contains("quickjs") && !lower.contains("sandbox"), "{f}: no PDF scripting");
         assert!(!lower.ends_with(".map"), "{f}");
     }
-    for needed in ["pdf/pdfjs/pdf.worker.min.mjs", "pdf/pdfjs/LICENSE", "pdf/pdfjs/standard_fonts/LICENSE_FOXIT"] {
+    for needed in [
+        "pdf/pdfjs/pdf.worker.min.mjs",
+        "pdf/pdfjs/LICENSE",
+        "pdf/pdfjs/standard_fonts/LICENSE_FOXIT",
+        "model/licences/LICENSE-three.txt",
+        "model/licences/LICENSE-fflate.txt",
+        "model/licences/LICENSE-meshoptimizer.txt",
+        "model/licences/LICENSE-Apache-2.0.txt",
+    ] {
         assert!(files.contains(&needed), "{needed}");
     }
 }
@@ -272,14 +300,14 @@ fn the_embedded_build_holds_only_reviewed_files() {
 #[test]
 fn the_main_csp_frames_the_view_origin_only() {
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
-    for key in ["csp", "devCsp"] {
-        let csp = conf["app"]["security"][key].as_str().unwrap();
-        let d = directives(csp);
-        assert_eq!(d["frame-src"], [ORIGIN], "{key}");
-        assert!(!d["script-src"].iter().any(|s| s.contains("wasm")), "{key}: 'wasm-unsafe-eval' only in viewer pages");
-        assert!(!d["connect-src"].iter().any(|s| s.contains("dardanus-view")), "{key}: bytes go over IPC");
-        assert!(!d.get("child-src").is_some_and(|v| v.iter().any(|s| s != "'none'")), "{key}");
-    }
+    let d = directives(conf["app"]["security"]["csp"].as_str().unwrap());
+    assert_eq!(d["frame-src"], [ORIGIN]);
+    assert!(!d["script-src"].iter().any(|s| s.contains("wasm")), "'wasm-unsafe-eval' only in viewer pages");
+    assert!(!d["connect-src"].iter().any(|s| s.contains("dardanus-view")), "bytes go over IPC");
+    assert!(!d.get("child-src").is_some_and(|v| v.iter().any(|s| s != "'none'")));
+    // The dev page has the same policy: Vite sends it (scripts/lib/dev-csp.mjs). Tauri would
+    // not send a `devCsp` on desktop.
+    assert!(conf["app"]["security"]["devCsp"].is_null(), "one policy, in `csp`");
 }
 
 /// The live frame probe (`node scripts/frame-probe.mjs`) ran against this Tauri stack and
@@ -300,7 +328,7 @@ fn the_frame_probe_ran_on_this_tauri_stack() {
     }
     assert_eq!(
         record["app"], "embedded assets, the shipped CSP",
-        "run the probe on a debug build with embedded assets (`tauri build --debug --no-bundle`): `tauri dev` loads \n         the Vite server directly, without the app's CSP"
+        "run the probe on a debug build with embedded assets (`tauri build --debug --no-bundle`): `tauri dev` loads \n         the Vite server's page, not the embedded one"
     );
     let checks = record["checks"].as_array().unwrap();
     for check in checks {
@@ -319,6 +347,10 @@ fn the_frame_probe_ran_on_this_tauri_stack() {
         "loopback-escapes-closed",
         "eval-blocked",
         "capability-url-streams",
+        "model-ipc-blocked",
+        "model-worker-policy",
+        "model-no-network",
+        "model-hostile-stays-responsive",
     ] {
         assert!(checks.iter().any(|c| c["id"] == id), "the probe record has no {id}");
     }

@@ -15,6 +15,7 @@ import {
   interactionCard,
   permissionCard,
   planCard,
+  questionCard,
   ruleCard,
   subagentCard,
 } from '$lib/dev/mocks/cards';
@@ -27,7 +28,9 @@ import { chat } from '$lib/testing';
 import { DIFF_ROW_CAP, editDiffs, foldContext, lineDiff, MAX_DIFF_CELLS, MAX_SYNC_CELLS } from './diff';
 import {
   answerFor,
+  askDescription,
   askedBecause,
+  askTitle,
   capText,
   cardGuard,
   cardHeadline,
@@ -41,6 +44,7 @@ import {
   QUESTION_FREE_TEXT_VERIFIED,
   withOtherAnswers,
 } from './model';
+import { formModel } from './schemaForm';
 
 const NOW = 1_800_000_000_000;
 const entry = (request: InteractionRequest, extra: Partial<CardEntry> = {}): CardEntry => ({
@@ -398,13 +402,91 @@ describe('plans (ux-audit P1-6)', () => {
     expect(planApproval(own, 'acceptEdits')).toEqual({ optionId: 'approve-mode-0', thenMode: null });
   });
 
-  it('free text after "Other…" waits for V1 (QUESTION_FREE_TEXT_VERIFIED)', () => {
-    expect(QUESTION_FREE_TEXT_VERIFIED).toBe(false);
-    expect(withOtherAnswers({ q0: 'WebGL' }, { q0: 'Canvas 2D' })).toEqual({ q0: 'WebGL' });
-    expect(withOtherAnswers({ q0: 'WebGL', q1: ['vitest'] }, { q0: ' Canvas 2D ', q1: '' }, true)).toEqual({
+  it('free text after "Other…" goes as the answer (V1, QUESTION_FREE_TEXT_VERIFIED)', () => {
+    expect(QUESTION_FREE_TEXT_VERIFIED).toBe(true);
+    expect(withOtherAnswers({ q0: 'WebGL' }, { q0: 'Canvas 2D' }, false)).toEqual({ q0: 'WebGL' });
+    expect(withOtherAnswers({ q0: 'WebGL', q1: ['vitest'] }, { q0: ' Canvas 2D ', q1: '' })).toEqual({
       q0: 'Canvas 2D',
       q1: ['vitest'],
     });
+    // Where several may be picked, the own words join them.
+    expect(withOtherAnswers({ q1: ['vitest'] }, { q1: 'playwright' })).toEqual({
+      q1: ['vitest', 'playwright'],
+    });
+    expect(withOtherAnswers({}, { q1: 'playwright' })).toEqual({ q1: 'playwright' });
+  });
+
+  it("a question's form offers its labels and the user's own words (F1)", () => {
+    const own = { type: 'string', minLength: 1, maxLength: 4000 };
+    const labels = (...l: string[]) => ({ anyOf: [{ type: 'string', enum: l }, own] });
+    const model = formModel({
+      type: 'object',
+      properties: {
+        q0: { ...labels('Red', 'Blue'), title: 'Which color?', 'x-optionDescriptions': ['Bold', 'Calm'] },
+        q1: { type: 'array', items: labels('a', 'b'), minItems: 1, 'x-optionDescriptions': ['A', ''] },
+        q2: { type: 'string', enum: ['x'] },
+      },
+      required: ['q0', 'q1', 'q2'],
+    });
+    expect(model.supported).toBe(true);
+    expect(model.fields.map((f) => [f.key, f.kind, f.freeText])).toEqual([
+      ['q0', 'choice', { maxLength: 4000 }],
+      ['q1', 'multiChoice', { maxLength: 4000 }],
+      ['q2', 'choice', null],
+    ]);
+    expect(model.fields[0]?.choices).toEqual([
+      { value: 'Red', label: 'Red', description: 'Bold' },
+      { value: 'Blue', label: 'Blue', description: 'Calm' },
+    ]);
+    expect(model.fields[1]?.choices[0]?.description).toBe('A');
+    // The card shows the field under each question that takes the user's own words.
+    const card = html(entry(questionCard('s1', NOW)));
+    expect(card).toContain('data-question-other="q0"');
+    expect(card).toContain('data-question-other="q1"');
+    expect(card).not.toContain('data-card-note');
+  });
+});
+
+describe('a card without the CLI’s own sentence reads well (F16)', () => {
+  // V1: no `title`, `display_name` is the tool's name.
+  const real = (tool: string, input: Record<string, string>, extra: Record<string, string> = {}) => ({
+    ...permissionCard('s1', NOW),
+    title: tool,
+    payload: {
+      ...(permissionCard('s1', NOW).payload as Record<string, never>),
+      toolName: tool,
+      toolInput: input,
+      displayName: tool,
+      displayTitle: null,
+      ...extra,
+    },
+  });
+
+  it('names what it asks for; the eyebrow names the tool', () => {
+    const bash = html(entry(real('Bash', { command: 'touch local.txt' })));
+    expect(bash).toMatch(/<h3[^>]*>\s*Run a command\s*<\/h3>/u);
+    expect(bash).toMatch(/normal-case">\s*Bash/u);
+    expect(html(entry(real('Read', { file_path: 'C:\\x\\a.txt' })))).toMatch(/Read a file\s*<\/h3>/u);
+    // A tool of its own keeps its name; a display name that says more wins.
+    expect(html(entry(real('mcp__db__query', {})))).toMatch(/mcp__db__query\s*<\/h3>/u);
+    expect(askTitle({ tool: 'Bash', displayTitle: null, displayName: 'Bash command' })).toEqual({
+      text: 'Bash command',
+    });
+    expect(
+      askTitle({ tool: 'Bash', displayTitle: 'Claude wants to run ls', displayName: 'Bash' }),
+    ).toBeNull();
+  });
+
+  it('does not repeat the command or the path as its description', () => {
+    const described = (tool: string, input: Record<string, string>, description: string | null) =>
+      askDescription({ tool, input, description });
+    expect(described('Bash', { command: 'ping -n 100 127.0.0.1' }, 'ping -n 100 127.0.0.1')).toBeNull();
+    expect(described('Bash', { command: 'touch a' }, 'Create empty file a')).toBe('Create empty file a');
+    expect(described('Bash', { command: 'touch a', description: 'Create a' }, null)).toBe('Create a');
+    const path = 'C:\\Users\\<user>\\AppData\\x\\extra.txt';
+    expect(described('Read', { file_path: path }, '~\\AppData\\x\\extra.txt')).toBeNull();
+    expect(described('Read', { file_path: path }, path)).toBeNull();
+    expect(described('Read', { file_path: path }, null)).toBeNull();
   });
 });
 

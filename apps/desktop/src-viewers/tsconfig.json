@@ -10,7 +10,15 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
+    "allowJs": true,
     "types": ["vite/client"]
   },
-  "include": ["pdf/**/*.ts", "html/**/*.ts", "shared/**/*.ts", "../src/lib/viewers/protocol.ts"]
+  "include": [
+    "vitest.config.ts",
+    "pdf/**/*.ts",
+    "html/**/*.ts",
+    "model/**/*.ts",
+    "shared/**/*.ts",
+    "../src/lib/viewers/protocol.ts"
+  ]
 }

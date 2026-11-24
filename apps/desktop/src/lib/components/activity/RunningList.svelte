@@ -163,7 +163,11 @@
                   {name.title}
                 </span>
               </span>
-              {#if row.known}
+              {#if stopping}
+                <span class="shrink-0 text-[11px] text-muted-foreground" data-running-stopping>
+                  {t('activity.row.stopping')}
+                </span>
+              {:else if row.known}
                 {@const elapsed = taskFacts(task, now).elapsedMs}
                 {#if elapsed >= 1000}
                   <span class="shrink-0 text-[11px] text-faint tabular-nums">{formatElapsed(elapsed)}</span>

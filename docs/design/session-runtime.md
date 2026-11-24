@@ -152,7 +152,7 @@ All commands are typed (tauri-specta, `src/lib/ipc/bindings.ts`). Errors are `Co
 | `session_set_permission_mode` | `sessionId`, `mode` (`default`, `acceptEdits`, `plan`) | `ApplyResult` | |
 | `chat_rename` | `sessionId`, `title` (1-200) | | |
 | `profile_idle_chats` | `profileId` | `IdleChat[] { sessionId, title }` | the account's running chats that pass `may_close` (chat-structured.md §1); a read |
-| `profile_stop_idle_chats` | `profileId`, `sessionIds` | `StopIdleResult { stopped, skipped }` | "Stop idle chats of <account>" (the user's click): closes their stdin, waits `stop_grace`; the UI retries its launch once |
+| `profile_stop_idle_chats` | `profileId`, `sessionIds` | `StopIdleResult { stopped, skipped }` | "Stop idle chats of <account>" (the user's click): closes their stdin, waits for their end (the job ends what outlives `stop_grace`); the UI retries its launch once |
 | `project_trust_status` | `projectId` | `TrustStatus { trusted, fingerprint, items, blocking, acceptedAt, folder }` | |
 | `project_trust_accept` | `projectId`, `fingerprint` | `TrustStatus` | `trustChanged`, `projectApiKeyHelper` |
 | `interactions_open` | `sessionId?` | `InteractionRequest[]` | the Inbox when `null` |

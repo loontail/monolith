@@ -55,7 +55,7 @@ pub enum AccountKind {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AccountMeta {
-    /// The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+    /// The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
     /// `team`); `None` before any chat of the account ran.
     pub plan: Option<String>,
     /// When a chat last reported it.
@@ -99,7 +99,7 @@ pub(crate) fn note_plan(rt: &Runtime, profile: &ProfileId, plan: &str, at: Times
 
 /// `[a-z_]{1,32}` (the adapter's check, again before anything is stored).
 fn valid_plan(plan: &str) -> bool {
-    (1..=32).contains(&plan.len()) && plan.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+    dardanus_adapter_claude::stream::plan_word(plan)
 }
 
 /// The kind the user picked, with the organization questions (ignored for a personal

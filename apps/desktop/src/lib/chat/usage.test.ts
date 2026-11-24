@@ -5,6 +5,7 @@
 // `/context` and `/usage` answers as tables; C5 (limits inform).
 
 import { render } from 'svelte/server';
+import { en } from '$lib/i18n/en';
 import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
@@ -205,6 +206,9 @@ describe('effective effort', () => {
     const html = render(UsageTab, { props: { session, cwd: null } }).body;
     expect(html).toContain('capped at High');
     expect(html).toContain('data-effort-gap="capped"');
+    // F9: which model's window it is (plan mode on Haiku answers with two models).
+    expect(html).toContain(en['usage.contextNote']);
+    expect(en['usage.ring.note']).toMatch(/its model’s window/u);
   });
 });
 
@@ -255,6 +259,30 @@ describe('plan limits', () => {
       ev('rateLimitUpdated', { status: 'allowed', resetsAt: 1_800_000_000, rateLimitType: 'five_hour' }),
     );
     expect(allowed).toMatchObject({ limits: [{ usedPercent: null, resetsAt: 1_800_000_000_000 }] });
+    // F4: 2.1.331 reports every window, each with its use.
+    const all = parse(
+      ev('rateLimitUpdated', {
+        status: 'allowed',
+        resetsAt: 1_800_000_000_000,
+        utilization: 0.1,
+        rateLimitType: 'seven_day',
+        windows: [
+          { window: 'seven_day', utilization: 0.1, resetsAt: 1_800_000_000_000, status: 'allowed' },
+          { window: 'five_hour', utilization: 0.34, resetsAt: 1_700_000_000_000, status: 'allowed' },
+        ],
+      }),
+    );
+    expect(all).toMatchObject({
+      limits: [
+        { window: 'seven_day', usedPercent: 10, status: 'allowed' },
+        { window: 'five_hour', usedPercent: 34, resetsAt: 1_700_000_000_000 },
+      ],
+    });
+    expect(
+      parse(ev('rateLimitUpdated', { windows: [{ window: 'five_hour', utilization: 1.04 }] })),
+    ).toMatchObject({
+      limits: [{ window: 'five_hour', usedPercent: 104 }],
+    });
     const plan = parse(
       ev('planUsageReported', {
         available: true,
