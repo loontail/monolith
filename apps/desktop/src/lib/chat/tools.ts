@@ -364,13 +364,15 @@ export function toolView(tool: ToolLike, cwd: string | null, diffs: EditDiff[] |
       const name = workflowName(f, structured);
       const status = str(structured?.status) ?? '';
       const background = /launch|running|background|async/iu.test(status);
-      return view(
+      const v = view(
         'workflow',
         name,
         name,
         background ? { key: 'tool.note.inBackground' } : null,
         oneLine(structured?.summary),
       );
+      // Launched, not run: it works on in the background.
+      return background && tool.phase === 'done' ? { ...v, verb: 'tool.workflow.started' } : v;
     }
     case 'skill': {
       const name = (str(f.skill) ?? str(f.name) ?? '').replace(/^\//u, '');

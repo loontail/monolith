@@ -256,7 +256,11 @@ describe('the 2.1.330 tools have rows of their own (E10 = P25)', () => {
           },
         },
       ),
-    ).toMatchObject({ target: 'deep-review', note: { key: 'tool.note.inBackground' } });
+    ).toMatchObject({
+      verb: 'tool.workflow.started',
+      target: 'deep-review',
+      note: { key: 'tool.note.inBackground' },
+    });
     expect(view('ScheduleWakeup', 'schedule', { delaySeconds: 600, reason: 'the build runs' })).toMatchObject(
       {
         verb: 'tool.wakeup.done',

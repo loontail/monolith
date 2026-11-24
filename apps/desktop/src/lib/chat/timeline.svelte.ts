@@ -1201,7 +1201,8 @@ const compact = (row: { kind: string; item?: ChatItem }): boolean =>
     (row.item.kind === 'tool' ||
       row.item.kind === 'thinking' ||
       row.item.kind === 'subagent' ||
-      row.item.kind === 'denial'));
+      row.item.kind === 'denial' ||
+      (row.item.kind === 'notice' && row.item.notice === 'warning')));
 
 /**
  * The rows of a list of items. `folded` leaves out more items: an answered card that its

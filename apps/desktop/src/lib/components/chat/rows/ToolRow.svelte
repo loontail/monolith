@@ -91,7 +91,8 @@
         </span>
         <code class="min-w-0 truncate font-mono text-[12.5px] text-body">{tool.name}</code>
         {#if status === 'writing'}
-          <span class="shrink-0 text-faint tabular-nums" data-input-bytes>
+          <!-- "Writing Write… 12 KB": the ellipsis joins the name. -->
+          <span class="-ml-1.5 shrink-0 text-faint tabular-nums" data-input-bytes>
             …{tool.inputBytes >= 1024 ? ` ${formatBytes(tool.inputBytes)}` : ''}
           </span>
         {/if}

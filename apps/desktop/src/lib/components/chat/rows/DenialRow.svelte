@@ -22,7 +22,7 @@
   <ShieldX class="size-[15px] shrink-0 text-muted-foreground" aria-hidden="true" />
   <span class="flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
     <span class="shrink-0 text-muted-foreground">{t(denialLabel(item.denial))}</span>
-    <code class="shrink-0 font-mono text-[12.5px] text-body">{item.toolName}</code>
+    <span class="shrink-0 text-body">{item.toolName}</span>
     {#if reason}
       <span class="min-w-0 truncate text-faint" data-denial-reason>· <VisibleText text={reason} /></span>
     {/if}

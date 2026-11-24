@@ -45,7 +45,8 @@
 </script>
 
 {#snippet outputBlock()}
-  {#if tool.phase !== 'running'}
+  <!-- A denied call has no output: its denial above says what happened. -->
+  {#if tool.phase !== 'running' && !tool.denial}
     {#if tool.error}
       <p
         class="flex items-center gap-1.5 border-b border-state-error/15 bg-state-error/[0.07] px-3.5 py-1.5 text-[11.5px] font-medium text-state-error"
@@ -196,7 +197,7 @@
       </div>
       <pre
         class="max-h-56 overflow-auto border-b border-border px-3.5 pb-2.5 font-mono text-[12px] leading-[1.6] whitespace-pre-wrap text-muted-foreground select-text [overflow-wrap:anywhere]">{input.text}</pre>
-      {#if tool.phase !== 'running'}
+      {#if tool.phase !== 'running' && !tool.denial}
         <div class="px-3.5 pt-2 pb-0.5 text-[11px] font-medium text-faint">{t('tool.output')}</div>
       {/if}
       {@render outputBlock()}
