@@ -1467,6 +1467,33 @@ const SCENARIOS = {
     await page.locator('[data-server-action="signIn"]').first().click();
     await pause(page, 4000);
   },
+  // W3-02c live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
+  // tab's breakdown then names the agent's source; the `/` menu grouped, then with the
+  // command just sent first.
+  'live-chips': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'skill agent screenshot');
+    await pause(page, 6000);
+  },
+  'live-chips-usage': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Usage');
+    await pause(page, 3000);
+  },
+  'live-slash': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 400);
+  },
+  'live-slash-recent': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, '/review the bridge changes');
+    await pause(page, 4000);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 400);
+  },
   'live-usage-ring': async (page) => {
     await SCENARIOS['live-chat'](page);
     for (let i = 1; i <= 4; i++) {
