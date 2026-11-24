@@ -1635,17 +1635,21 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
-  // W3-14 live (after live-start): the Files tree opens README.md in the editor, a line is
+  // W3-14 live (after live-start, in a project with src/main.rs): the Files tree opens
+  // src/main.rs in the editor (README.md would open W3-06b's Markdown preview), a line is
   // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
   'live-editor': async (page) => {
     await SCENARIOS['live-chat'](page);
     if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
     await pause(page, 800);
-    await page.locator('[data-file-row="README.md"]').dblclick();
+    if (!(await page.locator('[data-file-row="src/main.rs"]').count()))
+      await page.locator('[data-file-row="src"]').click();
+    await pause(page, 500);
+    await page.locator('[data-file-row="src/main.rs"]').dblclick();
     await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
     await page.locator('[data-editor-pane] .cm-content').click();
     await page.keyboard.press('Control+End');
-    await page.keyboard.type('Edited in Dardanus.');
+    await page.keyboard.type('// Edited in Dardanus.');
     await pause(page, 200);
   },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
