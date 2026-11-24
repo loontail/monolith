@@ -99,8 +99,9 @@
         {/each}
       </ul>
       <p class="mt-1.5 text-[11.5px] text-faint">
-        {t('attention.account.note')}{#if reported !== null}
-          · {t('attention.account.asOf', { time: formatWhen(reported, now) })}{/if}
+        {t('attention.account.note')}{#if reported !== null}{' · '}{t('attention.account.asOf', {
+            time: formatWhen(reported, now),
+          })}{/if}
       </p>
     {/if}
   </div>

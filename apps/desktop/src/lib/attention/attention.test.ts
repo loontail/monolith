@@ -226,6 +226,34 @@ describe('notifications: needs you and finished (W3-11)', () => {
     expect(w.notified).toHaveLength(1);
   });
 
+  it('"finished" waits for the turn that delivers a background result, then comes once', async () => {
+    const w = world();
+    await running(w, 's1');
+    const cli = (state: string) => ev('s1', 'sessionStateChanged', { state });
+    w.emit(
+      's1',
+      cli('running'),
+      status('s1', 'working'),
+      taskStarted('s1', 'a1'),
+      liveSet('s1', ['a1']),
+      turn('s1'),
+      status('s1', 'idle'),
+    );
+    // The agent ends; the CLI is still running: it delivers the result in a turn of its own.
+    w.emit('s1', ev('s1', 'taskEnded', { taskId: 'a1', status: 'completed' }), liveSet('s1', []));
+    await Promise.resolve();
+    expect(w.notified).toEqual([]);
+    w.emit(
+      's1',
+      status('s1', 'working'),
+      turn('s1', { origin: { kind: 'task-notification' } }),
+      status('s1', 'idle'),
+      cli('idle'),
+    );
+    await Promise.resolve();
+    expect(w.notified.map((n) => n.kind)).toEqual(['finished']);
+  });
+
   it('"finished" waits for a queued turn and is not sent for a failed one or a waiting card', async () => {
     const w = world();
     await running(w, 's1');

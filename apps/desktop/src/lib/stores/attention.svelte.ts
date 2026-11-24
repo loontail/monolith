@@ -6,8 +6,10 @@
 // - Needs you: a card opened (once per card).
 // - Finished: a turn completed, the chat is not working any more (a queued message keeps it
 //   working), no card waits and none of its background tasks runs (amendments CLM-52); while
-//   one runs it waits for the last one to end. Scheduled wakeups and crons are not tasks
-//   that run, so they do not hold it back.
+//   one runs it waits for the last one to end. It also waits while the CLI says its session
+//   is `running` (`session_state_changed`): after a background agent ends, the CLI runs a
+//   turn of its own to deliver the result, and only then is the chat done. Scheduled wakeups
+//   and crons are not tasks that run, so they do not hold it back.
 // - Both only with their switch on and while the window is not focused; the core checks both
 //   again and builds the text from the store (the chat's name and the tool only).
 // - A click (`activate`) only opens the chat and shows the card: nothing here can answer a
@@ -100,6 +102,8 @@ export class AttentionStore implements SessionPart {
       return;
     }
     if (this.#deps.running(session.id) > 0) return;
+    // The CLI goes on by itself (a task notification's turn follows); its `idle` says done.
+    if (session.parts.activity.cliState === 'running') return;
     this.#pending.delete(session.id);
     this.#notify('finished', session.id, null);
   }
