@@ -102,7 +102,7 @@ impl EngineError {
             EngineError::Tampered(_) => "browserTampered",
             EngineError::NoTab => "noTab",
             EngineError::TabLimit => "tabLimit",
-            EngineError::Blocked(_) => "addressBlocked",
+            EngineError::Blocked(reason) => reason.code(),
             EngineError::Deadline => "browserTimeout",
             EngineError::Stopped => "browserStopped",
             EngineError::WrongThread => "wrongThread",
@@ -496,7 +496,7 @@ mod tests {
 
     #[test]
     fn errors_have_codes() {
-        assert_eq!(EngineError::Blocked(BlockReason::Vendor).code(), "addressBlocked");
+        assert_eq!(EngineError::Blocked(BlockReason::Vendor).code(), "blockedVendor");
         assert_eq!(EngineError::Blocked(BlockReason::Vendor).to_string(), "the address is blocked: vendor");
         assert_eq!(EngineError::Unsupported.code(), "browserUnsupported");
     }

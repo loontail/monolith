@@ -36,7 +36,7 @@ pub use crate::engine::{
     BrowserEngine, Chord, CloseReason, EngineCapabilities, EngineConfig, EngineError, EngineEvent, EngineResult,
     HistoryAction, LoadError, OpenTab, PixelRect, Refused, SharedPolicy, TabContent, TabId, TabInfo, WindowHandle,
 };
-pub use crate::grant::{EnvironmentCleared, GuardProof, UserClick};
+pub use crate::grant::{BrowserClick, EnvironmentCleared, GuardProof};
 pub use crate::identity::{Identity, IdentityPrefs};
 pub use crate::local::{LocalFile, LocalFiles, LocalSite};
 pub use crate::policy::{BlockReason, ManagedBrowser, SiteClass, UrlPolicy, parse_address};

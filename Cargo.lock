@@ -806,6 +806,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "dardanus-adapter-claude",
+ "dardanus-browser",
  "dardanus-core",
  "dardanus-git",
  "dardanus-lsp-manager",

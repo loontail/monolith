@@ -5,7 +5,7 @@
 //!   one chat, or always.
 //! - **The permission mode is not an input.** Nothing here takes one, so Auto, Plan, "don't
 //!   ask" and bypass change nothing (D4: "required in every permission mode, bypass included").
-//! - Only a [`UserClick`] grants or revokes; agents can only ask ([`Access::NeedsApproval`]).
+//! - Only a [`BrowserClick`] grants or revokes; agents can only ask ([`Access::NeedsApproval`]).
 //! - An approval never opens what [`UrlPolicy`] refuses: vendor hosts, the app's own hosts and
 //!   ports, other schemes. Such an origin cannot be granted, and the check comes first.
 //! - A chat's own dev servers (session-local ports) and local pages need no approval; every
@@ -20,7 +20,7 @@ use dardanus_core::{RequestId, SessionId, Timestamp};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::grant::UserClick;
+use crate::grant::BrowserClick;
 use crate::identity::Identity;
 use crate::policy::{BlockReason, RequestKind, SiteClass, TabScope, UrlPolicy};
 
@@ -172,7 +172,7 @@ impl ApprovalBook {
     /// lifetime replaces the narrower one.
     pub fn grant(
         &mut self,
-        _click: &UserClick,
+        _click: &BrowserClick,
         policy: &UrlPolicy,
         new: NewApproval,
         now: Timestamp,
@@ -206,7 +206,7 @@ impl ApprovalBook {
     }
 
     /// The user's click revokes an approval.
-    pub fn revoke(&mut self, _click: &UserClick, id: ApprovalId) -> bool {
+    pub fn revoke(&mut self, _click: &BrowserClick, id: ApprovalId) -> bool {
         let before = self.approvals.len();
         self.approvals.retain(|a| a.id != id);
         self.approvals.len() != before
@@ -297,8 +297,8 @@ mod tests {
         Identity::Account(ProfileId::new("work1234"))
     }
 
-    fn click() -> UserClick {
-        UserClick::clicked("test")
+    fn click() -> BrowserClick {
+        BrowserClick::clicked("test")
     }
 
     fn new(u: &str, scope: Scope, lifetime: Lifetime) -> NewApproval {

@@ -1,6 +1,6 @@
 //! Proofs of what allows something (C11, C12; the pattern of `dardanus_lsp_manager::grant`).
 //!
-//! - [`UserClick`]: the user clicked in the window. Only the desktop's `#[tauri::command]`
+//! - [`BrowserClick`]: the user clicked in the window. Only the desktop's `#[tauri::command]`
 //!   handlers create one; it is never stored. Approving a site, revoking one and changing an
 //!   identity's choices need it, so nothing that arrives on another route (an MCP call, a
 //!   bridge event) can do any of these.
@@ -9,14 +9,14 @@
 
 /// The user's click in the window for one IPC command.
 #[derive(Debug)]
-pub struct UserClick {
+pub struct BrowserClick {
     command: &'static str,
 }
 
-impl UserClick {
+impl BrowserClick {
     /// The proof for one click; `command` names the IPC command it came through (logs).
-    pub fn clicked(command: &'static str) -> UserClick {
-        UserClick { command }
+    pub fn clicked(command: &'static str) -> BrowserClick {
+        BrowserClick { command }
     }
 
     pub fn command(&self) -> &'static str {

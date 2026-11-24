@@ -120,6 +120,22 @@ impl BlockReason {
             BlockReason::NewWindow => "newWindow",
         }
     }
+
+    /// The error code of a refused address (the UI words the message from it).
+    pub fn code(self) -> &'static str {
+        match self {
+            BlockReason::Invalid => "blockedInvalid",
+            BlockReason::Scheme => "blockedScheme",
+            BlockReason::Credentials => "blockedCredentials",
+            BlockReason::Vendor => "blockedVendor",
+            BlockReason::AppHost => "blockedAppHost",
+            BlockReason::AppPort => "blockedAppPort",
+            BlockReason::LocalPage => "blockedLocalPage",
+            BlockReason::Offline => "blockedOffline",
+            BlockReason::Managed => "blockedManaged",
+            BlockReason::NewWindow => "blockedNewWindow",
+        }
+    }
 }
 
 /// What the tab may load.
@@ -642,6 +658,8 @@ mod tests {
             BlockReason::NewWindow,
         ] {
             assert_eq!(serde_json::to_value(reason).unwrap(), reason.as_str());
+            let code = format!("blocked{}{}", reason.as_str()[..1].to_uppercase(), &reason.as_str()[1..]);
+            assert_eq!(reason.code(), code);
         }
     }
 }

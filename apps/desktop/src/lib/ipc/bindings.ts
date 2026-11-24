@@ -716,11 +716,44 @@ export const commands = {
 	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
 	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
+	/**
+	 *  What the pane can do here, why it would not start, its identities and its open tabs.
+	 *  Starts nothing.
+	 */
+	browserStatus: (options?: InvokeOptions) => typedError<BrowserStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_status", undefined, options)),
+	/**
+	 *  Opens a tab as `identity`, at `address` as the user typed it (without one, a blank page).
+	 *  The first tab of an identity starts its browser. The tab shows once `browser_place` puts
+	 *  it on screen.
+	 */
+	browserOpen: (identity: Identity, address: string | null, options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_open", { identity, address }, options)),
+	/**
+	 *  Opens an HTML file of a workspace root as a local page: its folder through the file guard,
+	 *  on an origin of its own, offline.
+	 */
+	browserOpenFile: (root: RootId, path: string, options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_open_file", { root, path }, options)),
+	/**  Closes a tab. */
+	browserClose: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_close", { tab }, options)),
+	/**
+	 *  Navigates a tab to an address as the user typed it. Refused addresses come back as
+	 *  `blocked…` codes; nothing is sent to a search engine.
+	 */
+	browserNavigate: (tab: TabId, address: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_navigate", { tab, address }, options)),
+	/**  Back, forward, reload or stop. */
+	browserHistory: (tab: TabId, action: HistoryAction, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_history", { tab, action }, options)),
+	/**
+	 *  Puts the pane at `rect` (CSS pixels in the window) and shows `active` there; null for
+	 *  either hides it. The rectangle is cut to the window.
+	 */
+	browserPlace: (rect: PaneRect | null, active: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active }, options)),
+	/**  Moves the keyboard focus into a tab's page (the user's action in the pane's UI). */
+	browserFocus: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
 };
 
 /** Events */
 export const events = {
 	attentionActivated: makeEvent<AttentionActivated_Serialize, AttentionActivated_Deserialize>("attention-activated"),
+	browserChanged: makeEvent<BrowserChanged_Serialize, BrowserChanged_Deserialize>("browser-changed"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
@@ -933,6 +966,86 @@ export type BaseOption_Serialize = {
 
 export type BlockKind = "permission" | "question" | "auth" | "dialog" | "other";
 
+/**  Why an address is refused. `as_str` is the stable code in events and logs. */
+export type BlockReason = 
+/**  Not an address the parser understands. */
+"invalid" | 
+/**  A scheme the pane does not load. */
+"scheme" | 
+/**  A user name or password in the address. */
+"credentials" | 
+/**  An Anthropic or OpenAI host. */
+"vendor" | 
+/**  One of the app's own hosts. */
+"appHost" | 
+/**  One of the app's own ports. */
+"appPort" | 
+/**  A local page's host asked for from somewhere else. */
+"localPage" | 
+/**  A local page asked for something outside its own host. */
+"offline" | 
+/**  The organization's policy (`disableBrowserExternalNavigation`). */
+"managed" | 
+/**  A new window the user did not open, or one this tab may not open. */
+"newWindow";
+
+/**
+ *  Emitted (event name `browser-changed`) to the main window: what the engine reported since
+ *  the last one, oldest first.
+ */
+export type BrowserChanged = BrowserChanged_Serialize | BrowserChanged_Deserialize;
+
+/**
+ *  Emitted (event name `browser-changed`) to the main window: what the engine reported since
+ *  the last one, oldest first.
+ */
+export type BrowserChanged_Deserialize = {
+	events: EngineEvent_Deserialize[],
+	/**  Refusals left out because there were too many at once. */
+	dropped: number,
+};
+
+/**
+ *  Emitted (event name `browser-changed`) to the main window: what the engine reported since
+ *  the last one, oldest first.
+ */
+export type BrowserChanged_Serialize = {
+	events: EngineEvent_Serialize[],
+	/**  Refusals left out because there were too many at once. */
+	dropped: number,
+};
+
+/**  The pane as the UI shows it. */
+export type BrowserStatus = BrowserStatus_Serialize | BrowserStatus_Deserialize;
+
+/**  The pane as the UI shows it. */
+export type BrowserStatus_Deserialize = {
+	capabilities: EngineCapabilities,
+	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
+	refusals: string[],
+	/**  One per account, then the clean one. */
+	identities: IdentityView[],
+	tabs: TabInfo_Deserialize[],
+	/**  The managed keys in force. */
+	managed: ManagedBrowser,
+	/**  Managed settings may apply that Dardanus cannot read. */
+	managedUnknown: boolean,
+};
+
+/**  The pane as the UI shows it. */
+export type BrowserStatus_Serialize = {
+	capabilities: EngineCapabilities,
+	/**  Why the pane will not start now (the start guard's reasons); empty when it will. */
+	refusals: string[],
+	/**  One per account, then the clean one. */
+	identities: IdentityView[],
+	tabs: TabInfo_Serialize[],
+	/**  The managed keys in force. */
+	managed: ManagedBrowser,
+	/**  Managed settings may apply that Dardanus cannot read. */
+	managedUnknown: boolean,
+};
+
 export type BuildInfo = BuildInfo_Serialize | BuildInfo_Deserialize;
 
 export type BuildInfo_Deserialize = {
@@ -1113,6 +1226,14 @@ export type ChoiceView_Serialize = {
 	mcp: McpViewReadView_Serialize | null,
 };
 
+/**  A key chord the host keeps (`key` is a Windows virtual-key code). */
+export type Chord = {
+	ctrl: boolean,
+	shift: boolean,
+	alt: boolean,
+	key: number,
+};
+
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
 export type CliInfo_Deserialize = {
@@ -1166,6 +1287,15 @@ export type CliInfo_Serialize = {
 	 */
 	verifiedVersion: string,
 };
+
+/**  Why a tab closed. */
+export type CloseReason = 
+/**  The host closed it. */
+"host" | 
+/**  The page closed itself (`window.close()`). */
+"page" | 
+/**  The identity's browser process ended. */
+"browserEnded";
 
 /**
  *  The error of every runtime command. `code` is stable (e.g. "identityMismatch",
@@ -1360,6 +1490,69 @@ export type EncodingSource =
 "guess" | 
 /**  The caller named it ("Reopen with encoding"). */
 "requested";
+
+/**
+ *  What an engine can do. A feature whose flag is off is not offered; the flags an agent tool
+ *  needs are on only once the engine implements them (W5-01).
+ */
+export type EngineCapabilities = {
+	/**  Tabs placed inside the main window. */
+	tabs: boolean,
+	/**  A separate data folder and process tree per identity. */
+	identities: boolean,
+	/**  InPrivate identities. */
+	inPrivate: boolean,
+	/**  Local pages through the engine's own request handler. */
+	localPages: boolean,
+	/**  A picture of a tab (the freeze-frame under an overlay). */
+	capture: boolean,
+	/**  The engine's processes end with the app, whatever still runs in them. */
+	endsWithApp: boolean,
+	/**
+	 *  Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
+	 *  on session-local sites, an isolated script world.
+	 */
+	trustedInput: boolean,
+	axTree: boolean,
+	networkLog: boolean,
+	responseBodies: boolean,
+	isolatedWorld: boolean,
+};
+
+/**  What the engine tells its host. */
+export type EngineEvent = EngineEvent_Serialize | EngineEvent_Deserialize;
+
+/**  What the engine tells its host. */
+export type EngineEvent_Deserialize = 
+/**  A tab opened (a popup included) or changed. */
+{ kind: "tab"; tab: TabInfo_Deserialize } | { kind: "closed"; tab: TabId; reason: CloseReason } | 
+/**
+ *  A page asked for something it did not get. `host` is the host asked for, when there is
+ *  one (never a path or query).
+ */
+{ kind: "refused"; tab: TabId; what: Refused; reason?: BlockReason | null; host?: string | null } | 
+/**  A chord of [`EngineConfig::chords`] pressed in the page. */
+{ kind: "accelerator"; tab: TabId; chord: Chord } | 
+/**  Tab leaves the page (the host moves its focus, forwards or backwards). */
+{ kind: "focusLeaves"; tab: TabId; forward: boolean } | 
+/**  The page got the keyboard focus. */
+{ kind: "focused"; tab: TabId };
+
+/**  What the engine tells its host. */
+export type EngineEvent_Serialize = 
+/**  A tab opened (a popup included) or changed. */
+{ kind: "tab"; tab: TabInfo_Serialize } | { kind: "closed"; tab: TabId; reason: CloseReason } | 
+/**
+ *  A page asked for something it did not get. `host` is the host asked for, when there is
+ *  one (never a path or query).
+ */
+{ kind: "refused"; tab: TabId; what: Refused; reason: BlockReason | null; host: string | null } | 
+/**  A chord of [`EngineConfig::chords`] pressed in the page. */
+{ kind: "accelerator"; tab: TabId; chord: Chord } | 
+/**  Tab leaves the page (the host moves its focus, forwards or backwards). */
+{ kind: "focusLeaves"; tab: TabId; forward: boolean } | 
+/**  The page got the keyboard focus. */
+{ kind: "focused"; tab: TabId };
 
 /**  The majority line ending of a text. */
 export type Eol = "lf" | "crlf" | "cr" | 
@@ -1938,6 +2131,9 @@ export type GitRefKind = "branch" | "remote" | "tag";
 
 export type GitWrite = "stage" | "unstage" | "commit" | "amend" | "switch" | "branchCreate";
 
+/**  Back, forward, reload, stop. */
+export type HistoryAction = "back" | "forward" | "reload" | "stop";
+
 export type HookPlan = HookPlan_Serialize | HookPlan_Deserialize;
 
 export type HookPlan_Deserialize = {
@@ -2004,6 +2200,21 @@ export type HostInfo_Serialize = {
 	attached: boolean,
 };
 
+/**  Who a tab browses as. */
+export type Identity = 
+/**
+ *  The identity of a Dardanus account: a normal profile. Its data goes when Dardanus
+ *  closes unless the user chose to keep it ([`IdentityPrefs::keep_data`]).
+ */
+{ kind: "account"; id: ProfileId } | 
+/**  No account: InPrivate, never kept. */
+{ kind: "clean" } | 
+/**
+ *  Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
+ *  Never offered as a choice, so a local page sees no account's cookies.
+ */
+{ kind: "localPages" };
+
 /**  What a profile's login looked like when it was added (brief 5.3). */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
 
@@ -2025,6 +2236,15 @@ export type IdentityPin_Serialize = {
 	/**  Salted hash of the account e-mail, only if the CLI reports one. */
 	emailHash: string | null,
 	pinnedAt: Timestamp,
+};
+
+/**  One identity the user can pick. */
+export type IdentityView = {
+	identity: Identity,
+	/**  InPrivate: nothing is written to disk. */
+	inPrivate: boolean,
+	/**  "Keep cookies after Dardanus closes". */
+	keepData: boolean,
 };
 
 /**  One chat the cap refusal offers to stop. */
@@ -2359,6 +2579,9 @@ export type LineagePage_Serialize = {
 /**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
 export type LinkKind = "junction" | "symlink";
 
+/**  Why a page did not load. */
+export type LoadError = "certificate" | "notFound" | "refused" | "timeout" | "disconnected" | "other";
+
 /**  How a sign-in runs. */
 export type LoginMode = 
 /**
@@ -2368,6 +2591,20 @@ export type LoginMode =
 "browser" | 
 /**  The CLI's own sign-in in an embedded console (the fallback). */
 "console";
+
+/**
+ *  The managed keys the pane mirrors (C8; docs/design/policy.md). Read by the adapter's
+ *  policy reader; only names cross this boundary.
+ */
+export type ManagedBrowser = {
+	/**
+	 *  `disableBrowserExternalNavigation: true`: pages, frames and new windows outside this
+	 *  machine are refused, for the user and for agents.
+	 */
+	blockExternal: boolean,
+	/**  `browserExternalPageTools: "disabled"`: agent tools are refused outside this machine. */
+	externalToolsOff: boolean,
+};
 
 /**  What an Extensions view's call (or an MCP click) did. */
 export type McpViewReadView = McpViewReadView_Serialize | McpViewReadView_Deserialize;
@@ -2483,6 +2720,14 @@ export type Overview_Serialize = {
 	lastCheck: number | null,
 	/**  Bytes the store uses. */
 	diskUse: number,
+};
+
+/**  The pane's rectangle in the window, in CSS pixels. */
+export type PaneRect = {
+	x: number | null,
+	y: number | null,
+	width: number | null,
+	height: number | null,
 };
 
 /**  One rule with its source. */
@@ -3113,6 +3358,9 @@ export type RefView_Serialize = {
 	/**  The worktree folder this branch is checked out in. */
 	worktree: string | null,
 };
+
+/**  What a page asked for and did not get. */
+export type Refused = "navigation" | "frame" | "newWindow" | "request" | "download" | "permission" | "dialog" | "certificate" | "clientCertificate" | "signInPrompt" | "externalScheme" | "notification" | "screenCapture" | "saveAs";
 
 /**  What a reload did. */
 export type ReloadView = ReloadView_Serialize | ReloadView_Deserialize;
@@ -4016,6 +4264,57 @@ export type StorageMode =
 "database" | 
 /**  Settings last until the app exits (the database is not available). */
 "memory";
+
+/**  A tab of this run. */
+export type TabId = number;
+
+/**
+ *  One tab as the host shows it. `url` and `title` are the page's: untrusted text, cut and
+ *  without control characters.
+ */
+export type TabInfo = TabInfo_Serialize | TabInfo_Deserialize;
+
+/**
+ *  One tab as the host shows it. `url` and `title` are the page's: untrusted text, cut and
+ *  without control characters.
+ */
+export type TabInfo_Deserialize = {
+	id: TabId,
+	identity: Identity,
+	/**  The tab whose page opened it. */
+	opener?: TabId | null,
+	/**  A local page (offline). */
+	local: boolean,
+	url: string,
+	title: string,
+	loading: boolean,
+	canGoBack: boolean,
+	canGoForward: boolean,
+	error?: LoadError | null,
+	/**  Its page process died; a reload starts it again. */
+	crashed: boolean,
+};
+
+/**
+ *  One tab as the host shows it. `url` and `title` are the page's: untrusted text, cut and
+ *  without control characters.
+ */
+export type TabInfo_Serialize = {
+	id: TabId,
+	identity: Identity,
+	/**  The tab whose page opened it. */
+	opener: TabId | null,
+	/**  A local page (offline). */
+	local: boolean,
+	url: string,
+	title: string,
+	loading: boolean,
+	canGoBack: boolean,
+	canGoForward: boolean,
+	error: LoadError | null,
+	/**  Its page process died; a reload starts it again. */
+	crashed: boolean,
+};
 
 /**  One page of a CSV or TSV file. */
 export type TablePage = TablePage_Serialize | TablePage_Deserialize;
