@@ -15,6 +15,9 @@
 //! - **Writes** (W3-14): saving text with its encoding and a version check (`write.rs`), and
 //!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`). Writes never
 //!   follow a link, the root's own folders included.
+//! - **Quick open and find in files** (W4-05): a file index per folder kept current by the
+//!   watcher and ranked by frizbee (`index.rs`), and search and replace with ripgrep's crates
+//!   over the same parallel walk (`walk.rs`, `search.rs`).
 //!
 //! Nothing here logs a path or file contents (brief §9.5): errors are [`FsErrorCode`]s, and
 //! the few log lines carry root ids and counts.
@@ -24,15 +27,21 @@
 pub mod deny;
 mod gitignore;
 pub mod guard;
+#[cfg(windows)]
+mod index;
 pub mod kinds;
 mod lines;
 #[cfg(windows)]
 pub mod ops;
 pub mod paths;
 pub mod roots;
+#[cfg(windows)]
+pub mod search;
 mod table;
 pub mod text;
 pub mod thumb;
+#[cfg(windows)]
+mod walk;
 pub mod watch;
 #[cfg(windows)]
 mod win;
@@ -43,6 +52,7 @@ pub mod write;
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
 
 use dardanus_core::RootId;
@@ -61,7 +71,17 @@ use crate::roots::Root;
 /// libraries under this crate log event paths and patterns at debug and trace level
 /// (notify logs every event path), and usvg logs `<image href>` values at warn level,
 /// which brief §9.5 keeps out of logs.
-pub const LOG_DIRECTIVES: &[&str] = &["notify=info", "ignore=info", "globset=info", "usvg=off", "resvg=off"];
+/// grep-regex logs the search pattern at debug and trace level (W4-05).
+pub const LOG_DIRECTIVES: &[&str] = &[
+    "notify=info",
+    "ignore=info",
+    "globset=info",
+    "grep_regex=info",
+    "grep_searcher=info",
+    "grep_matcher=info",
+    "usvg=off",
+    "resvg=off",
+];
 
 /// Results of this crate.
 pub type FsResult<T> = Result<T, FsErrorCode>;
@@ -141,6 +161,12 @@ pub struct Workspace {
     lines: Mutex<Cache<lines::LineIndex>>,
     tables: Mutex<Cache<table::TableIndex>>,
     watchers: watch::Watchers,
+    /// The file indexes for quick open (W4-05).
+    #[cfg(windows)]
+    indexes: index::Indexes,
+    /// Running searches' cancel flags (W4-05).
+    searches: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    next_search: AtomicU64,
     /// The user's locale as a hint for the encoding guess.
     tld: Option<Vec<u8>>,
 }
@@ -158,17 +184,32 @@ impl Workspace {
             lines: Mutex::new(Cache::default()),
             tables: Mutex::new(Cache::default()),
             watchers: watch::Watchers::default(),
+            #[cfg(windows)]
+            indexes: index::Indexes::default(),
+            searches: Mutex::new(HashMap::new()),
+            next_search: AtomicU64::new(0),
             tld,
         }
     }
 
     /// Replaces the deny rules (a profile was added or removed). Running watchers keep the
-    /// rules they started with.
+    /// rules they started with; the file indexes are dropped when a protected place changed.
     pub fn set_rules(&self, spec: &DenyRulesSpec) {
         let fresh = Arc::new(DenyRules::resolve(spec));
-        if let Ok(mut r) = self.rules.write() {
-            *r = fresh;
+        let changed = match self.rules.write() {
+            Ok(mut r) => {
+                let changed = !r.same_places(&fresh);
+                *r = fresh;
+                changed
+            }
+            Err(_) => false,
+        };
+        #[cfg(windows)]
+        if changed {
+            self.indexes.clear(self);
         }
+        #[cfg(not(windows))]
+        let _ = changed;
     }
 
     fn rules(&self) -> Arc<DenyRules> {
@@ -238,6 +279,8 @@ impl Workspace {
         if let Ok(mut t) = self.tables.lock() {
             t.entries.retain(|((r, _), _)| !gone.contains(r));
         }
+        #[cfg(windows)]
+        self.indexes.forget(&gone, self);
         self.watchers.forget(&gone);
     }
 
@@ -278,15 +321,39 @@ impl Workspace {
 impl Workspace {
     /// A small file read whole through the guard (`.gitignore`), or `None`.
     fn read_small(&self, root: &Arc<Root>, siblings: &[Arc<Root>], rel: &str, cap: u64) -> Option<String> {
-        use std::io::Read;
-        let r = guard::resolve(&self.rules(), root, siblings, rel).ok()?;
-        if r.info.is_dir() || r.info.size > cap {
-            return None;
-        }
-        let mut f = win::reopen_read(&r.handle).ok()?;
-        let mut buf = Vec::new();
-        f.by_ref().take(cap).read_to_end(&mut buf).ok()?;
-        Some(String::from_utf8_lossy(&buf).into_owned())
+        walk::read_small(&self.rules(), root, siblings, rel, cap)
+    }
+
+    /// Quick open (W4-05): the best `limit` paths of the root's index for `query` (folders
+    /// too when `dirs`, for the composer's `@` picker). The first call starts the index; until
+    /// its first walk is done the answer covers what it found so far (`complete: false`).
+    pub fn quick_open(
+        &self,
+        id: &RootId,
+        query: &str,
+        limit: usize,
+        dirs: bool,
+    ) -> FsResult<dardanus_core::search::QuickOpenResult> {
+        let (root, siblings) = self.find(id)?;
+        let rules = self.rules();
+        let source = index::Source { rules: Arc::clone(&rules), root: Arc::clone(&root), siblings };
+        let ix = self.indexes.get(source, self)?;
+        index::query(&ix, &rules, &root, query, limit, dirs)
+    }
+
+    /// Everything a root's index holds now (folders marked) and whether its first walk is
+    /// done; starts the index like a query. For tests.
+    #[doc(hidden)]
+    pub fn index_entries(&self, id: &RootId) -> FsResult<(Vec<(String, bool)>, bool)> {
+        let (root, siblings) = self.find(id)?;
+        let source = index::Source { rules: self.rules(), root, siblings };
+        let ix = self.indexes.get(source, self)?;
+        Ok(index::entries(&ix))
+    }
+
+    /// Roots with a file index (tests and diagnostics).
+    pub fn indexed_roots(&self) -> usize {
+        self.indexes.count()
     }
 
     /// Lists a folder (lazily, one level). Protected entries are left out; links are
@@ -649,6 +716,24 @@ impl Workspace {
     /// Roots with a running watcher (for tests and diagnostics).
     pub fn watched_roots(&self) -> usize {
         self.watchers.watched()
+    }
+}
+
+#[cfg(windows)]
+impl index::Host for Workspace {
+    fn subscribe(
+        &self,
+        root: &RootId,
+        tx: std::sync::mpsc::Sender<dardanus_core::workspace::FsChangeBatch>,
+    ) -> Option<WatchId> {
+        let sink: Sink = Arc::new(move |batch| {
+            let _ = tx.send(batch);
+        });
+        self.watch(root, sink).ok()
+    }
+
+    fn unsubscribe(&self, watch: WatchId) {
+        self.unwatch(watch);
     }
 }
 

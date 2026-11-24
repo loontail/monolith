@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use common::{SECRET, corpus, mklink_j, write};
+use dardanus_core::search::{ReplaceFile, SearchEvent, SearchOptions};
 use dardanus_core::workspace::{RootKind, SaveEncoding};
 use dardanus_workspace::RootSpec;
 
@@ -116,6 +117,30 @@ fn no_path_name_content_or_token_is_logged() {
     let _ = c.ws.copy(r, &file, ".claude.json");
     let _ = c.ws.trash(r, &[".mcp.json".into(), format!("{name}-out/secret.txt")], 0);
     let _ = c.ws.trash(r, &["sub".into()], 0);
+    // W4-05's quick open, search and replace, allowed and refused.
+    let _ = c.ws.quick_open(r, name, 10, true);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let opts = SearchOptions { pattern: SECRET.into(), include_ignored: true, ..Default::default() };
+    let mut found = Vec::new();
+    let _ = c.ws.search(r, &opts, &cancel, &mut |e| {
+        if let SearchEvent::Files { files } = e {
+            found.extend(files);
+        }
+    });
+    assert!(found.iter().any(|f| f.path == file), "the search found the file");
+    let _ = c.ws.search(r, &SearchOptions { regex: true, ..opts.clone() }, &cancel, &mut |_| {});
+    let _ = c.ws.search(
+        r,
+        &SearchOptions { regex: true, pattern: format!("({SECRET}"), ..opts.clone() },
+        &cancel,
+        &mut |_| {},
+    );
+    let replace: Vec<ReplaceFile> = found
+        .iter()
+        .map(|f| ReplaceFile { path: f.path.clone(), version: f.version.clone(), lines: vec![1] })
+        .chain([ReplaceFile { path: ".credentials.json".into(), version: read.version.clone(), lines: vec![1] }])
+        .collect();
+    let _ = c.ws.replace(r, &opts, &format!("{name}-replacement"), &replace);
     write(&c.proj.join(format!("{name}-2.txt")), SECRET);
     write(&c.proj.join(".git").join("HEAD"), "ref: x\n");
     std::thread::sleep(Duration::from_millis(400));

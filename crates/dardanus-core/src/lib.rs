@@ -16,6 +16,7 @@ pub mod paths;
 pub mod permissions;
 pub mod policy;
 pub mod redact;
+pub mod search;
 pub mod workspace;
 
 pub use adapter::{

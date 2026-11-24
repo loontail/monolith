@@ -24,6 +24,17 @@ W3-14 adds (all in `ipc/acl_commands.rs`):
 | `fs_copy(root, from, to)` | — | Duplicate; files only. |
 | `fs_trash(root, paths)` | — | One Recycle Bin operation for all of them; `unavailable` on a volume without a Recycle Bin. |
 
+W4-05 adds (`src-tauri/src/workspace/search.rs`; types in `dardanus-core/src/search.rs`):
+
+| Command | Returns | Notes |
+|---|---|---|
+| `ws_quick_open(root, query, limit, dirs)` | `QuickOpenResult` | The best `limit` (at most 200) paths with the matched UTF-16 positions; `dirs` adds folders. The first call starts the index; while `complete` is false the UI asks again. An empty query lists the root's own entries. |
+| `ws_search(root, options, onEvent)` | search id | `invalidPattern` for a bad pattern or glob, before anything runs. `SearchEvent`s: `files` batches at least 16 ms apart, then `done` with the summary (transient; nothing is stored). |
+| `ws_search_cancel(search)` | — | `done` still arrives, `cancelled`. |
+| `ws_replace(root, options, replacement, files)` | `ReplaceOutcome[]` | Each file with the version its results carried and the lines the user kept. Per file: the count, or a code (`conflict`, `lossy`, `readOnly`, `denied`, …). |
+
+The walk, the index, what is never searched and the replace rules are ADR 0012 "Quick open and find in files (W4-05)".
+
 The write path (the chain held without delete sharing, view-only files, the version check, `ReplaceFileW`) is ADR 0012 "Writes (W3-14)". Errors never carry a path.
 
 ## Protocols
@@ -39,6 +50,7 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `dardanus-fs`.
 - `lib/workspace/editor/setup.ts`: `EDITOR_EXTENSIONS`, the editor's extension registry. Each entry `{id, build(ctx)}` gets its own compartment; `ctx` has the band, whether the file is read-only and its name. W4-02, W4-03, W4-04, W4-10 and W5-09 add a line here, never in `CodeEditor.svelte`.
 - `stores/layout.svelte.ts`: `closeHooks` (W3-14 holds tabs with unsaved files), `forceClose`, `retarget` (a renamed file's tab).
 - `lib/keys.ts`: Ctrl+S is `save` (a focused shell keeps it).
+- W4-05: `PROJECT_VIEW_VIEWS.search` is `workspace/SearchPanel.svelte`; `AppShell.svelte` mounts `workspace/QuickOpen.svelte`; Ctrl+P is `quickOpen` (a focused terminal keeps it); Ctrl+Shift+F reaches the window from a shell.
 
 ### Modules
 
@@ -52,8 +64,15 @@ Unchanged (ADR 0012). The editor's text comes over IPC, not over `dardanus-fs`.
 | `lib/workspace/reload.ts` | editor | reload by bounded diff with the line-and-column fallback |
 | `lib/workspace/editor/{buffer,setup,marks}.ts`, `languages.ts`, `indent.ts` | editor | the buffer (state, disk version, save, reload, conflict), the extensions and theme, change bars and the link flash, language and indentation guesses |
 | `components/workspace/{EditorTab,EditorPane,CodeEditor,ConflictBanner,CompareView,EditorFooter,UnsavedDialog,FileTree}.svelte` | as above | the views |
+| `lib/workspace/{quickOpen,quickOpenState.svelte,goto,outline}.ts` (W4-05) | main | quick open's query language, recent picks, the default folder, opening at a line, the outline's filter |
+| `lib/workspace/{search,searchSession.svelte}.ts` (W4-05) | main | merged results, highlighted parts, the replacement preview, the replace plan; one search per project |
+| `lib/workspace/editor/outline.ts` (W4-05) | editor | definitions and headings from the Lezer tree, parsed for at most 150 ms |
 
 ### Behaviour
+
+- **Quick open** (W4-05, Ctrl+P, and "Go to file…" in the palette). `name`, `name:line`, `:line` (the file on screen), `@symbol` (its outline). With nothing typed: the open files, then earlier picks (kept per project in the webview's storage). A pick opens a kept tab. It works in the folder Files starts on: the chat's worktree, else the project. On Home without a chosen project it does nothing, like the panel.
+- **Search** (W4-05, Ctrl+Shift+F, Project › Search). Searches 300 ms after typing pauses, cancelling the run in flight; Enter at once. Results keep their place when the view is hidden. A click on a line opens a preview tab there, a double click keeps it. The replace row previews every change; replace one line, one file, or everything shown after a confirm. Files with unsaved edits, view-only files and files that decode with errors are left out and counted in the confirm. Replacements read `$$`, `$N`, `${N}` and `${name}`; anything else is text. The core and the preview share that syntax (the same test cases on both sides). The browser's engine finds the groups for the preview; when it cannot read the pattern, or does not match the same text, the preview shows the replacement as typed.
+- **The composer's `@`** (W4-05) keeps asking the chat's running CLI first; otherwise a word asks the index (files and folders), and an empty query or one ending in `/` lists that folder.
 
 - **Tabs.** A single click in the tree (or a link) opens a preview tab; editing it or a double click keeps it. A dirty file tab shows a 6 px dot in place of its × (× on hover); a file a chat edited shows the bot mark, with the chat's name in its tooltip. Closing a dirty tab saves first when it may, else asks (Save, Don't save, Cancel). The tab menu has Save All. Tabs are restored per project (W3-13); buffers are not (W4-02's drafts).
 - **Editor.** ADR 0017 (engine, bands, CSP) and ADR 0018 (saving, autosave, outside changes, line endings, decoding errors).

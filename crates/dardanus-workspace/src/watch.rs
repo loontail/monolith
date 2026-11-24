@@ -33,10 +33,10 @@ pub const BATCH_CAP: usize = 256;
 pub const RESCAN_EVERY: Duration = Duration::from_secs(1);
 
 /// Folders whose events never reach the UI, at any depth.
-const NOISE_ANYWHERE: &[&str] =
+pub(crate) const NOISE_ANYWHERE: &[&str] =
     &["NODE_MODULES", "__PYCACHE__", ".SVELTE-KIT", ".VITE", ".TURBO", ".NEXT", ".PYTEST_CACHE"];
 /// Folders dropped only at the top of a root (`target` may be a source folder deeper down).
-const NOISE_TOP: &[&str] = &["TARGET"];
+pub(crate) const NOISE_TOP: &[&str] = &["TARGET"];
 
 /// Receives a root's change batches (the shell forwards them to the UI).
 pub type Sink = Arc<dyn Fn(FsChangeBatch) + Send + Sync>;
