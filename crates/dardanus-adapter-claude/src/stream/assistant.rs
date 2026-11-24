@@ -219,9 +219,7 @@ impl StreamMapper {
                         let name = s(block, "name").unwrap_or("");
                         let (kind, _) = tool_kind(name);
                         let mut p = json!({ "toolUseId": id, "name": clean_text(name), "kind": kind, "messageId": message_id, "blockIndex": index, "bytes": 0, "started": true });
-                        if let Some(server) = tool_kind(name).1 {
-                            p["mcpServer"] = Value::String(clean_text(&server));
-                        }
+                        super::extensions::set_server(&mut p, &self.mcp, name);
                         let mut ev = self.event(ts, EventKind::ToolInputProgress, p);
                         if !id.is_empty() {
                             ev.item_id = Some(ItemId::new(id.clone()));

@@ -65,6 +65,9 @@ export const notConnected: Runtime = {
     exportMarkdown: refuse,
     thumbnail: refuse,
     terminalCommand: refuse,
+    branch: refuse,
+    lineage: refuse,
+    lineageEvents: refuse,
   },
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },
@@ -79,6 +82,7 @@ export const notConnected: Runtime = {
     openFolder: refuse,
   },
   usage: { view: refuse, checkPlan: refuse, limits: refuse },
+  extensions: { view: refuse, toggle: refuse, reconnect: refuse, signIn: refuse, signInConsole: refuse },
 };
 
 let current: Runtime = ipcRuntime;

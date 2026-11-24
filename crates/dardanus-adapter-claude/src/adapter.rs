@@ -171,6 +171,10 @@ pub enum AdapterError {
     PolicyVersionBlocked(String),
     #[error("io: {0}")]
     Io(String),
+    #[error(
+        "Claude Code has no saved history of the conversation this chat continues in this account's folder (its retention may have deleted it)"
+    )]
+    NoTranscript,
 }
 
 impl AdapterError {
@@ -201,6 +205,7 @@ impl AdapterError {
             AdapterError::ProjectCredentialHelper(_) => "projectApiKeyHelper",
             AdapterError::PolicyVersionBlocked(_) => "policyVersionBlocked",
             AdapterError::Io(_) => "io",
+            AdapterError::NoTranscript => "noTranscript",
         }
     }
 
@@ -264,11 +269,16 @@ pub struct CliStatus {
     pub override_active: bool,
 }
 
-/// A launch: a new conversation, or `resume` = the vendor conversation to continue.
+/// A launch: a new conversation, or `resume` = the vendor conversation to continue, or
+/// `fork` = the parent conversation a branch's first launch forks into the chat's own
+/// (W3-12; [`fork_args`]).
 #[derive(Clone, Debug)]
 pub struct LaunchRequest {
     pub start: StartSession,
     pub resume: Option<String>,
+    /// The parent's conversation id (`--resume <fork> --fork-session --session-id <own>`):
+    /// the session's own stored fork origin must name it ([`ClaudeAdapter::check_fork_source`]).
+    pub fork: Option<String>,
 }
 
 /// A terminal process that is not a session (the login terminal).
@@ -577,6 +587,40 @@ impl ClaudeAdapter {
         }
     }
 
+    /// The parent conversation a branch's first launch forks (W3-12): a conversation id
+    /// (never a path) that the session's own stored fork origin names, of this same
+    /// profile, other than `own` (the chat's own conversation), whose transcript is in the
+    /// profile's own `projects\` folder. A same-account branch copies and stages nothing
+    /// (C2); continuing in another account is W4-09's stager. Returns the canonical id.
+    pub fn check_fork_source(
+        &self,
+        source: &str,
+        session: &Session,
+        profile: &Profile,
+        own: &str,
+    ) -> Result<String, AdapterError> {
+        let id = vendor::session_id(source)
+            .ok_or_else(|| AdapterError::Invalid("a branch forks a conversation id, never a path".into()))?;
+        let origin = session.fork.as_ref().filter(|f| !f.failed);
+        let named = origin.and_then(|f| vendor::session_id(&f.parent_vendor_session)).is_some_and(|p| p == id);
+        if !named {
+            return Err(AdapterError::Refused("this chat does not continue that conversation".into()));
+        }
+        if origin.is_some_and(|f| f.parent_profile != profile.id) {
+            return Err(AdapterError::Refused(
+                "a branch continues a conversation of its own account only; another account's needs its copy (W4-09)"
+                    .into(),
+            ));
+        }
+        if id == own {
+            return Err(AdapterError::Invalid("a chat cannot fork its own conversation".into()));
+        }
+        if !self.account_config_dir(profile).is_some_and(|dir| vendor::has_transcript(&dir, &id)) {
+            return Err(AdapterError::NoTranscript);
+        }
+        Ok(id)
+    }
+
     /// The adopted default login's account data when `profile` is another profile
     /// (review finding 5): its config folder (`~\.claude`, and a `CLAUDE_CONFIG_DIR`
     /// persisted in the user's environment) and `~\.claude.json`, denied to the session's
@@ -691,9 +735,12 @@ impl ClaudeAdapter {
         let account_dir = self.account_config_dir(&profile);
         // `target` goes to the command line; `vendor_id` (a canonical UUID) is the
         // conversation lock key and the id the session expects in SessionStart.
-        let (target, vendor_id) = match &req.resume {
-            Some(r) => self.check_resume_target(r, &start.session, &profile)?,
-            None => {
+        let (target, vendor_id) = match (&req.resume, &req.fork) {
+            (Some(_), Some(_)) => {
+                return Err(AdapterError::Invalid("a launch resumes or forks a conversation, not both".into()));
+            }
+            (Some(r), None) => self.check_resume_target(r, &start.session, &profile)?,
+            (None, _) => {
                 let raw = start
                     .session
                     .current_vendor_session()
@@ -703,6 +750,12 @@ impl ClaudeAdapter {
                     .ok_or_else(|| AdapterError::Invalid("a new conversation needs a UUID session id".into()))?;
                 (id.clone(), id)
             }
+        };
+        // A branch's first launch (W3-12): the parent conversation it forks into `vendor_id`.
+        // Only the chat's own id is locked: the parent's process may keep running.
+        let fork = match &req.fork {
+            Some(source) => Some(self.check_fork_source(source, &start.session, &profile, &vendor_id)?),
+            None => None,
         };
 
         let cli = self.resolve_cli().await?;
@@ -792,7 +845,9 @@ impl ClaudeAdapter {
             cwd,
             target,
             vendor_id,
-            resumed: req.resume.is_some(),
+            // A fork continues a stored conversation too (its model, its cost so far).
+            resumed: req.resume.is_some() || fork.is_some(),
+            fork,
             cli,
             guard,
             cli_hold,
@@ -1008,6 +1063,8 @@ pub(crate) struct Prepared {
     /// The canonical conversation id (the lock key).
     pub vendor_id: String,
     pub resumed: bool,
+    /// A branch's first launch: the parent conversation forked into `vendor_id` (W3-12).
+    pub fork: Option<String>,
     pub cli: ResolvedCli,
     pub guard: crate::locks::LaunchGuard,
     pub cli_hold: CliHold,
@@ -1025,17 +1082,33 @@ pub(crate) struct Prepared {
 
 impl Prepared {
     /// `--disallowedTools <rules>` (variadic, so another flag follows), `--plugin-dir`,
-    /// `--settings`, then `--session-id <uuid>` or `--resume <target>`.
+    /// `--settings`, then `--session-id <uuid>`, `--resume <target>`, or a branch's
+    /// [`fork_args`].
     pub(crate) fn session_args(&self) -> Vec<String> {
         let mut args = self.generated.disallowed_tools_args();
         args.extend(self.generated.args.iter().cloned());
-        if self.resumed {
-            args.extend(["--resume".to_string(), self.target.clone()]);
-        } else {
-            args.extend(["--session-id".to_string(), self.target.clone()]);
-        }
+        args.extend(conversation_args(self.fork.as_deref(), self.resumed, &self.target));
         args
     }
+}
+
+/// Where a launch's conversation comes from: a branch's [`fork_args`], `--resume <target>`,
+/// or `--session-id <target>` for a new conversation.
+fn conversation_args(fork: Option<&str>, resumed: bool, target: &str) -> Vec<String> {
+    match fork {
+        Some(source) => fork_args(source, target),
+        None if resumed => vec!["--resume".into(), target.into()],
+        None => vec!["--session-id".into(), target.into()],
+    }
+}
+
+/// A branch's first launch (W3-12): the parent conversation resumed into a new one that
+/// keeps the id Dardanus assigned. `--resume` and `--fork-session` are documented
+/// (cli-reference); `--session-id` with them since 2.0.73 (CHANGELOG, profiles.md F3).
+// shape: that the CLI's init then reports `own` (and never `source`) is V2's to confirm; the
+// init guard (structured/init.rs) stops a process that kept `source` and adopts any other id.
+pub fn fork_args(source: &str, own: &str) -> Vec<String> {
+    vec!["--resume".into(), source.into(), "--fork-session".into(), "--session-id".into(), own.into()]
 }
 
 /// `Warning` events for the runtime features the generator turned off.
@@ -1211,7 +1284,8 @@ pub fn provider_info() -> ProviderInfo {
             subagents: true,
             background_work: true,
             interactions: true,
-            fork: false,
+            // W3-12: Branch chat (same account). Another account's copy is W4-09 (`fork_into`).
+            fork: true,
             resume: true,
             rate_limits: true,
             structured_chat: true,
@@ -1261,12 +1335,12 @@ impl AgentAdapter for SharedAdapter {
     }
 
     async fn start(&self, req: StartSession) -> dardanus_core::Result<Box<dyn SessionHandle>> {
-        let s = self.0.launch(LaunchRequest { start: req, resume: None }).await?;
+        let s = self.0.launch(LaunchRequest { start: req, resume: None, fork: None }).await?;
         Ok(Box::new(s))
     }
 
     async fn resume(&self, req: ResumeSession) -> dardanus_core::Result<Box<dyn SessionHandle>> {
-        let s = self.0.launch(LaunchRequest { start: req.start, resume: Some(req.vendor_session) }).await?;
+        let s = self.0.launch(LaunchRequest { start: req.start, resume: Some(req.vendor_session), fork: None }).await?;
         Ok(Box::new(s))
     }
 
@@ -1316,6 +1390,21 @@ mod tests {
         assert_eq!(normalize_cwd(Path::new(&verbatim)).unwrap(), n);
         assert!(normalize_cwd(Path::new(r"\\server\share\x")).is_err());
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
+    }
+
+    /// W3-12: a branch's first launch resumes the parent into the chat's own id; other
+    /// launches keep their one flag. Nothing here is a forbidden flag.
+    #[test]
+    fn a_branchs_first_launch_forks_the_parent_into_its_own_id() {
+        let (src, own) = ("0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e", "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0");
+        assert_eq!(fork_args(src, own), vec!["--resume", src, "--fork-session", "--session-id", own]);
+        assert_eq!(conversation_args(Some(src), true, own), fork_args(src, own));
+        assert_eq!(conversation_args(None, true, own), vec!["--resume", own]);
+        assert_eq!(conversation_args(None, false, own), vec!["--session-id", own]);
+        for arg in fork_args(src, own) {
+            assert!(!crate::structured::FORBIDDEN_FLAGS.contains(&arg.as_str()), "{arg}");
+        }
+        assert!(provider_info().capabilities.fork, "same-account branches (W3-12)");
     }
 
     /// W2-06 (cli-features B10): each folder of a chat's list is one `--add-dir`.
@@ -1376,6 +1465,7 @@ mod tests {
                 created_at: Timestamp(1),
                 archived: false,
                 started_identity: None,
+                fork: None,
             },
             profile: Profile {
                 id: ProfileId::new("ab12cd34"),

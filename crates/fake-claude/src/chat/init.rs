@@ -1,4 +1,9 @@
-//! The `system/init` frame and the `initialize` control response.
+//! The `system/init` frame and the `initialize` control response, with what the chat
+//! loaded: MCP servers (`mcp.rs`), plugins, skills (the launch folder's
+//! `.claude/skills/<name>/SKILL.md` names), agents and commands;
+//! `FAKE_CLAUDE_EXTENSIONS=rich` (`mcp.rs`) lists more of them.
+
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -129,6 +134,38 @@ const AGENTS: &[(&str, &str, Option<&str>)] = &[
     ("Plan", "Software architect agent that designs implementation plans", Some("inherit")),
 ];
 
+/// At most this many project skills are listed.
+const PROJECT_SKILLS_CAP: usize = 50;
+
+/// `FAKE_CLAUDE_EXTENSIONS=rich`: skills of the user, a plugin and the account.
+const RICH_SKILLS: &[&str] = &["release-notes", "triage", "issue-kit:triage-plus", "pr-summary"];
+/// Rich: installed plugins (name, version) under `<config>\plugins\cache\market\`.
+const RICH_PLUGINS: &[(&str, &str)] = &[("issue-kit", "1.2.0"), ("ship", "0.9.0")];
+/// Rich: a plugin's agent and a user agent (`initialize` rows: name, description, model).
+const RICH_AGENTS: &[(&str, &str, Option<&str>)] =
+    &[("issue-kit:triager", "Triages issues", Some("sonnet")), ("reviewer", "Reviews diffs", None)];
+/// Rich: a custom, a plugin, an MCP-prompt and an account command (init `slash_commands`).
+const RICH_SLASH_COMMANDS: &[&str] =
+    &["release-notes", "issue-kit:triage", "mcp__issues__summarize", "anthropic-skills:pdf"];
+/// Built-ins that need the terminal (init `terminal_slash_commands`, sent always).
+// shape: the list is the fake's; 2.1.330's own is longer (protocol.md §1.2).
+const TERMINAL_SLASH_COMMANDS: &[&str] = &["config", "login", "theme", "vim"];
+
+/// The launch folder's skills: the names of the `.claude/skills/<name>/` folders that
+/// hold a `SKILL.md` (entry names only, never contents), sorted, at most 50.
+pub(super) fn project_skills(cwd: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(cwd.join(".claude").join("skills"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join("SKILL.md").is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names.truncate(PROJECT_SKILLS_CAP);
+    names
+}
+
 /// `FAKE_CLAUDE_CAPABILITIES`: unset gives the default list; a value gives its
 /// comma-separated items, trimmed, with empty items dropped (an empty value gives `[]`).
 pub(super) fn capabilities(var: Option<&str>) -> Vec<String> {
@@ -201,9 +238,26 @@ impl Chat {
 
     pub(super) fn emit_init(&mut self) {
         self.init_sent = true;
-        let plugins: Vec<Value> =
+        let mut plugins: Vec<Value> =
             self.s.plugins.iter().map(|p| json!({ "name": p.name, "path": p.root.to_string_lossy() })).collect();
-        emit(&json!({
+        let mut skills = project_skills(&self.s.cwd);
+        let mut agents: Vec<&str> = AGENTS.iter().map(|a| a.0).collect();
+        let mut slash_commands = vec!["clear", "compact", "context", "cost"];
+        let market = self.s.config_dir.join("plugins").join("cache").join("market");
+        if self.rich {
+            // After the `--plugin-dir` ones, as installed plugins load after inline ones.
+            plugins.extend(RICH_PLUGINS.iter().map(
+                |(name, version)| json!({ "name": name, "path": market.join(name).join(version).to_string_lossy() }),
+            ));
+            for skill in RICH_SKILLS {
+                if !skills.iter().any(|s| s == skill) {
+                    skills.push((*skill).to_string());
+                }
+            }
+            agents.extend(RICH_AGENTS.iter().map(|a| a.0));
+            slash_commands.extend(RICH_SLASH_COMMANDS);
+        }
+        let mut init = json!({
             "type": "system",
             "subtype": "init",
             "uuid": self.s.uuid(),
@@ -212,28 +266,44 @@ impl Chat {
             "claude_code_version": self.s.version,
             "cwd": self.s.cwd.to_string_lossy(),
             "tools": self.chat_tools(),
-            "mcp_servers": [{ "name": "fake-mcp", "status": "connected" }],
+            "mcp_servers": self.mcp.init_list(),
             "model": self.s.model,
             "permissionMode": self.s.permission_mode,
-            "slash_commands": ["clear", "compact", "context", "cost"],
+            "slash_commands": slash_commands,
+            "terminal_slash_commands": TERMINAL_SLASH_COMMANDS,
             "output_style": "default",
-            "agents": AGENTS.iter().map(|a| a.0).collect::<Vec<_>>(),
-            "skills": [],
+            "agents": agents,
+            "skills": skills,
             "plugins": plugins,
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "capabilities": self.capabilities
-        }));
+        });
+        if self.rich {
+            // shape: `plugin_errors[{plugin, type, message, path?}]` (protocol.md §1.2; the
+            // type and message are the fake's). Without a failed plugin the key is absent:
+            // whether 2.1.330 then sends `[]` is unverified.
+            let path = market.join("broken-kit").join("0.3.0").join("hooks").join("hooks.json");
+            init["plugin_errors"] = json!([{
+                "plugin": "broken-kit",
+                "type": "hooks-invalid",
+                "message": "hooks/hooks.json: Unexpected token } in JSON at position 41",
+                "path": path.to_string_lossy()
+            }]);
+        }
+        emit(&init);
     }
 
     /// The `response` of a successful `initialize` control request (`SDKControlInitializeResponse`, TS:884-927).
     pub(super) fn initialize_response(&self) -> Value {
         let legacy = self.legacy.initialize;
+        let rich_agents: &[(&str, &str, Option<&str>)] = if self.rich { RICH_AGENTS } else { &[] };
         let agents: Vec<Value> = if legacy {
             vec![]
         } else {
             AGENTS
                 .iter()
+                .chain(rich_agents)
                 .map(|(name, description, model)| {
                     let mut a = json!({ "name": name, "description": description });
                     if let Some(m) = model {
@@ -243,7 +313,26 @@ impl Chat {
                 })
                 .collect()
         };
-        let styles = if legacy { json!(["default"]) } else { json!(["default", "Explanatory", "Learning"]) };
+        let mut styles = if legacy { json!(["default"]) } else { json!(["default", "Explanatory", "Learning"]) };
+        let mut commands = json!([
+            { "name": "clear", "description": "Clear the conversation", "argumentHint": "", "aliases": ["reset", "new"], "builtin": true },
+            { "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]", "builtin": true },
+            { "name": "review", "description": "Review a pull request", "argumentHint": "<pr>" }
+        ]);
+        if self.rich {
+            if !legacy && let Some(s) = styles.as_array_mut() {
+                s.push(json!("issue-kit:Terse"));
+            }
+            if let Some(c) = commands.as_array_mut() {
+                // A custom command, a plugin's, an MCP prompt and an account skill.
+                c.extend([
+                    json!({ "name": "release-notes", "description": "Draft release notes", "argumentHint": "[version]" }),
+                    json!({ "name": "issue-kit:triage", "description": "Triage open issues", "argumentHint": "" }),
+                    json!({ "name": "mcp__issues__summarize", "description": "Summarize an issue (MCP)", "argumentHint": "<id>" }),
+                    json!({ "name": "anthropic-skills:pdf", "description": "Work with PDF files" }),
+                ]);
+            }
+        }
         // The e-mail and the organization's name, as the real CLI may send them: Dardanus
         // must never keep either (profiles.md T12; runtime-tests `secrets.rs`).
         let mut account = json!({
@@ -256,11 +345,7 @@ impl Chat {
             account["subscriptionType"] = json!(plan);
         }
         json!({
-            "commands": [
-                { "name": "clear", "description": "Clear the conversation", "argumentHint": "", "aliases": ["reset", "new"], "builtin": true },
-                { "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]", "builtin": true },
-                { "name": "review", "description": "Review a pull request", "argumentHint": "<pr>" }
-            ],
+            "commands": commands,
             "agents": agents,
             "output_style": "default",
             "available_output_styles": styles,
@@ -291,9 +376,11 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
+
     use serde_json::json;
 
-    use super::{DEFAULT_CAPABILITIES, TOOLS, capabilities, plan, task_tools, with_task_tools};
+    use super::{DEFAULT_CAPABILITIES, TOOLS, capabilities, plan, project_skills, task_tools, with_task_tools};
 
     /// `CLAUDE_CODE_ENABLE_TODO_TOOLS`: `1` or `true`; the `--settings` env wins over the
     /// process env, also when it turns them off.
@@ -330,6 +417,33 @@ mod tests {
             at("TaskList") < at("TaskStop") && at("TaskStop") < at("TaskUpdate") && at("TaskUpdate") < at("ToolSearch")
         );
         assert_eq!(with_task_tools(tools.clone()), tools, "added once");
+    }
+
+    #[test]
+    fn project_skills_are_folders_with_a_skill_md() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(project_skills(tmp.path()).is_empty(), "no .claude/skills");
+        let skills = tmp.path().join(".claude").join("skills");
+        for name in ["zeta", "alpha", "no-file", "mid"] {
+            std::fs::create_dir_all(skills.join(name)).unwrap();
+            if name != "no-file" {
+                std::fs::write(skills.join(name).join("SKILL.md"), "---\nname: x\n---\n").unwrap();
+            }
+        }
+        std::fs::write(skills.join("loose.md"), "not a folder").unwrap();
+        assert_eq!(project_skills(tmp.path()), ["alpha", "mid", "zeta"]);
+        for i in 0..60 {
+            let dir = skills.join(format!("s{i:02}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("SKILL.md"), "").unwrap();
+        }
+        let many = project_skills(tmp.path());
+        assert_eq!(many.len(), 50);
+        assert_eq!(
+            (many[0].as_str(), many[2].as_str(), many[49].as_str()),
+            ("alpha", "s00", "s47"),
+            "sorted, then capped"
+        );
     }
 
     #[test]

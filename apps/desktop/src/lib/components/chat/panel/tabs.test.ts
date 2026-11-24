@@ -10,6 +10,7 @@ describe('chat panel tab registry (W2-00b)', () => {
       'changes',
       'todos',
       'usage',
+      'extensions',
       'plan',
       'folders',
     ]);

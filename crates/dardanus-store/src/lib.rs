@@ -521,6 +521,34 @@ impl Store {
         self.lock().execute("DELETE FROM sessions WHERE id = ?1", [id.as_str()])?;
         Ok(())
     }
+    /// The highest event seq the session was ever given (0 before its first event; a purge
+    /// does not lower it); `None` for an unknown session. A branch's fork point (W3-12).
+    pub fn last_seq(&self, id: &SessionId) -> Result<Option<u64>> {
+        let seq: Option<i64> = self
+            .lock()
+            .query_row("SELECT last_seq FROM sessions WHERE id = ?1", [id.as_str()], |row| row.get(0))
+            .optional()?;
+        seq.map(|s| to_u64(s, "last seq")).transpose()
+    }
+    /// The latest stored event of `kind` in a session: its seq and item id (W3-12: "Branch
+    /// from here" names the latest user message).
+    pub fn latest_of_kind(
+        &self,
+        session: &SessionId,
+        kind: &dardanus_core::EventKind,
+    ) -> Result<Option<(u64, Option<String>)>> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        let row: Option<(i64, Option<String>)> = self
+            .lock()
+            .prepare_cached(
+                "SELECT seq, item_id FROM events
+                 WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3
+                 ORDER BY seq DESC LIMIT 1",
+            )?
+            .query_row(params![session.as_str(), kind, kind_value], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?;
+        row.map(|(seq, item)| Ok((to_u64(seq, "event seq")?, item))).transpose()
+    }
 
     // Event log: append-only per session.
     /// Appends `event`, assigning the next per-session `seq` (written back into `event`).
@@ -534,13 +562,26 @@ impl Store {
     }
     /// Events of a session with `seq > after_seq`, in order, at most `limit`.
     pub fn events_after(&self, session: &SessionId, after_seq: u64, limit: u32) -> Result<Vec<Event>> {
+        self.events_between(session, after_seq, u64::MAX, limit)
+    }
+    /// Events of a session with `after_seq < seq <= up_to_seq`, in order, at most `limit`:
+    /// a branch shows its parent's history up to the fork point this way, by reference
+    /// (W3-12; a purge of the parent applies to it too).
+    pub fn events_between(
+        &self,
+        session: &SessionId,
+        after_seq: u64,
+        up_to_seq: u64,
+        limit: u32,
+    ) -> Result<Vec<Event>> {
         let after = i64::try_from(after_seq).unwrap_or(i64::MAX);
+        let up_to = i64::try_from(up_to_seq).unwrap_or(i64::MAX);
         let conn = self.lock();
         let mut stmt = conn.prepare_cached(
             "SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id
-             FROM events WHERE session_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
+             FROM events WHERE session_id = ?1 AND seq > ?2 AND seq <= ?4 ORDER BY seq LIMIT ?3",
         )?;
-        let rows = stmt.query_map(params![session.as_str(), after, i64::from(limit)], |row| {
+        let rows = stmt.query_map(params![session.as_str(), after, i64::from(limit), up_to], |row| {
             Ok(EventRow {
                 seq: row.get(0)?,
                 ts: row.get(1)?,

@@ -5,8 +5,8 @@ import type { Value } from '$lib/ipc/client';
 import type { ChatMode, ChatOptions, SessionStatus } from '$lib/runtime/types';
 import { CHAT_MODES } from '$lib/runtime/types';
 import { isEffort } from '../models';
-import type { McpServer } from './extensions';
-import { list, num, obj, str, strings, text, type Obj } from './read';
+import { initServersOf, loadedOf, type LoadedInit, type McpServer } from './extensions';
+import { num, obj, str, strings, text, type Obj } from './read';
 import type { EventParsers } from './registry';
 
 /** A chat's state as the UI shows it (chat-structured.md 5). */
@@ -24,6 +24,8 @@ export type LifecycleEvent =
       mcpServers: McpServer[];
       apiKeySource: string | null;
       effort: string | null;
+      /** Plugins, load errors, skills, agents, output style (W3-02a). */
+      loaded: LoadedInit;
     }
   | { type: 'status'; state: ChatState; reason: string | null }
   | { type: 'warning'; code: string; message: string | null }
@@ -134,12 +136,10 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     cwd: str(p.cwd),
     tools: strings(p.tools),
     slashCommands: strings(p.slashCommands),
-    mcpServers: list(p.mcpServers).flatMap((raw) => {
-      const s = obj(raw);
-      return s && str(s.name) ? [{ name: text(s.name), status: text(s.status) }] : [];
-    }),
+    mcpServers: initServersOf(p.mcpServers),
     apiKeySource: str(p.apiKeySource),
     effort: str(p.effort),
+    loaded: loadedOf(p),
   }),
   statusChanged: ({ p, base }) => {
     const state = stateOf(p);

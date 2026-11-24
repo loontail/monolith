@@ -1,7 +1,7 @@
 //! Sign-in terminals (brief §5.2, §6.2; ADR 0008). Chats have no terminal: the only
-//! consoles left are the CLI's own sign-in, either as an embedded console (the fallback)
-//! or as a no-console `claude auth login` whose state the dialog shows
-//! (docs/design/chat-structured.md §6).
+//! consoles left are the CLI's own sign-ins, either as an embedded console (the fallback)
+//! or as a no-console `claude auth login` (or `claude mcp login`, W3-02a) whose state the
+//! dialog shows (docs/design/chat-structured.md §6, docs/design/extensions.md).
 //!
 //! Console output reaches the UI over one `tauri::ipc::Channel` per terminal as raw bytes
 //! (`InvokeResponseBody::Raw`, an ArrayBuffer in JS; never JSON number arrays, never
@@ -19,48 +19,13 @@ use dardanus_core::{ProfileId, SessionId};
 use dardanus_pty::PtySession;
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
+use tauri::ipc::Channel;
 
 use crate::profiles::ProfileView;
 use crate::runtime::{CommandError, Runtime};
 
-/// Largest `terminal_write` (the user's typing or a paste in the sign-in console).
-pub const MAX_WRITE_BYTES: usize = 64 << 10;
-/// Terminal size limits for `terminal_resize` (and clamps for starts).
-pub const MIN_SIZE: u16 = 2;
-pub const MAX_COLS: u16 = 1000;
-pub const MAX_ROWS: u16 = 500;
-
-/// Checks a size the UI asks for.
-pub fn check_size(cols: u16, rows: u16) -> Result<(), CommandError> {
-    if (MIN_SIZE..=MAX_COLS).contains(&cols) && (MIN_SIZE..=MAX_ROWS).contains(&rows) {
-        Ok(())
-    } else {
-        Err(CommandError::invalid(format!(
-            "the terminal size must be {MIN_SIZE}-{MAX_COLS} columns and {MIN_SIZE}-{MAX_ROWS} rows"
-        )))
-    }
-}
-
-/// Terminal sizes the UI may ask for (columns, rows), clamped for a start.
-pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
-    (cols.clamp(MIN_SIZE, MAX_COLS), rows.clamp(MIN_SIZE, MAX_ROWS))
-}
-
-/// Raw terminal output: an `ArrayBuffer` in TypeScript.
-pub struct TerminalBytes(pub Vec<u8>);
-
-impl specta::Type for TerminalBytes {
-    fn definition(_: &mut specta::Types) -> specta::datatype::DataType {
-        specta_typescript::define("ArrayBuffer").into()
-    }
-}
-
-impl IpcResponse for TerminalBytes {
-    fn body(self) -> tauri::Result<InvokeResponseBody> {
-        Ok(InvokeResponseBody::Raw(self.0))
-    }
-}
+// The raw-byte channel and the size and write limits are shared with the shell terminals.
+pub use crate::termio::{TerminalBytes, check_size, clamp_size};
 
 /// How a sign-in runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -94,6 +59,10 @@ pub enum TerminalEvent {
     /// The sign-in check that runs after the process ended.
     #[serde(rename_all = "camelCase")]
     SignIn { profile: Box<ProfileView> },
+    /// An MCP sign-in ended with 0 and the chat reconnected the server (W3-02a): its status
+    /// after the reconnect (`None` when the reconnect failed or the chat stopped).
+    #[serde(rename_all = "camelCase")]
+    McpReconnected { status: Option<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -106,6 +75,9 @@ pub enum TerminalKind {
     Session { session_id: SessionId },
     #[serde(rename_all = "camelCase")]
     Login { profile_id: ProfileId, mode: LoginMode },
+    /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.
+    #[serde(rename_all = "camelCase")]
+    McpSignIn { session_id: SessionId, profile_id: ProfileId, server: String, mode: LoginMode },
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -273,14 +245,45 @@ impl TerminalRegistry {
 
     /// A sign-in of `profile` in `mode` (its process is set once it runs).
     pub fn add_login(&self, profile: &ProfileId, mode: LoginMode) -> Arc<Terminal> {
-        let id = self.next_id("lt");
+        self.add("lt", TerminalKind::Login { profile_id: profile.clone(), mode }, mode)
+    }
+
+    /// An MCP sign-in of a chat's server (W3-02a; its process is set once it runs).
+    pub fn add_mcp_sign_in(
+        &self,
+        session: &SessionId,
+        profile: &ProfileId,
+        server: &str,
+        mode: LoginMode,
+    ) -> Arc<Terminal> {
+        let kind = TerminalKind::McpSignIn {
+            session_id: session.clone(),
+            profile_id: profile.clone(),
+            server: server.to_string(),
+            mode,
+        };
+        self.add("mt", kind, mode)
+    }
+
+    fn add(&self, prefix: &str, kind: TerminalKind, mode: LoginMode) -> Arc<Terminal> {
+        let id = self.next_id(prefix);
         let io = match mode {
             LoginMode::Console => Io::Console(OnceLock::new()),
             LoginMode::Browser => Io::Browser(OnceLock::new()),
         };
-        let t = Arc::new(Terminal::new(id.clone(), TerminalKind::Login { profile_id: profile.clone(), mode }, io));
+        let t = Arc::new(Terminal::new(id.clone(), kind, io));
         lock(&self.terminals).insert(id, Arc::clone(&t));
         t
+    }
+
+    /// The open MCP sign-in of a profile, if any (one at a time per profile).
+    pub fn mcp_sign_in_of(&self, profile: &ProfileId) -> Option<Arc<Terminal>> {
+        lock(&self.terminals)
+            .values()
+            .find(|t| {
+                matches!(&t.kind, TerminalKind::McpSignIn { profile_id, .. } if profile_id == profile) && !t.ended()
+            })
+            .cloned()
     }
 
     pub fn set_login_pty(&self, terminal: &Terminal, pty: Arc<PtySession>) {
@@ -320,9 +323,7 @@ pub async fn terminal_write(
     terminal_id: String,
     data: String,
 ) -> Result<(), CommandError> {
-    if data.len() > MAX_WRITE_BYTES {
-        return Err(CommandError::invalid(format!("at most {} KiB per write", MAX_WRITE_BYTES >> 10)));
-    }
+    crate::termio::check_write(&data)?;
     let t = rt.terminals.get(&terminal_id)?;
     if data.is_empty() {
         return Ok(());
@@ -381,17 +382,7 @@ pub async fn terminals_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<TerminalI
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_are_checked_and_clamped() {
-        assert!(check_size(2, 2).is_ok() && check_size(1000, 500).is_ok());
-        for (c, r) in [(1, 30), (120, 1), (1001, 30), (120, 501), (0, 0)] {
-            assert!(check_size(c, r).is_err(), "{c}x{r}");
-        }
-        assert_eq!(clamp_size(0, 0), (2, 2));
-        assert_eq!(clamp_size(5000, 5000), (1000, 500));
-        assert_eq!(clamp_size(120, 30), (120, 30));
-    }
+    use tauri::ipc::InvokeResponseBody;
 
     #[test]
     fn sign_in_terminals_keep_nothing_and_report_their_mode() {

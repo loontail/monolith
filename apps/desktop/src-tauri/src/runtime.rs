@@ -701,6 +701,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         };
         db.upsert_session(&session).unwrap();
         // A second chat sat idle at its prompt: the exit ends its process, no turn.

@@ -12,7 +12,9 @@
 //!   one settings readback per process, or a view the user opened while it is visible
 //!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
 //!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
-//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05).
+//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05); an
+//!   Extensions view's `mcp_status` by its schedule: on open, then at 2, 5 and 15 s while a
+//!   server is pending (`McpWatch`, W3-02a).
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
@@ -418,6 +420,15 @@ pub enum UserRequest {
     /// "Check plan usage" (W3-05): the CLI calls the plan-usage endpoint for it, so only on
     /// that click; `skip_behaviors` leaves out what Dardanus does not show.
     GetUsage,
+    /// Turns one MCP server off or on in the running CLI (W3-02a, Turn off / Turn on).
+    McpToggle {
+        server: String,
+        enabled: bool,
+    },
+    /// Connects one MCP server again (W3-02a, Reconnect, and after a sign-in).
+    McpReconnect {
+        server: String,
+    },
 }
 
 impl UserRequest {
@@ -432,6 +443,8 @@ impl UserRequest {
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
             UserRequest::GetUsage => ControlSubtype::GetUsage,
+            UserRequest::McpToggle { .. } => ControlSubtype::McpToggle,
+            UserRequest::McpReconnect { .. } => ControlSubtype::McpReconnect,
         }
     }
 
@@ -461,6 +474,11 @@ impl UserRequest {
                 json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
             UserRequest::GetUsage => json!({ "subtype": "get_usage", "skip_behaviors": true }),
+            // shape: the Python SDK's `mcp_toggle` / `mcp_reconnect` (extensions.md §1.5).
+            UserRequest::McpToggle { server, enabled } => {
+                json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": enabled })
+            }
+            UserRequest::McpReconnect { server } => json!({ "subtype": "mcp_reconnect", "serverName": server }),
         }
     }
 }
@@ -483,6 +501,9 @@ pub enum ReadRequest {
     GetTaskOutput {
         task_id: String,
     },
+    /// The MCP servers with their status, tools and errors (W3-02a): an open Extensions
+    /// view on its schedule (`McpWatch`), or a click's follow-up read.
+    McpStatus,
 }
 
 impl ReadRequest {
@@ -492,6 +513,7 @@ impl ReadRequest {
             ReadRequest::GetContextUsage => ControlSubtype::GetContextUsage,
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
+            ReadRequest::McpStatus => ControlSubtype::McpStatus,
         }
     }
 
@@ -513,6 +535,8 @@ impl ReadRequest {
             }
             // shape: sdk.d.ts:4570-4600.
             ReadRequest::GetTaskOutput { task_id } => json!({ "subtype": "get_task_output", "task_id": task_id }),
+            // shape: the Python SDK's `mcp_status` (no `liveReply`; its meaning is unverified).
+            ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
         }
     }
 }
@@ -1015,13 +1039,13 @@ impl ChatSession {
 
     /// The running process, once it is ready (none while it starts, after it ended, or
     /// when Dardanus refused it).
-    fn ready_proc(&self) -> Option<Arc<Proc>> {
+    pub(super) fn ready_proc(&self) -> Option<Arc<Proc>> {
         self.shared.current().filter(|p| *p.ready.borrow() && !*p.exited.borrow() && !p.refused.load(Ordering::Acquire))
     }
 
     /// A failed host request as the caller's error: the CLI's error reply publishes
     /// `controlRequestRefused` (`cliError`); a subtype it does not offer published its own.
-    fn refusal(&self, subtype: ControlSubtype, e: ControlError) -> CoreError {
+    pub(super) fn refusal(&self, subtype: ControlSubtype, e: ControlError) -> CoreError {
         match e {
             ControlError::Refused(e) => {
                 let message = stream::clean_text(stream::truncate(&e, 500).0);
@@ -1204,6 +1228,8 @@ mod tests {
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
             UserRequest::CancelAsyncMessage { message_uuid: "u1".into() },
             UserRequest::GetUsage,
+            UserRequest::McpToggle { server: "docs".into(), enabled: false },
+            UserRequest::McpReconnect { server: "docs".into() },
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
@@ -1214,6 +1240,7 @@ mod tests {
             ReadRequest::GetContextUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
+            ReadRequest::McpStatus,
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1381,6 +1408,19 @@ mod tests {
             wire("r1", UserRequest::GetUsage.body()),
             "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-02a: the MCP status, and a server off and on again (the Python SDK's names).
+        assert_eq!(
+            wire("r1", ReadRequest::McpStatus.body()),
+            "{\"request\":{\"subtype\":\"mcp_status\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::McpToggle { server: "docs".into(), enabled: false }.body()),
+            "{\"request\":{\"enabled\":false,\"serverName\":\"docs\",\"subtype\":\"mcp_toggle\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::McpReconnect { server: "plugin:issue-kit:tracker".into() }.body()),
+            "{\"request\":{\"serverName\":\"plugin:issue-kit:tracker\",\"subtype\":\"mcp_reconnect\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
         // W2-04: "Default" while running resets the model; Stop drops the queued messages.
         assert_eq!(
             wire("r1", UserRequest::SetModel { model: None }.body()),
@@ -1409,6 +1449,7 @@ mod tests {
             ReadRequest::GetContextUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
+            ReadRequest::McpStatus,
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [

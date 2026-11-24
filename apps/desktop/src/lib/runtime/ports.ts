@@ -9,6 +9,7 @@
 // action in the window: a key in the composer or the focused login console, a click (hard
 // constraint 4).
 
+import type { InputCause } from '$lib/ipc/bindings';
 import type {
   AccountKind,
   AccountSettings,
@@ -24,6 +25,8 @@ import type {
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
+  LineageLink,
+  LineagePage,
   BypassResult,
   ChatMode,
   ModelInfo,
@@ -71,8 +74,11 @@ export interface TerminalSize {
 export interface TerminalSource {
   /** The runtime's terminal id, once known. */
   readonly id: string | null;
-  /** The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. */
-  write(data: string): void;
+  /**
+   * The user's typing (xterm.js onData, UTF-8 text) -> `terminal_write`. A shell terminal
+   * passes the user event behind it (lib/terminal/input.ts) -> `shell_write`.
+   */
+  write(data: string, cause?: InputCause): void;
   /** The view's size -> `terminal_resize`. */
   resize(cols: number, rows: number): void;
   /**
@@ -296,6 +302,27 @@ export interface SessionPort {
    * holds the conversation. A read; the UI shows the line, the user copies it.
    */
   terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
+  /**
+   * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
+   * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat
+   * of the same account continues this one's conversation; the original stays as it is. It
+   * launches on the same click (only the handshake reaches the CLI); the caller sends the
+   * first message only when the user typed one. Refused with `sourceBusy`, `noTranscript`,
+   * `chatIdentityChanged`, `branchPointUnavailable`, `trustRequired`, or a launch refusal;
+   * none leaves a chat behind.
+   */
+  branch(
+    sessionId: SessionId,
+    fromItem: string | null,
+    onEvents: EventsHandler,
+  ): Promise<Result<{ sessionId: SessionId }>>;
+  /** -> `session_lineage(sessionId)`: the parents a branch continues, oldest first. A read. */
+  lineage(sessionId: SessionId): Promise<Result<LineageLink[]>>;
+  /**
+   * -> `session_lineage_events(sessionId, parentId, afterSeq)`: one page of a parent's stored
+   * events up to its fork point (by reference: the parent's retention applies). A read.
+   */
+  lineageEvents(sessionId: SessionId, parentId: SessionId, afterSeq: number): Promise<Result<LineagePage>>;
 }
 
 export interface TrustPort {
@@ -397,6 +424,47 @@ export interface UsagePort {
   limits(profileId: ProfileId): Promise<Result<PlanWindow[]>>;
 }
 
+/** An Extensions view's read, or an MCP click's answer (W3-02a; ADR 0009 D1). */
+export interface McpRead {
+  /** `mcp_status` was written now. */
+  asked: boolean;
+  /** When the open view may ask again (a server is pending), in ms; null: not again. */
+  nextInMs: number | null;
+}
+
+/** What an MCP sign-in reports (`claude mcp login`, the CLI's own flow). */
+export type McpSignInEvent =
+  /** The login process ended. */
+  | { type: 'exited'; exitCode: number | null }
+  /** It ended with 0 and the chat reconnected the server: its status now (null: failed). */
+  | { type: 'reconnected'; status: string | null };
+
+/**
+ * What a chat loaded, and MCP sign-in (W3-02a; docs/design/extensions.md). `view` is the
+ * call of an Extensions view the user opened and that is on screen (the panel's tab, the
+ * Session popover): `opened` when it opens, then the follow-ups `nextInMs` asks for; never
+ * from the composer chip, a hidden chat or another timer. The other calls are clicks.
+ */
+export interface ExtensionsPort {
+  /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
+  view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
+  /** -> `session_mcp_toggle(sessionId, server, enabled)`: Turn off / Turn on. */
+  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<McpRead>>;
+  /** -> `session_mcp_reconnect(sessionId, server)`. */
+  reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
+  /**
+   * -> `session_mcp_sign_in(…, 'browser', …)`: `claude mcp login <server>`; the CLI opens the
+   * browser. Nothing reads or relays codes or tokens.
+   */
+  signIn(
+    sessionId: SessionId,
+    server: string,
+    onEvent: (event: McpSignInEvent) => void,
+  ): Promise<Result<SignInHandle>>;
+  /** The fallback: the same sign-in in an embedded console (`session_mcp_sign_in(…, 'console', …)`). */
+  signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -413,4 +481,5 @@ export interface Runtime {
   readonly policy: PolicyPort;
   readonly worktrees: WorktreePort;
   readonly usage: UsagePort;
+  readonly extensions: ExtensionsPort;
 }

@@ -1,7 +1,7 @@
 // DEV ONLY. Projects and chats of the dev mocks (the sidebar), and the data API that lists
 // them. Nothing here is real data; paths use placeholders.
 
-import type { SessionListItem_Serialize } from '$lib/ipc/bindings';
+import type { ForkOrigin_Serialize, SessionListItem_Serialize } from '$lib/ipc/bindings';
 import type { ProjectItem, SessionListItem, SessionStatus } from '$lib/ipc/client';
 import type { ProfileView } from '$lib/runtime/types';
 import { okData, type MockArea } from './registry';
@@ -30,6 +30,8 @@ export interface MockChat {
   bypass?: boolean;
   /** In the sidebar's Archived section (mocks/lifecycle.ts, W3-08). */
   archived?: boolean;
+  /** A branch: the chat it continues (mocks/branch.ts, W3-12). */
+  fork?: ForkOrigin_Serialize;
 }
 
 export const CHATS: MockChat[] = [
@@ -109,9 +111,10 @@ export function listItem(
       ],
       title: chat.title,
       status: chat.status,
-      parentSessionId: null,
+      parentSessionId: chat.fork?.parent ?? null,
       createdAt: now - chat.minutesAgo * MINUTE,
       archived: chat.archived === true,
+      fork: chat.fork ?? null,
     },
     projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
     profileLabel: profile?.label ?? '',

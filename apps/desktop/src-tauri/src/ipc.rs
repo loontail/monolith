@@ -235,6 +235,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_delete,
             crate::sessions::manage::session_export_markdown,
             crate::sessions::manage::session_send_now,
+            // W3-12: Branch chat and the lineage view (sessions/branch.rs).
+            crate::sessions::branch::session_branch,
+            crate::sessions::branch::session_lineage,
+            crate::sessions::branch::session_lineage_events,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -248,6 +252,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::usage::session_usage_view,
             crate::sessions::usage::session_check_plan_usage,
             crate::sessions::usage::profile_plan_limits,
+            // ---- Extensions (extensions.rs; W3-02a) ----
+            crate::extensions::session_extensions_view,
+            crate::extensions::session_mcp_toggle,
+            crate::extensions::session_mcp_reconnect,
+            crate::extensions::session_mcp_sign_in,
             // ---- Worktrees (worktrees.rs) ----
             crate::worktrees::worktree_plan,
             crate::worktrees::worktree_create,
@@ -277,6 +286,32 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::fs_capability_url,
             crate::workspace::fs_capability_revoke,
             crate::workspace::open_external,
+            // ---- Shells (shells/) ----
+            crate::shells::shells_detect,
+            crate::shells::shell_open,
+            crate::shells::shell_write,
+            crate::shells::shell_resize,
+            crate::shells::shell_close,
+            crate::shells::shell_attach,
+            crate::shells::shells_list,
+            // ---- Language servers (lsp_manager.rs) ----
+            crate::lsp_manager::lsp_overview,
+            crate::lsp_manager::lsp_install,
+            crate::lsp_manager::lsp_install_update,
+            crate::lsp_manager::lsp_cancel_install,
+            crate::lsp_manager::lsp_remove,
+            crate::lsp_manager::lsp_check_updates,
+            crate::lsp_manager::lsp_set_check_on_start,
+            crate::lsp_manager::lsp_set_choice,
+            crate::lsp_manager::lsp_use_installed_node,
+            crate::lsp_manager::lsp_prompt,
+            crate::lsp_manager::lsp_prompt_answer,
+            crate::lsp_manager::lsp_launch_preview,
+            crate::lsp_manager::lsp_confirm_start,
+            crate::lsp_manager::lsp_start,
+            crate::lsp_manager::lsp_send,
+            crate::lsp_manager::lsp_stop,
+            crate::lsp_manager::lsp_output,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -385,6 +420,9 @@ mod tests {
             "sessionDelete",
             "sessionExportMarkdown",
             "sessionSendNow",
+            "sessionBranch",
+            "sessionLineage",
+            "sessionLineageEvents",
             "projectTrustStatus",
             "projectTrustAccept",
             "interactionsOpen",
@@ -420,6 +458,19 @@ mod tests {
             "fsCapabilityUrl",
             "fsCapabilityRevoke",
             "openExternal",
+            "shellsDetect",
+            "shellOpen",
+            "shellWrite",
+            "shellResize",
+            "shellClose",
+            "shellAttach",
+            "shellsList",
+            "lspOverview",
+            "lspInstall",
+            "lspCheckUpdates",
+            "lspPrompt",
+            "lspStart",
+            "lspSend",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

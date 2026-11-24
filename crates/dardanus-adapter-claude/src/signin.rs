@@ -451,6 +451,12 @@ pub struct LoginProcess {
 }
 
 impl LoginProcess {
+    /// A no-console CLI command that waits on the user's browser (`auth login`, `mcp
+    /// login`, [`crate::mcp_login`]).
+    pub(crate) fn new(child: dardanus_pty::process::PipeChild) -> LoginProcess {
+        LoginProcess { child }
+    }
+
     pub fn pid(&self) -> u32 {
         self.child.pid()
     }

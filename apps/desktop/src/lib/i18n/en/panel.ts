@@ -10,6 +10,7 @@ export const panel = area(['panel.', 'todos.', 'changes.'], {
   'panel.todos': 'Todos',
   'panel.plan': 'Plan',
   'panel.folders': 'Folders',
+  'panel.extensions': 'Extensions',
   'panel.plan.empty': 'When Claude asks to approve a plan, the plan shows here.',
   'panel.plan.copy': 'Copy',
   'panel.plan.copied': 'Copied',

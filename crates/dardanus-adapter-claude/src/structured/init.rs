@@ -11,7 +11,96 @@ use super::*;
 /// before the job ends it (BT-15).
 pub(super) const REFUSAL_GRACE: Duration = Duration::from_secs(2);
 
+/// What a fork launch's first init says about its conversation (W3-12, the init guard;
+/// profiles.md §4.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ForkVerdict {
+    /// The id Dardanus assigned with `--session-id`: the fork is the chat's own conversation.
+    Assigned,
+    /// Another new id (the CLI did not take `--session-id`): adopted as the chat's own.
+    Adopted,
+    /// The parent's id: the CLI did not fork. The process is stopped through the job before
+    /// it goes on in the parent's conversation.
+    KeptSource,
+    /// The init names no conversation: no verdict yet.
+    Unknown,
+}
+
+/// The init guard's verdict on one init's conversation id.
+pub(crate) fn fork_verdict(init: Option<&str>, fork: &ForkLaunch) -> ForkVerdict {
+    match init.and_then(vendor::session_id) {
+        None => ForkVerdict::Unknown,
+        Some(id) if vendor::session_id(&fork.own).as_deref() == Some(id.as_str()) => ForkVerdict::Assigned,
+        Some(id) if vendor::session_id(&fork.source).as_deref() == Some(id.as_str()) => ForkVerdict::KeptSource,
+        Some(_) => ForkVerdict::Adopted,
+    }
+}
+
 impl ChatShared {
+    /// The init guard (W3-12): the first init (or reset) of a fork launch that names a
+    /// conversation. True when the CLI kept the parent's id: nothing of that init is adopted
+    /// (its events lose their `vendorSessionId`, so no store records the parent's id for this
+    /// chat), the chat's fork is marked failed, and the caller stops the process.
+    pub(super) fn fork_kept_source(
+        &self,
+        proc: &Proc,
+        st: &mut ChatState,
+        raw: Option<&str>,
+        events: &mut [Event],
+    ) -> bool {
+        let Some(fork) = &proc.fork else { return false };
+        if proc.fork_checked.load(Ordering::Acquire) {
+            return false;
+        }
+        let verdict = fork_verdict(raw, fork);
+        if verdict == ForkVerdict::Unknown {
+            return false;
+        }
+        proc.fork_checked.store(true, Ordering::Release);
+        tracing::info!(session = %self.id, ?verdict, "fork launch: the init guard");
+        if verdict != ForkVerdict::KeptSource {
+            return false;
+        }
+        let init = |k: &EventKind| matches!(k, EventKind::VendorSessionStarted | EventKind::SessionInfo);
+        for e in events.iter_mut().filter(|e| init(&e.kind)) {
+            if let Some(p) = e.payload.as_object_mut() {
+                p.remove("vendorSessionId");
+                p.insert("forkFailed".into(), Value::Bool(true));
+            }
+        }
+        if let Some(f) = st.start.session.fork.as_mut() {
+            f.failed = true;
+        }
+        true
+    }
+
+    /// The CLI did not fork (W3-12): the process is stopped through the job at once (its
+    /// init kept the parent's conversation), with `turnFailed` `forkFailed`; nothing more is
+    /// written. The chat stays readable; its launches are refused from now on.
+    // shape: with 2.1.330 the init comes after the first user message (protocol.md §1 item 1),
+    // so that message may already be in the parent's transcript; V2 checks whether anything
+    // before it names the conversation.
+    pub(super) async fn refuse_fork(&self, proc: &Arc<Proc>) {
+        if proc.refused.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let _ = proc.refused_by.set("forkFailed");
+        tracing::warn!(session = %self.id, "the CLI did not fork the conversation; stopping the chat");
+        let message = "Claude Code did not start a new conversation for this branch; Dardanus stopped it so the original's conversation does not go on here.";
+        let mut out = vec![
+            app_event(&self.id, EventKind::Warning, json!({ "code": "forkFailed", "message": message })),
+            app_event(&self.id, EventKind::TurnFailed, json!({ "subtype": "forkFailed", "message": message })),
+        ];
+        {
+            let mut st = lock(&self.state);
+            self.set_error(&mut st, "forkFailed", &mut out);
+        }
+        self.publish(out);
+        proc.stop_requested.store(true, Ordering::Release);
+        proc.child.terminate();
+        proc.ready.send_replace(true);
+    }
+
     /// A conversation id from init or a reset: checked (a UUID), recorded for the next
     /// resume, and the event payload replaced with the checked value.
     pub(super) fn adopt_vendor(&self, st: &mut ChatState, raw: Option<&str>, events: &mut [Event], ts: Timestamp) {
@@ -219,6 +308,15 @@ impl ChatShared {
                         json!({ "commands": commands }),
                     ));
                 }
+                // What the chat can use beside its commands: agents and output styles
+                // (W3-02a, docs/design/extensions.md; bugs-reported E9).
+                out.push(Event::new(
+                    self.id.clone(),
+                    now(),
+                    EventKind::SessionCatalogChanged,
+                    EventSource::Stream,
+                    stream::extensions::catalog(r),
+                ));
                 // The model catalog of this CLI and account (Fable, effort levels, Auto).
                 let models = stream::models(r.get("models"));
                 if !models.is_empty() {
@@ -258,5 +356,25 @@ impl ChatShared {
         self.refresh(&mut st, &mut out);
         drop(st);
         self.publish(out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// W3-12, the init guard's three cases (and an init without an id, which decides nothing).
+    #[test]
+    fn the_init_guard_tells_the_forks_conversation_from_the_parents() {
+        let fork = ForkLaunch {
+            source: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
+            own: "9e8d7c6b-5a49-4382-a716-1504f3e2d1c0".into(),
+        };
+        assert_eq!(fork_verdict(Some("9e8d7c6b-5a49-4382-a716-1504f3e2d1c0"), &fork), ForkVerdict::Assigned);
+        assert_eq!(fork_verdict(Some("9E8D7C6B-5A49-4382-A716-1504F3E2D1C0"), &fork), ForkVerdict::Assigned);
+        assert_eq!(fork_verdict(Some("0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e"), &fork), ForkVerdict::KeptSource);
+        assert_eq!(fork_verdict(Some("11111111-2222-4333-8444-555555555555"), &fork), ForkVerdict::Adopted);
+        assert_eq!(fork_verdict(None, &fork), ForkVerdict::Unknown);
+        assert_eq!(fork_verdict(Some("not a uuid"), &fork), ForkVerdict::Unknown);
     }
 }

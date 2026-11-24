@@ -71,6 +71,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_delete",
     "session_export_markdown",
     "session_send_now",
+    "session_branch",
+    "session_lineage",
+    "session_lineage_events",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -84,6 +87,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_usage_view",
     "session_check_plan_usage",
     "profile_plan_limits",
+    // ---- Extensions (extensions.rs; W3-02a) ----
+    "session_extensions_view",
+    "session_mcp_toggle",
+    "session_mcp_reconnect",
+    "session_mcp_sign_in",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",
@@ -113,4 +121,30 @@ pub const APP_COMMANDS: &[&str] = &[
     "fs_capability_url",
     "fs_capability_revoke",
     "open_external",
+    // ---- Shells (shells/) ----
+    "shells_detect",
+    "shell_open",
+    "shell_write",
+    "shell_resize",
+    "shell_close",
+    "shell_attach",
+    "shells_list",
+    // ---- Language servers (lsp_manager.rs) ----
+    "lsp_overview",
+    "lsp_install",
+    "lsp_install_update",
+    "lsp_cancel_install",
+    "lsp_remove",
+    "lsp_check_updates",
+    "lsp_set_check_on_start",
+    "lsp_set_choice",
+    "lsp_use_installed_node",
+    "lsp_prompt",
+    "lsp_prompt_answer",
+    "lsp_launch_preview",
+    "lsp_confirm_start",
+    "lsp_start",
+    "lsp_send",
+    "lsp_stop",
+    "lsp_output",
 ];

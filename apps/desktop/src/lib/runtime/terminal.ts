@@ -2,12 +2,14 @@
 // IPC channel, or a dev mock) calls push() / emit(); the view attaches and gets the kept
 // chunks first, in order, then live ones. Nothing here inspects the bytes.
 
+import type { InputCause } from '$lib/ipc/bindings';
 import type { TerminalSource } from './ports';
 import type { TerminalEvent } from './types';
 
 /** The writes a terminal forwards to its process (all of them user actions). */
 export interface TerminalIo {
-  write(data: string): void;
+  /** `cause`: the user event behind it (shell terminals only). */
+  write(data: string, cause?: InputCause): void;
   resize(cols: number, rows: number): void;
   close(): void;
 }
@@ -103,9 +105,9 @@ export class BufferedTerminal implements TerminalSource {
     };
   }
 
-  write(data: string): void {
+  write(data: string, cause?: InputCause): void {
     if (this.closed || data === '') return;
-    for (const part of chunkText(data)) this.#io.write(part);
+    for (const part of chunkText(data)) this.#io.write(part, cause);
   }
 
   resize(cols: number, rows: number): void {

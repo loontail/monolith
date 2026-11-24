@@ -67,6 +67,10 @@ export type RefusalKind =
   | 'terminalSession'
   | 'policy'
   | 'backgroundWork'
+  | 'sourceBusy'
+  | 'noTranscript'
+  | 'forkFailed'
+  | 'branchPoint'
   | 'other';
 
 export interface Refusal {
@@ -105,6 +109,12 @@ const KIND_BY_CODE: Readonly<Record<string, RefusalKind>> = {
   policyVersionBlocked: 'policy',
   // The chat's process outlives its input, finishing background work (BT-14).
   backgroundWork: 'backgroundWork',
+  // W3-12, Branch chat: the source is busy, has no saved history, the CLI did not fork, or
+  // the branch point is not the latest message. None offers an account (C5).
+  sourceBusy: 'sourceBusy',
+  noTranscript: 'noTranscript',
+  forkFailed: 'forkFailed',
+  branchPointUnavailable: 'branchPoint',
 };
 
 const COPY: Readonly<
@@ -139,6 +149,26 @@ const COPY: Readonly<
     title: 'refusal.backgroundWork.title',
     body: 'refusal.backgroundWork.body',
     action: 'stop',
+  },
+  sourceBusy: {
+    title: 'branch.refusal.sourceBusy.title',
+    body: 'branch.refusal.sourceBusy.body',
+    action: null,
+  },
+  noTranscript: {
+    title: 'branch.refusal.noTranscript.title',
+    body: 'branch.refusal.noTranscript.body',
+    action: null,
+  },
+  forkFailed: {
+    title: 'branch.refusal.forkFailed.title',
+    body: 'branch.refusal.forkFailed.body',
+    action: null,
+  },
+  branchPoint: {
+    title: 'branch.refusal.branchPoint.title',
+    body: 'branch.refusal.branchPoint.body',
+    action: null,
   },
   other: { title: 'refusal.other.title', body: 'refusal.other.body', action: 'retry' },
 };

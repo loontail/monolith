@@ -39,7 +39,14 @@
 //!   `FAKE_CLAUDE_CONTEXT_USAGE=refuse` answers with an error), `get_usage` (the plan's
 //!   windows, logged), the task controls `stop_task`, `background_tasks`,
 //!   `get_task_output` and `cancel_async_message` (`control.rs`,
-//!   `scenarios/{background,work}.rs`); any other subtype gets an error response.
+//!   `scenarios/{background,work}.rs`), the MCP requests `mcp_status`, `mcp_toggle` and
+//!   `mcp_reconnect` (`mcp.rs`: the server presets of `FAKE_CLAUDE_MCP`, the launch
+//!   folder's `.mcp.json`, pending servers that settle, the `mcp login` marker); any other
+//!   subtype gets an error response.
+//! - **Extensions in init.** `mcp_servers` (`{name, status, source}` from the current MCP
+//!   state), `skills` (with the launch folder's `.claude/skills/<name>/SKILL.md` names),
+//!   `terminal_slash_commands`; `FAKE_CLAUDE_EXTENSIONS=rich` adds skills, plugins, a
+//!   `plugin_errors` entry, agents, commands and an output style to init and `initialize`.
 //! - **Auto mode** approves the calls that would ask (the classifier), logged as
 //!   `auto_approved`.
 //! - **Permission host.** With `--permission-prompt-tool stdio`, a call that needs
@@ -71,7 +78,9 @@
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
 //! call), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
-//! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `autodeny` and
+//! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `mcpcall` (a call
+//! of the plugin MCP server's `search` tool; an unknown-tool error unless that server is
+//! connected), `autodeny` and
 //! `ruledeny` (`system/permission_denied` from auto mode's classifier or a deny rule, then
 //! the failed result), `classifier` (auto mode's classifier-charges warning), `apierror`
 //! (an API error result), `bye` (exit 0 after the result), `crash` (exit 3 in the middle
@@ -96,11 +105,13 @@
 //! Modules: this file holds the chat state, the stdin thread and the event loop;
 //! `init` the `system/init` frame and the `initialize` response; `turn` one user
 //! message turn (model calls, tool results, the `result` frame); `control` the host's
-//! control requests and the `can_use_tool` requests the fake sends; `scenarios` one
-//! file per prompt-triggered scenario.
+//! control requests and the `can_use_tool` requests the fake sends; `mcp` the MCP
+//! servers and their control requests; `scenarios` one file per prompt-triggered
+//! scenario.
 
 mod control;
 mod init;
+pub(crate) mod mcp;
 mod scenarios;
 mod turn;
 
@@ -131,7 +142,7 @@ const KNOBS: &[Knob] = &[
 
 /// Every knob of the structured mode, for the registry.
 pub(crate) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(scenarios::knobs())
+    KNOBS.iter().chain(init::KNOBS).chain(turn::KNOBS).chain(mcp::KNOBS).chain(scenarios::knobs())
 }
 
 /// When `system/init` is sent (`FAKE_CLAUDE_STREAM_INIT`).
@@ -315,6 +326,11 @@ struct Chat {
     /// `FAKE_CLAUDE_CLEAR_ID=other`: after `/clear` the next messages carry an id other
     /// than `new_conversation_id` (PY:1843-1859 says it is not theirs).
     clear_id_other: bool,
+    /// The MCP servers (`mcp.rs`): init's `mcp_servers`, `mcp_status`, `mcp_toggle`,
+    /// `mcp_reconnect`, the `mcpcall` scenario.
+    mcp: mcp::Mcp,
+    /// `FAKE_CLAUDE_EXTENSIONS=rich`: the richer init and `initialize` lists.
+    rich: bool,
     /// The session's goal (`/goal <condition>`), until `/goal clear` or `/clear`.
     goal: Option<String>,
     /// The texts of this process's last user messages (`/recap`), at most 50.
@@ -372,7 +388,12 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     // The legacy tool list keeps TodoWrite and never offers the task tools.
     let task_tools = task_tools && !legacy.tools;
     log("task_tools", json!({ "on": task_tools, "source": task_tools_from, "legacy_tools": legacy.tools }));
+    // The MCP clock starts with the structured mode (`FAKE_CLAUDE_MCP_CONNECT_MS`).
+    let mcp = mcp::Mcp::from_env(&s.cwd);
+    log("mcp_servers", json!({ "names": mcp.names() }));
     let mut c = Chat {
+        mcp,
+        rich: mcp::rich_extensions(),
         flag_effort: None,
         ultracode,
         task_tools,

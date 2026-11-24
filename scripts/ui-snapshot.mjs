@@ -110,6 +110,16 @@ const openAccountMenu = async (page) => {
   await page.getByRole('button', { name: /^Account menu/ }).click();
   await pause(page);
 };
+/** Shows the side panel (when hidden) and picks one of its tabs by name. */
+const openPanelTab = async (page, name) => {
+  const tab = page.getByRole('tab', { name, exact: true }).first();
+  if (!(await tab.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'Show side panel' }).click();
+    await pause(page, 300);
+  }
+  await tab.click();
+};
+
 const typeInComposer = async (page, text) => {
   const box = chatBox(page);
   await box.click();
@@ -699,6 +709,67 @@ const SCENARIOS = {
     await page.getByRole('button', { name: 'Take back' }).click();
     await pause(page, 900);
   }),
+  // W3-12: Branch chat (docs/design/chat-structured.md 20).
+  'branch-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').hover();
+    await pause(page, 300);
+  }),
+  'branch-dialog': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 400);
+    await page.locator('[data-branch-dialog] textarea').fill('Try the other approach: keep the host, move the resize.');
+    await pause(page, 300);
+  }),
+  'branch-here': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-branch-here]').scrollIntoViewIfNeeded();
+    await page.locator('[data-user-message]').filter({ has: page.locator('[data-branch-here]') }).hover();
+    await pause(page, 400);
+  }),
+  'branch-here-dialog': mock('demo,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-user-message]').filter({ has: page.locator('[data-branch-here]') }).hover();
+    await page.locator('[data-branch-here]').click();
+    await pause(page, 500);
+  }),
+  'branch-refused': mock('demo,branch-busy,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 300);
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 700);
+  }),
+  'branch-done': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 300);
+    await page.locator('[data-branch-dialog] textarea').fill('Now keep the host and move the resize into the view.');
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 2600);
+  }),
+  'branch-chat': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+  }),
+  'branch-lineage-top': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 1200);
+    // The list is windowed: scroll it to the top, where the parent's divider is.
+    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 600);
+  }),
+  'branch-sidebar': mock('demo,branched,open:m7', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-chat-row-wrap="m7"]').hover();
+    await pause(page, 900);
+  }),
+  'branch-terminal': mock('demo,open:m6', async (page) => {
+    await pause(page, 900);
+  }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
     await pause(page, 300);
@@ -742,6 +813,52 @@ const SCENARIOS = {
     await pause(page, 600);
     await page.locator('[data-context-ring]').click();
     await pause(page, 700);
+  }),
+  // W3-02a: the Extensions tab (servers in several states, plugins with a load error,
+  // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
+  // a server's details, the sign-in in the browser and in the console, the composer chip
+  // and the Session popover's section.
+  'ext-tab': mock('demo,ext,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-pending': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 900)),
+  'ext-tab-connected': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 5800)),
+  'ext-tab-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', (page) => pause(page, 1200)),
+  'ext-tab-details': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="issue-tracker"] [data-server-details-toggle]').click();
+    await pause(page, 300);
+  }),
+  'ext-tab-lists': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-extensions-group="skills"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-signin': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 700);
+  }),
+  'ext-signin-done': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2800);
+  }),
+  'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 2200);
+  }),
+  'ext-signin-console': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
+    await pause(page, 500);
+    await page.locator('[data-mcp-sign-in-console]').click();
+    await pause(page, 3000);
+  }),
+  'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-session-trigger]').click();
+    await pause(page, 800);
   }),
   'usage-tab': mock('demo,open:m1,panel:usage', (page) => pause(page, 900)),
   'usage-tab-capped': mock('demo,usage-capped,open:m1,panel:usage', async (page) => {
@@ -1172,6 +1289,19 @@ const SCENARIOS = {
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
+  // W4-12: Settings › Language servers, a download in progress, and the first-open prompt.
+  'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
+  'settings-lsp-download': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.getByRole('button', { name: 'Download clangd' }).click();
+    await pause(page, 700);
+  }),
+  'settings-lsp-notices': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.locator('[data-lsp-server="texlab"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
   'dev-tooltip': mock('demo', async (page) => {
     await page.getByRole('button', { name: 'DEV', exact: true }).hover();
     await pause(page, 700);
@@ -1347,6 +1477,37 @@ const SCENARIOS = {
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
+  // W3-02a: the Extensions tab of a live chat (fake-claude; the scratch project's .mcp.json
+  // has a stdio and an HTTP server, pending for a few seconds), the tab closed again, and
+  // Turn off on the first server that offers it.
+  'live-ext-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 6500);
+  },
+  'live-ext-close': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 3000);
+    // Everything the chat's stdin gets after this moment came after the tab closed.
+    console.log(`ui-snapshot: Extensions tab closed at ${Date.now()}`);
+    await openPanelTab(page, 'Changes');
+    await pause(page, 16000);
+  },
+  'live-ext-toggle': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 2500);
+    await page.locator('[data-server-action="turnOff"]').first().click();
+    await pause(page, 1500);
+  },
+  'live-ext-signin': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await pause(page, 2500);
+    await page.locator('[data-server-action="signIn"]').first().click();
+    await pause(page, 4000);
+  },
   'live-usage-ring': async (page) => {
     await SCENARIOS['live-chat'](page);
     for (let i = 1; i <= 4; i++) {
@@ -1419,6 +1580,25 @@ const SCENARIOS = {
     await pause(page, 800);
     await page.getByRole('button', { name: 'Take back' }).click();
     await pause(page, 1500);
+  },
+  // W3-12 live (fake-claude), after live-start: Branch chat with a first message; the new
+  // chat opens with the parent's history above the divider; live-branch-top shows its start.
+  'live-branch': async (page) => {
+    await openLiveChat(page, false);
+    await openChatMenu(page);
+    await page.locator('[data-branch-chat]').click();
+    await pause(page, 500);
+    await page.locator('[data-branch-dialog] textarea').fill('hello from the branch');
+    await page.locator('[data-branch-confirm]').click();
+    await pause(page, 6000);
+  },
+  'live-branch-top': async (page) => {
+    await pause(page, 800);
+    const branch = page.locator('[data-chat-row-wrap]').filter({ has: page.locator('[data-branch-glyph]') });
+    await branch.first().locator('button[data-chat-row]').click();
+    await pause(page, 1500);
+    await page.locator('[role="log"][aria-label="Conversation"]').evaluate((el) => el.scrollTo({ top: 0 }));
+    await pause(page, 800);
   },
   'live-export': async (page) => {
     await openLiveChat(page, false);
@@ -1704,17 +1884,38 @@ const SCENARIOS = {
     await page.locator('[data-scheduled-job^="cron:"] [data-ask-to-cancel]').click();
     await pause(page, 800);
   },
-  // W3-13 phase A: the static IDE layout mock (docs/design/ide-layout.md), rendered by the
-  // real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide). The
-  // reviewed copies live in docs/design/ide-layout/.
+  // W3-13 phases A and A2: the static IDE layout mock (docs/design/ide-layout.md), rendered
+  // by the real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide).
+  // The reviewed copies live in docs/design/ide-layout/.
   'ide-chat': mock('demo,open:m1,ide:chat', (page) => pause(page, 900)),
   'ide-files': mock('demo,open:m1,ide:files', (page) => pause(page, 900)),
-  'ide-split': mock('demo,open:m1,ide:split', (page) => pause(page, 900)),
-  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
   'ide-git': mock('demo,open:m1,ide:git', (page) => pause(page, 900)),
+  'ide-repo': mock('demo,open:m1,ide:repo', (page) => pause(page, 900)),
+  // Writes ide-path-1-hover.png (a path link in the chat, hovered) on the way; the
+  // screenshot is after the click (the preview tab at the changed line).
+  'ide-path': mock('demo,open:m1,ide:path', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0.42);
+    const link = page.locator('[data-ide-path]').filter({ hasText: 'session.rs' }).first();
+    await link.scrollIntoViewIfNeeded();
+    await pause(page, 300);
+    await link.hover();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'ide-path-1-hover.png') });
+    await link.click();
+    await pause(page, 500);
+  }),
+  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
   'ide-narrow': mock('demo,open:m1,ide:narrow', async (page) => {
     await emulateSize(page, 900, 560);
     await pause(page, 900);
+  }),
+  // The tab strips before and after, drawn at 2x; writes ide-tabs-2x.png (the board alone).
+  'ide-tabs': mock('demo,open:m1,ide:tabs', async (page) => {
+    // The board is 760 px drawn at 2x: give it room.
+    await emulateSize(page, 1700, 860);
+    await pause(page, 900);
+    await page.locator('[data-ide-compare]').screenshot({ path: join(outDir, 'ide-tabs-2x.png') });
   }),
 };
 

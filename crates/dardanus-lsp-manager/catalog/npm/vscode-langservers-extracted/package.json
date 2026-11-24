@@ -1,0 +1,9 @@
+{
+  "name": "dardanus-lsp-vscode-langservers-extracted",
+  "private": true,
+  "description": "Installs vscode-langservers-extracted 4.10.0 for Dardanus's language-server manager (npm ci --ignore-scripts).",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "vscode-langservers-extracted": "4.10.0"
+  }
+}

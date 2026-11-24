@@ -95,6 +95,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: started.map(str::to_string),
+            fork: None,
         }
     }
 

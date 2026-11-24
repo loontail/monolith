@@ -53,6 +53,8 @@ pub struct Capabilities {
     pub subagents: bool,
     pub background_work: bool,
     pub interactions: bool,
+    /// A chat can continue in a new linked chat of the same account ("Branch chat", W3-12).
+    /// Continuing in another account is `AgentAdapter::fork_into` (W4-09).
     pub fork: bool,
     pub resume: bool,
     pub rate_limits: bool,

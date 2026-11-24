@@ -1,420 +1,469 @@
 # IDE layout: the chat as the default tab, the title bar as the tab strip
 
-Date: 2026-11-24. Status: proposal (W3-13 phase A) for the user's review. Nothing here is built; phase B starts after the user's yes or changes.
+Date: 2026-11-24. Status: revised proposal (W3-13 phase A2) for the user's review. Nothing here is built. Phase B starts after the user's yes or changes.
 
 Inputs:
-- [ide-program.md](ide-program.md) W3-13 (the spec and its seven questions), the vision check §1, U4 (§5);
-- [ui-v2.md](ui-v2.md) (the visual system and today's layout);
+- [ide-program.md](ide-program.md): W3-13, the vision check §1, U4 (§5);
+- [ui-v2.md](ui-v2.md): the visual system, R5 (the right dock that was removed);
 - [ux-patterns.md](../research/discovery-2026-11-22/ux-patterns.md) §1.6, §2, §6, §7;
-- [roadmap.md](../research/discovery-2026-11-22/roadmap.md) §2.2 (the AppShell hotspot);
-- the code at `f1effe0`: `AppShell.svelte`, `TitleBar.svelte`, `Sidebar.svelte`, `ChatView.svelte`, `chat/ChatHeader.svelte`, `chat/ChatPanel.svelte`, `stores/ui.svelte.ts` (`PANEL_TABS`, `ViewEntry`), the slots in `components/*/slots.ts`, `lib/keys.ts`;
-- Tauri 2.12.7's drag script (`tauri/src/window/scripts/drag.js`) for the title-bar drag rules.
+- [roadmap.md](../research/discovery-2026-11-22/roadmap.md) §2.2;
+- [worktrees.md](worktrees.md): Dardanus worktrees, W2-11;
+- the code at `0e041e0` (W3-01a and W3-15 merged): `AppShell.svelte`, `TitleBar.svelte`, `Sidebar.svelte`, `ChatView.svelte`, `chat/ChatHeader.svelte`, `chat/ChatPanel.svelte` with `chat/panel/tabs.ts`, `stores/ui.svelte.ts` (`PANEL_TABS`, `ViewEntry`), the slots in `components/*/slots.ts`, `chat/rows/ToolRow.svelte`, `lib/keys.ts`;
+- Tauri 2.12.7's drag script (`tauri/src/window/scripts/drag.js`).
 
-The user's words:
-- U4: "в основном был agentic window, но чтобы я мог открывать и файлы и тд… табы, где чат с агентом будет дефолтным табом, а всё остальное это как в вс коде… нужно подумать". Mainly an agentic window that can also open files; tabs, where the chat with the agent is the default tab and everything else works like VS Code.
-- The same day, after looking at the shell: "верхнюю часть с поиском и с бредкрамбсами нужно убрать и вместо неё в титлбар установить чат, в будущем когда IDE будет готова я хочу чтобы там были табы". Remove the top part with the search box and the breadcrumbs, put the chat into the title bar, and later the tabs go there.
+The user's words, all from 2026-11-24:
+
+- **U4:** "в основном был agentic window, но чтобы я мог открывать и файлы и тд… табы, где чат с агентом будет дефолтным табом, а всё остальное это как в вс коде… нужно подумать". Mainly an agentic window that can also open files: tabs, with the chat as the default tab and everything else like VS Code.
+- **The title bar:** "верхнюю часть с поиском и с бредкрамбсами нужно убрать и вместо неё в титлбар установить чат…". Remove the breadcrumb and the search box, put the chat into the title bar, and later the tabs.
+- **Review of phase A:**
+  - **The sidebar switch:** "…у каждого проекта своя папка, а у тебя переключение между чатами, файлами и гитом стоит как бы вне понятия проектов… файлы должны переехать в правое меню (его нужно переделать), тоже самое касается гита… когда в проекте будет несколько репозиториев, как отображать гит? он по идеи должен поддерживать несколько окон". Every project has its own folder, but the Chats/Files/Git switch sat outside the project idea. Files and Git belong in a redesigned right panel. A project can hold several repositories; git should support several windows.
+  - **The header row:** remove it.
+  - **Splits:** "пока я не хочу разделять, только чтобы вкладки были, и чтобы из чата я например мог открыть что-то что клод напишет (если путь есть)". No splits for now, only tabs; a path Claude mentions should open from the chat.
+  - **The tabs:** "мне так же не нравится дизайн табов, какие-то они огромные, что для терминала, что для верхней части". The tabs are too big, both in the title bar and in the terminal panel.
+
+## Changes from A
+
+| Phase A | A2 |
+|---|---|
+| A Chats · Files · Search · Git switch at the top of the left sidebar | Gone. The left sidebar is projects and their chats, as today. Files, Git and Search move into the right panel's project section (§5). |
+| The right panel: one tab row of the chat's views | A context panel with two stacked sections: the chat (Activity, Changes, Todos, Usage) above the project (Files, Git, Search). Each section has its own slim tabs, folds to its header and resizes (§5). |
+| A split as a joined pair of tabs | No splits (the user's answer). One tab on screen at a time (§4). |
+| One repository per project, implicitly | Several repositories per project folder: a repo list in the Git view, and each repo's full view as its own tab (§6). |
+| — | Paths in the chat open as tabs (§7). |
+| 32 px pill tabs in the title bar, 36 px pill strip in the bottom panel | 28 px compact title-bar tabs; a 28 px bottom strip with underlined labels (§3.2, picture 9). |
+| The chat header row: recommended to remove | Removed (the user's answer); the mapping stays as in A (§3.4). |
+| Chat tabs: one pinned tab, the alternative open | Re-proposed against project scope (§2.3). |
 
 ## 0. Summary
 
 1. **The title bar is the window's one tab strip.**
-   - The breadcrumb and the search box leave the title bar.
-   - The chat is its first tab: pinned, never closed, with the chat's state icon and title.
-   - Files, diffs, the git log, previews and the browser open as tabs beside it, browser-style.
-   - The left zone (sidebar toggle, brand, `DEV`), the badges, the panel toggle and the window controls stay where they are. Search becomes a small icon (Ctrl+K).
-2. **The chat header row goes away.**
-   - The title and state move into the chat tab.
-   - Model, mode, effort and account are already composer chips.
-   - Session details and the chat menu (Rename, Stop, worktree items) open from the chat tab.
-   - The conversation gains 52 px of height.
-3. **One chat tab per project.**
-   - The pinned chat tab shows the chat selected in the sidebar, so the sidebar stays the chat navigator, as today.
-   - "Open in new tab" keeps another chat as its own tab.
-   - Tabs belong to the project: switching chats inside a project keeps the file tabs; switching projects swaps the whole set.
-4. **Splits are a joined pair of tabs.** Two tabs can sit side by side (the chat and a file, or two files). The strip shows the pair joined, as Edge's split screen does. There are no per-group tab rows under the title bar.
-5. **Sidebar views:** a segmented switch at the top of the sidebar: Chats, Files, Search, Git (later Run). There is no icon rail.
-6. **The right panel** (Changes, Todos, Usage, Plan, Folders, and Activity from W3-01a) stays visible on file tabs. It always shows the current chat.
-7. **The bottom panel** sits under the centre only: Terminal, Problems, Output. It is hidden at start, Ctrl+\` toggles it, and its height is kept per project.
-8. **Agent edits:**
-   - A neutral "changed by a chat" mark (a small bot glyph) on tabs, tree rows and git rows;
-   - a change bar in the editor gutter;
-   - a "Review N" link that opens W4-03's review tab;
-   - the right panel's Changes tab is the queue's index.
+   - The chat is its pinned first tab. Files, diffs, repo views, previews and later the browser open beside it.
+   - There is no breadcrumb, no search box and no split. The tabs are compact: 28 px high with 12 px text.
+2. **Everything is scoped to the project.**
+   - The left sidebar lists projects and their chats.
+   - The tab set belongs to the project.
+   - The right panel shows the current chat on top and its project below.
+3. **The right context panel** has two sections:
+   - **Chat:** Activity, Changes, Todos, Usage, plus Folders and Extensions when they have something;
+   - **the project, named:** Files, Git, Search.
 
-Screenshots of every state are in §12. The three questions for the user are in §13.
+   Each section folds to a 32 px header. The divider between them and the panel's left edge resize.
+4. **Git lists every repository in the project's folder:**
+   - the root repo, nested repos, submodules, and worktrees under their repo;
+   - each row shows its branch, ahead/behind from local refs and its change count, and expands into a commit box and changes;
+   - "Open in a tab" shows a repo's full view in the centre, so two repos are two tabs.
+5. **Paths in the chat are links.** This covers tool-row targets and code spans that name a project file. A click opens a preview tab at the changed line; Ctrl+click keeps it.
+6. **The chat header row is gone.** The title and state are in the chat tab; model, mode, effort and account are in the composer chips; the details and the menu are on the tab.
+7. **The bottom panel** (Terminal, Problems, Output) sits under the centre only. It is hidden at start, and its strip is 28 px.
+
+The screenshots are in §12, and the three questions for the user in §13.
 
 ## 1. Window anatomy
 
 ```
-+------------------+-- title bar, 44 px, the drag region --------------------------------------------+
++------------------+-- title bar, 44 px, the drag region ---------------------------------------------+
 | [=] * DARDANUS   | (o Wire the PTY host... v) | session.rs [b] x | resize.rs | +  .....  (s)(i)[>] _ [] X |
-+------------------+---------------------------------------------------+------------------------+
-| Chats|Files|...  | editor toolbar 40 px: path, chat, Review 3        | Changes  Todos  Usage  |
-|                  |                                                   |                        |
-| sidebar view     | centre: the active tab, or a split pair           | right panel            |
-| (264 px)         |                                                   | (the current chat's,   |
-|                  +---------------------------------------------------+  340 px)               |
-|                  | Terminal  Problems 2  Output       (bottom panel) |                        |
-| [Work account]   | PS C:\src\dardanus> _                             |                        |
-+------------------+---------------------------------------------------+------------------------+
++------------------+------------------------------------------------+--------------------------------+
+| New chat         | editor toolbar 32 px: path, chat, Review 3     | v CHAT  Activity Changes 3 ... |
+| Search           |                                                |   this chat's changes          |
+| PROJECTS       + | centre: the active tab                         +--------------------------------+
+| v dardanus       |                                                | v DARDANUS  Files Git 4 Search |
+|   o chat A       |                                                |   the project's tree, or its   |
+|   o chat B       +------------------------------------------------+   repositories                 |
+| > loontail       | Terminal  Problems 2  Output   (bottom, 28 px) |                                |
+| [Work account]   | PS C:\src\dardanus> _                          |   (340 px, 280-560)            |
++------------------+------------------------------------------------+--------------------------------+
 
 (o ... v) the pinned chat tab: state icon, title, menu     [b] the agent mark     x close
-.....     the free drag gap, at least 56 px                (s) search  (i) Inbox  [>] right panel
+.....     the free drag gap, at least 56 px                (s) search  (i) Inbox  [>] context panel
 ```
 
-- The title bar keeps its 44 px. Its left zone stays as wide as the sidebar while the sidebar is open, so the sidebar still reads as one column from top to bottom (ui-v2 §2.1). The strip starts where the centre starts.
-- The sidebar keeps 264 px; its view switch is a 40 px row at its top.
-- The centre shows one tab, or two side by side (§4).
-- The right panel keeps 340 px (290 px under 1280 px) and runs the full height under the title bar. Its tab row becomes 40 px, the same as the editor toolbar and the sidebar's view switch, so the lines meet across the window.
-- The bottom panel opens under the centre only. The sidebar and the right panel keep their full height, as in VS Code's default.
+- The title bar keeps its 44 px. Its left zone is as wide as the sidebar while the sidebar is open, and the strip starts where the centre starts.
+- The left sidebar keeps 264 px and today's content: New chat, Search (chat search; renamed "Search chats" in phase B), Projects with their chats, Background and Archived, and the account footer.
+- The centre shows the active tab. File, diff and repo tabs have a 32 px toolbar. The context panel's section headers are also 32 px, so the lines meet.
+- The context panel runs the full height under the title bar. The bottom panel opens under the centre only.
 
 ## 2. Tabs
 
-### 2.1 Tab kinds
-
-A tab kind is a registry entry (`CENTER_TAB_KINDS`, §11). Each owning work package registers its kind.
+### 2.1 Tab kinds (`CENTER_TAB_KINDS`)
 
 | Kind | Owner | Icon | Closable | Notes |
 |---|---|---|---|---|
-| `chat` | W3-13 | the chat's state icon (`StateIcon`, as in the sidebar) | the first one never; extra chat tabs yes | first in the strip; title = the chat's title |
-| `file` | W3-14 | file type glyph | yes | preview (italic, replaced by the next preview) or pinned; dirty dot; agent mark |
-| `preview` | W3-06b | type glyph | yes | images, media, Markdown, CSV, JSON, hex |
-| `diff`, `review` | W4-03 | compare glyph | yes | working tree against HEAD; the review queue |
-| `git` | W4-04 | graph glyph | yes | the log |
-| `browser` | W4-08b | globe | yes | per chat (ux-patterns rec. 10) |
+| `chat` | W3-13 | the chat's state icon | the first chat tab never; extra chat tabs yes | first in the strip |
+| `file` | W3-14 | file type | yes | preview (italic, replaced by the next preview) or kept; dirty dot; agent mark |
+| `preview` | W3-06b | type | yes | images, media, Markdown, CSV, JSON, hex |
+| `diff`, `review` | W4-03 | compare | yes | working tree against HEAD; the review queue |
+| `repo` | W4-04 | graph | yes | one repository's full git view (§6.3); titled "Git", with the repo's name as the faint hint |
+| `browser` | W4-08b | globe | yes | per chat |
 
-Tab look: the same pill as the right panel's tabs and the sidebar's view switch: 32 px high, 12.5 px medium, `bg-selected` for the active tab, `bg-hover` for the other tab of a split pair, and muted text for the rest. One tab language for the whole app.
-
-On a file tab, the trailing slot shows:
-- the agent mark (a small bot glyph) while a chat's change is not reviewed;
-- then either the dirty dot (unsaved edits) or the close ×. The × shows on the active tab and on hover, as in VS Code.
-
-### 2.2 Scope: tabs belong to the project
+### 2.2 Scope: one tab set per project (recommended)
 
 | Option | Behaviour | For | Against |
 |---|---|---|---|
-| **Project (recommended)** | Each project has its own tab set. Switching chats inside the project keeps the files; picking a chat in another project swaps the set and restores it later. | Files belong to a folder. Parallel chats in one repo share the open files. | Chats in worktrees work in another folder. Their file tabs show a branch glyph, and the tooltip names the root. |
-| Chat | Each chat has its own files. | "The files of this task". | Switching chats loses your files; one file open under two chats means two buffers of one file. |
-| Window | One set for everything. | Simple. | Files of project A stay open while you work in B. |
+| **Per project (recommended)** | Each project has its own tab set: its chat tab and its files. Switching chats inside a project keeps the files. Picking a chat in another project swaps in that project's set and keeps the old one for later. | It matches the user's rule: every project is a folder, and everything belongs to one. The tab strip never mixes two folders. | A file of project A is not one click away while you work in B (Ctrl+P across projects, or the sidebar). |
+| Global | One strip for everything; each tab shows its project when two projects are open. | Like a browser. | Files of several folders mix; the context panel and the tabs could disagree about the project. |
+| Per chat | Each chat has its own files. | "The files of this task". | Switching chats loses your files; one file under two chats means two buffers. |
 
-**Home** (New chat): the chat tab shows the home composer and is titled "New chat". The tab set is the project's chosen in the composer's project chip, or the last project's when none is chosen.
+- **Home** (New chat): the chat tab shows the home composer and is titled "New chat". The tab set and the panel's project section follow the project in the composer's project chip. With no project chosen, the strip holds only that tab and the panel has no project section.
+- **Restore:** each set is kept per project in the webview's storage, as the sidebar's expanded set is, and restored on start. It holds the tab kinds, relative paths, the active tab, the preview tab and the most-recent order, capped. No IPC command is needed.
 
-### 2.3 How several chats and several files coexist
+### 2.3 Chat tabs, against project scope
 
 | Option | What happens | For | Against |
 |---|---|---|---|
-| **A. One pinned chat tab per project (recommended)** | The first tab shows the chat selected in the sidebar; picking another chat swaps its content. "Open in new tab" (middle click, Ctrl+click or the row menu in the sidebar) keeps a chat as an extra, closable chat tab. | The sidebar stays the chat navigator, with live states and counts. The strip holds files plus the few chats you want beside them. The default window is today's. | Two ways to reach a chat: the sidebar, or a pinned extra tab. |
-| B. Every chat is a tab (browser) | Opening a chat from the sidebar opens or focuses its tab. | One model, and Ctrl+Tab between chats. | Users run five or more chats, so files get pushed into "+N". Closing chat tabs becomes a chore. The sidebar and the strip duplicate each other. |
-| C. Chats only in the sidebar, the strip for files | There are no chat tabs at all; the chat is a fixed area. | Very simple. | No chat in a split. It is not what U4 asked for ("the chat is the default tab"). |
-
-Option A is VS Code's preview-tab idea applied to chats. The pinned chat tab is the "preview" slot for chats, and "Open in new tab" makes a chat permanent.
-
-The sidebar's selection follows the chat of the active chat tab. When a file tab is active, the selection shows the chat in the pinned chat tab.
-
-### 2.4 Overflow, order and restore
-
-- Tabs keep their width until the strip is full:
-  - the chat tab is up to 420 px while it is alone and 260 px beside others;
-  - a file tab is up to 200 px.
-- Then they shrink: the chat tab to 120 px and file tabs to 96 px.
-- After that the last tabs move into a "+N" menu. The menu lists every tab, with the dirty and agent marks.
-- Drag to reorder. The chat tab stays first, and extra chat tabs stay right after it.
-- "+" after the strip opens a small menu: New chat (Ctrl+Shift+N), Open file (Ctrl+P), and later New browser tab.
-- Ctrl+Shift+T reopens the last closed tab of the project.
-- The tab set, the split, the sidebar view and the bottom panel's state are kept per project in the webview's storage, like the sidebar's expanded set (`dardanus.sidebar.expanded`). They are restored on start. Only relative paths, tab kinds and sizes are kept, capped. This is a window convenience, not a setting, and needs no IPC command.
+| **A. One chat tab per project, following the sidebar (recommended)** | The project's first tab shows the chat selected in the sidebar under that project. Picking another chat of the project swaps its content. "Open in new tab" (middle click or the row menu) keeps a chat as an extra, closable chat tab. | The sidebar stays the chat navigator, with live states and counts. The strip holds files and the few chats you keep. The default window is today's. | Two ways to reach a chat: the sidebar, or an extra tab. |
+| B. Every opened chat of the project is a tab | Opening a chat opens or focuses its tab in the project's set. | One model; Ctrl+Tab between chats. Per-project sets keep the count bounded. | Users run five or more chats per project, so files get pushed into "+N". It duplicates the sidebar. Closing chat tabs becomes a chore. |
 
 ## 3. The title bar as the tab strip
 
 ### 3.1 What goes, what stays
 
-| Today (ui-v2 §2.1) | Proposed |
+Unchanged from A:
+- the breadcrumb and the search pill go;
+- a search icon (Ctrl+K) goes before the badges;
+- the left zone, `TITLEBAR_BADGES`, the panel toggle and the window controls stay.
+
+### 3.2 Tab sizes (A2: compact)
+
+| | Phase A | A2 |
+|---|---|---|
+| Title-bar tab height | 32 px | **28 px** (8 px above and below in the 44 px bar) |
+| Text | 12.5 px, medium | **12 px, regular**; the active tab in full white |
+| Padding, radius | 10 / 6 px, radius 8 | **8 / 4 px, radius 5** |
+| Active tab | `--selected` (white 8%) pill | a **white 6.5%** surface, nothing else |
+| Hover | — | white 5% |
+| Icons | 14 px | **12 px** (state icon, type icon, agent mark) |
+| Close × | on the active tab | on the active tab and on hover only; 16 px target, 12 px glyph |
+| Dirty dot | 7 px | 6 px, in place of the × |
+| Widths | chat tab up to 420 px alone, 260 px beside others; file tabs 96–200 px | chat tab up to 280 px alone, **240 px** beside others (shrinks to 112 px); file tabs **88–180 px** |
+| Gap between tabs | 4 px | 2 px; a 1 px divider after the chat tab |
+| "+N" overflow, "+" | 28 px with a ring | 24 px, no ring |
+| Bottom panel strip | 36 px, 28 px pills, a pill counter | **28 px**; 12 px labels; the active one in full white with a **1.5 px line** under it; the counter is a faint number; 24 px icon buttons with 13 px glyphs |
+| Context panel section header | — | 32 px; the same underlined 12 px tabs |
+
+The title bar's tabs keep a surface, because they are the window's main navigation and sit on the drag region. The panels' tabs are lines, as in VS Code. Picture 9 shows both strips before and after at 2x.
+
+### 3.3 Drag region rules (Tauri 2.12.7)
+
+Unchanged from A:
+- the header stays `data-tauri-drag-region="deep"`;
+- every tab is `role="tab"`, which Tauri treats as clickable, so a press on a tab never drags the window;
+- the gaps between tabs drag;
+- a spacer of at least 56 px after the strip is never given to tabs (overflow goes into "+N" first);
+- a double click on free space maximizes;
+- the left zone drags.
+
+### 3.4 The chat header row: removed
+
+The user agreed. The mapping is as in A:
+
+| Today | Where it goes |
 |---|---|
-| Breadcrumb "project / chat" | Gone. The chat tab carries the title. The project is the sidebar's parent row, the chat tab's tooltip ("title · project · branch") and Session details. A file tab's path is in the editor toolbar. |
-| Centred search pill "Search… Ctrl K" | Gone. A search icon button sits before the badges; Ctrl+K and Ctrl+Shift+P stay. The sidebar's Search row (palette in chat-search mode) stays, renamed "Search chats" so it is not confused with the Search view. |
-| Left zone: sidebar toggle, mark, `DARDANUS`, `DEV` | Unchanged. |
-| Badges (`TITLEBAR_BADGES`: bypass, policy, Inbox, Warnings) | Unchanged, right of the search icon. |
-| Right-panel toggle | Unchanged. It shows while any chat is open, not only while the chat tab is active. |
-| Window controls | Unchanged. |
-| Dimming when the window loses focus | It applies to the brand and to the inactive tabs' text; the active tab stays readable. |
+| Title | The chat tab's label. Rename is in the tab menu or F2. |
+| State pill | The tab's state icon, with its name in the tooltip and `aria-label`. |
+| Project | The sidebar, the tab tooltip and the panel's project section header. |
+| Account, model, mode | The composer chips (already there). |
+| Session popover | "Session details…" in the chat tab's menu. |
+| `HEADER_BADGES` (worktree branch, bypass) | Glyphs on the chat tab. The bypass mark also stays in the title bar. |
+| ⋯ menu (`HEADER_MENU_ITEMS`) | The chat tab's menu: its chevron, or a right click. |
 
-### 3.2 Drag region rules (Tauri 2.12.7)
+The slot names stay, so registered work packages need no rebase.
 
-Tauri's drag script walks up from the clicked element:
-- A clickable element without its own `data-tauri-drag-region` blocks dragging. Clickable means `button`, `a`, `input` and similar, an element with `tabindex` other than -1, or an element with `role` button, tab, menuitem and similar.
-- `"deep"` makes a whole subtree a drag region.
-- `"false"` blocks dragging there and above.
+## 4. No splits
 
-The rules for phase B:
-1. The header keeps `data-tauri-drag-region="deep"`.
-2. Every tab is `role="tab"` (focusable), so a press on a tab never starts a window drag. Tab drag-to-reorder uses pointer events on the tab.
-3. The tab list itself has no role in Tauri's list, so the gaps between tabs still drag the window. This is wanted: it is how Chrome behaves.
-4. A spacer of at least 56 px sits after the strip and is never given to tabs. Overflow goes into "+N" first. The window can always be dragged, even with 30 tabs.
-5. A double click on free strip space toggles maximize. A double click on a tab does nothing (it is not a drag region). Inline rename of the chat tab uses the tab menu or F2, not a double click.
-6. The left zone stays draggable: its brand and `DEV` tag are not buttons in the drag sense. The `DEV` tag is a button today, for its tooltip, and keeps blocking.
-7. Windows 11 snap layouts on the maximize button still do not appear (ui-v2 §6, unchanged).
+One tab is on screen at a time; the user does not want splits for now.
+- There is no Ctrl+\\ and no split-focus chords.
+- The joined-pair design of phase A is shelved.
+- Phase B keeps `CenterArea` single-pane but leaves it room for a pair later. `paneforge` is not added.
 
-The phase B check is a ui-snapshot DOM assertion:
-- every element in the strip that can be clicked is a tab, a button or a menu trigger;
-- the spacer is at least 56 px wide at 900 px.
+## 5. The context panel (right)
 
-A manual drag test on the free area and on a tab goes in the report.
-
-### 3.3 The chat header row
-
-Today the chat header (52 px) holds:
-- the title (click to rename);
-- a line with the project, account, model and mode that opens the Session popover;
-- the header badges: worktree branch and bypass;
-- the state pill;
-- the ⋯ menu.
-
-| Option | What it is | For | Against |
-|---|---|---|---|
-| **A. Fold it into the chat tab and the composer (recommended)** | The title and state go into the tab. Model, mode, effort and account are already composer chips. The details, badges and menu go onto the tab. | The user asked for less chrome on top: the chat gains 52 px, and nothing is shown twice (today the header line and the chips both show the model, mode and account). | The project name is no longer on screen while the sidebar is hidden (it is in the tab tooltip). The state pill's word ("Idle") becomes an icon with a tooltip. |
-| B. A slim meta row (28 px) under the title bar | The header shrinks to one line: project · account · model · mode, the state pill and ⋯. | Nothing moves; low risk. | It keeps a second row the user asked to remove, and it repeats the composer chips. |
-| C. Move only the meta into the composer chips | As A, but the title stays in a header row. | — | It keeps the row and duplicates the tab's title. |
-
-Where each item goes under A:
-
-| Today | Under A |
-|---|---|
-| Title; click to rename | The chat tab's label. Rename is in the tab menu or on F2 while the tab has focus, and edits inline in the tab. |
-| State pill | The tab's state icon (working pulse, needs you, error, interrupted, new result, idle), with its name in the tooltip and `aria-label`. The composer's turn status line already says what runs. |
-| Project | The sidebar (the chat sits under its project), the tab tooltip and Session details. |
-| Account, model, mode | The composer chips (already there: `AccountChip`, model, mode, effort). |
-| Session popover (`SessionDetails`) | "Session details…" in the chat tab's menu, anchored to the tab. |
-| `HEADER_BADGES`: worktree branch, bypass | Small glyphs on the chat tab, before the menu chevron. The bypass mark also stays in the title bar's `TitleBarBypassBadge`. |
-| ⋯ menu (`HEADER_MENU_ITEMS`: Rename, Stop, Open folder, Remove worktree) | The chat tab's menu: the chevron on the active chat tab, or a right click on any chat tab. |
-
-The slot names `HEADER_BADGES` and `HEADER_MENU_ITEMS` stay, so the running work packages that register into them do not need a rebase. Only their renderer moves from `ChatHeader.svelte` to the chat tab.
-
-## 4. Splits
-
-With one tab strip in the title bar, VS Code's editor groups (each group with its own strip) would bring a second tab row back under the title bar. Proposed instead:
-
-- **A split is a pair of tabs shown side by side.** Ctrl+\\ or "Open to the side" puts the active tab and the chosen one next to each other. The strip draws the pair joined in one outline, as Edge's split screen does.
-- **The focused pane's tab** is the active one (`bg-selected`); the other tab of the pair is `bg-hover`.
-- **Clicking a tab outside the pair** replaces the focused pane's tab. The pair stays, now joined with the new tab.
-- **"Unsplit"** is in the pair's menu, or Ctrl+\\ again.
-- **Any two kinds can pair:** chat and file (the common case), file and file, file and its Markdown preview (W4-02's Ctrl+Shift+V), or two chats (an extra chat tab beside the pinned one). The chat may sit on either side.
-- **Left and right only** at first. Top and bottom are a later option. The bottom panel already covers "something under the editor".
-- **The divider** is a `paneforge` 1.0.2 (MIT) resizer, 50/50 by default. The ratio is kept per project.
-
-What this gives up: more than two panes and per-pane tab lists, which are VS Code's groups. If the user wants them later, groups can come back as a toggle with their own strips under the title bar (§13 Q3).
-
-## 5. Sidebar views
+### 5.1 Layout options
 
 | Option | For | Against |
 |---|---|---|
-| **A segmented switch at the top of the sidebar: Chats · Files · Search · Git (recommended)** | It keeps the agentic look and needs no icon rail. It uses the same tab pill as the right panel. It names the views in words. Run (W4-11) fits as a fifth segment. | It takes one 40 px row in the sidebar. A hidden sidebar hides the switch (the chords and the palette still work). |
-| A VS Code activity bar (a 40 px icon rail left of the sidebar) | Familiar; visible while the sidebar is hidden; scales to many views. | It is extra chrome on every screen and reads as an editor first, not an agent window. It adds 40 px of width. |
-| Files as a section under the projects tree | No switch. | The tree and the chats compete for one column; search and git still need a home. |
+| **Two stacked sections: Chat above, the project below, each with its own tabs (recommended)** | The scope is visible: the section headers say "Chat" and the project's name. You see the agent's changes and the project's files at once. Each row holds three or four tabs, so nothing overflows at 340 px. Either section folds away. | Each view gets part of the height (the divider and folding fix that). |
+| One tab row with a [Chat · Project] switch | Each view gets the full height. | The scope is a click away and hidden; two rows of controls. |
+| A right icon rail with badges (JetBrains-style tool windows) | Badges are visible while the panel is closed; it scales to many views. | It brings back the always-visible right dock that ui-v2 R5 removed; icons only. |
 
-Each view:
-- **Chats** is today's sidebar: New chat, Search chats, Projects with their chats, Background and Archived, and the account footer.
+### 5.2 What is per chat and what is per project
+
+| View | Section | Shown | Owner |
+|---|---|---|---|
+| Activity | Chat | always (first, as W3-01a registered it) | W3-01a (merged) |
+| Changes | Chat | always, with the count of files this chat changed | today (`ChangesTab`) |
+| Todos (and Plan) | Chat | Plan while the chat has a plan; Todos while it has a list | today (`TodosTab`, `PlanTab`) |
+| Usage | Chat | always | today, W3-05 |
+| Folders | Chat | while the chat has added folders | today (`FoldersTab`) |
+| Extensions (loaded in this chat) | Chat | while the chat reports some | W3-02a |
+| Files | Project | always | W3-14 |
+| Git | Project | while the folder holds a repository, with the count of changed files | W4-04 |
+| Search (find and replace in files) | Project | always | W4-05 |
+
+### 5.3 Behaviour
+
+- **Header (32 px):**
+  - a fold chevron;
+  - the section's name as an eyebrow ("CHAT", or the project's name);
+  - the slim tabs;
+  - a ⋯ menu that holds the tabs that do not fit and the section's actions.
+- **Folding.** Clicking the chevron, or the active tab, folds a section to its header. A folded section's tabs stay visible; clicking one unfolds it.
+- **Divider.** It drags between the sections. The default share is 35% for the chat. The share and the folds are kept per project.
+- **Width:**
+  - default 340 px, or 300 px between 1100 and 1279 px;
+  - drag the left edge between 280 and 560 px; a double click resets it;
+  - the width is one window setting, the same for every project.
+- **What it follows:**
+  - The chat section follows the current chat: the chat tab's, or the extra chat tab focused last.
+  - The project section follows the tab set's project.
+  - On Home it shows only the project section; with no project, the panel toggle is disabled.
+- **Opening it:**
+  - the title-bar toggle (Ctrl+Alt+B);
+  - Ctrl+Shift+E, Ctrl+Shift+G and Ctrl+Shift+F open the project section on Files, Git or Search;
+  - a click on the agent mark or on "Review N" opens Changes.
+- **Visibility.** The panel stays open on file tabs, so the agent's changes and the project's files stay in view while editing.
 - **Files** (W3-14):
-  - a root switcher (the chat's folder, the project, its worktrees);
-  - New file, New folder and Collapse all as icons;
+  - the root row: the project's folder, or the chat's worktree when the chat runs in one, with a switcher;
+  - New file, New folder, Collapse all;
   - a lazy tree with indent guides; ignored entries dimmed;
-  - per row: the agent mark and the git letter (M, A, U) in muted text, never colour alone;
-  - the active file's row selected.
-- **Search** (W4-05): find and replace in files.
-- **Git** (W4-04):
-  - the branch switcher, a commit box and Commit;
-  - the Changes and Staged lists, with the agent mark and the status letter;
-  - a click on a file opens a diff tab.
-- The account footer ("Default for new chats") stays in every view, so the column does not jump.
+  - per row: the agent mark and the git letter;
+  - a nested repository's folder carries a "repo" badge;
+  - a click opens a preview tab; a double click keeps it.
 
-## 6. Right panel
+## 6. Git with several repositories
 
-- **Tabs:** Changes, Todos, Usage, Plan, Folders, and Activity when W3-01a lands (`PANEL_TABS`, unchanged).
-- **It belongs to the current chat:** the chat of the most recently focused chat tab. It stays visible while a file tab is active, so the agent's changes and todos stay in view during editing.
-  - The alternative is that it follows the chat tab and hides on file tabs. That is calmer, but the user loses the agent's progress exactly when reviewing its files.
-- **It moves out of `ChatView` into the shell** (`AppShell`), beside the centre. Its tab row becomes 40 px.
+### 6.1 Discovery (W4-04, in Rust, no network: C12)
 
-## 7. Bottom panel
+- **The project's folder.**
+  - If it is inside a repository (`.git` above it), that repository is the root.
+  - Below it, up to 4 levels deep, every folder with a `.git` (a directory, or a file for worktrees and submodules) is another repository.
+  - Ignored folders and the heavy ones are skipped: `node_modules`, `target`, `.venv` and the folders `.gitignore` excludes.
+- **Submodules** come from `.gitmodules` and are marked "submodule". Other repositories inside a repository are marked "nested".
+- **Worktrees** come from two places:
+  - the project's Dardanus worktrees (W2-11's store), each with the chat that runs there;
+  - `git worktree list` for the others, marked "external".
 
-- **Tabs:** Terminal (W3-15), Problems (W4-10), Output (W4-11): `BOTTOM_PANELS`, the same tab pill.
-- **Hidden at start.** Ctrl+\` toggles it with the terminal in front.
-- **Height** 264 px by default and kept per project, capped at 50% of the centre's height in short windows. Maximize fills the centre.
-- **It sits under the centre only;** the composer of a chat tab stays above it.
-- **Terminal actions:** the instance picker ("pwsh · dardanus"), New, Split, Kill, Maximize, Hide.
-- **It never shows a chat** (U3): only the user's own shells.
+  A worktree is listed under its repository even when its folder is outside the project's folder (Dardanus keeps its worktrees in its data folder).
+- **Limits.** At most 32 repositories are shown, with "and N more" after them. The list refreshes on the folder watcher's events (W3-06a) and on the refresh button. Ahead and behind come from local tracking refs only; fetching is W5-08's, on a click.
 
-## 8. Agent edits
+### 6.2 The Git view in the panel (recommended)
 
-- **The mark.** A neutral bot glyph (lucide `bot`, no vendor mark; C6) means "a chat changed this and nobody reviewed it". It appears on:
-  - file tabs;
-  - tree rows;
-  - git rows;
-  - the git log's "Uncommitted changes" row, with the chat's title.
+- **The header:** "N repositories in <folder>", and a refresh button (local only).
+- **A row per repository:**
+  - the fold chevron and the repo's name;
+  - the path and kind for one that is not the root ("vendor/conpty-sys · nested");
+  - the branch and ahead/behind;
+  - the count of changed files;
+  - "Open in a tab".
+- **Order:**
+  - the repository that holds the current chat's folder comes first, expanded;
+  - then those with changes;
+  - then the clean ones, folded under "N clean".
+- **An expanded repository shows:**
+  - its worktrees, indented, with their branch, chat and change count; a click on one opens it in a tab;
+  - a one-line commit box and Commit;
+  - its changes, each with the agent mark and the status letter. A click opens a diff tab; + stages.
+- **One repository:** the list's chrome goes, and the view is that repository's content directly (the common case stays simple).
+- **A chat in a worktree:** its worktree is "the chat's repository" and comes first. Its main checkout is listed under it.
 
-  Its tooltip and `aria-label` name the chat ("Changed by chat 'Wire the PTY host…'"), so it never relies on the glyph alone. A file changed by two chats lists both.
-- **In the editor** (W3-14, W4-03):
-  - a 3 px change bar in the gutter on the lines the chat wrote since the last review (white at 70%; colour stays for state);
-  - in the toolbar: the chat's title, "· 2 min ago" and "Review N".
-  - A clean buffer reloads quietly (W3-14). A dirty one gets W3-14's banner with Keep mine, Take disk and Compare.
-- **Dirty** is the dot that replaces the close button. The footer says "Unsaved · autosave in 1 s" (L11).
-- **The review queue** (W4-03):
-  - The right panel's Changes tab is the index: this chat's files with +/−, unreviewed first.
-  - "Review N" in the editor, or "Review all" in Changes, opens a `review` tab beside the chat. It shows hunks file by file with Keep and Revert per hunk; Revert asks first.
-  - Line comments become composer chips. Nothing is sent until the user sends (C4).
-  - Reviewing clears the marks.
-- **Follow the agent** (W4-03, opt-in): the preview tab follows the file the agent edits. It never moves focus out of the composer.
-- **Not offered:**
-  - automatic review;
-  - anything that answers the agent or writes to the chat;
-  - "move to another account" anywhere (C5).
+### 6.3 Several windows: one tab per repository
 
-## 9. Narrow windows
+"Open in a tab" puts the repository's full view in the centre as a `repo` tab, titled "Git", with the repo's name as the hint. It holds:
+- the repo, its folder, its branch switcher and "↑2 to push";
+- on the left, its changes and commit box;
+- on the right, the log with a graph. The uncommitted changes come first, with the chat that made them.
 
-The window's minimum is 900 × 560.
+Two repositories are two tabs, side by side in the strip (picture 4). A worktree opens the same way.
+
+Alternatives:
+- **A repo picker at the top of the Git view** (one repository at a time). Simpler, but you cannot see two repositories' state at once.
+- **Repositories only as tabs, without a panel view.** That loses the at-a-glance list while chatting.
+
+## 7. Paths in the chat open as tabs
+
+- **What becomes a link:**
+  - the target of a Read, Edit, Write or NotebookEdit row;
+  - `path:line` hits in Grep and Glob output;
+  - inline code spans and plain text that name a file of the project, with an optional `:line`.
+
+  Text is never rewritten. The link is drawn on the span that is already there.
+- **Resolution** (`lib/workspace/links.ts`, through W3-06a's guard):
+  1. an absolute path inside the project's roots (its folder, the chat's worktree, the chat's added folders);
+  2. a path relative to the chat's working folder;
+  3. else, a suffix that matches exactly one file the chat read or edited, then exactly one file in the project's index (W4-05);
+  4. several matches give a small chooser; none, or a path outside the roots, stays plain text.
+
+  The hover card shows the resolved path (picture 5).
+- **Actions:**
+  - a click opens a preview tab: italic, replaced by the next preview;
+  - Ctrl+click opens a kept tab; a middle click opens it without switching;
+  - an Edit row opens at the first line the chat changed, and a `:line` at that line. The line is marked for a moment (picture 6);
+  - a folder reveals itself in Files;
+  - images, PDFs and the like open in their preview kinds (W3-06b);
+  - the right-click menu: Open, Open and keep, Show in Files, Copy path, Copy relative path, Attach to message (an `@path` chip in the composer; nothing is sent: C4).
+- **A deleted file:** the link is dimmed, with "No longer exists" in its tooltip.
+- **Safety:** links open only inside the roots, through the workspace guard. Nothing goes through ShellExecute, and nothing is opened that the user did not click.
+
+## 8. Bottom panel
+
+As in A:
+- Terminal (W3-15), Problems (W4-10) and Output (W4-11);
+- hidden at start; Ctrl+\` toggles it;
+- 264 px high, kept per project;
+- under the centre only;
+- never a chat.
+
+The strip is now 28 px (§3.2). W3-15 has landed the real panel: `components/layout/BottomPanel.svelte`, `bottom-panels.ts` (heights 120 / 264 / at most 50%) and a 28 px terminal strip with 12 px labels, which already matches §3.2. Phase B keeps it and only places the region.
+
+## 9. Agent edits
+
+As in A:
+- the bot glyph on tabs, tree rows and git rows, with the chat named in the tooltip and `aria-label`;
+- a 3 px change bar in the editor gutter;
+- "chat title · 2 min ago · Review N" in the editor toolbar;
+- the dirty dot;
+- Changes as the queue's index, and W4-03's `review` tab;
+- reviewing clears the marks;
+- nothing is sent or answered by itself (C4), and nothing offers another account (C5).
+
+## 10. Narrow windows (minimum 900 × 560)
 
 | Width | Behaviour |
 |---|---|
-| ≥ 1280 px | Everything docked: the sidebar (264), the centre, the right panel (340). |
-| 1100–1279 px | The right panel narrows to 290 px (today's breakpoint). |
-| < 1100 px | The right panel floats over the centre as a card under the title bar (8 px inset, a strong hairline, the popover shadow). The title-bar toggle opens it; Esc or the toggle closes it. The chat keeps its full width underneath. |
-| A split under 2 × 380 px | The pair stays in the layout but only the focused pane shows. The joined pair in the strip switches panes; Ctrl+Shift+1 and Ctrl+Shift+2 too. Widening the window shows both again. |
-| The strip | The chat tab shrinks to 120 px and file tabs to 96 px, then tabs move into "+N". The 56 px drag gap stays. |
-| The sidebar | It stays docked until the user hides it (Ctrl+B). The layout never hides it on its own (ux-patterns: layout churn). |
-| The bottom panel | At most 50% of the centre's height. |
+| ≥ 1280 px | Everything docked: the sidebar (264), the centre, the context panel (340). |
+| 1100–1279 px | The context panel narrows to 300 px. |
+| < 1100 px | The context panel floats over the centre as a card under the title bar: 8 px inset, a strong hairline and the popover shadow. Esc or the toggle closes it. The chat keeps its full width underneath. Section tabs that do not fit go into the section's ⋯. |
+| The strip | Chat tab down to 112 px, file tabs to 88 px, then "+N". The 56 px drag gap stays. |
+| The sidebar | It stays until the user hides it (Ctrl+B). |
 
-## 10. Keyboard
+## 11. Keyboard
 
-Checked against `lib/keys.ts` and `lib/chat/composer.ts` at `f1effe0`. "Shell" means a shell terminal in the bottom panel has focus. There, every key goes to the shell except those marked yes (brief §8.7).
+Changes from A: no split chords; no Ctrl+Shift+A; Ctrl+Shift+E/G/F open the context panel's project views; Ctrl+Alt+B toggles the panel.
 
-| Chord | Action | In a shell | Notes |
+| Chord | Action | In a shell terminal | Notes |
 |---|---|---|---|
-| Ctrl+K, Ctrl+Shift+P | Palette | Ctrl+Shift+P only | Unchanged; the title-bar search icon opens it too. |
+| Ctrl+K, Ctrl+Shift+P | Palette | Ctrl+Shift+P only | Unchanged. |
 | Ctrl+, / Ctrl+B / Ctrl+Shift+N | Settings / sidebar / new chat | Ctrl+Shift+N only | Unchanged. |
-| Ctrl+Shift+A | Chats view | yes | New; free today. |
-| Ctrl+Shift+E | Files view | yes | W6-02 planned it for an effort menu. This table wins, so W6-02 picks another chord. |
-| Ctrl+Shift+F, Ctrl+Shift+G | Search view, Git view | yes | |
-| Ctrl+P | Quick open (W4-05) | no | Also stops the webview's print. |
-| Ctrl+\` | Toggle the bottom panel (Terminal) | **yes** | The one Ctrl chord that acts inside a shell (`Backquote` code, so it works on a Russian layout too). |
+| Ctrl+Alt+B | Toggle the context panel | no | VS Code's secondary-sidebar chord. `lib/keys.ts` ignores Alt today and gains this one exception. |
+| Ctrl+Shift+E, Ctrl+Shift+G, Ctrl+Shift+F | The context panel on Files, Git or Search | yes | W6-02's planned effort menu moves off Ctrl+Shift+E. |
+| Ctrl+P | Quick open (W4-05) | no | |
+| Ctrl+\` | Toggle the bottom panel | **yes** | |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next / previous tab, most recent first | yes | |
 | Ctrl+PageDown, Ctrl+PageUp | Next / previous tab in strip order | yes | |
-| Ctrl+1 | The pinned chat tab | no | |
-| Ctrl+2 … Ctrl+9 | Tab 2 … 9 | no | The browser habit. |
-| Ctrl+W, Ctrl+F4 | Close the tab | no | Never the pinned chat tab. Ctrl+W stays the shell's. |
+| Ctrl+1 / Ctrl+2 … Ctrl+9 | The chat tab / tab N | no | |
+| Ctrl+W, Ctrl+F4 | Close the tab (never the pinned chat tab) | no | Ctrl+W stays the shell's. |
 | Ctrl+Shift+T | Reopen the last closed tab | yes | |
-| Ctrl+\\ | Split: the active tab and the next one side by side; again to unsplit | no | |
-| Ctrl+Shift+1, Ctrl+Shift+2 | Focus the left / right pane | yes | Brief §8.7's reserved split-focus chords. |
-| Ctrl+S | Save (W3-14) | no | In a chat tab it does nothing, which also stops the webview's "save page". |
-| F2 | Rename: the chat tab when it has focus, a tree row in Files | no | |
-| Ctrl+Shift+V | Markdown preview to the side (W4-02) | no | Only while a Markdown editor has focus; replaces Ctrl+K V. |
-| Ctrl+J | Not used | — | The composer's newline. |
-| Ctrl+Shift+M | Not used here | — | Reserved for W6-02's mode menu; Problems has no default chord (the panel tab or the palette). |
-| Esc | Unchanged | — | It interrupts a running turn only from the visible chat tab (§11.2). |
+| Ctrl+S | Save (W3-14); nothing in a chat tab | no | |
+| F2 | Rename (the chat tab, a Files row) | no | |
+| Ctrl+Shift+V | Markdown preview (W4-02), Markdown editor only | no | It opens beside the source as a tab, not a split. |
+| Ctrl+J, Ctrl+Shift+M | Not used | — | The composer's newline; W6-02's mode menu. |
+| Esc | Unchanged | — | It interrupts a turn only from the visible chat tab (§14.2). |
 
-The collision test covers:
-- every chord against the composer's keys (Enter, Shift+Enter, Ctrl+J, Esc, Shift+Tab);
-- shell focus (only the "yes" rows act);
-- editor focus: CodeMirror keeps Ctrl+F, Ctrl+H, Ctrl+D, Alt+arrows and Ctrl+/.
-
-All chords stay configurable (brief §8.7).
-
-WebView2's own accelerators (print, save page, find) are stopped by `preventDefault` in the window handler. Phase B checks whether Tauri can turn them off in the webview itself (guess).
-
-## 11. Mapping to the code, and phase B
-
-### 11.1 Registries (`stores/ui.svelte.ts`, `ViewEntry` like `PANEL_TABS`)
-
-| Registry | Ids | View map | Registered by |
-|---|---|---|---|
-| `CENTER_TAB_KINDS` | `chat`, `file`, `preview`, `diff`, `review`, `git`, `browser` | `components/layout/tabKinds.ts`: component, icon, `pinned`, `closable`, `title(tab)` | W3-13 (`chat`), W3-14, W3-06b, W4-03, W4-04, W4-08b |
-| `SIDEBAR_VIEWS` | `chats`, `files`, `search`, `git`, `run` | `components/layout/sidebarViews.ts` | W3-13 (`chats`), W3-14, W4-05, W4-04, W4-11 |
-| `BOTTOM_PANELS` | `terminal`, `problems`, `output` | `components/layout/bottomPanels.ts` | W3-15, W4-10, W4-11 |
-| `HEADER_BADGES`, `HEADER_MENU_ITEMS` (names kept) | as today | rendered by the chat tab | W2-11, W3-03, later WPs |
-| `PALETTE_ACTIONS` (new) | layout commands first | `CommandPalette.svelte` reads it | W3-13 (views, tabs, split, panel), then W3-14 onward |
-
-Each registry gets the existing tests: unique ids, every id has a view, and the chat kind exists and is pinned.
-
-### 11.2 Who owns what
-
-| Area | Phase B change |
-|---|---|
-| `AppShell.svelte` (only W3-13 edits it) | `TitleBar`, then a row with the sidebar column (`SidebarViews`), the centre (`CenterArea` plus `BottomPanel`) and the right panel (`ChatPanel` moved here). |
-| `TitleBar.svelte` | The breadcrumb and the search pill go. `TabStrip` goes in the main zone, then the drag spacer, the search icon, the badges, the panel toggle and the window controls. |
-| `components/layout/` (new) | `TabStrip`, `Tab`, `ChatTab` (state icon, title, inline rename, badges, menu, Session details), `CenterArea` (one pane or a pair, `paneforge`), `SidebarViews` with `ViewSwitch`, `BottomPanel`. |
-| `stores/layout.svelte.ts` (new) | Per project: tabs, the preview tab, the pair and the focused pane, the most-recent order, the closed stack, the sidebar view, and the bottom panel (open, tab, height). Kept in the webview's storage and restored on start. |
-| `ChatView.svelte` | Loses `ChatHeader` and `ChatPanel` (a few lines). Its window-level Esc (interrupt) acts only while its tab is on screen and focus is not in another pane. Otherwise Esc in an editor would interrupt a hidden chat. |
-| `chat/ChatHeader.svelte` | Removed. Its parts move into `ChatTab` (§3.3). |
-| `Sidebar.svelte` | Becomes the Chats view (its `aside` moves into `SidebarViews`). "Search" is renamed "Search chats". |
-| `chat/ChatPanel.svelte` | Its tab row becomes 40 px. |
-| `lib/keys.ts` and its test | The §10 key table, with a collision test (composer focus, shell-terminal focus). |
-| `lib/workspace/{ports,ipc}.ts`, `lib/dev/mocks/workspace.ts`, `lib/i18n/en/layout.ts` | Skeletons, as in the spec. |
-| `apps/desktop/package.json` | `paneforge` 1.0.2. |
-| `lib/dev/ide/` and the `ide-*` ui-snapshot scenarios | Deleted. Real scenarios replace them (`layout-*`). |
-
-Tabs that are not on screen stay mounted: hidden, not destroyed. The chat keeps its scroll position, measured rows and draft, and an editor keeps its state.
-
-Running packages this touches:
-- W3-15 registers the Terminal panel and Ctrl+\` (two lines, as planned).
-- W3-01a's Activity tab goes into `PANEL_TABS`, unchanged.
-- Chat WPs that edit `ChatHeader.svelte` move their change into `ChatTab` or keep registering through the slots.
-- The ui-snapshot scenarios that click the header (`chat-menu`, `chat-rename`, `chat-stopped` and similar) switch to the chat tab.
-
-### 11.3 Accept changes for phase B
-
-The W3-13 spec's Accept list says "with only the chat tab open, the ui-snapshot of today's chat scenarios is unchanged". That cannot hold, because the user asked for the title bar and the header to change. Proposed instead:
-- With only the chat tab open, the conversation column and the composer render as today (the same rows, widths and chips). The title bar shows the chat tab and no breadcrumb or search pill. The header row is gone. This is checked against `docs/design/ide-layout/1-chat.png`.
-- Every header action works from the chat tab: rename, stop, session details, worktree items, bypass and branch marks.
-- Drag: a press on free strip space or the left zone moves the window; a press on a tab never does; a double click on free space maximizes; the spacer is at least 56 px at 900 px.
-- Esc in a file tab never interrupts the chat.
-- The rest as in the spec:
-  - the chat tab cannot be closed by Ctrl+W, a middle click or Close others;
-  - a pair, a moved tab and the same layout after a restart, in a dev-mock run;
-  - the key-collision test passes;
-  - no new IPC command.
+The collision test covers composer focus, shell focus and editor focus, as in A.
 
 ## 12. Mock screenshots
 
-The mock is static and dev only:
-- it lives in `apps/desktop/src/lib/dev/ide/`;
-- it loads behind `?devMocks=demo,open:m1,ide:<scene>` in debug builds;
-- the real `Sidebar`, `ChatView` (header hidden) and `ChatPanel` render inside it around the demo chat;
-- the tabs, editor, tree, git, diff and terminal are pictures from fake data.
+The mock is dev-only:
+- it lives in `apps/desktop/src/lib/dev/ide/` and loads behind `?devMocks=demo,open:m1,ide:<scene>`;
+- the real Sidebar, ChatView (header hidden) and the chat's panel views render inside;
+- the tabs, editor, Files, Git, diff, repo view and terminal are pictures from fake data;
+- the path links are the one live part: a hover shows the card, a click opens the tab.
 
-It is captured with `node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=ide-chat,ide-files,ide-split,ide-terminal,ide-narrow,ide-git`. It is not functional.
+Captured with:
+
+```
+node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=ide-chat,ide-files,ide-git,ide-repo,ide-path,ide-terminal,ide-narrow,ide-tabs
+```
 
 | # | State | Screenshot |
 |---|---|---|
-| 1 | The chat alone: its tab in the title bar, no breadcrumb, no search box, no header row; the conversation as today | ![1](ide-layout/1-chat.png) |
-| 2 | The chat plus two file tabs (one a preview) and a diff tab; the Files view; the right panel kept; the agent mark, change bars and "Review 3" | ![2](ide-layout/2-files.png) |
-| 3 | A split: the chat and `session.rs` side by side, joined in the strip; the editor pane focused and dirty | ![3](ide-layout/3-split.png) |
-| 4 | The bottom panel with a shell terminal under the centre; Problems counts 2 | ![4](ide-layout/4-terminal.png) |
-| 5 | 900 × 560: tabs overflow into "+2"; the right panel floats over the chat | ![5](ide-layout/5-narrow.png) |
-| 6 | The Git view and the git log as a tab, with the uncommitted changes and their chat | ![6](ide-layout/6-git.png) |
+| 1 | The chat alone: its compact tab in the title bar; the sidebar is projects and chats | ![1](ide-layout/1-chat.png) |
+| 2 | File tabs beside the chat; the context panel with this chat's Changes above the project's Files | ![2](ide-layout/2-files.png) |
+| 3 | The panel's Git view with two repositories (the root with a worktree and its changes, and a nested repo); a change open as a diff tab | ![3](ide-layout/3-git-panel.png) |
+| 4 | Two repositories as two tabs; the root repo's full view | ![4](ide-layout/4-git-tabs.png) |
+| 5 | A path in the chat, hovered: the resolved file and what a click does | ![5](ide-layout/5-path-hover.png) |
+| 6 | After the click: a preview tab at the line the chat changed | ![6](ide-layout/6-path-open.png) |
+| 7 | The bottom panel with a shell, its 28 px strip | ![7](ide-layout/7-terminal.png) |
+| 8 | 900 × 560: tabs overflow into "+2"; the context panel floats | ![8](ide-layout/8-narrow.png) |
+| 9 | The tab strips before (A) and after (A2), at 2x | ![9](ide-layout/9-tabs-2x.png) |
 
 The mock's limits:
-- the title bar's tabs do not react;
+- the tabs, the panel's folds and the divider do not react;
 - the editor is not CodeMirror;
-- the Chats view's Search row keeps today's label ("Search", not yet "Search chats");
-- the panel toggle, the sidebar and the chat are the real ones.
+- the sidebar's Search row keeps today's label;
+- the mock marks the real chat's DOM from outside to draw the links (phase B renders them in the rows).
 
 ## 13. Open questions for the user
 
 1. **Chat tabs.**
-   - **Recommended:** one pinned chat tab that shows the chat picked in the sidebar, plus "Open in new tab" when you want a second chat kept beside it (§2.3 A).
-   - The alternative: every chat you open becomes its own tab, as in a browser.
-2. **The chat header row.**
-   - **Recommended:** remove it. The title and state go into the chat tab; model, mode and account are already the composer chips; details and the chat menu open from the tab (§3.3 A).
-   - The alternative: keep a slim 28 px line under the title bar with the project, account, model, mode, state and ⋯.
-3. **Splits with one tab strip in the title bar.**
-   - **Recommended:** two panes side by side, joined in the strip like Edge's split screen (§4).
-   - The alternative: VS Code editor groups, any number, each with its own tab row under the title bar. That brings a second row of tabs back.
+   - **Recommended:** one chat tab per project that shows the chat picked in the sidebar, plus "Open in new tab" when you want to keep another chat beside it (§2.3 A).
+   - The alternative: every chat you open becomes its own tab in its project's strip.
+2. **The right context panel.**
+   - **Recommended:** two stacked sections: this chat (Activity, Changes, Todos, Usage) above the project (Files, Git, Search), each foldable and resizable (§5).
+   - The alternatives: one tab row with a [Chat · Project] switch; or an icon rail on the right edge with badges, like JetBrains (the always-visible right dock that was removed earlier).
+3. **Git with several repositories.**
+   - **Recommended:** a list of all repositories in the panel's Git view, each expanding into its changes, and each repository's full view opening as its own tab (§6).
+   - The alternative: one repository at a time, picked at the top of the Git view.
 
-Decided here, with the alternatives recorded:
-- the segmented sidebar switch rather than an activity bar (§5);
-- the right panel stays on file tabs (§6);
-- the bottom panel sits under the centre only (§7);
-- tabs belong to the project (§2.2);
-- the overlay right panel under 1100 px (§9).
+Recommended here, with the alternatives in the sections:
+- file tabs per project (§2.2);
+- no splits (the user's answer);
+- the header row removed (the user's answer);
+- compact tabs with the sizes of §3.2;
+- the overlay panel under 1100 px.
 
-## 14. Deviations from the W3-13 spec
+## 14. Mapping to the code, and phase B
 
-- **The tab strip moved into the title bar,** following the user's input of 2026-11-24. The spec's question 5 ("hide the strip while only the chat tab exists") no longer applies: the chat tab is always in the title bar, because it replaces the header. The spec's editor groups with split right and down become the pair of §4.
-- **The mock is a dev mock in the app, not static HTML in `spikes/ide-layout-mock/`,** as the lead asked. It renders through the real shell. A production build carries none of it: `AppShell` loads it only inside `if (import.meta.env.DEV)`, and `scripts/check-dev-mocks.mjs` checks the build.
-- **The phase B Accept line "chat-alone snapshot unchanged" is replaced** by the narrower check in §11.3.
-- **The key table adds** Ctrl+Shift+A (Chats view), Ctrl+2…9, Ctrl+Shift+T, F2 and Ctrl+Shift+1/2. It drops nothing. W6-02 has to move its planned effort-menu chord off Ctrl+Shift+E.
+### 14.1 Registries (`stores/ui.svelte.ts`, `ViewEntry`)
+
+| Registry | Ids | Registered by |
+|---|---|---|
+| `CENTER_TAB_KINDS` | `chat`, `file`, `preview`, `diff`, `review`, `repo`, `browser` | W3-13 (`chat`), W3-14, W3-06b, W4-03, W4-04, W4-08b |
+| `CONTEXT_VIEWS` (replaces `PANEL_TABS`; each entry gets `scope: 'chat' \| 'project'`) | chat: `activity`, `changes`, `todos`, `plan`, `usage`, `folders`, `extensions`; project: `files`, `git`, `search` | today's six (W3-01a's `activity` included), W3-02a, W3-14, W4-04, W4-05 |
+| `BOTTOM_PANELS` (landed with W3-15: `stores/ui.svelte.ts` plus `components/layout/bottom-panels.ts`) | `terminal` (merged), `problems`, `output` | W3-15, W4-10, W4-11 |
+| `HEADER_BADGES`, `HEADER_MENU_ITEMS` (names kept) | as today, rendered by the chat tab | W2-11, W3-03, W3-04, W3-08 |
+| `PALETTE_ACTIONS` (new) | layout commands first | W3-13, then the IDE packages |
+
+`SIDEBAR_VIEWS` from phase A is dropped. `PANEL_TAB_VIEWS` and `PANEL_TAB_SHOWN` become `CONTEXT_VIEW_VIEWS` and `CONTEXT_VIEW_SHOWN`; the existing tab components keep their props (`session`, `cwd`), and project views get `project` too.
+
+### 14.2 Who owns what
+
+| Area | Phase B change |
+|---|---|
+| `AppShell.svelte` | `TitleBar`, then the sidebar (unchanged), the centre (`CenterArea` plus `BottomPanel`) and the context panel. |
+| `TitleBar.svelte` | The breadcrumb and the search pill go. `TabStrip` (compact), the drag spacer, the search icon, the badges, the panel toggle and the window controls. |
+| `components/layout/` | New: `TabStrip`, `Tab`, `ChatTab`, `CenterArea` (one pane), `ContextPanel` (two sections, divider, width), `PanelTabs` (the slim underlined tabs). `BottomPanel` exists (W3-15); its strip already has the A2 sizes. |
+| `stores/layout.svelte.ts` (new) | Per project: tabs, the active tab, the preview tab, the most-recent order, the closed stack, the panel's folds, share and open views, and the bottom panel. The panel's width, once for the window. An `open({ kind, path, line, keep })` call that path links, Files, Git and search results all use. |
+| `lib/workspace/links.ts` (new; W3-06b fills in the rows) | Path detection and resolution (§7), through W3-06a's guard. |
+| `ChatView.svelte` | Loses `ChatHeader` and `ChatPanel`. Its Esc acts only while its tab is on screen. |
+| `chat/ChatHeader.svelte` | Removed; its parts move into `ChatTab`. |
+| `chat/ChatPanel.svelte` | Replaced by `ContextPanel`; its tab views move unchanged. |
+| `Sidebar.svelte` | Unchanged, except "Search" becomes "Search chats". |
+| `lib/keys.ts` and its test | The §11 table; Alt allowed for Ctrl+Alt+B only. |
+| `lib/workspace/{ports,ipc}.ts`, `lib/dev/mocks/workspace.ts`, `lib/i18n/en/layout.ts` | Skeletons, as in the spec. |
+| `lib/dev/ide/` and the `ide-*` scenarios | Deleted; real `layout-*` scenarios replace them. |
+
+Tabs off screen stay mounted (hidden), so the chat keeps its scroll and draft.
+
+### 14.3 Accept changes for phase B
+
+- With only the chat tab open, the conversation and the composer render as today, the title bar shows the compact chat tab, and the header row is gone (checked against picture 1).
+- The tab sizes match §3.2 (a ui-snapshot DOM check of heights and font sizes).
+- Every header action works from the chat tab.
+- Drag works on free strip space and the left zone, never on a tab; the spacer is at least 56 px at 900 px.
+- A path in a tool row and one in text each open a preview tab at the right line. A path outside the roots stays text.
+- The context panel:
+  - its folds, divider share and project views are kept per project;
+  - its width is kept for the window;
+  - the overlay appears under 1100 px.
+- Esc in a file tab never interrupts the chat.
+- The chat tab cannot be closed (Ctrl+W, a middle click, Close others).
+- The tab sets survive a restart (dev mocks).
+- The key-collision test passes, and no new IPC command is added.
+
+## 15. Earlier deviations from the W3-13 spec (phase A, still valid)
+
+- The tab strip lives in the title bar (the user's input). The spec's "hide the strip while only the chat tab exists" no longer applies.
+- The mock is a dev mock in the app rather than static HTML in `spikes/ide-layout-mock/`, as the lead asked. `scripts/check-dev-mocks.mjs` checks the production build.
+- The phase B Accept line "chat-alone snapshot unchanged" is replaced by §14.3.
+- No editor groups and no splits (A2), so `paneforge` is not needed.
