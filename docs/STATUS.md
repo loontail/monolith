@@ -4,9 +4,16 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at f4738b8 (W3-06a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 9cc5183 (W3-13 phase A merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-13 phase A (9cc5183), the IDE layout proposal (report: [reports/w3-13a.md](reports/w3-13a.md)). Gate green (12/12). No product code.
+- **Note:** [design/ide-layout.md](design/ide-layout.md) with six mock screenshots in `docs/design/ide-layout/` (chat, files, split, terminal, narrow, git).
+- **Recommended model:** the title bar is the window's one tab strip, with the chat as the pinned first tab. The chat header row folds into the tab and the composer chips. A split is a joined pair of tabs. The sidebar gets a Chats / Files / Search / Git switch. The right panel stays on file tabs, and the bottom panel is hidden at start.
+- **Open questions for the user:** chat tabs (one pinned tab that follows the sidebar, or one tab per chat), the header row (remove it, or keep a slim meta line), and splits (a joined pair, or VS Code editor groups).
+- **Mock:** a dev-only mock in `apps/desktop/src/lib/dev/ide/`, loaded with the dev-mock flag `ide:<scene>`, plus ui-snapshot scenarios `ide-*`. `check-dev-mocks` finds none of it in the build. Phase B deletes it.
+- **For phase B:** limit window-level Esc to a visible chat tab; the header ui-snapshot scenarios move to the chat tab; `HEADER_BADGES` and `HEADER_MENU_ITEMS` keep their names.
 
 Merged: W3-06a (f4738b8), the workspace service and the `dardanus-fs` protocol (report: [reports/w3-06a.md](reports/w3-06a.md); ADR 0012 file access; ADR 0003 T18 marked). Gate green (12/12). Nothing is visible to the user yet; W3-06b, W3-14 and W4-05 build on it.
 - **New crate `dardanus-workspace`:** roots per chat (project or worktree, `chatCwd`, `--add-dir` folders, attachments read-only) and per project (the project and its live worktrees). A path guard denies the data root (except `worktrees\`), `%APPDATA%\Anthropic`, the config folders, `%USERPROFILE%`'s `.config.json` and the credential names. Reads cover text (encoding detection, 64 MiB), ranges, line indexes, CSV pages and thumbnails, plus one watcher per root. The file operations are Windows-only.
@@ -280,7 +287,7 @@ Gate green (12/12) at c778747.
 Running (wave 3, plus W4-12 early):
 - **W3-01a (Activity line, tab and Stop):** `w3-01a`, started on top of W2-10.
 - **W3-08 (chat menu, archive, export, compact, queue Take back / Send now):** `w3-08`.
-- **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
+- **W3-13 (IDE shell, the tabbed layout):** phase A merged (9cc5183); phase B waits for the user's answers on the layout.
 - **W3-15 (terminal panel).**
 - **W4-12 (language-server manager: download, verify and host).**
 
