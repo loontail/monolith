@@ -57,6 +57,14 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Also merged: W2-13 (5c5c1d4).
+- CU-05: background subagents stay "Running in background" until `taskEnded`, which is now mapped from `task_notification`.
+- CU-08: card drafts live in the cards sub-store.
+- CU-13: a trust retry resends the retried text.
+- fake-claude has a `background` scenario.
+
+Gate green (12/12) at 5c5c1d4.
+
 Also merged: W2-01 (ad192b4). fake-claude now emits 2.1.330's shapes F1-F11 by default, and `FAKE_CLAUDE_LEGACY` and other knobs bring back the old ones. Three runtime tests wait on `until_bt07()` until W2-03 lands. Mapper findings handed to W2-04:
 - `usageUpdated.output` carries the `message_start` placeholder (P9).
 - An `aborted: true` partial is not marked as interrupted.
@@ -86,7 +94,6 @@ Gate green (12/12) at c778747.
 Running, each in `E:\workspace\dardanus-wt\<id>` on `task/<id>`:
 - W2-03: session lifecycle hardening;
 - W2-12: managed-policy detection;
-- W2-13: early fixes CU-05, CU-08, CU-13;
 - W2-07b: sidebar state and account rows;
 - W2-08: trust gate.
 
