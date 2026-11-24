@@ -1644,6 +1644,21 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W3-11 live (fake-claude, after live-start): a turn that reports the plan's limits and a
+  // sign-in that ends in two days (`limits`, `loginsoon`): the status bar shows the account's
+  // fullest window and "Sign-in may end any time"; then the account's popover. The Windows
+  // notification of a card while the window is minimized is checked with a desktop capture
+  // beside the app (docs/reports/w3-11.md).
+  'live-attention-status': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'limits loginsoon: report them');
+    await pause(page, 3000);
+  },
+  'live-attention-account': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('footer [data-status-account]').first().click();
+    await pause(page);
+  },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
