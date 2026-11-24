@@ -4,9 +4,19 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 332cf39 (W3-07 merge, an ADR renumber and a test fix).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 916c34c (W3-01b merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+Merged: W3-01b (916c34c), background counts on rows, tabs and the title bar (report: [reports/w3-01b.md](reports/w3-01b.md); activity.md). Gate green (12/12). Frontend only: no new event, command or Rust change.
+- **One number per chat:** `lib/activity/aggregates.ts` counts the CLI's live set plus pending wakeups and crons, which matches the Activity tab's header. Nothing is counted from start and end pairs (brief §8.5). The selectors are `sessions.activity.backgroundOf(id)` and `appWide`; W3-11's status bar reads `appWide.total`.
+- **Where it shows, all through slots:**
+  - a `RunningChip` on chat rows and on the chat tab (the old "N running" chip);
+  - a project sum while collapsed;
+  - a "Background" state, a breathing ring on an idle chat whose work runs on, on both the row and the tab;
+  - a title-bar `RunningPopover`, shown only while the count is above 0.
+- **Popover:** grouped by chat. It has W3-01a's Show in chat and Stop (an agent asks first on its row) and display-only jobs. It closes when the last work ends.
+- **Limits:** a chat this run did not attach counts nothing (for example after a webview reload). The sidebar's "Background" item and the palette's `is:background` still read a stored status that structured chats never set. Both are follow-ups below.
 
 Merged: W3-07 (1083f63), the Permissions view and the elicitation route (report: [reports/w3-07.md](reports/w3-07.md); contract: [design/permissions.md](design/permissions.md); ADR 0016, proposed until V2 Q17; ADR 0009 updated). Gate green (12/12) at 332cf39.
 - **Permissions view (L2, read-only):** a shared view in the panel's Permissions tab and Settings › Permissions, which lists this window's running chats. It shows Allow / Ask / Deny by scope, with marks for managed, session-only, Dardanus's own deny rules and the source file, plus skipped files and Folders. It reads `list_permission_rules` once per open and on Refresh (D1, `session_permission_rules`, in the ACL list); a test pins that no command writes a rule. Permission cards link to it with "View rules…".
@@ -377,7 +387,6 @@ Gate green (12/12) at c778747.
 Running (wave 3):
 - **W3-14 (editor MVP: CodeMirror, file tree, save, reload on external change):** also closes the ADR 0012 symlink-to-share gap.
 - **W3-06b (chat previews and preview tabs).**
-- **W3-01b (activity aggregates, adapted to the new layout).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -447,6 +456,9 @@ Open follow-ups:
 - **MCP sign-in (W3-02a → W3-02b):**
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **Activity counts (W3-01b):**
+  - For W3-11 (lead decision): after a webview reload, attach running chats at app load so their counts show without opening them. Frontend only: a read, with no stdin write.
+  - For W6-02: point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
