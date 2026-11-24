@@ -6,6 +6,7 @@
 
 import type { Api } from '$lib/ipc/client';
 import type { Runtime } from '$lib/runtime/ports';
+import type { WorkspaceApi } from '$lib/workspace';
 import type { CommandError, Result } from '$lib/runtime/types';
 import type { MockSession, MockWorld } from './world';
 
@@ -29,6 +30,8 @@ export interface MockArea {
   api?(world: MockWorld): Partial<Api>;
   /** Runtime methods by namespace. */
   runtime?(world: MockWorld): RuntimeParts;
+  /** W3-06a's workspace commands (roots, listings, texts; W3-13 phase B). */
+  workspace?(world: MockWorld): Partial<WorkspaceApi>;
 }
 
 export const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
