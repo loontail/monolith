@@ -4,11 +4,19 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e7201a3 (W4-03 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 528ffaa (W4-10 merge and a test fix).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W4-10 (3b9d1ab), language servers in the editor (contract: [design/lsp.md](design/lsp.md); ADR 0020, accepted). Gate green (12/12) at 528ffaa. There is no report file: the harness blocked the agent from writing one.
+- **Client** over W4-12's host channel, with no new IPC command: diagnostics and a Problems panel, hover, completion, signature help, definition, rename, formatting and code actions, with per-language settings (`editor.languages`; format on save off by default).
+- **Start (L16):** only in a folder with Dardanus trust and after the Start click for that exact launch. Two starts at once make one server (cca464f).
+- **Edits:** a server never writes. Its edits become a preview, and only Apply writes, version-checked; one URI outside the roots refuses the whole edit.
+- **Server text is data:** lsp-client writes documentation through `innerHTML`, so only escaped text reaches it (`lsp/plain.ts`, with a test).
+- **Dependencies:** `@codemirror/lsp-client` 6.3.1 and `@codemirror/lint` 6.9.8; `happy-dom` 20.14.6 for tests only; the crate `fake-lsp`. The licence steps pass.
+- **Test fix (528ffaa):** the gate at 3b9d1ab failed once in W3-05's `an_open_usage_view_reads_on_open_and_at_most_once_per_turn`, which passed 3 of 3 runs alone. The two reads go out concurrently, so the test now accepts either order of exactly one of each.
 
 Merged: W3-10 (b86cd08), spike S8: the browser pane and the in-band MCP route ([spike-s8.md](research/discovery-2026-11-22/spike-s8.md); code in `spikes/browser-pane`, standalone). Fast gate green (8/8) at b86cd08.
 - **Option C works:** own WebView2 controllers in a child HWND gave a page no Tauri bridge, no app IPC and no message to the host.
@@ -268,6 +276,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **Browser pane (S8):**
   - Engine: option C (own WebView2 controllers, in-process CDP, no port), the L13 plan confirmed by S8. The ADR is written in W4-08a.
   - Interface: a `BrowserEngine` trait with capability flags from the start, because of the macOS and Linux port.
@@ -478,7 +487,6 @@ Gate green (12/12) at c778747.
 Running (wave 3, plus early wave 4):
 - **W2-02 (V1 real-CLI verification):** on `task/w2-02`, with a budget of 18 haiku turns and 2 Opus turns, and no Fable turn.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
-- **W4-10 (LSP in the editor):** over W4-12's host channel.
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
 - **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
@@ -515,6 +523,7 @@ Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verifi
 
 Next:
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
+- **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
@@ -550,7 +559,8 @@ Open follow-ups:
 - **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
-- **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
+- **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; STATUS has no record of consent for the rust-analyzer one.
+- **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
