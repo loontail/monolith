@@ -26,7 +26,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
   import type { Slot } from '$lib/slots';
-  import { accounts, app, settings } from '$lib/stores';
+  import { accounts, settings } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
