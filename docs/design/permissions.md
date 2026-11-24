@@ -1,6 +1,6 @@
 # Permissions view and the elicitation route
 
-Date: 2026-11-24. Status: built in W3-07 (roadmap W3-07; L2, D1, L20). ADRs: 0009 (control-request classes, D1) and 0015 (elicitation route, proposed until V2 Q17).
+Date: 2026-11-24. Status: built in W3-07 (roadmap W3-07; L2, D1, L20). ADRs: 0009 (control-request classes, D1) and 0016 (elicitation route, proposed until V2 Q17).
 
 Hard constraints: C4 (only the user's click answers a card; a view reads only while it is open), C8 (`noHookRoute` degrades the elicitation route), C9 (the bridge template only loses a hook), C11 (one network route less), brief §9.4 (Dardanus adds no allow rules).
 
@@ -60,7 +60,7 @@ Logs carry counts only (rules may name paths).
 - **"View rules…" on a permission card** opens the panel's Permissions tab filtered to the card's tool (`permissions.openFor`). The roadmap's label was "Edit rules…"; the view is read-only (L2), so the label says what it does.
 - **Store and reads:** `stores/permissions.svelte.ts` (`PermissionsStore`: per chat the last answer, error, loading, not running; the filter); `lib/permissions/reads.ts` (`PermissionReads`) and `components/permissions/permissionReads.svelte.ts` are the only callers of `permissions.read`. Labels in `lib/i18n/en/permissions.ts`; grouping and filter in `lib/permissions/model.ts`.
 
-## 2. The elicitation route (ADR 0015)
+## 2. The elicitation route (ADR 0016)
 
 - **Stdio route (always on).** An `elicitation` control request (`{mcp_server_name, message, mode, url?, elicitation_id?, requested_schema?, property_order?, title?, display_name?, description?}`) becomes the elicitation card (`Route::Elicitation`). The CLI sends it when no Elicitation hook settled the request.
 - **Card payload additions:** `route: "elicitation"`, `displayTitle`, `displayName`, `description` (cleaned, capped), `propertyOrder` (only the schema's own names; serde sorts the schema's keys), `urlRefused` (URL mode without an `http(s)` address: no Open option), `hiddenCharacters`, `declinedWhenUnanswered: true`, `elicitationId`. The message is cleaned (ANSI and controls) and capped at 4000 bytes; a schema over 64 KiB or 100 properties, or a request without a server, is declined with an `elicitationDeclined` warning.
@@ -84,4 +84,4 @@ Logs carry counts only (rules may name paths).
 
 - `list_permission_rules` on 2.1.330: the answer's shape, with session grants present (cli-features §9 item 9), the source names, and whether `--settings` rules report as `flagSettings`.
 - Q17: with and without the plugin's hook, whether the CLI sends `elicitation` control requests to a stdio host; the request's fields (`property_order`, the display copy); what the CLI does with its open request on `elicitation_complete` (Dardanus writes nothing); whether a hook that times out lets the control request through.
-- Then `STRUCTURED_ELICITATION_HOOK = false` (ADR 0015).
+- Then `STRUCTURED_ELICITATION_HOOK = false` (ADR 0016).

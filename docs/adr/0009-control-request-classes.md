@@ -93,7 +93,7 @@ W3-07 built the `list_permission_rules` rate for the Permissions views (the pane
 * Read-only (roadmap L2): no typed request carries rules (`FlagSettings` refuses `permissions`; `update_settings` has no variant), and no app command writes one (`sessions::permissions::tests::no_app_command_writes_a_permission_rule`).
 * Tests: the runtime tests `the_composer_alone_writes_no_list_permission_rules_across_five_turns` and `an_open_view_reads_once_and_a_call_within_the_floor_writes_nothing` (`structured_permissions.rs`, counted on the fake's stdin); the vitest `lib/permissions/permissions.test.ts` for `PermissionReads` and the call sites.
 
-W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answered on a click (ADR 0015); they are no host-to-CLI subtype and need no class.
+W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answered on a click (ADR 0016); they are no host-to-CLI subtype and need no class.
 
 ### Consequences
 

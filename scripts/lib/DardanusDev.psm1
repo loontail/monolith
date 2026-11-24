@@ -55,7 +55,7 @@ $script:AssignAllowNames = @(
     'DARDANUS_DEV_CAPTURE',
     # Dev-loop ports for a second app beside the user's (scripts/dev.mjs, roadmap 2.1).
     'DARDANUS_DEV_PORT', 'DARDANUS_DEV_CDP_PORT',
-    # W3-07: debug builds launch chats without the Elicitation hook (ADR 0015) when it is 0.
+    # W3-07: debug builds launch chats without the Elicitation hook (ADR 0016) when it is 0.
     'DARDANUS_DEV_ELICITATION_HOOK'
 )
 

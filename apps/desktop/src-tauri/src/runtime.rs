@@ -37,7 +37,7 @@ const SALT_KEY: &str = "identity.salt";
 #[cfg(debug_assertions)]
 const DEV_CLI_OVERRIDE: &str = "DARDANUS_DEV_CLAUDE_EXE";
 /// Debug builds only: `0` launches structured chats without the plugin's Elicitation hook,
-/// as V2 Q17 would make the default (ADR 0015), so the stdio elicitation route can be tried
+/// as V2 Q17 would make the default (ADR 0016), so the stdio elicitation route can be tried
 /// in the dev app before then.
 #[cfg(debug_assertions)]
 const DEV_ELICITATION_HOOK: &str = "DARDANUS_DEV_ELICITATION_HOOK";

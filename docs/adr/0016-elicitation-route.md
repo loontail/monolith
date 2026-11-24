@@ -6,7 +6,7 @@ decision-makers: lead agent (W3-07); the switch is flipped after V2 Q17 (W3-09)
 
 # Elicitation route and `-p` plugin loading
 
-Number assigned in W3-07; the lead renumbers at merge if another ADR took 0015.
+Number assigned in W3-07 as 0015 and renumbered to 0016 at the merge, because W3-01c took 0015 (child-environment feature switches).
 
 ## Context and Problem Statement
 
