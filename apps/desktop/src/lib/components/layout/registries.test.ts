@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { closable, CHAT_TAB, emptySet } from '$lib/layout/tabs';
+import { CENTER_TAB_KINDS, PANEL_TABS, PROJECT_VIEWS } from '$lib/stores/ui.svelte';
+import { PANEL_TAB_VIEWS } from '../chat/panel/tabs';
+import { PROJECT_VIEW_VIEWS, shownProjectViews } from './project-views';
+import { CENTER_TAB_VIEWS } from './tab-kinds';
+
+const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
+
+describe('the layout registries (W3-13 phase B)', () => {
+  it('tab kinds: unique, each with a view, the chat kind pinned', () => {
+    const ids = CENTER_TAB_KINDS.map((k) => k.id);
+    expect(unique(ids)).toBe(true);
+    expect(ids).toEqual(['chat', 'file', 'diff', 'gitRepo', 'browser']);
+    for (const id of ids) expect(CENTER_TAB_VIEWS[id], id).toBeTruthy();
+    expect(Object.keys(CENTER_TAB_VIEWS).sort()).toEqual([...ids].sort());
+    // The pinned chat tab is in every set and never closes.
+    expect(emptySet().tabs[0]).toMatchObject({ id: CHAT_TAB, kind: 'chat' });
+    expect(closable(CHAT_TAB)).toBe(false);
+  });
+
+  it('the context panel: the chat section keeps PANEL_TABS, the project section has its own', () => {
+    expect(unique(PANEL_TABS.map((t) => t.id))).toBe(true);
+    for (const tab of PANEL_TABS) expect(PANEL_TAB_VIEWS[tab.id], tab.id).toBeTruthy();
+    const ids = PROJECT_VIEWS.map((v) => v.id);
+    expect(unique(ids)).toBe(true);
+    expect(ids).toEqual(['files', 'git', 'search']);
+    for (const id of ids) expect(PROJECT_VIEW_VIEWS[id], id).toBeTruthy();
+  });
+
+  it('lists only the project views that work (ui-v2 R1): Files now, Git with W4-04, Search with W4-05', () => {
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files']);
+  });
+});

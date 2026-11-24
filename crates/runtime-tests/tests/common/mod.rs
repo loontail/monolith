@@ -208,6 +208,7 @@ impl Harness {
             archived: false,
             // The identity the chat starts under (T10): the profile's pin now.
             started_identity: profile.identity_pin.as_ref().map(dardanus_adapter_claude::identity::pin_fingerprint),
+            fork: None,
         }
     }
 
@@ -237,7 +238,7 @@ impl Harness {
         session: Session,
         resume: Option<String>,
     ) -> Result<(ClaudeSession, Recorder), AdapterError> {
-        let req = LaunchRequest { start: self.start_request(profile, session), resume };
+        let req = LaunchRequest { start: self.start_request(profile, session), resume, fork: None };
         let s = adapter.launch(req).await?;
         let rec = Recorder::new(&s);
         Ok((s, rec))

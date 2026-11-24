@@ -17,6 +17,11 @@
 //!
 //! The sign-in state lives next to the profile in the settings table
 //! (`profile.state.<id>`); the store has no column for it yet.
+//!
+//! Feature switches per profile (`profile.features.<id>`): only the user turns one on, in
+//! Settings › Accounts. "Show Claude's checklist" (W3-01c; decision D7 (3), L17) starts the
+//! profile's chats with Claude's task tools: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in each
+//! chat's generated `--settings` env, from its next start. Off by default.
 
 use std::sync::Arc;
 
@@ -65,6 +70,66 @@ fn state_key(id: &ProfileId) -> String {
     format!("profile.state.{id}")
 }
 
+fn features_key(id: &ProfileId) -> String {
+    format!("profile.features.{id}")
+}
+
+/// The feature switches of one profile. Each is off until the user turns it on; Dardanus
+/// never turns one on by itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProfileFeatures {
+    /// "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
+    /// tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
+    /// It costs some context on every turn; a change applies from each chat's next start.
+    pub checklist: bool,
+}
+
+/// A feature switch the user can set per profile ([`profile_set_feature`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ProfileFeature {
+    Checklist,
+}
+
+pub(crate) fn load_features(store: &crate::store::StoreHandle, id: &ProfileId) -> ProfileFeatures {
+    store.setting_get(&features_key(id)).ok().flatten().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
+}
+
+/// Hands every profile's stored switches to the adapter (at start; the launches read them).
+pub(crate) fn seed_features(
+    store: &crate::store::StoreHandle,
+    adapter: &dardanus_adapter_claude::adapter::ClaudeAdapter,
+) {
+    match store.list_profiles() {
+        Ok(profiles) => {
+            for p in profiles {
+                adapter.set_checklist(&p.id, load_features(store, &p.id).checklist);
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "cannot read the profiles' feature switches; all stay off"),
+    }
+}
+
+/// Saves one switch of a profile the user set, then tells the adapter (its next launches).
+fn set_feature(rt: &Runtime, id: &ProfileId, feature: ProfileFeature, on: bool) -> Result<(), CommandError> {
+    get_profile(rt, id)?;
+    if is_removed(rt, id) {
+        return Err(CommandError::refused("profileRemoved", "the profile was removed"));
+    }
+    let mut features = load_features(&rt.store, id);
+    match feature {
+        ProfileFeature::Checklist => features.checklist = on,
+    }
+    let v = serde_json::to_value(&features).map_err(|e| CommandError::invalid(e.to_string()))?;
+    rt.store.setting_set(&features_key(id), &v)?;
+    match feature {
+        ProfileFeature::Checklist => rt.adapter.set_checklist(id, on),
+    }
+    tracing::info!(profile = %id, ?feature, on, "profile feature set");
+    Ok(())
+}
+
 /// One profile as the UI shows it.
 #[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -94,6 +159,8 @@ pub struct ProfileView {
     pub relogin_replaces_system_login: bool,
     /// The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs).
     pub account: crate::accounts::AccountMeta,
+    /// The switches the user turned on for this profile (W3-01c).
+    pub features: ProfileFeatures,
 }
 
 fn load_state(rt: &Runtime, id: &ProfileId) -> ProfileState {
@@ -135,6 +202,7 @@ fn view(rt: &Runtime, profile: Profile, all: &[Profile]) -> ProfileView {
         pending_identity: if sign_in == SignInState::IdentityChanged { st.pending_identity.clone() } else { None },
         relogin_replaces_system_login: profile.id.is_default(),
         account: crate::accounts::load_meta(rt, &profile.id),
+        features: load_features(&rt.store, &profile.id),
         profile,
     }
 }
@@ -552,6 +620,26 @@ pub async fn profile_update(
     .map_err(CommandError::join)?
 }
 
+/// Turns one of the profile's feature switches on or off (the user's click in Settings ›
+/// Accounts). "Show Claude's checklist" applies from each chat's next start; running chats
+/// keep what they started with. Refused with `profileRemoved` for a removed profile.
+#[tauri::command]
+#[specta::specta]
+pub async fn profile_set_feature(
+    rt: State<'_, Arc<Runtime>>,
+    profile_id: ProfileId,
+    feature: ProfileFeature,
+    on: bool,
+) -> Result<ProfileView, CommandError> {
+    let rt = Arc::clone(&rt);
+    tauri::async_runtime::spawn_blocking(move || {
+        set_feature(&rt, &profile_id, feature, on)?;
+        view_of(&rt, &profile_id)
+    })
+    .await
+    .map_err(CommandError::join)?
+}
+
 /// Logs the profile out with `claude auth logout` (the user's click). The CLI also
 /// removes the profile's MCP logins and plugin secrets; the UI says so first.
 #[tauri::command]
@@ -782,5 +870,44 @@ mod tests {
         });
         assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
+    }
+
+    /// W3-01c, D7 (3): "Show Claude's checklist" is off by default, kept per profile, handed
+    /// to the adapter for the next launches, read back at start, and refused for a removed
+    /// profile.
+    #[test]
+    fn the_checklist_switch_is_per_profile_and_off_by_default() {
+        let (_tmp, rt) = runtime();
+        let a = profile("ab12cd34", Some(pin("o1", "h1")));
+        let b = profile("cd34ef56", Some(pin("o2", "h2")));
+        rt.db().unwrap().upsert_profile(&a).unwrap();
+        rt.db().unwrap().upsert_profile(&b).unwrap();
+        assert!(!view_of(&rt, &a.id).unwrap().features.checklist);
+        assert!(!rt.adapter.checklist(&a.id));
+
+        set_feature(&rt, &a.id, ProfileFeature::Checklist, true).unwrap();
+        assert!(view_of(&rt, &a.id).unwrap().features.checklist);
+        assert!(rt.adapter.checklist(&a.id));
+        assert!(!rt.adapter.checklist(&b.id), "the other account keeps its own switch");
+        assert_eq!(serde_json::to_value(ProfileFeature::Checklist).unwrap(), "checklist");
+
+        // A new start reads the stored switches.
+        let fresh = Runtime::for_tests(&rt.adapter.config().paths, Arc::clone(&rt.store));
+        assert!(!fresh.adapter.checklist(&a.id));
+        seed_features(&fresh.store, &fresh.adapter);
+        assert!(fresh.adapter.checklist(&a.id) && !fresh.adapter.checklist(&b.id));
+
+        set_feature(&rt, &a.id, ProfileFeature::Checklist, false).unwrap();
+        assert!(!rt.adapter.checklist(&a.id));
+        assert!(!load_features(&rt.store, &a.id).checklist);
+
+        let err = set_feature(&rt, &ProfileId::new("ffff0000"), ProfileFeature::Checklist, true).unwrap_err();
+        assert_eq!(err.kind, crate::runtime::CommandErrorKind::NotFound);
+        let mut st = load_state(&rt, &b.id);
+        st.removed_at = Some(Timestamp(2));
+        save_state(&rt, &b.id, &st).unwrap();
+        let err = set_feature(&rt, &b.id, ProfileFeature::Checklist, true).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("profileRemoved"));
+        assert!(!rt.adapter.checklist(&b.id));
     }
 }

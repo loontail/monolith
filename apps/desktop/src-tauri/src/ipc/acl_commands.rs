@@ -36,6 +36,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "profile_adopt_default_detect",
     "profile_adopt_default",
     "profile_update",
+    "profile_set_feature",
     "profile_logout",
     "profile_remove",
     // ---- Terminals (terminals.rs) ----
@@ -70,6 +71,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_delete",
     "session_export_markdown",
     "session_send_now",
+    "session_branch",
+    "session_lineage",
+    "session_lineage_events",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----

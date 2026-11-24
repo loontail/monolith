@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The latest todo list as a checklist (TodoWrite): sticky above the composer while a turn
-  // runs (collapsible), and in the side panel.
+  // The latest checklist (TodoWrite, or Claude's task tools with their ids, W3-01c): in the
+  // Activity tab, the activity line's checklist chip and the Todos tab. W3-01c replaced the
+  // sticky card above the composer with that chip (ux-audit P2-2).
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ListTodo from '@lucide/svelte/icons/list-todo';
   import type { Todo, TodoStatus } from '$lib/chat/events';
@@ -56,7 +57,11 @@
       class={cn('flex flex-col gap-0.5 text-[13px]', collapsible && 'max-h-56 overflow-y-auto px-3.5 pb-3')}
     >
       {#each todos as todo, i (i)}
-        <li class="flex items-start gap-2.5 py-[3px]">
+        <li
+          class="flex items-start gap-2.5 py-[3px]"
+          data-todo-id={todo.id ?? undefined}
+          data-todo-status={todo.status}
+        >
           <span
             class={cn(
               'mt-[3px] grid size-[14px] shrink-0 place-items-center rounded-full border',
@@ -89,7 +94,12 @@
               todo.status === 'pending' && 'text-body',
             )}
           >
-            {todo.status === 'in_progress' ? todo.activeForm : todo.content}
+            {#if todo.id}<span
+                class="mr-1.5 font-mono text-[11.5px] font-normal text-faint tabular-nums no-underline"
+                data-todo-ref
+              >
+                #{todo.id}
+              </span>{/if}{todo.status === 'in_progress' ? todo.activeForm : todo.content}
             <span class="sr-only">({t(statusLabel[todo.status])})</span>
           </span>
         </li>

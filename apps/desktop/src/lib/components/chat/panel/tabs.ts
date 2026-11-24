@@ -37,6 +37,8 @@ export const PANEL_TAB_SHOWN: Readonly<
   Partial<Record<PanelTab, (session: LiveSession | undefined) => boolean>>
 > = {
   plan: (session) => !!session?.timeline.plan,
+  // W3-01c: the checklist lives in the Activity tab; this tab only while there is one.
+  todos: (session) => (session?.timeline.todos.length ?? 0) > 0,
   folders: (session) => (session?.options.addDirs?.length ?? 0) > 0,
 };
 

@@ -2,9 +2,10 @@
   // The chat panel's Activity tab (W3-01a; orchestration §7 B, ux-patterns §2): Now (what
   // the turn does, as the activity line says it), Running (the CLI's tasks as a tree that
   // follows `parentTaskId`, with guide lines, and the turn's foreground Bash and Agent calls
-  // with "Run in background"), Scheduled (pending wakeups and crons, display only; W3-01c
-  // adds their actions), Finished (the last 50). Stop all asks with the list first. Counts
-  // come from the CLI's live set (brief §8.5). Every control is the user's click.
+  // with "Run in background"), Scheduled (pending wakeups and crons with "Ask to cancel",
+  // W3-01c), Checklist (Claude's task list with ids, W3-01c), Finished (the last 50). Stop
+  // all asks with the list first. Counts come from the CLI's live set (brief §8.5). Every
+  // control is the user's click.
   import Layers from '@lucide/svelte/icons/layers';
   import Square from '@lucide/svelte/icons/square';
   import X from '@lucide/svelte/icons/x';
@@ -19,15 +20,16 @@
     runningTree,
     type ForegroundCall,
   } from '$lib/activity/model';
-  import { formatClock } from '$lib/chat/format';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import StopConfirm from '../chat/StopConfirm.svelte';
   import PanelEmpty from '../chat/panel/PanelEmpty.svelte';
   import type { PanelTabProps } from '../chat/panel/tabs';
-  import { COUNT_LABEL, KIND_ICON, SCHEDULE_ICON } from './kinds';
+  import ChecklistSection from './ChecklistSection.svelte';
+  import { COUNT_LABEL, KIND_ICON } from './kinds';
   import { lineText } from './lineText';
+  import ScheduledSection from './ScheduledSection.svelte';
   import TaskRow from './TaskRow.svelte';
 
   let { session, cwd }: PanelTabProps = $props();
@@ -41,6 +43,7 @@
   let schedule = $derived(activity?.schedule ?? []);
   let counts = $derived(activity ? backgroundCounts(activity.liveTasks, activity.schedule) : []);
   let stopAllCount = $derived(activity?.backgroundRunning.length ?? 0);
+  let todos = $derived(session?.timeline.todos ?? []);
 
   const cardTool = (entry: CardEntry): string => {
     const p = entry.request.payload;
@@ -60,7 +63,9 @@
         })
       : null,
   );
-  let empty = $derived(!line && rows.length === 0 && finished.length === 0 && schedule.length === 0);
+  let empty = $derived(
+    !line && rows.length === 0 && finished.length === 0 && schedule.length === 0 && todos.length === 0,
+  );
 
   // Elapsed times tick while something runs (display only).
   let now = $state(Date.now());
@@ -91,22 +96,13 @@
       input !== null && typeof input === 'object' && !Array.isArray(input) ? input.command : null;
     return typeof command === 'string' ? (command.split(/\r?\n/u)[0] ?? '') : item.name;
   };
-
-  const jobWhen = (job: (typeof schedule)[number]): string => {
-    const parts: string[] = [];
-    if (job.humanSchedule) parts.push(job.humanSchedule);
-    if (job.nextFireAt !== null)
-      parts.push(
-        t(job.recurring ? 'activity.job.next' : 'activity.job.at', { time: formatClock(job.nextFireAt) }),
-      );
-    if (job.recurring && job.expiresAt !== null)
-      parts.push(t('activity.job.until', { date: new Date(job.expiresAt).toLocaleDateString() }));
-    return parts.join(' · ');
-  };
 </script>
 
 {#if !session || !activity || empty}
   <PanelEmpty icon={Layers} text={t('activity.tab.empty')} />
+  {#if session && activity}
+    <div class="shrink-0 pb-4"><ChecklistSection {session} {todos} /></div>
+  {/if}
 {:else}
   <div class="flex min-h-0 flex-1 flex-col" data-activity-tab>
     <div class="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
@@ -234,30 +230,10 @@
       {/if}
 
       {#if schedule.length > 0}
-        <section aria-labelledby="activity-scheduled" data-activity-scheduled>
-          <h3
-            id="activity-scheduled"
-            class="px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase"
-          >
-            {t('activity.tab.scheduled')}
-          </h3>
-          <ul class="flex flex-col">
-            {#each schedule as job (job.id)}
-              <li
-                class="flex min-h-8 min-w-0 items-center gap-2 px-3 text-[12.5px]"
-                data-scheduled-job={job.id}
-              >
-                <span class="size-4 shrink-0" aria-hidden="true"></span>
-                <SCHEDULE_ICON class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span class="shrink-0 font-medium text-foreground">
-                  {t(job.source === 'cron' ? 'activity.kind.cron' : 'activity.kind.wakeup')}
-                </span>
-                <span class="min-w-0 truncate text-muted-foreground tabular-nums">{jobWhen(job)}</span>
-              </li>
-            {/each}
-          </ul>
-        </section>
+        <ScheduledSection {session} jobs={schedule} />
       {/if}
+
+      <ChecklistSection {session} {todos} />
 
       {#if finished.length > 0}
         <section aria-labelledby="activity-finished" data-activity-finished>

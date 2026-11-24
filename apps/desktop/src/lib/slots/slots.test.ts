@@ -6,7 +6,7 @@ import Composer from '$lib/components/Composer.svelte';
 import ProjectRow from '$lib/components/ProjectRow.svelte';
 import TitleBar from '$lib/components/TitleBar.svelte';
 import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
-import ChatHeader from '$lib/components/chat/ChatHeader.svelte';
+import ChatTab from '$lib/components/layout/ChatTab.svelte';
 import { HEADER_BADGES, HEADER_MENU_ITEMS } from '$lib/components/chat/header/slots';
 import { CHAT_COMPOSER_CHIPS, HOME_COMPOSER_CHIPS } from '$lib/components/composer/slots';
 import { CHAT_ROW_SLOTS, PROJECT_COUNTS, projectCounts } from '$lib/components/sidebar/slots';
@@ -51,6 +51,8 @@ describe('slots (W2-00b)', () => {
       'stop',
       'worktreeOpenFolder',
       'worktreeRemove',
+      // W3-12: Branch chat, through the menu item list.
+      'branch',
       'continueAccount',
       'terminal',
       // W3-08: the lifecycle part of the chat menu.
@@ -61,7 +63,7 @@ describe('slots (W2-00b)', () => {
     // W2-11 registers its parts through the slots only.
     expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);
     expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch', 'bypass']);
-    expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree']);
+    expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree', 'branch']);
     // W3-03 marks a bypass chat in the header, the sidebar row and the title bar.
     expect(CHAT_ROW_SLOTS.trailing.map((e) => e.id)).toEqual(['bypass']);
     expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'policy', 'inbox', 'warnings']);
@@ -128,12 +130,15 @@ describe('slots (W2-00b)', () => {
     accounts.views = [];
   });
 
-  it('chat header: badges render before the state pill with the chat and its session', () => {
+  it('chat tab (the header row since W3-13 phase B): badges render compact with the chat and its session', () => {
     const item = chat('c1', 'p1');
     const session = new LiveSession('c1');
-    const html = show(ChatHeader, { chat: item, session, badges: [probe('b')] });
-    expect(probes(html)).toEqual(['chat,session']);
-    expect(probes(show(ChatHeader, { chat: item, session }))).toEqual([]);
+    const tab = { id: 'chat:c1', kind: 'chat' as const, title: '', chatId: 'c1' };
+    const props = { tab, chat: item, session, active: true, alone: false, onactivate: () => {} };
+    const html = show(ChatTab, { ...props, badges: [probe('b')] });
+    expect(probes(html)).toEqual(['chat,compact,session']);
+    expect(html).toContain('role="tab"');
+    expect(probes(show(ChatTab, { ...props, badges: [] }))).toEqual([]);
   });
 
   it('composers: chips render after the option chips', () => {

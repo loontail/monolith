@@ -8,6 +8,8 @@ import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
+import { LayoutStore } from './layout.svelte';
+import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
 import { PermissionsStore } from './permissions.svelte';
@@ -26,6 +28,8 @@ export const notices = new NoticeStore();
 export const projects = new ProjectActions(api, app, notices, i18n.t);
 export const ui = new UiStore();
 export const win = new WindowStore();
+/** The window's tabs, panels and their sizes (W3-13 phase B). */
+export const layout = new LayoutStore();
 export const sessions = new SessionsStore(runtime, {
   reloadSessions: () => app.reloadSessions(),
   patchSession: (id, patch) => app.patchSession(id, patch),
@@ -36,6 +40,8 @@ export const sessions = new SessionsStore(runtime, {
 });
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
+/** The lineage view of open branches (W3-12). */
+export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
 /** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
 export const permissions = new PermissionsStore({
@@ -45,6 +51,8 @@ export const permissions = new PermissionsStore({
     if (ui.chatId !== id && chat) ui.openChat(id, chat.session.projectId);
     ui.panelTab = 'permissions';
     ui.panelOpen = true;
+    // The context panel's chat section may be folded (W3-13 phase B): the user asked to see it.
+    if (layout.panel.chatFolded) layout.patchPanel({ chatFolded: false });
   },
 });
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
@@ -87,6 +95,8 @@ export const chatActions = new ChatActionsStore({
   },
   notify: (kind, text) => notices.push(kind, text),
   t: i18n.t,
+  branch: (request) => sessions.branch(request),
+  openChat: (id, projectId) => ui.openChat(id, projectId),
 });
 
 /** "Add account" everywhere (footer, home card, composer chip, palette, Settings). */

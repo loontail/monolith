@@ -15,10 +15,16 @@
 // `perTaskStopAffordance` on, Esc's interrupt spares the background tasks; the note "N
 // background tasks keep running · Stop all" follows it instead of W2-10's confirm. "Stop
 // all" (the note's, the Activity tab's) confirms with the list, then stops each task.
+//
+// W3-01c: "Ask to cancel" on a scheduled row fills the composer with a message for Claude
+// (no control request cancels a cron or a wakeup); it sends nothing. `checklistOpen` is the
+// activity line's checklist chip, expanded or not (a view state).
 
 import type { ChatEvent, LiveTask, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
 import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
 import { stopConfirms } from '$lib/activity/model';
+import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
+import { formatClock } from '$lib/chat/format';
 import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
@@ -140,6 +146,13 @@ export class SessionActivity {
   rowConfirm = $state<string | null>(null);
   /** Why the last task Stop failed. */
   stopError = $state.raw<CommandError | null>(null);
+  /** The activity line's checklist chip is expanded (W3-01c; a view state). */
+  checklistOpen = $state(false);
+  /**
+   * The running process started with Claude's task tools (`processStarted.checklist`); null
+   * before a process said, or after it ended.
+   */
+  taskTools = $state<boolean | null>(null);
 
   /** The background tasks that still run (W2-13's list; ambient ones included). */
   get running(): BackgroundTask[] {
@@ -214,6 +227,7 @@ export class ActivityStore implements SessionPart {
     switch (event.type) {
       case 'processStarted':
         activity.perTaskStop = event.perTaskStop ?? PER_TASK_STOP_AFFORDANCE;
+        activity.taskTools = event.checklist ?? null;
         break;
       case 'userPrompt':
         activity.kept = null;
@@ -538,6 +552,23 @@ export class ActivityStore implements SessionPart {
     // Asked again too soon: the last read stays.
     else if (result.error.code === 'tooSoon') set({ loading: false });
     else set({ error: result.error, loading: false });
+  }
+
+  /**
+   * "Ask to cancel" on a scheduled row (W3-01c): the composer gets a message that asks
+   * Claude to cancel the job, after what the user already typed. Nothing is sent and
+   * nothing is written to the CLI: the user reads it and sends it, or not (C4). Returns the
+   * message.
+   */
+  askToCancel(session: LiveSession, job: ScheduledJob): string {
+    const message = cancelMessage(
+      job,
+      jobCall(job, (key) => session.timeline.get(key)),
+      formatClock,
+    );
+    session.draft = withCancelMessage(session.draft, message);
+    session.refusal = null;
+    return message;
   }
 
   /** Run in background (Ctrl+B parity) on the click. */

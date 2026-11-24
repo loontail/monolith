@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { shortcutFor, type KeyLike } from './keys';
+import { shortcutFor, tabNumber, type KeyLike } from './keys';
+import { terminalKeyAction } from './terminal/keys';
 
 const key = (init: Partial<KeyLike>): KeyLike => ({
   key: '',
@@ -44,5 +45,71 @@ describe('shortcutFor', () => {
     expect(shortcutFor(key({ key: 'Escape', code: 'Escape', ctrlKey: true }))).toBeNull();
     expect(shortcutFor(key({ key: 'k', code: 'KeyK', metaKey: true }))).toBeNull();
     expect(shortcutFor(key({ key: 'a', code: 'KeyA' }))).toBeNull();
+  });
+});
+
+describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
+  const ctrl = (code: string, more: Partial<KeyLike> = {}) => key({ code, ctrlKey: true, ...more });
+
+  it('switches, closes and reopens tabs', () => {
+    expect(shortcutFor(ctrl('Tab'))).toBe('nextRecent');
+    expect(shortcutFor(ctrl('Tab', { shiftKey: true }))).toBe('prevRecent');
+    expect(shortcutFor(ctrl('PageDown'))).toBe('nextTab');
+    expect(shortcutFor(ctrl('PageUp'))).toBe('prevTab');
+    expect(shortcutFor(ctrl('KeyW'))).toBe('closeTab');
+    expect(shortcutFor(ctrl('F4'))).toBe('closeTab');
+    expect(shortcutFor(ctrl('KeyT', { shiftKey: true }))).toBe('reopenTab');
+    expect(shortcutFor(ctrl('Digit1'))).toBe('chatTab');
+    expect(shortcutFor(ctrl('Digit4'))).toBe('tab4');
+    expect(tabNumber('tab4')).toBe(4);
+    expect(tabNumber('palette')).toBeNull();
+  });
+
+  it('opens the context panel and its project views', () => {
+    expect(shortcutFor(ctrl('KeyB', { altKey: true }))).toBe('panel');
+    expect(shortcutFor(ctrl('KeyE', { shiftKey: true }))).toBe('files');
+    expect(shortcutFor(ctrl('KeyG', { shiftKey: true }))).toBe('git');
+    expect(shortcutFor(ctrl('KeyF', { shiftKey: true }))).toBe('search');
+  });
+
+  it('never takes the composer keys (Enter, Shift+Enter, Ctrl+J, Shift+Tab) or editing keys', () => {
+    expect(shortcutFor(key({ key: 'Enter', code: 'Enter' }))).toBeNull();
+    expect(shortcutFor(key({ key: 'Enter', code: 'Enter', shiftKey: true }))).toBeNull();
+    expect(shortcutFor(ctrl('KeyJ'))).toBeNull();
+    expect(shortcutFor(key({ key: 'Tab', code: 'Tab', shiftKey: true }))).toBeNull();
+    expect(shortcutFor(key({ key: 'Tab', code: 'Tab' }))).toBeNull();
+    for (const code of [
+      'KeyA',
+      'KeyC',
+      'KeyV',
+      'KeyX',
+      'KeyZ',
+      'KeyY',
+      'KeyF',
+      'KeyH',
+      'KeyD',
+      'Slash',
+      'KeyS',
+      'KeyP',
+    ])
+      expect(shortcutFor(ctrl(code)), code).toBeNull();
+    // Ctrl+Shift+M stays free for W6-02's mode menu.
+    expect(shortcutFor(ctrl('KeyM', { shiftKey: true }))).toBeNull();
+  });
+
+  it('in a focused terminal: tab switchers and reserved Ctrl+Shift chords act, the shell keeps the rest', () => {
+    expect(shortcutFor(ctrl('Tab'), true)).toBe('nextRecent');
+    expect(shortcutFor(ctrl('PageDown'), true)).toBe('nextTab');
+    expect(shortcutFor(ctrl('KeyE', { shiftKey: true }), true)).toBe('files');
+    expect(shortcutFor(ctrl('KeyW'), true)).toBeNull();
+    expect(shortcutFor(ctrl('Digit1'), true)).toBeNull();
+    expect(shortcutFor(ctrl('KeyB', { altKey: true }), true)).toBeNull();
+    // The shell terminal hands exactly those to the window.
+    const typed = (init: Partial<KeyLike>) => ({ type: 'keydown', ...key(init) });
+    expect(terminalKeyAction(typed({ code: 'Tab', ctrlKey: true }), false)).toBe('app');
+    expect(terminalKeyAction(typed({ code: 'PageUp', ctrlKey: true }), false)).toBe('app');
+    expect(terminalKeyAction(typed({ code: 'KeyE', ctrlKey: true, shiftKey: true }), false)).toBe('app');
+    expect(terminalKeyAction(typed({ code: 'KeyW', ctrlKey: true }), false)).toBe('pty');
+    expect(terminalKeyAction(typed({ code: 'KeyG', ctrlKey: true, shiftKey: true }), false)).toBe('pty');
   });
 });

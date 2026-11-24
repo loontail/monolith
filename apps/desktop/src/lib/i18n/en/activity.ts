@@ -1,7 +1,8 @@
 // Background work (W2-10, docs/design/activity.md): the Esc and Stop confirm, the
 // minimal Stop on a background agent's block, the notes about held and evicted chats, and
 // the "finishing background work" refusal's action. W3-01a: the activity line, the
-// Activity tab and its rows, the note after an interrupt, and the turns' origins.
+// Activity tab and its rows, the note after an interrupt, and the turns' origins. W3-01c:
+// workflow rows, the Scheduled section with "Ask to cancel", and Claude's checklist.
 
 import { area } from './area';
 
@@ -128,6 +129,32 @@ export const activity = area(['activity.'], {
   'activity.job.at': 'at {time}',
   'activity.job.next': 'next {time}',
   'activity.job.until': 'until {date}',
+  'activity.job.once': 'once',
+  'activity.job.askToCancel': 'Ask to cancel',
+  'activity.job.askToCancel.hint':
+    'Puts a message in the box that asks Claude to cancel this. Nothing is sent until you send it.',
+  'activity.job.asked': 'The message is in the box. Send it to ask Claude.',
+
+  'activity.workflow.phases': 'Planned phases',
+  'activity.workflow.phases.more': 'and {count} more',
+  'activity.workflow.phases.none': 'Phases: not in the request',
+  'activity.workflow.progressNote': 'Progress per phase is not reported yet.',
+  'activity.workflow.didNotStart': 'Did not start: {error}',
+
+  'activity.checklist': 'Checklist',
+  'activity.checklist.progress': '{done}/{total}',
+  'activity.checklist.chip': 'Checklist {done}/{total}',
+  'activity.checklist.chip.hint': 'Show Claude’s checklist',
+  'activity.checklist.chip.hide': 'Hide Claude’s checklist',
+  'activity.checklist.empty': 'Claude has not made a checklist in this chat yet.',
+  'activity.checklist.off':
+    'Claude’s checklist is off for this account. Turn on “Show Claude’s checklist” in Settings › Accounts; it applies when a chat starts next.',
+  'activity.checklist.nextStart':
+    'Turned on for this account: Claude gets its checklist tools when this chat starts next.',
+  'activity.checklist.openSettings': 'Settings',
+  'activity.checklist.status.pending': 'to do',
+  'activity.checklist.status.in_progress': 'in progress',
+  'activity.checklist.status.completed': 'done',
 
   'activity.kept.one': '1 background task keeps running',
   'activity.kept': '{count} background tasks keep running',

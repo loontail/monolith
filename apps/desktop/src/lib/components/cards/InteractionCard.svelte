@@ -9,7 +9,8 @@
   // answers on its own (C4): only a click, or a key while this card has focus (Enter, Esc,
   // 1-4; ux-audit P0-4), and no key approves a card that needs the user's own interaction,
   // holds hidden characters or came with `default_to_no` (it opens on Deny instead). Its
-  // label, icon and body per kind come from the card-variant registry (./variants.ts).
+  // label, icon and body per kind come from the card-variant registry (./variants.ts); a
+  // Workflow call's permission card has its own body there (W3-01c).
   // Where policy allows only managed permission rules, options that save rules are left out
   // (docs/design/policy.md). A permission card links to the chat's Permissions view,
   // filtered to its tool ("View rules…", read-only, W3-07). An elicitation from the chat's
@@ -32,6 +33,7 @@
     cardGuard,
     cardHeadline,
     cardKind,
+    cardVariant,
     countdown,
     elicitationPayload,
     folderSuggestion,
@@ -79,7 +81,7 @@
 
   let request = $derived(entry.request);
   let kind = $derived(cardKind(request.kind));
-  let variant = $derived(variants[kind]);
+  let variant = $derived(variants[cardVariant(request)]);
   let chatOf = $derived(app.chat(request.sessionId)?.session);
   $effect(() => {
     void policy.ensure(chatOf?.profileId ?? null, chatOf?.projectId ?? null);
@@ -180,7 +182,9 @@
     return { done, text: t(done ? 'card.elicitation.confirmed' : 'card.elicitation.waiting', { server }) };
   });
   // With the CLI's own sentence as the title, the eyebrow names the tool.
-  let eyebrowTool = $derived(kind === 'permission' && perm.displayTitle ? perm.tool : null);
+  let eyebrowTool = $derived(
+    kind === 'permission' && perm.displayTitle && cardVariant(request) === 'permission' ? perm.tool : null,
+  );
 
   // "Always" rules: where the user chose to save each (the CLI's suggestion until picked).
   let picked = $state<Record<string, string>>({});

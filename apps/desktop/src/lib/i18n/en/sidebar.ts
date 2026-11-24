@@ -6,7 +6,7 @@ import { area } from './area';
 export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'sidebar.label': 'Sidebar',
   'sidebar.newChat': 'New chat',
-  'sidebar.search': 'Search',
+  'sidebar.search': 'Search chats',
   'sidebar.projects': 'Projects',
   'sidebar.addProject': 'Add project',
   'sidebar.addProjectHint': 'Add a project folder',

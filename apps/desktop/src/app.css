@@ -391,7 +391,8 @@
   border-top: 1px solid var(--border);
   margin: 1.4em 0;
 }
-.md code.md-inline {
+.md code.md-inline,
+.md .md-path {
   font-family: var(--font-mono);
   font-size: 0.86em;
   padding: 0.12em 0.38em;
@@ -399,6 +400,18 @@
   background: var(--inline-code);
   color: var(--foreground);
   overflow-wrap: anywhere;
+}
+/* A code span that names a file of the chat: a link to its tab (W3-13 phase B). */
+.md .md-path,
+.path-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.md .md-path:hover,
+.path-link:hover {
+  text-decoration-color: var(--foreground);
 }
 .md .md-table {
   overflow-x: auto;

@@ -1,6 +1,6 @@
 # IDE layout: the chat as the default tab, the title bar as the tab strip
 
-Date: 2026-11-24. Status: revised proposal (W3-13 phase A2) for the user's review. Nothing here is built. Phase B starts after the user's yes or changes.
+Date: 2026-11-24. Status: accepted. The user approved A2's three recommendations, and phase B built the layout (branch `task/w3-13c`; see "Phase B, as built" below and [the report](../reports/w3-13b.md)). The rest of this note is the A2 proposal as approved.
 
 Inputs:
 - [ide-program.md](ide-program.md): W3-13, the vision check §1, U4 (§5);
@@ -33,6 +33,35 @@ The user's words, all from 2026-11-24:
 | 32 px pill tabs in the title bar, 36 px pill strip in the bottom panel | 28 px compact title-bar tabs; a 28 px bottom strip with underlined labels (§3.2, picture 9). |
 | The chat header row: recommended to remove | Removed (the user's answer); the mapping stays as in A (§3.4). |
 | Chat tabs: one pinned tab, the alternative open | Re-proposed against project scope (§2.3). |
+
+## Phase B, as built
+
+The user approved, on 2026-11-24:
+- one chat tab per project that follows the sidebar, with the tab set changing with the project (§2.3 A);
+- the two-section context panel, the chat above the project (§5.1);
+- a Git repo list in the panel, each repo opening as a tab (§6). The Git view itself is W4-04's; W4-04 also gives the repo tab a commit graph.
+
+Built in phase B:
+
+| Part | Where | Notes |
+|---|---|---|
+| Tab model | `lib/layout/tabs.ts` | Pure functions over a project's tab set: the pinned chat tab, kept chat tabs, preview and kept tabs, most-recent order, close, close others, close to the right, reopen, move, restore from storage. |
+| Layout state | `stores/layout.svelte.ts` (`layout`) | One tab set per project; the panel's view, folds and divider share per project; its width for the window; the bottom panel's height per project and its Maximize. All of it is in the webview's storage. |
+| Registries | `stores/ui.svelte.ts` | `CENTER_TAB_KINDS` (chat, file, diff, gitRepo, browser), with views in `components/layout/tab-kinds.ts`. `PROJECT_VIEWS` (files, git, search), with views in `components/layout/project-views.ts`. `PANEL_TABS` keeps its name as the chat section (see the deviations). |
+| Title bar | `TitleBar.svelte`, `layout/TabStrip.svelte`, `layout/ChatTab.svelte` | Compact tabs (§3.2), the chat tab first, overflow into "+N", pointer reordering, middle-click close, a right-click menu, a 56 px drag gap, search as an icon, "+" for a new chat. |
+| Chat header | removed (`chat/ChatHeader.svelte`, `chat/SessionPopover.svelte`) | The chat tab carries:<ul><li>the state icon;</li><li>the title, renamed inline with F2 or the menu;</li><li>`HEADER_BADGES` as glyphs (`compact`);</li><li>every `HEADER_MENU_ITEMS` entry, plus Session details.</li></ul>Model, mode and account are composer chips. |
+| Centre | `layout/CenterArea.svelte` | One tab on screen. Chat tabs stay mounted while hidden: invisible and inert, not `display: none`, so the windowed list keeps its measures. |
+| Tab views | `layout/{ChatTabView,FileTabView,DiffTabView,PlaceholderTabView}.svelte` | `file`: a read-only viewer over `fs_read_text`, opened at a line or at an Edit's first added line (W3-14 swaps in the editor). `diff`: this chat's edits of the file (W4-03 deepens it). `gitRepo` and `browser`: placeholders that nothing opens yet. |
+| Context panel | `layout/ContextPanel.svelte`, `layout/PanelTabs.svelte`, `layout/FilesView.svelte` | Two sections with slim tabs, folding, a resizable divider and a resizable width (280–560 px). It floats under 1100 px and narrows to 300 px under 1280 px. Files lists `ws_roots` and `fs_list` lazily, with a root switcher (the project and its worktrees). |
+| Path links | `lib/workspace/links.ts`, `chat/paths.ts`, `markdown/CodeSpan.svelte`, `chat/rows/ToolRow.svelte` | §7, resolved through `fs_resolve` and `fs_stat`, with the touched-file suffix fallback. |
+| Bottom panel | `layout/BottomPanel.svelte`, `terminal/TerminalPanel.svelte` | W3-15's panel under the centre; its height per project; Maximize in its strip. |
+| Keys | `lib/keys.ts`, `lib/terminal/keys.ts` | §11, minus Ctrl+P (W4-05). Ctrl+Shift+G and Ctrl+Shift+F do nothing until their views land, and a shell keeps them meanwhile. |
+
+Deviations from the proposal:
+- **The chat section keeps the name `PANEL_TABS`,** and the project section is a separate registry, `PROJECT_VIEWS`, instead of one `CONTEXT_VIEWS` with a scope field. The work packages that register panel tabs now (W3-02a's Extensions and others) need no rebase.
+- **Git and Search are registered but not listed** until W4-04 and W4-05 fill them (`PROJECT_VIEW_SHOWN`; ui-v2 R1, no teasers). For the same reason nothing opens the `gitRepo` and `browser` kinds yet. The approved scenes 3 and 4 therefore wait for W4-04.
+- **A tool row's path is a mouse shortcut** inside the row's button: a button cannot hold another button. The same file opens by keyboard from Changes ("Open as a tab") and Files.
+- **Tabs are reordered with pointer events.** Tauri's file-drop handling, on by default, swallows HTML5 drag-and-drop in WebView2.
 
 ## 0. Summary
 

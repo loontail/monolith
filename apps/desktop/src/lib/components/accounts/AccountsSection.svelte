@@ -4,7 +4,7 @@
   // of a limit or an error (hard constraint 5). No e-mail is shown. Badges after the label
   // come from the account-row slot (./slots.ts). W3-04: each account's kind, confirmed by
   // the user with the plan as a hint (and the ZDR and HIPAA answers of an organization),
-  // and the folder rules.
+  // and the folder rules. W3-01c: the per-account "Show Claude's checklist" switch.
   import Building from '@lucide/svelte/icons/building-2';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -35,6 +35,7 @@
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
   import AccountKindDialog from './AccountKindDialog.svelte';
+  import ChecklistSwitches from './ChecklistSwitches.svelte';
   import FolderRules from './FolderRules.svelte';
   import { ACCOUNT_ROW_BADGES, type AccountRowProps } from './slots';
 
@@ -276,6 +277,7 @@
 
 {#if live}
   <FolderRules />
+  <ChecklistSwitches />
 {/if}
 
 <AccountKindDialog view={kindFor} onClose={() => (kindFor = null)} />

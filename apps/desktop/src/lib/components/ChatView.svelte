@@ -1,10 +1,14 @@
 <script lang="ts">
-  // The chat (docs/design/chat-structured.md 5): a slim header, the conversation in a
-  // centred column (windowed for long chats), and the composer pinned at the bottom with
-  // the todo list and the activity line above it (W3-01a: what the turn does, background
-  // work). There is no terminal. Every action here is a click or a key of the user;
-  // nothing is sent, resumed or answered on its own.
+  // The chat (docs/design/chat-structured.md 5): the conversation in a centred column
+  // (windowed for long chats) and the composer pinned at the bottom with the activity line
+  // above it (W3-01a: what the turn does, background work; W3-01c: its checklist chip
+  // replaced the sticky todo list). Its title, state and menu live in its tab in the title
+  // bar, and the side panel in the window's context panel (W3-13 phase B). There is no
+  // terminal. Every action here is a click or a key of the user; nothing is sent, resumed or
+  // answered on its own. A branch (W3-12) shows its parents' history above dividers,
+  // read-only and by reference, before its own messages.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import GitFork from '@lucide/svelte/icons/git-fork';
   import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import SquarePen from '@lucide/svelte/icons/square-pen';
@@ -12,33 +16,68 @@
   import X from '@lucide/svelte/icons/x';
   import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
+  import { branchPoint, lineageRows, provisionalLink } from '$lib/chat/lineage';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
-  import { accounts, app, links, sessions, ui } from '$lib/stores';
+  import { accounts, app, chatActions, layout, lineage, links, sessions, ui } from '$lib/stores';
+  import { targetId } from '$lib/layout/tabs';
+  import { resolvePath, touchedPaths, type Resolved } from '$lib/workspace/links';
+  import { workspace } from '$lib/workspace';
+  import { setChatPaths } from './chat/paths';
   import ActivityLine from './activity/ActivityLine.svelte';
   import KeptNote from './activity/KeptNote.svelte';
+  import LineageDivider from './chat/LineageDivider.svelte';
   import ChatComposer from './chat/ChatComposer.svelte';
-  import ChatHeader from './chat/ChatHeader.svelte';
-  import ChatPanel from './chat/ChatPanel.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import { provideRowSources } from './chat/rows/sources';
   import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
   import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
-  import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
-  let { chat }: { chat: SessionListItem } = $props();
+  // 'visible': its tab is the one on screen (a hidden chat tab stays mounted, W3-13).
+  let { chat, visible = true }: { chat: SessionListItem; visible?: boolean } = $props();
   const t = i18n.t;
 
   let id = $derived(chat.session.id);
   // Stored terminal (PTY) chats cannot continue on the structured transport.
   let readOnly = $derived(chat.session.transport === 'pty');
   let live = $derived(sessions.get(id));
+  // The rows' source chips read this chat's servers and breakdown (W3-02c).
+  provideRowSources(() => live);
   let project = $derived(app.project(chat.session.projectId));
   let cwd = $derived(live?.init?.cwd ?? project?.path ?? null);
+
+  // Paths in this chat open as tabs (docs/design/ide-layout.md §7): resolved by the core in
+  // the chat's roots, else the one file the chat touched that ends with the path.
+  // A cache of this view's resolved paths, not state.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const found = new Map<string, Resolved>();
+  setChatPaths({
+    resolve: async (path) => {
+      const hit = found.get(path);
+      if (hit) return hit;
+      const timeline = live?.timeline;
+      const tools = timeline ? [...timeline.edits, ...timeline.items.filter((i) => 'toolKind' in i)] : [];
+      const touched = touchedPaths(tools.map((tool) => ('input' in tool ? tool.input : null)));
+      const resolved = await resolvePath(workspace, { kind: 'chat', id }, path, touched);
+      if (resolved) found.set(path, resolved);
+      return resolved;
+    },
+    open: (resolved, line, options) => {
+      if (resolved.isDir) return;
+      const target = resolved.target;
+      const title = target.path.split('/').pop() || target.base;
+      const { keep, background, find } = options;
+      layout.open(
+        { id: targetId('file', target), kind: 'file', title, target, line, find },
+        { keep, background },
+      );
+    },
+  });
 
   // Showing a chat attaches its events (stored ones replay first). Reads only.
   $effect(() => {
@@ -46,8 +85,42 @@
   });
 
   let items = $derived(live?.timeline.items ?? []);
+
+  // W3-12: a branch reads its parents' history up to each fork point (a read, once per fork
+  // point the list knows).
+  let fork = $derived(chat.session.fork ?? null);
+  $effect(() => {
+    if (fork && sessions.available) void lineage.load(id, `:${fork.forkPointSeq}`);
+  });
+  let parents = $derived.by(() => {
+    if (!fork) return [];
+    const view = lineage.get(id);
+    const sections =
+      view && !view.loading && view.sections.length > 0
+        ? view.sections
+        : [
+            {
+              link: provisionalLink(fork),
+              items: [],
+              loading: view?.loading ?? true,
+              error: view?.error?.message ?? null,
+            },
+          ];
+    return lineageRows(sections);
+  });
+  // Branch from here: the chat's latest message, once nothing runs or waits after it.
+  let branchFrom = $derived(
+    live
+      ? branchPoint(items, {
+          readOnly,
+          working: live.working || live.sending,
+          turnOpen: live.timeline.turnOpen,
+          queued: live.timeline.queued.length,
+        })
+      : null,
+  );
   let rows = $derived.by((): ListRow[] => {
-    if (!live) return chatRows(items);
+    if (!live) return [...parents, ...chatRows(items)];
     const timeline = live.timeline;
     const base: ListRow[] = chatRows(items, (item) =>
       foldsIntoRow(
@@ -62,11 +135,11 @@
       refused: live.refusal !== null,
       turnOpen: live.timeline.turnOpen,
       last: items.at(-1),
-      empty: items.length === 0,
+      empty: items.length === 0 && parents.length === 0,
       readOnly,
       attachFailed: live.attachError !== null,
     });
-    const withTail = tail ? [...base, tail] : base;
+    const withTail = [...parents, ...base, ...(tail ? [tail] : [])];
     // Messages that wait for the running turn come last (CU-06).
     const queued = live.timeline.queued;
     return queued.length > 0 ? [...withTail, ...queuedRows(queued, withTail.length > 0)] : withTail;
@@ -74,14 +147,6 @@
 
   let list: { scrollToKey(key: string): boolean; scrollToBottom(): void } | undefined = $state();
   let atEnd = $state(true);
-  let todosOpen = $state(true);
-  let todos = $derived(live?.timeline.todos ?? []);
-  let showTodos = $derived(
-    !!live &&
-      todos.length > 0 &&
-      (live.working || live.timeline.turnOpen) &&
-      !todos.every((x) => x.status === 'completed'),
-  );
   let waiting = $derived(live?.openCards ?? []);
   // The polite live region (CU-22): a live finished turn or a new card, never a replay.
   let announcement = $derived(live?.parts.activity.announcement ?? null);
@@ -129,10 +194,16 @@
   function onkeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || event.defaultPrevented || event.ctrlKey || event.shiftKey || event.altKey)
       return;
+    // Only the chat on screen, and never from the panels beside it (W3-13: a file tab's Esc
+    // must not stop a hidden chat).
+    if (!visible) return;
     if (!live?.working || ui.paletteOpen || ui.settingsOpen || accounts.flow.open || sessions.trust) return;
     if (links.pending || links.problem) return;
     const target = event.target as HTMLElement | null;
-    if (target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"], input, textarea')) return;
+    if (
+      target?.closest('[role="dialog"], [role="menu"], [role="alertdialog"], input, textarea, [data-own-esc]')
+    )
+      return;
     event.preventDefault();
     void sessions.interrupt(id);
   }
@@ -141,9 +212,10 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-full min-h-0">
-  <section class="@container/chat flex min-w-0 flex-1 flex-col" aria-labelledby="chat-title">
-    <ChatHeader {chat} session={live} />
-
+  <section
+    class="@container/chat flex min-w-0 flex-1 flex-col"
+    aria-label={live?.title ?? chat.session.title}
+  >
     <div class="relative min-h-0 flex-1">
       <VirtualList
         bind:this={list}
@@ -172,6 +244,13 @@
                 {/snippet}
               </UserBubble>
             </div>
+          {:else if r.kind === 'lineage'}
+            <div style:padding-top="{spacePx(r.space)}px">
+              <LineageDivider
+                divider={r.divider}
+                onOpen={(parent) => ui.openChat(parent, chat.session.projectId)}
+              />
+            </div>
           {:else if r.kind === 'tail'}
             {#if live}
               <div style:padding-top="{spacePx(r.space)}px">
@@ -187,7 +266,12 @@
               </div>
             {/if}
           {:else}
-            <ChatRowView row={r} {cwd} />
+            <ChatRowView
+              row={r}
+              {cwd}
+              branchKey={branchFrom?.key ?? null}
+              onBranch={(item) => chatActions.askBranch(id, item.itemId)}
+            />
           {/if}
         {/snippet}
       </VirtualList>
@@ -223,12 +307,6 @@
             </button>
           {/if}
         </div>
-
-        {#if showTodos}
-          <div class="mb-2">
-            <TodoCard {todos} bind:open={todosOpen} />
-          </div>
-        {/if}
 
         <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
         <StopConfirm session={live} />
@@ -273,6 +351,15 @@
             <Button variant="outline" size="sm" onclick={() => ui.newChat(chat.session.projectId)}>
               <SquarePen />{t('sidebar.newChat')}
             </Button>
+            <!-- W3-12: a branch goes on with it as a structured chat. -->
+            <Button
+              size="sm"
+              disabled={!sessions.available}
+              onclick={() => chatActions.askBranch(id)}
+              data-branch-terminal
+            >
+              <GitFork />{t('branch.item')}
+            </Button>
           </div>
         {:else}
           <ChatComposer session={live} />
@@ -291,8 +378,4 @@
       {/if}
     </div>
   </section>
-
-  {#if ui.panelOpen}
-    <ChatPanel session={live} {cwd} />
-  {/if}
 </div>

@@ -35,6 +35,7 @@ use crate::runtime::{CommandError, Runtime};
 use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
+pub(crate) mod branch;
 pub(crate) mod bypass;
 mod export;
 pub(crate) mod identity;
@@ -260,6 +261,9 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
                     db.index_text(&live.id, e.seq, text)?;
                 }
             }
+            // W3-12: a branch's fork launch takes its fork point now; a fork the CLI did
+            // not make is never tried again.
+            EventKind::ProcessStarted | EventKind::TurnFailed => branch::note_fork_event(db, &live.id, &e)?,
             _ => {}
         }
         // The images the event references (W2-09): indexed, then the chat's cap.

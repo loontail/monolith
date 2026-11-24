@@ -1,17 +1,20 @@
 <script lang="ts">
-  // The window: title bar on top, then the sidebar and the home screen or an open chat
-  // (docs/design/ui-v2.md 2), with the bottom panel (the user's terminals, W3-15) under it,
-  // hidden until Ctrl+`. No status bar and no dock (R5, R6).
-  import { onMount, type Component } from 'svelte';
+  // The window (docs/design/ui-v2.md 2; W3-13 phase B, docs/design/ide-layout.md): the title
+  // bar with the project's tabs, then the sidebar (projects and their chats), the centre with
+  // the active tab and the bottom panel under it (the user's terminals, W3-15), and the
+  // context panel beside it (this chat above its project). Under 1100 px the context panel
+  // floats over the centre. No status bar (R6).
+  import { onMount, untrack } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
-  import { shortcutFor } from '$lib/keys';
-  import { accounts, app, cli, sessions, settings, ui, win } from '$lib/stores';
+  import { shortcutFor, tabNumber } from '$lib/keys';
+  import { CHAT_TAB, closable } from '$lib/layout/tabs';
+  import { accounts, app, cli, layout, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
+  import type { ProjectView } from '$lib/stores/ui.svelte';
+  import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
   import AddAccountDialog from './accounts/AddAccountDialog.svelte';
   import TerminalDialog from './accounts/TerminalDialog.svelte';
-  import ChatView from './ChatView.svelte';
   import CommandPalette from './CommandPalette.svelte';
-  import Home from './Home.svelte';
   import LinkDialog from './LinkDialog.svelte';
   import Notices from './Notices.svelte';
   import QuitDialog from './QuitDialog.svelte';
@@ -21,15 +24,22 @@
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
   import BottomPanel from './layout/BottomPanel.svelte';
+  import CenterArea from './layout/CenterArea.svelte';
+  import ContextPanel from './layout/ContextPanel.svelte';
+  import { shownProjectViews } from './layout/project-views';
   import CompactDialog from './chat/CompactDialog.svelte';
   import DeleteChatDialog from './chat/lifecycle/DeleteChatDialog.svelte';
+  import BranchDialog from './chat/branch/BranchDialog.svelte';
   import CreateWorktreeDialog from './worktrees/CreateWorktreeDialog.svelte';
   import RemoveWorktreeDialog from './worktrees/RemoveWorktreeDialog.svelte';
 
   let prefersDark = $state(true);
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
-  /** Debug builds only: a dev-mock layout shown instead of the window's own (title bar included). */
-  let devLayout = $state<Component | null>(null);
+  /** The project in view: the open chat's, else the home composer's. */
+  let projectId = $derived(chat?.session.projectId ?? ui.composerProjectId);
+  /** Under 1100 px the context panel floats; under 1280 px it narrows (ide-layout.md §10). */
+  let overlay = $state(false);
+  let narrow = $state(false);
 
   onMount(() => {
     void start();
@@ -41,8 +51,19 @@
     prefersDark = query.matches;
     const onChange = (event: MediaQueryListEvent) => (prefersDark = event.matches);
     query.addEventListener('change', onChange);
+    const small = window.matchMedia('(max-width: 1099.98px)');
+    const medium = window.matchMedia('(max-width: 1279.98px)');
+    const onWidth = () => {
+      overlay = small.matches;
+      narrow = medium.matches;
+    };
+    onWidth();
+    small.addEventListener('change', onWidth);
+    medium.addEventListener('change', onWidth);
     return () => {
       query.removeEventListener('change', onChange);
+      small.removeEventListener('change', onWidth);
+      medium.removeEventListener('change', onWidth);
       stopWindow();
     };
   });
@@ -56,8 +77,6 @@
       if (scenario) {
         const { installDevMocks } = await import('$lib/dev/mocks');
         await installDevMocks(scenario);
-        // W3-13 phase A: `ide:<scene>` shows the static IDE layout mock (docs/design/ide-layout.md).
-        if (scenario.includes('ide:')) devLayout = (await import('$lib/dev/ide')).ideLayout(scenario);
       }
     }
     await app.load();
@@ -77,51 +96,104 @@
     if (app.loaded && ui.chatId && !chat) ui.newChat();
   });
 
+  // The project's tab set shows, and its chat tab follows the sidebar's pick (W3-13).
+  $effect(() => {
+    const project = projectId;
+    const id = ui.chatId;
+    untrack(() => {
+      layout.use(project);
+      layout.followChat(id);
+    });
+  });
+
+  /** After a tab switch: a chat tab's chat becomes the sidebar's. */
+  function syncChat(): void {
+    const tab = layout.active;
+    if (tab.kind !== 'chat') return;
+    const id = layout.chatOf(tab);
+    const picked = id ? app.chat(id) : undefined;
+    if (picked) ui.openChat(picked.session.id, picked.session.projectId);
+    else ui.chatId = null;
+  }
+
+  function showProjectView(view: ProjectView): boolean {
+    if (!projectId || !shownProjectViews(PROJECT_VIEWS).some((v) => v.id === view)) return false;
+    ui.panelOpen = true;
+    layout.patchPanel({ projectView: view, projectFolded: false });
+    return true;
+  }
+
   function onkeydown(event: KeyboardEvent): void {
-    // While the sign-in console has focus only the reserved Ctrl+Shift chords act (brief 8.7).
+    // While the sign-in console has focus only the reserved chords act (brief 8.7).
     const shortcut = shortcutFor(event, ui.terminalFocused);
     if (!shortcut || shortcut === 'escape') return;
+    const n = tabNumber(shortcut);
+    if (shortcut === 'files' || shortcut === 'git' || shortcut === 'search') {
+      // A view that has not landed yet leaves its chord alone.
+      if (!showProjectView(shortcut)) return;
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
     if (shortcut === 'palette') ui.togglePalette();
     else if (shortcut === 'settings') ui.openSettings();
     else if (shortcut === 'sidebar') ui.sidebarOpen = !ui.sidebarOpen;
     else if (shortcut === 'terminal') ui.toggleBottom('terminal');
-    else if (shortcut === 'newChat') {
+    else if (shortcut === 'panel') {
+      if (projectId) ui.panelOpen = !ui.panelOpen;
+    } else if (shortcut === 'newChat') {
       ui.paletteOpen = false;
       ui.newChat();
+    } else if (shortcut === 'closeTab') {
+      // Never the pinned chat tab (W3-13 Accept).
+      if (closable(layout.set.active)) layout.close(layout.set.active);
+      syncChat();
+    } else if (shortcut === 'reopenTab') {
+      layout.reopen();
+      syncChat();
+    } else if (shortcut === 'nextRecent' || shortcut === 'prevRecent') {
+      layout.cycle(shortcut === 'nextRecent' ? 1 : -1, 'recent');
+      syncChat();
+    } else if (shortcut === 'nextTab' || shortcut === 'prevTab') {
+      layout.cycle(shortcut === 'nextTab' ? 1 : -1, 'strip');
+      syncChat();
+    } else if (shortcut === 'chatTab') {
+      layout.activate(CHAT_TAB);
+      syncChat();
+    } else if (n) {
+      const tab = layout.set.tabs[n - 1];
+      if (tab) {
+        layout.activate(tab.id);
+        syncChat();
+      }
     }
   }
+
+  let showPanel = $derived(ui.panelOpen && !!projectId);
 </script>
 
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider delayDuration={300}>
   <div class="flex h-screen flex-col overflow-hidden bg-background">
-    {#if import.meta.env.DEV && devLayout}
-      {@const Layout = devLayout}
-      <Layout />
-    {:else}
-      <TitleBar />
-      <div class="flex min-h-0 flex-1">
-        {#if ui.sidebarOpen}
-          <Sidebar />
-        {/if}
-        <div class="flex min-w-0 flex-1 flex-col">
-          <main class="min-h-0 min-w-0 flex-1">
-            {#if chat}
-              <!-- One view per chat: its scroll position, measured rows and composer state
-                 start fresh on a switch (CU-11). -->
-              {#key chat.session.id}
-                <ChatView {chat} />
-              {/key}
-            {:else}
-              <Home />
-            {/if}
-          </main>
-          <BottomPanel />
-        </div>
+    <TitleBar />
+    <div class="relative flex min-h-0 flex-1">
+      {#if ui.sidebarOpen}
+        <Sidebar />
+      {/if}
+      <div class="flex min-w-0 flex-1 flex-col">
+        <CenterArea />
+        <BottomPanel />
       </div>
-    {/if}
+      {#if showPanel && !overlay}
+        <ContextPanel {narrow} />
+      {:else if showPanel}
+        <!-- Under 1100 px: a card over the centre, under the title bar (ide-layout.md §10). -->
+        <div class="absolute top-2 right-2 bottom-2 z-30 flex" data-context-overlay>
+          <ContextPanel overlay narrow />
+        </div>
+      {/if}
+    </div>
   </div>
 
   <CommandPalette />
@@ -135,6 +207,7 @@
   <TrustDialog />
   <DeleteChatDialog />
   <CompactDialog />
+  <BranchDialog />
   <TerminalDialog />
   <Notices />
 </Tooltip.Provider>

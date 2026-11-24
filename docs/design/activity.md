@@ -1,6 +1,6 @@
 # Activity: running work in the chat and app-wide
 
-Date: 2026-11-24. Status: W2-10's backend contract (below) and W3-01a's Activity view (the line, the tab, Stop; "The Activity view (W3-01a)"); W3-01b and W3-01c build on both.
+Date: 2026-11-24. Status: W2-10's backend contract (below), W3-01a's Activity view (the line, the tab, Stop; "The Activity view (W3-01a)") and W3-01c's workflows, schedules and checklist ("Workflows, schedules and the checklist (W3-01c)"); W3-01b builds on them.
 
 Owned by W3-01a (it names this file), W3-01b and W3-01c (`docs/research/discovery-2026-11-22/roadmap.md` §4). W2-10 (roadmap §3) is the backend half of the W2-10/W3-01a pair: it fixed its task events and controls here before code (roadmap §2.1, "Contract first"). Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/activity.ts`), and the fake-claude scenarios. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -103,6 +103,36 @@ Model: `apps/desktop/src/lib/activity/model.ts` (pure: the line's state, the Run
 - **CLI turns**: `turnCompleted.origin` labels the footer of a turn the CLI started: "After Agent Explore finished" (the task with that `runId`), "After a background task finished", "Started by a scheduled run" (any kind but the five named ones, as the wakeup rule reads them), "From another session", "From a channel", "Continued by Claude Code". Injected `userMessage` rows are not parsed yet.
 - **Dev mocks**: `act`, `act-turn`, `act-perf` (`dev/mocks/activityView.ts`); ui-snapshot `activity-*`, `perf-activity`, `live-activity`.
 
+## Workflows, schedules and the checklist (W3-01c)
+
+Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC command.
+
+- **Workflow card.** A `can_use_tool` for the `Workflow` tool is a permission card whose card-variant key is `workflow` (`cardVariant` in `lib/cards/model.ts`; `components/cards/WorkflowBody.svelte`). Its options, keys, rule handling and the click-only answer stay the permission card's. The body shows what the call's input says, and nothing more (`lib/activity/workflow.ts`, `workflowPlan`):
+  - the name and description from the script's literal `export const meta = {…}` (the only place the docs allow them), else the call's `name` or the script file's name;
+  - the planned phases from `meta.phases` (strings, or objects with `title`); a call by `name` or `scriptPath`, or a computed list, reads "The request does not list its phases";
+  - a relaunch (`resumeFromRunId`) is named;
+  - the usage caution, and the Ultracode note while the chat's Ultracode is on;
+  - the full script and `args` behind "Script".
+  The title is the CLI's own sentence, else the workflow's name.
+- **Workflow rows.** A `workflow` task's Activity row adds "Planned phases: Discover → Audit → Verify" from its call's input (progress per phase is W6-03's internal-file reader). The Workflow tool row follows its run from the task registry ("Started workflow audit-routes · running in background · 3 tools · 9.1k tokens · 0:31", then Done, Failed or Stopped). Stop asks on the row first (W3-01a).
+- **Scheduled rows.** Each pending job: its name (the CLI's `humanSchedule`, first letter up, "Every 5 minutes"; else Wakeup or Scheduled job), then "next 14:35 · until Dec 24 · “<the call's prompt>”". The prompt comes from the scheduling call's input in the timeline; `scheduleChanged` still never carries it. A CronCreate or ScheduleWakeup tool row adds "· next 14:35" while its job is pending.
+- **Ask to cancel.** No control request cancels a cron or a wakeup; CronDelete and ScheduleWakeup's `stop` are Claude's tools. So the button only fills the composer (`ActivityStore.askToCancel`, `lib/activity/schedule.ts`): "Please cancel the scheduled job <id> (every 5 minutes, “<prompt>”)." or "Please cancel the wakeup you scheduled at 14:35 (“<prompt>”) and do not schedule another one."
+  - The message goes after what the user typed, on a new paragraph, and is never added twice.
+  - Nothing is sent and nothing is written to the CLI (C4). The user sends it, edits it or deletes it.
+  - The row says "The message is in the box. Send it to ask Claude."
+- **Checklist.** `taskListChanged` keeps each item's `id` (the task tools') and its `source` (`tasks` or `todo`). Where it shows:
+  - the Activity tab's Checklist section ("Checklist 1/3", items "#2 Fixing the bug");
+  - the activity line's "Checklist 1/3" chip, which expands the list above the line; it replaces the sticky todo card (ux-audit P2-2);
+  - the Todos tab, listed only while there is a list.
+  With no list, the section explains why: with the account's switch off, where to turn it on (a Settings button); with the switch on and the running process started without the tools (`processStarted.checklist: false`), that it applies when the chat starts next.
+- **"Show Claude's checklist" (D7 (3), L17).** It is a per-profile switch, off by default, stored as `profile.features.<id>` (`ProfileFeatures { checklist }`, `ProfileView.features`). The user sets it with the switches in Settings › Accounts.
+  - IPC: `profile_set_feature(profileId, feature: "checklist", on) -> ProfileView` (ACL list; `profileRemoved` for a removed profile). At start the desktop hands every profile's switches to the adapter (`ClaudeAdapter::set_checklist`), and each structured launch reads them, so a change applies from each chat's next start.
+  - When on, the generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (`plugin::CHECKLIST_ENV`). `check_settings` accepts the name only with `"1"`.
+  - The process env never carries it: an inherited value is stripped with every `CLAUDE_*` name, and the poisoned-environment test exports one. PTY sessions never get it.
+  - `processStarted.checklist` says whether the process started with the tools.
+- **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-chip`, `activity-checklist-off`, `settings-checklist`.
+- **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.
+
 ## fake-claude
 
 Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work}.rs`):
@@ -112,6 +142,7 @@ Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work
 - Controls: `stop_task` (an agent: `task_updated killed`, `task_notification stopped`, the smaller set, no turn; a shell or watcher likewise; unknown: an error), `background_tasks` (names the running main-thread call, else an error), `get_task_output` (shells and watchers; an agent or unknown id: an error), `cancel_async_message` (drops a queued message with a `cancelled` `command_lifecycle`). `initialize` reads `perTaskStopAffordance` and `forwardSubagentText`; without the first, an interrupt ends the background agents.
 - `session_state_changed` stays `running` while a background agent runs and turns `idle` when the last one ends.
 - `FAKE_CLAUDE_EOF_LINGER_MS`: the process outlives its input (BT-14's `backgroundWork`).
+- W3-01c: `workflow` (a Workflow call that always asks; on Allow the `async_launched` result, `task_started` `local_workflow` with `workflow_name`, the live set, progress, its end and notification turn, `stop_task`; on Deny an error and no task). With `CLAUDE_CODE_ENABLE_TODO_TOOLS` on in the `--settings` env (which wins) or the process env, init lists TaskCreate, TaskGet, TaskList and TaskUpdate, and `todo` creates three tasks and updates two; logged as `task_tools`.
 
 ## What V1 (W2-02, Parts B and D) must confirm
 
@@ -127,4 +158,4 @@ Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work
 ## Open questions
 
 - W3-01a (done): `perTaskStopAffordance` is on; the note after an interrupt replaced the Esc confirm. V1 still has to confirm what the real CLI's interrupt does to background shells with the flag.
-- W3-01c: the checklist switch (task tools per profile, L17) and the Scheduled section; a cron cancel is a prefilled user message (no control request cancels a cron).
+- W3-01c (done): the checklist switch and the Scheduled section, above. For V1: the real `can_use_tool` shape of a Workflow call (its `title` and suggestions); whether a Workflow result's `taskId` should hold the chat before `task_started` arrives (the registry learns of a workflow only from `task_started`, and the result carries no `background` block); the TaskCreate, TaskUpdate and TaskList result shapes with the opt-in.

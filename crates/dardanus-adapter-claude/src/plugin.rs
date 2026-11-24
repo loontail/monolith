@@ -154,6 +154,15 @@ pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
     "httpHookAllowedEnvVars",
 ];
 
+/// The feature switch a chat's settings env may carry besides the guards and OTEL, with its
+/// only value: Claude's task tools (TaskCreate, TaskUpdate, TaskList, TaskGet) for the
+/// checklist, set only while the profile's "Show Claude's checklist" switch is on (decision
+/// D7 (3), L17, amendments HOOK-89). It goes in the per-session `--settings` env, never in
+/// the process env (an inherited value is stripped with every `CLAUDE_*` name, Appendix B
+/// step 2), and only for structured chats. It names a CLI feature, not the client (hard
+/// constraint 3).
+pub const CHECKLIST_ENV: (&str, &str) = ("CLAUDE_CODE_ENABLE_TODO_TOOLS", "1");
+
 /// The only key allowed under `permissions` (restriction-only rules).
 pub const ALLOWED_PERMISSION_KEYS: &[&str] = &["deny"];
 
@@ -255,6 +264,9 @@ pub struct SessionPlan<'a> {
     pub structured: bool,
     /// The user turned Ultracode on for this chat (`"ultracode": true`).
     pub ultracode: bool,
+    /// The profile's "Show Claude's checklist" switch is on and this is a structured chat:
+    /// the settings env carries [`CHECKLIST_ENV`] (D7 (3)). Off by default.
+    pub checklist: bool,
     /// A worktree chat: Edit and Write are denied for the main checkout.
     pub main_checkout: Option<MainCheckout<'a>>,
 }
@@ -680,6 +692,9 @@ fn settings_json_with(
             env.insert(k, Value::String(v));
         }
     }
+    if plan.checklist {
+        env.insert(CHECKLIST_ENV.0.to_string(), Value::String(CHECKLIST_ENV.1.to_string()));
+    }
     s.insert("env".into(), Value::Object(env));
     s.insert("permissions".into(), json!({ "deny": deny }));
     if plan.ultracode {
@@ -732,6 +747,10 @@ pub fn check_settings(settings: &Value) -> Vec<String> {
                 } else if PROVIDER_GUARD_NAMES.contains(&k.as_str()) {
                     if v.as_str() != Some("") {
                         problems.push(format!("guard {k} is not blank"));
+                    }
+                } else if k == CHECKLIST_ENV.0 {
+                    if v.as_str() != Some(CHECKLIST_ENV.1) {
+                        problems.push(format!("{k} may only be \"{}\"", CHECKLIST_ENV.1));
                     }
                 } else if !otel.contains(&up) {
                     problems.push(format!("unexpected env name {k}"));
@@ -828,6 +847,7 @@ mod tests {
             decision_timeout_s: DEFAULT_DECISION_TIMEOUT_S,
             structured: false,
             ultracode: false,
+            checklist: false,
             main_checkout: None,
         }
     }
@@ -927,6 +947,17 @@ mod tests {
         assert!(s["env"].get("CLAUDE_CONFIG_DIR").is_none());
         assert!(s["permissions"].get("allow").is_none());
         assert!(s.get("allowedHttpHookUrls").is_none());
+        // D7 (3): the checklist switch is off by default, so its name is absent.
+        assert!(s["env"].get(CHECKLIST_ENV.0).is_none());
+
+        // The switch on: the settings env carries exactly "1", and the settings still pass.
+        let mut on = p.clone();
+        on.structured = true;
+        on.checklist = true;
+        let s = settings_json(&on, &deny).unwrap();
+        assert_eq!(check_settings(&s), Vec::<String>::new());
+        assert_eq!(s["env"]["CLAUDE_CODE_ENABLE_TODO_TOOLS"], "1");
+        assert!(s["env"].get("CLAUDE_CODE_ENABLE_TASKS").is_none());
 
         // Managed retention, no OTEL, integrations off.
         let mut off = p.clone();
@@ -993,6 +1024,22 @@ mod tests {
         let mut v = base();
         v["env"]["CLAUDE_CONFIG_DIR"] = json!(r"C:\x");
         assert!(!check_settings(&v).is_empty());
+        // The checklist switch (D7 (3)) passes only as "1"; its sibling names do not pass.
+        let mut v = base();
+        v["env"]["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = json!("1");
+        assert_eq!(check_settings(&v), Vec::<String>::new());
+        for bad in [json!("0"), json!("true"), json!(1), json!("")] {
+            let mut v = base();
+            v["env"]["CLAUDE_CODE_ENABLE_TODO_TOOLS"] = bad.clone();
+            assert!(!check_settings(&v).is_empty(), "{bad} must be refused");
+        }
+        for name in
+            ["CLAUDE_CODE_ENABLE_TASKS", "claude_code_enable_todo_tools", "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING"]
+        {
+            let mut v = base();
+            v["env"][name] = json!("1");
+            assert!(!check_settings(&v).is_empty(), "{name} must be refused");
+        }
     }
 
     #[test]

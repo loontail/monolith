@@ -444,6 +444,17 @@ struct Proc {
     /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
     /// the bridge becomes a card.
     hook_route: bool,
+    /// A branch's first launch: the parent conversation it forks into its own (W3-12). The
+    /// first init that names a conversation is checked against both ([`init::fork_verdict`]).
+    fork: Option<ForkLaunch>,
+    fork_checked: AtomicBool,
+}
+
+/// What a fork launch asked the CLI for (W3-12): `source` forked into `own`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ForkLaunch {
+    pub source: String,
+    pub own: String,
 }
 
 struct ChatState {

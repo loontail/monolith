@@ -69,5 +69,5 @@ Chosen option: B.
 
 ## More Information
 
-* Roadmap W3-07, L20, §2.2 (the plugin allowlist hotspot); protocol.md §1.5, P22, Q17; cli-features.md B14; docs/design/chat-structured.md §3 and §20; docs/design/policy.md (`noHookRoute`).
+* Roadmap W3-07, L20, §2.2 (the plugin allowlist hotspot); protocol.md §1.5, P22, Q17; cli-features.md B14; docs/design/chat-structured.md §3 and §22; docs/design/policy.md (`noHookRoute`).
 * Revisit after V2 Q17, and if a later CLI drops the control request.

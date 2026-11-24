@@ -371,11 +371,20 @@ impl ChatShared {
                     "this chat started under a different sign-in of this account; it stays readable but cannot continue under the current one",
                 ));
             }
+            // W3-12: a branch whose fork failed never tries again (its own conversation was
+            // never made; a launch now could only continue the parent's).
+            if st.start.session.fork.as_ref().is_some_and(|f| f.failed) {
+                return Err(policy(
+                    "forkFailed",
+                    "Claude Code did not branch this chat's conversation; it stays readable, branch the original again",
+                ));
+            }
             (st.vendor.clone(), st.start.profile.clone())
         };
         // BT-07: `--resume` only when the conversation has a transcript; otherwise the same
         // id again with `--session-id` (a process that ended before its first message left
-        // none, and neither does a `/clear` before the next message).
+        // none, and neither does a `/clear` before the next message). A branch whose own
+        // conversation has none yet forks its parent's again (W3-12).
         let adapter = Arc::clone(&self.adapter);
         let resume = tokio::task::spawn_blocking(move || {
             let dir = adapter.account_config_dir(&profile)?;
@@ -383,6 +392,10 @@ impl ChatShared {
         })
         .await
         .unwrap_or(None);
+        let fork = match &resume {
+            Some(_) => None,
+            None => lock(&self.state).start.session.pending_fork().map(|f| f.parent_vendor_session.clone()),
+        };
         let (req, trusted, ultracode) = {
             let mut st = lock(&self.state);
             st.launching = true;
@@ -394,7 +407,7 @@ impl ChatShared {
             let st = lock(&self.state);
             let mut start = st.start.clone();
             start.permission_mode = Some(st.mode.clone());
-            (LaunchRequest { start, resume }, st.trusted.clone(), st.ultracode)
+            (LaunchRequest { start, resume, fork }, st.trusted.clone(), st.ultracode)
         };
         let result = self.spawn(req, trusted, ultracode).await;
         let mut out = Vec::new();
@@ -434,9 +447,11 @@ impl ChatShared {
             .as_ref()
             .map_or_else(|| req.start.project.path.clone(), dardanus_core::Worktree::chat_dir);
         let cwd = crate::adapter::normalize_cwd(&cwd_source)?;
+        // A fork resumes the parent's conversation, so the parent's session mods load (W3-12).
         let mods = req
             .resume
             .as_deref()
+            .or(req.fork.as_deref())
             .and_then(crate::vendor::session_id)
             .and_then(|id| self.adapter.account_config_dir(&req.start.profile).map(|dir| (dir, id)));
         let report = tokio::task::spawn_blocking(move || {
@@ -503,6 +518,7 @@ impl ChatShared {
             cwd,
             vendor_id,
             resumed,
+            fork,
             cli,
             guard,
             cli_hold,
@@ -513,6 +529,7 @@ impl ChatShared {
             undo,
             policy,
             hook_route,
+            checklist,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -563,6 +580,8 @@ impl ChatShared {
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
             hook_route,
+            fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
+            fork_checked: AtomicBool::new(false),
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -607,12 +626,16 @@ impl ChatShared {
                 "model": model,
                 "effort": req.start.effort,
                 "ultracode": ultracode,
+                // D7 (3): this process has Claude's task tools (the checklist switch).
+                "checklist": checklist,
                 "addDirs": passed,
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
                 "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,
                 "bypass": bypass.payload(),
                 // W3-07: the plugin's Elicitation hook was registered (else no plugin).
                 "elicitationHook": hook_route,
+                // W3-12: a branch's first launch forks the parent's conversation into its own.
+                "fork": fork.as_ref().map(|source| json!({ "source": source })),
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -665,6 +688,11 @@ impl ChatShared {
         if let Some(c) = &proc.capture {
             c.stdout(&v);
         }
+        // W3-12: what a process the init guard stopped still printed belongs to the parent's
+        // conversation, not to this chat.
+        if proc.refused_by.get() == Some(&"forkFailed") {
+            return;
+        }
         let ts = now();
         let mapped = {
             let mut m = lock(&self.mapper);
@@ -678,6 +706,7 @@ impl ChatShared {
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
         let mut settings_lost: Option<String> = None;
+        let mut fork_failed = false;
         {
             let mut st = lock(&self.state);
             st.last_activity = ts;
@@ -686,6 +715,12 @@ impl ChatShared {
                     Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {
                         // A turn starts: nothing waits for a turn of its own any more.
                         st.queue.waiting = 0;
+                        // W3-12, the init guard: a fork launch that kept the parent's id is
+                        // stopped, and nothing of its init is adopted.
+                        if self.fork_kept_source(proc, &mut st, session_id.as_deref(), &mut events) {
+                            fork_failed = true;
+                            continue;
+                        }
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                         // What this process offers, and the profile's record (gating, the
                         // CLI-version notice).
@@ -699,6 +734,10 @@ impl ChatShared {
                         }
                     }
                     Signal::Reset { session_id } => {
+                        if self.fork_kept_source(proc, &mut st, session_id.as_deref(), &mut events) {
+                            fork_failed = true;
+                            continue;
+                        }
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                     }
                     Signal::Activity => {
@@ -781,6 +820,10 @@ impl ChatShared {
         }
         events.extend(out_after);
         self.publish(events);
+        if fork_failed {
+            self.refuse_fork(proc).await;
+            return;
+        }
         if let Some((source, _)) = refuse {
             self.refuse_api_key(proc, &source, false).await;
             return;

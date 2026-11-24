@@ -6,6 +6,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { lifecycle } from './lifecycle';
@@ -25,6 +26,7 @@ import { states } from './states';
 import { terminal } from './terminal';
 import { trust } from './trust';
 import { usage } from './usage';
+import { workspace } from './workspace';
 import { worktrees } from './worktrees';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
@@ -55,6 +57,10 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lifecycle,
   // W3-07: what a chat's Claude Code answers to list_permission_rules (read-only).
   permissions,
+  // W3-13 phase B: the projects' folders for Files, file tabs and path links.
+  workspace,
+  // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
+  branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.

@@ -1588,6 +1588,7 @@ mod tests {
             decision_timeout_s: 600,
             structured: false,
             ultracode: false,
+            checklist: false,
         };
         let generated = crate::plugin::generate_session(&plan).unwrap();
         let hooks = generated.plugin_dir.clone().unwrap().join("hooks").join("hooks.json");

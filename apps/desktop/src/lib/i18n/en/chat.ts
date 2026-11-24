@@ -6,7 +6,8 @@ import { area } from './area';
 export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agent.', 'turn.', 'notice.'], {
   'chat.account': 'Account',
   'chat.readOnly.title': 'This chat ran in a terminal',
-  'chat.readOnly.body': 'It stays readable here. Start a new chat to continue the work.',
+  'chat.readOnly.body':
+    'It stays readable here. Branch it to go on with it as a chat; this one stays as it is.',
   'chat.list': 'Conversation',
   'chat.title.edit': 'Rename this chat',
   'chat.title.label': 'Chat title',
@@ -86,6 +87,7 @@ export const chat = area(['chat.', 'user.', 'code.', 'thinking.', 'tool.', 'agen
   'tool.workflow.running': 'Running workflow',
   'tool.workflow.done': 'Ran workflow',
   'tool.workflow.started': 'Started workflow',
+  'tool.workflow.run.running': 'running in background',
   'tool.skill.running': 'Using skill',
   'tool.skill.done': 'Used skill',
   'tool.message.running': 'Sending a message to',

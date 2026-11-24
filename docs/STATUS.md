@@ -4,9 +4,39 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 6da033d (W3-02a merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 69ef37c (W3-02c merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-02c (69ef37c), the `/` menu by source and timeline chips (report: [reports/w3-02c.md](reports/w3-02c.md); extensions.md). Gate green (12/12).
+- **`/` menu:** grouped by source (Recent; Yours and this project's; Plugins; From your account; MCP prompts; Built-in; Other), from W3-02a's `commandsChanged.origin`. It is an ARIA 1.2 listbox with labelled groups. Rows show the namespace, argument hint, up to three aliases and the description.
+- **Search and recents:** fuzzy matching on name, alias and description, with the best group first so Enter picks the best match. Recents come first: only commands the user sent with Enter or Send, at most 20 stored per window and 5 shown. Terminal-only commands are hidden. A pick only fills the draft (C4).
+- **Timeline chips:** MCP rows show the server and its source ("tracker · Plugin issue-kit"), skill rows their source, and subagent blocks a source chip. Agent chips need a context breakdown from a Usage view (D1). A source nothing reported is left out.
+- **fake-claude:** with `FAKE_CLAUDE_EXTENSIONS=rich`, a plugin skill and a plugin agent.
+
+Merged: W3-01c (760f826), workflows, schedules and Claude's checklist (report: [reports/w3-01c.md](reports/w3-01c.md); ADR 0015, accepted: where each D7 item lives; activity.md, chat-structured.md §21). Gate green (12/12).
+- **D7 (3):** a per-profile switch, "Show Claude's checklist" (Settings › Accounts), off by default. It is stored as `profile.features.<id>` and set by the click-only `profile_set_feature`. When on, it puts `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` into the generated `--settings` env of structured chats only, applying at each chat's next start. The process env never carries it; the Appendix B poisoned-environment test and the settings allowlist tests are updated.
+- **Workflow card:** a card variant keyed by the tool. It shows the name, description and planned phases from the input's literal `meta`, plus the relaunch, usage and Ultracode notes. It keeps Once / Always / Deny and the rule scope picker. Workflow tool rows and Activity rows follow the run.
+- **Scheduled section:** cron and wakeup rows with their next fire, end date and prompt. "Ask to cancel" only puts a request into the composer, because no control request cancels a job. Nothing is sent or written.
+- **Checklist:** an Activity tab section with ids and progress, and a "Checklist n/m" chip on the activity line that replaces the sticky todo card. The Todos tab shows only while there is a list.
+- **fake-claude:** a `workflow` scenario (asks, then runs as `local_workflow`), and TaskCreate / Get / List / Update behind the env name. V1/V2 confirm the real Workflow `can_use_tool`, `task_started` for workflows and the task tool shapes.
+- **Merge:** two mechanical conflicts. `ChatView.svelte`'s header comment is merged. `scripts/ui-snapshot.mjs` adds W3-01c's two live scenarios next to phase B's `layout-*` ones, and the `ide-*` scenarios stay removed with the dev IDE mock.
+
+Merged: W3-13 phase B (8f5face), the IDE layout built: title-bar tabs, the context panel and the bottom panel (report: [reports/w3-13b.md](reports/w3-13b.md); ide-layout.md "Phase B, as built"). Gate green (12/12). W3-13 is done.
+- **Title bar = tab strip:** the chat tab comes first, with state, title and a chevron for the chat menu. The project's file and diff tabs follow at 28 px with 12 px text, then "+" for a new chat and a search icon. The chat header row is gone; its items, plus the new Session details, live in the chat tab's menu.
+- **Tabs per project:** switching project swaps the whole strip and coming back restores it. "Open in a new tab" or a middle click keeps a second chat as a tab.
+- **Context panel** (Ctrl+Alt+B): a chat section (Activity, Changes, Todos, Usage, Extensions, plus Plan and Folders when present) above a project section (Files). Both fold and resize, and the panel floats under 1100 px. Files uses W3-06a's commands. Paths in tool rows and code spans open as tabs, with an Edit opening at its first added line.
+- **Bottom panel:** W3-15's terminals under the centre only, with the height kept per project and a Maximize button. Esc interrupts only from the chat on screen.
+- **Registries for later WPs:** `CENTER_TAB_VIEWS` (W3-14 swaps `file`, W4-03 `diff`) and `PROJECT_VIEW_VIEWS` / `PROJECT_VIEW_SHOWN` (W4-04 `git` and `gitRepo`, W4-05 Search). `ide-program.md` rows now say "context panel" instead of "sidebar view".
+- **Limits:** the file view is read-only and capped at 5,000 lines until W3-14. A tool row's path link is mouse-only. Ctrl+Shift+G and Ctrl+Shift+F stay inactive until W4-04 and W4-05.
+
+Merged: W3-12 (7ca84da), branch a chat in the same account (report: [reports/w3-12.md](reports/w3-12.md); contract: chat-structured.md §20). Gate green (12/12) at e20e00c.
+- **Entry points:** "Branch chat" in the chat menu (`HEADER_MENU_ITEMS` `branch`), "Branch from here" on the latest user message, and "Branch chat" in a terminal-era chat's footer. Each opens `BranchDialog.svelte`, which names the chat's own account as text with nothing to pick (C5) and carries the approvals sentence. Nothing runs before its button.
+- **`session_branch`:** checks that the source is quiet, the account and sign-in are the same (T10), the transcript is in the profile's own folder, the worktree is usable and the folder is trusted. It stores a new row of the same profile with `parent_session_id` and `Session.fork`, launches it on the same click, and removes the row on any refused launch. Bypass becomes Manual. No migration: the fork origin is JSON in `sessions.data`.
+- **Launch:** the first launch passes `--resume <parent> --fork-session --session-id <own>`. Nothing is copied or staged (C2), and only the branch's id is locked, so the parent may keep running. An init guard keeps the assigned id, adopts another new id, and stops a CLI that kept the parent's conversation (`forkFailed`, marked on the origin).
+- **Lineage:** `session_lineage` (parents oldest first, at most 8, a stub for a deleted parent) and `session_lineage_events` (a parent's events up to its fork point, by reference). The branch's view shows them under "From “<title>”" and "Branched · <time>". The sidebar gets a fork glyph.
+- **Tests:** the parent transcript's SHA-256 is unchanged in every runtime test (`runtime-tests/tests/structured_branch.rs`); C5 is checked by a source scan. `capabilities.fork = true`; `fork_into` (another account) stays for W4-09. V2 confirms the six `// shape:` points.
+- **Gate fix (e20e00c, `fix(lsp)`):** W4-12's `server_env` copied Windows' hidden per-drive `=C:` entries, which the pipe spawn refuses. So `dardanus-lsp-manager`'s host tests failed 6 of 6 from PowerShell, and the desktop's process-environment fallback could fail a server launch the same way. The builder now drops names that are empty or contain `=` or NUL, as the adapter does, with a unit test that injects `=C:`.
 
 Merged: W3-02a (6da033d), what a chat loaded and MCP sign-in (report: [reports/w3-02a.md](reports/w3-02a.md); contract: [design/extensions.md](design/extensions.md); ADR 0009 updated, D1 built for the Extensions views). Gate green (12/12).
 - **What a chat loaded:** init and `initialize` keep MCP servers with their source, loaded plugins (the bridge marked `own`, its path dropped), plugin errors, skills, agents, command origins and the session catalog (`sessionCatalogChanged`). Tools map to their server, including plugin servers.
@@ -148,6 +178,9 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **`/` menu and chips (W3-02c):**
+  - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
+  - The 96-command `/` fixture is synthetic until V1 captures a real list.
 - **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. The missing half is an Open follow-up for W3-02b.
 
 Merged in wave 2: W2-00b (52a3248), covering:
@@ -334,9 +367,10 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3):
-- **W3-01c (workflows, schedules and the checklist; the per-profile TODO switch, D7 (3)):** `w3-01c`.
-- **W3-12 (branch a chat in the same account):** `w3-12`.
-- **W3-13 phase B (building the approved layout):** `task/w3-13c`. Phases A (9cc5183) and A2 (28bf0e4) are merged.
+- **W3-07 (Permissions view and the elicitation route):** `w3-07`.
+- **W3-14 (editor MVP: CodeMirror, file tree, save, reload on external change):** also closes the ADR 0012 symlink-to-share gap.
+- **W3-06b (chat previews and preview tabs).**
+- **W3-01b (activity aggregates, adapted to the new layout).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -406,6 +440,8 @@ Open follow-ups:
 - **MCP sign-in (W3-02a → W3-02b):**
   - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
   - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
+- **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
 - **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
