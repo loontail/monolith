@@ -1,12 +1,10 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
-decision-makers: lead agent (option C and the points listed in "Accepted before this ADR", after spike S8); the lead accepts or amends this ADR at the W4-08a merge; the user may override it
+decision-makers: lead agent (option C and the points listed in "Accepted before this ADR", after spike S8); accepted by the lead at the W4-08a merge; the user may override it
 ---
 
 # Browser embedding and the in-band MCP route
-
-The number 0023 is the next free one on `main` at the W4-08a branch; it may be renumbered at merge.
 
 ## Context and Problem Statement
 
