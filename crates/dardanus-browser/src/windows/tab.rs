@@ -85,6 +85,9 @@ pub fn add_start_script(core: &ICoreWebView2, script: &str, done: Box<dyn FnOnce
     }
 }
 
+/// The kinds of refusals a tab has logged.
+type Logged = BTreeSet<(Refused, Option<BlockReason>)>;
+
 /// What a handler needs: the tab and the engine, which may be gone.
 #[derive(Clone)]
 struct Ctx {
@@ -92,7 +95,7 @@ struct Ctx {
     shared: Weak<Shared>,
     local: Option<LocalSite>,
     /// Refusals already in the log: each kind once per tab, so a page cannot fill it.
-    logged: Rc<RefCell<BTreeSet<(Refused, Option<BlockReason>)>>>,
+    logged: Rc<RefCell<Logged>>,
 }
 
 impl Ctx {

@@ -111,20 +111,21 @@ impl HostWindow {
     pub fn hwnd(&self) -> HWND {
         self.0
     }
+}
 
-    /// Moves, sizes and raises it above the main webview's own window.
-    pub fn place(&self, r: PixelRect) {
-        // SAFETY: our own window.
-        unsafe {
-            let _ = SetWindowPos(self.0, Some(HWND_TOP), r.x, r.y, r.width, r.height, SWP_NOACTIVATE);
-        }
+/// Moves, sizes and raises a tab's window above the main webview's own.
+pub fn place_window(hwnd: HWND, r: PixelRect) {
+    // SAFETY: one of our own windows (a dead one is refused).
+    unsafe {
+        let _ = SetWindowPos(hwnd, Some(HWND_TOP), r.x, r.y, r.width, r.height, SWP_NOACTIVATE);
     }
+}
 
-    pub fn show(&self, show: bool) {
-        // SAFETY: our own window; never activates.
-        unsafe {
-            let _ = ShowWindow(self.0, if show { SW_SHOWNA } else { SW_HIDE });
-        }
+/// Shows or hides a tab's window; never activates it.
+pub fn show_window(hwnd: HWND, show: bool) {
+    // SAFETY: as above.
+    unsafe {
+        let _ = ShowWindow(hwnd, if show { SW_SHOWNA } else { SW_HIDE });
     }
 }
 

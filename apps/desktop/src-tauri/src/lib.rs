@@ -187,7 +187,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             }
             // The pane's own windows follow the main window.
             tauri::WindowEvent::Moved(_) => browser.window_moved(),
-            tauri::WindowEvent::Resized(size) => browser.window_resized(size),
+            tauri::WindowEvent::Resized(_) => browser.window_resized(app),
             _ => {}
         },
         tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {

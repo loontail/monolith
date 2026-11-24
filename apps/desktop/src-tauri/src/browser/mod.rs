@@ -303,9 +303,11 @@ impl BrowserState {
         }
     }
 
-    pub fn window_resized(&self, size: tauri::PhysicalSize<u32>) {
+    /// The main window was resized, minimized or restored.
+    pub fn window_resized(&self, app: &AppHandle) {
         if let Some(engine) = self.running() {
-            engine.window_minimized(size.width == 0 && size.height == 0);
+            let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok());
+            engine.window_minimized(minimized.unwrap_or(false));
         }
     }
 

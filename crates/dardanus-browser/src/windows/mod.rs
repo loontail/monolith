@@ -35,7 +35,7 @@ use webview2_com::{
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
     TrySuspendCompletedHandler,
 };
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::core::{Interface, PCWSTR};
 
 use crate::data;
@@ -468,6 +468,7 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
         Err(e) => return finish(Err(com::os(&e))),
     };
     let hwnd = host.hwnd();
+    let asked = Instant::now();
     let start = || -> windows::core::Result<()> {
         let env10: ICoreWebView2Environment10 = env.cast()?;
         // SAFETY: COM calls on the UI thread; every object outlives its call.
@@ -480,6 +481,8 @@ fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, reque
                 let mut pending = Some((request, host));
                 CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, controller| {
                     let Some((request, host)) = pending.take() else { return Ok(()) };
+                    // An identity's first one starts its browser process (spike-s8 2.4).
+                    tracing::debug!(ms = asked.elapsed().as_millis() as u64, "browser: controller ready");
                     let controller = hr
                         .map_err(|e| com::creation_error(&e))
                         .and_then(|()| controller.ok_or_else(|| EngineError::Os("no controller".into())));
@@ -783,16 +786,16 @@ impl BrowserEngine for WebView2Engine {
             {
                 return Err(EngineError::NoTab);
             }
-            let controllers: Vec<(TabId, ICoreWebView2Controller)> = ui(|u| {
+            let tabs: Vec<(HWND, ICoreWebView2Controller)> = ui(|u| {
                 if rect.is_some() {
                     u.rect = rect;
                 }
                 u.active = active.filter(|_| rect.is_some());
-                u.tabs.iter().map(|(id, t)| (*id, t.controller.clone())).collect()
+                u.tabs.values().map(|t| (t.host.hwnd(), t.controller.clone())).collect()
             });
             if let Some(r) = rect {
-                for (id, controller) in &controllers {
-                    ui(|u| u.tabs.get(id).map(|t| t.host.place(r)));
+                for (hwnd, controller) in &tabs {
+                    com::place_window(*hwnd, r);
                     // SAFETY: COM call on the UI thread.
                     unsafe {
                         let _ = controller.SetBounds(RECT { left: 0, top: 0, right: r.width, bottom: r.height });
@@ -941,17 +944,14 @@ impl BrowserEngine for WebView2Engine {
 
 /// Shows the active tab's window and hides the others'.
 fn show_active() {
-    ui(|u| {
-        let active = u.active;
-        for (id, tab) in &u.tabs {
-            if active != Some(*id) {
-                tab.host.show(false);
-            }
-        }
-        if let Some(tab) = active.and_then(|id| u.tabs.get(&id)) {
-            tab.host.show(true);
-        }
-    });
+    let windows: Vec<(HWND, bool)> =
+        ui(|u| u.tabs.iter().map(|(id, t)| (t.host.hwnd(), u.active == Some(*id))).collect());
+    for (hwnd, _) in windows.iter().filter(|(_, active)| !active) {
+        com::show_window(*hwnd, false);
+    }
+    for (hwnd, _) in windows.iter().filter(|(_, active)| *active) {
+        com::show_window(*hwnd, true);
+    }
 }
 
 /// Suspends or resumes a tab. `Ok(true)`: the answer comes from the completion handler.
