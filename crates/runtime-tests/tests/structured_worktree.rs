@@ -48,7 +48,13 @@ fn open(h: &Harness, profile: &Profile, w: &Worktree, trusted: Option<String>) -
     start.worktree = Some(w.clone());
     let chat = h
         .adapter
-        .open_chat(ChatRequest { start, trusted_fingerprint: trusted, resume: false, ultracode: false })
+        .open_chat(ChatRequest {
+            start,
+            trusted_fingerprint: trusted,
+            resume: false,
+            ultracode: false,
+            add_dirs: Vec::new(),
+        })
         .unwrap();
     let rec = Recorder::of(&chat);
     (chat, rec)
