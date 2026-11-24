@@ -42,6 +42,7 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, LAUNCH_PERMISSION_MODES, LaunchRequest, check_launch_options};
+use crate::attachments::{NewAttachment, Origin};
 use crate::capture::Capture;
 use crate::hub::SessionQueue;
 use crate::locks::LaunchGuard;
@@ -253,6 +254,23 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
 /// base64 image blocks, PDFs as base64 documents, text files as text documents). Returns
 /// the blocks and the attachment list for the `userPrompt` event.
 pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), CoreError> {
+    message_parts(msg).map(|p| (p.blocks, p.listed))
+}
+
+/// A message as it is sent, listed and kept ([`message_parts`]).
+#[derive(Debug)]
+pub struct MessageParts {
+    /// The content blocks for stdin.
+    pub blocks: Vec<Value>,
+    /// The `userPrompt` attachment list (no data).
+    pub listed: Vec<Value>,
+    /// The images to store, one per hash.
+    pub images: Vec<NewAttachment>,
+}
+
+/// [`content_blocks`] and the images to keep: each image that sniffs as one becomes a
+/// [`NewAttachment`] and its `userPrompt` entry carries the `hash` (W2-09).
+pub fn message_parts(msg: &ChatMessage) -> Result<MessageParts, CoreError> {
     if msg.text.len() > MAX_TEXT_BYTES {
         return Err(invalid(format!("the text is longer than {} KiB", MAX_TEXT_BYTES >> 10)));
     }
@@ -267,6 +285,7 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
         blocks.push(json!({ "type": "text", "text": msg.text }));
     }
     let mut listed = Vec::new();
+    let mut images = Vec::new();
     let mut total = 0usize;
     for a in &msg.attachments {
         let name: String = a.name.chars().filter(|c| !c.is_control()).take(200).collect();
@@ -302,9 +321,18 @@ pub fn content_blocks(msg: &ChatMessage) -> Result<(Vec<Value>, Vec<Value>), Cor
             return Err(invalid(format!("{name}: {media} attachments are not supported")));
         };
         blocks.push(block);
-        listed.push(json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() }));
+        let mut entry = json!({ "kind": kind, "name": name, "mediaType": media, "bytes": data.len() });
+        if kind == "image"
+            && let Some(a) = NewAttachment::new(data, Origin::User)
+        {
+            entry["hash"] = json!(a.hash);
+            if !images.iter().any(|i: &NewAttachment| i.hash == a.hash) {
+                images.push(a);
+            }
+        }
+        listed.push(entry);
     }
-    Ok((blocks, listed))
+    Ok(MessageParts { blocks, listed, images })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -468,6 +496,16 @@ impl ChatShared {
         self.bus.publish(out);
     }
 
+    /// Stores the images `events` reference in the chat's attachment folder before they
+    /// are published, and marks the references with what was stored (W2-09).
+    async fn keep_attachments(&self, items: Vec<NewAttachment>, events: &mut [Event]) {
+        if items.is_empty() {
+            return;
+        }
+        let profile = lock(&self.state).start.profile.id.clone();
+        crate::attachments::keep(&self.adapter.config.paths, &profile, &self.id, items, events).await;
+    }
+
     fn current(&self) -> Option<Arc<Proc>> {
         lock(&self.state).proc.clone()
     }
@@ -629,6 +667,7 @@ mod tests {
         assert_eq!(listed[0]["kind"], "image");
         assert_eq!(listed[1]["kind"], "file");
         assert!(listed.iter().all(|l| l.get("data").is_none()), "no data in the event");
+        assert!(listed[0].get("hash").is_none(), "four bytes are no image: nothing to keep");
         assert!(content_blocks(&ChatMessage::default()).is_err());
         assert!(content_blocks(&ChatMessage { text: "x".repeat(MAX_TEXT_BYTES + 1), attachments: vec![] }).is_err());
         let exe = ChatAttachment {
@@ -637,6 +676,21 @@ mod tests {
             data_base64: "AA==".into(),
         };
         assert!(content_blocks(&ChatMessage { text: "x".into(), attachments: vec![exe] }).is_err());
+    }
+
+    #[test]
+    fn image_attachments_are_hashed_for_the_store() {
+        use crate::attachments::tests::{b64, png};
+        let shot = png(20, 10, false);
+        let image = ChatAttachment { name: "shot.png".into(), media_type: "image/png".into(), data_base64: b64(&shot) };
+        let msg = ChatMessage { text: "see".into(), attachments: vec![image.clone(), image] };
+        let MessageParts { blocks, listed, images } = message_parts(&msg).unwrap();
+        let hash = crate::attachments::sha256_hex(&shot);
+        assert_eq!(blocks.len(), 3, "both blocks are sent");
+        assert_eq!(listed[0]["hash"], hash.as_str());
+        assert_eq!(listed[1]["hash"], hash.as_str());
+        assert_eq!(images.len(), 1, "one file per hash");
+        assert_eq!((images[0].origin, images[0].data.as_slice()), (Origin::User, shot.as_slice()));
     }
 
     #[test]
