@@ -9,6 +9,7 @@
   import { cn } from '$lib/utils';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import type { FileDoc } from '$lib/workspace/store.svelte';
+  import LspStatus from './lsp/LspStatus.svelte';
 
   let {
     doc,
@@ -62,6 +63,8 @@
     <span class="truncate text-muted-foreground" title={t('editor.largeFile')}>{t('editor.largeFile')}</span>
   {/if}
   <span class="ml-auto"></span>
+  <!-- W4-10: the language server, its state and the problem counts. -->
+  <LspStatus {doc} />
   {#if buffer}
     <button
       type="button"

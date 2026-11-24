@@ -23,6 +23,10 @@
   import CompareView from './CompareView.svelte';
   import ConflictBanner from './ConflictBanner.svelte';
   import EditorFooter from './EditorFooter.svelte';
+  import CodeActionMenu from './lsp/CodeActionMenu.svelte';
+  import EditPreviewDialog from './lsp/EditPreviewDialog.svelte';
+  import LspCard from './lsp/LspCard.svelte';
+  import OutputDialog from './lsp/OutputDialog.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -76,7 +80,7 @@
   function onkeydown(event: KeyboardEvent): void {
     if (!visible || shortcutFor(event) !== 'save') return;
     event.preventDefault();
-    void buffer?.save();
+    void buffer?.save({ explicit: true });
   }
 
   /** Compare's right side, while it is open. */
@@ -207,6 +211,8 @@
       ontakedisk={takeDisk}
       onclosetab={closeTab}
     />
+    <!-- W4-10: the language server's first-start card (L16) and its stopped state. -->
+    <LspCard {doc} />
     <div class="relative min-h-0 flex-1">
       {#if doc.comparing && doc.conflict === 'changed' && buffer.pending}
         <CompareView {buffer} register={(current) => (compared = current)} />
@@ -219,3 +225,10 @@
     <EditorFooter {doc} {buffer} onreopen={(e) => void reopen(e)} />
   {/if}
 </div>
+
+{#if visible}
+  <!-- W4-10: what the language server's features wait for (one set, from the tab on screen). -->
+  <EditPreviewDialog />
+  <CodeActionMenu />
+  <OutputDialog />
+{/if}
