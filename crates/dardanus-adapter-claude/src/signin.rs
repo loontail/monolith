@@ -166,6 +166,7 @@ impl ClaudeAdapter {
             decision_timeout_s: crate::plugin::DEFAULT_DECISION_TIMEOUT_S,
             structured: false,
             ultracode: false,
+            checklist: false,
         };
         let generated = crate::plugin::generate_session(&plan)?;
         let mut args = generated.disallowed_tools_args();

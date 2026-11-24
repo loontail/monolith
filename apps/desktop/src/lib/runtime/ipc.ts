@@ -285,6 +285,7 @@ export const ipcRuntime: Runtime = {
       run(() => commands.projectSetDefaultProfile(projectId, profileId)),
     setRules: (rules) => run(() => commands.accountRulesSet(rules)),
     setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
+    setFeature: (profileId, feature, on) => run(() => commands.profileSetFeature(profileId, feature, on)),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>

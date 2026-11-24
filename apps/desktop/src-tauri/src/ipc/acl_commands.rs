@@ -36,6 +36,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "profile_adopt_default_detect",
     "profile_adopt_default",
     "profile_update",
+    "profile_set_feature",
     "profile_logout",
     "profile_remove",
     // ---- Terminals (terminals.rs) ----

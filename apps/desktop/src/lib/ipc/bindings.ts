@@ -96,6 +96,12 @@ export const commands = {
 	/**  Renames or recolours a profile. */
 	profileUpdate: (profileId: ProfileId, label: string, color: string, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_update", { profileId, label, color }, options)),
 	/**
+	 *  Turns one of the profile's feature switches on or off (the user's click in Settings ›
+	 *  Accounts). "Show Claude's checklist" applies from each chat's next start; running chats
+	 *  keep what they started with. Refused with `profileRemoved` for a removed profile.
+	 */
+	profileSetFeature: (profileId: ProfileId, feature: ProfileFeature, on: boolean, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_feature", { profileId, feature, on }, options)),
+	/**
 	 *  Logs the profile out with `claude auth logout` (the user's click). The CLI also
 	 *  removes the profile's MCP logins and plugin secrets; the UI says so first.
 	 */
@@ -1749,6 +1755,41 @@ export type PortRange = {
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
 export type Profile = Profile_Serialize | Profile_Deserialize;
 
+/**  A feature switch the user can set per profile ([`profile_set_feature`]). */
+export type ProfileFeature = "checklist";
+
+/**
+ *  The feature switches of one profile. Each is off until the user turns it on; Dardanus
+ *  never turns one on by itself.
+ */
+export type ProfileFeatures = ProfileFeatures_Serialize | ProfileFeatures_Deserialize;
+
+/**
+ *  The feature switches of one profile. Each is off until the user turns it on; Dardanus
+ *  never turns one on by itself.
+ */
+export type ProfileFeatures_Deserialize = {
+	/**
+	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
+	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
+	 *  It costs some context on every turn; a change applies from each chat's next start.
+	 */
+	checklist?: boolean,
+};
+
+/**
+ *  The feature switches of one profile. Each is off until the user turns it on; Dardanus
+ *  never turns one on by itself.
+ */
+export type ProfileFeatures_Serialize = {
+	/**
+	 *  "Show Claude's checklist" (D7 (3), L17): the profile's chats start with Claude's task
+	 *  tools (TaskCreate, TaskUpdate, TaskList, TaskGet), whose list the Activity tab shows.
+	 *  It costs some context on every turn; a change applies from each chat's next start.
+	 */
+	checklist: boolean,
+};
+
 /**
  *  A Dardanus profile (brief 5.1): 8 lowercase alphanumerics, or "default" for the
  *  adopted default login.
@@ -1791,6 +1832,8 @@ export type ProfileView_Deserialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Deserialize,
+	/**  The switches the user turned on for this profile (W3-01c). */
+	features: ProfileFeatures_Deserialize,
 };
 
 /**  One profile as the UI shows it. */
@@ -1826,6 +1869,8 @@ export type ProfileView_Serialize = {
 	reloginReplacesSystemLogin: boolean,
 	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
 	account: AccountMeta_Serialize,
+	/**  The switches the user turned on for this profile (W3-01c). */
+	features: ProfileFeatures_Serialize,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */

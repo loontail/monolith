@@ -198,6 +198,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::profiles::profile_adopt_default_detect,
             crate::profiles::profile_adopt_default,
             crate::profiles::profile_update,
+            crate::profiles::profile_set_feature,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
             // ---- Terminals (terminals.rs) ----

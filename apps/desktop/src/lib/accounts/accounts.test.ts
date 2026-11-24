@@ -63,6 +63,7 @@ function ports(over: Partial<ProfilePort> = {}) {
     setProjectDefault: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
     setRules: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
     setKind: vi.fn(async () => ok(view('x', 'signedIn'))),
+    setFeature: vi.fn(async () => ok(view('x', 'signedIn'))),
     ...over,
   };
   return { port, terminal, closeSpy, handle, signInEvents };

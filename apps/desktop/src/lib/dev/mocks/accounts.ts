@@ -8,6 +8,7 @@ import type { SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import {
   NO_ACCOUNT_META,
+  NO_PROFILE_FEATURES,
   type AccountSettings,
   type ProfileView,
   type ShellCommand,
@@ -79,6 +80,7 @@ export function mockView(
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
     account: NO_ACCOUNT_META,
+    features: NO_PROFILE_FEATURES,
     ...extra,
   };
 }
@@ -228,6 +230,14 @@ export const accounts: MockArea = {
               hipaa: organization ? hipaa : null,
             },
           };
+          world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
+          return ok(next);
+        },
+        setFeature: async (profileId, feature, on) => {
+          const view = world.viewOf(profileId);
+          if (!view) return fail('notFound', 'No such profile.', 'notFound');
+          if (view.removed) return fail('profileRemoved', 'the profile was removed');
+          const next: ProfileView = { ...view, features: { ...view.features, [feature]: on } };
           world.views = world.views.map((v) => (v.profile.id === profileId ? next : v));
           return ok(next);
         },

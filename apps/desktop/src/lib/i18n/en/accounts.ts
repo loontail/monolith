@@ -45,6 +45,7 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.error.remove': 'The account could not be removed: {message}',
   'account.error.projectDefault': 'The project’s account could not be saved: {message}',
   'account.error.kind': 'The account kind could not be saved: {message}',
+  'account.error.feature': 'The setting could not be saved: {message}',
 
   // The home composer's account chip (W3-04, profiles.md 3.2): this draft only.
   'account.chip.heading': 'Account for this chat',
