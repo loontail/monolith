@@ -12,7 +12,10 @@
   // label, icon and body per kind come from the card-variant registry (./variants.ts); a
   // Workflow call's permission card has its own body there (W3-01c).
   // Where policy allows only managed permission rules, options that save rules are left out
-  // (docs/design/policy.md).
+  // (docs/design/policy.md). A permission card links to the chat's Permissions view,
+  // filtered to its tool ("View rules…", read-only, W3-07). An elicitation from the chat's
+  // own channel (W3-07) shows the server's display copy and its form in the server's order;
+  // an answered URL one says whether the server confirmed it yet.
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -53,7 +56,7 @@
   } from '$lib/cards/model';
   import { formModel, initialValues, toFormValues, validate } from '$lib/cards/schemaForm';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { accounts, app, links, policy, sessions, ui } from '$lib/stores';
+  import { accounts, app, links, permissions, policy, sessions, ui } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import Markdown from '../markdown/Markdown.svelte';
@@ -73,6 +76,7 @@
     closed: 'card.status.closed',
     expired: 'card.status.expired',
     sessionEnded: 'card.status.sessionEnded',
+    completed: 'card.status.completed',
   };
 
   let request = $derived(entry.request);
@@ -113,8 +117,10 @@
     sessions.cards.draft(entry.request, () => initialValues(formModel(entry.request.form).fields)),
   );
 
-  // Question and elicitation forms
-  let form = $derived(formModel(request.form));
+  // Question and elicitation forms (an elicitation's fields in the server's order)
+  let form = $derived(
+    formModel(request.form, kind === 'elicitation' ? elicitationPayload(request).propertyOrder : null),
+  );
   let errors = $derived.by(() => {
     const all = validate(form.fields, draft.values);
     if (!QUESTION_FREE_TEXT_VERIFIED) return all;
@@ -161,9 +167,20 @@
 
   let title = $derived(
     kind === 'elicitation' && elicitation
-      ? t('card.elicitation.asks', { server: elicitation.server })
+      ? (elicitation.displayTitle ??
+          t('card.elicitation.asks', { server: elicitation.displayName ?? elicitation.server }))
       : cardHeadline(request),
   );
+  // An answered URL-mode elicitation waits for its server's confirmation.
+  let urlConfirm = $derived.by(() => {
+    if (kind !== 'elicitation' || !elicitation || elicitation.mode !== 'url') return null;
+    if (shownStatus !== 'answered' || entry.answeredWith !== 'open-url' || !elicitation.elicitationId)
+      return null;
+    const done =
+      sessions.get(request.sessionId)?.parts.cards.completed.has(elicitation.elicitationId) ?? false;
+    const server = elicitation.displayName ?? elicitation.server;
+    return { done, text: t(done ? 'card.elicitation.confirmed' : 'card.elicitation.waiting', { server }) };
+  });
   // With the CLI's own sentence as the title, the eyebrow names the tool.
   let eyebrowTool = $derived(
     kind === 'permission' && perm.displayTitle && cardVariant(request) === 'permission' ? perm.tool : null,
@@ -380,6 +397,20 @@
           ? t('card.status.answered', { option: answeredLabel ?? '' })
           : t(statusText[shownStatus as keyof typeof statusText])}
       </span>
+      {#if urlConfirm}
+        <span
+          class={cn(
+            'flex shrink-0 items-center gap-1 text-[12px]',
+            urlConfirm.done ? 'text-state-done' : 'text-muted-foreground',
+          )}
+          data-elicitation-confirm={urlConfirm.done ? 'done' : 'waiting'}
+        >
+          {#if urlConfirm.done}<Check class="size-3.5" />{:else}<LoaderCircle
+              class="size-3.5 animate-spin"
+            />{/if}
+          {urlConfirm.text}
+        </span>
+      {/if}
     {:else}
       {#if stack.length > 1 && place >= 0}
         <span
@@ -482,6 +513,14 @@
           {#if elicitation?.message}
             <p class="text-[13px] leading-5 text-body select-text">
               <VisibleText text={elicitation.message} />
+            </p>
+          {/if}
+          {#if elicitation?.description}
+            <p
+              class="text-[12.5px] leading-[18px] text-muted-foreground select-text"
+              data-elicitation-description
+            >
+              <VisibleText text={elicitation.description} />
             </p>
           {/if}
           {#if elicitation?.mode === 'url'}
@@ -681,8 +720,9 @@
         </div>
       {/if}
 
-      {#if kind === 'permission' && !unanswerable && (noteOption || canStop)}
-        <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. -->
+      {#if kind === 'permission' && !unanswerable}
+        <!-- B9: every card can say why it denies; "Deny and stop" also ends the turn. W3-07:
+             the chat's rules for this tool, read-only. -->
         <div class="-mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
           {#if noteOption && !draft.reasonOpen}
             <button
@@ -707,6 +747,16 @@
               {t('card.denyStop')}
             </button>
           {/if}
+          <span class="flex-1"></span>
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground"
+            title={t('card.viewRules.title', { tool: perm.tool })}
+            onclick={() => permissions.openFor(request.sessionId, perm.tool)}
+            data-card-view-rules
+          >
+            {t('card.viewRules')}
+          </button>
         </div>
       {/if}
     </div>

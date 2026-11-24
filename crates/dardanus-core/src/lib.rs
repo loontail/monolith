@@ -12,6 +12,7 @@ pub mod ids;
 pub mod interaction;
 pub mod model;
 pub mod paths;
+pub mod permissions;
 pub mod policy;
 pub mod redact;
 pub mod workspace;
@@ -32,4 +33,7 @@ pub use ids::{
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;
 pub use paths::Paths;
+pub use permissions::{
+    PermissionRule, PermissionRules, RuleBehavior, RuleDescription, RuleEditability, SettingsError, WorkspaceDirectory,
+};
 pub use policy::{PolicyEffect, PolicyKey, PolicyNote, PolicyProblem, PolicySource, PolicySourceKind, PolicyView};

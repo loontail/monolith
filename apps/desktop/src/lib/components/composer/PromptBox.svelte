@@ -9,6 +9,10 @@
   // that lists up to 200 commands with "N more, keep typing" (CU-10), in the layout above
   // the box so it does not cover the conversation's last answer (P2-10).
   //
+  // W3-02c: the menu (SlashMenu.svelte) groups the commands by source, recently sent ones
+  // first, matches the typed word fuzzily on names, aliases and descriptions, and hides the
+  // commands that need the terminal. A send records its command as recently used.
+  //
   // W3-06b: `@` at the caret opens the file picker (AtPicker.svelte, its matches from
   // `mentions`, 150 ms after the typing pauses); a pick inserts `@path`. PDFs and UTF-8 text
   // files attach as documents beside images, and their chips say how they are sent.
@@ -28,10 +32,13 @@
     slashMenu,
     slashQuery,
     type DraftAttachment,
+    type SlashMenuView,
   } from '$lib/chat/composer';
   import type { SlashCommand } from '$lib/chat/events';
+  import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import SlashMenu from './SlashMenu.svelte';
   import { draftProblem, NotText, readDraft } from '$lib/chat/drafts';
   import { atQuery, pickMention } from '$lib/chat/mentions';
   import type { MentionItem, MentionSource } from '$lib/chat/mentionSource';
@@ -41,6 +48,8 @@
     value,
     attachments = [],
     commands = [],
+    hiddenCommands = [],
+    skills = [],
     mentions = null,
     placeholder,
     label,
@@ -63,6 +72,10 @@
     value: string;
     attachments?: DraftAttachment[];
     commands?: SlashCommand[];
+    /** Commands that need the terminal (init `terminalSlashCommands`): not in the menu. */
+    hiddenCommands?: readonly string[];
+    /** Init's skills: a bare command name among them is the user's or the project's. */
+    skills?: readonly string[];
     /** Where the `@` picker's matches come from (null: no picker). */
     mentions?: MentionSource | null;
     placeholder: string;
@@ -106,16 +119,12 @@
   let pasteAsImage = false;
 
   let query = $derived(menuClosed ? null : slashQuery(value, caret));
-  let listed = $derived(
+  let listed = $derived<SlashMenuView>(
     query === null
-      ? { matches: [], more: 0 }
-      : slashMenu(
-          commands.map((c) => c.name),
-          query,
-        ),
+      ? { sections: [], matches: [], more: 0 }
+      : slashMenu(commands, query, { recents: recentCommands.list, hidden: hiddenCommands, skills }),
   );
   let matches = $derived(listed.matches);
-  let described = $derived(new Map(commands.map((c) => [c.name.replace(/^\//u, ''), c])));
   let menu = $derived(query !== null && commands.length > 0);
 
   $effect(() => {
@@ -178,6 +187,18 @@
     menuIndex = 0;
   });
 
+  // The active row stays in sight while the arrows move through a long menu.
+  $effect(() => {
+    if (!menu || matches.length === 0) return;
+    document.getElementById(optionId(menuIndex))?.scrollIntoView({ block: 'nearest' });
+  });
+
+  /** The user's Enter or click: the command it starts with becomes recently used. */
+  function send(): void {
+    recentCommands.note(value, commands);
+    onSend();
+  }
+
   function setText(text: string, at?: number): void {
     onInput(text);
     queueMicrotask(() => {
@@ -212,7 +233,7 @@
     }
     switch (key) {
       case 'send':
-        if (canSend && !busy) onSend();
+        if (canSend && !busy) send();
         break;
       case 'newline': {
         if (!box) return;
@@ -231,7 +252,7 @@
         break;
       case 'menuPick': {
         const command = matches[menuIndex];
-        if (command) pick(command);
+        if (command) pick(command.name);
         break;
       }
       case 'menuClose':
@@ -329,56 +350,14 @@
       />
     {/await}
   {:else if menu}
-    <!-- In the layout, not over it: the conversation's last answer stays above the menu. -->
-    <div
-      class="mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover"
-      data-slash-menu
-    >
-      <p class="eyebrow px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('composer.commands')}</p>
-      {#if matches.length === 0}
-        <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground" role="status">
-          {t('composer.noCommands')}
-        </p>
-      {:else}
-        <ul
-          id={listId}
-          class="max-h-56 overflow-y-auto p-1 pt-0"
-          role="listbox"
-          aria-label={t('composer.commands')}
-        >
-          {#each matches as command, i (command)}
-            {@const info = described.get(command)}
-            <li
-              id={optionId(i)}
-              role="option"
-              tabindex="-1"
-              aria-selected={i === menuIndex}
-              class="flex min-h-8 w-full cursor-default items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left text-[13px] text-body aria-selected:bg-hover aria-selected:text-foreground"
-              onmouseenter={() => (menuIndex = i)}
-              onmousedown={(e) => e.preventDefault()}
-              onclick={() => pick(command)}
-              onkeydown={() => {}}
-            >
-              <span class="shrink-0 font-mono">
-                <span class="text-faint">/</span>{command}{#if info?.argumentHint}<span
-                    class="ml-1.5 text-faint"
-                  >
-                    {info.argumentHint}
-                  </span>{/if}
-              </span>
-              {#if info?.description}
-                <span class="min-w-0 truncate text-[12px] text-muted-foreground">{info.description}</span>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-        {#if listed.more > 0}
-          <p class="border-t border-border px-3 py-1.5 text-[12px] text-faint" data-slash-more>
-            {t('composer.commandsMore', { count: listed.more })}
-          </p>
-        {/if}
-      {/if}
-    </div>
+    <SlashMenu
+      view={listed}
+      active={menuIndex}
+      {listId}
+      {optionId}
+      onHover={(i) => (menuIndex = i)}
+      onPick={(item) => pick(item.name)}
+    />
   {/if}
 
   <div
@@ -496,7 +475,7 @@
           aria-label={sendLabel ?? t('composer.send')}
           title={sendLabel ?? t('composer.send')}
           disabled={!canSend || busy || disabled}
-          onclick={onSend}
+          onclick={send}
         >
           {#if busy}<LoaderCircle class="size-4 animate-spin" />{:else}<ArrowUp
               class="size-4"

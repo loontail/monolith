@@ -7,6 +7,7 @@
 import type { Value } from '$lib/ipc/client';
 import type { McpRead, SignInHandle } from '$lib/runtime/ports';
 import { BufferedTerminal } from '$lib/runtime/terminal';
+import { COMMANDS_96 } from './commands';
 import { fail, later, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import type { MockSession, MockWorld } from './world';
@@ -260,9 +261,35 @@ export const extensions: MockArea = {
     s.add('toolCallFinished', { toolUseId: 'm1-ext-t2', result: 'Launching skill: release-notes' }, 30, {
       itemId: 'm1-ext-t2',
     });
+    // W3-02c: the 96-command `/` menu, and rows that carry source chips (a plugin server's
+    // tool, a plugin's and the account's skills, a plugin's agent).
+    s.add('commandsChanged', { commands: COMMANDS_96 }, 10);
+    const c = new Script('m1-chips');
+    c.tool('mcp__plugin_issue-kit_tracker__search', 'mcp', { query: 'flaky resize test' }, '2 issues', {
+      mcpServer: 'plugin:issue-kit:tracker',
+    });
+    c.tool(
+      'Skill',
+      'skill',
+      { skill: 'issue-kit:triage-plus', args: 'the two flaky issues' },
+      'Launching skill',
+    );
+    c.tool('Skill', 'skill', { skill: 'anthropic-skills:pdf' }, 'Launching skill: pdf');
+    c.subagent(
+      'issue-kit:triager',
+      'Triage the flaky resize issues',
+      (parent) => {
+        c.tool('mcp__plugin_issue-kit_tracker__link', 'mcp', { issue: '#212' }, 'linked', {
+          parent,
+          mcpServer: 'plugin:issue-kit:tracker',
+        });
+      },
+      'Both issues are the same flake; #212 is linked to this branch.',
+    );
     if (world.flags.has('ext-status'))
       s.add('mcpStatusChanged', { servers: servers(world, 'm1') as unknown as Value, trigger: 'view' }, 10);
     m1.record(s);
+    m1.record(c);
   },
   runtime: (world) => ({
     extensions: {

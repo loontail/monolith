@@ -528,6 +528,7 @@ impl ChatShared {
             child_env,
             undo,
             policy,
+            hook_route,
             checklist,
             ..
         } = prepared;
@@ -578,6 +579,7 @@ impl ChatShared {
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
+            hook_route,
             fork: fork.clone().map(|source| ForkLaunch { source, own: vendor_id.clone() }),
             fork_checked: AtomicBool::new(false),
         });
@@ -630,6 +632,8 @@ impl ChatShared {
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
                 "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,
                 "bypass": bypass.payload(),
+                // W3-07: the plugin's Elicitation hook was registered (else no plugin).
+                "elicitationHook": hook_route,
                 // W3-12: a branch's first launch forks the parent's conversation into its own.
                 "fork": fork.as_ref().map(|source| json!({ "source": source })),
             }),
@@ -799,6 +803,7 @@ impl ChatShared {
                             settings_lost = Some(text.clone());
                         }
                     }
+                    Signal::ElicitationComplete { .. } => {}
                 }
             }
             // A new hold gets its own note once the last one ended.
@@ -806,6 +811,12 @@ impl ChatShared {
                 st.held_noted = false;
             }
             self.refresh(&mut st, &mut out_after);
+        }
+        // W3-07: a confirmed URL-mode elicitation closes its open card (no answer goes back).
+        for sig in &mapped.signals {
+            if let Signal::ElicitationComplete { server, elicitation_id } = sig {
+                self.on_elicitation_complete(proc, server, elicitation_id, &mut out_after);
+            }
         }
         events.extend(out_after);
         self.publish(events);

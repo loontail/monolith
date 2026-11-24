@@ -119,6 +119,8 @@
   attachments={session.attachments}
   commands={session.init?.commands ?? []}
   {mentions}
+  hiddenCommands={session.parts.extensions.loaded?.terminalCommands ?? []}
+  skills={session.parts.extensions.loaded?.skills ?? []}
   {placeholder}
   label={t('composer.label')}
   disabled={!sessions.available || removed}

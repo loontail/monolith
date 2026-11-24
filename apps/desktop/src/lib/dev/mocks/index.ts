@@ -3,7 +3,9 @@
 // and only when the page URL carries `?devMocks=<flags>`, so production builds contain none
 // of it (checked by scripts/check-dev-mocks.mjs on the built assets).
 //
-// Flags (comma-separated): each area's `flags` (FLAGS lists them all). Timers here only
+// Flags (comma-separated): each area's `flags` (FLAGS lists them all), plus `open:<id>`,
+// `attach:<id>` (W3-01b: a chat this run opened earlier, whose events keep coming while
+// another chat is on screen), `panel:<tab>` and `unseen:<id>`. Timers here only
 // simulate the CLI's own pace (a reply that streams, a sign-in that finishes in the
 // browser); there is no process.
 //
@@ -12,7 +14,7 @@
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
 import { useFileUrls, useWorkspace } from '$lib/workspace';
-import { ui } from '$lib/stores';
+import { sessions, ui } from '$lib/stores';
 import { panelTabOf } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { MockWorld } from './world';
@@ -52,6 +54,10 @@ export async function installDevMocks(scenario: string): Promise<void> {
       const id = flag.slice(5);
       const chat = world.chats.find((c) => c.id === id);
       if (chat) queueMicrotask(() => ui.openChat(chat.id, chat.projectId));
+    }
+    if (flag.startsWith('attach:')) {
+      const id = flag.slice(7);
+      if (world.chats.some((c) => c.id === id)) queueMicrotask(() => void sessions.open(id));
     }
     if (flag.startsWith('unseen:')) ui.resultArrived(flag.slice(7));
     if (flag.startsWith('panel:')) {

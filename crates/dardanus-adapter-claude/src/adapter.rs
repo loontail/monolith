@@ -792,6 +792,13 @@ impl ClaudeAdapter {
             base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
+        // W3-07 (ADR "Elicitation route"): a structured chat registers the plugin's
+        // Elicitation hook only while the option is on and the policy leaves the hook to
+        // run (`noHookRoute`); otherwise it loads no plugin and gets no bridge address or
+        // token, and MCP elicitations come as control requests on its own stdin.
+        let hook_route =
+            !structured || (self.config.session.chat_elicitation_hook && !policy.has(PolicyEffect::NoHookRoute));
+        let bridge_port = hook_route.then(|| hub.port());
         // D7 (3): only structured chats, only while the profile's switch is on.
         let checklist = structured && self.checklist(&profile.id);
         let generated = {
@@ -809,7 +816,7 @@ impl ClaudeAdapter {
                 other_account_dirs: &other_account_dirs,
                 other_account_files: &other_account_files,
                 relay_exe: &self.config.relay_exe,
-                bridge_port: Some(hub.port()),
+                bridge_port,
                 otel_port: None,
                 managed_cleanup: false,
                 decision_timeout_s: plugin::DEFAULT_DECISION_TIMEOUT_S,
@@ -825,7 +832,7 @@ impl ClaudeAdapter {
             plugin::generate_session(&plan)?
         };
         let mut spec = ChildEnvSpec::for_profile(&self.config.paths, &profile, self.config.dardanus_version.clone());
-        spec.bridge = Some(BridgeEnv { port: hub.port(), token: &creds.hook_token });
+        spec.bridge = bridge_port.map(|port| BridgeEnv { port, token: &creds.hook_token });
         spec.additions = generated.env.clone();
         spec.additions.extend(extra_env.iter().cloned());
         let child_env = env::build(&base, &spec)?;
@@ -858,6 +865,7 @@ impl ClaudeAdapter {
             account_dir,
             undo,
             policy,
+            hook_route,
             checklist,
         })
     }
@@ -1076,6 +1084,9 @@ pub(crate) struct Prepared {
     pub undo: UndoLaunch,
     /// The managed policy read for this launch.
     pub policy: PolicyView,
+    /// The launch registered the plugin's hooks (always for the pseudo-console transport;
+    /// for a structured chat its `Elicitation` hook, W3-07).
+    pub hook_route: bool,
     /// The settings env carries [`plugin::CHECKLIST_ENV`] (D7 (3)).
     pub checklist: bool,
 }

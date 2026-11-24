@@ -5,6 +5,8 @@
   // its task's status and summary (CU-05; docs/design/activity.md), and has a small Stop
   // (`session_stop_task`, only on the click). W3-01a: its header adds the task's tokens and
   // time ("Running in background · 14 tool calls · 31k · 1:42"); the Activity tab lists it.
+  // W3-02c: a chip names the agent's source ("Agent · triager [Plugin issue-kit]") when the
+  // chat knows it (a plugin's name, or a Usage view's breakdown).
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -15,13 +17,18 @@
   import { formatElapsed, taskFacts } from '$lib/activity/model';
   import { formatTokens } from '$lib/chat/format';
   import { chatRows, type SubagentItem } from '$lib/chat/timeline.svelte';
+  import { agentChip } from '$lib/extensions/chips';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatRowView from './ChatRowView.svelte';
+  import { rowSources } from './sources';
 
   let { item, cwd }: { item: SubagentItem; cwd: string | null } = $props();
   const t = i18n.t;
+  const sources = rowSources();
+  let agent = $derived(agentChip(item.agentType, sources?.report() ?? null));
+  let agentSource = $derived(agent.from ? t(agent.from.key, { name: agent.from.name ?? '' }) : '');
   // Open while it works when first shown; history starts folded. Never folds by itself.
   let open = $state(untrack(() => item.phase === 'running'));
   let reportOpen = $state(false);
@@ -78,7 +85,16 @@
       <span class="shrink-0 font-medium text-foreground">{t('agent.label')}</span>
       {#if item.agentType}
         <span class="shrink-0 text-faint" aria-hidden="true">·</span>
-        <span class="shrink-0 text-body">{item.agentType}</span>
+        <span class="shrink-0 text-body" title={item.agentType}>{agent.name}</span>
+        {#if agentSource}
+          <span
+            class="shrink-0 self-center rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+            title={t('extensions.chip.agentFrom', { name: item.agentType, source: agentSource })}
+            data-agent-chip
+          >
+            {agentSource}
+          </span>
+        {/if}
       {/if}
       {#if item.description}
         <span class="shrink-0 text-faint" aria-hidden="true">·</span>

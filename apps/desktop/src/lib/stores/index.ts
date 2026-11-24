@@ -12,6 +12,7 @@ import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
 import { LinkPrompt } from './links.svelte';
 import { NoticeStore } from './notices.svelte';
+import { PermissionsStore } from './permissions.svelte';
 import { PolicyStore } from './policy.svelte';
 import { ProjectActions } from './projects.svelte';
 import { SessionsStore } from './sessions.svelte';
@@ -42,6 +43,18 @@ export const cli = new CliStore(runtime);
 /** The lineage view of open branches (W3-12). */
 export const lineage = new LineageStore(runtime);
 export const policy = new PolicyStore(runtime);
+/** The Permissions view (W3-07): rules as each chat's CLI reported them; read-only. */
+export const permissions = new PermissionsStore({
+  rt: runtime,
+  openTab: (id) => {
+    const chat = app.chat(id);
+    if (ui.chatId !== id && chat) ui.openChat(id, chat.session.projectId);
+    ui.panelTab = 'permissions';
+    ui.panelOpen = true;
+    // The context panel's chat section may be folded (W3-13 phase B): the user asked to see it.
+    if (layout.panel.chatFolded) layout.patchPanel({ chatFolded: false });
+  },
+});
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);

@@ -20,6 +20,7 @@ import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
+import { permissions } from './permissions';
 import { policy } from './policy';
 import { previews } from './previews';
 import { session } from './session';
@@ -55,6 +56,7 @@ export const EN_AREAS = {
   layout,
   lsp,
   previews,
+  permissions,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

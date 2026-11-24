@@ -1,6 +1,6 @@
 # Activity: running work in the chat and app-wide
 
-Date: 2026-11-24. Status: W2-10's backend contract (below), W3-01a's Activity view (the line, the tab, Stop; "The Activity view (W3-01a)") and W3-01c's workflows, schedules and checklist ("Workflows, schedules and the checklist (W3-01c)"); W3-01b builds on them.
+Date: 2026-11-24. Status: W2-10's backend contract (below), W3-01a's Activity view (the line, the tab, Stop; "The Activity view (W3-01a)"), W3-01c's workflows, schedules and checklist ("Workflows, schedules and the checklist (W3-01c)") and W3-01b's counts across chats ("Aggregates (W3-01b)").
 
 Owned by W3-01a (it names this file), W3-01b and W3-01c (`docs/research/discovery-2026-11-22/roadmap.md` §4). W2-10 (roadmap §3) is the backend half of the W2-10/W3-01a pair: it fixed its task events and controls here before code (roadmap §2.1, "Contract first"). Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/activity.ts`), and the fake-claude scenarios. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -133,6 +133,28 @@ Spec: roadmap W3-01c; decisions D7 (3) and L17. No new event kind; one new IPC c
 - **Dev mocks:** `wf`, `wf-card`, `wf-off` (`dev/mocks/workflowsView.ts`). ui-snapshot: `workflow-card`, `activity-workflow`, `activity-ask-to-cancel`, `activity-checklist-chip`, `activity-checklist-off`, `settings-checklist`.
 - **Tests:** `lib/activity/workflows.test.ts`; `runtime-tests/tests/structured_workflows.rs`; `plugin.rs` and `env.rs` unit tests; `profiles.rs` `the_checklist_switch_is_per_profile_and_off_by_default`.
 
+## Aggregates (W3-01b)
+
+Spec: roadmap W3-01b, mapped onto W3-13's layout (the chat header row is gone; the chat tab in the title bar carries the chat's state and badges). No new event kind and no new IPC command; the UI reads what each chat's activity part already holds.
+
+- **One number per chat.** `lib/activity/aggregates.ts` (pure): `chatBackground` is a chat's CLI live set (`running`; ambient tasks are not listed in it) plus its pending wakeups and crons (`scheduled`); `total` is their sum and `counts` the activity line's list ("2 agents · 1 command · 1 scheduled", `backgroundCounts`). So every aggregate matches the chat's activity line and its Activity tab's header, and nothing is counted from start and end pairs (brief §8.5): a `taskStarted` the set does not list yet, or a `taskEnded` the set still lists, changes no number.
+- **Selectors.** `sessions.activity.backgroundOf(id)` (one chat) and `sessions.activity.appWide` (every chat with work, and the sum). W3-11's status bar reads `appWide.total`.
+- **Where it shows.**
+
+  | Place | Slot | What |
+  |---|---|---|
+  | Chat row (sidebar) | `CHAT_ROW_SLOTS.trailing` `background` | `RunningChip`: a 12 px glyph and the number (layers while a task runs, an alarm clock when only jobs wait); the counts in its tooltip and label ("In the background: 2 agents · 1 command") |
+  | Collapsed project | `PROJECT_COUNTS` `background` | `ProjectRunning`: the sum of its chats' numbers ("3 in the background"), beside W2-07b's state counts; collapsed only, like them, since the rows show their own when expanded |
+  | Chat tab (title bar) | `HEADER_BADGES` `background` | `RunningChip`, the old header's "N running" chip |
+  | State icon (chat tab, chat row, popover) | `StateIcon` `background` | the old header's "Background" pill: an idle chat whose work runs on shows a breathing ring in the working colour, named "Background". Working, needs you, failed, interrupted and a result not yet seen keep their own icon (`showsBackground`) |
+  | Title bar | `TITLEBAR_BADGES` `background`, before the Inbox | `RunningPopover`: a glyph and the app-wide number, shown only while it is above 0 (ui-v2 §2.7); its popover (`RunningList`) per chat, most recently active first |
+
+- **The popover.** Each chat's line (state, title, project) opens it on its Activity tab (`ui.panelTab`, the chat section unfolded). Under it, the tasks of its live set as a tree (`liveRows`: the registry's facts when it knows the task running, else the set's own row without Stop), each with **Show in chat** (opens the chat, then W3-01a's `reveal`) and **Stop**, then its pending jobs (display only; "Ask to cancel" stays in the Activity tab). Stop is W3-01a's `stopFromRow`: a command or watcher stops on the click; an agent's, workflow's or cloud session's asks on its row first (the same store question, `rowConfirm`, as the Activity tab's) and only "Stop" there writes `stop_task`. A question the popover opened goes when it closes; the popover closes when the last work ends.
+- **C5.** No count, tooltip or popover row names an account or offers one: the popover names chats and projects only (`c5.test.ts` scans the four components; `aggregates.test.ts` renders them).
+- **A chat this run did not attach.** Counts come from the chats whose events this run attached: every process of a run is started or resumed from an attached chat (a start, a send, a branch), so in practice every running chat. A webview reload (dev) drops that state: a chat that still runs shows no number until it is opened again.
+- **Dev mocks:** `run` (`dev/mocks/running.ts`: mr1 in loontail-launcher with a background agent, a dev server and a cron after its turn) and the dev-mock flag `attach:<id>` (a chat this run opened earlier). ui-snapshot: `running-sidebar`, `running-popover`, `running-stop`, `running-open`, `running-show-in-chat`, `running-background-tab`; live (fake-claude): `live-running-projects`, `live-running`.
+- **Tests:** `lib/activity/aggregates.test.ts`; the slot orders in `slots/slots.test.ts` and `components/sidebar/state.test.ts`.
+
 ## fake-claude
 
 Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work}.rs`):
@@ -158,4 +180,5 @@ Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work
 ## Open questions
 
 - W3-01a (done): `perTaskStopAffordance` is on; the note after an interrupt replaced the Esc confirm. V1 still has to confirm what the real CLI's interrupt does to background shells with the flag.
+- W3-01b (done): the counts across chats, above. Open: after a webview reload a running chat counts nothing until it is opened (attach the chats whose stored status says a process runs at load, or a runtime summary command; a lead decision). W6-02's "Needs you" group and grouping may also want a "Background" filter: the sidebar's existing Background item and `is:background` read the stored `background` status, which structured chats never set.
 - W3-01c (done): the checklist switch and the Scheduled section, above. For V1: the real `can_use_tool` shape of a Workflow call (its `title` and suggestions); whether a Workflow result's `taskId` should hold the chat before `task_started` arrives (the registry learns of a workflow only from `task_started`, and the result carries no `background` block); the TaskCreate, TaskUpdate and TaskList result shapes with the opt-in.

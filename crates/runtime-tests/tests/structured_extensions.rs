@@ -239,6 +239,43 @@ async fn init_lists_plugin_errors_the_catalog_and_the_bridge() {
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// W3-02c: what the `/` menu and the timeline's source chips read. A plugin's skill and a
+/// plugin's agent reach the events with their `<plugin>:` names (the rows split them); init
+/// names the terminal-only commands the menu hides; every command of the list has an origin
+/// (the menu's groups).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plugin_skills_and_agents_keep_their_names_and_commands_their_origins() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_EXTENSIONS", "rich")).await;
+    let (chat, mut rec) = chat_after_a_turn(&h).await;
+    let from = rec.mark();
+    chat.send(text("skill agent")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let skill = rec.seen[from..]
+        .iter()
+        .find(|e| e.kind == EventKind::ToolCallStarted && e.payload["kind"] == "skill")
+        .expect("the Skill call");
+    assert_eq!(skill.payload["input"]["skill"], "issue-kit:triage-plus");
+    let agent = rec.seen[from..].iter().find(|e| e.kind == EventKind::SubagentStarted).expect("the subagent");
+    assert_eq!(agent.payload["agentType"], "issue-kit:triager");
+    let init = rec.seen.iter().find(|e| e.kind == EventKind::VendorSessionStarted).unwrap();
+    let terminal: Vec<&str> =
+        init.payload["terminalSlashCommands"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    assert_eq!(terminal, ["config", "login", "theme", "vim"]);
+    let commands = rec.seen.iter().find(|e| is_other(e, "commandsChanged")).unwrap();
+    let list = commands.payload["commands"].as_array().unwrap();
+    assert_eq!(list.len(), 7, "{list:?}");
+    for c in list {
+        assert!(
+            ["builtin", "custom", "plugin", "account", "mcpPrompt"].contains(&c["origin"].as_str().unwrap()),
+            "{c}"
+        );
+    }
+    let clear = list.iter().find(|c| c["name"] == "clear").unwrap();
+    assert_eq!(clear["aliases"], json!(["reset", "new"]));
+    assert_eq!(clear["builtin"], true);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_plugin_servers_tool_maps_to_its_server() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_MCP", "mixed")).await;

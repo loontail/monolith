@@ -87,6 +87,14 @@ W3-02a built the `mcp_status` rate for the Extensions views (the panel's Extensi
 * `mcp_authenticate`, `mcp_oauth_callback_url` and `mcp_clear_auth` stay unrepresentable: MCP sign-in is the CLI's own `claude mcp login <name>` (`crate::mcp_login`), in browser mode with its output dropped, or in the embedded console.
 * Tests: the runtime tests `pending_servers_connect_through_bounded_reads_while_the_view_is_open`, `a_server_that_stays_pending_is_asked_at_most_four_times_and_never_after_20_s` (an impatient view calling every 250 ms for 21 s writes four) and `the_composer_alone_writes_no_mcp_status_across_five_turns` (`structured_extensions.rs`, counted on the fake's stdin); `structured::extensions::tests` for `McpWatch`; the vitest `lib/extensions/extensions.test.ts` for `McpReads` and the call sites.
 
+W3-07 built the `list_permission_rules` rate for the Permissions views (the panel's Permissions tab, Settings › Permissions; docs/design/permissions.md):
+* `session_permission_rules(sessionId)` is the views' one call; its handler creates `ViewOpen::visible("session_permission_rules")`. `ChatSession::permission_rules` sends `ReadRequest::ListPermissionRules` with that grant once per call; the subtype's 1 s `min_interval` floor refuses a faster call before a write (`tooSoon`). Nothing goes out while no process is ready (`None`).
+* The UI calls only from those two views, only while the view is open, the window visible and the process ready (`PermissionReads`): when the view opens (another chat, a new process count as an open) and on its Refresh click. No timer, no follow-ups.
+* Read-only (roadmap L2): no typed request carries rules (`FlagSettings` refuses `permissions`; `update_settings` has no variant), and no app command writes one (`sessions::permissions::tests::no_app_command_writes_a_permission_rule`).
+* Tests: the runtime tests `the_composer_alone_writes_no_list_permission_rules_across_five_turns` and `an_open_view_reads_once_and_a_call_within_the_floor_writes_nothing` (`structured_permissions.rs`, counted on the fake's stdin); the vitest `lib/permissions/permissions.test.ts` for `PermissionReads` and the call sites.
+
+W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answered on a click (ADR 0016); they are no host-to-CLI subtype and need no class.
+
 ### Consequences
 
 * Good: constraint 4 holds by construction. A timer, the stdout reader or the bridge has no `UserAction` and cannot build a state-changing request.
@@ -126,4 +134,4 @@ W3-02a built the `mcp_status` rate for the Extensions views (the panel's Extensi
   * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
   * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` and, since W3-01a, `perTaskStopAffordance`. W3-01a's output expander is the first view on the view-open grant (`session_task_output` with `visible: true` every 2 s while it shows).
   * W3-05 added `get_context_usage` (summary) and `get_usage`; W3-02a added `mcp_status` (read-only, the Extensions views' schedule), `mcp_toggle` and `mcp_reconnect` (user actions).
-  * W3-02b and W3-07 add their typed requests here.
+  * W3-07 added `list_permission_rules` (read-only, the Permissions views: on open and Refresh). W3-02b adds its typed requests here.

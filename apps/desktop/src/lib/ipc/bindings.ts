@@ -393,6 +393,13 @@ export const commands = {
 	 *  `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
 	 */
 	sessionMcpSignIn: (sessionId: SessionId, server: string, mode: LoginMode, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<TerminalEvent_Deserialize>, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("session_mcp_sign_in", { sessionId, server, mode, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  The rules of a chat as its CLI reports them now (`list_permission_rules`), for a
+	 *  Permissions view the user opened and that is on screen; `None` while the chat has no
+	 *  ready process (nothing is asked). Refused: `tooSoon` (asked less than a second ago;
+	 *  nothing written), `controlRequestRefused`, `controlFailed`.
+	 */
+	sessionPermissionRules: (sessionId: SessionId, options?: InvokeOptions) => typedError<PermissionRules_Serialize | null, CommandError_Serialize>(__TAURI_INVOKE("session_permission_rules", { sessionId }, options)),
 	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
 	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
@@ -1918,6 +1925,86 @@ export type Overview_Serialize = {
 	diskUse: number,
 };
 
+/**  One rule with its source. */
+export type PermissionRule = PermissionRule_Serialize | PermissionRule_Deserialize;
+
+/**  One rule with its source. */
+export type PermissionRule_Deserialize = {
+	behavior: RuleBehavior,
+	/**
+	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
+	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
+	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
+	 *  newer one (kept, capped).
+	 */
+	source: string,
+	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
+	rule: string,
+	description?: RuleDescription_Deserialize | null,
+	editability: RuleEditability,
+	/**
+	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
+	 *  file, is ignored by the session.
+	 */
+	notInEffect: boolean,
+};
+
+/**  One rule with its source. */
+export type PermissionRule_Serialize = {
+	behavior: RuleBehavior,
+	/**
+	 *  The CLI's source: `userSettings`, `projectSettings`, `localSettings`, `flagSettings`
+	 *  (the launch's `--settings`), `policySettings` (managed), `cliArg`, `command`,
+	 *  `session`, `mcpMount`, `toolsNarrowing`, `mcpServerPolicy`, `hostCredential`, or a
+	 *  newer one (kept, capped).
+	 */
+	source: string,
+	/**  The stored rule as the CLI holds it (`Bash(npm test:*)`), capped. */
+	rule: string,
+	description: RuleDescription_Serialize | null,
+	editability: RuleEditability,
+	/**
+	 *  Managed `allowManagedPermissionRulesOnly` applies and this rule, from a non-policy
+	 *  file, is ignored by the session.
+	 */
+	notInEffect: boolean,
+};
+
+/**  A chat's rules as its CLI reported them at `read_at`. */
+export type PermissionRules = PermissionRules_Serialize | PermissionRules_Deserialize;
+
+/**  A chat's rules as its CLI reported them at `read_at`. */
+export type PermissionRules_Deserialize = {
+	rules: PermissionRule_Deserialize[],
+	workspaceDirectories: WorkspaceDirectory[],
+	/**  The session's original working folder (`None` when the CLI withheld it). */
+	originalCwd?: string | null,
+	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
+	managedOnly: boolean,
+	errors: SettingsError_Deserialize[],
+	/**  The CLI cut this answer (a connection that stores its answers). */
+	withheld: boolean,
+	/**  Dardanus's caps dropped entries (rules, folders or errors). */
+	truncated: boolean,
+	readAt: Timestamp,
+};
+
+/**  A chat's rules as its CLI reported them at `read_at`. */
+export type PermissionRules_Serialize = {
+	rules: PermissionRule_Serialize[],
+	workspaceDirectories: WorkspaceDirectory[],
+	/**  The session's original working folder (`None` when the CLI withheld it). */
+	originalCwd: string | null,
+	/**  Managed `allowManagedPermissionRulesOnly`: only policy rules apply. */
+	managedOnly: boolean,
+	errors: SettingsError_Serialize[],
+	/**  The CLI cut this answer (a connection that stores its answers). */
+	withheld: boolean,
+	/**  Dardanus's caps dropped entries (rules, folders or errors). */
+	truncated: boolean,
+	readAt: Timestamp,
+};
+
 /**  Where an install is. */
 export type Phase = "downloading" | "verifying" | "extracting" | 
 /**  `npm ci` from the shipped lockfile. */
@@ -2541,6 +2628,42 @@ export type RootPath = {
 	isDir: boolean,
 };
 
+/**  What a rule does with a matching tool call. */
+export type RuleBehavior = "allow" | "ask" | "deny";
+
+/**
+ *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
+ *  fixed words around the rule-derived `emphasis`.
+ */
+export type RuleDescription = RuleDescription_Serialize | RuleDescription_Deserialize;
+
+/**
+ *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
+ *  fixed words around the rule-derived `emphasis`.
+ */
+export type RuleDescription_Deserialize = {
+	prefix: string,
+	emphasis?: string | null,
+	suffix?: string | null,
+};
+
+/**
+ *  The CLI's plain-language reading of a rule ("Any Bash command starting with npm run"):
+ *  fixed words around the rule-derived `emphasis`.
+ */
+export type RuleDescription_Serialize = {
+	prefix: string,
+	emphasis: string | null,
+	suffix: string | null,
+};
+
+/**
+ *  Where a rule lives, as the CLI reports it: `persistent` (a settings file: user, project,
+ *  local), `session` (in this process only: `session`, `cliArg`), `readonly` (policy, flag
+ *  settings, commands and every other source). An unknown value reads as `readonly`.
+ */
+export type RuleEditability = "persistent" | "session" | "readonly";
+
 /**  One running session in the quit dialog. */
 export type RunningSession = {
 	sessionId: SessionId,
@@ -2603,7 +2726,8 @@ export type RuntimeWarning_Deserialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
+	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -2615,7 +2739,8 @@ export type RuntimeWarning_Serialize = {
 	/**
 	 *  "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
 	 *  "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-	 *  "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
+	 *  "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+	 *  "identityUnavailable".
 	 */
 	code: string,
 	/**  Names or paths only, never values. */
@@ -2938,6 +3063,25 @@ export type SettingKey =
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
 "terminal.defaultShell";
+
+/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
+export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;
+
+/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
+export type SettingsError_Deserialize = {
+	file?: string | null,
+	/**  The field's dot path, empty for a whole-file error. */
+	path: string,
+	message: string,
+};
+
+/**  A settings file the CLI skipped (its rules are not in effect and not listed). */
+export type SettingsError_Serialize = {
+	file: string | null,
+	/**  The field's dot path, empty for a whole-file error. */
+	path: string,
+	message: string,
+};
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -3490,6 +3634,13 @@ export type WarningCode =
 "foldersNotProtected" | 
 /**  The log file could not be set up; logging is limited. */
 "loggingDegraded";
+
+/**  One folder of the chat's permission scope besides its working folder. */
+export type WorkspaceDirectory = {
+	path: string,
+	/**  A settings source, `cliArg` (`--add-dir`, the chat's Folders list) or `session`. */
+	source: string,
+};
 
 /**
  *  A git worktree Dardanus created for chats (brief §6.7; W2-11, docs/design/worktrees.md).
