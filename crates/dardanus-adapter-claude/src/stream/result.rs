@@ -5,7 +5,9 @@
 //! `queuedTurns` (`queued_turn_count`: messages that wait for turns of their own; the chat
 //! stays working while it is above 0, BT-09) and `userMessageIds` (the uuids of the
 //! messages the turn answered, which are the `userPrompt` item ids). `turnCompleted` adds
-//! `modelUsage`, the CLI's running totals per model (all calls, subagents included). Both
+//! `modelUsage`, the CLI's running totals per model (all calls, subagents included), and
+//! `contextWindow`, the window of the main conversation's model (its `modelUsage` row;
+//! W3-05: the context ring measures `contextTokens` against it). Both
 //! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
 //! `task-notification`, `peer`, `channel`, `auto-continuation`, or a scheduled fire), or
 //! null when the result names none; a scheduled fire takes its job from the schedule.
@@ -69,6 +71,17 @@ fn origin(v: Option<&Value>) -> Value {
 }
 
 impl StreamMapper {
+    /// The context window of the main conversation's latest model among `rows` (the
+    /// projected `modelUsage`), or of the only row when the model is not known.
+    fn context_window(&self, rows: &[Value]) -> Option<u64> {
+        let row = match &self.context_model {
+            Some(m) => rows.iter().find(|r| r["model"].as_str() == Some(clean_text(truncate(m, 100).0).as_str())),
+            None => None,
+        }
+        .or_else(|| (rows.len() == 1).then(|| &rows[0]))?;
+        row["contextWindow"].as_u64().filter(|w| *w > 0)
+    }
+
     pub(super) fn result(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let subtype = s(v, "subtype").unwrap_or("success");
         let is_error = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
@@ -132,6 +145,9 @@ impl StreamMapper {
                 p["contextTokens"] = json!(c);
             }
             let rows = model_usage(v.get("modelUsage"));
+            if let Some(window) = self.context_window(&rows) {
+                p["contextWindow"] = json!(window);
+            }
             if !rows.is_empty() {
                 p["modelUsage"] = Value::Array(rows);
             }
@@ -256,5 +272,23 @@ mod tests {
         assert_eq!(old.events[0].payload["queuedTurns"], 0);
         assert!(old.events[0].payload["terminalReason"].is_null());
         assert!(old.events[0].payload.get("modelUsage").is_none());
+    }
+    /// W3-05: the window of the main conversation's model, for the context ring.
+    #[test]
+    fn a_turn_names_the_window_of_the_main_model() {
+        let mut m = mapper();
+        let row = |w: u64| json!({ "inputTokens": 1, "outputTokens": 1, "contextWindow": w });
+        m.map(&json!({ "type": "assistant", "message": { "id": "a", "model": "claude-opus-5-5", "content": [], "usage": { "input_tokens": 9 } } }), Timestamp(1));
+        let two = json!({ "type": "result", "subtype": "success", "result": "x",
+            "modelUsage": { "claude-haiku-5-5": row(200_000), "claude-opus-5-5": row(1_000_000) } });
+        let ok = m.map(&two, Timestamp(2));
+        assert_eq!(ok.events[0].payload["contextWindow"], 1_000_000, "the main model's row, not a subagent's");
+        // Without a known model: the only row, else nothing.
+        let mut fresh = mapper();
+        let one = fresh
+            .map(&json!({ "type": "result", "subtype": "success", "modelUsage": { "m": row(200_000) } }), Timestamp(3));
+        assert_eq!(one.events[0].payload["contextWindow"], 200_000);
+        let many = fresh.map(&two, Timestamp(4));
+        assert!(many.events[0].payload.get("contextWindow").is_none());
     }
 }

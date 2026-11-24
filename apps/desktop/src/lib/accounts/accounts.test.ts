@@ -59,6 +59,10 @@ function ports(over: Partial<ProfilePort> = {}) {
     logout: vi.fn(async () => ok(view('x', 'signedOut'))),
     remove: vi.fn(async () => ok(null)),
     models: vi.fn(async () => ok([])),
+    accountSettings: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
+    setProjectDefault: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
+    setRules: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
+    setKind: vi.fn(async () => ok(view('x', 'signedIn'))),
     ...over,
   };
   return { port, terminal, closeSpy, handle, signInEvents };

@@ -202,14 +202,34 @@ export function demoHistory(id: string, cards: { permission: InteractionRequest 
   ]);
   s.text(DEMO_ANSWER);
   s.turn(48_200, 1_840, 1_212, 38_400, 0.31);
-  s.add('usageUpdated', { contextTokens: 41_200, contextPercent: 20.6 }, 10);
+  s.add(
+    'usageUpdated',
+    {
+      usage: { input: 1_840, output: 960, cacheRead: 38_400, cacheWrite: 0 },
+      contextTokens: 41_200,
+      model: 'claude-opus-5-5',
+    },
+    10,
+  );
+  // The plan's windows as `rate_limit_event` reports them (`utilization` a fraction, the
+  // reset in ms after the runtime's mapping).
   s.add(
     'rateLimitUpdated',
     {
-      rateLimits: {
-        five_hour: { usedPercent: 34, resetsAt: Math.round(Date.now() / 1000) + 2 * 3600 },
-        seven_day: { usedPercent: 91, resetsAt: Math.round(Date.now() / 1000) + 3 * 86_400 },
-      },
+      status: 'allowed',
+      resetsAt: Date.now() + 2 * 3_600_000,
+      utilization: 0.34,
+      rateLimitType: 'five_hour',
+    },
+    10,
+  );
+  s.add(
+    'rateLimitUpdated',
+    {
+      status: 'allowed_warning',
+      resetsAt: Date.now() + 3 * 86_400_000,
+      utilization: 0.91,
+      rateLimitType: 'seven_day',
     },
     10,
   );

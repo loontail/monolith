@@ -18,6 +18,7 @@ import type {
   TrustStatus_Serialize,
 } from '$lib/ipc/bindings';
 import { optionsOf } from '$lib/chat/events/lifecycle';
+import { planWindowsOf } from '$lib/chat/events/usage';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
@@ -279,6 +280,11 @@ export const ipcRuntime: Runtime = {
         () => commands.profileModels(profileId),
         (catalog) => modelsOf(catalog.models as unknown as Value),
       ),
+    accountSettings: () => run(() => commands.accountSettingsGet()),
+    setProjectDefault: (projectId, profileId) =>
+      run(() => commands.projectSetDefaultProfile(projectId, profileId)),
+    setRules: (rules) => run(() => commands.accountRulesSet(rules)),
+    setKind: (profileId, kind, zdr, hipaa) => run(() => commands.profileSetKind(profileId, kind, zdr, hipaa)),
   },
   sessions: {
     start: (projectId, profileId, options, onEvents, worktreeId) =>
@@ -320,6 +326,7 @@ export const ipcRuntime: Runtime = {
       run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
+    terminalCommand: (sessionId) => run(() => commands.sessionTerminalCommand(sessionId)),
   },
   trust: {
     status: (projectId, sessionId, worktreeId) =>
@@ -361,5 +368,22 @@ export const ipcRuntime: Runtime = {
     removalCheck: (worktreeId) => run(() => commands.worktreeRemovalCheck(worktreeId)),
     remove: (worktreeId, confirmed) => run(() => commands.worktreeRemove(worktreeId, confirmed)),
     openFolder: (worktreeId) => run(() => commands.worktreeOpenFolder(worktreeId)),
+  },
+  usage: {
+    view: (sessionId) =>
+      map(
+        () => commands.sessionUsageView(sessionId),
+        (r) => r.asked,
+      ),
+    checkPlan: (sessionId) =>
+      map(
+        () => commands.sessionCheckPlanUsage(sessionId),
+        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
+      ),
+    limits: (profileId) =>
+      map(
+        () => commands.profilePlanLimits(profileId),
+        (limits) => planWindowsOf(limits.windows as unknown as Value, Date.now()),
+      ),
   },
 };

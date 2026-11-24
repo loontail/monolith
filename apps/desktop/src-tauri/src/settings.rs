@@ -19,6 +19,10 @@ pub enum SettingKey {
     /// CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
     #[serde(rename = "chat.thinkingSummaries")]
     ChatThinkingSummaries,
+    /// "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
+    /// turn footer shows the API-equivalent estimate, with its label, only while it is on.
+    #[serde(rename = "chat.showCostEstimate")]
+    ChatShowCostEstimate,
 }
 
 /// The "Show thinking summaries" setting as stored (unset or invalid: on).
@@ -37,6 +41,7 @@ impl SettingKey {
             SettingKey::UiTheme => "ui.theme",
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
+            SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
         }
     }
 
@@ -54,7 +59,7 @@ impl SettingKey {
                 Some(s) if ProfileId::new(s).is_valid() => Ok(()),
                 _ => Err("expected a profile id".to_string()),
             },
-            SettingKey::ChatThinkingSummaries => match value {
+            SettingKey::ChatThinkingSummaries | SettingKey::ChatShowCostEstimate => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
@@ -98,6 +103,11 @@ mod tests {
         for bad in [Value::from("true"), Value::from(1), Value::Null] {
             assert!(thinking.validate(&bad).is_err(), "{bad}");
         }
+        let cost = SettingKey::ChatShowCostEstimate;
+        assert_eq!(serde_json::to_string(&cost).unwrap(), "\"chat.showCostEstimate\"");
+        assert_eq!(cost.as_str(), "chat.showCostEstimate");
+        assert!(cost.validate(&Value::Bool(true)).is_ok());
+        assert!(cost.validate(&Value::from("yes")).is_err());
     }
 
     #[test]

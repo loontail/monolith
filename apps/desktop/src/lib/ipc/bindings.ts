@@ -292,6 +292,25 @@ export const commands = {
 	 *  is watched from then on: a change arrives as `policy-changed`.
 	 */
 	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
+	/**
+	 *  The reads of an open Usage view (the Usage tab or the context ring's popover; D1):
+	 *  called when it opens, and at most once after each finished turn while it stays open
+	 *  and visible. The runtime sends `get_context_usage {detail:"summary"}` and `get_settings`
+	 *  only within its bound; their answers arrive as `contextUsageReported` and
+	 *  `settingsReported`. A chat that is not open, or has no process, asks for nothing.
+	 */
+	sessionUsageView: (sessionId: SessionId, options?: InvokeOptions) => typedError<UsageViewReads, CommandError_Serialize>(__TAURI_INVOKE("session_usage_view", { sessionId }, options)),
+	/**
+	 *  "Check plan usage": `get_usage`, only on that click (the CLI calls the plan-usage
+	 *  endpoint). Refused with `notRunning` while the chat has no process. Returns the
+	 *  profile's plan limits after the answer.
+	 */
+	sessionCheckPlanUsage: (sessionId: SessionId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_check_plan_usage", { sessionId }, options)),
+	/**
+	 *  A profile's plan limits as its chats last reported them (`rate_limit_event`, "Check
+	 *  plan usage"); empty when none did. A read; nothing reaches a CLI.
+	 */
+	profilePlanLimits: (profileId: ProfileId, options?: InvokeOptions) => typedError<PlanLimits_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_plan_limits", { profileId }, options)),
 	/**  What "New chat in a worktree" would do in `project_id` (reads only; runs no hook). */
 	worktreePlan: (projectId: ProjectId, options?: InvokeOptions) => typedError<WorktreePlan_Serialize, CommandError_Serialize>(__TAURI_INVOKE("worktree_plan", { projectId }, options)),
 	/**
@@ -315,6 +334,29 @@ export const commands = {
 	worktreeRemove: (worktreeId: WorktreeId, confirmed: string[], options?: InvokeOptions) => typedError<RemovalDone, CommandError_Serialize>(__TAURI_INVOKE("worktree_remove", { worktreeId, confirmed }, options)),
 	/**  Opens Explorer on the worktree's folder. */
 	worktreeOpenFolder: (worktreeId: WorktreeId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("worktree_open_folder", { worktreeId }, options)),
+	/**  The folder rules and the project defaults (a read). */
+	accountSettingsGet: (options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_settings_get", undefined, options)),
+	/**
+	 *  "Use <account> for every new chat in <project>" (`profileId`), or no project default
+	 *  (`null`). Only the user's click calls it; it never changes `ui.defaultProfile`.
+	 */
+	projectSetDefaultProfile: (projectId: ProjectId, profileId: ProfileId | null, options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_set_default_profile", { projectId, profileId }, options)),
+	/**
+	 *  Replaces the folder rules (Settings › Accounts › Folder rules). Refused with `badPattern`,
+	 *  `duplicatePattern` or `profileRemoved`; nothing is saved then.
+	 */
+	accountRulesSet: (rules: FolderRule_Deserialize[], options?: InvokeOptions) => typedError<AccountSettings_Serialize, CommandError_Serialize>(__TAURI_INVOKE("account_rules_set", { rules }, options)),
+	/**
+	 *  The kind of an account as the user confirms it, with the ZDR and HIPAA answers of an
+	 *  organization account. Returns the account's view.
+	 */
+	profileSetKind: (profileId: ProfileId, kind: AccountKind, zdr: boolean | null, hipaa: boolean | null, options?: InvokeOptions) => typedError<ProfileView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("profile_set_kind", { profileId, kind, zdr, hipaa }, options)),
+	/**
+	 *  "Continue in a terminal…": the command lines that resume the chat in the user's own
+	 *  terminal, and whether Dardanus's process still holds the conversation. A read; the UI
+	 *  shows the line before it copies it, and Dardanus runs nothing.
+	 */
+	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
 };
 
 /** Events */
@@ -324,6 +366,98 @@ export const events = {
 };
 
 /* Types */
+/**
+ *  Personal or organization: what the data-terms warnings of a later move depend on
+ *  (profiles.md §3.4). The user confirms it; the plan only suggests one.
+ */
+export type AccountKind = "personal" | "organization";
+
+/**
+ *  What Dardanus knows about an account besides its sign-in. No e-mail, no organization
+ *  name, no usage.
+ */
+export type AccountMeta = AccountMeta_Serialize | AccountMeta_Deserialize;
+
+/**
+ *  What Dardanus knows about an account besides its sign-in. No e-mail, no organization
+ *  name, no usage.
+ */
+export type AccountMeta_Deserialize = {
+	/**
+	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  `team`); `None` before any chat of the account ran.
+	 */
+	plan?: string | null,
+	/**  When a chat last reported it. */
+	planAt?: Timestamp | null,
+	/**
+	 *  The kind the user confirmed; `None` until then (an unknown kind counts as an
+	 *  organization wherever it matters).
+	 */
+	kind?: AccountKind | null,
+	/**
+	 *  Organization accounts: the organization uses zero data retention. `None`: not
+	 *  answered, or "I don't know".
+	 */
+	zdr?: boolean | null,
+	/**  Organization accounts: the organization is set up for HIPAA. `None` as for `zdr`. */
+	hipaa?: boolean | null,
+};
+
+/**
+ *  What Dardanus knows about an account besides its sign-in. No e-mail, no organization
+ *  name, no usage.
+ */
+export type AccountMeta_Serialize = {
+	/**
+	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  `team`); `None` before any chat of the account ran.
+	 */
+	plan: string | null,
+	/**  When a chat last reported it. */
+	planAt: Timestamp | null,
+	/**
+	 *  The kind the user confirmed; `None` until then (an unknown kind counts as an
+	 *  organization wherever it matters).
+	 */
+	kind: AccountKind | null,
+	/**
+	 *  Organization accounts: the organization uses zero data retention. `None`: not
+	 *  answered, or "I don't know".
+	 */
+	zdr: boolean | null,
+	/**  Organization accounts: the organization is set up for HIPAA. `None` as for `zdr`. */
+	hipaa: boolean | null,
+};
+
+/**
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
+ *  the chats and `ui.defaultProfile`.
+ */
+export type AccountSettings = AccountSettings_Serialize | AccountSettings_Deserialize;
+
+/**
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
+ *  the chats and `ui.defaultProfile`.
+ */
+export type AccountSettings_Deserialize = {
+	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
+	rules: FolderRule_Deserialize[],
+	/**  One per project at most; projects Dardanus no longer knows are left out. */
+	projectDefaults: ProjectDefault[],
+};
+
+/**
+ *  The account choices the user set: what `resolveAccount` reads besides the draft's pick,
+ *  the chats and `ui.defaultProfile`.
+ */
+export type AccountSettings_Serialize = {
+	/**  In the order the user keeps them (a tie between equally long rules goes to the first). */
+	rules: FolderRule_Serialize[],
+	/**  One per project at most; projects Dardanus no longer knows are left out. */
+	projectDefaults: ProjectDefault[],
+};
+
 export type AppInfo = AppInfo_Serialize | AppInfo_Deserialize;
 
 export type AppInfo_Deserialize = {
@@ -677,8 +811,11 @@ export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } 
 { type: "sessionStateChanged" } | 
 /**  The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md). */
 { type: "mcpStatusChanged" } | 
-/**  The context window's use (`get_context_usage`; W3-05). */
-{ type: "contextUsageUpdated" } | 
+/**
+ *  The context window's use and where it goes, the latest kept (`get_context_usage
+ *  {detail:"summary"}` of an open Usage view; W3-05, docs/design/chat-structured.md §14).
+ */
+{ type: "contextUsageReported" } | 
 /**  What the chat loaded: agents, output styles, skills (`initialize`; W3-02a). */
 { type: "sessionCatalogChanged" } | 
 /**  Scheduled work: wakeups and crons (W2-10, docs/design/activity.md). */
@@ -735,6 +872,44 @@ export type Event_Serialize = {
 	source: EventSource,
 	/**  The vendor payload, only where keeping it is allowed (never PTY bytes, brief 3.2). */
 	raw: Value | null,
+};
+
+/**
+ *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
+ *  unless the project has its own default or the draft picked another.
+ */
+export type FolderRule = FolderRule_Serialize | FolderRule_Deserialize;
+
+/**
+ *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
+ *  unless the project has its own default or the draft picked another.
+ */
+export type FolderRule_Deserialize = {
+	/**
+	 *  An absolute folder (`D:\work\**`): `*` stands for any part of one folder name, `**`
+	 *  for any number of folders, the folder itself included. Matched without case against
+	 *  the project's canonical folder.
+	 */
+	pattern: string,
+	profileId: ProfileId,
+	/**  Say so above the composer when a new chat here runs under another account. */
+	warn?: boolean,
+};
+
+/**
+ *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
+ *  unless the project has its own default or the draft picked another.
+ */
+export type FolderRule_Serialize = {
+	/**
+	 *  An absolute folder (`D:\work\**`): `*` stands for any part of one folder name, `**`
+	 *  for any number of folders, the folder itself included. Matched without case against
+	 *  the project's canonical folder.
+	 */
+	pattern: string,
+	profileId: ProfileId,
+	/**  Say so above the composer when a new chat here runs under another account. */
+	warn: boolean,
 };
 
 /**  A worktree the CLI made itself (`.claude\worktrees\*`): listed, never touched. */
@@ -990,6 +1165,66 @@ export type ModelInfo_Serialize = {
 };
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits_Deserialize = {
+	windows?: PlanWindow_Deserialize[],
+};
+
+/**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
+export type PlanLimits_Serialize = {
+	windows: PlanWindow_Serialize[],
+};
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow = PlanWindow_Serialize | PlanWindow_Deserialize;
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow_Deserialize = {
+	/**
+	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+	 *  `overage`, …, or `model_scoped` with its `label`.
+	 */
+	window: string,
+	/**  The display name of a model-scoped window (`get_usage`). */
+	label?: string | null,
+	/**
+	 *  Share of the window used, 0-100; `None` where the CLI did not say (a
+	 *  `rate_limit_event` while allowed carries none).
+	 */
+	usedPercent?: number | null,
+	/**  `allowed`, `allowed_warning` or `rejected` (`rate_limit_event` only). */
+	status?: string | null,
+	/**  When the window resets (ms since 1970). */
+	resetsAt?: Timestamp | null,
+	/**  When it was reported (the event's time). */
+	observedAt: Timestamp,
+};
+
+/**  One plan window as a chat of the profile last reported it. */
+export type PlanWindow_Serialize = {
+	/**
+	 *  The CLI's window: `five_hour`, `seven_day`, `seven_day_opus`, `seven_day_sonnet`,
+	 *  `overage`, …, or `model_scoped` with its `label`.
+	 */
+	window: string,
+	/**  The display name of a model-scoped window (`get_usage`). */
+	label: string | null,
+	/**
+	 *  Share of the window used, 0-100; `None` where the CLI did not say (a
+	 *  `rate_limit_event` while allowed carries none).
+	 */
+	usedPercent: number | null,
+	/**  `allowed`, `allowed_warning` or `rejected` (`rate_limit_event` only). */
+	status: string | null,
+	/**  When the window resets (ms since 1970). */
+	resetsAt: Timestamp | null,
+	/**  When it was reported (the event's time). */
+	observedAt: Timestamp,
+};
 
 /**  Emitted (event name `policy-changed`) when a watched view changed. */
 export type PolicyChanged = PolicyChanged_Serialize | PolicyChanged_Deserialize;
@@ -1249,6 +1484,8 @@ export type ProfileView_Deserialize = {
 	 *  adopted default login): the UI asks before it opens the sign-in terminal.
 	 */
 	reloginReplacesSystemLogin: boolean,
+	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
+	account: AccountMeta_Deserialize,
 };
 
 /**  One profile as the UI shows it. */
@@ -1282,6 +1519,8 @@ export type ProfileView_Serialize = {
 	 *  adopted default login): the UI asks before it opens the sign-in terminal.
 	 */
 	reloginReplacesSystemLogin: boolean,
+	/**  The plan the CLI reported and the kind the user confirmed (W3-04, accounts.rs). */
+	account: AccountMeta_Serialize,
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
@@ -1320,6 +1559,12 @@ export type Profile_Serialize = {
 	identityPin: IdentityPin_Serialize | null,
 	policyFlags: PolicyFlags_Serialize,
 	createdAt: Timestamp,
+};
+
+/**  A project's own default account for new chats. */
+export type ProjectDefault = {
+	projectId: ProjectId,
+	profileId: ProfileId,
 };
 
 export type ProjectId = string;
@@ -1648,7 +1893,12 @@ export type SettingKey =
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
-"chat.thinkingSummaries";
+"chat.thinkingSummaries" | 
+/**
+ *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
+ *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
+ */
+"chat.showCostEstimate";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -1671,6 +1921,16 @@ export type SettingsResult_Serialize = {
 	effective: EffectiveView_Serialize | null,
 	/**  The chat's stored options after the call ([`keep_change`]). */
 	options: ChatOptions_Serialize,
+};
+
+/**  The shell a command line is written for. */
+export type Shell = "powershell" | "cmd" | 
+/**  Git Bash and other POSIX shells. */
+"posix";
+
+export type ShellCommand = {
+	shell: Shell,
+	line: string,
 };
 
 export type SignInState = 
@@ -1716,6 +1976,49 @@ export type TaskOutputView = {
 	source: string,
 	/**  The previous read again: the rate does not allow a new one yet. */
 	cached: boolean,
+};
+
+/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
+export type TerminalCommand = TerminalCommand_Serialize | TerminalCommand_Deserialize;
+
+/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
+export type TerminalCommand_Deserialize = {
+	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
+	conversationId?: string | null,
+	/**
+	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
+	 *  login, which runs with the variable unset.
+	 */
+	configDir?: string | null,
+	/**  The command line per shell; empty without a conversation or for a removed account. */
+	commands: ShellCommand[],
+	/**
+	 *  The chat's process runs in Dardanus now and holds the conversation: two processes on
+	 *  one conversation lose messages.
+	 */
+	lockHeld: boolean,
+	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
+	profileRemoved: boolean,
+};
+
+/**  How to continue a chat in the user's own terminal (brief §5.5; profiles.md §3.3). */
+export type TerminalCommand_Serialize = {
+	/**  The chat's Claude Code conversation; `None` while it has none yet (no command). */
+	conversationId: string | null,
+	/**
+	 *  The account's config folder (`CLAUDE_CONFIG_DIR`); `None` for the adopted default
+	 *  login, which runs with the variable unset.
+	 */
+	configDir: string | null,
+	/**  The command line per shell; empty without a conversation or for a removed account. */
+	commands: ShellCommand[],
+	/**
+	 *  The chat's process runs in Dardanus now and holds the conversation: two processes on
+	 *  one conversation lose messages.
+	 */
+	lockHeld: boolean,
+	/**  The account was removed: its folder is gone, so nothing can resume the chat. */
+	profileRemoved: boolean,
 };
 
 /**  Things a terminal reports besides its bytes. */
@@ -1899,6 +2202,14 @@ export type TrustStatus_Serialize = {
 };
 
 export type TurnId = string;
+
+/**
+ *  What an open view's call asked for (the read-only kinds written now; empty when the
+ *  runtime's bound or a stopped chat left nothing to ask).
+ */
+export type UsageViewReads = {
+	asked: string[],
+};
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 

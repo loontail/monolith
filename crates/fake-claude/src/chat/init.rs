@@ -200,7 +200,13 @@ impl Chat {
                 .collect()
         };
         let styles = if legacy { json!(["default"]) } else { json!(["default", "Explanatory", "Learning"]) };
-        let mut account = json!({ "email": "someone@example.invalid", "apiKeySource": self.api_key_source });
+        // The e-mail and the organization's name, as the real CLI may send them: Dardanus
+        // must never keep either (profiles.md T12; runtime-tests `secrets.rs`).
+        let mut account = json!({
+            "email": "someone@example.invalid",
+            "organization": "Example Org (fake)",
+            "apiKeySource": self.api_key_source
+        });
         let plan = if legacy { Some("max".into()) } else { plan(std::env::var("FAKE_CLAUDE_PLAN").ok().as_deref()) };
         if let Some(plan) = plan.filter(|_| legacy || self.s.auth.subscription()) {
             account["subscriptionType"] = json!(plan);

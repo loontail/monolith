@@ -7,15 +7,21 @@
   // the store and survives opening a chat (CU-16); the chips show their labels (P2-5); the
   // draft's first Fable pick asks once (L18). With the Worktree chip on (W2-11), Send opens
   // the create dialog instead; its Create makes the worktree and starts the chat there.
+  //
+  // W3-04: the account chip picks this draft's account only; `resolveAccount` decides it
+  // otherwise, with a reason line. A signed-out account stays chosen and Send reads "Sign
+  // in to <account>" (never a fall-over to another account, C5). A pick against the
+  // project's own account or a "warn" folder rule shows a line above the box.
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
-  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Folder from '@lucide/svelte/icons/folder';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
+  import Info from '@lucide/svelte/icons/info';
   import UserPlus from '@lucide/svelte/icons/user-plus';
+  import { untrack } from 'svelte';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { composerProject } from '$lib/chats';
-  import { modelLabel } from '$lib/chat/models';
+  import { modelLabel, modelOffered } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { rowSignIn } from '$lib/accounts/model';
   import {
@@ -29,12 +35,12 @@
     ui,
     worktrees,
   } from '$lib/stores';
-  import AccountSignIn from './accounts/AccountSignIn.svelte';
+  import AccountContradiction from './composer/AccountContradiction.svelte';
   import FableConfirm from './composer/FableConfirm.svelte';
+  import HomeAccountChip from './composer/HomeAccountChip.svelte';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
   import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
-  import ProfileAvatar from './ProfileAvatar.svelte';
   import type { Slot } from '$lib/slots';
 
   // Chips after the option chips come from the composer chip slot (./composer/slots.ts).
@@ -43,18 +49,50 @@
   const home = sessions.home;
   let options = $derived(home.options);
   let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
-  // The live accounts with their live sign-in state (profiles.md T2): a removed account is
-  // never listed or chosen; a signed-out one is listed and reads "Sign in".
-  let account = $derived(accounts.defaultView(settings.defaultProfile));
+  // The chat's account (W3-04): the draft's pick, the project default, the longest folder
+  // rule, the project's latest chat, the global default, the first signed-in account. A
+  // removed account is never chosen; a signed-out one stays and reads "Sign in".
+  let inputs = $derived(
+    accounts.inputs(
+      home.accountPick,
+      project ? { id: project.id, path: project.path } : null,
+      app.sessions,
+      settings.defaultProfile,
+    ),
+  );
+  let resolved = $derived(accounts.resolve(inputs));
+  let account = $derived(resolved?.view ?? null);
   let profile = $derived(account?.profile ?? null);
   let signedIn = $derived(account ? rowSignIn(account) === 'signedIn' : false);
+  let contradiction = $derived(accounts.contradiction(inputs));
+  let contradictionKey = $derived(
+    contradiction && project ? `${project.id}:${contradiction.picked.profile.id}` : null,
+  );
   let ready = $derived(sessions.available && !!project && !project.missing && !!profile);
   // The account's model catalog as its CLI last reported it (a read; empty before any chat).
   let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
   $effect(() => {
     if (profile) void sessions.loadProfileModels(profile.id);
   });
-  let canSend = $derived(ready && home.draft.trim() !== '' && !sessions.starting);
+  // A model the chosen account does not offer falls back to its default, with a note (T13).
+  $effect(() => {
+    const label = profile?.label;
+    const offered = modelOffered(
+      catalog,
+      untrack(() => home.options.model),
+    );
+    if (label && !offered) untrack(() => home.dropModel(label));
+  });
+  let canSend = $derived(ready && signedIn && home.draft.trim() !== '' && !sessions.starting);
+  // A signed-out account stays chosen: Send signs it in, and the draft stays.
+  let signInAction = $derived(
+    account && !signedIn && accounts.canAdd
+      ? {
+          label: t('account.chip.signInTo', { account: account.profile.label }),
+          run: () => accounts.signInAgain(account),
+        }
+      : null,
+  );
   // Auto is off where policy says so for this account and folder (docs/design/policy.md).
   $effect(() => {
     void policy.ensure(profile?.id ?? null, project?.id ?? null);
@@ -82,6 +120,22 @@
   }
 </script>
 
+{#if contradiction && project && contradictionKey !== home.keptPick}
+  <AccountContradiction
+    project={project.name}
+    picked={contradiction.picked.profile.label}
+    expected={contradiction.expected.profile.label}
+    reason={contradiction.reason}
+    onUse={() => contradiction && home.pickAccount(contradiction.expected.profile.id)}
+    onKeep={() => contradictionKey && home.keepPick(contradictionKey)}
+  />
+{/if}
+{#if home.modelDropped}
+  <p class="mb-2 flex items-start gap-2 px-1 text-[12.5px] leading-5 text-muted-foreground" role="status">
+    <Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+    {t('account.modelDropped', { account: home.modelDropped.account })}
+  </p>
+{/if}
 {#if home.fableAsk}
   <FableConfirm
     draft
@@ -100,6 +154,7 @@
   large
   autofocus
   sendLabel={ready ? t('home.send') : t('home.sendUnavailable')}
+  sendAction={signInAction}
   onInput={(text) => home.editDraft(text)}
   onAttach={(added) => home.addAttachments(added)}
   onRemove={(id) => home.removeAttachment(id)}
@@ -147,53 +202,13 @@
       </button>
     {/if}
 
-    {#if profile}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <button
-              type="button"
-              {...props}
-              class={chip}
-              aria-label={`${t('home.account')}: ${profile.label}`}
-            >
-              <ProfileAvatar label={profile.label} color={profile.color} size={16} />
-              <span class="truncate">{profile.label}</span>
-              {#if !signedIn}
-                <CircleAlert class="size-3.5 shrink-0 text-state-attention" aria-hidden="true" />
-                <span class="sr-only">{t('account.signIn')}</span>
-              {/if}
-              <ChevronDown class="size-3 shrink-0 text-faint" />
-            </button>
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content side="top" align="start" class="w-64">
-          <DropdownMenu.Group>
-            <DropdownMenu.GroupHeading>{t('home.account')}</DropdownMenu.GroupHeading>
-            {#each accounts.live as item (item.profile.id)}
-              <DropdownMenu.Item
-                class="h-10"
-                data-account-row={item.profile.id}
-                onSelect={() => void settings.setDefaultProfile(item.profile.id)}
-              >
-                <ProfileAvatar label={item.profile.label} color={item.profile.color} size={18} />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-[13px] leading-4 text-foreground">
-                    {item.profile.label}
-                  </span>
-                  <AccountSignIn view={item} />
-                </span>
-                {#if item.profile.id === profile.id}<Check class="text-foreground" />{/if}
-              </DropdownMenu.Item>
-            {/each}
-          </DropdownMenu.Group>
-          <DropdownMenu.Separator />
-          <DropdownMenu.Item onSelect={addAccount}>
-            <UserPlus />
-            {t('account.addMenu')}
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
+    {#if account && resolved}
+      <HomeAccountChip
+        chosen={account}
+        reason={resolved.reason}
+        project={project ? { id: project.id, name: project.name } : null}
+        onPick={(id) => home.pickAccount(id)}
+      />
     {:else}
       <button type="button" class={chip} onclick={addAccount}>
         <UserPlus class="size-3.5 shrink-0 text-muted-foreground" />

@@ -4,18 +4,31 @@
 
 import { AddAccountFlow } from '$lib/accounts/flow.svelte';
 import { viewFromProfile } from '$lib/accounts/model';
-import { defaultProfile } from '$lib/chats';
+import {
+  accountContradiction,
+  defaultProfile,
+  resolveAccount,
+  type AccountInputs,
+  type AccountReason,
+} from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
-import type { Profile } from '$lib/ipc/client';
+import type { Profile, SessionListItem } from '$lib/ipc/client';
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
-import type {
-  CliInfo,
-  CommandError,
-  ProfileId,
-  ProfileView,
-  Result,
-  RuntimeStatus,
+import {
+  NO_ACCOUNT_SETTINGS,
+  type AccountKind,
+  type AccountSettings,
+  type CliInfo,
+  type CommandError,
+  type FolderRule,
+  type ProfileId,
+  type ProfileView,
+  type ProjectId,
+  type Result,
+  type RuntimeStatus,
+  type SessionId,
+  type TerminalCommand,
 } from '$lib/runtime/types';
 import type { NoticeStore } from './notices.svelte';
 
@@ -35,6 +48,10 @@ export class AccountsStore {
   busy = $state.raw<{ id: ProfileId; action: AccountAction } | null>(null);
   /** A re-sign-in that replaces the login the user's own terminal uses, waiting for "yes". */
   reloginConfirm = $state.raw<ProfileView | null>(null);
+  /** The folder rules and the project defaults (W3-04): what new chats start with. */
+  settings = $state.raw<AccountSettings>(NO_ACCOUNT_SETTINGS);
+  /** The chat whose "Continue in a terminal…" dialog is open. */
+  terminalFor = $state<SessionId | null>(null);
   /** The views were asked for once (`load`), whatever the answer. */
   #settled = $state(false);
   readonly flow: AddAccountFlow;
@@ -86,14 +103,110 @@ export class AccountsStore {
     return this.list.find((v) => v.profile.id === id);
   }
 
+  /** The project's own default account, if it has one (it may have been removed since). */
+  projectDefault(projectId: ProjectId | null): ProfileId | null {
+    if (!projectId) return null;
+    return this.settings.projectDefaults.find((d) => d.projectId === projectId)?.profileId ?? null;
+  }
+
+  /** What `resolveAccount` reads, for a new chat in `project` (the home composer). */
+  inputs(
+    pick: ProfileId | null,
+    project: { id: ProjectId; path: string } | null,
+    chats: readonly SessionListItem[],
+    saved: string | null,
+  ): AccountInputs<ProfileView> {
+    return {
+      views: this.list,
+      pick,
+      project,
+      projectDefaults: this.settings.projectDefaults,
+      rules: this.settings.rules,
+      chats,
+      saved,
+    };
+  }
+
+  /** A new chat's account and why (profiles.md 3.2): never from usage, limits or errors. */
+  resolve(inputs: AccountInputs<ProfileView>): { view: ProfileView; reason: AccountReason } | null {
+    return resolveAccount(inputs);
+  }
+
+  contradiction(inputs: AccountInputs<ProfileView>) {
+    return accountContradiction(inputs);
+  }
+
   async load(): Promise<void> {
     if (!this.#rt().available) return;
     try {
-      const result = await call(() => this.#rt().profiles.list());
+      const [result] = await Promise.all([call(() => this.#rt().profiles.list()), this.loadSettings()]);
       if (result.status === 'ok') this.views = result.data;
     } finally {
       this.#settled = true;
     }
+  }
+
+  /** The views only (Settings › Accounts reads them again when it opens). */
+  async loadViews(): Promise<void> {
+    if (!this.#rt().available) return;
+    const result = await call(() => this.#rt().profiles.list());
+    if (result.status === 'ok') this.views = result.data;
+  }
+
+  async loadSettings(): Promise<void> {
+    if (!this.#rt().available) return;
+    const result = await call(() => this.#rt().profiles.accountSettings());
+    if (result.status === 'ok') this.settings = result.data;
+  }
+
+  /**
+   * "Use <account> for every new chat in <project>" (the user's click; null clears it). It
+   * never changes the global default.
+   */
+  async setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<boolean> {
+    const result = await call(() => this.#rt().profiles.setProjectDefault(projectId, profileId));
+    if (result.status === 'error') {
+      this.#notices.push(
+        'error',
+        this.#t('account.error.projectDefault', { message: errorText(result.error) }),
+      );
+      return false;
+    }
+    this.settings = result.data;
+    return true;
+  }
+
+  /** Saves the folder rules; returns the refusal (shown in the editor) or null. */
+  async setRules(rules: FolderRule[]): Promise<CommandError | null> {
+    const result = await call(() => this.#rt().profiles.setRules(rules));
+    if (result.status === 'error') return result.error;
+    this.settings = result.data;
+    return null;
+  }
+
+  /** The kind the user confirms, with the organization answers. */
+  async setKind(id: ProfileId, kind: AccountKind, zdr: boolean | null, hipaa: boolean | null) {
+    const result = await call(() => this.#rt().profiles.setKind(id, kind, zdr, hipaa));
+    if (result.status === 'error') {
+      this.#notices.push('error', this.#t('account.error.kind', { message: errorText(result.error) }));
+      return false;
+    }
+    const view = result.data;
+    this.views = this.views.map((v) => (v.profile.id === id ? view : v));
+    return true;
+  }
+
+  /** "Continue in a terminal…": the command lines for the chat (a read). */
+  terminalCommand(id: SessionId): Promise<Result<TerminalCommand>> {
+    return call(() => this.#rt().sessions.terminalCommand(id));
+  }
+
+  openTerminal(id: SessionId): void {
+    this.terminalFor = id;
+  }
+
+  closeTerminal(): void {
+    this.terminalFor = null;
   }
 
   /** Both lists: the views here and the raw profiles of the sidebar and composer. */

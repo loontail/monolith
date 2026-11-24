@@ -11,7 +11,7 @@ import type { MockSession, MockWorld } from './world';
 
 /** The runtime's method namespaces, each filled by one or more areas. */
 export type RuntimeNamespace =
-  'profiles' | 'sessions' | 'trust' | 'interactions' | 'cli' | 'policy' | 'worktrees';
+  'profiles' | 'sessions' | 'trust' | 'interactions' | 'cli' | 'policy' | 'worktrees' | 'usage';
 export type RuntimeParts = { [K in RuntimeNamespace]?: Partial<Runtime[K]> };
 
 export interface MockArea {

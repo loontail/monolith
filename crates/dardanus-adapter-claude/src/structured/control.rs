@@ -11,7 +11,8 @@
 //!   a [`ReadRequest`] and sent only with a [`ReadGrant`]: the user's action, the launch's
 //!   one settings readback per process, or a view the user opened while it is visible
 //!   ([`ViewOpen`], decision D1 (a), W2-10), bounded by the subtype's rate
-//!   ([`ControlSubtype::min_interval`]).
+//!   ([`ControlSubtype::min_interval`]); a Usage view's reads also by the turn: one of
+//!   each kind on open and one after each finished turn ([`VIEW_READS`], W3-05).
 //!
 //! A subtype may need a capability from the init `capabilities` or a minimum CLI version
 //! ([`ControlSubtype::requirement`]). The client refuses one the running CLI does not offer
@@ -257,6 +258,12 @@ impl ViewOpen {
     }
 }
 
+/// The read-only kinds a Usage view (the panel's Usage tab, the context ring's popover)
+/// asks for, each at most once per process before its first finished turn and once after
+/// each finished turn (D1's rate for them: "on open and at most once per turn"; W3-05),
+/// on top of their [`ControlSubtype::min_interval`] floor.
+pub const VIEW_READS: &[ControlSubtype] = &[ControlSubtype::GetContextUsage, ControlSubtype::GetSettings];
+
 /// Why a read-only request may be sent now (module docs): the user's action, the launch's
 /// settings readback (once per process), or a visible view the user opened (D1 (a)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,6 +293,37 @@ impl ReadGrant {
     /// once per process, `None` after.
     pub(super) fn launch(proc: &Proc) -> Option<ReadGrant> {
         (!proc.launch_readback.swap(true, Ordering::AcqRel)).then_some(ReadGrant(ReadOrigin::Launch))
+    }
+}
+
+/// The turn rate of a Usage view's reads for one process (D1; W3-05): per kind of
+/// [`VIEW_READS`], the count of finished turns at its last read.
+#[derive(Debug, Default)]
+pub(super) struct ViewLedger {
+    turns: u64,
+    last: HashMap<ControlSubtype, u64>,
+}
+
+impl ViewLedger {
+    /// The process finished a turn (a `result`): each kind may be read once more.
+    pub(super) fn turn_ended(&mut self) {
+        self.turns += 1;
+    }
+
+    /// Whether a view may read `subtype` now (a kind of [`VIEW_READS`] not read since the
+    /// last finished turn, or never); records the read when it may.
+    fn take(&mut self, subtype: ControlSubtype) -> bool {
+        if !VIEW_READS.contains(&subtype) || self.last.get(&subtype) == Some(&self.turns) {
+            return false;
+        }
+        self.last.insert(subtype, self.turns);
+        true
+    }
+
+    /// A read [`ViewLedger::take`] allowed was not written (the subtype's floor refused it):
+    /// it may go out on the view's next call.
+    fn release(&mut self, subtype: ControlSubtype) {
+        self.last.remove(&subtype);
     }
 }
 
@@ -367,6 +405,9 @@ pub enum UserRequest {
     CancelAsyncMessage {
         message_uuid: String,
     },
+    /// "Check plan usage" (W3-05): the CLI calls the plan-usage endpoint for it, so only on
+    /// that click; `skip_behaviors` leaves out what Dardanus does not show.
+    GetUsage,
 }
 
 impl UserRequest {
@@ -379,6 +420,7 @@ impl UserRequest {
             UserRequest::StopTask { .. } => ControlSubtype::StopTask,
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
+            UserRequest::GetUsage => ControlSubtype::GetUsage,
         }
     }
 
@@ -404,6 +446,7 @@ impl UserRequest {
             UserRequest::CancelAsyncMessage { message_uuid } => {
                 json!({ "subtype": "cancel_async_message", "message_uuid": message_uuid })
             }
+            UserRequest::GetUsage => json!({ "subtype": "get_usage", "skip_behaviors": true }),
         }
     }
 }
@@ -412,6 +455,10 @@ impl UserRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReadRequest {
     GetSettings,
+    /// `get_context_usage` with `detail: "summary"`, always: the answer comes from the last
+    /// response's usage and local estimates. `full` makes token-count API calls; it has no
+    /// variant, so it cannot be built (ADR 0009).
+    GetContextUsage,
     /// An MCP App resource (`ui://` URIs; MCP Apps widgets, untrusted content).
     McpReadResource {
         server: String,
@@ -428,6 +475,7 @@ impl ReadRequest {
     pub fn subtype(&self) -> ControlSubtype {
         match self {
             ReadRequest::GetSettings => ControlSubtype::GetSettings,
+            ReadRequest::GetContextUsage => ControlSubtype::GetContextUsage,
             ReadRequest::McpReadResource { .. } => ControlSubtype::McpReadResource,
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
         }
@@ -445,6 +493,7 @@ impl ReadRequest {
     pub fn body(&self) -> Value {
         match self {
             ReadRequest::GetSettings => json!({ "subtype": "get_settings" }),
+            ReadRequest::GetContextUsage => json!({ "subtype": "get_context_usage", "detail": "summary" }),
             ReadRequest::McpReadResource { server, uri } => {
                 json!({ "subtype": "mcp_read_resource", "serverName": server, "uri": uri })
             }
@@ -930,8 +979,9 @@ impl ChatSession {
     }
 
     /// A read-only control request as part of the user's action (class
-    /// [`ControlClass::ReadOnly`]; decision D1 adds no other trigger yet). Nothing in the app
-    /// calls it yet: it is the route for later read-only requests. A subtype the running CLI
+    /// [`ControlClass::ReadOnly`]; an open view's reads go through [`ChatSession::view_reads`]
+    /// instead). Nothing in the app calls it yet: it is the route for later read-only
+    /// requests on a click. A subtype the running CLI
     /// does not offer is refused without a write; an error reply from the CLI is refused
     /// too; both publish `controlRequestRefused` and fail with that code.
     pub async fn read(&self, by: &UserAction, request: ReadRequest) -> Result<Value, CoreError> {
@@ -946,20 +996,111 @@ impl ChatSession {
             .client(&proc)
             .read(ReadGrant::from(by), request, self.shared.options.chat_control_timeout)
             .await;
-        match r {
-            Ok(v) => Ok(v),
-            Err(ControlError::Refused(e)) => {
+        r.map_err(|e| self.refusal(subtype, e))
+    }
+
+    /// The running process, once it is ready (none while it starts, after it ended, or
+    /// when Dardanus refused it).
+    fn ready_proc(&self) -> Option<Arc<Proc>> {
+        self.shared.current().filter(|p| *p.ready.borrow() && !*p.exited.borrow() && !p.refused.load(Ordering::Acquire))
+    }
+
+    /// A failed host request as the caller's error: the CLI's error reply publishes
+    /// `controlRequestRefused` (`cliError`); a subtype it does not offer published its own.
+    fn refusal(&self, subtype: ControlSubtype, e: ControlError) -> CoreError {
+        match e {
+            ControlError::Refused(e) => {
                 let message = stream::clean_text(stream::truncate(&e, 500).0);
                 self.shared.publish(vec![app_event(
                     &self.id,
                     EventKind::Other("controlRequestRefused".into()),
                     json!({ "subtype": subtype.wire(), "direction": "toCli", "reason": "cliError", "message": message }),
                 )]);
-                Err(policy("controlRequestRefused", message))
+                policy("controlRequestRefused", message)
             }
-            Err(e @ ControlError::NotOffered(_)) => Err(policy("controlRequestRefused", e)),
-            Err(e) => Err(policy("controlFailed", e)),
+            e @ ControlError::NotOffered(_) => policy("controlRequestRefused", e),
+            e => policy("controlFailed", e),
         }
+    }
+
+    /// The reads of a Usage view the user opened and that is on screen (decision D1 (a),
+    /// W3-05): the context breakdown (`get_context_usage {detail:"summary"}`, published as
+    /// `contextUsageReported`) and the effort the CLI applies (`get_settings`, `applied`
+    /// only, published as `settingsReported`). Each kind goes out with the view's grant
+    /// (`ReadGrant::from(&ViewOpen)`, its [`ControlSubtype::min_interval`] floor) and only
+    /// when the process's [`ViewLedger`] allows it: once on open and once after each
+    /// finished turn, however often the view calls. Nothing goes out while no process is
+    /// ready. Returns the kinds written now (one refused before a write is not).
+    pub async fn view_reads(&self, by: &ViewOpen) -> Vec<ControlSubtype> {
+        let Some(proc) = self.ready_proc() else { return Vec::new() };
+        let due: Vec<ControlSubtype> = {
+            let mut ledger = lock(&proc.view_reads);
+            VIEW_READS.iter().copied().filter(|s| ledger.take(*s)).collect()
+        };
+        if due.is_empty() {
+            return due;
+        }
+        tracing::debug!(session = %self.id, view = by.view(), ?due, "view reads");
+        let timeout = self.shared.options.chat_control_timeout;
+        let client = self.shared.client(&proc);
+        let read = |request: ReadRequest| {
+            let wanted = due.contains(&request.subtype());
+            let client = &client;
+            async move {
+                match wanted {
+                    true => Some(client.read(ReadGrant::from(by), request, timeout).await),
+                    false => None,
+                }
+            }
+        };
+        let (context, settings) = tokio::join!(read(ReadRequest::GetContextUsage), read(ReadRequest::GetSettings));
+        let mut out = Vec::new();
+        let mut written = Vec::new();
+        for (subtype, result) in [(ControlSubtype::GetContextUsage, context), (ControlSubtype::GetSettings, settings)] {
+            match result {
+                None => {}
+                Some(Ok(v)) => {
+                    written.push(subtype);
+                    out.push(if subtype == ControlSubtype::GetContextUsage {
+                        app_event(&self.id, EventKind::ContextUsageReported, stream::usage::context_usage(&v))
+                    } else {
+                        let e = effective_settings(&v);
+                        app_event(
+                            &self.id,
+                            EventKind::Other("settingsReported".into()),
+                            json!({ "effort": e.effort, "ultracode": e.ultracode }),
+                        )
+                    });
+                }
+                // Refused by the floor before a write: this turn's read may go out later.
+                Some(Err(ControlError::TooSoon)) => lock(&proc.view_reads).release(subtype),
+                // Refused before a write; `controlRequestRefused` is out.
+                Some(Err(ControlError::NotOffered(_))) => {}
+                Some(Err(e)) => {
+                    written.push(subtype);
+                    let e = self.refusal(subtype, e);
+                    tracing::debug!(session = %self.id, error = %e, subtype = subtype.wire(), "view read failed");
+                }
+            }
+        }
+        self.shared.publish(out);
+        written
+    }
+
+    /// "Check plan usage" (W3-05): `get_usage`, only on that click, because the CLI calls
+    /// the plan-usage endpoint for it (class [`ControlClass::UserAction`]; hard constraint
+    /// 12: Dardanus itself calls nothing). The reply's windows are published as
+    /// `planUsageReported` ([`stream::usage::plan_usage`]) and returned; everything else in
+    /// it is dropped unread.
+    pub async fn check_plan_usage(&self) -> Result<Value, CoreError> {
+        let by = UserAction::clicked("session_check_plan_usage");
+        let proc = self.ready_proc().ok_or_else(|| policy("notRunning", "no process runs"))?;
+        let r =
+            self.shared.client(&proc).user(&by, UserRequest::GetUsage, self.shared.options.chat_control_timeout).await;
+        let reply = r.map_err(|e| self.refusal(ControlSubtype::GetUsage, e))?;
+        let usage = stream::usage::plan_usage(&reply);
+        self.shared.publish(vec![app_event(&self.id, EventKind::Other("planUsageReported".into()), usage.clone())]);
+        Ok(usage)
     }
 
     /// The control-protocol interrupt, only while a turn runs, once per turn (spec §4).
@@ -1047,6 +1188,7 @@ mod tests {
             UserRequest::BackgroundTasks { tool_use_id: None },
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
             UserRequest::CancelAsyncMessage { message_uuid: "u1".into() },
+            UserRequest::GetUsage,
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
@@ -1054,6 +1196,7 @@ mod tests {
         }
         let read = [
             ReadRequest::GetSettings,
+            ReadRequest::GetContextUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s/w".into() },
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
         ];
@@ -1107,6 +1250,8 @@ mod tests {
             ControlSubtype::SetPermissionMode,
             ControlSubtype::ApplyFlagSettings,
             ControlSubtype::GetSettings,
+            ControlSubtype::GetContextUsage,
+            ControlSubtype::GetUsage,
         ];
         for s in today {
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
@@ -1207,6 +1352,15 @@ mod tests {
             wire("r1", ReadRequest::GetTaskOutput { task_id: "bash_1".into() }.body()),
             "{\"request\":{\"subtype\":\"get_task_output\",\"task_id\":\"bash_1\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-05: the context breakdown in its `summary` detail, and the plan usage.
+        assert_eq!(
+            wire("r1", ReadRequest::GetContextUsage.body()),
+            "{\"request\":{\"detail\":\"summary\",\"subtype\":\"get_context_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::GetUsage.body()),
+            "{\"request\":{\"skip_behaviors\":true,\"subtype\":\"get_usage\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
         // W2-04: "Default" while running resets the model; Stop drops the queued messages.
         assert_eq!(
             wire("r1", UserRequest::SetModel { model: None }.body()),
@@ -1227,6 +1381,7 @@ mod tests {
         assert_eq!(ControlSubtype::SetMaxThinkingTokens.class(), ControlClass::UserAction);
         let reads = [
             ReadRequest::GetSettings,
+            ReadRequest::GetContextUsage,
             ReadRequest::McpReadResource { server: "s".into(), uri: "ui://s".into() },
             ReadRequest::GetTaskOutput { task_id: "b".into() },
         ];
@@ -1236,6 +1391,7 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::GetUsage,
         ];
         assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         // A `UserRequest` goes out only through `ControlClient::user`, which takes the proof.
@@ -1298,6 +1454,7 @@ mod tests {
                     "apply_settings",
                     "interrupt_turn",
                     "stop_process",
+                    "check_plan_usage",
                 ],
             ),
             (".send_initialize(", &["spawn"]),
@@ -1333,6 +1490,51 @@ mod tests {
                 }
             }
             assert!(seen > 0, "{needle} is used somewhere");
+        }
+    }
+
+    /// D1 (ADR 0009): an open view reads each kind once on open and once per finished turn,
+    /// whatever it asks for and however often; only `get_context_usage` and `get_settings`.
+    #[test]
+    fn an_open_view_reads_each_kind_once_per_turn() {
+        let mut ledger = ViewLedger::default();
+        assert!(ledger.take(ControlSubtype::GetContextUsage), "on open");
+        assert!(ledger.take(ControlSubtype::GetSettings), "on open");
+        for _ in 0..5 {
+            assert!(!ledger.take(ControlSubtype::GetContextUsage), "not again before a turn ends");
+            assert!(!ledger.take(ControlSubtype::GetSettings));
+        }
+        ledger.turn_ended();
+        assert!(ledger.take(ControlSubtype::GetContextUsage), "once after the turn");
+        assert!(!ledger.take(ControlSubtype::GetContextUsage));
+        // Two turns with no view call in between: still one.
+        ledger.turn_ended();
+        ledger.turn_ended();
+        assert!(ledger.take(ControlSubtype::GetSettings));
+        assert!(!ledger.take(ControlSubtype::GetSettings));
+        // Every other kind: never from a view (D1's other rates come with their views).
+        for s in ControlSubtype::ALL.iter().filter(|s| !VIEW_READS.contains(s)) {
+            assert!(!ledger.take(*s), "{s:?}");
+        }
+        assert_eq!(VIEW_READS, [ControlSubtype::GetContextUsage, ControlSubtype::GetSettings]);
+        assert!(VIEW_READS.iter().all(|s| s.class() == ControlClass::ReadOnly));
+        // A read the floor refused before a write is not used up.
+        ledger.turn_ended();
+        assert!(ledger.take(ControlSubtype::GetContextUsage));
+        ledger.release(ControlSubtype::GetContextUsage);
+        assert!(ledger.take(ControlSubtype::GetContextUsage));
+        assert!(!ledger.take(ControlSubtype::GetContextUsage));
+        // Their floor (ADR 0009) applies too.
+        assert!(VIEW_READS.iter().all(|s| s.min_interval().is_some()));
+    }
+
+    /// `detail: "full"` makes token-count API calls (TS:962-975): nothing can build it.
+    #[test]
+    fn get_context_usage_is_pinned_to_summary() {
+        assert_eq!(ReadRequest::GetContextUsage.body(), json!({ "subtype": "get_context_usage", "detail": "summary" }));
+        for (path, code) in production_sources() {
+            assert!(!code.contains(concat!("\"detail\": \"fu", "ll\"")), "{path}");
+            assert!(!code.contains(concat!("\"fu", "ll\"")), "no \"full\" literal in {path}");
         }
     }
 }
