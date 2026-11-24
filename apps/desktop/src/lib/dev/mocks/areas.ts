@@ -5,6 +5,7 @@
 import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
+import { attachments } from './attachments';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
@@ -23,6 +24,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   session,
   composer,
   chat,
+  attachments,
   activity,
   cards,
   trust,

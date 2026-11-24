@@ -170,6 +170,11 @@ export interface SessionPort {
    * call waits for them to end; the caller then retries its launch once, on the same click.
    */
   stopIdle(profileId: ProfileId, sessionIds: SessionId[]): Promise<Result<StopIdleResult>>;
+  /**
+   * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
+   * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
+   */
+  thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
 }
 
 export interface TrustPort {

@@ -167,6 +167,7 @@ fn migrations_are_idempotent_and_versioned() -> TestResult {
         "rate_limits",
         "search_docs",
         "search_fts",
+        "attachments",
     ] {
         let found =
             count(&store, &format!("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = '{table}'"));
@@ -1097,5 +1098,99 @@ fn search_over_1000_sessions_is_fast() -> TestResult {
     eprintln!("perf: list_sessions -> {} rows in {took:?}", rows.len());
     assert_eq!(rows.len(), SESSIONS);
     assert!(took < Duration::from_millis(200), "list_sessions took {took:?}");
+    Ok(())
+}
+
+// Attachment index (W2-09)
+
+fn image(session: &str, hash_seed: &str, origin: AttachmentOrigin, original: u64, at: i64) -> AttachmentRow {
+    use std::fmt::Write as _;
+    let mut hash = String::new();
+    for b in hash_seed.bytes().cycle().take(32) {
+        let _ = write!(hash, "{:02x}", b);
+    }
+    AttachmentRow {
+        session_id: sid(session),
+        hash,
+        origin,
+        media_type: "image/png".into(),
+        bytes: original,
+        original_bytes: Some(original),
+        thumb_bytes: Some(10),
+        width: Some(1920),
+        height: Some(1080),
+        created_at: Timestamp(at),
+    }
+}
+
+#[test]
+fn the_attachment_index_merges_records_of_one_hash() -> TestResult {
+    let store = seeded()?;
+    let tool = image("s1", "shot", AttachmentOrigin::Tool, 500, 100);
+    store.put_attachment(&tool)?;
+    // The same image sent by the user later: one row, first age kept, origin user.
+    store.put_attachment(&AttachmentRow {
+        origin: AttachmentOrigin::User,
+        created_at: Timestamp(900),
+        ..tool.clone()
+    })?;
+    let rows = store.attachments(&sid("s1"))?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].origin, rows[0].created_at), (AttachmentOrigin::User, Timestamp(100)));
+    // A tool record does not turn it back into a tool image.
+    store.put_attachment(&tool)?;
+    assert_eq!(store.attachment(&sid("s1"), &tool.hash)?.unwrap().origin, AttachmentOrigin::User);
+    // Evicted, then stored again.
+    store.set_attachment_files(&sid("s1"), &tool.hash, None, Some(10))?;
+    assert_eq!(store.attachment(&sid("s1"), &tool.hash)?.unwrap().original_bytes, None);
+    store.put_attachment(&AttachmentRow { thumb_bytes: None, ..tool.clone() })?;
+    let row = store.attachment(&sid("s1"), &tool.hash)?.unwrap();
+    assert_eq!((row.original_bytes, row.thumb_bytes), (Some(500), Some(10)));
+    assert!(matches!(store.set_attachment_files(&sid("s2"), &tool.hash, None, None), Err(StoreError::NotFound(_))));
+    // Other chats are apart; rows read oldest first.
+    store.put_attachment(&image("s2", "b", AttachmentOrigin::Tool, 7, 50))?;
+    store.put_attachment(&image("s2", "a", AttachmentOrigin::Tool, 7, 60))?;
+    let s2: Vec<i64> = store.attachments(&sid("s2"))?.iter().map(|r| r.created_at.0).collect();
+    assert_eq!(s2, [50, 60]);
+    assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_attachment_index_refuses_bad_hashes_and_unknown_chats() -> TestResult {
+    let store = seeded()?;
+    for bad in ["", "abc", "../../etc/passwd", &"A".repeat(64), &format!("{}/", "a".repeat(63))] {
+        let row = AttachmentRow { hash: bad.to_string(), ..image("s1", "x", AttachmentOrigin::Tool, 1, 1) };
+        assert!(matches!(store.put_attachment(&row), Err(StoreError::Invalid(_))), "{bad}");
+    }
+    // The schema checks too.
+    let raw = store.lock().execute(
+        "INSERT INTO attachments (session_id, hash, origin, media_type, bytes, created_at) VALUES ('s1', ?1, 'tool', 'image/png', 1, 1)",
+        [format!("../{}", "a".repeat(61))],
+    );
+    assert!(raw.is_err());
+    let row = image("nope", "x", AttachmentOrigin::Tool, 1, 1);
+    assert!(matches!(store.put_attachment(&row), Err(StoreError::NotFound(_))));
+    Ok(())
+}
+
+#[test]
+fn attachments_follow_chat_deletion_and_retention() -> TestResult {
+    let store = seeded()?;
+    store.put_attachment(&image("s1", "old", AttachmentOrigin::Tool, 1, 100))?;
+    store.put_attachment(&image("s1", "new", AttachmentOrigin::User, 1, 900))?;
+    store.put_attachment(&image("s2", "old2", AttachmentOrigin::User, 1, 100))?;
+    store.put_attachment(&image("s3", "beta", AttachmentOrigin::Tool, 1, 100))?;
+    // Retention of profile alpha before 500: s1's and s2's old images, not beta's.
+    let mut gone = store.purge_attachments_older_than(&ProfileId::new("alpha"), Timestamp(500))?;
+    gone.sort();
+    let sessions: Vec<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(sessions, ["s1", "s2"]);
+    assert_eq!(store.attachments(&sid("s1"))?.len(), 1);
+    assert_eq!(store.attachments(&sid("s3"))?.len(), 1);
+    // Deleting a chat drops its rows.
+    store.delete_session(&sid("s1"))?;
+    assert_eq!(count(&store, "SELECT count(*) FROM attachments WHERE session_id = 's1'"), 0);
+    assert_eq!(count(&store, "SELECT count(*) FROM attachments"), 1);
     Ok(())
 }

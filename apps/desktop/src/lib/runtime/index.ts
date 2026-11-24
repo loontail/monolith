@@ -47,6 +47,7 @@ export const notConnected: Runtime = {
     rename: refuse,
     idleChats: refuse,
     stopIdle: refuse,
+    thumbnail: refuse,
   },
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },

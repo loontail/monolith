@@ -292,6 +292,7 @@ export const ipcRuntime: Runtime = {
     rename: (sessionId, title) => run(() => commands.chatRename(sessionId, title)),
     idleChats: (profileId) => run(() => commands.profileIdleChats(profileId)),
     stopIdle: (profileId, sessionIds) => run(() => commands.profileStopIdleChats(profileId, sessionIds)),
+    thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
   },
   trust: {
     status: (projectId, sessionId) =>

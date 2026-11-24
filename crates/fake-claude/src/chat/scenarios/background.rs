@@ -125,7 +125,8 @@ impl Chat {
         let uuid = self.s.uuid();
         emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": b.tool_use_id, "agent_id": b.task_id,
                       "session_id": self.s.session_id, "uuid": uuid }));
-        self.tool_result(&read, json!("1\t[workspace]\n"), false, Some(&b.tool_use_id), Value::Null);
+        let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
+        self.tool_result(&read, json!(content), false, Some(&b.tool_use_id), super::results::read_text(&path, content));
         let status = end_status();
         let ms = b.started.elapsed().as_millis() as u64;
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "patch": { "status": status } }));

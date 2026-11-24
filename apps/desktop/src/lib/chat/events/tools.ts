@@ -1,6 +1,7 @@
 // Tool calls, subagents and the todo list (chat-structured.md 2).
 
 import type { Value } from '$lib/ipc/client';
+import { imageRefs, structuredOf, type ImageRef, type StructuredResult } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
 
@@ -46,6 +47,10 @@ export interface ToolResult {
   /** Cut for storage (e.g. at 64 KiB). */
   truncated: boolean;
   bytes: number;
+  /** Images the result carried, stored by hash (W2-09). */
+  images?: ImageRef[];
+  /** The CLI's structured output, projected and version-tagged (W2-09); null when unknown. */
+  structured?: StructuredResult | null;
 }
 
 /**
@@ -171,7 +176,7 @@ export const toolParsers: EventParsers<ToolEvent> = {
       mcpServer: str(p.mcpServer) ?? str(obj(p.mcpServer)?.name),
     };
   },
-  toolCallFinished: ({ p, base }) => {
+  toolCallFinished: ({ p, base, event }) => {
     const toolUseId = text(p.toolUseId);
     if (!toolUseId) return null;
     const r = obj(p.result);
@@ -184,6 +189,8 @@ export const toolParsers: EventParsers<ToolEvent> = {
         text: resultText,
         truncated: r?.truncated === true,
         bytes: num(r?.bytes) ?? resultText.length,
+        images: imageRefs(r?.attachments, event.sessionId),
+        structured: structuredOf(p.structured),
       },
       durationMs: num(p.durationMs),
       background: backgroundOf(p.background),

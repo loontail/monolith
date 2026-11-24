@@ -371,6 +371,7 @@ impl Chat {
             "session_id": self.s.session_id,
             "uuid": self.s.uuid()
         });
+        let structured = super::scenarios::shaped(structured);
         if !is_error && !structured.is_null() {
             msg["tool_use_result"] = structured;
         }

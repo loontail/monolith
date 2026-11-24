@@ -630,6 +630,7 @@ async fn remove_profile(rt: &Arc<Runtime>, profile_id: ProfileId) -> Result<(), 
         })?;
         if sessions.is_empty() {
             db.delete_profile(&profile_id)?;
+            crate::attachments::remove_profile(&rt2.adapter.config().paths, &profile_id);
             let _ = rt2.store.setting_set(&state_key(&profile_id), &serde_json::Value::Null);
         } else {
             let mut p = profile;

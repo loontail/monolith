@@ -548,6 +548,7 @@ impl ChatShared {
             m.map(&v, ts)
         };
         let mut events = mapped.events;
+        self.keep_attachments(mapped.attachments, &mut events).await;
         let mut out_after: Vec<Event> = Vec::new();
         let mut refuse: Option<(String, String)> = None;
         {
@@ -983,7 +984,7 @@ impl ChatSession {
     /// `origin: {kind: "human"}`. Starts (resumes) the process first when none runs.
     /// `Queued` while a turn runs or a card is open: the CLI queues it.
     pub async fn send(&self, msg: ChatMessage) -> Result<SendOutcome, CoreError> {
-        let (blocks, attachments) = content_blocks(&msg)?;
+        let MessageParts { blocks, listed: attachments, images } = message_parts(&msg)?;
         let _one = self.shared.launch_lock.lock().await;
         if lock(&self.shared.state).faulted {
             return Ok(SendOutcome::Held("internalError".into()));
@@ -1032,6 +1033,7 @@ impl ChatSession {
         );
         prompt.item_id = Some(dardanus_core::ItemId::new(uuid.clone()));
         let mut out = vec![prompt];
+        self.shared.keep_attachments(images, &mut out).await;
         {
             let mut st = lock(&self.shared.state);
             st.turn_running = true;

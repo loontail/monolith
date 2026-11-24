@@ -9,13 +9,15 @@
 //! implemented by the store task.
 //!
 //! Implementation notes:
-//! - Schema: `migrations/0001_initial.sql`. Domain structs are stored whole as JSON next
-//!   to denormalized, indexed columns (ids, status, archived, timestamps, path key); one
-//!   write path per table keeps the two in step.
+//! - Schema: `migrations/0001_initial.sql`; the attachment index is
+//!   `migrations/0003_w2-09_attachments.sql` ([`AttachmentRow`]). Domain structs are
+//!   stored whole as JSON next to denormalized, indexed columns (ids, status, archived,
+//!   timestamps, path key); one write path per table keeps the two in step.
 //! - Every write runs in an IMMEDIATE transaction, so a second connection to the same file
 //!   (another process) waits on `busy_timeout` instead of failing on a lock upgrade.
 //! - Deletes are idempotent; updates of a missing row return [`StoreError::NotFound`].
 
+mod attachments;
 mod codec;
 mod fts;
 mod migrations;
@@ -33,6 +35,7 @@ use dardanus_core::{
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+pub use crate::attachments::{AttachmentOrigin, AttachmentRow};
 use crate::codec::{enum_from_text, enum_text, join_tagged, now_ms, path_key, path_text, split_tagged, to_i64, to_u64};
 
 #[derive(Debug, thiserror::Error)]
@@ -614,6 +617,7 @@ impl Store {
     ///
     /// Events by `ts`; interactions (answered, expired, handed back) by when the store
     /// first saw them; open ones stay. Sessions themselves and their `last_event_at` stay.
+    /// Attachments: [`Store::purge_attachments_older_than`] (their files need deleting).
     pub fn purge_older_than(&self, profile: &ProfileId, before: Timestamp) -> Result<u64> {
         let open = enum_text(&InteractionState::Open)?;
         self.write(|conn| {
