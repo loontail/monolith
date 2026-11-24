@@ -293,6 +293,16 @@ impl Workspace {
         self.find(id).ok().map(|(r, _)| r.info())
     }
 
+    /// The scope a root belongs to.
+    pub fn root_scope(&self, id: &RootId) -> Option<String> {
+        self.find(id).ok().map(|(r, _)| r.scope.clone())
+    }
+
+    /// Decodes parts of the text `sample` is taken from, with the user's locale as a hint.
+    pub fn decoder(&self, sample: &[u8]) -> text::Decoder {
+        text::Decoder::for_sample(sample, self.tld.as_deref())
+    }
+
     /// Forgets a scope's roots (a chat or project was removed): their tokens, capability
     /// URLs, indexes and watchers go too.
     pub fn forget_scope(&self, scope: &str) {
