@@ -594,6 +594,7 @@ export const chat: MockArea = {
               lastSeq: replay.at(-1)?.seq ?? afterSeq,
               running: s.running,
               options: s.options as unknown as Value,
+              bypassOptIn: s.bypassOptIn,
             },
             source: 'app',
             raw: null,

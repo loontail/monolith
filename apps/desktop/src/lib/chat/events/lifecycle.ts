@@ -2,8 +2,8 @@
 // state, the process starting and exiting, the end of a replay, warnings and API retries.
 
 import type { Value } from '$lib/ipc/client';
-import type { ChatOptions, PermissionMode, SessionStatus } from '$lib/runtime/types';
-import { PERMISSION_MODES } from '$lib/runtime/types';
+import type { ChatMode, ChatOptions, SessionStatus } from '$lib/runtime/types';
+import { CHAT_MODES } from '$lib/runtime/types';
 import { isEffort } from '../models';
 import type { McpServer } from './extensions';
 import { list, num, obj, str, strings, text, type Obj } from './read';
@@ -27,7 +27,11 @@ export type LifecycleEvent =
     }
   | { type: 'status'; state: ChatState; reason: string | null }
   | { type: 'warning'; code: string; message: string | null }
-  | { type: 'processStarted' }
+  | {
+      type: 'processStarted';
+      /** What the launch did about bypass (W3-03): the opt-in it saw and its flag. */
+      bypass?: { optIn: boolean; flag: boolean };
+    }
   | {
       type: 'processExited';
       exitCode: number | null;
@@ -39,7 +43,14 @@ export type LifecycleEvent =
       refused: string | null;
     }
   | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
-  | { type: 'replayDone'; lastSeq: number; running: boolean; options: ChatOptions | null };
+  | {
+      type: 'replayDone';
+      lastSeq: number;
+      running: boolean;
+      options: ChatOptions | null;
+      /** The chat's bypass opt-in (W3-03; never part of the options), when the runtime said. */
+      bypassOptIn?: boolean;
+    };
 
 /** The state of a `statusChanged` payload: the spec's `{state}`, or a stored SessionStatus. */
 export function stateOf(p: Obj): ChatState | null {
@@ -87,7 +98,7 @@ export function optionsOf(v: Value | undefined): ChatOptions | null {
   const mode = str(o.permissionMode);
   return {
     model: str(o.model),
-    permissionMode: PERMISSION_MODES.includes(mode as PermissionMode) ? (mode as PermissionMode) : null,
+    permissionMode: CHAT_MODES.includes(mode as ChatMode) ? (mode as ChatMode) : null,
     effort: isEffort(o.effort) ? o.effort : null,
     ultracode: typeof o.ultracode === 'boolean' ? o.ultracode : null,
     // The chat's Folders, when it has a list (W2-06).
@@ -125,7 +136,14 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     code: text(p.code) || 'other',
     message: str(p.message),
   }),
-  processStarted: ({ base }) => ({ ...base, type: 'processStarted' }),
+  processStarted: ({ p, base }) => {
+    const b = obj(p.bypass);
+    return {
+      ...base,
+      type: 'processStarted',
+      ...(b ? { bypass: { optIn: b.optIn === true, flag: b.flag === true } } : {}),
+    };
+  },
   processExited: ({ p, base }) => ({
     ...base,
     type: 'processExited',
@@ -147,5 +165,6 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     lastSeq: num(p.lastSeq) ?? 0,
     running: p.running === true,
     options: optionsOf(p.options),
+    ...(typeof p.bypassOptIn === 'boolean' ? { bypassOptIn: p.bypassOptIn } : {}),
   }),
 };

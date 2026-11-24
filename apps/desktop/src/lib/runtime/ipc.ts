@@ -298,6 +298,7 @@ export const ipcRuntime: Runtime = {
         () => commands.sessionOptions(sessionId),
         (o) => optionsOf(o as unknown as Value) ?? { ...DEFAULT_OPTIONS },
       ),
+    setBypassOptIn: (sessionId, on) => run(() => commands.sessionSetBypassOptIn(sessionId, on)),
     applySettings: (sessionId, settings) =>
       map(
         () =>

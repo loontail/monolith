@@ -4,8 +4,8 @@
 // from a user action (Enter, a click): nothing here sends, retries, resumes or answers on
 // its own (hard constraint 4). Events only update what the UI shows (constraint 11).
 //
-// Sub-stores (W2-00b): cards, options, home, activity and extensions each live in their own
-// file with their part of a chat's state (`session.parts`) and their events; this store
+// Sub-stores (W2-00b): cards, options, home, activity, extensions and bypass each live in
+// their own file with their part of a chat's state (`session.parts`) and their events; this store
 // keeps the lifecycle (open, send, controls, the trust gate) and the public API, which
 // forwards to them. A new sub-store is a SessionPart plus one line in `#parts`.
 
@@ -27,7 +27,7 @@ import {
   type InteractionAnswer,
   type ModelInfo,
   type OutgoingMessage,
-  type PermissionMode,
+  type ChatMode,
   type ProfileId,
   type ProjectId,
   type Result,
@@ -40,6 +40,7 @@ import {
 import { needsTrust } from '$lib/sessions/state';
 import { ActivityStore, SessionActivity } from './activity.svelte';
 import { AlertsStore, SessionAlerts } from './alerts.svelte';
+import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
@@ -60,6 +61,7 @@ export class LiveSession {
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
     alerts: new SessionAlerts(),
+    bypass: new SessionBypass(),
   };
   /** The live state from the runtime; null until it reports one. */
   state = $state<ChatState | null>(null);
@@ -215,6 +217,7 @@ export class SessionsStore {
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
   readonly alerts: AlertsStore;
+  readonly bypass: BypassStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -247,7 +250,8 @@ export class SessionsStore {
     this.activity = new ActivityStore();
     this.extensions = new ExtensionsStore();
     this.alerts = new AlertsStore();
-    this.#parts = [this.cards, this.options, this.activity, this.extensions, this.alerts];
+    this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
+    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
   }
 
   get available(): boolean {
@@ -324,7 +328,7 @@ export class SessionsStore {
     return this.options.setModel(id, model);
   }
 
-  setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+  setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
     return this.options.setPermissionMode(id, mode);
   }
 

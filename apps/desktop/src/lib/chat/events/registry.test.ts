@@ -62,6 +62,7 @@ describe('event parser registry (W2-00b)', () => {
         'foldersChanged',
         'effortChanged',
         'commandsChanged',
+        'bypassChanged',
       ].sort(),
     );
   });

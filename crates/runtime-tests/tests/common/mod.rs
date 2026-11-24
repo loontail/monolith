@@ -455,6 +455,7 @@ impl Harness {
                 resume: false,
                 ultracode: false,
                 add_dirs: vec![],
+                bypass_opt_in: false,
             })
             .unwrap();
         let rec = Recorder::of(&chat);

@@ -168,9 +168,12 @@ export const commands = {
 	 */
 	sessionSetModel: (sessionId: SessionId, model: string | null, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_model", { sessionId, model }, options)),
 	/**
-	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
-	 *  while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
-	 *  running CLI does not take it (`auto` on a model without it).
+	 *  The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
+	 *  `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+	 *  process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
+	 *  the running CLI does not take it (`auto` on a model without it, bypass under a policy
+	 *  Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
+	 *  where the place or the policy blocks bypass (`bypassUnavailable`).
 	 */
 	sessionSetPermissionMode: (sessionId: SessionId, mode: string, options?: InvokeOptions) => typedError<ApplyResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_set_permission_mode", { sessionId, mode }, options)),
 	/**
@@ -218,6 +221,16 @@ export const commands = {
 	 *  in those chats are asked again when they resume (the dialog says so, L21).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
+	/**
+	 *  Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
+	 *  confirmation dialog, which the UI shows each time, or "Turn off". On is refused
+	 *  (`bypassUnavailable`, with the reason) unless the chat runs in a Dardanus worktree that
+	 *  was not removed and the policy read now allows bypass; a chat of a removed worktree is
+	 *  refused with `worktreeRemoved` like any option change. Nothing is written to the CLI for
+	 *  "on"; "off" leaves Bypass for Manual on the same click. A running process launched with
+	 *  the other setting restarts at the next message.
+	 */
+	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -389,6 +402,19 @@ export type BuildInfo_Serialize = {
 	tauriVersion: string,
 	/**  The WebView2 runtime version, when it can be read. */
 	webviewVersion: string | null,
+};
+
+/**  What `session_set_bypass_opt_in` did. */
+export type BypassResult = {
+	/**  The chat's opt-in now. */
+	optIn: boolean,
+	/**
+	 *  A process runs that was launched with the other setting: it restarts at the next
+	 *  message sent while it is idle (approvals given in it will be asked again).
+	 */
+	restartAtNextMessage: boolean,
+	/**  The chat's permission mode now (turning the opt-in off leaves Bypass for Manual). */
+	permissionMode: string,
 };
 
 /**  The chat's launch options (spec §4); `None` leaves the CLI's default. */
@@ -1492,6 +1518,11 @@ export type SessionListItem_Deserialize = {
 	runningSubagents: number,
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
+	/**
+	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions. The sidebar marks it.
+	 */
+	bypass: boolean,
 };
 
 /**  One sidebar row (mirrors `dardanus_store::SessionRow`, which has no specta derive). */
@@ -1505,6 +1536,11 @@ export type SessionListItem_Serialize = {
 	runningSubagents: number,
 	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
 	interrupted: boolean,
+	/**
+	 *  A bypass chat (W3-03): a worktree chat with the bypass opt-in whose last pick is
+	 *  Bypass permissions. The sidebar marks it.
+	 */
+	bypass: boolean,
 };
 
 /**  What `session_start` returns. */
