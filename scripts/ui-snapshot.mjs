@@ -834,6 +834,39 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W2-11 live (docs/design/worktrees.md): a worktree chat on live-project's scratch
+  // repository (a git repository with a commit), then its removal. Trust is asked twice:
+  // for the project folder (git runs its hooks) and for the new worktree's own folder.
+  'live-worktree': async (page) => {
+    await page.locator('[data-worktree-chip]').click();
+    await pause(page, 1500);
+    await startFromHome(page, 'Hello from a worktree', 1500);
+    const review = page.getByRole('button', { name: /^Review folder/ });
+    if (await review.isVisible()) {
+      await review.click();
+      await pause(page, 1200);
+      await page.getByRole('button', { name: 'Trust this folder' }).click();
+      await pause(page, 1500);
+    }
+    await page.getByRole('button', { name: 'Create and start' }).click();
+    await pause(page, 4000);
+    await page.getByRole('button', { name: 'Trust this folder' }).click();
+    await pause(page, 5000);
+  },
+  'live-worktree-remove': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    // A running chat blocks the removal: stop it first (the user's click).
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 2500);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /Remove worktree/ }).click();
+    await pause(page, 1500);
+    await page.getByRole('checkbox', { name: /Checked/ }).click();
+    await pause(page);
+    await page.getByRole('button', { name: 'Remove worktree' }).click();
+    await pause(page, 2500);
+  },
   // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
   // thinking row, and the Working row after an approval.
   'live-model-menu': async (page) => {
