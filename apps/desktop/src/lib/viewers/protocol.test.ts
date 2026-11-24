@@ -88,6 +88,21 @@ describe('the parent to frame messages', () => {
     expect(cmd({ name: 'find', query: 'x'.repeat(600), previous: false, again: true })).toBeNull();
     expect(cmd({ name: 'print' })).toBeNull();
   });
+
+  it('reads the 3D page’s commands (W5-04)', () => {
+    const cmd = (command: unknown) => parseToFrame({ v: 1, type: 'command', doc: 1, command });
+    expect(cmd({ name: 'fit' })).toMatchObject({ command: { name: 'fit' } });
+    for (const name of ['wireframe', 'grid', 'axes']) {
+      expect(cmd({ name, on: true })).toMatchObject({ command: { name, on: true } });
+      expect(cmd({ name, on: 1 })).toBeNull();
+    }
+    expect(cmd({ name: 'background', to: 'light' })).not.toBeNull();
+    expect(cmd({ name: 'background', to: 'url(x)' })).toBeNull();
+    expect(cmd({ name: 'up', axis: 'z' })).not.toBeNull();
+    expect(cmd({ name: 'up', axis: 'x' })).toBeNull();
+    expect(cmd({ name: 'notes', show: true })).not.toBeNull();
+    expect(cmd({ name: 'notes' })).toBeNull();
+  });
 });
 
 describe('the frame to parent messages', () => {
@@ -124,6 +139,70 @@ describe('the frame to parent messages', () => {
     for (const type of ['invoke', 'navigate', 'write', 'prompt', 'send', 'open']) {
       expect(parseFromFrame({ v: 1, type, doc: 1 }), type).toBeNull();
     }
+  });
+
+  it('reads a model’s facts: numbers only (W5-04)', () => {
+    const model = {
+      v: 1,
+      type: 'model',
+      doc: 1,
+      format: 'glb',
+      triangles: 12,
+      vertices: 24,
+      points: 0,
+      meshes: 1,
+      materials: 1,
+      textures: 0,
+      size: [1, 2.5, 3],
+      metersPerUnit: 1,
+      grid: 0.5,
+      noted: 2,
+      dropped: 0,
+    };
+    expect(parseFromFrame(model)).toEqual(model);
+    expect(parseFromFrame({ ...model, metersPerUnit: null })).toMatchObject({ metersPerUnit: null });
+    expect(parseFromFrame({ ...model, extra: '<b>' }), 'unknown fields are dropped').toEqual(model);
+    for (const bad of [
+      { format: '<b>' },
+      { format: 'dae' },
+      { triangles: -1 },
+      { triangles: 1.5 },
+      { triangles: '12' },
+      { vertices: 1e13 },
+      { size: [1, 2] },
+      { size: [1, 2, Number.NaN] },
+      { size: [1, 2, Number.POSITIVE_INFINITY] },
+      { size: ['1', 2, 3] },
+      { metersPerUnit: 0 },
+      { metersPerUnit: 'm' },
+      { grid: -1 },
+      { noted: null },
+      { dropped: undefined },
+    ])
+      expect(parseFromFrame({ ...model, ...bad }), JSON.stringify(bad)).toBeNull();
+    const view = {
+      v: 1,
+      type: 'modelView',
+      doc: 1,
+      wireframe: false,
+      grid: true,
+      axes: true,
+      background: 'theme',
+      up: 'z',
+      notes: false,
+    };
+    expect(parseFromFrame(view)).toEqual(view);
+    expect(parseFromFrame({ ...view, background: 'red' })).toBeNull();
+    expect(parseFromFrame({ ...view, up: 'w' })).toBeNull();
+    expect(parseFromFrame({ ...view, grid: 'yes' })).toBeNull();
+    const limit = { v: 1, type: 'limit', doc: 1, what: 'triangles', value: 9, cap: 5 };
+    expect(parseFromFrame(limit)).toEqual(limit);
+    expect(parseFromFrame({ ...limit, what: 'money' })).toBeNull();
+    expect(parseFromFrame({ ...limit, value: Number.POSITIVE_INFINITY })).toBeNull();
+    for (const error of ['tooComplex', 'empty', 'unsupported', 'noWebgl', 'timeout'])
+      expect(parseFromFrame({ v: 1, type: 'status', doc: 1, status: 'failed', error }), error).toMatchObject({
+        error,
+      });
   });
 
   it('reads links for the link dialog: web and mail only, no credentials', () => {
@@ -174,6 +253,10 @@ describe('the frame to parent messages', () => {
 describe('the pages', () => {
   it('live on the one view origin', () => {
     expect(VIEW_ORIGIN).toBe('http://dardanus-view.localhost');
-    expect(Object.values(PAGE_URL)).toEqual([`${VIEW_ORIGIN}/pdf/`, `${VIEW_ORIGIN}/html/`]);
+    expect(Object.values(PAGE_URL)).toEqual([
+      `${VIEW_ORIGIN}/pdf/`,
+      `${VIEW_ORIGIN}/html/`,
+      `${VIEW_ORIGIN}/model/`,
+    ]);
   });
 });

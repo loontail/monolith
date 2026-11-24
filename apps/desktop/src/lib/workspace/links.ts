@@ -20,7 +20,9 @@ const EXTENSIONS = new Set(
     'css scss less py pyi go java kt kts c h cc cpp hpp cs fs swift rb php sh bash zsh ps1 psm1 psd1 bat cmd sql ' +
     'proto graphql gql csv tsv log env example sample png jpg jpeg gif webp avif bmp ico svg pdf ipynb gradle cmake mk ' +
     'bin wasm exe dll zip ' +
-    'mp4 webm mov mkv mp3 wav ogg flac m4a opus'
+    'mp4 webm mov mkv mp3 wav ogg flac m4a opus ' +
+    // 3D and CAD (W5-04)
+    'glb gltf vrm obj mtl stl ply fbx 3mf step stp iges igs brep brp'
   ).split(' '),
 );
 const NAMES = new Set([
@@ -64,7 +66,7 @@ export function pathCandidate(text: string): PathCandidate | null {
   const dot = name.lastIndexOf('.');
   if (dot <= 0) return null;
   const ext = name.slice(dot + 1).toLowerCase();
-  if (!/^[a-z][a-z0-9]{0,9}$/u.test(ext) || !EXTENSIONS.has(ext)) return null;
+  if (!EXTENSIONS.has(ext)) return null;
   return { path, line };
 }
 

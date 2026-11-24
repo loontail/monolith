@@ -1,5 +1,6 @@
 // "Open with" for a root's file (W3-06b; W3-06a's `open_external`): VS Code, Cursor or Zed
-// through their URL handlers, Explorer, or the default app, each on the user's click only.
+// through their URL handlers, Explorer, the user's FreeCAD (CAD files), or the default app,
+// each on the user's click only.
 // The core refuses executables and scripts for the default app; the user is told why and
 // offered Explorer. Copying a path is the clipboard, nothing else.
 
@@ -14,6 +15,7 @@ const APP: Record<ExternalTarget, string> = {
   zed: 'Zed',
   explorer: 'Explorer',
   default: '',
+  freecad: 'FreeCAD',
 };
 
 /** Opens `path` of `root` in `target`: the user's click. Failures become a notice. */

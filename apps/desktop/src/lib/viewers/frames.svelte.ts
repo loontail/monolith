@@ -25,7 +25,7 @@ import {
 export { PAGE_URL, VIEW_ORIGIN };
 
 /** Live frames per kind. */
-export const CAPS: Readonly<Record<ViewerPage, number>> = { pdf: 4, html: 6 };
+export const CAPS: Readonly<Record<ViewerPage, number>> = { pdf: 4, html: 6, model: 3 };
 
 export interface Rect {
   x: number;
@@ -59,7 +59,7 @@ export class Lease {
   loaded: string | null = null;
   doc = 0;
   used = 0;
-  /** The capability URL its document reads from (a PDF over 64 MiB), revoked on release. */
+  /** The capability URL its document reads from (a file over 64 MiB), revoked on release. */
   capability: string | null = null;
   handler: FrameHandler | null = null;
   /** Runs when the frame leaves its owner (the tab closed, or the frame was removed). */
@@ -108,7 +108,7 @@ export class Lease {
 
   /** What the document last said: its state, its view, its counts. */
   recall(): FromFrame[] {
-    return (['status', 'view', 'find', 'info'] as const)
+    return (['status', 'view', 'find', 'info', 'model', 'modelView', 'limit'] as const)
       .map((type) => this.#said.get(type))
       .filter((m) => m !== undefined);
   }

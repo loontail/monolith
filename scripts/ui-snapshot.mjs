@@ -3250,7 +3250,42 @@ const SCENARIOS = {
     await page.screenshot({ path: join(outDir, `live-preview-open-${name}.png`) });
     console.log(`ui-snapshot: title after ${name}: ${await page.title()}`);
   },
+  // W5-04 live (after live-previews in a folder that scripts/lib/model-fixtures.mjs filled):
+  // one of each 3D format, opened from the reply and drawn; writes live-model-<name>.png.
+  // UI_SNAPSHOT_MODELS names other files (comma-separated).
+  'live-models': async (page) => {
+    const files = (process.env.UI_SNAPSHOT_MODELS ?? LIVE_MODELS.join(',')).split(',');
+    for (const file of files) {
+      await openLiveChat(page);
+      await page.locator('[data-center-tab="chat"]').first().click();
+      const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
+      await span.click();
+      const viewer = page.locator(`[data-tab-view$="|${file}"] [data-model-viewer]`);
+      await page.locator(`[data-tab-view$="|${file}"] [data-model-viewer="shown"]`).waitFor({ timeout: 60000 });
+      await pause(page, 1500);
+      const facts = (await viewer.locator('[data-model-facts]').innerText()).replace(/\s+/g, ' ');
+      const noted = viewer.locator('[data-model-notes]');
+      if ((await noted.count()) > 0) {
+        await noted.click();
+        await pause(page, 400);
+      }
+      const name = file.split('/').pop();
+      await page.screenshot({ path: join(outDir, `live-model-${name}.png`) });
+      console.log(`ui-snapshot: ${file}: ${facts}`);
+    }
+  },
 };
+
+/** One model of each format the 3D page reads (scripts/lib/model-fixtures.mjs). */
+const LIVE_MODELS = [
+  'models/ring.glb',
+  'models/parts.gltf',
+  'models/scene.obj',
+  'models/bracket.stl',
+  'models/ring.ply',
+  'models/crate.fbx',
+  'models/plate.3mf',
+];
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
 // own setViewportSize cannot be undone on a page it did not create).

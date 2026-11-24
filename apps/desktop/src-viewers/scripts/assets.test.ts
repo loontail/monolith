@@ -1,12 +1,14 @@
-// The reviewed list of bundled pdf.js files and the checks on a finished build (W4-01; brief
-// 12.4; L12).
+// The reviewed lists of bundled files (pdf.js; the 3D page's libraries and licences, W5-04)
+// and the checks on a finished build (W4-01; brief 12.4; L12).
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PDFJS_VERSION, pdfjsAssets, verifyDist } from './assets.mjs';
+import { PDFJS_VERSION, PINNED, modelLicences, pdfjsAssets, verifyDist } from './assets.mjs';
+import { vendor, withoutFunction } from './vendor.mjs';
 
 const require = createRequire(import.meta.url);
 const pkg = dirname(require.resolve('pdfjs-dist/package.json'));
@@ -32,6 +34,14 @@ const GOOD = {
   'pdf/pdfjs/pdf.worker.min.mjs': 'self.x = 1;',
   'pdf/pdfjs/LICENSE': 'Apache',
   'pdf/assets/a.js': 'const evaluate = 1; obj.eval2 = 2;',
+  'model/index.html': '<script type="module" src="/model/assets/m.js"></script>',
+  'model/assets/m.js': 'new Worker("/model/assets/w.js")',
+  'model/assets/draco_decoder-Z1_iN-Ht.wasm': 'x',
+  'model/assets/basis_transcoder-VXdx5NbI.wasm': 'x',
+  'model/licences/LICENSE-three.txt': 'MIT',
+  'model/licences/LICENSE-fflate.txt': 'MIT',
+  'model/licences/LICENSE-meshoptimizer.txt': 'MIT',
+  'model/licences/LICENSE-Apache-2.0.txt': 'Apache',
 };
 
 describe('the bundled pdf.js files', () => {
@@ -72,6 +82,9 @@ describe('the bundled pdf.js files', () => {
         'pdf/assets/d.js': 'window.eval("1")',
         'html/assets/e.wasm': 'x',
         'other/x.js': 'x',
+        'model/assets/other-1234.wasm': 'x',
+        'model/assets/o.js': 'x(Function, params)',
+        'model/assets/n.js': 'fetch("https://www.gstatic.com/draco/v1/decoder.wasm")',
         'html/index.html': '<script>alert(1)</script><body onload="x()">',
       }),
     );
@@ -82,6 +95,9 @@ describe('the bundled pdf.js files', () => {
       'new Function',
       'eval(',
       'no wasm',
+      'not a reviewed wasm file',
+      'names a server',
+      'code from text',
       'outside the page folders',
       'inline script',
       'inline event handler',
@@ -91,5 +107,64 @@ describe('the bundled pdf.js files', () => {
         needle,
       ).toBe(true);
     }
+  });
+});
+
+describe('the 3D page’s libraries', () => {
+  it('are the pinned versions, under licences on the allow list', async () => {
+    const manifest = (await import('../package.json', { with: { type: 'json' } })).default as {
+      dependencies: Record<string, string>;
+    };
+    for (const [name, version] of Object.entries(PINNED)) {
+      expect(manifest.dependencies[name], name).toBe(version);
+      const installed = JSON.parse(
+        readFileSync(new URL(`../node_modules/${name}/package.json`, import.meta.url), 'utf8'),
+      ) as { version: string; license: string; scripts?: Record<string, string> };
+      expect(installed.version, name).toBe(version);
+      expect(installed.license, name).toBe('MIT');
+      for (const hook of ['preinstall', 'install', 'postinstall'])
+        expect(installed.scripts?.[hook], `${name} ${hook}`).toBeUndefined();
+    }
+  });
+
+  it('ship their licence texts', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const found = Object.fromEntries(
+      modelLicences(root).map(([from, to]) => [to, existsSync(from) ? readFileSync(from, 'utf8') : '']),
+    );
+    expect(found['LICENSE-three.txt']).toContain('three.js authors');
+    expect(found['LICENSE-fflate.txt']).toContain('Arjun Barrett');
+    expect(found['LICENSE-meshoptimizer.txt']).toContain('Arseny Kapoulkine');
+    expect(found['LICENSE-Apache-2.0.txt']).toContain('Apache License');
+    expect(found['README-draco.txt']).toContain('Apache License 2.0');
+    expect(found['README-basis.txt']).toContain('Apache License 2.0');
+    expect(found['CHANGES-basis.txt']).toContain('changed by');
+  });
+
+  it('are built as modules: a default export, no CommonJS, no Node branches', () => {
+    const plugin = vendor() as unknown as {
+      transform(code: string, id: string): { code: string } | null;
+      resolveId(source: string, importer: string): string | null;
+    };
+    const libs = new URL('../node_modules/three/examples/jsm/libs/', import.meta.url);
+    for (const [file, name] of [
+      ['draco/gltf/draco_wasm_wrapper.js', 'DracoDecoderModule'],
+      ['basis/basis_transcoder.js', 'BASIS'],
+    ] as const) {
+      const code = readFileSync(new URL(file, libs), 'utf8');
+      const out = plugin.transform(code, `C:/x/three/examples/jsm/libs/${file}`)?.code ?? '';
+      expect(out, file).toContain(`export default ${name};`);
+      expect(out, file).not.toContain('module.exports');
+      expect(out, file).not.toMatch(/require\(["']fs/u);
+      expect(out, file).not.toMatch(/new Function|[^\w$]eval\(|[(,]Function,|return Function/u);
+    }
+    // A Basis module of another build stops ours, rather than losing the closures silently.
+    expect(() => withoutFunction('var BASIS = 1;')).toThrow(/changed/u);
+    // FBXLoader inflates under the page's caps.
+    const loader = 'C:/x/three/examples/jsm/loaders/FBXLoader.js';
+    expect(plugin.resolveId('../libs/fflate.module.js', loader)?.replaceAll('\\', '/')).toMatch(
+      /model\/inflate\.ts$/u,
+    );
+    expect(plugin.resolveId('fflate', loader)).toBeNull();
   });
 });

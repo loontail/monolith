@@ -14,6 +14,8 @@ describe('path candidates (W3-13 phase B)', () => {
     expect(pathCandidate('Cargo.toml')).toMatchObject({ path: 'Cargo.toml' });
     expect(pathCandidate('C:\\Program Files\\app\\notes.txt')).toMatchObject({ line: null });
     expect(pathCandidate('Dockerfile')).toMatchObject({ path: 'Dockerfile' });
+    for (const model of ['models/ring.glb', 'a.STL', 'plate.3mf', 'part.step', 'scene.mtl'])
+      expect(pathCandidate(model), model).toEqual({ path: model, line: null });
     expect(pathCandidate('.gitignore')).toMatchObject({ path: '.gitignore' });
     expect(pathCandidate('"docs/brief.md"')).toMatchObject({ path: 'docs/brief.md' });
   });

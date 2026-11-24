@@ -1,7 +1,7 @@
 //! The viewer frames' origin, `http://dardanus-view.localhost` (W4-01; ADR 0022; ADR 0003
 //! T17, T24; spike-ide recommendations 1-10).
 //!
-//! Hostile files (PDF, static HTML; later office, 3D) are parsed in frames inside the main
+//! Hostile files (PDF, static HTML, 3D models; later office) are parsed in frames inside the main
 //! webview. On Windows every frame gets Tauri's `__TAURI_INTERNALS__` and the invoke key
 //! (wry ignores `for_main_frame_only`), and Tauri counts any host it serves as a custom
 //! protocol as a local IPC origin, with every command `main` has (S-IDE-1 2.1, 2.2). So the
@@ -11,8 +11,8 @@
 //! tests in `ipc/acl.rs`). Nothing here is a Tauri protocol, and nothing may ever make it one.
 //!
 //! What it serves: only the files the viewers' own Vite build left in `src-viewers/dist/`,
-//! embedded by build.rs, under `/pdf/` and `/html/`. Each page has its own CSP, sent on
-//! **every** response (documents, module scripts, the pdf.js worker, wasm, fonts, errors),
+//! embedded by build.rs, under `/pdf/`, `/html/` and `/model/`. Each page has its own CSP, sent on
+//! **every** response (documents, module scripts, the pages' workers, wasm, fonts, errors),
 //! because a dedicated worker takes its policy from its own script response (S-IDE-1 2.4):
 //!
 //! - no `ipc:` or `http://ipc.localhost` anywhere, so neither a page nor a worker can reach
@@ -20,8 +20,9 @@
 //! - sources name the page's own folder (`http://dardanus-view.localhost/pdf/`), never
 //!   `'self'`, which would also allow `ws:`, `wss:` and `https:` on the same host, and those
 //!   go past this handler to whatever listens on 127.0.0.1;
-//! - `'wasm-unsafe-eval'` only on the PDF page (pdf.js's image decoders), and
-//!   `http://dardanus-fs.localhost/c/` (capability URLs, one file each) only there;
+//! - `'wasm-unsafe-eval'` only on the PDF page (pdf.js's image decoders) and the 3D page (Draco,
+//!   meshopt, Basis), and `http://dardanus-fs.localhost/c/` (capability URLs, one file each)
+//!   only there;
 //! - `frame-ancestors` names the app origins, so only the UI can frame a viewer.
 //!
 //! GET and HEAD only; a service worker script is refused, so no page can install one.
@@ -55,15 +56,19 @@ pub enum Page {
     /// The static HTML view: no wasm, no connections; the document itself shows in a nested
     /// frame without scripts.
     Html,
+    /// The 3D model view (W5-04): three.js and the wasm decoders in a worker from its folder;
+    /// capability URLs. No images by URL (textures are decoded from bytes), no fonts.
+    Model,
 }
 
 impl Page {
-    pub const ALL: [Page; 2] = [Page::Pdf, Page::Html];
+    pub const ALL: [Page; 3] = [Page::Pdf, Page::Html, Page::Model];
 
     pub fn folder(self) -> &'static str {
         match self {
             Page::Pdf => "pdf",
             Page::Html => "html",
+            Page::Model => "model",
         }
     }
 
@@ -89,6 +94,11 @@ impl Page {
             Page::Html => format!(
                 "{common}; script-src {own}; worker-src 'none'; connect-src 'none'; img-src blob: data:; \
                  font-src blob: data:; media-src blob: data:"
+            ),
+            Page::Model => format!(
+                "{common}; script-src {own} 'wasm-unsafe-eval'; worker-src {own}; \
+                 connect-src {own} {FS_ORIGIN}/c/; img-src 'none'; font-src 'none'; media-src 'none'; \
+                 frame-src 'none'"
             ),
         }
     }
@@ -296,7 +306,7 @@ impl ViewerHost {
 /// load a viewer page; that replaces the label check for this origin.
 pub fn install(webview: &tauri::webview::PlatformWebview, pages: Arc<Pages>, host: &ViewerHost) {
     if !pages.is_built() {
-        tracing::warn!("the viewer pages are not built; PDF and HTML previews are off");
+        tracing::warn!("the viewer pages are not built; PDF, HTML and 3D previews are off");
         host.set(Err(ViewerUnavailable::NotBuilt));
         return;
     }
@@ -306,13 +316,13 @@ pub fn install(webview: &tauri::webview::PlatformWebview, pages: Arc<Pages>, hos
             host.set(Ok(()));
         }
         Err(e) => {
-            tracing::warn!(error = %e, "viewer frames: cannot install the handler; PDF and HTML previews are off");
+            tracing::warn!(error = %e, "viewer frames: cannot install the handler; PDF, HTML and 3D previews are off");
             host.set(Err(ViewerUnavailable::NoHandler));
         }
     }
 }
 
-/// Whether PDF and HTML previews can open: the pages are built and the handler is installed.
+/// Whether PDF, HTML and 3D previews can open: the pages are built and the handler is installed.
 #[tauri::command]
 #[specta::specta]
 pub async fn viewer_status(host: tauri::State<'_, Arc<ViewerHost>>) -> Result<ViewerStatus, crate::ipc::IpcError> {
