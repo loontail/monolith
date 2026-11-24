@@ -68,6 +68,11 @@ pub fn submodule_paths(repo: &Path) -> Vec<String> {
 
 /// The repositories below `folder` (not `folder` itself), up to [`MAX_DEPTH`] levels deep.
 pub fn find_repos(folder: &Path) -> Found {
+    find_repos_except(folder, |_| false)
+}
+
+/// [`find_repos`] without the folders `skip` names: they are not entered or listed.
+pub fn find_repos_except(folder: &Path, skip: impl Fn(&Path) -> bool + Send + Sync + 'static) -> Found {
     let mut walker = ignore::WalkBuilder::new(folder);
     walker
         .max_depth(Some(MAX_DEPTH))
@@ -79,9 +84,10 @@ pub fn find_repos(folder: &Path) -> Found {
         .require_git(false)
         .parents(true)
         .follow_links(false)
-        .filter_entry(|e| {
+        .filter_entry(move |e| {
             e.file_type().is_some_and(|t| t.is_dir())
                 && !SKIPPED.iter().any(|s| e.file_name().to_string_lossy().eq_ignore_ascii_case(s))
+                && !skip(e.path())
         });
     let mut found = Found::default();
     let mut visits = 0usize;
@@ -146,6 +152,10 @@ mod tests {
         repo(&root.join("crates").join("x").join("target").join("y"));
         repo(&root.join("build").join("gen"));
         repo(&root.join(".cache").join("hidden"));
+
+        let skip = root.join("tools");
+        let without = find_repos_except(&root, move |dir| dir == skip);
+        assert!(!without.repos.is_empty() && without.repos.iter().all(|r| !r.path.ends_with("helper")));
 
         let found = find_repos(&root);
         let mut names: Vec<(String, FoundKind)> = found

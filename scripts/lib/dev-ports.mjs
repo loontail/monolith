@@ -38,18 +38,11 @@ export function devServerPorts(value) {
 }
 
 /**
- * The `tauri dev --config` override for a chosen dev port: the devUrl, and the dev CSP with
- * the default port's origins moved to it plus the HMR socket on the next port.
+ * The `tauri dev --config` override for a chosen dev port: the devUrl. The dev page's CSP is
+ * the Vite server's (dev-csp.mjs), which reads the same port.
  * @param {number} port
- * @param {string} devCsp the devCsp of tauri.conf.json
- * @returns {{ build: { devUrl: string }, app: { security: { devCsp: string } } }}
+ * @returns {{ build: { devUrl: string } }}
  */
-export function tauriDevOverride(port, devCsp) {
-  const origins = /(localhost|127\.0\.0\.1):1420\b/g;
-  if (!devCsp.match(origins)) throw new Error(`the devCsp names no origin on port ${DEFAULT_DEV_PORT}`);
-  const hmr = `ws://localhost:${port + 1} ws://127.0.0.1:${port + 1}`;
-  const csp = devCsp
-    .replace(origins, (_, hostName) => `${hostName}:${port}`)
-    .replace(/connect-src ([^;]*)/, (_, sources) => `connect-src ${sources} ${hmr}`);
-  return { build: { devUrl: `http://localhost:${port}` }, app: { security: { devCsp: csp } } };
+export function tauriDevOverride(port) {
+  return { build: { devUrl: `http://localhost:${port}` } };
 }

@@ -397,6 +397,8 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       const root = project ? rootOf(project) : null;
       return okData(root ? [root] : []);
     },
+    // Every mock project's folder is a root.
+    wsRefusedRoots: async () => okData([]),
     fsList: async (root: string, path: string) =>
       okData({ entries: entriesOf(root, path), truncated: false }) as never,
     fsResolve: async (scope: WsScope, paths: string[]) => {

@@ -29,7 +29,8 @@ export const PROJECT_VIEW_VIEWS: Readonly<Record<ProjectView, Component<ProjectV
 
 /** Views listed only while they work; the others are always listed. */
 export const PROJECT_VIEW_SHOWN: Readonly<Partial<Record<ProjectView, () => boolean>>> = {
-  // W4-04: while the project's folder holds a repository (the first ask lists them).
+  // W4-04: while the project's folder holds a repository (the first ask lists them), or
+  // the guard refuses it (SEC-01: the view says why there is nothing).
   git: () => git.hasRepos(layout.key),
 };
 

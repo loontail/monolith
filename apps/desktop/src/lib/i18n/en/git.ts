@@ -26,6 +26,11 @@ export const git = area(['git.'], {
   'git.panel.failed': 'The repositories could not be listed',
   'git.panel.refresh': 'Refresh (local only)',
   'git.panel.none': 'No git repository in this folder.',
+  'git.refused.dataRoot':
+    "This repository is inside Dardanus's data folder, so Dardanus shows nothing of it.",
+  'git.refused.denied':
+    'Dardanus does not open this repository, so it shows nothing of it. The repository is protected, or it links to a place Dardanus does not read.',
+  'git.refused.unavailable': 'This repository is gone or could not be read, so Dardanus shows nothing of it.',
   'git.panel.clean': 'Clean: {count}',
   'git.panel.more': 'and {count} more',
 

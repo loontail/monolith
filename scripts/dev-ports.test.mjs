@@ -38,24 +38,8 @@ test('a value that is not a usable port is refused, never defaulted', () => {
   assert.throws(() => portFrom('1023', 'P'), /P=1023/);
 });
 
-test('the tauri dev override moves the devUrl and every dev CSP origin', () => {
-  const override = tauriDevOverride(1441, tauriConf.app.security.devCsp);
-  assert.equal(override.build.devUrl, 'http://localhost:1441');
-  const csp = override.app.security.devCsp;
-  assert.doesNotMatch(csp, /:1420\b/);
-  const connect = /connect-src ([^;]*)/.exec(csp)?.[1].split(' ') ?? [];
-  for (const origin of [
-    'http://localhost:1441',
-    'http://127.0.0.1:1441',
-    'ws://localhost:1441',
-    'ws://127.0.0.1:1441',
-    'ws://localhost:1442',
-    'ws://127.0.0.1:1442',
-  ])
-    assert.ok(connect.includes(origin), origin);
-  // Everything else in the policy stays as configured.
-  const strip = (p) => p.replace(/connect-src [^;]*/, '');
-  assert.equal(strip(csp), strip(tauriConf.app.security.devCsp));
+test('the tauri dev override moves the devUrl', () => {
+  assert.deepEqual(tauriDevOverride(1441), { build: { devUrl: 'http://localhost:1441' } });
   assert.equal(tauriConf.build.devUrl, 'http://localhost:1420');
 });
 
