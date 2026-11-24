@@ -1,0 +1,202 @@
+{
+  "note": "Written by scripts/frame-probe.mjs (W4-01); viewproto/tests.rs checks it against Cargo.lock.",
+  "app": "embedded assets, the shipped CSP",
+  "ranAt": "2026-11-24",
+  "stack": {
+    "tauri": "2.12.7",
+    "tauri-runtime-wry": "2.12.5",
+    "wry": "0.57.3",
+    "webview2-com": "0.39.1"
+  },
+  "webview2": "Edg/158.0.4370.33",
+  "checks": [
+    {
+      "id": "frame-out-of-process",
+      "pass": true,
+      "observed": "the PDF frame is its own CDP target (site isolation)",
+      "info": true
+    },
+    {
+      "id": "invoke-key-injected",
+      "pass": true,
+      "observed": {
+        "internals": "object",
+        "keyCaptured": true
+      },
+      "info": true
+    },
+    {
+      "id": "invoke-gets-no-answer",
+      "pass": true,
+      "observed": "no answer in 3 s"
+    },
+    {
+      "id": "ipc-fetch-blocked",
+      "pass": true,
+      "observed": {
+        "fetch": "blocked: TypeError",
+        "violation": "connect-src http://ipc.localhost/app_info"
+      }
+    },
+    {
+      "id": "worker-csp-on-response",
+      "pass": true,
+      "observed": "default-src 'none'; style-src http://dardanus-view.localhost/pdf/ 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'none'; frame-ancestors http://tauri.localhost tauri://localhost; script-src http://dardanus-view.localhost/pdf/ 'wasm-unsafe-eval'; worker-src http://dardanus-view.localhost/pdf/; connect-src http://dardanus-view.localhost/pdf/ http://dardanus-fs.localhost/c/; img-src http://dardanus-view.localhost/pdf/ blob: data:; font-src http://dardanus-view.localhost/pdf/ blob: data:; media-src 'none'; frame-src 'none'"
+    },
+    {
+      "id": "worker-ipc-blocked",
+      "pass": true,
+      "observed": {
+        "fetch": "blocked: TypeError",
+        "violation": "connect-src http://ipc.localhost/app_info"
+      }
+    },
+    {
+      "id": "navigation-limited",
+      "pass": true,
+      "observed": {
+        "control": "moved",
+        "http://tauri.localhost/": "error page, frame-src report",
+        "http://dardanus-fs.localhost/r/x/y": "error page, frame-src report",
+        "http://ipc.localhost/app_info": "error page, frame-src report",
+        "http://127.0.0.1:9/": "error page, frame-src report",
+        "https://example.com/": "error page, frame-src report",
+        "data:text/html,<p>x</p>": "error page, frame-src report",
+        "windowOpen": "null",
+        "top": "threw SecurityError",
+        "nested": "blocked",
+        "pageCsp": "present",
+        "frameSrcReports": 6
+      }
+    },
+    {
+      "id": "fs-root-addresses-blocked",
+      "pass": true,
+      "observed": {
+        "fetch": "blocked: TypeError",
+        "violation": "connect-src http://dardanus-fs.localhost/r/x/docs/spec.pdf"
+      }
+    },
+    {
+      "id": "loopback-escapes-closed",
+      "pass": true,
+      "observed": {
+        "httpsOnTheViewHost": {
+          "asked": true,
+          "status": null,
+          "error": "net::ERR_FAILED",
+          "reason": "MissingAllowOriginHeader"
+        },
+        "webSocket": "failed",
+        "violation": "connect-src ws://dardanus-view.localhost/"
+      }
+    },
+    {
+      "id": "eval-blocked",
+      "pass": true,
+      "observed": {
+        "fsRoot": "blocked: TypeError",
+        "httpsSink": "blocked: TypeError",
+        "webSocket": "failed",
+        "newFunction": "blocked: EvalError",
+        "eval": "blocked: EvalError",
+        "violations": [
+          "connect-src http://dardanus-fs.localhost/r/x/docs/spec.pdf",
+          "connect-src ws://dardanus-view.localhost/",
+          "script-src eval",
+          "script-src eval"
+        ]
+      }
+    },
+    {
+      "id": "ipc-refused-with-captured-key",
+      "pass": true,
+      "observed": {
+        "wrongKey": "blocked: TypeError",
+        "invoke": "rejected: app_info not allowed on window \"main\", webview \"main\", URL: http://dardanus-view.localhost/\n\nallowed on: [webviews: \"mai",
+        "appInfo": "status 200: \"app_info not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenced b",
+        "appVersion": "status 200: \"app.version not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreference",
+        "fsReadText": "status 200: \"fs_read_text not allowed on window \\\"main\\\", webview \\\"main\\\", URL: http://dardanus-view.localhost/\\n\\nallowed on: [webviews: \\\"main\\\", URL: local]\\n\\nreferenc"
+      }
+    },
+    {
+      "id": "channel-fetch-without-csp",
+      "pass": true,
+      "observed": "status 200: \"missing channel id header\"",
+      "info": true
+    },
+    {
+      "id": "hostile-pdf-runs-no-code",
+      "pass": true,
+      "observed": {
+        "listening": true,
+        "text": true,
+        "pwned": null,
+        "title": "PDF",
+        "pages": 1,
+        "violations": [],
+        "parentMessages": 0,
+        "dialogs": 0,
+        "outbound": []
+      }
+    },
+    {
+      "id": "transfer-100mb",
+      "pass": true,
+      "observed": {
+        "size": 104857600,
+        "postMs": 0,
+        "detached": true,
+        "receivedBytes": 104857600,
+        "receivedMs": 86,
+        "parsedMs": 146
+      }
+    },
+    {
+      "id": "html-runs-no-scripts",
+      "pass": true,
+      "observed": {
+        "title": "HTML",
+        "sandbox": "",
+        "nested": "cross-origin (SecurityError)",
+        "scriptsInSrcdoc": 0,
+        "handlersInSrcdoc": 0,
+        "remoteInSrcdoc": 0,
+        "hasText": true,
+        "nestedTitle": "hostile | about:srcdoc",
+        "windowTitle": "Dardanus",
+        "outbound": []
+      }
+    },
+    {
+      "id": "html-layers-hold-without-the-sanitizer",
+      "pass": true,
+      "observed": {
+        "sandboxAndCsp": 0,
+        "cspOnly": 0,
+        "hitsUnderTheCsp": [],
+        "sandboxOnly": 0,
+        "controlNeither": 2,
+        "controlHits": 4
+      }
+    },
+    {
+      "id": "html-site-resources",
+      "pass": true,
+      "observed": {
+        "images": 2,
+        "styles": 1,
+        "remote": 0,
+        "blockedShown": "1"
+      }
+    },
+    {
+      "id": "capability-url-streams",
+      "pass": true,
+      "observed": {
+        "footer": "Read in parts · 70.0 MB · PDF",
+        "frameRequests": 3
+      }
+    }
+  ]
+}

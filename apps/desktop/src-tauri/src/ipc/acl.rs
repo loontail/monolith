@@ -134,6 +134,57 @@ fn a_child_webview_in_the_main_window_gets_nothing() {
     }
 }
 
+/// The app as production builds it: its real config and capabilities, and the custom
+/// protocols `crate::protocols` registers (`dardanus-fs`).
+fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
+    let tmp = tempfile::tempdir().unwrap();
+    let spec = dardanus_workspace::DenyRulesSpec {
+        data_root: tmp.path().join("home"),
+        data_root_allowed: vec![],
+        denied_trees: vec![],
+        config_dirs: vec![],
+        user_home: None,
+        names_anywhere: vec![],
+        config_entry_protected: std::sync::Arc::new(|_: &std::path::Path| false),
+    };
+    let workspace = std::sync::Arc::new(dardanus_workspace::Workspace::new(&spec));
+    let app = crate::protocols(mock_builder(), workspace)
+        .invoke_handler(|invoke| {
+            invoke.resolver.resolve("ran");
+            true
+        })
+        .build(crate::context())
+        .unwrap();
+    (app, tmp)
+}
+
+#[test]
+fn viewer_frames_get_nothing_even_with_the_invoke_key() {
+    // W4-01 (ADR 0003 T17): a viewer frame carries the label `main` and, on Windows, the
+    // invoke key. Its pages come from `http://dardanus-view.localhost`, which no Tauri protocol
+    // serves, so its IPC is remote and refused for every app and core command, with the real
+    // key. The control: a host Tauri does serve (`dardanus-fs`) is local and would pass, so
+    // registering the view host as a Tauri protocol fails this test. Rerun on every Tauri
+    // upgrade; the live probe (scripts/frame-probe.mjs) checks the same in WebView2.
+    let (app, _tmp) = app_with_protocols();
+    let main = webview(&app, "main");
+    let view = crate::viewproto::ORIGIN;
+    for page in ["/pdf/index.html", "/html/index.html", "/pdf/pdfjs/pdf.worker.min.mjs"] {
+        let url = format!("{view}{page}");
+        for cmd in APP_COMMANDS.iter().chain(&CORE_COMMANDS) {
+            assert_refused(invoke(&main, cmd, &url), &format!("{cmd} from {url}"));
+        }
+    }
+    for url in ["https://dardanus-view.localhost/pdf/index.html", "http://dardanus-view.localhost:8080/"] {
+        assert_refused(invoke(&main, "app_info", url), url);
+    }
+    assert_eq!(
+        invoke(&main, "app_info", "http://dardanus-fs.localhost/r/x/page.html"),
+        Ok(json!("ran")),
+        "control: a host Tauri serves is a local origin (why no document from it may run script, T18)"
+    );
+}
+
 #[test]
 fn pages_from_hosts_tauri_does_not_serve_get_nothing_even_in_main() {
     // Viewer frames rely on this (spike-ide 2.2, W4-01): a host Tauri does not register is

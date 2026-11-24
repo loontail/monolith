@@ -593,6 +593,8 @@ export const commands = {
 	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
 	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
 	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
+	/**  Whether PDF and HTML previews can open: the pages are built and the handler is installed. */
+	viewerStatus: (options?: InvokeOptions) => typedError<ViewerStatus_Serialize, IpcError>(__TAURI_INVOKE("viewer_status", undefined, options)),
 };
 
 /** Events */
@@ -3624,6 +3626,44 @@ export type VendorSessionRef_Serialize = {
 
 /**  How an install was found. */
 export type Via = "path" | "folder" | "rustup" | "npmGlobal";
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus = ViewerStatus_Serialize | ViewerStatus_Deserialize;
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus_Deserialize = {
+	available: boolean,
+	reason?: ViewerUnavailable | null,
+	/**  The viewer origin (`http://dardanus-view.localhost`). */
+	origin: string,
+};
+
+/**
+ *  What the UI asks before it makes a viewer frame. Without the handler the view host would
+ *  resolve to 127.0.0.1, so no frame is made then.
+ */
+export type ViewerStatus_Serialize = {
+	available: boolean,
+	reason: ViewerUnavailable | null,
+	/**  The viewer origin (`http://dardanus-view.localhost`). */
+	origin: string,
+};
+
+/**  Why the viewers are unavailable (`viewer_status`). */
+export type ViewerUnavailable = 
+/**
+ *  The viewers' build was not embedded (a development build without
+ *  `pnpm -C apps/desktop/src-viewers build`).
+ */
+"notBuilt" | 
+/**  The handler could not be installed (WebView2 without `ICoreWebView2_22`, or a COM error). */
+"noHandler";
 
 export type WarningCode = 
 /**  The database is not enabled yet; settings are kept for this run only. */

@@ -5,18 +5,19 @@
 //! reach the page and the terminal; devtools exist in debug builds only.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Context;
 use tauri::webview::NewWindowResponse;
 use tauri::{App, WebviewWindowBuilder};
 
-use crate::navigation;
+use crate::{fsproto, navigation, viewproto};
 
 pub const MAIN_LABEL: &str = "main";
 /// The main window's title (tauri.conf.json); a second instance finds the window by it.
 pub const MAIN_TITLE: &str = "Dardanus";
 
-pub fn create_main(app: &App, data_dir: PathBuf) -> anyhow::Result<()> {
+pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::ViewerHost>) -> anyhow::Result<()> {
     let config = app
         .config()
         .app
@@ -27,6 +28,9 @@ pub fn create_main(app: &App, data_dir: PathBuf) -> anyhow::Result<()> {
         .context("tauri.conf.json has no window labelled \"main\"")?;
     // The Vite dev server is an allowed origin only in development builds (`tauri dev`).
     let dev_url = if cfg!(dev) { app.config().build.dev_url.clone() } else { None };
+    // The viewer pages may be framed by the app origin only (and the dev server in `tauri dev`).
+    let pages = Arc::new(viewproto::Pages::embedded(&fsproto::origins(app.config().build.dev_url.as_ref())));
+    let viewers = Arc::clone(viewers);
 
     WebviewWindowBuilder::from_config(app.handle(), &config)?
         .on_navigation(move |url| {
@@ -48,14 +52,18 @@ pub fn create_main(app: &App, data_dir: PathBuf) -> anyhow::Result<()> {
         .data_directory(data_dir)
         .build()
         .context("cannot create the main window")?
-        .with_webview(disable_browser_keys)
+        .with_webview(move |webview| {
+            disable_browser_keys(&webview);
+            // W4-01: the viewer frames' origin, answered by our own handler (viewproto.rs).
+            viewproto::install(&webview, pages, &viewers);
+        })
         .context("cannot reach the main webview")?;
     Ok(())
 }
 
 /// Turns WebView2's browser accelerator keys off (runs on the UI thread).
 #[cfg(windows)]
-fn disable_browser_keys(webview: tauri::webview::PlatformWebview) {
+fn disable_browser_keys(webview: &tauri::webview::PlatformWebview) {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
     use windows::core::Interface;
     // SAFETY: COM calls on the WebView2 objects tauri hands us, on the thread that owns them.
@@ -74,4 +82,4 @@ fn disable_browser_keys(webview: tauri::webview::PlatformWebview) {
 }
 
 #[cfg(not(windows))]
-fn disable_browser_keys(_webview: tauri::webview::PlatformWebview) {}
+fn disable_browser_keys(_webview: &tauri::webview::PlatformWebview) {}

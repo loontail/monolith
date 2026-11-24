@@ -150,4 +150,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "lsp_send",
     "lsp_stop",
     "lsp_output",
+    // ---- Viewer frames (viewproto.rs; W4-01) ----
+    "viewer_status",
 ];

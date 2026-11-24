@@ -316,6 +316,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_send,
             crate::lsp_manager::lsp_stop,
             crate::lsp_manager::lsp_output,
+            // ---- Viewer frames (viewproto.rs; W4-01) ----
+            crate::viewproto::viewer_status,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
