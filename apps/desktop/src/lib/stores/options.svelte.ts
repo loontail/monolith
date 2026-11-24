@@ -7,8 +7,10 @@ import { SvelteMap } from 'svelte/reactivity';
 import type { ChatEvent } from '$lib/chat/events';
 import { call } from '$lib/runtime';
 import {
+  BYPASS_MODE,
   DEFAULT_OPTIONS,
   PERMISSION_MODES,
+  type ChatMode,
   type ChatOptions,
   type EffectiveSettings,
   type EffortSettings,
@@ -66,8 +68,11 @@ export class OptionsStore implements SessionPart {
     if (!ok && session.options.model === model) session.options = before;
   }
 
-  /** The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept. */
-  async setPermissionMode(id: SessionId, mode: PermissionMode): Promise<void> {
+  /**
+   * The mode chip. A mode the running CLI refuses (`auto` on its model) is not kept, nor is
+   * Bypass the runtime refuses (no opt-in, policy; the CLI's own text when it refuses).
+   */
+  async setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
     const session = this.#ctx.ensure(id);
     const before = session.options;
     session.options = { ...session.options, permissionMode: mode };
@@ -137,8 +142,13 @@ export class OptionsStore implements SessionPart {
       case 'modeChanged':
         session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
         // The CLI changed the mode (e.g. "Approve and accept edits"): it is the chat's now.
-        if (PERMISSION_MODES.includes(event.permissionMode as PermissionMode))
-          session.options = { ...session.options, permissionMode: event.permissionMode as PermissionMode };
+        // Bypass only while the chat is opted in (W3-03); a launch that could not use it
+        // reports Manual, which replaces the pick.
+        if (
+          PERMISSION_MODES.includes(event.permissionMode as PermissionMode) ||
+          (event.permissionMode === BYPASS_MODE && session.parts.bypass.optIn)
+        )
+          session.options = { ...session.options, permissionMode: event.permissionMode as ChatMode };
         break;
       default:
         break;

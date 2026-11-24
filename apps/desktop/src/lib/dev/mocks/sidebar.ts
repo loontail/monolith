@@ -26,6 +26,8 @@ export interface MockChat {
   interrupted?: boolean;
   /** A chat in a Dardanus worktree (mocks/worktrees.ts). */
   worktreeId?: string;
+  /** A bypass chat: opted in, its last pick Bypass permissions (mocks/bypass.ts, W3-03). */
+  bypass?: boolean;
 }
 
 export const CHATS: MockChat[] = [
@@ -109,6 +111,7 @@ export function listItem(
     openInteractions: open,
     runningSubagents: 0,
     interrupted: chat.interrupted === true,
+    bypass: chat.bypass === true,
   };
 }
 

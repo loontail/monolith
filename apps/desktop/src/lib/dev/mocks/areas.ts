@@ -6,6 +6,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
@@ -35,6 +36,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   policy,
   // After trust: a worktree's own folder is trusted apart from its project.
   worktrees,
+  // After worktrees: its seeded bypass chat is the worktree chat.
+  bypass,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

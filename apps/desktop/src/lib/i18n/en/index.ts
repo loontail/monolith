@@ -8,6 +8,7 @@
 import { accounts } from './accounts';
 import { app } from './app';
 import { attachments } from './attachments';
+import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
@@ -37,6 +38,7 @@ export const EN_AREAS = {
   policy,
   attachments,
   worktrees,
+  bypass,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

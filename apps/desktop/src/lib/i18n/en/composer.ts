@@ -44,7 +44,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.auto.unavailable': 'Not available for {model}.',
   'mode.auto.unknown': 'Available once Claude Code lists a model that supports it.',
   'mode.bypass': 'Bypass permissions',
-  'mode.bypass.hint': 'Only in isolated worktree chats (coming soon).',
   'mode.dontAsk': 'Don’t ask',
 
   'effort.label': 'Effort',

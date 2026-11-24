@@ -1,7 +1,8 @@
 // DEV ONLY. The composer's chips in the dev mocks: the CLI's model catalog, and model, mode
 // and effort changes.
 
-import type { Applied, ModelInfo, SettingsApplied } from '$lib/runtime/types';
+import { BYPASS_MODE, type Applied, type ModelInfo, type SettingsApplied } from '$lib/runtime/types';
+import { bypassRefusal } from './bypass';
 import { fail, ok, wait, type MockArea } from './registry';
 
 const ALL_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -105,6 +106,16 @@ export const composer: MockArea = {
               'modeRefused',
               'Cannot set permission mode to auto: auto mode unavailable for this model',
             );
+          if (mode === BYPASS_MODE && s) {
+            const refused = bypassRefusal(world, s, 'pick');
+            if (refused) return refused;
+            s.chat.bypass = true;
+            // A process started before the opt-in takes it at the restart of the next message.
+            if (s.running && !s.bypassFlag) {
+              s.options = { ...s.options, permissionMode: mode };
+              return ok<Applied>('nextStart');
+            }
+          } else if (s) s.chat.bypass = false;
           if (s) s.options = { ...s.options, permissionMode: mode };
           if (s?.running) s.emit('permissionModeChanged', { permissionMode: mode, applied: 'now' });
           return ok<Applied>(s?.running ? 'now' : 'nextStart');

@@ -279,6 +279,7 @@ export const ipcRuntime: Runtime = {
     setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), appliedOf),
     setPermissionMode: (sessionId, mode) =>
       map(() => commands.sessionSetPermissionMode(sessionId, mode), appliedOf),
+    setBypassOptIn: (sessionId, on) => run(() => commands.sessionSetBypassOptIn(sessionId, on)),
     applySettings: (sessionId, settings) =>
       map(
         () =>
