@@ -18,6 +18,7 @@
   function ansi(text: string) {
     const carry = ansiStart();
     return text
+      .trimEnd()
       .split('\n')
       .slice(0, LINES)
       .map((line) => ansiLine(line, carry));

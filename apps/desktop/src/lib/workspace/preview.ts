@@ -235,6 +235,8 @@ export function viewerOf(name: string, stat?: Pick<FsStat, 'kind' | 'size'> | nu
   if (HTML.has(ext)) return 'html';
   if (PICTURES.has(ext)) return 'picture';
   if (DATA.has(ext)) return 'data';
+  // A .db is usually SQLite: the core looked at its first bytes when the kind is known.
+  if (ext === 'db') return stat?.kind === 'binary' ? 'hex' : 'data';
   if (ARCHIVES.has(ext)) return 'archive';
   if (DOCUMENTS.has(ext)) return 'document';
   if (OLD_OFFICE.has(ext)) return 'office';

@@ -59,6 +59,9 @@ describe('which view opens a W5-05 file', () => {
 
   it('by the first bytes when the name says nothing', () => {
     expect(viewerOf('cache', { kind: 'table', size: 10 })).toBe('data');
+    expect(viewerOf('cache.db')).toBe('data');
+    expect(viewerOf('cache.db', { kind: 'table', size: 10 })).toBe('data');
+    expect(viewerOf('Thumbs.db', { kind: 'binary', size: 10 })).toBe('hex');
     expect(viewerOf('blob', { kind: 'archive', size: 10 })).toBe('archive');
     expect(viewerOf('blob', { kind: 'document', size: 10 })).toBe('external');
   });

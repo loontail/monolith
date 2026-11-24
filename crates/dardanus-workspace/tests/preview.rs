@@ -135,6 +135,7 @@ fn protected_files_stay_closed() {
     put(&c, "backup.zip", &zip(&parts));
     let l = ws.preview_archive(r, "backup.zip").unwrap();
     assert_eq!(l.entries.iter().map(|e| (e.index, e.path.as_str())).collect::<Vec<_>>(), [(0, "a.txt")]);
+    assert_eq!(l.total, 1);
     assert_eq!(ws.preview_archive_entry(r, "backup.zip", 0).unwrap().1, SECRET.as_bytes());
     for i in 1..4 {
         assert_eq!(ws.preview_archive_entry(r, "backup.zip", i).err(), Some(FsErrorCode::Denied));

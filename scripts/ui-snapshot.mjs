@@ -2883,8 +2883,7 @@ const SCENARIOS = {
       `preview-${name}`,
       mock('demo,previews,open:m1', async (page) => {
         await pause(page, 900);
-        const span = page.locator('[data-path-link]').filter({ hasText: `docs/previews/${file}` }).last();
-        await span.scrollIntoViewIfNeeded();
+        const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: `docs/previews/${file}` }));
         if (name === 'tree') {
           await span.click({ button: 'right' });
           await page.getByRole('menuitem', { name: 'Open as tree' }).click();

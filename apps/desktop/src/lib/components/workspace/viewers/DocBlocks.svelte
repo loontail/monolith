@@ -36,7 +36,10 @@
       {@const href = run.href}
       <button
         type="button"
-        class={[...look, 'inline text-left text-link underline-offset-2 hover:underline']}
+        class={[
+          ...look,
+          'inline cursor-pointer text-left text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground',
+        ]}
         title={href}
         data-document-link
         onclick={() => {

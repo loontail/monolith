@@ -11,8 +11,13 @@
 </script>
 
 {#each notes as note (note.code)}
+  {@const words = t(noteKey(note), { count: note.count })}
   <span aria-hidden="true">·</span>
-  <span class={['truncate', !QUIET.has(note.code) && 'text-state-attention']} data-preview-note={note.code}>
-    {t(noteKey(note), { count: note.count })}
+  <span
+    class={['truncate', !QUIET.has(note.code) && 'text-state-attention']}
+    title={words}
+    data-preview-note={note.code}
+  >
+    {words}
   </span>
 {/each}

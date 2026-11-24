@@ -137,7 +137,7 @@ describe('tables', () => {
 
   it('notes name what was left out', () => {
     const { body } = render(PreviewNotes, { props: { notes: [{ code: 'remoteBlocked', count: 2 }] } });
-    expect(body).toContain('2 remote pictures not loaded');
+    expect(body).toContain('Remote pictures not loaded: 2');
   });
 });
 

@@ -238,7 +238,9 @@ impl Workspace {
         let name = o.name.clone();
         let mut list = dardanus_preview::guarded(|| archive::list(&mut o.f, &name))?;
         let rules = self.rules();
+        let before = list.entries.len();
         list.entries.retain(|e| !rules.is_protected_entry(&e.path));
+        list.total = list.total.saturating_sub((before - list.entries.len()) as u32);
         Ok(list)
     }
 
