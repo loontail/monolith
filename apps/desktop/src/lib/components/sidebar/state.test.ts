@@ -215,7 +215,7 @@ describe('a result not yet seen (ux-patterns 1 item 5)', () => {
 describe('honest account rows (profiles.md T2-T4)', () => {
   let views: ProfileView[] = [];
   beforeAll(async () => {
-    // The dev mocks' accounts in every sign-in state, removed "Archive" included; their
+    // The dev mocks' accounts in every sign-in state, removed "Retired" included; their
     // `list_profiles` lists the removed account too, as the real one does.
     await installDevMocks('accounts');
     await app.load();

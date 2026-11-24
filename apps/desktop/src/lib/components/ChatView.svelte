@@ -1,20 +1,24 @@
 <script lang="ts">
   // The chat (docs/design/chat-structured.md 5): a slim header, the conversation in a
   // centred column (windowed for long chats), and the composer pinned at the bottom with
-  // the todo list above it while a turn runs. There is no terminal. Every action here is a
-  // click or a key of the user; nothing is sent, resumed or answered on its own.
+  // the todo list and the activity line above it (W3-01a: what the turn does, background
+  // work). There is no terminal. Every action here is a click or a key of the user;
+  // nothing is sent, resumed or answered on its own.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
   import Clock from '@lucide/svelte/icons/clock';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import SquareTerminal from '@lucide/svelte/icons/square-terminal';
   import X from '@lucide/svelte/icons/x';
+  import { untrack } from 'svelte';
   import { Button } from '$lib/components/ui/button/index.js';
   import { chatRows } from '$lib/chat/timeline.svelte';
   import { estimateRow, foldsIntoRow, queuedRows, spacePx, tailRow, type ListRow } from '$lib/chat/view';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, links, sessions, ui } from '$lib/stores';
+  import ActivityLine from './activity/ActivityLine.svelte';
+  import KeptNote from './activity/KeptNote.svelte';
   import ChatComposer from './chat/ChatComposer.svelte';
   import ChatHeader from './chat/ChatHeader.svelte';
   import ChatPanel from './chat/ChatPanel.svelte';
@@ -22,6 +26,7 @@
   import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
+  import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
   import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
@@ -88,6 +93,26 @@
     list.scrollToKey(`card:${request}`);
   });
 
+  // "Show in chat" on an Activity row: the row of its call, or of the block it runs in, or
+  // the group that holds it (a view change only). The request is used once, so new rows
+  // never pull the view back to it.
+  $effect(() => {
+    const activity = live?.parts.activity;
+    const reveal = activity?.reveal;
+    if (!activity || !reveal || !list || !live) return;
+    activity.reveal = null;
+    let key = reveal.key;
+    for (let item = live.timeline.get(key); item && 'parent' in item && item.parent;) {
+      key = item.parent;
+      item = live.timeline.get(key);
+    }
+    const shown = untrack(() => rows);
+    const row = shown.find(
+      (r) => r.key === key || (r.kind === 'group' && r.tools.some((tool) => tool.key === key)),
+    );
+    if (row) list.scrollToKey(row.key);
+  });
+
   function jumpToCard(): void {
     const first = waiting[0];
     if (!first) return;
@@ -141,7 +166,11 @@
                   <Clock class="size-3" />{t('chat.queued')}
                 </p>
               {/if}
-              <UserBubble item={r.item} />
+              <UserBubble item={r.item}>
+                {#snippet actions()}
+                  {#if live}<QueuedActions item={r.item} session={live} />{/if}
+                {/snippet}
+              </UserBubble>
             </div>
           {:else if r.kind === 'tail'}
             {#if live}
@@ -203,6 +232,8 @@
 
         <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
         <StopConfirm session={live} />
+        <!-- W3-01a: an interrupt spared the background tasks. -->
+        <KeptNote session={live} />
 
         {#if live.actionError}
           <div
@@ -222,6 +253,10 @@
               <X class="size-3.5" />
             </button>
           </div>
+        {/if}
+
+        {#if !readOnly}
+          <ActivityLine session={live} {cwd} />
         {/if}
 
         {#if readOnly}

@@ -23,13 +23,18 @@ export const SETTINGS_SECTIONS = [
   { id: 'chats', label: 'settings.chats' },
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
+  { id: 'terminal', label: 'settings.terminal' },
   { id: 'commandLine', label: 'settings.commandLine' },
+  // W4-12: the section shell; W4-10 adds its panel inside (components/settings/languages).
+  { id: 'languageServers', label: 'lsp.section' },
   { id: 'about', label: 'settings.about' },
 ] as const satisfies readonly ViewEntry[];
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
 
 /** The chat panel's tabs, in order (components/chat/panel/tabs.ts). */
 export const PANEL_TABS = [
+  // W3-01a: what runs in the chat, with a Stop on each (components/activity/ActivityTab).
+  { id: 'activity', label: 'activity.tab' },
   { id: 'changes', label: 'panel.changes' },
   { id: 'todos', label: 'panel.todos' },
   { id: 'usage', label: 'panel.usage' },
@@ -38,6 +43,15 @@ export const PANEL_TABS = [
   { id: 'folders', label: 'panel.folders' },
 ] as const satisfies readonly ViewEntry[];
 export type PanelTab = (typeof PANEL_TABS)[number]['id'];
+
+/**
+ * The bottom panel's views, in order (components/layout/bottom-panels.ts). W3-15 adds the
+ * region with its first view; W3-13 phase B owns its place in the layout.
+ */
+export const BOTTOM_PANELS = [
+  { id: 'terminal', label: 'terminal.panel' },
+] as const satisfies readonly ViewEntry[];
+export type BottomPanel = (typeof BOTTOM_PANELS)[number]['id'];
 
 /** A registered tab's id, or null (a stale or unknown name). */
 export function panelTabOf(name: string): PanelTab | null {
@@ -85,6 +99,9 @@ export class UiStore {
   terminalFocused = $state(false);
   panelOpen = $state(false);
   panelTab = $state<PanelTab>('changes');
+  /** The bottom panel shows. Never remembered: it is hidden at every start (W3-15). */
+  bottomOpen = $state(false);
+  bottomPanel = $state<BottomPanel>('terminal');
   expanded = new SvelteSet<ProjectId>(loadIds(EXPANDED_KEY));
   /** Chats with a finished answer the user has not opened yet (the sidebar's "•"). */
   unseen = new SvelteSet<SessionId>(loadIds(UNSEEN_KEY));
@@ -104,6 +121,16 @@ export class UiStore {
 
   closeSettings(): void {
     this.settingsOpen = false;
+  }
+
+  /** Shows `panel` in the bottom panel, or hides the panel when it already shows it. */
+  toggleBottom(panel: BottomPanel): void {
+    if (this.bottomOpen && this.bottomPanel === panel) {
+      this.bottomOpen = false;
+      return;
+    }
+    this.bottomPanel = panel;
+    this.bottomOpen = true;
   }
 
   openPalette(query = ''): void {

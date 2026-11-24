@@ -302,6 +302,7 @@ impl ClaudeAdapter {
                 faulted: false,
                 hold_error: false,
                 cost_known: !req.resume,
+                queue: Default::default(),
             }),
             mapper: Mutex::new(StreamMapper::new(id.clone())),
             launch_lock: tokio::sync::Mutex::new(()),
@@ -679,6 +680,8 @@ impl ChatShared {
             for sig in &mapped.signals {
                 match sig {
                     Signal::Init { session_id, api_key_source, cli_version, capabilities, .. } => {
+                        // A turn starts: nothing waits for a turn of its own any more.
+                        st.queue.waiting = 0;
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                         // What this process offers, and the profile's record (gating, the
                         // CLI-version notice).
@@ -695,6 +698,7 @@ impl ChatShared {
                         self.adopt_vendor(&mut st, session_id.as_deref(), &mut events, ts);
                     }
                     Signal::Activity => {
+                        st.queue.waiting = 0;
                         if !st.turn_running {
                             st.turn_running = true;
                         }
@@ -706,7 +710,7 @@ impl ChatShared {
                         // Messages waiting for turns of their own keep the chat working (BT-09).
                         st.turn_running = *queued > 0;
                         st.interrupt_sent = false;
-                        st.queued.retain(|q| !answered.contains(q));
+                        st.queued.retain(|q| !answered.contains(&q.uuid));
                         if *queued == 0 {
                             st.queued.clear();
                         }
@@ -718,6 +722,8 @@ impl ChatShared {
                         if let Some(t) = total_cost_usd {
                             st.last_total_cost = Some(*t);
                         }
+                        // What still waits; a Send now's interrupt (W3-08).
+                        self.queue_on_result(&mut st, *failed, *queued, &mut events);
                         for e in events.iter_mut() {
                             match e.kind {
                                 EventKind::TurnCompleted => {
@@ -1216,10 +1222,14 @@ impl ChatSession {
             let mut st = lock(&self.shared.state);
             let queued = st.turn_running || !st.pending.is_empty();
             if queued {
-                st.queued.push(uuid.clone());
-                if st.queued.len() > 64 {
-                    st.queued.remove(0);
-                }
+                // Its content too, for Send now (W3-08: written again with `priority: "now"`).
+                let kept = super::actions::QueuedMessage {
+                    uuid: uuid.clone(),
+                    text: msg.text.clone(),
+                    blocks: Some(blocks.clone()),
+                    listed: attachments.clone(),
+                };
+                super::actions::QueuedMessage::keep(&mut st.queued, kept);
             }
             queued
         };
@@ -1247,7 +1257,7 @@ impl ChatSession {
             )];
             let mut st = lock(&self.shared.state);
             st.turn_running = false;
-            st.queued.retain(|q| *q != uuid);
+            st.queued.retain(|q| q.uuid != uuid);
             self.shared.refresh(&mut st, &mut out);
             drop(st);
             self.shared.publish(out);

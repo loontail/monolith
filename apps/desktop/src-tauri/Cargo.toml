@@ -23,6 +23,8 @@ dardanus-store.workspace = true
 dardanus-adapter-claude.workspace = true
 dardanus-git.workspace = true
 dardanus-pty.workspace = true
+dardanus-workspace.workspace = true
+dardanus-lsp-manager = { workspace = true, features = ["specta"] }
 futures-util.workspace = true
 tokio.workspace = true
 tauri.workspace = true
@@ -43,13 +45,15 @@ sha2.workspace = true
 # The main webview's settings (browser accelerator keys off; window.rs).
 webview2-com.workspace = true
 # Features on top of the workspace list: ShellExecuteW/ShellExecuteExW (links, opening a
-# folder), IFileOpenDialog (the folder picker) and the known-folder lookup for
-# %LOCALAPPDATA% (UI_Shell), COM (Com), SHELLEXECUTEINFOW's class key field (Registry),
-# SW_SHOWNORMAL (UI_WindowsAndMessaging).
+# folder), IFileOpenDialog and IFileSaveDialog (the folder picker, the export's save
+# dialog) and the known-folder lookup for %LOCALAPPDATA% (UI_Shell), COM (Com),
+# SHELLEXECUTEINFOW's class key field (Registry), SW_SHOWNORMAL (UI_WindowsAndMessaging);
+# item id lists for Show in Explorer and the save dialog's file types (UI_Shell_Common).
 windows = { workspace = true, features = [
     "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

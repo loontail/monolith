@@ -201,6 +201,32 @@ impl ChatShared {
             .ok_or_else(|| policy("notRunning", "no process runs"))
     }
 
+    /// The one `cancel_async_message` path (W2-10's cancel, W3-08's Take back and Send
+    /// now): only a message this chat sent while a turn ran that no turn answered yet
+    /// (`queued`; else `notQueued` without a write). A receipt that says `cancelled: false`
+    /// means the CLI read it first: `notQueued` too, and it no longer counts as queued.
+    /// Returns the withdrawn message (its content, for Send now).
+    pub(super) async fn withdraw_queued(
+        &self,
+        proc: &Arc<Proc>,
+        by: &UserAction,
+        item_id: &str,
+    ) -> Result<actions::QueuedMessage, CoreError> {
+        if !lock(&self.state).queued.iter().any(|q| q.uuid == item_id) {
+            return Err(policy("notQueued", "that message is not waiting any more"));
+        }
+        let request = UserRequest::CancelAsyncMessage { message_uuid: item_id.to_string() };
+        let receipt = self.task_control(proc, by, request).await?;
+        let mut st = lock(&self.state);
+        let at = st.queued.iter().position(|q| q.uuid == item_id);
+        let message = at.map(|i| st.queued.remove(i));
+        // shape: protocol.md §1.8 `{cancelled}`; a reply without the field is taken as done.
+        if receipt.get("cancelled").and_then(Value::as_bool) == Some(false) {
+            return Err(policy("notQueued", "Claude Code has already read this message"));
+        }
+        message.ok_or_else(|| policy("notQueued", "that message is not waiting any more"))
+    }
+
     /// A control the user asked for, with the CLI's error as `notAvailable`.
     async fn task_control(&self, proc: &Arc<Proc>, by: &UserAction, request: UserRequest) -> Result<Value, CoreError> {
         match self.client(proc).user(by, request, self.options.chat_control_timeout).await {
@@ -250,23 +276,20 @@ impl ChatSession {
             .collect())
     }
 
-    /// Drops a queued message (`cancel_async_message`, the user's click): only one this
-    /// chat sent while a turn ran and no turn answered yet (its `userPrompt` item id);
-    /// anything else is `notQueued`, without a write. The message is then marked
-    /// (`messagesCancelled`).
+    /// Drops a queued message, the bubble's Take back (`cancel_async_message`, the user's
+    /// click; [`ChatShared::withdraw_queued`]): only one this chat sent while a turn ran
+    /// and no turn answered yet (its `userPrompt` item id); anything else is `notQueued`,
+    /// without a write, and so is one the CLI read first. After the receipt the message is
+    /// marked (`messagesCancelled {itemIds, reason: "takenBack"}`: the bubble goes).
     pub async fn cancel_queued(&self, by: &UserAction, item_id: &str) -> Result<(), CoreError> {
         let proc = self.shared.live_proc()?;
-        if !lock(&self.shared.state).queued.iter().any(|q| q == item_id) {
-            return Err(policy("notQueued", "that message is not waiting any more"));
+        self.shared.withdraw_queued(&proc, by, item_id).await?;
+        let mut out = vec![actions::withdrawn(&self.id, item_id, "takenBack")];
+        {
+            let mut st = lock(&self.shared.state);
+            self.shared.one_less_waiting(&mut st, &mut out);
         }
-        let request = UserRequest::CancelAsyncMessage { message_uuid: item_id.to_string() };
-        self.shared.task_control(&proc, by, request).await?;
-        lock(&self.shared.state).queued.retain(|q| q != item_id);
-        self.shared.publish(vec![app_event(
-            &self.id,
-            EventKind::Other("messagesCancelled".into()),
-            json!({ "itemIds": [item_id] }),
-        )]);
+        self.shared.publish(out);
         Ok(())
     }
 

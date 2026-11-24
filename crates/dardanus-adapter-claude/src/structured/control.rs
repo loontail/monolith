@@ -176,6 +176,11 @@ impl ControlSubtype {
             ControlSubtype::McpReadResource => {
                 Requirement { capability: Some("mcp_read_resource_v1"), min_version: None }
             }
+            // W3-08: both are in the public typings of 2.1.330 (protocol.md §1.8; `rename_session`
+            // at sdk.d.ts:5506), the oldest CLI the gate admits, and no init capability names
+            // them (§1.9): every gated CLI offers them. V2 checks the receipts.
+            ControlSubtype::RenameSession => NONE,
+            ControlSubtype::CancelAsyncMessage => NONE,
             ControlSubtype::Initialize
             | ControlSubtype::Interrupt
             | ControlSubtype::SetPermissionMode
@@ -193,11 +198,9 @@ impl ControlSubtype {
             | ControlSubtype::ReloadPlugins
             | ControlSubtype::ReloadSkills
             | ControlSubtype::ReloadOutputStyles
-            | ControlSubtype::RenameSession
             | ControlSubtype::StopTask
             | ControlSubtype::BackgroundTasks
             | ControlSubtype::GetTaskOutput
-            | ControlSubtype::CancelAsyncMessage
             | ControlSubtype::RewindFiles => NONE,
         }
     }
@@ -367,10 +370,11 @@ pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
 pub const FORWARD_SUBAGENT_TEXT: bool = true;
 
 /// `initialize.perTaskStopAffordance` (L4): with it an interrupt spares background agents
-/// and workflows. Off until W3-01a ships the visible per-task Stop: until then Esc and Stop
-/// confirm what ends (W2-10), and the interrupt ends background agents as the CLI does
-/// without the flag ("fails closed", sdk.d.ts:4982-4984).
-pub const PER_TASK_STOP_AFFORDANCE: bool = false;
+/// and workflows. On since W3-01a ships the visible per-task Stop (the Activity tab, each
+/// row's Stop, Stop all): Esc then interrupts the turn only, and the UI says what keeps
+/// running. Without it the CLI "fails closed" and an interrupt ends background agents too
+/// (sdk.d.ts:4982-4984), which W2-10's Esc confirm warned about.
+pub const PER_TASK_STOP_AFFORDANCE: bool = true;
 
 /// The task id and message uuid shapes the task controls accept (what the CLI reports:
 /// agent ids, `bash_1`, uuids).
@@ -394,6 +398,11 @@ pub enum UserRequest {
         mode: String,
     },
     ApplyFlagSettings(FlagSettings),
+    /// The CLI's own title of the conversation (`/resume`, `claude --resume <name>`), from
+    /// the user's rename (W3-08; protocol.md §1.8).
+    RenameSession {
+        title: String,
+    },
     /// Stops one task (shell, monitor, subagent, workflow, MCP task; W2-10).
     StopTask {
         task_id: String,
@@ -403,7 +412,8 @@ pub enum UserRequest {
     BackgroundTasks {
         tool_use_id: Option<String>,
     },
-    /// Drops a queued user message (W2-10).
+    /// Drops a queued user message (W2-10's cancel; W3-08's Take back and Send now go
+    /// through the same one).
     CancelAsyncMessage {
         message_uuid: String,
     },
@@ -428,6 +438,7 @@ impl UserRequest {
             UserRequest::SetModel { .. } => ControlSubtype::SetModel,
             UserRequest::SetPermissionMode { .. } => ControlSubtype::SetPermissionMode,
             UserRequest::ApplyFlagSettings(_) => ControlSubtype::ApplyFlagSettings,
+            UserRequest::RenameSession { .. } => ControlSubtype::RenameSession,
             UserRequest::StopTask { .. } => ControlSubtype::StopTask,
             UserRequest::BackgroundTasks { .. } => ControlSubtype::BackgroundTasks,
             UserRequest::CancelAsyncMessage { .. } => ControlSubtype::CancelAsyncMessage,
@@ -447,6 +458,9 @@ impl UserRequest {
             UserRequest::SetPermissionMode { mode } => json!({ "subtype": "set_permission_mode", "mode": mode }),
             UserRequest::ApplyFlagSettings(FlagSettings(settings)) => {
                 json!({ "subtype": "apply_flag_settings", "settings": settings })
+            }
+            UserRequest::RenameSession { title } => {
+                json!({ "subtype": "rename_session", "title": title, "source": "host" })
             }
             // shape: sdk.d.ts:5657 and the Python SDK's `stop_task`.
             UserRequest::StopTask { task_id } => json!({ "subtype": "stop_task", "task_id": task_id }),
@@ -544,8 +558,8 @@ impl ControlSubtype {
 }
 
 /// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]):
-/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and, once W3-01a turns it
-/// on, `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`]).
+/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and
+/// `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`], W3-01a, L4).
 pub fn initialize_body() -> Value {
     let mut body = json!({ "subtype": "initialize" });
     if FORWARD_SUBAGENT_TEXT {
@@ -783,7 +797,7 @@ impl ChatShared {
     /// The process a model, mode or effort change goes to (BT-04): after a launch that
     /// runs now, and once the process is ready (at most `chat_ready_wait`); `None` when no
     /// process runs, it ended or it was refused (the change applies at the next start).
-    async fn settled(&self) -> Option<Arc<Proc>> {
+    pub(super) async fn settled(&self) -> Option<Arc<Proc>> {
         if lock(&self.state).launching {
             // The launch holds the lock until its process exists (a send, also until its
             // message is written); it reads the requested values again just before it
@@ -1208,6 +1222,7 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::RenameSession { title: "Release notes".into() },
             UserRequest::StopTask { task_id: "a1".into() },
             UserRequest::BackgroundTasks { tool_use_id: None },
             UserRequest::BackgroundTasks { tool_use_id: Some("toolu_1".into()) },
@@ -1284,6 +1299,11 @@ mod tests {
             assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
         }
         assert_eq!(ControlSubtype::McpReadResource.requirement().capability, Some("mcp_read_resource_v1"));
+        // W3-08: their own rows, offered by every CLI the gate admits (2.1.330's typings).
+        for s in [ControlSubtype::RenameSession, ControlSubtype::CancelAsyncMessage] {
+            assert_eq!(s.class(), ControlClass::UserAction, "{s:?}");
+            assert_eq!(s.requirement(), Requirement { capability: None, min_version: None }, "{s:?}");
+        }
         assert_eq!(
             ControlError::NotOffered("mcp_read_resource_v1".into()).to_string(),
             "this Claude Code does not offer it (mcp_read_resource_v1)"
@@ -1356,11 +1376,11 @@ mod tests {
             assert_eq!(wire("r1", old), bytes);
         }
         // W2-10 changes `initialize` on purpose: subagent text is forwarded (G10, L5);
-        // `perTaskStopAffordance` stays out until W3-01a (L4).
-        const { assert!(!PER_TASK_STOP_AFFORDANCE) };
+        // W3-01a adds `perTaskStopAffordance` with its visible Stop (L4).
+        const { assert!(PER_TASK_STOP_AFFORDANCE) };
         assert_eq!(
             wire("r1", initialize_body()),
-            "{\"request\":{\"forwardSubagentText\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+            "{\"request\":{\"forwardSubagentText\":true,\"perTaskStopAffordance\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         // The task controls (sdk.d.ts:5657, 4185-4199, 4570-4600).
         assert_eq!(
@@ -1410,6 +1430,11 @@ mod tests {
             wire("r1", UserRequest::Interrupt { cancel_queued: true }.body()),
             "{\"request\":{\"cancel_queued\":true,\"subtype\":\"interrupt\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-08: a rename names the host as its source.
+        assert_eq!(
+            wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
+            "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
     }
 
     /// The thinking display has no control request (ADR 0009: D1 part (b) is declined; the
@@ -1432,6 +1457,8 @@ mod tests {
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },
             UserRequest::ApplyFlagSettings(FlagSettings::effort(None, false)),
+            UserRequest::RenameSession { title: "t".into() },
+            UserRequest::CancelAsyncMessage { message_uuid: "u".into() },
             UserRequest::GetUsage,
         ];
         assert!(users.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
@@ -1495,6 +1522,8 @@ mod tests {
                     "apply_settings",
                     "interrupt_turn",
                     "stop_process",
+                    "rename",
+                    "send_now",
                     "check_plan_usage",
                 ],
             ),

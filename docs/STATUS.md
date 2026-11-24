@@ -4,9 +4,61 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 7463fb8 (W3-05 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e71ded2 (W4-12 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W4-12 (e71ded2), the language-server manager, per the user's decision U2 (report: [reports/w4-12.md](reports/w4-12.md); contract: [design/lsp.md](design/lsp.md); ADR 0014, accepted). Gate green (12/12).
+- **New crate `dardanus-lsp-manager`:** an embedded, reviewed catalog of 17 entries with pinned versions, sizes, SHA-256 or npm integrity, licences and per-entry host allowlists. Node.js is the only runtime it downloads; Java comes only from the user's install.
+- **Network (C12):** only on a click (`UserClick`) or the opt-in daily update check, which is off by default and never installs. `ureq` over SChannel, HTTPS only, redirects checked hop by hop, Anthropic and OpenAI hosts refused. Settings, the prompt, detection and hosting make no request.
+- **Verify and store:** every download is checked before extraction, extraction is hardened (zip-slip, links, reparse points), and npm runs only as `npm ci --ignore-scripts` from a shipped lockfile. Launch files are hashed against `install.json` before each first start (`tampered`, then Reinstall).
+- **Hosting:** `lsp_start` needs the folder's Dardanus trust and a confirmed launch per server, folder and command line (L16). Each server is a pipe child in its own job with the user's environment minus the Appendix B families. W4-10 owns the dialog and the lifecycle.
+- **IPC and UI:** 17 `lsp_*` commands in the ACL list, Settings › Language servers, and `ServerPrompt.svelte` for W3-14 (Download and use / Use installed / Not now / Never).
+- **Docs:** threat rows ADR 0003 T29-T32 and ADR 0014 accepted (24587bc). The browser-pane rows now start at T33.
+
+Merged: W3-13 phase A2 (28bf0e4), the IDE layout revised after the user's review (report: [reports/w3-13a2.md](reports/w3-13a2.md); note: [design/ide-layout.md](design/ide-layout.md), "Changes from A"). Gate green (12/12). No product code; phase B deletes the dev-only mock.
+- **Layout:** the left sidebar is projects and chats only. A context panel on the right has two stacked sections: Chat (Activity, Changes, Todos, Usage) above the project (Files, Git, Search). No splits. Paths in tool rows and code spans open a preview tab at the changed line.
+- **Git:** finds the root repo, nested repos up to 4 levels, submodules and worktrees (local only). The panel lists each repo, and each repo's full view opens as a `repo` tab.
+- **Tabs:** compact sizes, with title-bar tabs at 28 px and 12 px text; `9-tabs-2x.png` shows before and after. The nine PNGs replace phase A's six.
+- **Decisions:** the user approved the A2 mocks (user-decision rows of 2026-11-24). The per-repo Git tab with a commit graph went into W4-04's scope in `ide-program.md` (3cb141b).
+
+Merged: W3-15 (0e041e0), the terminal panel, per the user's decision U3 (report: [reports/w3-15.md](reports/w3-15.md); ADR 0013, accepted; ADR 0008 stands). Gate green (12/12).
+- **Shells:** PowerShell 7, Windows PowerShell, cmd, Git Bash (beside the located `git.exe`, never `bash.exe` from `PATH`) and WSL (only when installed), all found by absolute path. They run in a kill-on-close job, and the app's exit ends them all. At most 32 shells. Setting `terminal.defaultShell`.
+- **IPC:** 7 commands (`shells_detect`, `shell_open`, `shell_write` with a cause, `shell_resize`, `shell_close`, `shell_attach`, `shells_list`), all in the ACL list. They are separate from the sign-in `terminal_*` commands; the shared parts moved to `termio.rs`.
+- **Input (C4):** every write names its cause (key, paste, pointer, reply). A fake reply is refused with `notAReply`, and a per-shell counter records each cause.
+- **Environment and output:** the user's default block plus `TERM_PROGRAM=Dardanus` only. Scrollback stays in memory (a 1 MiB core ring replayed without queries on re-attach) and is never written to disk or logs. OSC 52 is write-only.
+- **UI:** Ctrl+` toggles a bottom panel (`BOTTOM_PANELS`, hidden at every start, lazy) with tabs, up to 4 split panes, Find, Clear, Kill and a compact 28 px strip; Settings › Terminal. W3-13 phase B owns and may move the region.
+- **Threat rows:** ADR 0003 T25-T28, "Shell PTYs" (proposed), added in d6d9d1a. The browser-pane rows take T33 onward, after W4-12's T29-T32. Measured: a 100 MB flood keeps the rAF p95 at 6.2 ms.
+
+Merged: W3-01a (22e0f1c), Activity: the line, the tab and per-task Stop (report: [reports/w3-01a.md](reports/w3-01a.md); contract: activity.md "The Activity view"). Gate green (12/12).
+- **Runtime:** `PER_TASK_STOP_AFFORDANCE = true`, so every structured `initialize` declares `perTaskStopAffordance` and Esc's interrupt ends only the turn; background agents and workflows keep running. There are no new event kinds and no new commands.
+- **Activity line** above the composer, which replaces the Working tail row: waiting, running command, agent, thinking, writing, compacting, retrying and queued states, with "Run in background" after 2 s and background counts that open the tab.
+- **Activity tab** (first in `PANEL_TABS`; the panel still opens on Changes): Now, a Running tree by `parentTaskId`, Scheduled (display only), Finished (last 50). Each row has Stop (an agent asks first and names its children), Output (a tail, refreshed only while visible) and Show in chat. Stop all is behind a confirm.
+- **After Esc:** a "N background tasks keep running" note with Stop all replaces W2-10's Esc confirm; a process without the flag still gets the confirm. The chat menu's Stop confirm offers End process. Footers of CLI-started turns say why they ran.
+- **Tests:** `lib/activity/activity.test.ts` (14 tests); runtime `esc_leaves_background_agents_running_with_per_task_stop`; `perf-activity` (20 tasks) rAF p95 6.2 ms.
+- **Merge:** two mechanical conflicts. `dev/mocks/activity.ts` keeps W3-01a's `taskOutput` and drops `cancelQueued`, which W3-08 moved to `mocks/lifecycle.ts`. In `chat-structured.md`, W3-08 keeps §18 and W3-01a's section becomes §19. V1 still has to confirm what the interrupt does to background shells with the flag.
+
+Merged: W3-08 (0e3094a), chat lifecycle and session actions (report: [reports/w3-08.md](reports/w3-08.md)). Gate green (12/12) at 7631ea4, after a test fix.
+- **Chat menu (`lifecycle` slot):** Compact now… (sends exactly `/compact [focus]`), Recap, Copy session id, Export as Markdown…, Archive / Unarchive, and Delete…. The delete dialog says Claude Code keeps its transcript until its own cleanup. Chat rows get hover Archive and a ⋯ menu, and an Archived section. A typed `/goal` shows a goal chip.
+- **IPC** (all in the ACL list): `chat_rename` now sends `rename_session` to a running CLI and stores `chatRenamed` (closes the "no event carries the stored title" follow-up). New: `session_archive`, `session_delete` (stops a running chat first; removes the row, events, cards, search text, attachments and options; never the CLI transcript), `session_export_markdown` (the system save dialog; hidden characters as ⟨U+…⟩ tokens; capped at 8 MiB) and `session_send_now`.
+- **Queue:** Take back is W2-10's `session_cancel_queued`. Take back and Send now both write through one path, `ChatShared::withdraw_queued`. `messagesCancelled` gains `reason: "takenBack" | "sendNow"`. Send now resends with `priority: "now"`.
+- **ControlClient:** `rename_session` and `cancel_async_message` are `UserAction` requests with their own requirement arms, since no init capability names them. V2 confirms the receipts.
+- **Test fix (7631ea4):** W2-10's `a_process_that_outlives_its_input_is_finishing_background_work` failed in the gate and in 1 of 3 solo runs. It called `close_idle` before the CLI's `session_state_changed idle`, which may follow the result. It now waits for that frame and keeps every assertion; 8 of 8 solo runs and 3 of 3 runs of its file passed.
+
+Merged: W3-13 phase A (9cc5183), the IDE layout proposal (report: [reports/w3-13a.md](reports/w3-13a.md)). Gate green (12/12). No product code.
+- **Note:** [design/ide-layout.md](design/ide-layout.md) with six mock screenshots in `docs/design/ide-layout/` (chat, files, split, terminal, narrow, git).
+- **Recommended model:** the title bar is the window's one tab strip, with the chat as the pinned first tab. The chat header row folds into the tab and the composer chips. A split is a joined pair of tabs. The sidebar gets a Chats / Files / Search / Git switch. The right panel stays on file tabs, and the bottom panel is hidden at start.
+- **Open questions for the user:** chat tabs (one pinned tab that follows the sidebar, or one tab per chat), the header row (remove it, or keep a slim meta line), and splits (a joined pair, or VS Code editor groups).
+- **Mock:** a dev-only mock in `apps/desktop/src/lib/dev/ide/`, loaded with the dev-mock flag `ide:<scene>`, plus ui-snapshot scenarios `ide-*`. `check-dev-mocks` finds none of it in the build. Phase B deletes it.
+- **For phase B:** limit window-level Esc to a visible chat tab; the header ui-snapshot scenarios move to the chat tab; `HEADER_BADGES` and `HEADER_MENU_ITEMS` keep their names.
+
+Merged: W3-06a (f4738b8), the workspace service and the `dardanus-fs` protocol (report: [reports/w3-06a.md](reports/w3-06a.md); ADR 0012 file access; ADR 0003 T18 marked). Gate green (12/12). Nothing is visible to the user yet; W3-06b, W3-14 and W4-05 build on it.
+- **New crate `dardanus-workspace`:** roots per chat (project or worktree, `chatCwd`, `--add-dir` folders, attachments read-only) and per project (the project and its live worktrees). A path guard denies the data root (except `worktrees\`), `%APPDATA%\Anthropic`, the config folders, `%USERPROFILE%`'s `.config.json` and the credential names. Reads cover text (encoding detection, 64 MiB), ranges, line indexes, CSV pages and thumbnails, plus one watcher per root. The file operations are Windows-only.
+- **IPC:** 15 commands (`ws_*`, `fs_*`, `open_external`), all in the ACL list. Errors carry an `FsErrorCode` and never a path.
+- **Protocol:** `http://dardanus-fs.localhost` answers only the `main` webview. Every response carries the sandbox CSP and `nosniff`. Range parts are capped at 1 MiB and whole bodies at 32 MiB. Refusals are a bare 404. The app CSP adds the protocol to `img-src`, `media-src` and `font-src`.
+- **`open_external`:** VS Code, Cursor and Zed through their registered URL handlers, Explorer through `SHOpenFolderAndSelectItems`. The default app refuses folders and executable or dangerous types.
+- **Tests:** `tests/hostile.rs` (14 cases). The symbolic-link and 8.3-alias cases are skipped on this machine, since Developer Mode is off. Other measurements: idle CPU 0.0 ms in 5 s with three watched roots; a 1 GiB log indexed in 164 ms (release); no paths in logs at TRACE.
+- **Licences:** new crates (notify, chardetng, encoding_rs, ignore, csv, infer, resvg/usvg, tiny-skia) pass `deny` with no new exceptions.
 
 Merged: W3-05 (7463fb8), context ring, Usage tab, effective effort and plan limits (report: [reports/w3-05.md](reports/w3-05.md); ADR 0009 updated, D1 built for the Usage views). Gate green (12/12).
 - **ControlClient:** the Usage views reuse W2-10's `ViewOpen` grant (1 s floor) plus a per-process `ViewLedger`. `get_context_usage` and `get_settings` go out at most once before the first finished turn and once after each one. `get_context_usage` is always `detail: "summary"`. `get_usage` is sent only by the "Check plan usage" click.
@@ -85,6 +137,9 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
 - **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
+- **Language servers (W4-12):**
+  - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
+  - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -158,7 +213,7 @@ Also merged: W3-00 (early), webview hardening.
 - An app ACL manifest grants every app command only to the `main` webview. **New rule: every new command goes into `ipc/acl_commands.rs`** (the test names missing ones).
 - `webview_env::check_secondary_environment()` guards any non-main WebView2 environment.
 - `asset.localhost` is gone from the CSP.
-- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T25+, so W4-08b's references need renumbering.
+- ADR 0003 T16-T24 (proposed). The browser-pane rows move to T33+ (T25-T28 went to the shell PTYs at the W3-15 merge, T29-T32 to the language servers at the W4-12 merge), so W4-08b's references need renumbering.
 
 Also merged: W2-04 (05c15e8), stream mapping and control fixes. Gate green (12/12).
 - **Models:** picking Default sends `set_model` with no value while the chat runs; on resume it passes `--model default`.
@@ -270,12 +325,8 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus W4-12 early):
-- **W3-01a (Activity line, tab and Stop):** `w3-01a`, started on top of W2-10.
-- **W3-08 (chat menu, archive, export, compact, queue Take back / Send now):** `w3-08`.
-- **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
-- **W3-15 (terminal panel).**
-- **W4-12 (language-server manager: download, verify and host).**
-- **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
+- **W3-02a (extensions loaded and MCP sign-in):** `w3-02a`.
+- **W3-13 (IDE shell, the tabbed layout):** phases A (9cc5183) and A2 (28bf0e4) merged; phase B (build) next.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -322,7 +373,7 @@ Open follow-ups:
   - The mod template reads `DARDANUS_BRIDGE_PORT` from env; pin it via the generated `--settings` env if S2 confirms precedence.
   - Brief A.1/A.5 relay command lines need `--port`.
   - Hyper-level rejections are not counted.
-- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; no event carries the stored title; images only as attachments; Stop has no "End process".
+- **Chat:** an interrupted turn's partial text is lost after a reload (no final `agentText` for interrupted blocks); `session_send` returns no message id; images only as attachments.
 - **Structured:** managed-policy detection (`denyInsteadOfPrompting`, SDK-56); session mods on a `-p` resume in the trust list (SDK-30); billing label for usage-credit models (CLN-23); idle ceiling 15 min and card expiry 60 min to confirm; chats stay registered for the app run; stored PTY sessions cannot continue as chats.
 - **Runtime:**
   - archive pass (§5.6);
@@ -342,6 +393,9 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
+- **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
+- **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
+- **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.
@@ -402,6 +456,16 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 | 2026-11-24 | Language servers: Dardanus downloads and hosts them itself, on a click or after a one-time prompt per language. Downloads come only from official sources, with checksum verification and no automatic update checks. New WP W4-12. |
 | 2026-11-24 | Terminal panel: a shell panel on Ctrl+`, hidden at start and never used for Claude chats. This does not revert "no terminal chat view". |
 | 2026-11-24 | Layout: tabs. The agent chat is the default pinned tab; files, previews, diffs, git and the browser open as tabs beside it, like VS Code. Owned by W3-13; the user reviews a design note and mocks first. |
+| 2026-11-24 | Layout (after reviewing W3-13 phase A): no chat header row. |
+| 2026-11-24 | Layout: no splits for now, tabs only. |
+| 2026-11-24 | Layout: paths Claude writes open as tabs. |
+| 2026-11-24 | Layout: Files and Git belong to the project, in a redesigned right panel, not in a global sidebar switch. |
+| 2026-11-24 | Layout: Git must handle several repos per project. |
+| 2026-11-24 | Layout (approved from the W3-13 A2 mocks): one chat tab per project, following the sidebar; files open beside it, and the tab set changes with the project. |
+| 2026-11-24 | Layout (A2): the right panel has two stacked sections, chat (Activity, Changes, Todos, Usage) above project (Files, Git, Search). |
+| 2026-11-24 | Layout (A2): Git lists every repo in the project with its branch and changes, and each repo opens its full git view as its own tab. |
+| 2026-11-24 | Layout (A2): compact title-bar tabs (28 px, 12 px text). |
+| 2026-11-24 | Git tab: each repo's full Git view shows the history as a commit graph, GitKraken-style in function but in our own design, with no copied look or branding. It has branch lanes; a commit list with author, date and message; refs and tags; commit details with a diff; and branches and worktrees. Read-mostly, with no fetch, pull or push (C12). In W4-04's scope (ide-program.md). |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 

@@ -58,6 +58,7 @@ use crate::session::{EventBus, FILES_CHECK_MS, SessionOptions, now, remove_runti
 use crate::stream::{self, ControlIn, Signal, StreamMapper};
 use crate::{trust, vendor};
 
+mod actions;
 mod bypass;
 mod control;
 mod extensions;
@@ -483,9 +484,9 @@ struct ChatState {
     cli_busy: bool,
     /// The idle-ceiling note went out for the current hold (once per hold).
     held_noted: bool,
-    /// Uuids of the messages sent while a turn ran that no turn answered yet
-    /// (`session_cancel_queued`).
-    queued: Vec<String>,
+    /// The messages sent while a turn ran that no turn answered yet, oldest first
+    /// (`session_cancel_queued`, W3-08's Send now; [`actions::QueuedMessage`]).
+    queued: Vec<actions::QueuedMessage>,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,
@@ -495,6 +496,8 @@ struct ChatState {
     hold_error: bool,
     /// The conversation started in this app run: its first result's total is its cost.
     cost_known: bool,
+    /// Take back and Send now (W3-08, [`actions`]).
+    queue: actions::QueueState,
 }
 
 pub(crate) struct ChatShared {

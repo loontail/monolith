@@ -92,7 +92,7 @@ const expandDardanus = async (page) => {
 };
 const openFirstChat = async (page, nth = 0) => {
   await expandDardanus(page);
-  await page.locator('[aria-labelledby="projects-heading"] ul ul button').nth(nth).click();
+  await page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]').nth(nth).click();
   await pause(page);
 };
 
@@ -138,7 +138,7 @@ const openChatMenu = async (page) => {
 };
 /** Opens the first chat of the sidebar that is (or is not) a worktree chat (live scenarios). */
 const openLiveChat = async (page, worktree) => {
-  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
   if ((await rows.count()) === 0) {
     await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
     await pause(page);
@@ -372,10 +372,61 @@ const SCENARIOS = {
     await page.locator('[data-subagent] [data-task-stop]').last().hover();
     await pause(page, 300);
   }),
-  // Esc while a turn runs beside a background agent: the confirm lists what ends.
+  // Esc while a turn runs beside a background agent: since W3-01a's perTaskStopAffordance
+  // the interrupt spares it, and the note says what keeps running (W2-10's confirm is gone).
   'chat-bg-confirm': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
     await pause(page, 1800);
     await page.keyboard.press('Escape');
+    await pause(page, 500);
+  }),
+  // W3-01a (docs/design/activity.md): the activity line while things run (a foreground
+  // `cargo test`, "Run in background", the background counts).
+  'activity-line': mock('demo,act,act-turn,open:m1', (page) => pause(page, 5600)),
+  // The Activity tab: a nested agent tree, a background shell, a scheduled wakeup, the
+  // finished agent; then the shell's output tail (read on the click, refreshed while open).
+  'activity-tab': mock('demo,act,open:m1,panel:activity', (page) => pause(page, 1500)),
+  'activity-output': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await pause(page, 4500);
+  }),
+  // Show in chat: the conversation scrolls to the agent's block and stays there while its
+  // progress keeps coming (the request is used once).
+  'activity-show-in-chat': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    const scroller = page.getByRole('log', { name: 'Conversation' });
+    await scroller.evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 400);
+    await page.locator('[data-task-row="a7d03c9e5f21b8640"] [data-task-show]').click();
+    await pause(page, 3000);
+  }),
+  // Per-item Stop: the agent's row asks first (it names the agent it started), then it ends.
+  // Writes activity-stop-1-ask.png on the way.
+  'activity-stop': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-task-row="a7d03c9e5f21b8640"] [data-task-stop]').first().click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'activity-stop-1-ask.png') });
+    await page.locator('[data-task-confirm-stop]').click();
+    await pause(page, 1200);
+  }),
+  // Stop all in the tab: the confirm lists every background task; nothing is written yet.
+  'activity-stop-all': mock('demo,act,open:m1,panel:activity', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-activity-stop-all]').click();
+    await pause(page, 500);
+  }),
+  // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
+  'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {
+    await pause(page, 3000);
+    await page.keyboard.press('Escape');
+    await pause(page, 700);
+  }),
+  // Stop chat while background work runs: what ends, with End process.
+  'activity-stop-chat': mock('demo,act,open:m1', async (page) => {
+    await pause(page, 900);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
     await pause(page, 500);
   }),
   // The chat menu's Stop with a background agent and a pending wakeup.
@@ -579,6 +630,60 @@ const SCENARIOS = {
   'chat-menu': mock('demo,open:m1', async (page) => {
     await page.getByRole('button', { name: 'Chat actions' }).click();
     await pause(page);
+  }),
+  // W3-08: the chat lifecycle (docs/design/chat-structured.md 15).
+  'chat-lifecycle-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+  }),
+  'chat-row-hover': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-chat-row-wrap="m3"]').hover();
+    await pause(page, 400);
+  }),
+  'chat-row-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    const row = page.locator('[data-chat-row-wrap="m3"]');
+    await row.hover();
+    await row.getByRole('button', { name: /^Actions for / }).click();
+    await pause(page, 400);
+  }),
+  'sidebar-archived': mock('demo,archived,open:m1', async (page) => {
+    await pause(page, 600);
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 300);
+    await page.locator('[data-archived-section] [data-chat-row-wrap]').first().hover();
+    await pause(page, 400);
+  }),
+  'chat-delete': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Delete/ }).click();
+    await pause(page, 500);
+  }),
+  'chat-compact': mock('demo,open:m1', async (page) => {
+    await pause(page, 600);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Compact now/ }).click();
+    await pause(page, 400);
+    await page.locator('[data-compact-dialog] textarea').fill('the resize limits and the open questions');
+    await pause(page, 300);
+  }),
+  'chat-goal': mock('demo,goal,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-goal-chip]').hover();
+    await pause(page, 700);
+  }),
+  'chat-queued': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 1600);
+    await page.locator('[data-queued-actions]').first().scrollIntoViewIfNeeded();
+    await page.locator('[data-queued-actions] button').first().hover();
+    await pause(page, 500);
+  }),
+  'chat-queued-taken-back': mock('demo,queued,open:m1', async (page) => {
+    await pause(page, 1600);
+    await page.getByRole('button', { name: 'Take back' }).click();
+    await pause(page, 900);
   }),
   'chat-rename': mock('demo,open:m1', async (page) => {
     await page.locator('#chat-title').click();
@@ -1099,6 +1204,19 @@ const SCENARIOS = {
   'settings-cli-ok': mock('demo', (page) => openSettings(page, 'Command line')),
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
+  // W4-12: Settings › Language servers, a download in progress, and the first-open prompt.
+  'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
+  'settings-lsp-download': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.getByRole('button', { name: 'Download clangd' }).click();
+    await pause(page, 700);
+  }),
+  'settings-lsp-notices': mock('demo,lsp', async (page) => {
+    await openSettings(page, 'Language servers');
+    await page.locator('[data-lsp-server="texlab"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'lsp-prompt': mock('demo,lsp-prompt', (page) => pause(page, 700)),
   'dev-tooltip': mock('demo', async (page) => {
     await page.getByRole('button', { name: 'DEV', exact: true }).hover();
     await pause(page, 700);
@@ -1110,6 +1228,12 @@ const SCENARIOS = {
     await pause(page, 1200);
     const p95 = await framesP95(page, 300);
     console.log(`ui-snapshot: streaming rAF p95 ${p95.toFixed(1)} ms`);
+  }),
+  // W3-01a Accept: 20 tasks reporting progress keep rAF p95 under 16 ms (Activity tab open).
+  'perf-activity': mock('demo,act-perf,open:m1,panel:activity', async (page) => {
+    await pause(page, 1500);
+    const p95 = await framesP95(page, 300);
+    console.log(`ui-snapshot: activity rAF p95 ${p95.toFixed(1)} ms`);
   }),
   'perf-scroll': mock('long,open:m1', async (page) => {
     await pause(page, 800);
@@ -1241,7 +1365,7 @@ const SCENARIOS = {
     await pause(page, 5000);
   },
   'live-chat': async (page) => {
-    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
     if ((await chats.count()) === 0) {
       await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
       await pause(page);
@@ -1346,6 +1470,54 @@ const SCENARIOS = {
     await pause(page);
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
+  },
+  // W3-08 live (chat-structured.md 15), after live-start: a rename while the CLI runs
+  // (rename_session; the sidebar row follows), a queued message taken back
+  // (cancel_async_message; the bubble goes after the receipt, its text returns), Archive
+  // and Unarchive from the row. Export opens the system save dialog, which CDP cannot
+  // drive: the scenario stops with the dialog open.
+  'live-rename': async (page) => {
+    await openLiveChat(page, false);
+    await typeInComposer(page, 'lengthy story please');
+    await pause(page, 800);
+    await page.locator('#chat-title').click();
+    await pause(page, 300);
+    await page.keyboard.press('Control+KeyA');
+    await page.keyboard.type('Renamed while running');
+    await page.keyboard.press('Enter');
+    await pause(page, 1500);
+  },
+  'live-queue-takeback': async (page) => {
+    await openLiveChat(page, false);
+    await typeInComposer(page, 'lengthy story again');
+    await pause(page, 800);
+    await typeInComposer(page, 'and then take this back');
+    await pause(page, 800);
+    await page.getByRole('button', { name: 'Take back' }).click();
+    await pause(page, 1500);
+  },
+  'live-export': async (page) => {
+    await openLiveChat(page, false);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Export as Markdown/ }).click();
+    await pause(page, 1500);
+  },
+  'live-archive': async (page) => {
+    await openLiveChat(page, false);
+    const row = page.locator('[aria-labelledby="projects-heading"] [data-chat-row-wrap]').first();
+    await row.hover();
+    await row.getByRole('button', { name: /^Archive / }).click();
+    await pause(page, 800);
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 600);
+  },
+  'live-unarchive': async (page) => {
+    await page.locator('[data-archived-toggle]').click();
+    await pause(page, 600);
+    const row = page.locator('[data-archived-section] [data-chat-row-wrap]').first();
+    await row.hover();
+    await row.getByRole('button', { name: /^Unarchive / }).click();
+    await pause(page, 800);
   },
   // W3-03b live (ADR 0011 as amended on 2026-11-24), after live-start: the plain project
   // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
@@ -1538,24 +1710,82 @@ const SCENARIOS = {
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
-  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Esc opens
-  // the confirm (nothing written), Cancel closes it, then the agent's own Stop ends it.
-  // Writes live-bg-1-confirm.png and live-bg-2-cancelled.png on the way.
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Since
+  // W3-01a Esc stops the reply only (perTaskStopAffordance) and the agent runs on (the
+  // note; fake-claude then ends it after its idle time, with a labelled notification turn);
+  // its own Stop ends it if it still runs. Writes live-bg-1-esc.png on the way.
   'live-bg': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'background lengthy: map the crates while you explain');
     await pause(page, 2500);
     await page.keyboard.press('Escape');
-    await pause(page, 500);
-    await page.screenshot({ path: join(outDir, 'live-bg-1-confirm.png') });
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await pause(page, 500);
-    await page.screenshot({ path: join(outDir, 'live-bg-2-cancelled.png') });
-    await page.locator('[data-subagent] [data-task-stop]').last().click();
+    await pause(page, 200);
+    await page.screenshot({ path: join(outDir, 'live-bg-1-esc.png') });
+    const stop = page.locator('[data-subagent] [data-task-stop]').last();
+    if (await stop.isVisible().catch(() => false)) await stop.click();
     await pause(page, 1500);
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   },
+  // W3-01a live (fake-claude): a background agent with a child, a dev server and a wakeup
+  // beside a long reply (fake-claude ends its background agent once the chat is idle, so
+  // the reply keeps it running). The Activity tab, the agent's Stop (it asks), Esc (the
+  // reply stops, the dev server keeps running), then the dev server's output. Writes
+  // live-activity-1-tab.png, -2-ask.png, -3-stopped.png and -4-esc.png on the way.
+  'live-activity': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'background nested bgshell wakeup lengthy: map the crates and start the dev server');
+    await pause(page, 2000);
+    if (!(await page.locator('[data-activity-tab]').isVisible().catch(() => false))) {
+      await page.locator('[data-activity-counts]').click();
+      await pause(page, 600);
+    }
+    await page.screenshot({ path: join(outDir, 'live-activity-1-tab.png') });
+    await page.locator('[data-task-row][data-kind="agent"][data-level="0"] [data-task-stop]').first().click();
+    await pause(page, 300);
+    await page.screenshot({ path: join(outDir, 'live-activity-2-ask.png') });
+    await page.locator('[data-task-confirm-stop]').click();
+    await pause(page, 1200);
+    await page.screenshot({ path: join(outDir, 'live-activity-3-stopped.png') });
+    await page.keyboard.press('Escape');
+    await pause(page, 1200);
+    await page.screenshot({ path: join(outDir, 'live-activity-4-esc.png') });
+    await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
+    await pause(page, 4500);
+  },
+  // W3-13 phases A and A2: the static IDE layout mock (docs/design/ide-layout.md), rendered
+  // by the real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide).
+  // The reviewed copies live in docs/design/ide-layout/.
+  'ide-chat': mock('demo,open:m1,ide:chat', (page) => pause(page, 900)),
+  'ide-files': mock('demo,open:m1,ide:files', (page) => pause(page, 900)),
+  'ide-git': mock('demo,open:m1,ide:git', (page) => pause(page, 900)),
+  'ide-repo': mock('demo,open:m1,ide:repo', (page) => pause(page, 900)),
+  // Writes ide-path-1-hover.png (a path link in the chat, hovered) on the way; the
+  // screenshot is after the click (the preview tab at the changed line).
+  'ide-path': mock('demo,open:m1,ide:path', async (page) => {
+    await pause(page, 600);
+    await scrollChat(page, 0.42);
+    const link = page.locator('[data-ide-path]').filter({ hasText: 'session.rs' }).first();
+    await link.scrollIntoViewIfNeeded();
+    await pause(page, 300);
+    await link.hover();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'ide-path-1-hover.png') });
+    await link.click();
+    await pause(page, 500);
+  }),
+  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
+  'ide-narrow': mock('demo,open:m1,ide:narrow', async (page) => {
+    await emulateSize(page, 900, 560);
+    await pause(page, 900);
+  }),
+  // The tab strips before and after, drawn at 2x; writes ide-tabs-2x.png (the board alone).
+  'ide-tabs': mock('demo,open:m1,ide:tabs', async (page) => {
+    // The board is 760 px drawn at 2x: give it room.
+    await emulateSize(page, 1700, 860);
+    await pause(page, 900);
+    await page.locator('[data-ide-compare]').screenshot({ path: join(outDir, 'ide-tabs-2x.png') });
+  }),
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's

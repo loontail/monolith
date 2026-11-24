@@ -15,11 +15,14 @@ import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
 import { home } from './home';
+import { lifecycle } from './lifecycle';
+import { lsp } from './lsp';
 import { panel } from './panel';
 import { policy } from './policy';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
+import { terminal } from './terminal';
 import { trust } from './trust';
 import { usage } from './usage';
 import { worktrees } from './worktrees';
@@ -43,6 +46,9 @@ export const EN_AREAS = {
   activity,
   bypass,
   extensions,
+  lifecycle,
+  terminal,
+  lsp,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

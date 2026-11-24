@@ -295,6 +295,11 @@ fn settings_round_trip() -> TestResult {
     store.setting_set("ui.language", &serde_json::Value::Null)?;
     assert_eq!(store.setting_get("ui.language")?, Some(serde_json::Value::Null));
     assert!(matches!(store.setting_set("", &json!(1)), Err(StoreError::Invalid(_))));
+    // A delete is idempotent and leaves the other keys.
+    store.setting_delete("ui.theme")?;
+    store.setting_delete("ui.theme")?;
+    assert_eq!(store.setting_get("ui.theme")?, None);
+    assert_eq!(store.setting_get("ui.language")?, Some(serde_json::Value::Null));
     Ok(())
 }
 

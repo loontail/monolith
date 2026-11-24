@@ -199,7 +199,13 @@ export const commands = {
 	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
 	 */
 	sessionOptions: (sessionId: SessionId, options?: InvokeOptions) => typedError<ChatOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_options", { sessionId }, options)),
-	/**  Renames a chat (1-200 printable characters). */
+	/**
+	 *  Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
+	 *  stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+	 *  an open chat publishes it through its pipeline after its running CLI got the title as
+	 *  its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
+	 *  this run gets it in its event log (and on a view's waiting channel).
+	 */
 	chatRename: (sessionId: SessionId, title: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("chat_rename", { sessionId, title }, options)),
 	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
 	interactionsOpen: (sessionId: SessionId | null, options?: InvokeOptions) => typedError<InteractionRequest_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("interactions_open", { sessionId }, options)),
@@ -258,6 +264,30 @@ export const commands = {
 	 *  the other setting restarts at the next message.
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
+	/**
+	 *  Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
+	 *  Archived section, or comes back. Its process, if one runs, is not touched.
+	 */
+	sessionArchive: (sessionId: SessionId, archived: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived }, options)),
+	/**
+	 *  Delete…: the chat leaves Dardanus (module docs). A running process is stopped first,
+	 *  with Stop's graceful end (open cards are denied), then closed through the job.
+	 */
+	sessionDelete: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_delete", { sessionId }, options)),
+	/**
+	 *  Export as Markdown: the system save dialog picks the file (the chat's title as the
+	 *  name), then the conversation is written there ([`export`]). Returns the path, or null
+	 *  when the user cancelled (or another picker is open). Nothing reaches a CLI.
+	 */
+	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
+	/**
+	 *  Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
+	 *  Take back does (`cancel_async_message`, the receipt), then the same message again with
+	 *  `priority: "now"`; the result names the new message (`itemId`). `notQueued` when it no
+	 *  longer waits or Claude Code has read it already (nothing is written again),
+	 *  `notRunning` without a process.
+	 */
+	sessionSendNow: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_now", { sessionId, itemId }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -389,6 +419,153 @@ export const commands = {
 	 *  shows the line before it copies it, and Dardanus runs nothing.
 	 */
 	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
+	/**
+	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
+	 *  this run).
+	 */
+	wsRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RootInfo[], CommandError_Serialize>(__TAURI_INVOKE("ws_roots", { scope }, options)),
+	/**
+	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
+	 *  cancels.
+	 */
+	wsPickFile: (options?: InvokeOptions) => typedError<RootInfo | null, CommandError_Serialize>(__TAURI_INVOKE("ws_pick_file", undefined, options)),
+	/**
+	 *  Sends the root's change batches to `on_changes` (at most every 100 ms) until
+	 *  `ws_unwatch` with the returned id.
+	 */
+	wsWatch: (root: RootId, onChanges: Channel<FsChangeBatch>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_watch", { root, onChanges }, options)),
+	wsUnwatch: (watch: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("ws_unwatch", { watch }, options)),
+	/**
+	 *  One level of a folder: protected entries left out, links badged, `.gitignore` matches
+	 *  marked.
+	 */
+	fsList: (root: RootId, path: string, options?: InvokeOptions) => typedError<FsListing_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_list", { root, path }, options)),
+	/**  Stats up to 512 paths of one root. */
+	fsStat: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<FsStatItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("fs_stat", { root, paths }, options)),
+	/**
+	 *  Maps up to 512 paths from tool output (absolute, or relative to the chat's folder) into
+	 *  the scope's roots; null for paths outside them, UNC paths included (never opened).
+	 */
+	fsResolve: (scope: WsScope, paths: string[], options?: InvokeOptions) => typedError<(RootPath | null)[], CommandError_Serialize>(__TAURI_INVOKE("fs_resolve", { scope, paths }, options)),
+	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
+	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
+	/**  Up to 4 MiB from `offset` (fewer at the end of the file), raw. */
+	fsReadRange: (root: RootId, path: string, offset: number, len: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_read_range", { root, path, offset, len }, options)),
+	/**  Indexes a large text's lines (a 1 GB log in well under a second). */
+	fsLineIndex: (root: RootId, path: string, options?: InvokeOptions) => typedError<LineIndexInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_line_index", { root, path }, options)),
+	/**  Up to 10 000 lines from line `start` (0-based) of an indexed text. */
+	fsReadLines: (root: RootId, path: string, start: number, count: number, options?: InvokeOptions) => typedError<TextLines, CommandError_Serialize>(__TAURI_INVOKE("fs_read_lines", { root, path, start, count }, options)),
+	/**  Up to 1000 rows of a CSV or TSV file from data row `start`. */
+	fsTablePage: (root: RootId, path: string, start: number, count: number, options?: InvokeOptions) => typedError<TablePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_table_page", { root, path, start, count }, options)),
+	/**
+	 *  A capability URL for one file (`http://dardanus-fs.localhost/c/<token>`), for a viewer
+	 *  frame; it ends with `fs_capability_revoke` (the tab closes) or the app run.
+	 */
+	fsCapabilityUrl: (root: RootId, path: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_url", { root, path }, options)),
+	fsCapabilityRevoke: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_revoke", { url }, options)),
+	/**
+	 *  Opens a file or folder of a root in VS Code, Cursor or Zed (at `line` and `column`), in
+	 *  Explorer (selected), or with its default app (executables and scripts refused with
+	 *  `executable`: offer Explorer). Called only from the user's click.
+	 */
+	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**  The shells installed for the user, and the default one (reads only). */
+	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
+	/**
+	 *  Starts one of the user's shells (the user opened the panel or clicked New terminal):
+	 *  `kind` (the default when null) in `cwd` (the chat's, worktree's or project's folder;
+	 *  the home folder when null or gone).
+	 */
+	shellOpen: (kind: ShellKind | null, cwd: string | null, cols: number, rows: number, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_open", { kind, cwd, cols, rows, onOutput, onEvents }, options)),
+	/**
+	 *  Writes what the user caused in the focused shell terminal: typing, a paste, a pointer
+	 *  report, or the emulator's reply to a query the program printed (`cause`).
+	 */
+	shellWrite: (shellId: string, data: string, cause: InputCause, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_write", { shellId, data, cause }, options)),
+	/**  Resizes a shell to its view (columns and rows). */
+	shellResize: (shellId: string, cols: number, rows: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_resize", { shellId, cols, rows }, options)),
+	/**  Ends a shell and its process tree (the user's Kill or the tab's close button). */
+	shellClose: (shellId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("shell_close", { shellId }, options)),
+	/**
+	 *  Re-attaches a view to a shell after a UI reload: its kept output (without the terminal
+	 *  queries in it), then live output and events.
+	 */
+	shellAttach: (shellId: string, onOutput: Channel<ArrayBuffer>, onEvents: Channel<ShellEvent_Deserialize>, options?: InvokeOptions) => typedError<ShellInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shell_attach", { shellId, onOutput, onEvents }, options)),
+	/**  Every shell the core runs (to re-attach after a UI reload). */
+	shellsList: (options?: InvokeOptions) => typedError<ShellInfo_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("shells_list", undefined, options)),
+	/**
+	 *  Everything Settings › Language servers shows: the catalog, installs, disk use, what
+	 *  detection found, the choices. Local only: opening Settings makes no request.
+	 */
+	lspOverview: (options?: InvokeOptions) => typedError<Overview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_overview", undefined, options)),
+	/**
+	 *  "Download" / "Reinstall" (a click): downloads the catalog's version from its official
+	 *  source, verifies it and installs it. Progress arrives on `on_progress`.
+	 */
+	lspInstall: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install", { serverId, onProgress }, options)),
+	/**
+	 *  "Install <version>" after a check found a newer version with its publisher's digest (a
+	 *  click). The digests come from that check, never from the webview.
+	 */
+	lspInstallUpdate: (serverId: string, onProgress: Channel<Progress>, options?: InvokeOptions) => typedError<InstalledView, CommandError_Serialize>(__TAURI_INVOKE("lsp_install_update", { serverId, onProgress }, options)),
+	/**  "Cancel" during a download (a click). Returns whether an install was running. */
+	lspCancelInstall: (serverId: string, options?: InvokeOptions) => typedError<boolean, CommandError_Serialize>(__TAURI_INVOKE("lsp_cancel_install", { serverId }, options)),
+	/**
+	 *  "Remove" (a click): stops the server's running instances, then deletes every installed
+	 *  version. Returns the bytes freed.
+	 */
+	lspRemove: (serverId: string, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("lsp_remove", { serverId }, options)),
+	/**
+	 *  "Check for updates" (a click): asks each entry's update source (all entries, or
+	 *  `server_ids`). Installing a newer version is a separate click.
+	 */
+	lspCheckUpdates: (serverIds: string[] | null, options?: InvokeOptions) => typedError<UpdateItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("lsp_check_updates", { serverIds }, options)),
+	/**  "Check for language-server updates when Dardanus starts" (a click; off by default). */
+	lspSetCheckOnStart: (enabled: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_check_on_start", { enabled }, options)),
+	/**
+	 *  Which server runs for a language (a click): Managed, an Installed path detection found, a
+	 *  Custom `.exe` with arguments, or none.
+	 */
+	lspSetChoice: (language: string, choice: Choice | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_set_choice", { language, choice }, options)),
+	/**
+	 *  "Use installed Node.js" (a click): runs that `node.exe --version` once and records it with
+	 *  the version it printed; `None` returns to Dardanus's own Node.js.
+	 */
+	lspUseInstalledNode: (path: string | null, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("lsp_use_installed_node", { path }, options)),
+	/**
+	 *  Whether to ask "Install the <language> language server …?" now, with what it would
+	 *  install. Local only.
+	 */
+	lspPrompt: (language: string, options?: InvokeOptions) => typedError<PromptView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt", { language }, options)),
+	/**
+	 *  The user's answer (a click). "Download and use" records the choice; the UI's next call,
+	 *  from the same click, is `lsp_install`. "Never" sticks across restarts.
+	 */
+	lspPromptAnswer: (language: string, answer: PromptAnswer, installedPath: string | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_prompt_answer", { language, answer, installedPath }, options)),
+	/**
+	 *  The launch `lsp_start` would make for `language` in the folder, its trust and whether the
+	 *  user confirmed it (W4-10's first-start dialog shows it). Local only; checks the managed
+	 *  executable's hash before its first start in this run.
+	 */
+	lspLaunchPreview: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_launch_preview", { language, projectId, worktreeId }, options)),
+	/**
+	 *  The user's first-start confirmation (a click, L16) for exactly the launch the dialog
+	 *  showed. Refused with `launchChanged` when the launch changed since, and with
+	 *  `trustRequired` while the folder is not trusted.
+	 */
+	lspConfirmStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, fingerprint: string, options?: InvokeOptions) => typedError<LaunchPreview_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_confirm_start", { language, projectId, worktreeId, fingerprint }, options)),
+	/**
+	 *  Starts `language`'s server in the project (or worktree) folder, or attaches to the one
+	 *  running there. Refused with `trustRequired` until the folder is trusted and with
+	 *  `confirmationNeeded` until `lsp_confirm_start` recorded this exact launch (L16).
+	 */
+	lspStart: (language: string, projectId: ProjectId, worktreeId: WorktreeId | null, onMessage: Channel<ArrayBuffer>, onEvent: Channel<HostEvent_Deserialize>, options?: InvokeOptions) => typedError<HostInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("lsp_start", { language, projectId, worktreeId, onMessage, onEvent }, options)),
+	/**  One message to the server (the client's `send`). */
+	lspSend: (hostId: string, message: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_send", { hostId, message }, options)),
+	/**  Ends a server (its input closes; the job ends it after a short grace). */
+	lspStop: (hostId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("lsp_stop", { hostId }, options)),
+	/**  The server's stderr so far (the Output panel; kept in memory only, never logged). */
+	lspOutput: (hostId: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("lsp_output", { hostId }, options)),
 };
 
 /** Events */
@@ -680,6 +857,15 @@ export type CheckState =
 /**  The check could not run: the user confirms it before removal. */
 "unknown";
 
+/**  Which server runs for a language. */
+export type Choice = 
+/**  The catalog server Dardanus downloaded. */
+{ kind: "managed"; server: string } | 
+/**  A catalog server installed outside Dardanus, at a path detection found. */
+{ kind: "installed"; server: string; path: string } | 
+/**  A program and arguments the user entered. */
+{ kind: "custom"; program: string; args: string[] };
+
 export type CliInfo = CliInfo_Serialize | CliInfo_Deserialize;
 
 export type CliInfo_Deserialize = {
@@ -807,6 +993,22 @@ export type EffectiveView_Serialize = {
 	ultracode: boolean | null,
 };
 
+/**  How the encoding was found. */
+export type EncodingSource = 
+/**  A byte order mark. */
+"bom" | 
+/**  The bytes are valid UTF-8 (ASCII included). */
+"utf8" | 
+/**  A guess from the bytes (chardetng): show it, offer "Reopen with encoding". */
+"guess" | 
+/**  The caller named it ("Reopen with encoding"). */
+"requested";
+
+/**  The majority line ending of a text. */
+export type Eol = "lf" | "crlf" | "cr" | 
+/**  No line break at all. */
+"none";
+
 export type Event = Event_Serialize | Event_Deserialize;
 
 export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
@@ -906,6 +1108,40 @@ export type Event_Serialize = {
 	raw: Value | null,
 };
 
+/**  Where to open a file. */
+export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
+
+/**
+ *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
+ *  the first bytes of names it does not know.
+ */
+export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion_Deserialize = {
+	size: number,
+	/**  Last write, ms since 1970 (for display; `tag` is exact). */
+	mtimeMs: number,
+	/**  Size and the exact last-write time; also the protocol's ETag (without quotes). */
+	tag: string,
+	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
+	sha256?: string | null,
+};
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion_Serialize = {
+	size: number,
+	/**  Last write, ms since 1970 (for display; `tag` is exact). */
+	mtimeMs: number,
+	/**  Size and the exact last-write time; also the protocol's ETag (without quotes). */
+	tag: string,
+	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
+	sha256: string | null,
+};
+
 /**
  *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
  *  unless the project has its own default or the draft picked another.
@@ -961,12 +1197,203 @@ export type ForeignWorktree_Serialize = {
 	locked: boolean,
 };
 
+/**  One install found. */
+export type Found = {
+	server: string,
+	/**  The program (or, for `npmGlobal`, the script Node runs). */
+	path: string,
+	via: Via,
+};
+
+export type FsChange = {
+	path: string,
+	kind: FsChangeKind,
+};
+
+/**  What changed in a watched root, sent at most every 100 ms (ide §4.4; spike-ide 21-25). */
+export type FsChangeBatch = {
+	root: RootId,
+	changes: FsChange[],
+	/**
+	 *  Over the cap of 256 paths: the top-level folders that changed ("" is the root
+	 *  itself) instead of `changes`. The tree re-lists them.
+	 */
+	folders: string[],
+	/**
+	 *  Events were lost (the change buffer overflowed): re-list the expanded folders and
+	 *  re-check open files.
+	 */
+	rescan: boolean,
+	/**  `.git/HEAD`, `.git/index` or a ref changed: refresh the git status. */
+	git: boolean,
+};
+
+export type FsChangeKind = "created" | "removed" | "changed";
+
+/**  One entry of a folder listing. */
+export type FsEntry = FsEntry_Serialize | FsEntry_Deserialize;
+
+/**  One entry of a folder listing. */
+export type FsEntry_Deserialize = {
+	name: string,
+	isDir: boolean,
+	/**  Bytes (0 for folders). */
+	size: number,
+	/**  Last write, ms since 1970. */
+	mtimeMs: number,
+	kind: FileKind,
+	link?: LinkKind | null,
+	/**  Matched by a `.gitignore` of the root (or `.git/info/exclude`), or the `.git` folder. */
+	ignored: boolean,
+	/**  The hidden attribute is set. */
+	hidden: boolean,
+};
+
+/**  One entry of a folder listing. */
+export type FsEntry_Serialize = {
+	name: string,
+	isDir: boolean,
+	/**  Bytes (0 for folders). */
+	size: number,
+	/**  Last write, ms since 1970. */
+	mtimeMs: number,
+	kind: FileKind,
+	link: LinkKind | null,
+	/**  Matched by a `.gitignore` of the root (or `.git/info/exclude`), or the `.git` folder. */
+	ignored: boolean,
+	/**  The hidden attribute is set. */
+	hidden: boolean,
+};
+
+/**  Why a file operation failed; the UI words the message from it (ide §9). */
+export type FsErrorCode = 
+/**
+ *  Outside the roots, protected (brief §3.2, Dardanus's own data) or not a valid path.
+ *  The UI does not say which.
+ */
+"denied" | "notFound" | 
+/**  The file changed since the version the caller holds (W4-02). */
+"conflict" | "tooLarge" | 
+/**  Not text. */
+"binary" | 
+/**  Another program holds the file without sharing it. */
+"inUse" | 
+/**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
+"invalid" | 
+/**  The system call failed for another reason. */
+"unavailable";
+
+/**  A folder listing. */
+export type FsListing = FsListing_Serialize | FsListing_Deserialize;
+
+/**  A folder listing. */
+export type FsListing_Deserialize = {
+	/**  Folders first, then files, each by name (case-insensitive). */
+	entries: FsEntry_Deserialize[],
+	/**  More entries than the cap: the rest were left out. */
+	truncated: boolean,
+};
+
+/**  A folder listing. */
+export type FsListing_Serialize = {
+	/**  Folders first, then files, each by name (case-insensitive). */
+	entries: FsEntry_Serialize[],
+	/**  More entries than the cap: the rest were left out. */
+	truncated: boolean,
+};
+
+/**  One stat result. */
+export type FsStat = FsStat_Serialize | FsStat_Deserialize;
+
+/**  One `fs_stat` answer. */
+export type FsStatItem = FsStatItem_Serialize | FsStatItem_Deserialize;
+
+/**  One `fs_stat` answer. */
+export type FsStatItem_Deserialize = {
+	stat?: FsStat_Deserialize | null,
+	error?: FsErrorCode | null,
+};
+
+/**  One `fs_stat` answer. */
+export type FsStatItem_Serialize = {
+	stat: FsStat_Serialize | null,
+	error: FsErrorCode | null,
+};
+
+/**  One stat result. */
+export type FsStat_Deserialize = {
+	name: string,
+	isDir: boolean,
+	size: number,
+	mtimeMs: number,
+	kind: FileKind,
+	/**  The `Content-Type` the file protocol serves it with ("" for folders). */
+	mime: string,
+	/**  The path itself is a junction or a symbolic link (the stat describes its target). */
+	link?: LinkKind | null,
+	/**  The read-only attribute is set. */
+	readOnly: boolean,
+	version: FileVersion_Deserialize,
+};
+
+/**  One stat result. */
+export type FsStat_Serialize = {
+	name: string,
+	isDir: boolean,
+	size: number,
+	mtimeMs: number,
+	kind: FileKind,
+	/**  The `Content-Type` the file protocol serves it with ("" for folders). */
+	mime: string,
+	/**  The path itself is a junction or a symbolic link (the stat describes its target). */
+	link: LinkKind | null,
+	/**  The read-only attribute is set. */
+	readOnly: boolean,
+	version: FileVersion_Serialize,
+};
+
 /**  A hook `git worktree add` will run. */
 export type HookView = {
 	/**  `reference-transaction` or `post-checkout`. */
 	name: string,
 	/**  The file git runs (resolved through `core.hooksPath`). */
 	path: string,
+};
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent = HostEvent_Serialize | HostEvent_Deserialize;
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Deserialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code?: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  How a hosted server ended or failed (the second channel next to the messages). */
+export type HostEvent_Serialize = 
+/**  The process exited (`code` when Windows reported one). */
+{ kind: "exited"; code: number | null } | 
+/**  Dardanus ended the server: `messageTooLarge`, `badHeader`, `truncated`, `io`. */
+{ kind: "failed"; code: string; message: string };
+
+/**  A running server, as the client sees it. */
+export type HostInfo = HostInfo_Serialize | HostInfo_Deserialize;
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Deserialize = {
+	hostId: string,
+	launch: ServerLaunch_Deserialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
+};
+
+/**  A running server, as the client sees it. */
+export type HostInfo_Serialize = {
+	hostId: string,
+	launch: ServerLaunch_Serialize,
+	/**  `true` when this call attached to a server already running for that folder. */
+	attached: boolean,
 };
 
 /**  What a profile's login looked like when it was added (brief 5.3). */
@@ -998,6 +1425,31 @@ export type IdleChat = {
 	title: string,
 };
 
+/**  The user event behind a write. */
+export type InputCause = 
+/**  A key the user pressed in the focused terminal (or IME text). */
+"key" | 
+/**  The user's paste (Ctrl+V, Shift+Insert, right-click). */
+"paste" | 
+/**
+ *  The user's click, drag or wheel, reported because the program enabled mouse
+ *  reporting (or the wheel in a full-screen program).
+ */
+"pointer" | 
+/**  The emulator's fixed answer to a query in the program's own output. */
+"reply";
+
+/**  The write counter of one shell. */
+export type InputCounts = {
+	key: number,
+	paste: number,
+	pointer: number,
+	reply: number,
+	/**  Writes refused (a "reply" that is not one). */
+	refused: number,
+	resize: number,
+};
+
 /**  One vendor CLI install found on the machine (brief A.12). */
 export type InstallCandidate = InstallCandidate_Serialize | InstallCandidate_Deserialize;
 
@@ -1015,6 +1467,18 @@ export type InstallCandidate_Serialize = {
 	version: string | null,
 	source: string,
 	meetsGate: boolean,
+};
+
+/**  An installed version, as the UI shows it. */
+export type InstalledView = {
+	version: string,
+	/**  `catalog` or `update`. */
+	origin: string,
+	installedAt: number,
+	diskSize: number,
+	path: string,
+	/**  The publisher checks that passed at install time. */
+	checks: string[],
 };
 
 export type InteractionAnswer = InteractionAnswer_Serialize | InteractionAnswer_Deserialize;
@@ -1138,6 +1602,91 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 
 export type ItemId = string;
 
+/**  One language and its choice. */
+export type LanguageView = LanguageView_Serialize | LanguageView_Deserialize;
+
+/**  One language and its choice. */
+export type LanguageView_Deserialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice?: Choice | null,
+	prompt?: PromptAnswer | null,
+};
+
+/**  One language and its choice. */
+export type LanguageView_Serialize = {
+	id: string,
+	/**  The catalog servers for it, the default first. */
+	servers: string[],
+	choice: Choice | null,
+	prompt: PromptAnswer | null,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview = LaunchPreview_Serialize | LaunchPreview_Deserialize;
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Deserialize = {
+	launch: ServerLaunch_Deserialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  What starting `language`'s server in a folder would run, and what is still missing. */
+export type LaunchPreview_Serialize = {
+	launch: ServerLaunch_Serialize,
+	/**  What `lsp_confirm_start` takes back. */
+	fingerprint: string,
+	folder: string,
+	/**  The folder has the user's Dardanus trust (the chats' gate). */
+	trusted: boolean,
+	/**  The user confirmed this exact launch in this folder. */
+	confirmed: boolean,
+};
+
+/**  Where a launch comes from. */
+export type LaunchSource = 
+/**  Downloaded and verified by Dardanus (`lsp\<id>\<version>\`). */
+"managed" | 
+/**  Installed outside Dardanus, found by detection, picked by the user. */
+"installed" | 
+/**  A program and arguments the user entered. */
+"custom";
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo_Deserialize = {
+	/**  Lines, counting a last line without a line break. */
+	lines: number,
+	bytes: number,
+	/**  The longest line in bytes (the editor turns highlighting off above 128 KiB). */
+	longestLine: number,
+	encoding: string,
+	version: FileVersion_Deserialize,
+};
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo_Serialize = {
+	/**  Lines, counting a last line without a line break. */
+	lines: number,
+	bytes: number,
+	/**  The longest line in bytes (the editor turns highlighting off above 128 KiB). */
+	longestLine: number,
+	encoding: string,
+	version: FileVersion_Serialize,
+};
+
+/**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
+export type LinkKind = "junction" | "symlink";
+
 /**  How a sign-in runs. */
 export type LoginMode = 
 /**
@@ -1216,6 +1765,38 @@ export type ModelInfo_Serialize = {
 };
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview = Overview_Serialize | Overview_Deserialize;
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Deserialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Deserialize[],
+	languages: LanguageView_Deserialize[],
+	checkOnStart: boolean,
+	lastCheck?: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Everything Settings › Language servers shows. Reading it makes no request. */
+export type Overview_Serialize = {
+	platform: string,
+	catalogReviewed: string,
+	servers: ServerView_Serialize[],
+	languages: LanguageView_Serialize[],
+	checkOnStart: boolean,
+	lastCheck: number | null,
+	/**  Bytes the store uses. */
+	diskUse: number,
+};
+
+/**  Where an install is. */
+export type Phase = "downloading" | "verifying" | "extracting" | 
+/**  `npm ci` from the shipped lockfile. */
+"installing" | "done";
 
 /**  A profile's plan limits: one row per window (W3-11's status bar reads them too). */
 export type PlanLimits = PlanLimits_Serialize | PlanLimits_Deserialize;
@@ -1612,6 +2193,12 @@ export type Profile_Serialize = {
 	createdAt: Timestamp,
 };
 
+export type Progress = {
+	phase: Phase,
+	received: number,
+	total: number,
+};
+
 /**  A project's own default account for new chats. */
 export type ProjectDefault = {
 	projectId: ProjectId,
@@ -1629,6 +2216,44 @@ export type ProjectItem = {
 	path: string,
 	/**  The folder is gone (moved, deleted, or its drive is not mounted). */
 	missing: boolean,
+};
+
+/**  The answer to "Install the <language> language server …?". */
+export type PromptAnswer = 
+/**  "Download and use": the managed server is chosen (the download is its own click). */
+"download" | 
+/**  "Use installed …": an installed server is chosen. */
+"useInstalled" | 
+/**  "Not now": no prompt again; Settings and the editor's passive offer stay. */
+"notNow" | 
+/**  "Never for <language>": no prompt and no offer again. */
+"never";
+
+/**  The first-open prompt for one language. */
+export type PromptView = PromptView_Serialize | PromptView_Deserialize;
+
+/**  The first-open prompt for one language. */
+export type PromptView_Deserialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server?: ServerView_Deserialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer?: PromptAnswer | null,
+};
+
+/**  The first-open prompt for one language. */
+export type PromptView_Serialize = {
+	language: string,
+	/**  Show the prompt now: no answer yet and no choice made. */
+	ask: boolean,
+	/**  The server the prompt offers (the language's default), with its facts. */
+	server: ServerView_Serialize | null,
+	/**  Installs of the language's servers that detection found ("Use installed …"). */
+	found: Found[],
+	answer: PromptAnswer | null,
 };
 
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
@@ -1703,6 +2328,55 @@ export type RemovalItem_Serialize = {
 /**  An open interaction request (approval, question, plan, elicitation). */
 export type RequestId = string;
 
+/**
+ *  A workspace root (a folder or one picked file Dardanus may serve), valid for one app
+ *  run; built only in Rust (`dardanus-workspace`).
+ */
+export type RootId = string;
+
+/**  A root as the UI sees it. */
+export type RootInfo = {
+	id: RootId,
+	kind: RootKind,
+	/**  The folder (or file) name, for tabs and switchers. */
+	name: string,
+	/**  The absolute path as Windows shows it (no `\\?\` prefix), for display and copying. */
+	path: string,
+	readOnly: boolean,
+	/**  A `Pick` root is one file: its only path is "". */
+	isFile: boolean,
+	/**
+	 *  `http://dardanus-fs.localhost/r/<token>/`: append a percent-encoded relative path
+	 *  for the file protocol. The token is random per root and per app run.
+	 */
+	fileBase: string,
+	/**  `http://dardanus-fs.localhost/t/<token>/`, the thumbnail route (`?w=` sets the width). */
+	thumbBase: string,
+};
+
+/**  Where a root comes from (ide §4.1). */
+export type RootKind = 
+/**  A stored project's folder. */
+"project" | 
+/**  A Dardanus worktree's folder. */
+"worktree" | 
+/**  A chat's working folder when it differs from its project or worktree root. */
+"chatCwd" | 
+/**  A folder the chat was given with `--add-dir`. */
+"addedDir" | 
+/**  One chat's stored attachments (read-only). */
+"attachments" | 
+/**  One file the user chose in the open dialog (read-only). */
+"pick";
+
+/**  A path inside a root (what `fs_resolve` maps an absolute or cwd-relative path to). */
+export type RootPath = {
+	root: RootId,
+	/**  Relative, with `/`; "" is the root itself. */
+	path: string,
+	isDir: boolean,
+};
+
 /**  One running session in the quit dialog. */
 export type RunningSession = {
 	sessionId: SessionId,
@@ -1732,6 +2406,29 @@ export type RuntimeStatus_Serialize = {
 	relayPresent: boolean,
 	runningSessions: number,
 	warnings: RuntimeWarning_Serialize[],
+};
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView = RuntimeView_Serialize | RuntimeView_Deserialize;
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Deserialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready?: string | null,
+};
+
+/**  The runtime an entry needs, and whether it is ready. */
+export type RuntimeView_Serialize = {
+	id: string,
+	min: string,
+	/**  Dardanus can download it (Node.js); Java comes only from the user's install. */
+	downloadable: boolean,
+	/**  What runs it now: `managed`, `installed` or none. */
+	ready: string | null,
 };
 
 /**  A runtime problem for the status bar; the UI words it from `code`. */
@@ -1826,6 +2523,116 @@ export type SendResult_Serialize = {
 	 *  by it (W2-07a). `None` when nothing was written (`held`).
 	 */
 	itemId: string | null,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch = ServerLaunch_Serialize | ServerLaunch_Deserialize;
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Deserialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version?: string | null,
+	source: LaunchSource,
+};
+
+/**  What the host starts (W4-10's contract). */
+export type ServerLaunch_Serialize = {
+	/**  The catalog id, or `custom`. */
+	server: string,
+	name: string,
+	/**  Absolute; started by path, never searched. */
+	program: string,
+	args: string[],
+	/**  Variables added to the server's environment. */
+	envAdditions: ([string, string])[],
+	version: string | null,
+	source: LaunchSource,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView = ServerView_Serialize | ServerView_Deserialize;
+
+/**  One catalog entry with its state. */
+export type ServerView_Deserialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released?: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote?: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note?: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime?: RuntimeView_Deserialize | null,
+	installed?: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update?: UpdateStatus_Deserialize | null,
+};
+
+/**  One catalog entry with its state. */
+export type ServerView_Serialize = {
+	id: string,
+	name: string,
+	/**  `server` or `runtime`. */
+	kind: string,
+	languages: string[],
+	version: string,
+	released: string | null,
+	licence: string,
+	licenceUrl: string,
+	licenceNote: string | null,
+	/**  The licence is on brief §12.4's list; when false the UI shows the notice. */
+	licenceOnList: boolean,
+	/**  Off-list licences of the packages an npm lockfile install brings. */
+	dependencyLicences: string[],
+	homepage: string,
+	/**  `github`, `npm`, `nodejs` or `eclipse`. */
+	sourceKind: string,
+	sourceLabel: string,
+	sourcePage: string,
+	hosts: string[],
+	note: string | null,
+	/**  Something to download for this platform. */
+	available: boolean,
+	downloadSize: number,
+	/**
+	 *  The publisher checks the catalog lists (`githubDigest`, `sha256File`, `minisign`,
+	 *  `npmRegistry`, `npmLockfile`).
+	 */
+	verification: string[],
+	runtime: RuntimeView_Serialize | null,
+	installed: InstalledView | null,
+	installing: boolean,
+	found: Found[],
+	update: UpdateStatus_Serialize | null,
 };
 
 export type Session = Session_Serialize | Session_Deserialize;
@@ -1949,7 +2756,12 @@ export type SettingKey =
  *  "Show cost estimates" (W3-05, ux-audit P2-3): `false` (the default) or `true`. The
  *  turn footer shows the API-equivalent estimate, with its label, only while it is on.
  */
-"chat.showCostEstimate";
+"chat.showCostEstimate" | 
+/**
+ *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+ *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+ */
+"terminal.defaultShell";
 
 /**  Where an effort change took effect, and what the CLI applies after it. */
 export type SettingsResult = SettingsResult_Serialize | SettingsResult_Deserialize;
@@ -1984,6 +2796,84 @@ export type ShellCommand = {
 	line: string,
 };
 
+/**  What a shell reports besides its bytes. */
+export type ShellEvent = ShellEvent_Serialize | ShellEvent_Deserialize;
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Deserialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode?: number | null };
+
+/**  What a shell reports besides its bytes. */
+export type ShellEvent_Serialize = 
+/**  The shell ended (the user typed `exit`, or it was closed). */
+{ type: "exited"; exitCode: number | null };
+
+/**  A shell as the panel lists it. */
+export type ShellInfo = ShellInfo_Serialize | ShellInfo_Deserialize;
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Deserialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode?: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell as the panel lists it. */
+export type ShellInfo_Serialize = {
+	shellId: string,
+	kind: ShellKind,
+	/**  The folder it started in. */
+	cwd: string,
+	/**  The asked folder did not exist; it started in the user's home folder instead. */
+	cwdFallback: boolean,
+	ended: boolean,
+	exitCode: number | null,
+	/**  The write counter: writes per cause, refusals and resizes. */
+	input: InputCounts,
+};
+
+/**  A shell Dardanus can start in the panel. */
+export type ShellKind = 
+/**  PowerShell 7 (`pwsh.exe`). */
+"pwsh" | 
+/**  Windows PowerShell 5.1 (`powershell.exe`). */
+"windowsPowerShell" | 
+/**  Command Prompt (`cmd.exe`). */
+"cmd" | 
+/**  Git Bash (`bash.exe` of Git for Windows). */
+"gitBash" | 
+/**  The default WSL distribution (`wsl.exe`). */
+"wsl";
+
+/**  A detected shell for the panel's menu and the Terminal settings. */
+export type ShellOption = {
+	kind: ShellKind,
+	/**  The absolute program (shown in Settings). */
+	program: string,
+};
+
+export type ShellsView = ShellsView_Serialize | ShellsView_Deserialize;
+
+export type ShellsView_Deserialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default?: ShellKind | null,
+};
+
+export type ShellsView_Serialize = {
+	shells: ShellOption[],
+	/**  The shell a terminal starts when the user picked none. */
+	default: ShellKind | null,
+};
+
 export type SignInState = 
 /**  Created, never signed in. */
 "needsSignIn" | "signedIn" | 
@@ -2015,6 +2905,41 @@ export type StorageMode =
 "database" | 
 /**  Settings last until the app exits (the database is not available). */
 "memory";
+
+/**  One page of a CSV or TSV file. */
+export type TablePage = TablePage_Serialize | TablePage_Deserialize;
+
+/**  One page of a CSV or TSV file. */
+export type TablePage_Deserialize = {
+	/**  "," ";" "\t" or "|". */
+	delimiter: string,
+	/**  The first record looks like a header; it is returned as `header`, not as a row. */
+	header?: string[] | null,
+	/**  The first data row's number (0-based, after the header). */
+	start: number,
+	rows: string[][],
+	/**  Data rows in the file (without the header). */
+	totalRows: number,
+	/**  Some cells or rows were cut at the caps. */
+	truncated: boolean,
+	encoding: string,
+};
+
+/**  One page of a CSV or TSV file. */
+export type TablePage_Serialize = {
+	/**  "," ";" "\t" or "|". */
+	delimiter: string,
+	/**  The first record looks like a header; it is returned as `header`, not as a row. */
+	header: string[] | null,
+	/**  The first data row's number (0-based, after the header). */
+	start: number,
+	rows: string[][],
+	/**  Data rows in the file (without the header). */
+	totalRows: number,
+	/**  Some cells or rows were cut at the caps. */
+	truncated: boolean,
+	encoding: string,
+};
 
 /**  A task's latest output (`session_task_output`). */
 export type TaskOutputView = {
@@ -2132,6 +3057,45 @@ export type TerminalKind =
 { type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode } | 
 /**  `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode. */
 { type: "mcpSignIn"; sessionId: SessionId; profileId: ProfileId; server: string; mode: LoginMode };
+
+/**  A text file, decoded. */
+export type TextFile = TextFile_Serialize | TextFile_Deserialize;
+
+/**  A text file, decoded. */
+export type TextFile_Deserialize = {
+	text: string,
+	meta: TextMeta,
+	version: FileVersion_Deserialize,
+};
+
+/**  A text file, decoded. */
+export type TextFile_Serialize = {
+	text: string,
+	meta: TextMeta,
+	version: FileVersion_Serialize,
+};
+
+/**  Lines of an indexed text. */
+export type TextLines = {
+	/**  The first line's number (0-based). */
+	start: number,
+	/**  Without their line breaks; a line longer than the per-line cap is cut. */
+	lines: string[],
+	/**  Lines the file has now (it may have grown since the index). */
+	total: number,
+};
+
+/**  How a text file is encoded (ide §4.5); W4-02 saves it back the same way. */
+export type TextMeta = {
+	/**  The WHATWG name ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
+	encoding: string,
+	source: EncodingSource,
+	bom: boolean,
+	eol: Eol,
+	finalNewline: boolean,
+	/**  Some bytes did not decode and became U+FFFD: a save would not round-trip. */
+	lossy: boolean,
+};
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
@@ -2266,6 +3230,42 @@ export type TrustStatus_Serialize = {
 
 export type TurnId = string;
 
+/**  One server's answer from "Check for updates". */
+export type UpdateItem = UpdateItem_Serialize | UpdateItem_Deserialize;
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Deserialize = {
+	server: string,
+	status: UpdateStatus_Deserialize,
+};
+
+/**  One server's answer from "Check for updates". */
+export type UpdateItem_Serialize = {
+	server: string,
+	status: UpdateStatus_Serialize,
+};
+
+/**  A check's answer for one server. */
+export type UpdateStatus = UpdateStatus_Serialize | UpdateStatus_Deserialize;
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Deserialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason?: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
+/**  A check's answer for one server. */
+export type UpdateStatus_Serialize = 
+/**  The catalog's version is the newest. */
+{ kind: "upToDate"; version: string } | 
+/**  A newer version; `verifiable` when its publisher's digests let Dardanus check it. */
+{ kind: "available"; version: string; verifiable: boolean; reason: string | null } | 
+/**  The source has no update channel Dardanus reads; new versions come with the catalog. */
+{ kind: "notChecked" } | { kind: "failed"; code: string; message: string };
+
 /**
  *  What an open view's call asked for (the read-only kinds written now; empty when the
  *  runtime's bound or a stopped chat left nothing to ask).
@@ -2301,6 +3301,9 @@ export type VendorSessionRef_Serialize = {
 	transcriptPath: string | null,
 	startedAt: Timestamp,
 };
+
+/**  How an install was found. */
+export type Via = "path" | "folder" | "rustup" | "npmGlobal";
 
 export type WarningCode = 
 /**  The database is not enabled yet; settings are kept for this run only. */
@@ -2497,6 +3500,9 @@ export type Worktree_Serialize = {
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt: Timestamp | null,
 };
+
+/**  Whose roots: a chat's or a project's. */
+export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

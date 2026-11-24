@@ -124,6 +124,6 @@ W3-02a built the `mcp_status` rate for the Extensions views (the panel's Extensi
 * Roadmap §2.2 (the `structured.rs` hotspot), W2-00a, decision D1 (§9). protocol.md §1.8, §1.9 and §3. cli-features.md §3.2.
 * Follow-ups:
   * W2-04 adds `cancel_queued` (`interrupt_cancel_queued_v1`) as a field-level check and decides the thinking-display request under D1 (b).
-  * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` (and `perTaskStopAffordance` once W3-01a turns it on).
+  * W2-10 added `stop_task`, `background_tasks`, `cancel_async_message` (user actions), `get_task_output` (read-only) and the view-open grant; `initialize` carries `forwardSubagentText` and, since W3-01a, `perTaskStopAffordance`. W3-01a's output expander is the first view on the view-open grant (`session_task_output` with `visible: true` every 2 s while it shows).
   * W3-05 added `get_context_usage` (summary) and `get_usage`; W3-02a added `mcp_status` (read-only, the Extensions views' schedule), `mcp_toggle` and `mcp_reconnect` (user actions).
   * W3-02b and W3-07 add their typed requests here.

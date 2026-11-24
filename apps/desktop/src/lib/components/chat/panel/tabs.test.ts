@@ -6,6 +6,7 @@ import { PANEL_TAB_VIEWS } from './tabs';
 describe('chat panel tab registry (W2-00b)', () => {
   it('lists the tabs in order, each with a label and a view', () => {
     expect(PANEL_TABS.map((tab) => tab.id)).toEqual([
+      'activity',
       'changes',
       'todos',
       'usage',
@@ -23,6 +24,7 @@ describe('chat panel tab registry (W2-00b)', () => {
   it('knows only registered tab names', () => {
     expect(panelTabOf('usage')).toBe('usage');
     expect(panelTabOf('plan')).toBe('plan');
+    expect(panelTabOf('activity')).toBe('activity');
     expect(panelTabOf('review')).toBeNull();
     expect(panelTabOf('toString')).toBeNull();
   });

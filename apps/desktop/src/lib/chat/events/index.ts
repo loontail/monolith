@@ -25,7 +25,7 @@ export type { ImageRef, StructuredResult } from './attachments';
 export { imageRef, imageRefs, STRUCTURED_VERSION, structuredOf } from './attachments';
 export type { BypassEvent } from './bypass';
 export type { CardEvent } from './cards';
-export type { ConversationEvent, MessageAttachment, TokenUsage } from './conversation';
+export type { ConversationEvent, MessageAttachment, TokenUsage, TurnOrigin } from './conversation';
 export type {
   CatalogAgent,
   ExtensionsEvent,

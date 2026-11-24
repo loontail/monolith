@@ -6,6 +6,7 @@
 import type { Component } from 'svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import type { PanelTab } from '$lib/stores/ui.svelte';
+import ActivityTab from '../../activity/ActivityTab.svelte';
 import ExtensionsTab from '../../extensions/ExtensionsTab.svelte';
 import ChangesTab from './ChangesTab.svelte';
 import FoldersTab from './FoldersTab.svelte';
@@ -20,6 +21,7 @@ export interface PanelTabProps {
 }
 
 export const PANEL_TAB_VIEWS: Readonly<Record<PanelTab, Component<PanelTabProps>>> = {
+  activity: ActivityTab,
   changes: ChangesTab,
   todos: TodosTab,
   usage: UsageTab,

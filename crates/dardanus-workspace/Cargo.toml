@@ -1,0 +1,37 @@
+[package]
+name = "dardanus-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+description = "Workspace roots, the path guard, file reads, kinds, watching and thumbnails for previews and the IDE"
+
+[dependencies]
+dardanus-core.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+notify.workspace = true
+chardetng.workspace = true
+encoding_rs.workspace = true
+ignore.workspace = true
+csv.workspace = true
+memchr.workspace = true
+infer.workspace = true
+image.workspace = true
+resvg.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# On top of the workspace list: the user's locale for the encoding guess (Globalization).
+windows = { workspace = true, features = ["Win32_Globalization"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tracing-subscriber.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

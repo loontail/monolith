@@ -1,8 +1,9 @@
 <script lang="ts">
   // The chat's state where the conversation does not show it (chat-structured.md 5):
-  // starting, working, an error with [Retry], not running, a refused send, events that could
-  // not be read with [Reload] (CU-20: a read, on the click). Every button is the user's
-  // click; nothing retries or resumes by itself.
+  // starting, an error with [Retry], not running, a refused send, events that could not be
+  // read with [Reload] (CU-20: a read, on the click). Every button is the user's click;
+  // nothing retries or resumes by itself. A running turn shows on the activity line above
+  // the composer (W3-01a, components/activity/ActivityLine), no longer as a Working row.
   import CircleX from '@lucide/svelte/icons/circle-x';
   import DatabaseZap from '@lucide/svelte/icons/database-zap';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -12,7 +13,6 @@
   import { Button } from '$lib/components/ui/button/index.js';
   import RefusalCard from '$lib/components/session/RefusalCard.svelte';
   import type { TailKind } from '$lib/chat/view';
-  import { formatDuration, formatTokens } from '$lib/chat/format';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, worktrees } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -37,46 +37,11 @@
   const t = i18n.t;
   // A chat whose worktree was removed is not resumed (W2-11).
   let worktreeRemoved = $derived(worktrees.isRemoved(app.chat(session.id)?.session.worktreeId));
-
-  // The Working row counts the seconds of the running turn from its start (its user
-  // message), not from when the row appeared (bugs-reported E7); display only.
-  let mounted = $state(Date.now());
-  let now = $state(Date.now());
-  $effect(() => {
-    if (tail !== 'working') return;
-    mounted = Date.now();
-    now = mounted;
-    const timer = setInterval(() => (now = Date.now()), 1000);
-    return () => clearInterval(timer);
-  });
-  let since = $derived(Math.min(session.timeline.turnStartedAt ?? mounted, now));
-  let elapsed = $derived(now - since >= 2000 ? formatDuration(Math.floor((now - since) / 1000) * 1000) : '');
-  let output = $derived(session.timeline.turnOutput);
 </script>
 
 {#if tail === 'starting'}
   <p class="flex h-8 items-center gap-2.5 text-[13px] text-muted-foreground" role="status">
     <LoaderCircle class="size-4 animate-spin" />{t('chat.starting')}
-  </p>
-{:else if tail === 'working'}
-  <p class="flex h-8 items-center gap-2.5 text-[13px]" role="status">
-    <span class="grid size-4 place-items-center">
-      <span class="working-dot size-2 rounded-full bg-state-working"></span>
-    </span>
-    <span class="shimmer">{t('chat.working')}</span>
-    {#if elapsed}<span class="text-faint tabular-nums">{elapsed}</span>{/if}
-    {#if output > 0}
-      <span class="text-faint tabular-nums" title={t('chat.outputTokensTitle')} data-output-tokens>
-        · {t('chat.outputTokens', { tokens: formatTokens(output) })}
-      </span>
-    {/if}
-    {#if session.retrying}
-      <span class="text-faint">
-        · {session.retrying.attempt !== null && session.retrying.maxRetries !== null
-          ? t('chat.retrying', { attempt: session.retrying.attempt, max: session.retrying.maxRetries })
-          : t('chat.retryingPlain')}
-      </span>
-    {/if}
   </p>
 {:else if tail === 'error'}
   <div
@@ -146,20 +111,3 @@
     <p class="text-[13.5px] text-muted-foreground">{t('chat.empty')}</p>
   </div>
 {/if}
-
-<style>
-  .working-dot {
-    animation: pulse 1.6s var(--ease) infinite;
-  }
-  @keyframes pulse {
-    0%,
-    100% {
-      opacity: 1;
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-working) 35%, transparent);
-    }
-    50% {
-      opacity: 0.5;
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--state-working) 0%, transparent);
-    }
-  }
-</style>

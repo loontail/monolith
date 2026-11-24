@@ -7,6 +7,7 @@ import type { LiveSession } from '$lib/stores/sessions.svelte';
 import ExtensionsChip from '../extensions/ExtensionsChip.svelte';
 import ContextRing from '../usage/ContextRing.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
+import GoalChip from '../chat/lifecycle/GoalChip.svelte';
 import AccountChip from './AccountChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
@@ -33,6 +34,8 @@ export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
   // W3-02a: only when an extension failed or needs sign-in; it sends nothing.
   { id: 'extensions', component: ExtensionsChip },
   { id: 'account', component: AccountChip },
+  // W3-08: the goal a typed `/goal` set, with Clear.
+  { id: 'goal', component: GoalChip },
 ];
 
 export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [

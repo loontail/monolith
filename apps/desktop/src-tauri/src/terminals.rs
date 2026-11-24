@@ -19,48 +19,13 @@ use dardanus_core::{ProfileId, SessionId};
 use dardanus_pty::PtySession;
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
+use tauri::ipc::Channel;
 
 use crate::profiles::ProfileView;
 use crate::runtime::{CommandError, Runtime};
 
-/// Largest `terminal_write` (the user's typing or a paste in the sign-in console).
-pub const MAX_WRITE_BYTES: usize = 64 << 10;
-/// Terminal size limits for `terminal_resize` (and clamps for starts).
-pub const MIN_SIZE: u16 = 2;
-pub const MAX_COLS: u16 = 1000;
-pub const MAX_ROWS: u16 = 500;
-
-/// Checks a size the UI asks for.
-pub fn check_size(cols: u16, rows: u16) -> Result<(), CommandError> {
-    if (MIN_SIZE..=MAX_COLS).contains(&cols) && (MIN_SIZE..=MAX_ROWS).contains(&rows) {
-        Ok(())
-    } else {
-        Err(CommandError::invalid(format!(
-            "the terminal size must be {MIN_SIZE}-{MAX_COLS} columns and {MIN_SIZE}-{MAX_ROWS} rows"
-        )))
-    }
-}
-
-/// Terminal sizes the UI may ask for (columns, rows), clamped for a start.
-pub fn clamp_size(cols: u16, rows: u16) -> (u16, u16) {
-    (cols.clamp(MIN_SIZE, MAX_COLS), rows.clamp(MIN_SIZE, MAX_ROWS))
-}
-
-/// Raw terminal output: an `ArrayBuffer` in TypeScript.
-pub struct TerminalBytes(pub Vec<u8>);
-
-impl specta::Type for TerminalBytes {
-    fn definition(_: &mut specta::Types) -> specta::datatype::DataType {
-        specta_typescript::define("ArrayBuffer").into()
-    }
-}
-
-impl IpcResponse for TerminalBytes {
-    fn body(self) -> tauri::Result<InvokeResponseBody> {
-        Ok(InvokeResponseBody::Raw(self.0))
-    }
-}
+// The raw-byte channel and the size and write limits are shared with the shell terminals.
+pub use crate::termio::{TerminalBytes, check_size, clamp_size};
 
 /// How a sign-in runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -358,9 +323,7 @@ pub async fn terminal_write(
     terminal_id: String,
     data: String,
 ) -> Result<(), CommandError> {
-    if data.len() > MAX_WRITE_BYTES {
-        return Err(CommandError::invalid(format!("at most {} KiB per write", MAX_WRITE_BYTES >> 10)));
-    }
+    crate::termio::check_write(&data)?;
     let t = rt.terminals.get(&terminal_id)?;
     if data.is_empty() {
         return Ok(());
@@ -419,17 +382,7 @@ pub async fn terminals_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<TerminalI
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_are_checked_and_clamped() {
-        assert!(check_size(2, 2).is_ok() && check_size(1000, 500).is_ok());
-        for (c, r) in [(1, 30), (120, 1), (1001, 30), (120, 501), (0, 0)] {
-            assert!(check_size(c, r).is_err(), "{c}x{r}");
-        }
-        assert_eq!(clamp_size(0, 0), (2, 2));
-        assert_eq!(clamp_size(5000, 5000), (1000, 500));
-        assert_eq!(clamp_size(120, 30), (120, 30));
-    }
+    use tauri::ipc::InvokeResponseBody;
 
     #[test]
     fn sign_in_terminals_keep_nothing_and_report_their_mode() {

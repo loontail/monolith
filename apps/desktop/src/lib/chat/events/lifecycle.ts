@@ -33,6 +33,11 @@ export type LifecycleEvent =
       type: 'processStarted';
       /** What the launch did about bypass (W3-03): the opt-in it saw and its flag. */
       bypass?: { optIn: boolean; flag: boolean };
+      /**
+       * `initialize` declared `perTaskStopAffordance` (L4, W3-01a): an interrupt spares the
+       * background tasks. Absent when the event does not say.
+       */
+      perTaskStop?: boolean;
     }
   | {
       type: 'processExited';
@@ -44,7 +49,13 @@ export type LifecycleEvent =
       /** Dardanus's refusal ended it (`apiKeySource`, `settingsNotInEffect`; BT-12). */
       refused: string | null;
     }
-  | { type: 'apiRetry'; attempt: number | null; maxRetries: number | null }
+  | {
+      type: 'apiRetry';
+      attempt: number | null;
+      maxRetries: number | null;
+      /** How long the CLI waits before the next attempt. */
+      retryDelayMs: number | null;
+    }
   | {
       type: 'replayDone';
       lastSeq: number;
@@ -142,6 +153,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
       ...base,
       type: 'processStarted',
       ...(b ? { bypass: { optIn: b.optIn === true, flag: b.flag === true } } : {}),
+      ...(typeof p.perTaskStopAffordance === 'boolean' ? { perTaskStop: p.perTaskStopAffordance } : {}),
     };
   },
   processExited: ({ p, base }) => ({
@@ -158,6 +170,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
     type: 'apiRetry',
     attempt: num(p.attempt),
     maxRetries: num(p.maxRetries),
+    retryDelayMs: num(p.retryDelayMs),
   }),
   replayDone: ({ p, base }) => ({
     ...base,

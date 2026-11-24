@@ -14,6 +14,7 @@ pub mod model;
 pub mod paths;
 pub mod policy;
 pub mod redact;
+pub mod workspace;
 
 pub use adapter::{
     AgentAdapter, CommandSpec, EventStream, ForkSession, LoginFlow, OutputStream, PtyHandle, PtyIo, ResumeSession,
@@ -25,7 +26,9 @@ pub use capabilities::{
 };
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
-pub use ids::{ItemId, ProfileId, ProjectId, ProviderId, RequestId, SessionId, TaskId, Timestamp, TurnId, WorktreeId};
+pub use ids::{
+    ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId, WorktreeId,
+};
 pub use interaction::{InteractionAnswer, InteractionKind, InteractionOption, InteractionRequest, OptionKind};
 pub use model::*;
 pub use paths::Paths;

@@ -1,17 +1,22 @@
 // One xterm.js terminal bound to a TerminalSource: the sign-in console of the add-account
-// dialog (docs/design/chat-structured.md 6). It uses the DOM renderer (a short sign-in
-// screen needs no WebGL). Output is batched per frame; input is only what the user typed
-// or pasted into the focused terminal.
+// dialog (docs/design/chat-structured.md 6) and the user's shells in the terminal panel
+// (W3-15). It uses the DOM renderer. Output is batched per frame; input is only what the
+// user typed or pasted into the focused terminal. A shell terminal adds the input gate
+// (every write names its user event, ./input.ts), find, the web-links addon and OSC 52.
 
 import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon, type ISearchOptions } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
+import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type IDisposable, type ILink, type ILinkProvider } from '@xterm/xterm';
 import type { TerminalSource } from '$lib/runtime/ports';
 import type { TerminalEvent } from '$lib/runtime/types';
 import { OutputBatcher } from './batch';
+import type { InputGate } from './input';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey } from './keys';
 import { findLinks } from './links';
+import { osc52Text } from './osc52';
 import { RESIZE_DEBOUNCE_MS, TERMINAL_OPTIONS } from './theme';
 
 export interface ControllerHooks {
@@ -20,7 +25,29 @@ export interface ControllerHooks {
   /** Title, bell, exit and sign-in events of the source. */
   onEvent?(event: TerminalEvent): void;
   onFocusChange?(focused: boolean): void;
+  /** The program set the window title (shell terminals; xterm.js parses it). */
+  onTitle?(title: string): void;
 }
+
+export interface ControllerOptions {
+  /** Shell terminals: every write names its user event or is a terminal reply. */
+  gate?: InputGate;
+  /** Find in the scrollback (the search addon). */
+  search?: boolean;
+  /** Addresses through the web-links addon instead of the built-in provider. */
+  webLinks?: boolean;
+  /** OSC 52: the program may set the clipboard; it is never read back. */
+  osc52?: boolean;
+}
+
+const FIND_OPTIONS: ISearchOptions = {
+  decorations: {
+    matchBackground: '#5a4a1a',
+    matchOverviewRuler: '#e5b45a',
+    activeMatchBackground: '#8a6d1f',
+    activeMatchColorOverviewRuler: '#f5d08a',
+  },
+};
 
 export class TerminalController {
   readonly source: TerminalSource;
@@ -28,21 +55,25 @@ export class TerminalController {
   readonly host: HTMLDivElement;
 
   #hooks: ControllerHooks;
+  #gate: InputGate | null;
+  #unlisten: (() => void) | null = null;
+  #search: SearchAddon | null = null;
   #fit = new FitAddon();
   #opened = false;
   #mounted = false;
   #observer: ResizeObserver | null = null;
   #resizeTimer: ReturnType<typeof setTimeout> | null = null;
   #batcher: OutputBatcher;
-  #detach: () => void;
+  #detach: () => void = () => {};
   #disposables: IDisposable[] = [];
   #disposed = false;
   /** Replayed scrollback still being parsed: xterm.js answers to queries in it are dropped. */
   #replaying = 0;
 
-  constructor(source: TerminalSource, hooks: ControllerHooks) {
+  constructor(source: TerminalSource, hooks: ControllerHooks, options: ControllerOptions = {}) {
     this.source = source;
     this.#hooks = hooks;
+    this.#gate = options.gate ?? null;
     this.term = new Terminal({
       ...TERMINAL_OPTIONS,
       // OSC 8 hyperlinks go through the same confirm dialog as detected addresses.
@@ -55,6 +86,20 @@ export class TerminalController {
     const unicode = new Unicode11Addon();
     this.term.loadAddon(unicode);
     this.term.unicode.activeVersion = '11';
+    if (options.search) {
+      this.#search = new SearchAddon({ highlightLimit: 1000 });
+      this.term.loadAddon(this.#search);
+    }
+    if (options.webLinks) this.term.loadAddon(new WebLinksAddon((_event, uri) => this.#hooks.onLink(uri)));
+    if (options.osc52) {
+      this.#disposables.push(
+        this.term.parser.registerOscHandler(52, (data) => {
+          const text = osc52Text(data);
+          if (text) void navigator.clipboard?.writeText(text).catch(() => {});
+          return true;
+        }),
+      );
+    }
 
     this.host = document.createElement('div');
     this.host.className = 'dardanus-terminal';
@@ -73,27 +118,37 @@ export class TerminalController {
       // The user's typing and pastes (onData is the only input path to the PTY). While a
       // replay is parsed, onData carries only xterm.js's answers to old queries: dropped.
       this.term.onData((data) => {
-        if (this.#replaying === 0) this.source.write(data);
+        if (this.#replaying === 0) this.#input(data);
       }),
       // Legacy mouse reports that are not UTF-8: only plain ASCII survives the text IPC.
       this.term.onBinary((data) => {
         // eslint-disable-next-line no-control-regex
-        if (this.#replaying === 0 && /^[\x00-\x7f]*$/.test(data)) this.source.write(data);
+        if (this.#replaying === 0 && /^[\x00-\x7f]*$/.test(data)) this.#input(data);
       }),
       this.term.onResize(({ cols, rows }) => {
         // Exposed for scripts/ui-snapshot.mjs (cell positions).
         this.host.dataset.cols = String(cols);
         this.host.dataset.rows = String(rows);
+        this.#gate?.resized();
         this.source.resize(cols, rows);
       }),
-      this.term.registerLinkProvider(this.#linkProvider()),
+      this.term.onTitleChange((title) => this.#hooks.onTitle?.(title)),
     );
+    if (!options.webLinks) this.#disposables.push(this.term.registerLinkProvider(this.#linkProvider()));
 
     this.#batcher = new OutputBatcher(
       (data) => this.term.write(data),
       (run) => requestAnimationFrame(run),
     );
-    this.#detach = source.attach(
+  }
+
+  /**
+   * Starts taking the source's output, once the terminal has opened: rows xterm.js parses
+   * before it is opened render with the wrong spacing in the DOM renderer. The source keeps
+   * what arrives until then (a shell's replay after a UI reload, an early prompt).
+   */
+  #attachSource(): void {
+    this.#detach = this.source.attach(
       (chunk, replay) => (replay ? this.#writeReplay(chunk) : this.#batcher.push(chunk)),
       (event) => this.#hooks.onEvent?.(event),
     );
@@ -116,6 +171,9 @@ export class TerminalController {
         textarea.addEventListener('focus', this.#onFocus);
         textarea.addEventListener('blur', this.#onBlur);
       }
+      // Capture listeners on the host see each user event before xterm.js handles it.
+      if (this.#gate) this.#unlisten = this.#gate.listen(this.host, document);
+      this.#attachSource();
       // Measured again once the bundled fonts are in (the first measure may use a fallback).
       void document.fonts?.ready.then(() => {
         if (this.#disposed) return;
@@ -152,10 +210,30 @@ export class TerminalController {
     if (cols !== this.term.cols || rows !== this.term.rows) this.term.resize(cols, rows);
   }
 
+  /** Empties the scrollback and the screen of the view (nothing reaches the shell). */
+  clear(): void {
+    if (!this.#disposed) this.term.clear();
+  }
+
+  /** Finds `query` in the scrollback, forwards or backwards; false when it is not there. */
+  find(query: string, backwards = false): boolean {
+    if (!this.#search || this.#disposed || query === '') return false;
+    return backwards
+      ? this.#search.findPrevious(query, FIND_OPTIONS)
+      : this.#search.findNext(query, FIND_OPTIONS);
+  }
+
+  clearFind(): void {
+    this.#search?.clearDecorations();
+    this.term.clearSelection();
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.unmount();
     this.#disposed = true;
+    this.#unlisten?.();
+    this.#unlisten = null;
     this.#detach();
     this.#batcher.dispose();
     for (const d of this.#disposables) d.dispose();
@@ -163,6 +241,16 @@ export class TerminalController {
     this.term.textarea?.removeEventListener('blur', this.#onBlur);
     this.host.removeEventListener('contextmenu', this.#onContextMenu);
     this.term.dispose();
+  }
+
+  /** What xterm.js emitted: as it is, or through the shell's input gate. */
+  #input(data: string): void {
+    if (!this.#gate) {
+      this.source.write(data);
+      return;
+    }
+    const cause = this.#gate.classify(data);
+    if (cause) this.source.write(data, cause);
   }
 
   #writeReplay(chunk: ArrayBuffer): void {
@@ -198,7 +286,9 @@ export class TerminalController {
     void navigator.clipboard
       ?.readText()
       .then((text) => {
-        if (text && !this.#disposed) this.term.paste(text);
+        if (!text || this.#disposed) return;
+        if (this.#gate) this.#gate.during('paste', () => this.term.paste(text));
+        else this.term.paste(text);
       })
       .catch(() => {});
     this.focus();

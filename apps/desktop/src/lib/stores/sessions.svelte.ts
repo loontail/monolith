@@ -190,7 +190,13 @@ export interface SessionHooks {
    */
   patchSession(
     id: SessionId,
-    patch: { status?: SessionStatus; title?: string; openInteractions?: number; ts?: number },
+    patch: {
+      status?: SessionStatus;
+      title?: string;
+      openInteractions?: number;
+      ts?: number;
+      archived?: boolean;
+    },
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
   projectOf(id: SessionId): ProjectId | null;
@@ -507,6 +513,17 @@ export class SessionsStore {
     }
   }
 
+  /**
+   * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
+   * Clear), sent on that click as the user's visible message. The draft stays as it is; a
+   * refusal shows like a send's, and the trust gate continues this same text.
+   */
+  async sendText(id: SessionId, text: string): Promise<boolean> {
+    const session = this.#ensure(id);
+    if (session.pending || session.sending || text.trim() === '') return false;
+    return this.#send(session, text, [], 'retry');
+  }
+
   editDraft(id: SessionId, text: string): void {
     const session = this.#ensure(id);
     session.draft = text;
@@ -575,15 +592,19 @@ export class SessionsStore {
   // Controls: each is the user's click or key
 
   /**
-   * [Stop] while working, or Esc: the control-protocol interrupt. While background tasks
-   * run, it opens the confirm that lists what ends instead, and writes nothing until "Stop
-   * all" (W2-10; the interrupt ends them while `perTaskStopAffordance` is off).
+   * [Stop] while working, or Esc: the control-protocol interrupt. With
+   * `perTaskStopAffordance` (W3-01a, L4) it spares the background tasks, and the note "N
+   * background tasks keep running · Stop all" follows. A process without it ends them, so
+   * the confirm that lists what ends opens instead and nothing is written until "Stop all"
+   * (W2-10).
    */
   async interrupt(id: SessionId): Promise<boolean> {
     const session = this.live.get(id);
     if (!session?.working) return false;
     if (this.#confirmFirst(session, 'interrupt')) return false;
-    return this.#interruptNow(session);
+    const ok = await this.#interruptNow(session);
+    if (ok) this.activity.afterInterrupt(session);
+    return ok;
   }
 
   /**
@@ -607,16 +628,30 @@ export class SessionsStore {
     return this.#confirmFirst(session, 'end');
   }
 
-  /** "Stop all" in the open confirm: the listed tasks' Stops, then the Stop it stood for. */
-  async confirmStop(id: SessionId): Promise<boolean> {
+  /**
+   * "Stop all" in the open confirm: the listed tasks' Stops, then the Stop it stood for.
+   * `endNow` is the chat Stop's "End process" (W3-01a): the process ends at once instead
+   * of after its input closed.
+   */
+  async confirmStop(id: SessionId, endNow = false): Promise<boolean> {
     const session = this.live.get(id);
     if (!session) return false;
     return this.activity.confirmStop(session, async (action) => {
       if (action === 'interrupt') return this.#interruptNow(session);
-      const ok = await this.#stopNow(session, action === 'end');
+      const ok = await this.#stopNow(session, action === 'end' || endNow);
       if (ok && action === 'end') session.refusal = null;
       return ok;
     });
+  }
+
+  /**
+   * "Stop all" of a chat's background tasks (the Activity tab's, the note's after an
+   * interrupt): the confirm that lists them opens; nothing is written until its Stop all.
+   */
+  stopAll(id: SessionId, place: 'chat' | 'panel'): boolean {
+    const session = this.live.get(id);
+    if (!session) return false;
+    return this.activity.askStopAll(session, place);
   }
 
   /** Cancel in the open confirm: nothing is written. */

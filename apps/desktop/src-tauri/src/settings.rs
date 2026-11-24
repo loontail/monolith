@@ -23,6 +23,10 @@ pub enum SettingKey {
     /// turn footer shows the API-equivalent estimate, with its label, only while it is on.
     #[serde(rename = "chat.showCostEstimate")]
     ChatShowCostEstimate,
+    /// The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
+    /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+    #[serde(rename = "terminal.defaultShell")]
+    TerminalDefaultShell,
 }
 
 /// The "Show thinking summaries" setting as stored (unset or invalid: on).
@@ -42,6 +46,7 @@ impl SettingKey {
             SettingKey::UiDefaultProfile => "ui.defaultProfile",
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
+            SettingKey::TerminalDefaultShell => "terminal.defaultShell",
         }
     }
 
@@ -63,6 +68,14 @@ impl SettingKey {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },
+            SettingKey::TerminalDefaultShell => {
+                let is_kind = serde_json::from_value::<crate::shells::ShellKind>(value.clone()).is_ok();
+                if is_kind || value.as_str() == Some("auto") {
+                    Ok(())
+                } else {
+                    Err("expected \"auto\" or a shell kind".to_string())
+                }
+            }
         }
     }
 }
@@ -108,6 +121,14 @@ mod tests {
         assert_eq!(cost.as_str(), "chat.showCostEstimate");
         assert!(cost.validate(&Value::Bool(true)).is_ok());
         assert!(cost.validate(&Value::from("yes")).is_err());
+        let shell = SettingKey::TerminalDefaultShell;
+        assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
+        for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
+            assert!(shell.validate(&Value::from(good)).is_ok(), "{good}");
+        }
+        for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
+            assert!(shell.validate(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

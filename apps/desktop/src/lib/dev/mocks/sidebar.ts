@@ -28,6 +28,8 @@ export interface MockChat {
   worktreeId?: string;
   /** A bypass chat: opted in, its last pick Bypass permissions (mocks/bypass.ts, W3-03). */
   bypass?: boolean;
+  /** In the sidebar's Archived section (mocks/lifecycle.ts, W3-08). */
+  archived?: boolean;
 }
 
 export const CHATS: MockChat[] = [
@@ -97,12 +99,19 @@ export function listItem(
       projectId: chat.projectId,
       worktreeId: chat.worktreeId ?? null,
       transport: chat.transport ?? 'streamJson',
-      vendorSessions: [],
+      // A Claude Code session id to copy (W3-08); a placeholder, not a real one.
+      vendorSessions: [
+        {
+          vendorSessionId: `00000000-0000-4000-8000-${chat.id.padStart(12, '0').slice(-12)}`,
+          transcriptPath: null,
+          startedAt: now - chat.minutesAgo * MINUTE,
+        },
+      ],
       title: chat.title,
       status: chat.status,
       parentSessionId: null,
       createdAt: now - chat.minutesAgo * MINUTE,
-      archived: false,
+      archived: chat.archived === true,
     },
     projectPath: PROJECTS.find((p) => p.id === chat.projectId)?.path ?? '',
     profileLabel: profile?.label ?? '',
