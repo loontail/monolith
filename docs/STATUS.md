@@ -10,6 +10,8 @@ Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started, and W3-10 (spike S8), which is running** (as of 119f20a).
 
+Merged: portability (41c992c), docs only: the audit and plan for macOS and Linux ([design/portability.md](design/portability.md), packages P-01 to P-17) and ADR 0019 (platform boundary, proposed). Fast gate green (8/8) at 41c992c.
+
 Merged: W4-04 (e101c54), the Git panel and per-repo Git tabs with the commit graph (report: [reports/w4-04.md](reports/w4-04.md)). Gate green (12/12).
 - **Project › Git panel** (Ctrl+Shift+G): the root, nested repositories (4 levels, at most 32), submodules and worktrees. Each row shows the branch, ahead/behind from local refs and the change count, with the chat's repository first. Staging and unstaging a file or a group, and a one-line commit box. A click on a change opens the repository's tab at its diff.
 - **Repository tab:** a branch switcher, a commit box, branches, remote branches, tags, worktrees, and the commit graph: branch lanes, ref pills, virtualised rows, a filter, and keyboard navigation. Commit details come with per-file diffs. The first 20,000 commits load, then "Show 20000 more".
@@ -250,6 +252,9 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Portability (2026-11-24):**
+  - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
+  - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
 - **Git (W4-04):** no `gix`. The user's own `git.exe`, through `dardanus-git`, stays the only git engine; it is fast enough (10k commits: rows after about 850 ms, normal scroll p95 6.2 ms). The rest of W4-04 becomes W4-04b.
 - **Attention (W3-11):**
   - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
@@ -490,8 +495,13 @@ The user's app runs from the worktree `E:\workspace\dardanus-stable` (branch `st
 Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verified (60 of 61 bug findings kept; E9 refuted), critiqued and revised, and committed at 74a9c38.
 
 Next:
+- **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
+
+Waiting for the user (CLAUDE.md edits, which need the user's own yes):
+- **Proposed line (lead), not applied:** "Platform code: OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `dardanus-platform` or the allowlisted files in `docs/design/portability.md` §2; never compare paths by `cfg!(windows)`; a non-Windows function without a real implementation returns a typed error, never an empty or default value." The crate `dardanus-platform` does not exist before P-06.
+- **Already applied without it:** f3e184c added the `FAKE_CLAUDE_*` clause to the clean-env bullet at the lead's request. The user keeps or reverts it.
 
 Open follow-ups:
 - **Bridge:**
