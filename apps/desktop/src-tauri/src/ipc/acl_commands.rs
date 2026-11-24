@@ -68,4 +68,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "app_quit",
     // ---- Policy (policy.rs) ----
     "policy_view",
+    // ---- Worktrees (worktrees.rs) ----
+    "worktree_plan",
+    "worktree_create",
+    "worktree_list",
+    "worktree_removal_check",
+    "worktree_remove",
+    "worktree_open_folder",
 ];
