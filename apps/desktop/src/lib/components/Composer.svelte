@@ -3,8 +3,10 @@
   // permission mode and effort chips (brief 8.3 options live here). Send starts the chat
   // (session_start) and sends the typed text as its first message: both are the result of
   // that one click or Enter (docs/design/chat-structured.md 5). Nothing is sent later on
-  // its own; a refused start keeps the text here. With the Worktree chip on (W2-11), Send
-  // opens the create dialog instead; its Create makes the worktree and starts the chat there.
+  // its own; a refused start keeps the text here. The draft (text, images, chips) lives in
+  // the store and survives opening a chat (CU-16); the chips show their labels (P2-5); the
+  // draft's first Fable pick asks once (L18). With the Worktree chip on (W2-11), Send opens
+  // the create dialog instead; its Create makes the worktree and starts the chat there.
   import Check from '@lucide/svelte/icons/check';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -13,10 +15,9 @@
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { composerProject } from '$lib/chats';
-  import type { DraftAttachment } from '$lib/chat/composer';
+  import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { rowSignIn } from '$lib/accounts/model';
-  import { DEFAULT_OPTIONS, type ChatOptions } from '$lib/runtime/types';
   import {
     accounts,
     addAccount,
@@ -29,6 +30,7 @@
     worktrees,
   } from '$lib/stores';
   import AccountSignIn from './accounts/AccountSignIn.svelte';
+  import FableConfirm from './composer/FableConfirm.svelte';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
   import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
@@ -38,9 +40,8 @@
   // Chips after the option chips come from the composer chip slot (./composer/slots.ts).
   let { homeChips = HOME_COMPOSER_CHIPS }: { homeChips?: Slot<HomeChipProps> } = $props();
   const t = i18n.t;
-  let draft = $state('');
-  let attachments = $state.raw<DraftAttachment[]>([]);
-  let options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
+  const home = sessions.home;
+  let options = $derived(home.options);
   let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
   // The live accounts with their live sign-in state (profiles.md T2): a removed account is
   // never listed or chosen; a signed-out one is listed and reads "Sign in".
@@ -53,7 +54,7 @@
   $effect(() => {
     if (profile) void sessions.loadProfileModels(profile.id);
   });
-  let canSend = $derived(ready && draft.trim() !== '' && !sessions.starting);
+  let canSend = $derived(ready && home.draft.trim() !== '' && !sessions.starting);
   // Auto is off where policy says so for this account and folder (docs/design/policy.md).
   $effect(() => {
     void policy.ensure(profile?.id ?? null, project?.id ?? null);
@@ -66,22 +67,8 @@
   /** The user's Send: start the chat, then its first message (one action). */
   function start(): void {
     if (!canSend || !project || !profile) return;
-    const text = draft;
-    const sent = attachments;
     const projectId = project.id;
-    const request = {
-      projectId,
-      profileId: profile.id,
-      options,
-      text,
-      attachments: sent,
-      // Also after the trust gate, when the user's "Trust this folder" continued it.
-      onStarted: (id: string) => {
-        if (draft === text) draft = '';
-        attachments = attachments.filter((a) => !sent.includes(a));
-        ui.openChat(id, projectId);
-      },
-    };
+    const request = home.draftRequest(projectId, profile.id, (id) => ui.openChat(id, projectId));
     if (worktrees.wants(projectId)) void worktrees.begin(request);
     else void sessions.start(request);
   }
@@ -95,9 +82,17 @@
   }
 </script>
 
+{#if home.fableAsk}
+  <FableConfirm
+    draft
+    model={modelLabel(catalog, home.fableAsk.model, null) ?? 'Fable'}
+    onConfirm={() => home.confirmFable()}
+    onCancel={() => home.cancelFable()}
+  />
+{/if}
 <PromptBox
-  value={draft}
-  {attachments}
+  value={home.draft}
+  attachments={home.attachments}
   placeholder={t('home.placeholder')}
   label={t('home.composer')}
   {canSend}
@@ -105,9 +100,9 @@
   large
   autofocus
   sendLabel={ready ? t('home.send') : t('home.sendUnavailable')}
-  onInput={(text) => (draft = text)}
-  onAttach={(added) => (attachments = [...attachments, ...added])}
-  onRemove={(id) => (attachments = attachments.filter((a) => a.id !== id))}
+  onInput={(text) => home.editDraft(text)}
+  onAttach={(added) => home.addAttachments(added)}
+  onRemove={(id) => home.removeAttachment(id)}
   onSend={start}
 >
   {#snippet chips()}
@@ -213,11 +208,10 @@
       {mode}
       effort={options.effort}
       ultracode={options.ultracode === true}
-      compact
       {autoPolicy}
-      onModel={(model) => (options = { ...options, model })}
-      onMode={(permissionMode) => (options = { ...options, permissionMode })}
-      onEffort={(s) => (options = { ...options, effort: s.effort, ultracode: s.ultracode })}
+      onModel={(model) => home.pickModel(model, catalog)}
+      onMode={(permissionMode) => home.setOptions({ permissionMode })}
+      onEffort={(s) => home.setOptions({ effort: s.effort, ultracode: s.ultracode })}
     />
     {#each homeChips as chip (chip.id)}
       <chip.component projectId={project?.id ?? null} profileId={profile?.id ?? null} />

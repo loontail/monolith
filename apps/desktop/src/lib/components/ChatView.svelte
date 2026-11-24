@@ -169,7 +169,8 @@
           class="pointer-events-none absolute inset-x-0 -top-9 h-9 bg-gradient-to-t from-background to-transparent"
           aria-hidden="true"
         ></div>
-        <div class="absolute -top-12 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2">
+        <!-- At the column's edge, not over the text in its middle (ux-audit P2-10). -->
+        <div class="absolute -top-12 right-6 z-10 flex items-center gap-2 @max-[560px]/chat:right-4">
           {#if waiting.length > 0 && !atEnd}
             <button
               type="button"

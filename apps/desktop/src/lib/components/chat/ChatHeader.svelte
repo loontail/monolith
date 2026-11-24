@@ -7,16 +7,19 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import { safeColor } from '$lib/chats';
   import { modeName } from '$lib/chat/composer';
-  import { modelLabel } from '$lib/chat/models';
+  import { modelLabel, reportedLabel } from '$lib/chat/models';
+  import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { pillOf, sessionPill } from '$lib/sessions/state';
   import { app, sessions } from '$lib/stores';
+  import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
   import type { Slot } from '$lib/slots';
   import IconButton from '../IconButton.svelte';
   import SessionPill from '../session/SessionPill.svelte';
+  import SessionPopover from './SessionPopover.svelte';
   import { HEADER_BADGES, HEADER_MENU_ITEMS, type HeaderMenuProps, type HeaderProps } from './header/slots';
 
   let {
@@ -39,23 +42,22 @@
       ? pillOf(session.state, session.running)
       : sessionPill({ status: chat.session.status, running: session?.running ?? false, exitCode: null }),
   );
+  // The same as the chips: what the running CLI reports, else what the next start uses.
+  let view = $derived(session ? chipView(session, false) : null);
+  let catalog = $derived(sessions.catalog(session, chat.session.profileId));
   let model = $derived(
-    modelLabel(
-      sessions.catalog(session, chat.session.profileId),
-      session?.options.model ?? null,
-      session?.init?.model ?? null,
-    ),
+    view?.runningModel
+      ? reportedLabel(catalog, view.runningModel)
+      : modelLabel(catalog, view?.model ?? null, session?.init?.model ?? null),
   );
-  let mode = $derived(session?.options.permissionMode ?? session?.init?.permissionMode ?? 'default');
+  let mode = $derived(view?.mode ?? 'default');
 
-  let editing = $state(false);
-  let draft = $state('');
+  const titleEdit = new TitleEdit();
   let input: HTMLInputElement | undefined = $state();
 
   function edit(): void {
     if (!sessions.available) return;
-    draft = title;
-    editing = true;
+    titleEdit.begin(title);
     queueMicrotask(() => {
       input?.focus();
       input?.select();
@@ -65,11 +67,8 @@
   async function save(): Promise<void> {
     // Esc (or a save already done) ended the edit; the blur of the removed input must not
     // save it (CU-12).
-    if (!editing) return;
-    const next = draft.trim();
-    editing = false;
-    if (next === '' || next === title) return;
-    await sessions.rename(chat.session.id, next);
+    const next = titleEdit.commit(title);
+    if (next !== null) await sessions.rename(chat.session.id, next);
   }
 
   function onkeydown(event: KeyboardEvent): void {
@@ -79,17 +78,17 @@
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      editing = false;
+      titleEdit.cancel();
     }
   }
 </script>
 
 <header class="flex h-[52px] shrink-0 items-center gap-3 border-b border-border px-5">
   <div class="min-w-0 flex-1">
-    {#if editing}
+    {#if titleEdit.editing}
       <input
         bind:this={input}
-        bind:value={draft}
+        bind:value={titleEdit.draft}
         class="-ml-1.5 h-7 w-full max-w-[520px] rounded-md border border-border-strong bg-input px-1.5 text-[14px] font-semibold text-foreground outline-none"
         aria-label={t('chat.title.label')}
         maxlength={200}
@@ -110,9 +109,7 @@
         />
       </button>
     {/if}
-    <p
-      class="flex min-w-0 items-center gap-1.5 overflow-hidden text-[12px] leading-4 whitespace-nowrap text-muted-foreground"
-    >
+    <SessionPopover {chat} {session}>
       <span class="min-w-0 truncate">{project?.name ?? chat.projectPath}</span>
       <span class="text-faint" aria-hidden="true">·</span>
       <span class="flex shrink-0 items-center gap-1.5" title={t('chat.account')}>
@@ -128,7 +125,7 @@
       <span class={cn('shrink-0', mode !== 'default' && 'text-body')} title={t('mode.label')}>
         {modeName(mode, t)}
       </span>
-    </p>
+    </SessionPopover>
   </div>
 
   {#each badges as badge (badge.id)}

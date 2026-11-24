@@ -1,8 +1,8 @@
 // DEV ONLY. The composer's chips in the dev mocks: the CLI's model catalog, and model, mode
 // and effort changes.
 
-import type { Applied, ModelInfo, SettingsApplied } from '$lib/runtime/types';
-import { fail, ok, wait, type MockArea } from './registry';
+import type { ApplyOutcome, ModelInfo, SettingsApplied } from '$lib/runtime/types';
+import { fail, later, ok, wait, type MockArea } from './registry';
 
 const ALL_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
@@ -73,10 +73,44 @@ export const composer: MockArea = {
   flags: {
     'no-catalog': 'the CLI reports no model catalog',
     'action-error': 'model and mode changes fail',
+    'slow-options': 'model, mode and effort changes take 6 s to answer (the chip spinner)',
+    'stored-options': 'chats store Fable, Plan and effort High (the chips after an app restart)',
+    'runtime-files': 'the running chat reports that its runtime files changed (the BT-05 banner)',
+    'internal-error': 'the running chat reports an internal error (the BT-05 banner)',
+  },
+  afterAttach: (world, s) => {
+    if (!s.running) return;
+    if (world.flags.has('runtime-files'))
+      later(300, () =>
+        s.emit('warning', {
+          code: 'runtimeFilesChanged',
+          files: ['settings.json'],
+          message:
+            "Dardanus's files for this chat were changed while it ran. Its requests are now denied; stop the chat to be safe.",
+        }),
+      );
+    if (world.flags.has('internal-error'))
+      later(300, () =>
+        s.emit('warning', {
+          code: 'internalError',
+          message: 'Dardanus hit an internal error in this chat; stop it and start a new one.',
+        }),
+      );
+  },
+  init: (world) => {
+    if (!world.flags.has('stored-options')) return;
+    for (const chat of world.chats)
+      world.session(chat).options = {
+        model: 'fable',
+        permissionMode: 'plan',
+        effort: 'high',
+        ultracode: false,
+      };
   },
   runtime: (world) => {
     const catalogFor = (profileId: string): ModelInfo[] =>
       world.flags.has('no-catalog') || world.viewOf(profileId)?.signIn !== 'signedIn' ? [] : MOCK_MODELS;
+    const pace = () => wait(world.flags.has('slow-options') ? 6000 : 150);
     return {
       profiles: {
         models: async (profileId) => {
@@ -85,17 +119,25 @@ export const composer: MockArea = {
         },
       },
       sessions: {
+        options: async (sessionId) => {
+          await wait(40);
+          const s = world.sessions.get(sessionId);
+          return s ? ok({ ...s.options }) : fail('notFound', 'No such chat.', 'notFound');
+        },
         setModel: async (sessionId, model) => {
-          await wait(150);
+          await pace();
           if (world.flags.has('action-error'))
             return fail('controlRequestRefused', 'The CLI refused to change the model.');
           const s = world.sessions.get(sessionId);
           if (s) s.options = { ...s.options, model };
           if (s?.running) s.emit('modelChanged', { model: resolved(model), applied: 'now' });
-          return ok<Applied>(s?.running ? 'now' : 'nextStart');
+          return ok<ApplyOutcome>({
+            applied: s?.running ? 'now' : 'nextStart',
+            options: s ? { ...s.options } : null,
+          });
         },
         setPermissionMode: async (sessionId, mode) => {
-          await wait(150);
+          await pace();
           if (world.flags.has('action-error'))
             return fail('controlRequestRefused', 'The mode change was refused.');
           const s = world.sessions.get(sessionId);
@@ -106,11 +148,15 @@ export const composer: MockArea = {
               'Cannot set permission mode to auto: auto mode unavailable for this model',
             );
           if (s) s.options = { ...s.options, permissionMode: mode };
-          if (s?.running) s.emit('permissionModeChanged', { permissionMode: mode, applied: 'now' });
-          return ok<Applied>(s?.running ? 'now' : 'nextStart');
+          if (s?.running)
+            s.emit('permissionModeChanged', { permissionMode: mode, applied: 'now', requested: true });
+          return ok<ApplyOutcome>({
+            applied: s?.running ? 'now' : 'nextStart',
+            options: s ? { ...s.options } : null,
+          });
         },
         applySettings: async (sessionId, settings) => {
-          await wait(150);
+          await pace();
           if (world.flags.has('action-error'))
             return fail('settingsRefused', 'The CLI refused the effort change.');
           const s = world.sessions.get(sessionId);
@@ -126,7 +172,11 @@ export const composer: MockArea = {
             applied: now ? 'now' : 'nextStart',
             ...(effective ? { effective } : {}),
           });
-          return ok<SettingsApplied>({ applied: now ? 'now' : 'nextStart', effective });
+          return ok<SettingsApplied>({
+            applied: now ? 'now' : 'nextStart',
+            effective,
+            options: { ...s.options },
+          });
         },
       },
     };

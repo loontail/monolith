@@ -80,6 +80,9 @@
             const el = entry.target as HTMLElement;
             if (el === scroller) {
               viewport = el.clientHeight;
+              // A shorter view at the bottom (the composer grew, e.g. the `/` menu opened)
+              // keeps showing the latest rows (ux-audit P2-10).
+              if (stick) setTop(el.scrollHeight);
               continue;
             }
             const key = el.dataset.key;

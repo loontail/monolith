@@ -1024,10 +1024,16 @@ impl ChatSession {
     /// `origin: {kind: "human"}`. Starts (resumes) the process first when none runs.
     /// `Queued` while a turn runs or a card is open: the CLI queues it.
     pub async fn send(&self, msg: ChatMessage) -> Result<SendOutcome, CoreError> {
+        self.send_message(msg).await.map(|sent| sent.outcome)
+    }
+
+    /// [`ChatSession::send`], with the item id of the message's `userPrompt` event (the
+    /// message's uuid on the wire), so the composer's bubble is confirmed by that id.
+    pub async fn send_message(&self, msg: ChatMessage) -> Result<SentMessage, CoreError> {
         let MessageParts { blocks, listed: attachments, images } = message_parts(&msg)?;
         let _one = self.shared.launch_lock.lock().await;
         if lock(&self.shared.state).faulted {
-            return Ok(SendOutcome::Held("internalError".into()));
+            return Ok(SentMessage { outcome: SendOutcome::Held("internalError".into()), item_id: None });
         }
         let proc = self.shared.ensure_running().await?;
         if !*proc.ready.borrow() {
@@ -1093,7 +1099,8 @@ impl ChatSession {
             self.shared.publish(out);
             return Err(e);
         }
-        Ok(if queued { SendOutcome::Queued } else { SendOutcome::Sent })
+        let outcome = if queued { SendOutcome::Queued } else { SendOutcome::Sent };
+        Ok(SentMessage { outcome, item_id: Some(dardanus_core::ItemId::new(uuid)) })
     }
 
     /// Closes the chat: the process ends through the job (no write) and the event stream

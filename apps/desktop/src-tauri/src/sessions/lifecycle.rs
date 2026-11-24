@@ -2,7 +2,7 @@
 //! its first action after an app restart.
 
 use super::*;
-use dardanus_adapter_claude::structured::UserAction;
+use dardanus_adapter_claude::structured::{SentMessage, UserAction};
 
 /// What `session_start` returns.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -42,6 +42,9 @@ pub struct SendResult {
     pub reason: Option<String>,
     /// Notes about the text (none for chats today; kept for the composer).
     pub warnings: Vec<String>,
+    /// The item id of the message's `userPrompt` event: the composer's bubble is confirmed
+    /// by it (W2-07a). `None` when nothing was written (`held`).
+    pub item_id: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -59,12 +62,17 @@ pub struct StopResult {
     pub exited: bool,
 }
 
-pub(super) fn send_result(outcome: SendOutcome) -> SendResult {
-    match outcome {
-        SendOutcome::Sent => SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] },
-        SendOutcome::Queued => SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![] },
+pub(super) fn send_result(sent: SentMessage) -> SendResult {
+    let item_id = sent.item_id.map(|id| id.as_str().to_string());
+    match sent.outcome {
+        SendOutcome::Sent => {
+            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![], item_id }
+        }
+        SendOutcome::Queued => {
+            SendResult { outcome: SendKind::Queued, written: true, reason: None, warnings: vec![], item_id }
+        }
         SendOutcome::Held(code) => {
-            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![] }
+            SendResult { outcome: SendKind::Held, written: false, reason: Some(code), warnings: vec![], item_id: None }
         }
     }
 }
@@ -304,8 +312,9 @@ pub async fn session_send(
             .collect(),
     };
     let profile = live.chat.profile_id().clone();
-    let outcome = live.chat.send(msg).await.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
-    Ok(send_result(outcome))
+    let sent =
+        live.chat.send_message(msg).await.map_err(|e| launch_refusal(&rt, &profile, CommandError::from_core(e)))?;
+    Ok(send_result(sent))
 }
 
 /// The profile cap refused the user's launch (`profileBusy`, BT-10): when chats of that
@@ -455,21 +464,34 @@ mod tests {
 
     #[test]
     fn send_outcomes_map_to_results() {
+        let sent = |outcome, id: Option<&str>| SentMessage { outcome, item_id: id.map(dardanus_core::ItemId::new) };
         assert_eq!(
-            send_result(SendOutcome::Sent),
-            SendResult { outcome: SendKind::Sent, written: true, reason: None, warnings: vec![] }
+            send_result(sent(SendOutcome::Sent, Some("u-1"))),
+            SendResult {
+                outcome: SendKind::Sent,
+                written: true,
+                reason: None,
+                warnings: vec![],
+                item_id: Some("u-1".into())
+            }
         );
-        assert_eq!(send_result(SendOutcome::Queued).outcome, SendKind::Queued);
-        assert!(send_result(SendOutcome::Queued).written, "the CLI queues it");
+        let queued = send_result(sent(SendOutcome::Queued, Some("u-2")));
+        assert_eq!(queued.outcome, SendKind::Queued);
+        assert!(queued.written, "the CLI queues it");
+        assert_eq!(queued.item_id.as_deref(), Some("u-2"), "the bubble is confirmed by this id");
         assert_eq!(
-            send_result(SendOutcome::Held("internalError".into())),
+            send_result(sent(SendOutcome::Held("internalError".into()), Some("never"))),
             SendResult {
                 outcome: SendKind::Held,
                 written: false,
                 reason: Some("internalError".into()),
-                warnings: vec![]
+                warnings: vec![],
+                item_id: None
             }
         );
+        // The wire shape the UI reads.
+        let json = serde_json::to_value(send_result(sent(SendOutcome::Sent, Some("u-3")))).unwrap();
+        assert_eq!(json["itemId"], "u-3");
     }
 
     #[test]

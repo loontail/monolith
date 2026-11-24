@@ -56,23 +56,35 @@ export function defaultModel(catalog: readonly ModelInfo[]): ModelInfo | null {
 
 /**
  * The catalog row for a chat's model: its chosen value (null = the default row), else the
- * row whose id the running CLI reported.
+ * row whose id the running CLI reported. An exact `value` wins over a `resolvedModel` match
+ * (W2-04 note): the default row resolves to the same id as its model's own row, and a chosen
+ * id names that model, not "Default".
  */
 export function findModel(
   catalog: readonly ModelInfo[],
   model: string | null,
   reported: string | null = null,
 ): ModelInfo | null {
-  if (model !== null) {
-    const exact = catalog.find((m) => m.value === model || m.resolvedModel === model);
-    if (exact) return exact;
-    const lower = model.toLowerCase();
-    return catalog.find((m) => m.value.toLowerCase() === lower) ?? null;
-  }
+  if (model !== null) return rowOf(catalog, model);
+  return defaultModel(catalog) ?? (reported ? rowOf(catalog, reported) : null);
+}
+
+/** The row of a value or id: by value, then by value ignoring case, then by resolved id. */
+function rowOf(catalog: readonly ModelInfo[], model: string): ModelInfo | null {
+  const lower = model.toLowerCase();
   return (
-    defaultModel(catalog) ??
-    (reported ? (catalog.find((m) => m.resolvedModel === reported || m.value === reported) ?? null) : null)
+    catalog.find((m) => m.value === model) ??
+    catalog.find((m) => m.value.toLowerCase() === lower) ??
+    catalog.find((m) => m.value !== 'default' && m.resolvedModel === model) ??
+    catalog.find((m) => m.resolvedModel === model) ??
+    null
   );
+}
+
+/** The row the model menu checks: exactly one, the chosen model's (null: the default row). */
+export function isChosen(catalog: readonly ModelInfo[], row: ModelInfo, model: string | null): boolean {
+  const chosen = findModel(catalog, model);
+  return chosen !== null && chosen.value === row.value;
 }
 
 const FAMILY: Readonly<Record<string, string>> = {
@@ -124,6 +136,16 @@ export function modelTitle(info: ModelInfo): string {
 }
 
 /**
+ * The model a running CLI reports (an id or an alias), as people say it: its catalog row's
+ * name when a row other than the default lists it, else the id read as a model name.
+ */
+export function reportedLabel(catalog: readonly ModelInfo[], reported: string): string {
+  const row = rowOf(catalog, reported);
+  if (row && row.value !== 'default') return modelTitle(row);
+  return modelName(reported) ?? reported;
+}
+
+/**
  * What the model chip says: the chosen row's name; for the account's default the model it
  * resolves to (what the CLI reported, else the catalog's resolved id); else the chosen or
  * reported id as a model name. Null: nothing is known (the caller says "Default model").
@@ -171,10 +193,44 @@ export function autoAvailable(info: ModelInfo | null): boolean {
   return info?.supportsAutoMode === true;
 }
 
+// ---------------------------------------------------------------------------------------
+// Fable (roadmap L18, ux-audit P0-5, amendments CLN-23): in `-p` Claude Code bills a Fable
+// request that needs usage credits without asking. Dardanus notes it in the menu and asks
+// once per chat and per home draft. Both are keyed on the `fable` alias and the ids the
+// catalog lists for it, never on the description's wording. Dardanus never offers an action
+// that buys or turns on usage credits (amendments 3.4).
+
+/** The alias (and its 1M variant) the CLI takes for Fable. */
+const FABLE_ALIAS = /^fable(?:\[1m\])?$/iu;
+/** A Fable model id (`claude-fable-5-2`, `fable-5-2[1m]`). */
+const FABLE_ID = /(?:^|[-.])fable(?:[-.[]|$)/iu;
+
+/** The values and resolved ids the catalog lists for the `fable` alias. */
+export function fableIds(catalog: readonly ModelInfo[]): string[] {
+  const rows = catalog.filter((m) => FABLE_ALIAS.test(m.value));
+  return [...rows.map((m) => m.value), ...rows.flatMap((m) => (m.resolvedModel ? [m.resolvedModel] : []))];
+}
+
 /**
- * The CLI's own description says the model may bill usage credits (Fable in `-p` bills
- * them without asking): the menu adds a one-line note. Never an action that buys credits.
+ * The chosen model is Fable: the `fable` alias, an id the catalog lists for it, a row whose
+ * value is the alias, or a Fable id. Null (the account's default) is Fable when the
+ * catalog's default row resolves to it.
  */
-export function mentionsCredits(info: ModelInfo | null): boolean {
-  return !!info?.description && /usage credit|\bcredits?\b/iu.test(info.description);
+export function isFable(catalog: readonly ModelInfo[], model: string | null): boolean {
+  if (model === null) {
+    const resolved = defaultModel(catalog)?.resolvedModel ?? null;
+    return resolved !== null && isFable(catalog, resolved);
+  }
+  const id = model.trim();
+  if (id === '' || id.toLowerCase() === 'default') return false;
+  if (FABLE_ALIAS.test(id) || FABLE_ID.test(id)) return true;
+  const lower = id.toLowerCase();
+  if (fableIds(catalog).some((x) => x.toLowerCase() === lower)) return true;
+  const row = rowOf(catalog, id);
+  return row !== null && row.value !== 'default' && FABLE_ALIAS.test(row.value);
+}
+
+/** The menu's "may use usage credits" note: the Fable rows, keyed like `isFable`. */
+export function billsCredits(catalog: readonly ModelInfo[], row: ModelInfo): boolean {
+  return row.value !== 'default' && isFable(catalog, row.value);
 }
