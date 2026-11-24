@@ -4,11 +4,18 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ab1742d (W4-06 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 0a562b0 (W4-01 merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W4-01 (6016a68), PDF and static HTML viewer frames (report: [reports/w4-01.md](reports/w4-01.md); ADR 0022, accepted, renumbered from 0021 at the merge; ADR 0003 T17 and T24). Gate green (12/12) at 0a562b0.
+- **PDF** (pdf.js 6.5.438): pages, thumbnails, zoom, find, text selection and passwords. **HTML** opens as a static page: own pictures and styles only; scripts, remote addresses and forms do not work.
+- **Isolation:** the pages run in frames on Dardanus's own origin, `http://dardanus-view.localhost`, served by its own WebView2 handler, with a CSP on every answer, no IPC in any directive and frame navigation limited to that origin.
+- **Probe:** `scripts/frame-probe.mjs` (19 of 19 on WebView2 158, Tauri 2.12.7); a gate test compares its record with Cargo.lock, so it reruns on every Tauri upgrade.
+- **Merge:** two additive list conflicts (i18n areas, workspace API); bindings regenerated, unchanged. New pnpm package `apps/desktop/src-viewers`: run `pnpm install`.
+- **Not verified, per the report:** no vulnerable pdf.js was run as a positive control for the FontMatrix payload; password PDFs, large PDFs and the light theme were not seen live; memory was not measured.
 
 Merged: W4-06 (ab1742d), the extension library for plugins and marketplaces (report: [reports/w4-06.md](reports/w4-06.md); contract: extensions.md "Library (W4-06)"; ADR 0021, accepted). Gate green (12/12). `bindings.ts` was regenerated at the merge.
 - **Settings › Accounts › Extensions:** Library, Plugins, Marketplaces, MCP servers, Skills, Agents, Commands, Styles and Hooks, for the account alone or with a project.
@@ -297,6 +304,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **Dev CSP (SEC-01):** the daily app runs a dev build, and `tauri dev` applies no page CSP. Vite must therefore send the `devCsp` from `tauri.conf.json` as a response header in dev, with the HMR websocket allowed. Until then W4-01's core navigation guard is the mitigation.
 - **Extension library (W4-06):** ADR 0021 is accepted; it records D5, which the lead adopted under the user's delegation. The all-or-nothing policy lock is acceptable for now.
 - **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
@@ -508,7 +516,6 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
-- **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -573,6 +580,9 @@ Open follow-ups:
   - a release build and an NSIS compile (NSIS not installed here).
 - **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
+- **SEC-01:** Vite sends the `devCsp` header in dev (decision above). A package starts after the merge queue.
+- **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
+- **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
