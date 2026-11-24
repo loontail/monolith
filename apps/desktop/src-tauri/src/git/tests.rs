@@ -90,7 +90,7 @@ fn fixture() -> Option<Fixture> {
     rt.worktrees.set_git(git);
     let project = Project { id: ProjectId::new("p1"), name: "proj".into(), path: repo.clone(), repo: None };
     rt.db().unwrap().upsert_project(&project).unwrap();
-    let f = Fixture { tmp, rt, view: GitView::default(), project, repo, env, exe };
+    let f = Fixture { tmp, rt, view: GitView::new(crate::workspace::create(&paths, &[])), project, repo, env, exe };
     f.init(&f.repo);
     Some(f)
 }
@@ -227,10 +227,7 @@ fn stage_unstage_commit_branch_and_switch_on_clicks() {
 
 fn git_stage_blocking(f: &Fixture, id: &str, paths: &[&str]) -> RepoStatus {
     let paths: Vec<String> = paths.iter().map(|p| (*p).to_string()).collect();
-    check_files(&paths).unwrap();
-    write_blocking(&f.rt, &f.view, id, WriteOp::Stage, &[], |git, dir, c| git.stage(dir, &paths, c).map_err(git_error))
-        .unwrap()
-        .1
+    stage_blocking(&f.rt, &f.view, id, &paths, &[]).unwrap()
 }
 
 fn detail(f: &Fixture, id: &str, commit: &str) -> dardanus_git::CommitDetails {
@@ -321,6 +318,241 @@ fn credential_files_are_never_staged_diffed_or_committed_from_here() {
     let err = commit_blocking(&f.rt, &f.view, &id, "oops", false, &[]).unwrap_err();
     assert_eq!(err.code.as_deref(), Some("protectedStaged"));
     assert_eq!(log_blocking(&f.rt, &f.view, &id, GitLogScope::Head, 10).unwrap().commits.len(), 1);
+}
+
+impl Fixture {
+    /// A folder in the data root the guard refuses (not under `worktrees\`).
+    fn refused(&self, name: &str) -> PathBuf {
+        self.tmp.path().join("dh").join("scratch").join(name)
+    }
+
+    /// Stores a project at `path` and lists it.
+    fn list_at(&self, id: &str, path: &Path) -> RepoList {
+        let project = Project { id: ProjectId::new(id), name: id.into(), path: path.into(), repo: None };
+        self.rt.db().unwrap().upsert_project(&project).unwrap();
+        list_blocking(&self.rt, &self.view, &project.id).unwrap()
+    }
+
+    /// No repository is registered for the project.
+    fn none_registered(&self, project: &str) {
+        let project = ProjectId::new(project);
+        assert!(!lock(&self.view.repos).values().any(|e| e.project == project));
+    }
+}
+
+/// `link` as a junction to `target` (no privilege needed).
+fn junction(link: &Path, target: &Path) {
+    let done =
+        Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).stdout(Stdio::null()).status().unwrap();
+    assert!(done.success());
+}
+
+type GitCommand = (&'static str, fn(&Fixture, &str) -> Result<(), CommandError>);
+
+/// Every command that takes a repository id.
+const COMMANDS: &[GitCommand] = &[
+    ("status", |f, id| status_blocking(&f.rt, &f.view, id).map(drop)),
+    ("log", |f, id| log_blocking(&f.rt, &f.view, id, GitLogScope::All, 10).map(drop)),
+    ("details", |f, id| details_blocking(&f.rt, &f.view, id, &"0".repeat(40)).map(drop)),
+    ("diff", |f, id| {
+        let source = DiffSource::Unstaged { path: "src/lib.rs".into(), from: None };
+        diff_blocking(&f.rt, &f.view, id, source).map(drop)
+    }),
+    ("untracked", |f, id| {
+        diff_blocking(&f.rt, &f.view, id, DiffSource::Untracked { path: "src/lib.rs".into() }).map(drop)
+    }),
+    ("hooks", |f, id| plan_blocking(&f.rt, &f.view, id).map(drop)),
+    ("stage", |f, id| stage_blocking(&f.rt, &f.view, id, &["src/lib.rs".into()], &[]).map(drop)),
+    ("commit", |f, id| commit_blocking(&f.rt, &f.view, id, "m", false, &[]).map(drop)),
+    ("write", |f, id| write_blocking(&f.rt, &f.view, id, WriteOp::Switch, &[], |_, _, _| Ok(())).map(drop)),
+];
+
+#[test]
+fn a_project_folder_the_guard_refuses_lists_nothing_and_says_why() {
+    let Some(f) = fixture() else { return };
+    let inside = f.refused("proj");
+    f.init(&inside);
+    let list = f.list_at("in", &inside);
+    assert_eq!(list.refused, Some(RootRefusal::DataRoot));
+    assert!(list.repos.is_empty() && list.refused_repos.is_empty() && list.problem.is_none());
+    f.none_registered("in");
+    // The same through a junction outside the data root, and for a folder that is gone.
+    let alias = f.tmp.path().join("alias");
+    junction(&alias, &inside);
+    assert_eq!(f.list_at("alias", &alias).refused, Some(RootRefusal::DataRoot));
+    assert_eq!(f.list_at("gone", &f.tmp.path().join("gone")).refused, Some(RootRefusal::Unavailable));
+    // A folder the guard allows, for contrast.
+    let list = f.list();
+    assert_eq!((list.refused, list.refused_repos.len(), list.repos.len()), (None, 0, 1));
+}
+
+#[test]
+fn an_id_stops_working_when_its_folder_comes_to_lead_to_a_refused_one() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let entry = f.view.entry(&id).unwrap();
+    assert!(status_blocking(&f.rt, &f.view, &id).is_ok());
+    // The project folder is replaced by a junction to a repository in the data root.
+    let inside = f.refused("proj");
+    f.init(&inside);
+    std::fs::write(inside.join("src").join("lib.rs"), "changed\n").unwrap();
+    std::fs::rename(&f.repo, f.tmp.path().join("moved")).unwrap();
+    junction(&f.repo, &inside);
+    for (name, run) in COMMANDS {
+        // The first refusal forgets the id, so each command gets it again.
+        lock(&f.view.repos).insert(id.clone(), entry.clone());
+        assert_eq!(run(&f, &id).unwrap_err().code.as_deref(), Some("repoRefused"), "{name}");
+        assert!(!lock(&f.view.repos).contains_key(&id), "{name}: a refused id is forgotten");
+    }
+    assert_eq!(f.git(&inside, &["status", "--porcelain"]), "M src/lib.rs", "nothing was staged or committed there");
+    assert_eq!(f.list().refused, Some(RootRefusal::DataRoot));
+    f.none_registered("p1");
+}
+
+#[test]
+fn a_worktree_whose_main_repository_is_refused_does_not_slip_through() {
+    let Some(f) = fixture() else { return };
+    let main = f.refused("main");
+    f.init(&main);
+    let outer = f.tmp.path().join("outer");
+    let wt = outer.join("wt");
+    std::fs::create_dir_all(&outer).unwrap();
+    f.git(&main, &["worktree", "add", "-q", "-b", "side", wt.to_str().unwrap()]);
+
+    // The project is the worktree itself: its folder is allowed, its repository is not.
+    let list = f.list_at("wt", &wt);
+    assert_eq!(list.refused, None);
+    assert!(list.repos.is_empty(), "{:?}", list.repos);
+    let reasons: Vec<RootRefusal> = list.refused_repos.iter().map(|r| r.reason).collect();
+    assert_eq!(reasons, [RootRefusal::DataRoot]);
+    f.none_registered("wt");
+    // The worktree is found inside the project's folder.
+    let list = f.list_at("outer", &outer);
+    assert!(list.repos.is_empty());
+    assert_eq!(list.refused_repos.len(), 1);
+    assert_eq!((list.refused_repos[0].rel.as_str(), list.refused_repos[0].reason), ("wt", RootRefusal::DataRoot));
+    f.none_registered("outer");
+    // An id handed out for such a folder (as if listed before) answers nothing.
+    let entry = RepoEntry { path: wt.clone(), project: f.project.id.clone(), worktree: None, inner: Vec::new() };
+    for (name, run) in COMMANDS {
+        lock(&f.view.repos).insert("held".into(), entry.clone());
+        assert_eq!(run(&f, "held").unwrap_err().code.as_deref(), Some("repoRefused"), "{name}");
+    }
+
+    // The main project itself, refused, and its Dardanus worktree, whose own folder is allowed.
+    let own = f.tmp.path().join("dh").join("worktrees").join("pine");
+    f.git(&main, &["worktree", "add", "-q", "-b", "dardanus/pine", own.to_str().unwrap()]);
+    let list = f.list_at("main", &main);
+    assert_eq!((list.refused, list.repos.len()), (Some(RootRefusal::DataRoot), 0));
+    assert_eq!(f.view.ws.folder_refusal(&own), None);
+    assert!(matches!(
+        access(&f.rt.worktrees.git(&f.rt).unwrap(), &f.view.ws, &own),
+        Ok(Access::Refused(RootRefusal::DataRoot, _))
+    ));
+}
+
+#[test]
+fn git_folders_and_work_trees_elsewhere_are_checked_too() {
+    let Some(f) = fixture() else { return };
+    let secret = f.refused("secret");
+    f.init(&secret);
+    let outer = f.tmp.path().join("outer");
+    // A `.git` file that names a git folder in the data root.
+    let pointed = outer.join("pointed");
+    std::fs::create_dir_all(&pointed).unwrap();
+    std::fs::write(pointed.join(".git"), format!("gitdir: {}\n", secret.join(".git").display())).unwrap();
+    // An ordinary repository whose work tree is the refused folder.
+    let moved = outer.join("moved");
+    f.init(&moved);
+    f.git(&moved, &["config", "core.worktree", secret.to_str().unwrap()]);
+    // A git folder in the data root whose common folder is allowed.
+    let plain = outer.join("plain");
+    f.init(&plain);
+    let split = outer.join("split");
+    let split_dir = f.refused("split.git");
+    std::fs::create_dir_all(&split).unwrap();
+    std::fs::create_dir_all(&split_dir).unwrap();
+    std::fs::write(split_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    std::fs::write(split_dir.join("commondir"), plain.join(".git").display().to_string()).unwrap();
+    std::fs::write(split_dir.join("gitdir"), split.join(".git").display().to_string()).unwrap();
+    std::fs::write(split.join(".git"), format!("gitdir: {}\n", split_dir.display())).unwrap();
+    // A bare git folder behind a `.git` file: git names no work tree.
+    let bare = outer.join("bare");
+    let bare_dir = f.refused("bare.git");
+    std::fs::create_dir_all(&bare).unwrap();
+    f.git(f.tmp.path(), &["clone", "-q", "--bare", secret.to_str().unwrap(), bare_dir.to_str().unwrap()]);
+    std::fs::write(bare.join(".git"), format!("gitdir: {}\n", bare_dir.display())).unwrap();
+
+    let list = f.list_at("outer", &outer);
+    let mut listed: Vec<(&str, bool)> = list.repos.iter().map(|r| (r.name.as_str(), r.error.is_none())).collect();
+    listed.sort_unstable();
+    assert_eq!(listed, [("bare", false), ("plain", true)], "a repository git cannot work in shows its error only");
+    let reasons: Vec<RootRefusal> = list.refused_repos.iter().map(|r| r.reason).collect();
+    assert_eq!(reasons, [RootRefusal::DataRoot; 3], "{:?}", list.refused_repos);
+    let registered: Vec<PathBuf> =
+        lock(&f.view.repos).values().filter(|e| e.project == ProjectId::new("outer")).map(|e| e.path.clone()).collect();
+    assert_eq!(registered.len(), 1, "{registered:?}");
+    assert!(registered[0].ends_with("plain"));
+}
+
+#[test]
+fn the_list_enters_and_names_nothing_the_guard_denies() {
+    let Some(f) = fixture() else { return };
+    f.init(&f.refused("deep"));
+    // A worktree of an allowed repository, in the data root: named as refused, not listed.
+    let hidden = f.refused("hidden");
+    f.git(&f.repo, &["worktree", "add", "-q", "-b", "hidden", hidden.to_str().unwrap()]);
+    let list = f.list();
+    assert_eq!(list.repos.len(), 1);
+    assert_eq!(list.refused_repos.len(), 1);
+    assert_eq!(list.refused_repos[0].reason, RootRefusal::DataRoot);
+    // A project folder that holds the data root: the walk does not enter it.
+    let above = f.list_at("above", f.tmp.path());
+    let names: Vec<&str> = above.repos.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["proj"]);
+    // A folder under `worktrees\` (allowed) whose repository is the data root itself.
+    let own = f.tmp.path().join("dh").join("worktrees").join("w");
+    std::fs::create_dir_all(&own).unwrap();
+    f.git(&f.tmp.path().join("dh"), &["init", "-q"]);
+    let list = f.list_at("w", &own);
+    assert_eq!((list.refused, list.repos.len(), list.refused_repos.len()), (None, 0, 1));
+}
+
+#[test]
+fn files_in_denied_places_are_never_staged_diffed_or_committed_from_here() {
+    let Some(f) = fixture() else { return };
+    // A repository above the data root, as a dotfiles repository of the user's home would be.
+    let top = f.tmp.path().join("top");
+    f.init(&top);
+    let data = top.join("dh");
+    std::fs::create_dir_all(data.join("db")).unwrap();
+    std::fs::write(data.join("db").join("x.txt"), "secret\n").unwrap();
+    let spec = crate::workspace::deny_spec(&Paths { root: data.clone() }, &[]);
+    // The list would refresh the rules from the fixture's own data root; register directly.
+    f.view.ws.set_rules(&spec);
+    let entry = RepoEntry { path: top.clone(), project: f.project.id.clone(), worktree: None, inner: Vec::new() };
+    lock(&f.view.repos).insert("top".into(), entry);
+    junction(&top.join("link"), &data.join("db"));
+    for path in ["dh/db/x.txt", "dh", "link/x.txt"] {
+        let err = stage_blocking(&f.rt, &f.view, "top", &[path.into()], &[]).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("denied"), "{path}");
+        for source in
+            [DiffSource::Untracked { path: path.into() }, DiffSource::Unstaged { path: path.into(), from: None }]
+        {
+            let err = diff_blocking(&f.rt, &f.view, "top", source).unwrap_err();
+            assert_eq!(err.code.as_deref(), Some("denied"), "{path}");
+        }
+    }
+    let source = DiffSource::Staged { path: "src/lib.rs".into(), from: Some("dh/db/x.txt".into()) };
+    assert_eq!(diff_blocking(&f.rt, &f.view, "top", source).unwrap_err().code.as_deref(), Some("denied"));
+    // Staged elsewhere: not committed from here.
+    f.git(&top, &["add", "dh/db/x.txt"]);
+    let err = commit_blocking(&f.rt, &f.view, "top", "oops", false, &[]).unwrap_err();
+    assert_eq!(err.code.as_deref(), Some("protectedStaged"));
+    // Other files of the repository work.
+    f.git(&top, &["reset", "-q"]);
+    std::fs::write(top.join("src").join("lib.rs"), "changed\n").unwrap();
+    assert_eq!(stage_blocking(&f.rt, &f.view, "top", &["src/lib.rs".into()], &[]).unwrap().staged, 1);
 }
 
 #[test]

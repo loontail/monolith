@@ -53,11 +53,11 @@ Two deviations from ide §5.4 and spike-ide recommendation 5:
 * **Sources are the page's own folder, never `'self'`.** CSP's `'self'` also matches `ws:`, `wss:` and `https:` on the same host. WebView2 does not intercept those, so they would reach whatever listens on 127.0.0.1. `http:` sources still match `https:`, so the handler also answers `https://dardanus-view.localhost` and `https://dardanus-fs.localhost` with a bare 404.
 * **`connect-src` names its own folder instead of `'none'`** on the PDF page, because pdf.js fetches its wasm, cmaps and fonts.
 
-The main CSP gains exactly one source: `frame-src http://dardanus-view.localhost` (csp and devCsp).
+The main CSP gains exactly one source: `frame-src http://dardanus-view.localhost`.
 
 ### Navigation
 
-A `FrameNavigationStarting` handler cancels every frame navigation that is not to the viewer origin, `about:blank` or `about:srcdoc`. The main CSP's `frame-src` says the same in builds with embedded assets. The handler is needed because `tauri dev` loads the Vite server directly and Tauri does not apply `devCsp` there, so the user's daily app has no page CSP at all. A later frame of another origin has to be added to both.
+A `FrameNavigationStarting` handler cancels every frame navigation that is not to the viewer origin, `about:blank` or `about:srcdoc`. The main CSP's `frame-src` says the same in builds with embedded assets. The handler was added because `tauri dev` loads the Vite server directly and Tauri applies no CSP there, so the user's daily app, a dev build, had no page CSP at all; since SEC-01 the Vite server sends the shipped one (`scripts/lib/dev-csp.mjs`), and the handler stays as the second layer. A later frame of another origin has to be added to both.
 
 ### The frames
 

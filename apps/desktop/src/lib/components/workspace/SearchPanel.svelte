@@ -38,6 +38,7 @@
   import { files } from '$lib/workspace/files';
   import { defaultRoot, openAt } from '$lib/workspace/goto';
   import { splitPath } from '$lib/workspace/quickOpen';
+  import { refusals } from '$lib/workspace/refused.svelte';
   import {
     lineKey,
     lineParts,
@@ -49,6 +50,7 @@
   import { searchSession, takeFocusRequest } from '$lib/workspace/searchSession.svelte';
   import IconButton from '../IconButton.svelte';
   import type { ProjectViewProps } from '../layout/project-views';
+  import RefusedFolder from './RefusedFolder.svelte';
 
   let { projectId, chat }: ProjectViewProps = $props();
   const t = i18n.t;
@@ -68,7 +70,7 @@
     const id = projectId;
     untrack(() => {
       roots = null;
-      void files.roots({ kind: 'project', id }).then((list) => {
+      void Promise.all([files.roots({ kind: 'project', id }), refusals.check(id)]).then(([list]) => {
         if (projectId === id) roots = list.filter((r) => !r.isFile);
       });
     });
@@ -464,8 +466,11 @@
     </span>
   </div>
 
+  <RefusedFolder reason={refusals.of(projectId)} />
   {#if roots && !root}
-    <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('search.noFolder')}</p>
+    {#if !refusals.of(projectId)}
+      <p class="px-3 py-2 text-[12.5px] text-muted-foreground">{t('search.noFolder')}</p>
+    {/if}
   {:else}
     <div class="flex shrink-0 items-start gap-0.5 pr-2 pl-1">
       <IconButton

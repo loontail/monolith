@@ -24,18 +24,23 @@ fn plain_rev(rev: &str) -> bool {
 impl Git {
     /// The checkout `dir` is in, or `None` when it is not inside a git work tree.
     pub fn repo_roots(&self, dir: &Path) -> Result<Option<RepoRoots>, GitError> {
-        let out =
-            self.run(dir, &["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], Kind::Read)?;
+        let out = self.run(
+            dir,
+            &["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"],
+            Kind::Read,
+        )?;
         if !out.success {
             // "not a git repository" (or a bare repository: no top level).
             return Ok(None);
         }
         let lines: Vec<String> = text(out.stdout).lines().map(str::to_string).collect();
         match lines.as_slice() {
-            [top, common] => {
-                Ok(Some(RepoRoots { top_level: native_path(top.trim()), common_dir: native_path(common.trim()) }))
-            }
-            _ => Err(parse_err("rev-parse", "expected the top level and the common folder")),
+            [top, git, common] => Ok(Some(RepoRoots {
+                top_level: native_path(top.trim()),
+                git_dir: native_path(git.trim()),
+                common_dir: native_path(common.trim()),
+            })),
+            _ => Err(parse_err("rev-parse", "expected the top level and the git folders")),
         }
     }
 
