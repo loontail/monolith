@@ -346,7 +346,8 @@
       onkeyup={onselect}
       onclick={onselect}></textarea>
 
-    <div class="flex items-center gap-1 px-2.5 pt-1 pb-2.5">
+    <!-- Home: the chips keep their labels and wrap to a second line (P2-5). -->
+    <div class={cn('flex items-center gap-1 px-2.5 pt-1 pb-2.5', large && 'flex-wrap gap-y-1.5')}>
       {#if onAttach}
         <Tooltip.Root>
           <Tooltip.Trigger>
@@ -383,7 +384,7 @@
       {#if working && onStop}
         <button
           type="button"
-          class="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-40"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-40"
           aria-label={t('composer.stop')}
           title={t('composer.stop')}
           disabled={stopping}
@@ -396,7 +397,7 @@
       {:else}
         <button
           type="button"
-          class="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
+          class="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-25"
           aria-label={sendLabel ?? t('composer.send')}
           title={sendLabel ?? t('composer.send')}
           disabled={!canSend || busy || disabled}

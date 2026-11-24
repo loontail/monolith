@@ -43,7 +43,7 @@
       : sessionPill({ status: chat.session.status, running: session?.running ?? false, exitCode: null }),
   );
   // The same as the chips: what the running CLI reports, else what the next start uses.
-  let view = $derived(session ? chipView(session) : null);
+  let view = $derived(session ? chipView(session, false) : null);
   let catalog = $derived(sessions.catalog(session, chat.session.profileId));
   let model = $derived(
     view?.runningModel

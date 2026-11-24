@@ -80,13 +80,20 @@ export interface ChipView {
   pending: OptionKind | null;
 }
 
-/** The chips of a chat: what runs now while a process runs, else what the next start uses. */
-export function chipView(session: {
-  running: boolean;
-  init: InitInfo | null;
-  parts: { options: Pick<SessionOptions, 'options' | 'pending'> };
-}): ChipView {
-  const { options: stored, pending } = session.parts.options;
+/**
+ * The chips of a chat: what runs now while a process runs, else what the next start uses.
+ * `withPending: false` leaves a pick on its way out (the header shows what runs).
+ */
+export function chipView(
+  session: {
+    running: boolean;
+    init: InitInfo | null;
+    parts: { options: Pick<SessionOptions, 'options' | 'pending'> };
+  },
+  withPending = true,
+): ChipView {
+  const stored = session.parts.options.options;
+  const pending = withPending ? session.parts.options.pending : null;
   const picked = pending?.options ?? stored;
   const reportedMode = session.running ? (session.init?.permissionMode ?? null) : null;
   return {
