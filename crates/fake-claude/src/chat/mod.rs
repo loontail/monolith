@@ -281,6 +281,9 @@ struct Chat {
     /// The last main-thread model call's input, cache read and output tokens (what
     /// `get_context_usage {detail:"summary"}` answers from).
     last_context: u64,
+    /// What a model call reads from the cache: the fixed prompt and the conversation so far
+    /// (`turn::CACHE_START`, then each turn's tokens; `/clear` starts over).
+    conversation: u64,
     /// The `can_use_tool` request waiting for its answer (`pending_permission_requests`).
     open_request: Option<Value>,
     running: Option<Running>,
@@ -381,6 +384,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         echo_assistant: false,
         rate_limit_sent: false,
         last_context: 0,
+        conversation: turn::CACHE_START,
         open_request: None,
         running: None,
         live_tasks: Vec::new(),

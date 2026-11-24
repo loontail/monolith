@@ -55,9 +55,10 @@ fn iso_in(secs: i64) -> String {
 }
 
 impl Chat {
-    /// The tokens of the messages so far: the last model call's input, cache and output.
+    /// The tokens of the messages so far: the last model call's input, cache and output,
+    /// less the fixed prompt the cache holds before them.
     fn message_tokens(&self) -> u64 {
-        self.last_context.max(1_200)
+        self.last_context.saturating_sub(FIXED.iter().map(|(_, _, t)| t).sum()).max(1_200)
     }
 
     /// The `get_context_usage` reply (TS:962-1102): `summary` answers from the last call's
@@ -208,7 +209,12 @@ impl Chat {
 
 #[cfg(test)]
 mod tests {
-    use super::cap_at;
+    use super::{FIXED, cap_at};
+
+    #[test]
+    fn the_cached_prompt_is_the_fixed_categories() {
+        assert_eq!(FIXED.iter().map(|(_, _, t)| t).sum::<u64>(), crate::chat::turn::CACHE_START);
+    }
 
     #[test]
     fn the_effort_cap_lowers_only_higher_levels() {
