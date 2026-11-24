@@ -61,7 +61,6 @@ export const layout = area(['layout.'], {
   'layout.diff.title': 'Changes by this chat',
   'layout.diff.open': 'Open as a tab',
   'layout.diff.empty': 'This chat has not changed this file.',
-  'layout.placeholder': 'Not available yet.',
   'layout.link.open': 'opens it in a tab',
   'layout.link.click': 'Click',
   'layout.link.keep': 'Ctrl+click',

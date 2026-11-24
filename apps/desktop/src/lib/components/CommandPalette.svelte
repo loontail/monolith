@@ -4,6 +4,7 @@
   // vendor:) replace the old sidebar chips (R2); see $lib/palette.
   import Archive from '@lucide/svelte/icons/archive';
   import Folder from '@lucide/svelte/icons/folder';
+  import Globe from '@lucide/svelte/icons/globe';
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import Info from '@lucide/svelte/icons/info';
   import Layers from '@lucide/svelte/icons/layers';
@@ -26,7 +27,7 @@
   import type { SessionListItem } from '$lib/ipc/client';
   import { SHORTCUT_KEYS } from '$lib/keys';
   import { filterToken, isSearch, matchesChat, matchesWords, parseQuery } from '$lib/palette';
-  import { addAccount, app, projects, settings, ui } from '$lib/stores';
+  import { addAccount, app, browser, projects, settings, ui } from '$lib/stores';
   import { THEMES, type ThemeSetting } from '$lib/stores/settings.svelte';
   import { quickOpen } from '$lib/workspace/quickOpenState.svelte';
   import ProfileAvatar from './ProfileAvatar.svelte';
@@ -111,6 +112,14 @@
       icon: SquareTerminal,
       keys: SHORTCUT_KEYS.terminal,
       run: () => ui.toggleBottom('terminal'),
+    },
+    // W4-08b: a tab of Dardanus's own browser.
+    {
+      id: 'browser',
+      label: t('browser.newTabAction'),
+      icon: Globe,
+      keys: SHORTCUT_KEYS.browser,
+      run: () => void browser.newTab(),
     },
     ...THEMES.map((theme) => ({
       id: `theme-${theme}`,

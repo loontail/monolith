@@ -21,6 +21,7 @@ import {
   reopenClosed,
   restoreSet,
   retargetTab,
+  storable,
   type OpenOptions,
   type TabRef,
   type TabSet,
@@ -142,10 +143,17 @@ export class LayoutStore {
 
   #update(change: (set: TabSet) => TabSet): void {
     const next = change(this.set);
-    if (next === this.set) return;
+    const before = this.set;
+    if (next === before) return;
     this.sets[this.key] = next;
-    if (this.key) this.#write(SETS + this.key, $state.snapshot(next));
+    if (this.key) this.#write(SETS + this.key, storable($state.snapshot(next) as TabSet));
+    if (!this.onRemoved) return;
+    const gone = before.tabs.filter((t) => !next.tabs.some((x) => x.id === t.id));
+    if (gone.length) this.onRemoved(gone);
   }
+
+  /** W4-08b: hears the tabs that left a set, however they left (their pages end). */
+  onRemoved: ((tabs: readonly TabRef[]) => void) | null = null;
 
   open(tab: TabRef, options?: OpenOptions): void {
     this.#update((s) => openTab(s, tab, options));
@@ -207,6 +215,10 @@ export class LayoutStore {
   }
   move(id: string, index: number): void {
     this.#update((s) => moveTab(s, id, index));
+  }
+  /** The sets whose strip holds tab `id` (a page's tab stays with its project). */
+  holds(id: string): boolean {
+    return Object.values(this.sets).some((s) => s.tabs.some((t) => t.id === id));
   }
   patch(id: string, patch: Partial<Pick<TabRef, 'title' | 'line'>>): void {
     this.#update((s) => patchTab(s, id, patch));

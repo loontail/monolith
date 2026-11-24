@@ -8,9 +8,11 @@
   // chunk, loaded the first time one shows.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import FileText from '@lucide/svelte/icons/file-text';
+  import Globe from '@lucide/svelte/icons/globe';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import type { FsStat, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { browser } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { copyText, openWith } from '$lib/workspace/external';
@@ -91,6 +93,11 @@
   });
 
   let ok = $derived(view.status === 'ok' ? view : null);
+  // W4-08b: an HTML file also opens in the browser pane, with its scripts. A look at the
+  // pane's status; nothing starts.
+  $effect(() => {
+    if (ok?.viewer === 'html') void browser.ensure();
+  });
   let relative = $derived(tab.target?.path ?? '');
   let absolute = $derived.by(() => {
     const target = tab.target;
@@ -108,6 +115,17 @@
       <span class={cn('truncate', i === crumbs.length - 1 && 'text-muted-foreground')}>{crumb}</span>
     {/each}
     <span class="flex-1"></span>
+    {#if ok?.viewer === 'html' && tab.target && browser.available}
+      <button
+        type="button"
+        class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        title={t('browser.openFileHint')}
+        data-open-in-browser
+        onclick={() => tab.target && browser.openFile(tab.target, name)}
+      >
+        <Globe class="size-3.5" />{t('browser.openFile')}
+      </button>
+    {/if}
     {#if ok && tab.target && hasSource(ok.viewer)}
       <button
         type="button"

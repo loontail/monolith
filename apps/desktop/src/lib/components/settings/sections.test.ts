@@ -13,6 +13,7 @@ describe('settings section registry (W2-00b)', () => {
       'accounts',
       'projects',
       'terminal',
+      'browser',
       'commandLine',
       'languageServers',
       // W3-07: read-only rules of a running chat.

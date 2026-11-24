@@ -173,6 +173,11 @@ function fromKind(kind: FileKind | null, size: number): ViewerKind | null {
   }
 }
 
+/** A page the browser pane can run (W4-08b). */
+export function isPage(name: string): boolean {
+  return HTML.has(extensionOf(name));
+}
+
 /** The player may not handle this container or codec (MKV, AVI, WMV, …). */
 export function mayNotPlay(name: string): boolean {
   const ext = extensionOf(name);

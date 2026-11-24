@@ -113,9 +113,8 @@ export const app = area(
     'cmd.filterBackground': 'Background chats',
     'cmd.newChatIn': 'New chat in {name}',
 
-    'link.title': 'Open this link in your browser?',
-    'link.body':
-      'Dardanus never opens web pages itself. Check the address; it opens in your default browser.',
+    'link.title': 'Open this link?',
+    'link.body': 'Check the address. It opens in your default browser.',
     'link.site': 'Site',
     'link.address': 'Full address',
     'link.open': 'Open in browser',

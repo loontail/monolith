@@ -96,6 +96,8 @@ export const PREVIEW_FILES: Readonly<Record<string, string | null>> = {
   'docs/previews/files.csv': CSV,
   'docs/previews/server.log': LOG,
   'docs/previews/tool.bin': BINARY,
+  // W4-08b: a page for the browser pane.
+  'docs/previews/page.html': '<!doctype html><title>Benchmark report</title><h1>Benchmark report</h1>',
 };
 
 /** `data:` addresses for the mock images (the real app serves them through `dardanus-fs`). */

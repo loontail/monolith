@@ -230,6 +230,26 @@ export function patchTab(set: TabSet, id: string, patch: Partial<Pick<TabRef, 't
   return { ...set, tabs: set.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
 }
 
+/** A web page's tab: its address is the page's, so it is never stored (W4-08b). */
+const isWebPage = (tab: TabRef) => tab.kind === 'browser' && !tab.target;
+
+/**
+ * The set as it is stored: without the browser's web tabs. Where the user browsed stays in the
+ * identity's own folder; an HTML file's tab is a file's, and is kept.
+ */
+export function storable(set: TabSet): TabSet {
+  if (![...set.tabs, ...set.closed].some(isWebPage)) return set;
+  const tabs = set.tabs.filter((t) => !isWebPage(t));
+  const here = (id: string) => tabs.some((t) => t.id === id);
+  const recent = set.recent.filter(here);
+  return {
+    tabs,
+    active: here(set.active) ? set.active : (recent[0] ?? CHAT_TAB),
+    recent,
+    closed: set.closed.filter((t) => !isWebPage(t)),
+  };
+}
+
 const KINDS: readonly TabKind[] = ['chat', 'file', 'preview', 'diff', 'review', 'gitRepo', 'browser'];
 
 function validTarget(value: unknown): TabTarget | undefined {
@@ -254,7 +274,7 @@ export function restoreSet(raw: unknown): TabSet {
       const kind = v.kind as TabKind;
       const target = validTarget(v.target);
       if (kind === 'chat' && typeof v.chatId !== 'string') return [];
-      if (kind !== 'chat' && kind !== 'browser' && !target) return [];
+      if (kind !== 'chat' && !target) return [];
       return [
         {
           id: v.id,

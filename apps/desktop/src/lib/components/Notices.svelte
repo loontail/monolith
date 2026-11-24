@@ -20,6 +20,7 @@
 
 <div
   class="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[360px] max-w-[calc(100vw-32px)] flex-col gap-2"
+  data-notices
 >
   {#each NOTICE_CARDS as card (card.id)}
     <card.component />

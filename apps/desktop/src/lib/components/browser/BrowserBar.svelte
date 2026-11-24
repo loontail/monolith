@@ -1,0 +1,264 @@
+<script lang="ts">
+  // The pane's bar (W4-08b): back, forward, reload or stop, the address with the site as the
+  // engine spells it (punycode) and the connection's state, what was blocked, a local page's
+  // web access, the identity, and the menu. 32 px, one line. Its tooltips open upwards: the
+  // page covers what is below (airspace).
+  import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import Ban from '@lucide/svelte/icons/ban';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import FileCode from '@lucide/svelte/icons/file-code';
+  import Globe from '@lucide/svelte/icons/globe';
+  import Laptop from '@lucide/svelte/icons/laptop';
+  import Lock from '@lucide/svelte/icons/lock';
+  import RotateCw from '@lucide/svelte/icons/rotate-cw';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import X from '@lucide/svelte/icons/x';
+  import {
+    addressParts,
+    editable,
+    REASON_LABEL,
+    REFUSED_LABEL,
+    siteOf,
+    type Connection,
+  } from '$lib/browser/model';
+  import type { Page } from '$lib/browser/store.svelte';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import * as Popover from '$lib/components/ui/popover/index.js';
+  import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { browser, links, ui } from '$lib/stores';
+  import { cn } from '$lib/utils';
+  import { copyText } from '$lib/workspace/external';
+  import IconButton from '../IconButton.svelte';
+  import IdentityChip from './IdentityChip.svelte';
+  import LocalWebChip from './LocalWebChip.svelte';
+
+  let { page }: { page: Page } = $props();
+  const t = i18n.t;
+
+  let info = $derived(page.info);
+  let local = $derived(page.target !== null || info?.local === true);
+  let url = $derived(editable(info?.url ?? page.last));
+  let site = $derived(siteOf(url, local));
+  let parts = $derived(addressParts(url));
+  let connection = $derived<Connection>(info?.error === 'certificate' ? 'plain' : site.connection);
+  let blocked = $derived(page.blocked.reduce((n, b) => n + b.count, 0));
+
+  let input: HTMLInputElement | undefined = $state();
+  let focused = $state(false);
+  let text = $state('');
+
+  // The bar follows the page while the user is not typing.
+  $effect(() => {
+    if (!focused) text = local ? (page.target?.path ?? '') : (page.waiting ?? url);
+  });
+
+  // A new tab starts in the address bar.
+  $effect(() => {
+    if (input && page.tab === null && !page.target && !page.last) input.focus();
+  });
+
+  const MARK: Readonly<Record<Connection, { icon: typeof Lock; label: MessageKey } | null>> = {
+    secure: { icon: Lock, label: 'browser.bar.secure' },
+    plain: { icon: TriangleAlert, label: 'browser.bar.plain' },
+    loopback: { icon: Laptop, label: 'browser.bar.loopback' },
+    file: { icon: FileCode, label: 'browser.bar.file' },
+    none: null,
+  };
+  let mark = $derived(MARK[connection]);
+
+  function submit(event: SubmitEvent): void {
+    event.preventDefault();
+    const typed = text;
+    input?.blur();
+    void browser.go(page.id, typed);
+  }
+
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      focused = false;
+      input?.blur();
+    }
+  }
+</script>
+
+<div
+  class="flex h-8 shrink-0 items-center gap-0.5 border-b border-border px-1.5 text-[12px]"
+  data-browser-bar
+>
+  <IconButton
+    label={t('browser.bar.back')}
+    size="icon-xs"
+    side="top"
+    disabled={!info?.canGoBack}
+    onclick={() => void browser.history(page.id, 'back')}
+  >
+    <ArrowLeft />
+  </IconButton>
+  <IconButton
+    label={t('browser.bar.forward')}
+    size="icon-xs"
+    side="top"
+    disabled={!info?.canGoForward}
+    onclick={() => void browser.history(page.id, 'forward')}
+  >
+    <ArrowRight />
+  </IconButton>
+  {#if info?.loading}
+    <IconButton
+      label={t('browser.bar.stop')}
+      size="icon-xs"
+      side="top"
+      onclick={() => void browser.history(page.id, 'stop')}
+    >
+      <X />
+    </IconButton>
+  {:else}
+    <IconButton
+      label={t('browser.bar.reload')}
+      size="icon-xs"
+      side="top"
+      disabled={page.tab === null && !page.last && !page.target}
+      onclick={() => void browser.history(page.id, 'reload')}
+    >
+      <RotateCw />
+    </IconButton>
+  {/if}
+
+  <form
+    class="relative mx-1 flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-input px-2 ring-1 ring-border focus-within:ring-border-strong"
+    onsubmit={submit}
+    data-browser-connection={connection}
+  >
+    {#if mark}
+      {@const Icon = mark.icon}
+      <span
+        class={cn(
+          'flex shrink-0 items-center gap-1 text-faint',
+          connection === 'plain' && 'text-state-attention',
+        )}
+        title={info?.error === 'certificate' ? t('browser.bar.certificate') : t(mark.label)}
+      >
+        <Icon class="size-3" />
+        {#if connection === 'plain' && info?.error !== 'certificate'}
+          <span class="text-[11px]">{t('browser.bar.plainMark')}</span>
+        {/if}
+      </span>
+    {:else}
+      <Globe class="size-3 shrink-0 text-faint" />
+    {/if}
+    <span class="relative min-w-0 flex-1">
+      <input
+        bind:this={input}
+        bind:value={text}
+        class={cn(
+          'h-5 w-full min-w-0 bg-transparent text-[12px] text-foreground outline-none placeholder:text-faint',
+          !focused && !local && url && 'text-transparent',
+        )}
+        placeholder={browser.settings?.search
+          ? t('browser.bar.placeholderSearch')
+          : t('browser.bar.placeholder')}
+        aria-label={t('browser.bar.address')}
+        spellcheck="false"
+        autocomplete="off"
+        onfocus={() => {
+          focused = true;
+          if (!local) text = url;
+          input?.select();
+        }}
+        onblur={() => (focused = false)}
+        {onkeydown}
+        data-browser-address
+      />
+      {#if !focused && !local && url}
+        <!-- The site stands out from the rest of the address. -->
+        <span
+          class="pointer-events-none absolute inset-0 truncate text-[12px] leading-5 text-faint"
+          aria-hidden="true"
+          data-browser-shown-address
+        >
+          {parts.before}<span class="text-foreground">{parts.host}</span>{parts.after}
+        </span>
+      {/if}
+    </span>
+    {#if info?.loading}
+      <span
+        class="size-2.5 shrink-0 animate-spin rounded-full border border-faint border-t-transparent"
+        role="status"
+        aria-label={t('browser.loading')}
+      ></span>
+    {/if}
+  </form>
+
+  {#if blocked > 0}
+    <Popover.Root>
+      <Popover.Trigger
+        class="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11.5px] text-muted-foreground hover:bg-hover hover:text-foreground"
+        data-browser-blocked={blocked}
+      >
+        <Ban class="size-3" />
+        {blocked === 1 ? t('browser.blocked.one') : t('browser.blocked.count', { count: blocked })}
+      </Popover.Trigger>
+      <Popover.Content align="end" class="w-80 p-3">
+        <p class="mb-2 text-[12px] font-medium text-foreground">{t('browser.blocked.title')}</p>
+        <ul class="flex max-h-64 flex-col gap-1.5 overflow-y-auto text-[12px]">
+          {#each page.blocked as b (`${b.what}|${b.reason}|${b.host}`)}
+            <li class="flex flex-col">
+              <span class="flex items-baseline gap-1.5 text-body">
+                <span>{t(REFUSED_LABEL[b.what])}</span>
+                {#if b.host}<span class="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">
+                    {b.host}
+                  </span>{/if}
+                {#if b.count > 1}<span class="text-faint">
+                    {t('browser.blocked.times', { count: b.count })}
+                  </span>{/if}
+              </span>
+              {#if b.reason}<span class="text-[11.5px] text-faint">{t(REASON_LABEL[b.reason])}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      </Popover.Content>
+    </Popover.Root>
+  {/if}
+
+  {#if local && browser.status?.capabilities.localWeb}
+    <LocalWebChip {page} />
+  {/if}
+  <IdentityChip {page} />
+
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <button
+          type="button"
+          {...props}
+          class="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"
+          aria-label={t('browser.bar.more')}
+          data-browser-menu
+        >
+          <Ellipsis class="size-3.5" />
+        </button>
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end" class="w-56">
+      <DropdownMenu.Item onSelect={() => browser.newTab()}>{t('browser.newTabAction')}</DropdownMenu.Item>
+      {#if url && !local}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item onSelect={() => void copyText(url)}>{t('browser.bar.copy')}</DropdownMenu.Item>
+        <!-- The system browser always opens through the link dialog (brief 9.2). -->
+        <DropdownMenu.Item onSelect={() => links.request(url)}>{t('browser.bar.system')}</DropdownMenu.Item>
+      {/if}
+      {#if browser.status?.capabilities.devTools}
+        <DropdownMenu.Item disabled={page.tab === null} onSelect={() => void browser.devTools(page.id)}>
+          {t('browser.bar.devTools')}
+        </DropdownMenu.Item>
+      {/if}
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item onSelect={() => ui.openSettings('browser')}>
+        {t('browser.bar.settings')}
+      </DropdownMenu.Item>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+</div>

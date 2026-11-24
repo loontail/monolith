@@ -1,10 +1,16 @@
 // The confirm step in front of every external link: request() checks the link and shows
-// the dialog; only confirm() (a click in that dialog) asks the core to open it.
+// the dialog; only confirm() or confirmPane() (a click in that dialog) opens it, in the system
+// browser or, when the user picks it, in Dardanus's own (W4-08b).
 
 import { checkExternalUrl, type LinkRefusal } from '$lib/links';
 import type { Api } from '$lib/ipc/client';
 
 export type LinkApi = Pick<Api, 'openExternalUrl'>;
+
+/** Dardanus's own browser, as the link dialog sees it. */
+export interface LinkPane {
+  open(url: string): void;
+}
 
 export interface PendingLink {
   url: string;
@@ -18,6 +24,9 @@ export class LinkPrompt {
   pending = $state<PendingLink | null>(null);
   problem = $state<LinkProblem | null>(null);
   busy = $state(false);
+
+  /** Set once the stores exist; the dialog offers it when the engine can. */
+  pane: LinkPane | null = null;
 
   readonly #api: LinkApi;
 
@@ -57,6 +66,16 @@ export class LinkPrompt {
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Opens exactly the address the dialog shows, in Dardanus's browser. */
+  confirmPane(): boolean {
+    const link = this.pending;
+    if (!link || this.busy || !this.pane) return false;
+    this.pending = null;
+    this.problem = null;
+    this.pane.open(link.url);
+    return true;
   }
 
   cancel(): void {

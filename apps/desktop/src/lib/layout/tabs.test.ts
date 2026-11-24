@@ -13,6 +13,7 @@ import {
   openTab,
   reopenClosed,
   restoreSet,
+  storable,
   targetId,
   type TabRef,
   type TabSet,
@@ -148,5 +149,35 @@ describe('tab sets (W3-13 phase B)', () => {
     expect(ids(junk)).toEqual([CHAT_TAB]);
     expect(junk.active).toBe(CHAT_TAB);
     expect(ids(restoreSet(null))).toEqual([CHAT_TAB]);
+  });
+});
+
+describe('browser tabs in storage (W4-08b)', () => {
+  it('keeps no web tab, and an HTML file as a file', () => {
+    const web: TabRef = { id: 'browser:1', kind: 'browser', title: '' };
+    const page: TabRef = {
+      ...file('docs/x.html'),
+      id: targetId('browser', target('docs/x.html')),
+      kind: 'browser',
+    };
+    let set = openTab(emptySet(), file('a.rs'), { keep: true });
+    set = openTab(set, page, { keep: true });
+    set = openTab(set, { ...web, id: 'browser:2' }, { keep: true });
+    set = closeTab(set, 'browser:2');
+    set = openTab(set, web, { keep: true });
+    expect(set.active).toBe('browser:1');
+    const kept = storable(set);
+    expect(kept.tabs.map((t) => t.kind)).toEqual(['chat', 'file', 'browser']);
+    expect(kept.closed).toEqual([]);
+    expect(kept.recent).not.toContain('browser:1');
+    expect(kept.active).toBe(page.id);
+    expect(restoreSet(JSON.parse(JSON.stringify(kept)))).toEqual({ ...kept, tabs: expect.any(Array) });
+    // Stored by an older build: dropped.
+    expect(ids(restoreSet({ tabs: [web], active: web.id, recent: [web.id], closed: [web] }))).toEqual([
+      CHAT_TAB,
+    ]);
+    // Nothing to leave out: the same set.
+    const plain = openTab(emptySet(), file('a.rs'));
+    expect(storable(plain)).toBe(plain);
   });
 });

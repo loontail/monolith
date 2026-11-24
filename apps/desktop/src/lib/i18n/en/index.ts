@@ -11,6 +11,7 @@ import { app } from './app';
 import { attention } from './attention';
 import { attachments } from './attachments';
 import { branch } from './branch';
+import { browser } from './browser';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
@@ -73,6 +74,7 @@ export const EN_AREAS = {
   git,
   search,
   viewers,
+  browser,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void

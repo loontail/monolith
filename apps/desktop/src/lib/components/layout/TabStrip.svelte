@@ -18,9 +18,10 @@
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
+  import { safeColor } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import { closable, type TabKind, type TabRef } from '$lib/layout/tabs';
-  import { app, layout, sessions, ui } from '$lib/stores';
+  import { accounts, app, browser, layout, sessions, ui } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { joinPath, normPath } from '$lib/workspace/agents';
   import { files } from '$lib/workspace/files';
@@ -86,7 +87,16 @@
     else ui.chatId = null;
   }
 
+  /** A browser tab's own title, or its file's name (W4-08b). */
+  const browserTitle = (tab: TabRef) => tab.title || browser.title(tab.id) || t('browser.newTab');
+  /** The account a browser tab browses as: its colour marks the icon. */
+  const browsesAs = (tab: TabRef) => {
+    const identity = browser.page(tab.id)?.identity;
+    return identity?.kind === 'account' ? accounts.view(identity.id)?.profile : undefined;
+  };
+
   function titleOf(tab: TabRef): string {
+    if (tab.kind === 'browser') return browserTitle(tab);
     if (tab.kind !== 'chat') return tab.title;
     const id = layout.chatOf(tab);
     return id ? (sessions.get(id)?.title ?? app.chat(id)?.session.title ?? '') : t('layout.chatTab.home');
@@ -177,13 +187,18 @@
       {@const Icon = ICONS[tab.kind]}
       {@const dirty = files.isDirty(tab.id)}
       {@const by = editedOf(tab)}
+      {@const page = tab.kind === 'browser' ? browser.page(tab.id) : undefined}
+      {@const profile = page ? browsesAs(tab) : undefined}
+      {@const title = tab.kind === 'browser' ? browserTitle(tab) : tab.title}
       <div
         role="tab"
         tabindex={active ? 0 : -1}
         aria-selected={active}
         title={tab.target
           ? `${tab.target.path || tab.target.base}${tab.preview ? ` · ${t('layout.tab.preview')}` : ''}`
-          : tab.title}
+          : page
+            ? `${title} · ${profile?.label ?? t('browser.identity.clean')}`
+            : title}
         class={cn(
           'group/tab flex h-7 max-w-[180px] min-w-[88px] shrink-[0.3] items-center gap-1.5 rounded-[5px] pr-1 pl-2 text-[12px] whitespace-nowrap text-muted-foreground outline-none hover:bg-hover hover:text-body focus-visible:ring-1 focus-visible:ring-ring',
           active && 'bg-white/[0.065] text-foreground hover:bg-white/[0.065] hover:text-foreground',
@@ -220,10 +235,31 @@
           <span class="shrink-0" title={t('editor.editedBy', { chat: by.title })} data-tab-edited>
             <Bot class="size-3 text-muted-foreground" />
           </span>
+        {:else if page}
+          <!-- The site's icon, the account's colour, and a dot while the page asks something. -->
+          <span class="relative size-3 shrink-0" data-tab-browser={page.tab === null ? 'idle' : 'open'}>
+            {#if page.icon}
+              <img src={page.icon} alt="" class="size-3 rounded-[2px]" draggable="false" />
+            {:else}
+              <Icon class="size-3 text-faint" />
+            {/if}
+            {#if browser.asked(page).length > 0}
+              <span
+                class="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-state-attention"
+                data-tab-asks
+              ></span>
+            {:else if profile}
+              <span
+                class="absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full ring-1 ring-background"
+                style:background={safeColor(profile.color, '#525252')}
+                data-tab-identity={profile.id}
+              ></span>
+            {/if}
+          </span>
         {:else}
           <Icon class="size-3 shrink-0 text-faint" />
         {/if}
-        <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{tab.title}</span>
+        <span class={cn('min-w-0 truncate', tab.preview && 'pr-0.5 italic')}>{title}</span>
         {#if tab.kind === 'diff'}
           <span class="shrink-0 text-[11px] text-faint">{t('layout.kind.diff').toLowerCase()}</span>
         {:else if tab.kind === 'gitRepo' && tab.target}
@@ -235,8 +271,8 @@
         <button
           type="button"
           aria-label={dirty
-            ? `${t('layout.tab.closeNamed', { name: tab.title })} (${t('layout.tab.unsaved')})`
-            : t('layout.tab.closeNamed', { name: tab.title })}
+            ? `${t('layout.tab.closeNamed', { name: title })} (${t('layout.tab.unsaved')})`
+            : t('layout.tab.closeNamed', { name: title })}
           class={cn(
             'group/close relative grid size-4 shrink-0 place-items-center rounded-[4px] text-faint hover:bg-hover hover:text-foreground focus-visible:opacity-100',
             !active && !dirty && 'opacity-0 group-hover/tab:opacity-100',
