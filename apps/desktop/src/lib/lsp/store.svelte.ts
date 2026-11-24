@@ -56,6 +56,9 @@ export class LspStore {
   readonly #port: () => LspPort;
   readonly #notify: Notify;
   readonly #t: Translate;
+  /** Hear each fresh overview (W4-10: the editor looks again for a server after an install). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
+  readonly #listeners = new Set<() => void>();
 
   constructor(port: () => LspPort, notify: Notify, t: Translate) {
     this.#port = port;
@@ -90,6 +93,13 @@ export class LspStore {
     } finally {
       this.loading = false;
     }
+    if (this.error === null) for (const l of this.#listeners) l();
+  }
+
+  /** Calls `listener` after every overview read (installs, removals and choices end in one). */
+  listen(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
   }
 
   #fail(id: string, error: CommandError): void {

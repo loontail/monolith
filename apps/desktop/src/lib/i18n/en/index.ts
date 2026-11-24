@@ -19,6 +19,7 @@ import { editor } from './editor';
 import { extensions } from './extensions';
 import { git } from './git';
 import { home } from './home';
+import { intel } from './intel';
 import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
@@ -60,6 +61,7 @@ export const EN_AREAS = {
   layout,
   editor,
   lsp,
+  intel,
   previews,
   permissions,
   attention,

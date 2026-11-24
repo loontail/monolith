@@ -22,8 +22,11 @@ export type SaveOutcome = 'saved' | 'conflict' | 'readOnly' | 'failed' | 'skippe
 
 /** The editor chunk's half of an open file. */
 export interface BufferHandle {
-  /** A user save (Ctrl+S, Save All, Keep mine); `overwriteReadOnly` after the user agreed. */
-  save(options?: { overwriteReadOnly?: boolean }): Promise<SaveOutcome>;
+  /**
+   * A save; `overwriteReadOnly` after the user agreed; `explicit` for the user's own Ctrl+S
+   * and Save All (format on save runs only then, never for autosave).
+   */
+  save(options?: { overwriteReadOnly?: boolean; explicit?: boolean }): Promise<SaveOutcome>;
   /** The watcher saw the file change: reload a clean buffer, or raise the conflict. */
   diskChanged(): Promise<void>;
   dispose(): void;
@@ -321,7 +324,7 @@ export class FilesStore {
 
   /** Save All: every dirty file that can save now (a conflict waits for its banner). */
   async saveAll(): Promise<void> {
-    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save())));
+    await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
   }
 
   /** Focus left the editors (the window blurred): autosave what may save. */

@@ -2273,6 +2273,11 @@ export type LaunchPreview_Deserialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -2285,6 +2290,11 @@ export type LaunchPreview_Serialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  Where a launch comes from. */
@@ -3804,6 +3814,12 @@ export type SettingKey =
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
 "terminal.defaultShell" | 
+/**
+ *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
+ *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
+ *  missing from the object is enabled, without format on save.
+ */
+"editor.languages" | 
 /**
  *  "When a chat needs you" (W3-11, Settings › Notifications): `true` (the default) or
  *  `false`. A Windows notification when a card opens while the window is not focused.

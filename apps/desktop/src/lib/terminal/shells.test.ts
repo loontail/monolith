@@ -461,7 +461,7 @@ describe('OSC 52: the clipboard is written, never read', () => {
 
 describe('the bottom panel region', () => {
   it('registers the terminal with a label and a view, and keeps its height in bounds', () => {
-    expect(BOTTOM_PANELS.map((p) => p.id)).toEqual(['terminal']);
+    expect(BOTTOM_PANELS.map((p) => p.id)).toEqual(['terminal', 'problems']);
     for (const panel of BOTTOM_PANELS) {
       expect(en[panel.label]).toBeTypeOf('string');
       expect(BOTTOM_PANEL_VIEWS[panel.id]).toBeTypeOf('function');

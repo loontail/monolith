@@ -5,6 +5,7 @@
 import type { Component } from 'svelte';
 import type { BottomPanel } from '$lib/stores/ui.svelte';
 import TerminalPanel from '../terminal/TerminalPanel.svelte';
+import ProblemsPanel from '../workspace/ProblemsPanel.svelte';
 
 export interface BottomPanelProps {
   /** The panel is open and shows this view. */
@@ -13,6 +14,7 @@ export interface BottomPanelProps {
 
 export const BOTTOM_PANEL_VIEWS: Readonly<Record<BottomPanel, Component<BottomPanelProps>>> = {
   terminal: TerminalPanel,
+  problems: ProblemsPanel,
 };
 
 /**
