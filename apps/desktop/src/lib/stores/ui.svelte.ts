@@ -22,6 +22,8 @@ export interface ViewEntry<Id extends string = string> {
 export const SETTINGS_SECTIONS = [
   { id: 'general', label: 'settings.general' },
   { id: 'chats', label: 'settings.chats' },
+  // W3-11: a switch per kind of Windows notification, and the taskbar count.
+  { id: 'notifications', label: 'attention.section' },
   { id: 'accounts', label: 'settings.accounts' },
   { id: 'projects', label: 'settings.projects' },
   { id: 'terminal', label: 'settings.terminal' },

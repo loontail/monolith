@@ -30,6 +30,8 @@ import type {
   BypassResult,
   ChatMode,
   ModelInfo,
+  NotifyKind,
+  NotifyOutcome,
   OutgoingMessage,
   PermissionRules,
   PlanWindow,
@@ -480,6 +482,22 @@ export interface PermissionsPort {
   rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
 }
 
+/**
+ * Attention (W3-11; docs/design/attention.md): Windows notifications and the taskbar count.
+ * The UI decides when; the core builds the text from the store (the chat's name and the
+ * tool, never a command, path or prompt), shows it only while the window is not focused and
+ * with its switch on. A click reaches the UI as `onActivated` with the chat and the card,
+ * which only opens them: nothing here answers a card (brief 8.4, C4).
+ */
+export interface AttentionPort {
+  /** -> `attention_notify(kind, sessionId, requestId)`: what it did. */
+  notify(kind: NotifyKind, sessionId: SessionId, requestId: RequestId | null): Promise<Result<NotifyOutcome>>;
+  /** -> `attention_badge(count)`: the cards that wait, on the taskbar button (0 clears it). */
+  badge(count: number): Promise<Result<null>>;
+  /** `attention-activated`: the user clicked a notification. Returns the unsubscribe function. */
+  onActivated(handler: (target: { sessionId: SessionId; requestId: RequestId | null }) => void): () => void;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -498,4 +516,5 @@ export interface Runtime {
   readonly usage: UsagePort;
   readonly extensions: ExtensionsPort;
   readonly permissions: PermissionsPort;
+  readonly attention: AttentionPort;
 }

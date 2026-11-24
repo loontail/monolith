@@ -6,6 +6,7 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { attention } from './attention';
 import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
@@ -66,6 +67,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lsp,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).
   running,
+  // W3-11: notifications and the taskbar count (no Windows here).
+  attention,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

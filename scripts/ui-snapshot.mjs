@@ -1294,11 +1294,12 @@ const SCENARIOS = {
     await pause(page, 500);
   }),
 
-  // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
-  // policy, a card without the options that save rules, and the version block.
+  // Managed policy (docs/design/policy.md): the status-bar (W3-11; the title bar's before) and
+  // account-row badges, Auto off by policy, a card without the options that save rules, and
+  // the version block.
   'policy-badge': mock('policy,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-mode-menu': mock('policy,open:m1', async (page) => {
@@ -1320,10 +1321,29 @@ const SCENARIOS = {
   }),
   'policy-unknown': mock('policy-unknown,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
+
+  // Attention (W3-11, docs/design/attention.md): the status bar with the accounts' limits and
+  // sign-in expiry, running work, the policy badge and "CLI updated · re-verify"; an account's
+  // popover; the CLI note; Settings › Notifications.
+  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy,cli-updated', (page) => pause(page, 900)),
+  'status-bar-account': mock('demo,open:m1,login-urgent', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-account="mockhome"]').click();
+    await pause(page);
+  }),
+  'status-bar-cli': mock('demo,open:m1,cli-updated', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-cli]').click();
+    await pause(page);
+  }),
+  'settings-notifications': mock('demo', async (page) => {
+    await openSettings(page, 'Notifications');
+    await pause(page, 400);
+  }),
 
   // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
   // its base branch, the create dialog naming the hook it will run (and refusing before the

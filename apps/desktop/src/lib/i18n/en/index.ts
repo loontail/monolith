@@ -8,6 +8,7 @@
 import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
+import { attention } from './attention';
 import { attachments } from './attachments';
 import { branch } from './branch';
 import { bypass } from './bypass';
@@ -55,6 +56,7 @@ export const EN_AREAS = {
   layout,
   lsp,
   permissions,
+  attention,
 };
 
 type UnionToIntersection<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
