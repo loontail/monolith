@@ -1305,6 +1305,50 @@ const SCENARIOS = {
     await page.keyboard.press('ArrowDown');
     await pause(page, 300);
   }),
+  // W3-02c: the `/` menu over m1's 96 commands (the ext mock): grouped by source, a
+  // description word, an alias, recently sent commands first; the timeline's source chips.
+  'slash-grouped': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 300);
+  }),
+  'slash-search': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/spreadsheet');
+    await pause(page, 300);
+  }),
+  'slash-fuzzy': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/tri');
+    await pause(page, 300);
+  }),
+  'slash-alias': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/reset');
+    await pause(page, 300);
+  }),
+  'slash-recent': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.evaluate(() => localStorage.removeItem('dardanus.composer.recentCommands'));
+    await typeInComposer(page, '/ship:tag v1.4.0');
+    await pause(page, 2500);
+    await typeInComposer(page, '/compact keep the API notes');
+    await pause(page, 2500);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 300);
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+  }),
+  'ext-chips': mock('demo,ext,open:m1', async (page) => {
+    await pause(page, 1200);
+    await page.locator('[data-subagent] button[aria-expanded]').last().click();
+    await pause(page, 500);
+  }),
   'home-chips': mock('demo', (page) => pause(page, 900)),
   'chat-menu-closed': mock('demo,open:m1', async (page) => {
     await pause(page, 700);
