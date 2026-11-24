@@ -102,6 +102,17 @@ impl LocalSites {
         let url = site.url(&name).ok_or(FsErrorCode::Invalid)?;
         Ok((site, url))
     }
+
+    #[cfg(test)]
+    pub fn insert(&self, site: LocalSite) {
+        self.0.lock().unwrap().insert((RootId::new(site.host()), String::new()), site);
+    }
+
+    /// The (offline) site of a local page's host.
+    pub fn by_host(&self, host: &str) -> Option<LocalSite> {
+        let sites = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        sites.values().find(|s| s.host() == host).cloned()
+    }
 }
 
 #[cfg(test)]

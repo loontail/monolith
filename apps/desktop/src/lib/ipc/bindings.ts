@@ -801,7 +801,7 @@ export const commands = {
 	browserClose: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_close", { tab }, options)),
 	/**
 	 *  Navigates a tab to an address as the user typed it. Refused addresses come back as
-	 *  `blocked…` codes; nothing is sent to a search engine.
+	 *  `blocked…` codes; nothing is sent to a search engine unless the user set one.
 	 */
 	browserNavigate: (tab: TabId, address: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_navigate", { tab, address }, options)),
 	/**  Back, forward, reload or stop. */
@@ -811,8 +811,50 @@ export const commands = {
 	 *  either hides it. The rectangle is cut to the window.
 	 */
 	browserPlace: (rect: PaneRect | null, active: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_place", { rect, active }, options)),
-	/**  Moves the keyboard focus into a tab's page (the user's action in the pane's UI). */
-	browserFocus: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
+	/**
+	 *  Moves the keyboard focus into a tab's page, or (null) back to the app's own UI: the user's
+	 *  action in the pane's UI, or a chord of the app's pressed in a page.
+	 */
+	browserFocus: (tab: TabId | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_focus", { tab }, options)),
+	/**  Answers what a page asks: the user's click in the pane's own UI. */
+	browserAnswer: (tab: TabId, prompt: PromptId, answer: Answer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_answer", { tab, prompt, answer }, options)),
+	/**
+	 *  A picture of a tab as a `data:` address (PNG): what stands in for the pane while the app
+	 *  shows something over it.
+	 */
+	browserCapture: (tab: TabId, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("browser_capture", { tab }, options)),
+	/**  Pauses a hidden tab, or starts it again (showing it does that by itself). */
+	browserSuspend: (tab: TabId, suspended: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_suspend", { tab, suspended }, options)),
+	/**  Opens the developer tools of the page on screen, in a window of their own. */
+	browserDevTools: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_dev_tools", { tab }, options)),
+	/**  Stops a download. */
+	browserDownloadCancel: (download: PromptId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_download_cancel", { download }, options)),
+	/**  Shows a finished download in its folder. Nothing is opened. */
+	browserDownloadShow: (download: PromptId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_download_show", { download }, options)),
+	/**
+	 *  "Load from the web" for the local page in `tab`: opens it again with exactly these web hosts
+	 *  (none: offline), and closes the tab. Encrypted requests only, never this machine, the local
+	 *  network, the app's own hosts or the vendors'.
+	 */
+	browserLocalWeb: (tab: TabId, hosts: string[], options?: InvokeOptions) => typedError<TabInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("browser_local_web", { tab, hosts }, options)),
+	/**  Changes the pane's settings. */
+	browserSetSettings: (settings: BrowserSettings_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_settings", { settings }, options)),
+	/**  "Keep cookies after Dardanus closes", and that the question about it was answered. */
+	browserSetPrefs: (identity: Identity, prefs: IdentityPrefs_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_set_prefs", { identity, prefs }, options)),
+	/**  What the sites of an identity may use (the user's remembered answers). */
+	browserSites: (identity: Identity, options?: InvokeOptions) => typedError<SiteRule[], CommandError_Serialize>(__TAURI_INVOKE("browser_sites", { identity }, options)),
+	/**  Forgets one answer: the site is asked about again. */
+	browserSiteForget: (identity: Identity, origin: SiteOrigin, feature: SiteFeature, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_site_forget", { identity, origin, feature }, options)),
+	/**
+	 *  Clears an identity's browsing data now: its tabs close and its cookies, storage, history,
+	 *  cache and the sites' answers go.
+	 */
+	browserClearData: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_clear_data", { identity }, options)),
+	/**
+	 *  Deletes an identity: its tabs close and its folder and choices go. The account stays; its
+	 *  next tab starts an empty one.
+	 */
+	browserDeleteIdentity: (identity: Identity, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_delete_identity", { identity }, options)),
 };
 
 /** Events */
@@ -916,6 +958,31 @@ export type AccountSettings_Serialize = {
 	projectDefaults: ProjectDefault[],
 };
 
+/**  The user's answer. */
+export type Answer = Answer_Serialize | Answer_Deserialize;
+
+/**  The user's answer. */
+export type Answer_Deserialize = 
+/**  No. */
+{ kind: "refuse" } | 
+/**  Yes, this once; a prompt's text. */
+{ kind: "accept"; text?: string | null } | 
+/**  A feature: yes or no for this site from now on. */
+{ kind: "remember"; allow: boolean } | 
+/**  A dialog: no, and no more dialogs until the page is left. */
+{ kind: "refuseAll" };
+
+/**  The user's answer. */
+export type Answer_Serialize = 
+/**  No. */
+{ kind: "refuse" } | 
+/**  Yes, this once; a prompt's text. */
+{ kind: "accept"; text: string | null } | 
+/**  A feature: yes or no for this site from now on. */
+{ kind: "remember"; allow: boolean } | 
+/**  A dialog: no, and no more dialogs until the page is left. */
+{ kind: "refuseAll" };
+
 export type AppInfo = AppInfo_Serialize | AppInfo_Deserialize;
 
 export type AppInfo_Deserialize = {
@@ -979,6 +1046,35 @@ export type ApplyResult_Serialize = {
 	 */
 	options: ChatOptions_Serialize,
 };
+
+/**  What is asked. Text from the page is cut and without control or bidi characters. */
+export type Ask = Ask_Serialize | Ask_Deserialize;
+
+/**  What is asked. Text from the page is cut and without control or bidi characters. */
+export type Ask_Deserialize = 
+/**  A site wants to use something. */
+{ kind: "feature"; feature: SiteFeature; origin: SiteOrigin } | 
+/**  A page's own dialog. */
+{ kind: "dialog"; dialog: DialogKind; message: string; defaultText: string; host?: string | null } | 
+/**  A download: nothing is written before the answer. */
+{ kind: "download"; fileName: string; host?: string | null; 
+/**  Bytes; `None` when the server did not say. */
+size?: number | null; 
+/**  A file that can run a program when it is opened. */
+runs: boolean };
+
+/**  What is asked. Text from the page is cut and without control or bidi characters. */
+export type Ask_Serialize = 
+/**  A site wants to use something. */
+{ kind: "feature"; feature: SiteFeature; origin: SiteOrigin } | 
+/**  A page's own dialog. */
+{ kind: "dialog"; dialog: DialogKind; message: string; defaultText: string; host: string | null } | 
+/**  A download: nothing is written before the answer. */
+{ kind: "download"; fileName: string; host: string | null; 
+/**  Bytes; `None` when the server did not say. */
+size: number | null; 
+/**  A file that can run a program when it is opened. */
+runs: boolean };
 
 /**
  *  Emitted (event name `attention-activated`) when the user clicks a notification: the UI
@@ -1080,6 +1176,53 @@ export type BrowserChanged_Serialize = {
 	dropped: number,
 };
 
+/**  Settings › Browser. */
+export type BrowserSettings = BrowserSettings_Serialize | BrowserSettings_Deserialize;
+
+/**  Settings › Browser. */
+export type BrowserSettings_Deserialize = {
+	/**  SmartScreen in the pane (D4: off by default). */
+	smartScreen?: boolean,
+	/**  The question about it, asked on first use, was answered. */
+	smartScreenAsked?: boolean,
+	/**  `DNT: 1` on every request. */
+	doNotTrack?: boolean,
+	/**
+	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
+	 *  (the lead's default; the user may turn them off).
+	 */
+	componentUpdates?: boolean,
+	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
+	search?: string,
+	/**
+	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
+	 *  still asks).
+	 */
+	linksInPane?: boolean,
+};
+
+/**  Settings › Browser. */
+export type BrowserSettings_Serialize = {
+	/**  SmartScreen in the pane (D4: off by default). */
+	smartScreen: boolean,
+	/**  The question about it, asked on first use, was answered. */
+	smartScreenAsked: boolean,
+	/**  `DNT: 1` on every request. */
+	doNotTrack: boolean,
+	/**
+	 *  The runtime's own downloads: certificate, tracking and DRM components. On by default
+	 *  (the lead's default; the user may turn them off).
+	 */
+	componentUpdates: boolean,
+	/**  An `https` address with one `%s`; empty: nothing is sent to a search engine. */
+	search: string,
+	/**
+	 *  Web links of a chat open in the pane instead of the system browser (the link dialog
+	 *  still asks).
+	 */
+	linksInPane: boolean,
+};
+
 /**  The pane as the UI shows it. */
 export type BrowserStatus = BrowserStatus_Serialize | BrowserStatus_Deserialize;
 
@@ -1091,6 +1234,13 @@ export type BrowserStatus_Deserialize = {
 	/**  One per account, then the clean one. */
 	identities: IdentityView[],
 	tabs: TabInfo_Deserialize[],
+	/**  What pages ask and nobody answered yet. */
+	prompts: Prompt_Deserialize[],
+	/**  The downloads of this run. */
+	downloads: DownloadInfo_Deserialize[],
+	/**  Where downloads go. */
+	downloadsFolder?: string | null,
+	settings: BrowserSettings_Deserialize,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Dardanus cannot read. */
@@ -1105,6 +1255,13 @@ export type BrowserStatus_Serialize = {
 	/**  One per account, then the clean one. */
 	identities: IdentityView[],
 	tabs: TabInfo_Serialize[],
+	/**  What pages ask and nobody answered yet. */
+	prompts: Prompt_Serialize[],
+	/**  The downloads of this run. */
+	downloads: DownloadInfo_Serialize[],
+	/**  Where downloads go. */
+	downloadsFolder: string | null,
+	settings: BrowserSettings_Serialize,
 	/**  The managed keys in force. */
 	managed: ManagedBrowser,
 	/**  Managed settings may apply that Dardanus cannot read. */
@@ -1544,6 +1701,9 @@ export type DefaultLoginView_Serialize = {
 	alreadyAdopted: boolean,
 };
 
+/**  `alert`, `confirm`, `prompt`, and leaving a page that asks to stay. */
+export type DialogKind = "alert" | "confirm" | "prompt" | "beforeUnload";
+
 /**  Which diff of a file. */
 export type DiffSource = DiffSource_Serialize | DiffSource_Deserialize;
 
@@ -1568,6 +1728,38 @@ export type DiffSource_Serialize =
 { kind: "unstaged"; path: string; from: string | null } | 
 /**  A file git does not track yet: its text as added lines. */
 { kind: "untracked"; path: string };
+
+/**  A download the user accepted. */
+export type DownloadInfo = DownloadInfo_Serialize | DownloadInfo_Deserialize;
+
+/**  A download the user accepted. */
+export type DownloadInfo_Deserialize = {
+	/**  The prompt it was accepted on. */
+	id: PromptId,
+	tab: TabId,
+	fileName: string,
+	/**  Bytes. */
+	received: number | null,
+	total?: number | null,
+	state: DownloadState,
+};
+
+/**  A download the user accepted. */
+export type DownloadInfo_Serialize = {
+	/**  The prompt it was accepted on. */
+	id: PromptId,
+	tab: TabId,
+	fileName: string,
+	/**  Bytes. */
+	received: number | null,
+	total: number | null,
+	state: DownloadState,
+};
+
+/**  Where a download is. */
+export type DownloadState = "running" | "done" | 
+/**  It stopped, or the user cancelled it. */
+"failed";
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
@@ -1612,6 +1804,22 @@ export type EngineCapabilities = {
 	capture: boolean,
 	/**  The engine's processes end with the app, whatever still runs in them. */
 	endsWithApp: boolean,
+	/**  Pages' questions (features, dialogs) reach the host, which answers them. */
+	prompts: boolean,
+	/**  Downloads, each after the user's answer. */
+	downloads: boolean,
+	/**  A local page may load from named web sites. */
+	localWeb: boolean,
+	/**  The sites' icons. */
+	icons: boolean,
+	/**  The page's developer tools in a window of their own. */
+	devTools: boolean,
+	/**  `DNT` on requests. */
+	doNotTrack: boolean,
+	/**  SmartScreen can be turned on. */
+	smartScreen: boolean,
+	/**  The runtime's own downloads (certificate and filter lists) can be turned off. */
+	runtimeServices: boolean,
 	/**
 	 *  Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
 	 *  on session-local sites, an isolated script world.
@@ -1640,7 +1848,17 @@ export type EngineEvent_Deserialize =
 /**  Tab leaves the page (the host moves its focus, forwards or backwards). */
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
-{ kind: "focused"; tab: TabId };
+{ kind: "focused"; tab: TabId } | 
+/**  A page asks the user ([`BrowserEngine::answer`]). */
+{ kind: "prompt"; prompt: Prompt_Deserialize } | 
+/**  The question is gone: answered, or its page was left. */
+{ kind: "promptGone"; tab: TabId; prompt: PromptId } | 
+/**  The page's icon changed (PNG as base64); `None` for none. */
+{ kind: "icon"; tab: TabId; png?: string | null } | 
+/**  A download the user accepted went on or ended. */
+{ kind: "download"; download: DownloadInfo_Deserialize } | 
+/**  The user followed a link out of a local page. The host asks before it goes anywhere. */
+{ kind: "link"; tab: TabId; url: string };
 
 /**  What the engine tells its host. */
 export type EngineEvent_Serialize = 
@@ -1656,7 +1874,17 @@ export type EngineEvent_Serialize =
 /**  Tab leaves the page (the host moves its focus, forwards or backwards). */
 { kind: "focusLeaves"; tab: TabId; forward: boolean } | 
 /**  The page got the keyboard focus. */
-{ kind: "focused"; tab: TabId };
+{ kind: "focused"; tab: TabId } | 
+/**  A page asks the user ([`BrowserEngine::answer`]). */
+{ kind: "prompt"; prompt: Prompt_Serialize } | 
+/**  The question is gone: answered, or its page was left. */
+{ kind: "promptGone"; tab: TabId; prompt: PromptId } | 
+/**  The page's icon changed (PNG as base64); `None` for none. */
+{ kind: "icon"; tab: TabId; png: string | null } | 
+/**  A download the user accepted went on or ended. */
+{ kind: "download"; download: DownloadInfo_Serialize } | 
+/**  The user followed a link out of a local page. The host asks before it goes anywhere. */
+{ kind: "link"; tab: TabId; url: string };
 
 /**  The majority line ending of a text. */
 export type Eol = "lf" | "crlf" | "cr" | 
@@ -2385,7 +2613,13 @@ export type Identity =
  *  Local HTML opened from a chat or the Files view: InPrivate and offline, never kept.
  *  Never offered as a choice, so a local page sees no account's cookies.
  */
-{ kind: "localPages" };
+{ kind: "localPages" } | 
+/**
+ *  One local page the user let load from named web sites ("Load from the web"): InPrivate,
+ *  never kept, never offered. A slot of its own ([`LOCAL_WEB_SLOTS`]), so its environment
+ *  resolves that page's sites and nothing else.
+ */
+{ kind: "localWeb"; id: number };
 
 /**  What a profile's login looked like when it was added (brief 5.3). */
 export type IdentityPin = IdentityPin_Serialize | IdentityPin_Deserialize;
@@ -2410,6 +2644,31 @@ export type IdentityPin_Serialize = {
 	pinnedAt: Timestamp,
 };
 
+/**  The user's choices for one identity. */
+export type IdentityPrefs = IdentityPrefs_Serialize | IdentityPrefs_Deserialize;
+
+/**  The user's choices for one identity. */
+export type IdentityPrefs_Deserialize = {
+	/**
+	 *  "Keep cookies after Dardanus closes": off by default (D4). Ignored for the InPrivate
+	 *  identities.
+	 */
+	keepData?: boolean,
+	/**  The one-time question about it was answered (D4). */
+	keepAsked?: boolean,
+};
+
+/**  The user's choices for one identity. */
+export type IdentityPrefs_Serialize = {
+	/**
+	 *  "Keep cookies after Dardanus closes": off by default (D4). Ignored for the InPrivate
+	 *  identities.
+	 */
+	keepData: boolean,
+	/**  The one-time question about it was answered (D4). */
+	keepAsked: boolean,
+};
+
 /**  One identity the user can pick. */
 export type IdentityView = {
 	identity: Identity,
@@ -2417,6 +2676,10 @@ export type IdentityView = {
 	inPrivate: boolean,
 	/**  "Keep cookies after Dardanus closes". */
 	keepData: boolean,
+	/**  The one-time question about it was answered. */
+	keepAsked: boolean,
+	/**  Its browser runs. */
+	running: boolean,
 };
 
 /**  One chat the cap refusal offers to stop. */
@@ -3941,6 +4204,8 @@ export type ProjectItem = {
 	missing: boolean,
 };
 
+export type Prompt = Prompt_Serialize | Prompt_Deserialize;
+
 /**  The answer to "Install the <language> language server …?". */
 export type PromptAnswer = 
 /**  "Download and use": the managed server is chosen (the download is its own click). */
@@ -3951,6 +4216,9 @@ export type PromptAnswer =
 "notNow" | 
 /**  "Never for <language>": no prompt and no offer again. */
 "never";
+
+/**  A question of this run. */
+export type PromptId = number;
 
 /**  The first-open prompt for one language. */
 export type PromptView = PromptView_Serialize | PromptView_Deserialize;
@@ -3977,6 +4245,18 @@ export type PromptView_Serialize = {
 	/**  Installs of the language's servers that detection found ("Use installed …"). */
 	found: Found[],
 	answer: PromptAnswer | null,
+};
+
+export type Prompt_Deserialize = {
+	id: PromptId,
+	tab: TabId,
+	ask: Ask_Deserialize,
+};
+
+export type Prompt_Serialize = {
+	id: PromptId,
+	tab: TabId,
+	ask: Ask_Serialize,
 };
 
 /**  A vendor, e.g. "claude" or "codex". Only adapters know what it means. */
@@ -5178,6 +5458,19 @@ export type SignInState =
 /**  Signed in to another account or organization than the pin (see `message`). */
 "identityChanged";
 
+/**  What a site may ask the user for. */
+export type SiteFeature = "camera" | "microphone" | "location" | "clipboardRead";
+
+/**  `scheme://host[:port]` of an http or https address, in ASCII (punycode). */
+export type SiteOrigin = string;
+
+/**  A remembered answer. */
+export type SiteRule = {
+	origin: SiteOrigin,
+	feature: SiteFeature,
+	allow: boolean,
+};
+
 /**  How a skill is offered (the four states of the CLI's `skillOverrides`). */
 export type SkillState = 
 /**  Listed to the model and in the `/` menu (the default). */
@@ -5248,6 +5541,8 @@ export type TabInfo_Deserialize = {
 	opener?: TabId | null,
 	/**  A local page (offline). */
 	local: boolean,
+	/**  The web sites a local page may load from ("Load from the web"). */
+	web: string[],
 	url: string,
 	title: string,
 	loading: boolean,
@@ -5269,6 +5564,8 @@ export type TabInfo_Serialize = {
 	opener: TabId | null,
 	/**  A local page (offline). */
 	local: boolean,
+	/**  The web sites a local page may load from ("Load from the web"). */
+	web: string[],
 	url: string,
 	title: string,
 	loading: boolean,
