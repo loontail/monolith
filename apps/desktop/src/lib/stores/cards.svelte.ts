@@ -3,6 +3,7 @@
 // typed into a card before answering it (its draft, CU-08). An answer is sent only from the
 // user's click on a full card (brief 8.4, C4); events only update what the card shows (C11).
 
+import { SvelteSet } from 'svelte/reactivity';
 import type { CardStatus } from '$lib/cards/model';
 import type { FormValues } from '$lib/cards/schemaForm';
 import type { ChatEvent } from '$lib/chat/events';
@@ -67,8 +68,17 @@ export class SessionCards {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   readonly drafts = new Map<string, CardDraft>();
 
+  /** URL-mode elicitations their MCP server confirmed (`elicitationCompleted`, W3-07). */
+  readonly completed = new SvelteSet<string>();
+
   get open(): CardEntry[] {
     return this.cards.filter((c) => c.status === 'open' || c.status === 'sending');
+  }
+
+  /** A server confirmed the elicitation `id` (shown on its answered card). */
+  completeElicitation(id: string): void {
+    if (this.completed.size >= 500) this.completed.clear();
+    this.completed.add(id);
   }
 }
 
@@ -226,11 +236,16 @@ export class CardsStore implements SessionPart {
               ? 'expired'
               : event.reason === 'sessionEnded'
                 ? 'sessionEnded'
-                : 'closed';
+                : event.reason === 'completed'
+                  ? 'completed'
+                  : 'closed';
           this.set(session.id, event.requestId, { status, closedByAnswer: false });
         }
         break;
       }
+      case 'elicitationCompleted':
+        session.parts.cards.completeElicitation(event.elicitationId);
+        break;
       default:
         break;
     }

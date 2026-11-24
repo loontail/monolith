@@ -6,6 +6,7 @@ import FolderOpen from '@lucide/svelte/icons/folder-open';
 import Braces from '@lucide/svelte/icons/braces';
 import Info from '@lucide/svelte/icons/info';
 import MessageSquare from '@lucide/svelte/icons/message-square';
+import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import TerminalIcon from '@lucide/svelte/icons/terminal';
@@ -14,6 +15,7 @@ import type { Component } from 'svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { SettingsSection } from '$lib/stores/ui.svelte';
 import AccountsSection from '../accounts/AccountsSection.svelte';
+import PermissionsSection from '../permissions/PermissionsSection.svelte';
 import AboutSection from './AboutSection.svelte';
 import ChatsSection from './ChatsSection.svelte';
 import CliSection from './CliSection.svelte';
@@ -60,6 +62,11 @@ export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSe
     icon: Braces,
     heading: { title: 'lsp.section', body: 'lsp.section.body' },
     component: LanguagesSection,
+  },
+  permissions: {
+    icon: ShieldCheck,
+    heading: { title: 'permissions.section', body: 'permissions.section.body' },
+    component: PermissionsSection,
   },
   about: { icon: Info, component: AboutSection },
 };

@@ -154,14 +154,30 @@ function fieldOf(key: string, raw: Value, required: boolean): FormField {
 }
 
 /** The fields of an object schema, in property order. */
-export function formModel(schema: Value | null | undefined): FormModel {
+/**
+ * The form of a schema. `order` is the server's own field order (an elicitation's
+ * `propertyOrder`, W3-07: the runtime's schema arrives with sorted keys); keys it lists
+ * come first, in its order, the others after them as the schema has them.
+ */
+export function formModel(schema: Value | null | undefined, order?: readonly string[] | null): FormModel {
   const root = asObj(schema ?? null);
   if (!root || (root.type !== undefined && root.type !== 'object')) return { fields: [], supported: false };
   const props = asObj(root.properties) ?? {};
   const required = new Set(
     Array.isArray(root.required) ? root.required.filter((k): k is string => typeof k === 'string') : [],
   );
-  const fields = Object.entries(props).map(([key, raw]) => fieldOf(key, raw, required.has(key)));
+  let entries = Object.entries(props);
+  if (order && order.length > 0) {
+    const rank = (key: string) => {
+      const i = order.indexOf(key);
+      return i < 0 ? order.length : i;
+    };
+    entries = entries
+      .map((entry, i) => ({ entry, i }))
+      .sort((a, b) => rank(a.entry[0]) - rank(b.entry[0]) || a.i - b.i)
+      .map(({ entry }) => entry);
+  }
+  const fields = entries.map(([key, raw]) => fieldOf(key, raw, required.has(key)));
   return { fields, supported: fields.every((f) => f.kind !== 'unsupported') };
 }
 
