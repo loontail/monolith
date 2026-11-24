@@ -127,6 +127,9 @@ export class FileDoc implements AutosaveTarget {
   }
 }
 
+/** How long a quit waits for what saves itself. */
+export const QUIT_FLUSH_MS = 2000;
+
 interface Watch {
   refs: number;
   id: Promise<number | null>;
@@ -328,6 +331,37 @@ export class FilesStore {
   /** Save All: every dirty file that can save now (a conflict waits for its banner). */
   async saveAll(): Promise<void> {
     await Promise.all(this.dirtyDocs().map((d) => (d.conflict ? null : d.buffer?.save({ explicit: true }))));
+  }
+
+  /** Files whose edits no save holds: a quit asks about them. */
+  get unsafe(): number {
+    return this.dirtyDocs().length;
+  }
+
+  /**
+   * The app is about to quit: saves what saves itself and returns what is left. A save that runs
+   * already is waited for, at most `withinMs` in all.
+   */
+  async flushForQuit(withinMs = QUIT_FLUSH_MS): Promise<FileDoc[]> {
+    const until = Date.now() + withinMs;
+    const settle = async (doc: FileDoc): Promise<void> => {
+      while (doc.blocker() === 'saving' && Date.now() < until) await new Promise((r) => setTimeout(r, 25));
+      if (doc.isDirty && doc.blocker() === null) await doc.save();
+    };
+    if (this.autosave.enabled) {
+      const left = new Promise<void>((r) => setTimeout(r, withinMs));
+      await Promise.race([Promise.all(this.dirtyDocs().map(settle)), left]);
+    }
+    return this.dirtyDocs();
+  }
+
+  /** "Save and quit" (the user's click): saves each file and returns those that could not be. */
+  async saveForQuit(docs: readonly FileDoc[]): Promise<FileDoc[]> {
+    // A conflict is decided in the file, where both texts show, never by a save from here.
+    await Promise.all(
+      docs.map((doc) => (doc.isDirty && !doc.conflict ? doc.buffer?.save({ explicit: true }) : null)),
+    );
+    return docs.filter((doc) => doc.isDirty);
   }
 
   /** Focus left the editors (the window blurred): autosave what may save. */

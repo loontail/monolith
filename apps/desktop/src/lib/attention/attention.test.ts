@@ -1,23 +1,25 @@
 // W3-11 Accept (roadmap): a notification click only opens the chat or the card; the UI sends
-// no text for a notification (the core builds it from ids); the taskbar count matches the
-// cards that wait; "finished" is not sent while a background task runs; the sign-in warning
-// starts 10 days before `loginExpiresAt` and escalates after the earlier date; a version
-// change shows once. Plus the W3-01b follow-up: after a reload the chats that still run are
-// attached, with reads only.
+// no text for a notification (the core builds it from ids); "finished" is not sent while a
+// background task runs; the sign-in warning starts 10 days before `loginExpiresAt` and
+// escalates after the earlier date. AI-4: the core is told how many chats wait, whether
+// something works and what is not saved; a limit's reset is a notice only while the user looks;
+// a click without a chat opens the Inbox. Plus the W3-01b follow-up: after a reload the chats
+// that still run are attached, with reads only.
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import type { NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
-import { AttentionStore, type AttentionDeps } from '$lib/stores/attention.svelte';
+import type { LimitReset, NotifyKind, Result, SessionEvent } from '$lib/runtime/types';
+import { AttentionStore, type AttentionDeps, type NotifySwitch } from '$lib/stores/attention.svelte';
 import { LiveSession, SessionsStore } from '$lib/stores/sessions.svelte';
 import { chat } from '$lib/testing';
 import {
   LOGIN_EARLY_MS,
   LOGIN_WARN_MS,
-  cliNotice,
+  agentsIn,
+  anyWorking,
   headlineWindow,
   loginExpiry,
   needsYouCount,
@@ -86,7 +88,9 @@ function world(over: Partial<AttentionDeps> = {}) {
     calls.push(name);
     return ok(null);
   };
-  let activated: ((t: { sessionId: string; requestId: string | null }) => void) | null = null;
+  let activated: ((t: { sessionId: string | null; requestId: string | null }) => void) | null = null;
+  let limitReset: ((r: LimitReset) => void) | null = null;
+  let openInbox: (() => void) | null = null;
   const rt: Runtime = {
     ...notConnected,
     available: true,
@@ -121,15 +125,23 @@ function world(over: Partial<AttentionDeps> = {}) {
           return ok('shown' as const);
         },
       ),
-      badge: vi.fn(async (count: number) => {
-        calls.push(`attention.badge:${count}`);
+      state: vi.fn(async (needsYou: number, working: boolean, unsaved: number) => {
+        calls.push(`attention.state:${needsYou},${working},${unsaved}`);
         return ok(null);
       }),
-      onActivated: (handler) => {
+      onActivated: (handler: NonNullable<typeof activated>) => {
         activated = handler;
         return () => (activated = null);
       },
-    },
+      onLimitReset: (handler: NonNullable<typeof limitReset>) => {
+        limitReset = handler;
+        return () => (limitReset = null);
+      },
+      onOpenInbox: (handler: NonNullable<typeof openInbox>) => {
+        openInbox = handler;
+        return () => (openInbox = null);
+      },
+    } as unknown as Runtime['attention'],
   };
   const store = new SessionsStore(
     () => rt,
@@ -138,6 +150,8 @@ function world(over: Partial<AttentionDeps> = {}) {
   );
   const opened: string[] = [];
   const shown: string[] = [];
+  const inbox: string[] = [];
+  const limitNotices: LimitReset[] = [];
   let focused = false;
   const deps: AttentionDeps = {
     rt: () => rt,
@@ -146,6 +160,8 @@ function world(over: Partial<AttentionDeps> = {}) {
     running: (id) => store.activity.backgroundOf(id).running,
     openChat: (id) => opened.push(id),
     showCard: (id) => shown.push(id),
+    openInbox: () => inbox.push('inbox'),
+    limitNotice: (reset) => limitNotices.push(reset),
     ...over,
   };
   const attention = new AttentionStore(deps);
@@ -158,9 +174,13 @@ function world(over: Partial<AttentionDeps> = {}) {
     attention,
     opened,
     shown,
+    inbox,
+    limitNotices,
     emit,
     focus: (on: boolean) => (focused = on),
-    click: (sessionId: string, requestId: string | null) => activated?.({ sessionId, requestId }),
+    click: (sessionId: string | null, requestId: string | null) => activated?.({ sessionId, requestId }),
+    limitReset: (reset: LimitReset) => limitReset?.(reset),
+    trayInbox: () => openInbox?.(),
   };
 }
 
@@ -285,12 +305,19 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
     await Promise.resolve();
     expect(w.opened).toEqual(['s1', 's2']);
     expect(w.shown).toEqual(['r1']);
+    expect(w.inbox).toEqual([]);
+    // Without a chat (a limit's reset, the chat is not known) and from the tray: the Inbox.
+    w.click(null, null);
+    w.trayInbox();
+    expect(w.inbox).toHaveLength(2);
     expect(w.calls.slice(before)).toEqual([]);
     expect(w.calls).not.toContain('interactions.answer');
     expect(w.store.get('s1')?.openCards.map((c) => c.status)).toEqual(['open']);
     w.attention.stop();
     w.click('s1', 'r1');
+    w.trayInbox();
     expect(w.opened).toHaveLength(2);
+    expect(w.inbox).toHaveLength(2);
   });
 
   it('the attention sources hold no answer or send path', () => {
@@ -320,20 +347,36 @@ describe('a notification click only opens (brief 8.4, C4)', () => {
   });
 });
 
-describe('the taskbar count (W3-11)', () => {
-  it('matches the cards that wait, as the Inbox counts them', () => {
+describe('what the core is told (W3-11, AI-4)', () => {
+  it('counts the chats that wait, as the Inbox does, not their cards', () => {
     const cards = [{ request: { sessionId: 's1' } }, { request: { sessionId: 's1' } }];
     const chats = [
       chat('s1', 'p1', {}, 0, { openInteractions: 2 }),
       chat('s2', 'p1', {}, 0, { openInteractions: 3 }),
       chat('s3', 'p1', { archived: true }, 0, { openInteractions: 4 }),
+      chat('s4', 'p1', {}, 0, { openInteractions: 0 }),
     ];
-    // s1's cards are known; s2 counts its stored number; an archived chat does not count.
-    expect(needsYouCount(cards, chats)).toBe(5);
+    // s1's cards are known; s2 waits by its stored number; an archived chat does not wait.
+    expect(needsYouCount(cards, chats)).toBe(2);
+    expect(needsYouCount([], chats)).toBe(2);
+    expect(needsYouCount([{ request: { sessionId: 's9' } }], [])).toBe(1);
     expect(needsYouCount([], [])).toBe(0);
   });
 
-  it('follows the open cards; 0 while its switch is off; unchanged counts send nothing', async () => {
+  it('something works while a turn or an agent runs; a command or a watcher alone does not', () => {
+    const at = (state: string) => chat('s1', 'p1', { status: { state } as never });
+    const agents = (n: number) => () => n;
+    expect(anyWorking([], agents(1))).toBe(false);
+    expect(anyWorking([at('idle'), at('exited'), at('blocked')] as never, agents(0))).toBe(false);
+    expect(anyWorking([at('idle'), at('working')] as never, agents(0))).toBe(true);
+    expect(anyWorking([at('starting')] as never, agents(0))).toBe(true);
+    expect(anyWorking([at('idle')] as never, agents(1))).toBe(true);
+    const live = (...kinds: string[]) => kinds.map((kind) => ({ kind })) as never;
+    expect(agentsIn(live('shell', 'monitor'))).toBe(0);
+    expect(agentsIn(live('shell', 'agent', 'workflow', 'mcp', 'remote', 'other'))).toBe(5);
+  });
+
+  it('is told once per change, with whole numbers', async () => {
     const w = world();
     await running(w, 's1');
     w.emit(
@@ -342,17 +385,52 @@ describe('the taskbar count (W3-11)', () => {
       ev('s1', 'interactionOpened', card('s1', 'r2')),
     );
     const count = () => needsYouCount(w.store.inbox, []);
-    w.attention.syncBadge(count(), true);
-    w.attention.syncBadge(count(), true);
+    w.attention.sync(count(), false, 0);
+    w.attention.sync(count(), false, 0);
+    // One card answered: the chat still waits, nothing changed.
     w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r1', optionId: 'allow-once' }));
-    w.attention.syncBadge(count(), true);
-    w.attention.syncBadge(count(), false);
+    w.attention.sync(count(), false, 0);
+    w.emit('s1', ev('s1', 'interactionAnswered', { requestId: 'r2', optionId: 'allow-once' }));
+    w.attention.sync(count(), true, 0);
+    w.attention.sync(count(), true, 2);
+    w.attention.sync(-1, true, 2.9);
     await Promise.resolve();
-    expect(w.calls.filter((c) => c.startsWith('attention.badge'))).toEqual([
-      'attention.badge:2',
-      'attention.badge:1',
-      'attention.badge:0',
+    expect(w.calls.filter((c) => c.startsWith('attention.state'))).toEqual([
+      'attention.state:1,false,0',
+      'attention.state:0,true,0',
+      'attention.state:0,true,2',
     ]);
+  });
+});
+
+describe('a limit that has reset (AI-4, C5)', () => {
+  const reset: LimitReset = { profileId: 'work1234', label: 'Claude Work', window: null, sessionId: 's1' };
+
+  it('is a notice while the window has the focus; else Windows says it', () => {
+    const w = world();
+    w.attention.listen();
+    w.limitReset(reset);
+    expect(w.limitNotices).toEqual([]);
+    w.focus(true);
+    w.limitReset({ ...reset, window: 'Opus' });
+    expect(w.limitNotices).toEqual([{ ...reset, window: 'Opus' }]);
+    expect(w.calls).toEqual([]);
+    expect([...w.opened, ...w.inbox]).toEqual([]);
+  });
+
+  it('is not said while its switch is off', () => {
+    const asked: NotifySwitch[] = [];
+    const w = world({
+      enabled: (kind) => {
+        asked.push(kind);
+        return false;
+      },
+    });
+    w.focus(true);
+    w.attention.listen();
+    w.limitReset(reset);
+    expect(asked).toEqual(['limitReset']);
+    expect(w.limitNotices).toEqual([]);
   });
 });
 
@@ -398,22 +476,7 @@ describe('sign-in expiry (B2 CLN-13)', () => {
   });
 });
 
-describe('"Claude Code updated: re-verify" (W2-04)', () => {
-  const info = (version: string | null) => ({ version, verifiedVersion: '2.1.331' });
-
-  it('shows for a version newer than the verified one, once per version', () => {
-    expect(cliNotice(info('2.1.331'), null)).toBeNull();
-    expect(cliNotice(info(null), null)).toBeNull();
-    expect(cliNotice(info('2.1.400'), null)).toEqual({ version: '2.1.400', verified: '2.1.331' });
-    // Dismissed for 2.1.400: gone; the next version shows again.
-    expect(cliNotice(info('2.1.400'), '2.1.400')).toBeNull();
-    expect(cliNotice(info('2.1.401'), '2.1.400')).toEqual({ version: '2.1.401', verified: '2.1.331' });
-    // F1: a user still on 2.1.330 (the gate admits it) sees no note: nothing updated.
-    expect(cliNotice(info('2.1.330'), null)).toBeNull();
-    expect(cliNotice(info('2.2.0'), null)).not.toBeNull();
-    expect(cliNotice(info('2.1.332-beta'), null)).not.toBeNull();
-  });
-
+describe('the CLI version (W2-04)', () => {
   it("a chat's live cliVersionChanged reads the CLI facts again", async () => {
     const changed = vi.fn();
     const w = world({ cliChanged: changed });

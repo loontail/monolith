@@ -229,6 +229,77 @@ describe('an open file (W3-14)', () => {
   });
 });
 
+describe('before the app quits (AI-4, ADR 0027)', () => {
+  async function dirty(chats: ChatLike[] = []) {
+    const store = new FilesStore({ chats: () => chats, chatsOf: () => chats }, new Autosave());
+    const doc = store.open(TAB);
+    if (!doc) throw new Error('no doc');
+    await loadDoc(doc, store);
+    const buffer = doc.buffer as Buffer;
+    buffer.apply({ changes: { from: 0, insert: '// mine\r\n' }, userEvent: 'input' });
+    expect(store.unsafe).toBe(1);
+    return { store, doc, buffer };
+  }
+
+  it('what saves itself is saved at once, not after its idle second', async () => {
+    const { state } = disk(MIXED);
+    const { store } = await dirty();
+    expect(await store.flushForQuit()).toEqual([]);
+    expect(store.unsafe).toBe(0);
+    expect(state.writes.map((w) => w.text)).toEqual([`// mine\r\n${MIXED}`]);
+    expect(await store.flushForQuit()).toEqual([]);
+    expect(state.writes).toHaveLength(1);
+  });
+
+  it('what may not be written by itself is returned: a conflict, an agent’s file, autosave off', async () => {
+    const { state, outside } = disk(MIXED);
+    const agent: ChatLike = {
+      id: 'c1',
+      title: 'chat',
+      working: true,
+      items: [
+        { kind: 'tool', name: 'Edit', phase: 'running', input: { file_path: 'C:\\proj\\src\\main.rs' } },
+      ],
+      openCards: [],
+      edits: [],
+    };
+    const busy = await dirty([agent]);
+    expect(await busy.store.flushForQuit()).toEqual([busy.doc]);
+    const off = await dirty();
+    off.store.autosave.enabled = false;
+    expect(await off.store.flushForQuit()).toEqual([off.doc]);
+    const { store, doc, buffer } = await dirty();
+    outside('// theirs\r\n' + MIXED);
+    await buffer.diskChanged();
+    expect(doc.conflict).toBe('changed');
+    expect(await store.flushForQuit()).toEqual([doc]);
+    // "Save and quit" does not decide a conflict either: nothing is written over theirs.
+    expect(await store.saveForQuit([doc])).toEqual([doc]);
+    expect(state.writes).toEqual([]);
+    expect(state.text.startsWith('// theirs')).toBe(true);
+  });
+
+  it('"Save and quit" saves what the user’s own save may write', async () => {
+    const { state } = disk(MIXED);
+    const { store, doc } = await dirty();
+    store.autosave.enabled = false;
+    expect(await store.saveForQuit([doc])).toEqual([]);
+    expect(doc.isDirty).toBe(false);
+    expect(state.writes).toHaveLength(1);
+  });
+
+  it('a save that runs already is waited for, but not for ever', async () => {
+    disk(MIXED);
+    const { store, doc } = await dirty();
+    doc.saving = true;
+    setTimeout(() => (doc.saving = false), 60);
+    expect(await store.flushForQuit()).toEqual([]);
+    const slow = await dirty();
+    slow.doc.saving = true;
+    expect(await slow.store.flushForQuit(120)).toEqual([slow.doc]);
+  });
+});
+
 describe('fs_open_text’s body (W3-14)', () => {
   it('carries the header and the UTF-8 text, whatever the text holds', async () => {
     const { parseOpenedText } = await import('$lib/workspace');

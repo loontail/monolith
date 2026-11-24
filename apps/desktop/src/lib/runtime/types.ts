@@ -5,6 +5,7 @@
 import type {
   AccountMeta_Serialize,
   AccountSettings_Serialize,
+  AutostartView_Serialize,
   FolderRule_Serialize,
   TerminalCommand_Serialize,
   CliInfo_Serialize,
@@ -15,6 +16,7 @@ import type {
   InteractionAnswer_Serialize,
   InteractionOption_Serialize,
   InteractionRequest_Serialize,
+  LimitReset_Serialize,
   LineagePage_Serialize,
   PermissionRule_Serialize,
   PermissionRules_Serialize,
@@ -42,6 +44,8 @@ export type {
   Shell,
   ShellCommand,
   BackgroundResult,
+  Busy,
+  BusySession,
   BypassResult,
   CommandErrorKind,
   EventKind,
@@ -50,6 +54,7 @@ export type {
   IdleChat,
   InteractionKind,
   LineageLink,
+  NotificationsState,
   NotifyKind,
   NotifyOutcome,
   OptionKind,
@@ -65,6 +70,7 @@ export type {
   SendKind,
   SessionId,
   SessionStatus,
+  SettingsPage,
   SignInState,
   StopIdleResult,
   StopResult,
@@ -127,6 +133,11 @@ export type PermissionRule = PermissionRule_Serialize;
 export type RuleDescription = RuleDescription_Serialize;
 /** A settings file the CLI skipped (its rules are not in effect). */
 export type SettingsFileError = SettingsError_Serialize;
+
+/** "Open when Windows starts" as the system has it (ADR 0027). */
+export type AutostartView = AutostartView_Serialize;
+/** A limit of an account has reset; it names that account only (C5). */
+export type LimitReset = LimitReset_Serialize;
 
 /**
  * Per-chat accounts (docs/design/accounts.md, W3-04). What Monolith knows about an account
