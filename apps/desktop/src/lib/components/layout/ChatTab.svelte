@@ -3,13 +3,16 @@
   // the chat header row. The state icon and the title (F2 or the menu's Rename edit it in
   // place), the header badges as glyphs, and the chat menu (HEADER_MENU_ITEMS, every item of
   // W2-11, W3-04, W3-08 and later) plus Session details, from the chevron or a right click.
-  // The pinned tab follows the sidebar and never closes; a kept chat tab closes.
+  // The pinned tab follows the sidebar and never closes; a kept chat tab closes. W3-01b: an
+  // idle chat whose background work runs on shows the "Background" state (the old header's
+  // pill), and its count is a header badge.
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Info from '@lucide/svelte/icons/info';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import X from '@lucide/svelte/icons/x';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import * as Popover from '$lib/components/ui/popover/index.js';
+  import { showsBackground } from '$lib/activity/aggregates';
   import { rowState } from '$lib/chats';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -54,6 +57,9 @@
   let title = $derived(chat ? (session?.title ?? chat.session.title) : t('layout.chatTab.home'));
   let project = $derived(chat ? app.project(chat.session.projectId) : undefined);
   let chatState = $derived(chat ? rowState(chat, ui.unseen.has(chat.session.id)) : null);
+  let background = $derived(
+    !!chat && showsBackground(chatState, sessions.activity.backgroundOf(chat.session.id)),
+  );
   let pinned = $derived(tab.id === CHAT_TAB);
 
   let menuOpen = $state(false);
@@ -136,7 +142,7 @@
   {onauxclick}
 >
   {#if chatState}
-    <StateIcon state={chatState} class="size-3" />
+    <StateIcon state={chatState} {background} class="size-3" />
   {:else}
     <SquarePen class="size-3 shrink-0 text-faint" />
   {/if}

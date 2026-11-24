@@ -45,7 +45,8 @@ describe('project counts (W2-07b)', () => {
   ];
 
   it('count working, needs-you and failed chats in that list order', () => {
-    expect(PROJECT_COUNTS.map((c) => c.id)).toEqual(['waiting', 'working', 'failed']);
+    // W3-01b adds the background sum after them (tested in lib/activity/aggregates.test.ts).
+    expect(PROJECT_COUNTS.map((c) => c.id)).toEqual(['waiting', 'working', 'failed', 'background']);
     expect(projectCounts(chats).map((c) => [c.id, c.value])).toEqual([
       ['waiting', 2],
       ['working', 2],

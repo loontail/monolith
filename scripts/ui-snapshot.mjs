@@ -461,6 +461,56 @@ const SCENARIOS = {
     await page.locator('[data-setting="checklist"]').scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
+  // W3-01b (docs/design/activity.md "Aggregates (W3-01b)"): background work in two chats of
+  // two projects (m1 in dardanus, mr1 in loontail-launcher, attached as a chat this run
+  // opened earlier). The chat rows' and the collapsed project's numbers, the chat tab's
+  // number, the title bar's number; its popover per chat; an agent's Stop there asks first,
+  // then ends it (writes running-stop-1-ask.png on the way); mr1's tab reads "Background".
+  'running-sidebar': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+  }),
+  'running-popover': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 500);
+  }),
+  'running-stop': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 400);
+    await page.locator('[data-running-task="a3f81c0e7d2b49561"] [data-running-stop]').click();
+    await pause(page, 400);
+    await page.screenshot({ path: join(outDir, 'running-stop-1-ask.png') });
+    await page.locator('[data-running-confirm-stop]').click();
+    await pause(page, 1200);
+  }),
+  // The popover's line of the other project's chat opens it on its Activity tab; then "Show
+  // in chat" on m1's agent scrolls m1's conversation to its block (view changes only).
+  'running-open': mock('demo,act,run,attach:mr1,open:m1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 400);
+    await page.locator('[data-running-chat="mr1"] [data-running-open]').click();
+    await pause(page, 1200);
+  }),
+  'running-show-in-chat': mock('demo,act,run,attach:m1,open:mr1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 400);
+    await page.locator('[data-running-task="a7d03c9e5f21b8640"] [data-running-show]').click();
+    await pause(page, 1500);
+  }),
+  'running-background-tab': mock('demo,act,run,attach:m1,open:mr1', async (page) => {
+    await freshSidebar(page);
+    await pause(page, 1200);
+    await page.locator('[data-center-tab="chat"] [data-state]').first().hover();
+    await pause(page, 900);
+  }),
   // Esc while background work runs: the turn stops, the note "… keep running · Stop all".
   'activity-esc': mock('demo,act,act-turn,open:m1', async (page) => {
     await pause(page, 3000);
@@ -2046,6 +2096,65 @@ const SCENARIOS = {
     await page.screenshot({ path: join(outDir, 'live-activity-4-esc.png') });
     await page.locator('[data-task-row="bash_1"] [data-task-output-toggle]').click();
     await pause(page, 4500);
+  },
+  // W3-01b live (fake-claude): background work in two chats of two projects. First
+  // live-running-projects adds the two scratch folders UI_SNAPSHOT_PROJECT and
+  // UI_SNAPSHOT_PROJECT_B. Then live-running: a chat in the first runs a dev server and
+  // schedules a cron, and its turn ends; a chat in the second runs two agents and a command
+  // beside a long reply. The rows, the collapsed first project, the tabs and the title bar
+  // count them; the title bar's popover lists both chats; Stop on the first chat's command
+  // stops it at once; once the second reply ends its agents end and its tab reads
+  // "Background". Writes live-running-1-working.png, -2-popover.png, -3-stopped.png and
+  // -4-collapsed.png on the way.
+  'live-running-projects': async (page) => {
+    for (const folder of [process.env.UI_SNAPSHOT_PROJECT, process.env.UI_SNAPSHOT_PROJECT_B]) {
+      if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT and UI_SNAPSHOT_PROJECT_B to two scratch folders');
+      await page.evaluate((path) => window.__TAURI_INTERNALS__.invoke('project_add', { path }), folder);
+    }
+    await page.reload({ waitUntil: 'load' });
+    await pause(page, 800);
+  },
+  'live-running': async (page) => {
+    const [first, second] = [process.env.UI_SNAPSHOT_PROJECT, process.env.UI_SNAPSHOT_PROJECT_B].map((f) => {
+      if (!f) throw new Error('set UI_SNAPSHOT_PROJECT and UI_SNAPSHOT_PROJECT_B to two scratch folders');
+      return f.split(/[\\/]/u).filter(Boolean).pop();
+    });
+    const startIn = async (project, prompt) => {
+      await page.getByRole('button', { name: `New chat in ${project}`, exact: true }).click();
+      await pause(page, 400);
+      await startFromHome(page, prompt, 1500);
+      const trust = page.getByRole('button', { name: 'Trust this folder' });
+      if (await trust.isVisible().catch(() => false)) {
+        await trust.click();
+        await pause(page, 1500);
+      }
+    };
+    await startIn(first, 'bgshell cron: start the dev server and check the build every 5 minutes');
+    await pause(page, 2500);
+    await startIn(second, 'background nested bgshell lengthy: map the crates while you explain');
+    await pause(page, 1500);
+    await page.screenshot({ path: join(outDir, 'live-running-1-working.png') });
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'live-running-2-popover.png') });
+    // The first chat's command: a command stops on the click (no question).
+    const firstChat = page.locator('[data-running-chat]').filter({ hasText: first }).first();
+    await firstChat.locator('[data-running-task][data-kind="shell"] [data-running-stop]').click();
+    await pause(page, 1500);
+    await page.screenshot({ path: join(outDir, 'live-running-3-stopped.png') });
+    await page.keyboard.press('Escape');
+    // The second reply ends, its agents end (fake-claude: shortly after the turn) and the
+    // task-notification turn runs; its command keeps running.
+    await page.locator('[data-center-tab="chat"] [data-state="background"]').waitFor({ timeout: 40_000 });
+    await pause(page, 800);
+    const project = page.getByRole('button', { name: first, exact: true });
+    if ((await project.getAttribute('aria-expanded')) === 'true') await project.click();
+    // Away from the row: its hover actions take the counts' place.
+    await page.mouse.move(500, 500);
+    await pause(page, 600);
+    await page.screenshot({ path: join(outDir, 'live-running-4-collapsed.png') });
+    await page.locator('[data-running-trigger]').click();
+    await pause(page, 500);
   },
   // W3-01c: "Show Claude's checklist" on for the account (Settings › Accounts), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow

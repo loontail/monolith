@@ -10,7 +10,7 @@ import Plug from '@lucide/svelte/icons/plug';
 import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 import Workflow from '@lucide/svelte/icons/workflow';
 import type { TaskKind } from '$lib/chat/events';
-import type { MessageKey } from '$lib/i18n/index.svelte';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { Count } from '$lib/activity/model';
 
 export const KIND_ICON = {
@@ -46,3 +46,11 @@ export const COUNT_LABEL: Readonly<Record<Count['kind'], [MessageKey, MessageKey
   other: ['activity.count.other.one', 'activity.count.other'],
   scheduled: ['activity.count.scheduled.one', 'activity.count.scheduled'],
 };
+
+/** The counts as the activity line and the Activity tab say them: "2 agents · 1 command". */
+export function countsText(
+  counts: readonly Count[],
+  t: (key: MessageKey, params?: Params) => string,
+): string {
+  return counts.map((c) => t(COUNT_LABEL[c.kind][c.count === 1 ? 0 : 1], { count: c.count })).join(' · ');
+}
