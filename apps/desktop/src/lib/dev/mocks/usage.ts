@@ -3,7 +3,7 @@
 // runtime bounds them; "Check plan usage" answers with the plan windows; each account's
 // stored windows. Nothing here is real data; paths use placeholders.
 
-import { obj } from '$lib/chat/events/read';
+import { kindName, obj } from '$lib/chat/events/read';
 import type { Value } from '$lib/ipc/client';
 import type { PlanWindow } from '$lib/runtime/types';
 import { ok, wait, type MockArea } from './registry';
@@ -78,7 +78,7 @@ function contextOf(s: MockSession): number {
   return 1_200;
 }
 
-const turnsOf = (s: MockSession) => s.events.filter((e) => e.kind.type === 'turnCompleted').length;
+const turnsOf = (s: MockSession) => s.events.filter((e) => kindName(e) === 'turnCompleted').length;
 
 /** The plan windows "Check plan usage" and the stored record report. */
 function windows(world: MockWorld): PlanWindow[] {
@@ -149,7 +149,7 @@ export const usage: MockArea = {
     if (!m1chat) return;
     const m1 = world.session(m1chat);
     if (f.has('usage-none') || f.has('usage-past'))
-      m1.events = m1.events.filter((e) => e.kind.type !== 'rateLimitUpdated');
+      m1.events = m1.events.filter((e) => kindName(e) !== 'rateLimitUpdated');
     const s = new Script('m1-usage');
     if (f.has('usage-high')) {
       s.add('usageUpdated', { contextTokens: 184_300, model: 'claude-opus-5-5' }, 10);
