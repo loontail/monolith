@@ -71,12 +71,14 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]['id'];
 
 /**
  * The centre's tab kinds, in no order (components/layout/tab-kinds.ts). The chat kind is
- * W3-13's and pinned; W3-14 fills 'file' with its editor, W4-03 'diff', W4-04 'gitRepo'
- * (a repository's history) and W4-08b 'browser'.
+ * W3-13's and pinned; W3-14 fills 'file' with its editor, W3-06b 'preview' (images, media,
+ * Markdown, JSON, CSV, large text, hex), W4-03 'diff', W4-04 'gitRepo' (a repository's
+ * history) and W4-08b 'browser'.
  */
 export const CENTER_TAB_KINDS = [
   { id: 'chat', label: 'layout.kind.chat' },
   { id: 'file', label: 'layout.kind.file' },
+  { id: 'preview', label: 'layout.kind.preview' },
   { id: 'diff', label: 'layout.kind.diff' },
   { id: 'gitRepo', label: 'layout.kind.gitRepo' },
   { id: 'browser', label: 'layout.kind.browser' },

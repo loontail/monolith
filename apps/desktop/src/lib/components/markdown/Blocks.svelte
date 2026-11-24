@@ -5,6 +5,7 @@
   import Blocks from './Blocks.svelte';
   import CodeFence from './CodeFence.svelte';
   import Inlines from './Inlines.svelte';
+  import Formula from './Formula.svelte';
 
   let { blocks, caret = false }: { blocks: Block[]; caret?: boolean } = $props();
   let last = $derived(blocks.length - 1);
@@ -86,6 +87,8 @@
     <blockquote><Blocks blocks={block.blocks} caret={end} /></blockquote>
   {:else if block.t === 'hr'}
     <hr />
+  {:else if block.t === 'math'}
+    <Formula tex={block.tex} block />
   {:else if block.t === 'table'}
     <div class="md-table">
       <table>

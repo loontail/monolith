@@ -27,6 +27,7 @@ export const layout = area(['layout.'], {
   'layout.chatTab.rename': 'Chat title',
   'layout.kind.chat': 'Chat',
   'layout.kind.file': 'File',
+  'layout.kind.preview': 'Preview',
   'layout.kind.diff': 'Diff',
   'layout.kind.gitRepo': 'Git',
   'layout.kind.browser': 'Browser',
