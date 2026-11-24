@@ -254,6 +254,22 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::account_rules_set,
             crate::accounts::profile_set_kind,
             crate::accounts::session_terminal_command,
+            // ---- Workspace (workspace.rs) ----
+            crate::workspace::ws_roots,
+            crate::workspace::ws_pick_file,
+            crate::workspace::ws_watch,
+            crate::workspace::ws_unwatch,
+            crate::workspace::fs_list,
+            crate::workspace::fs_stat,
+            crate::workspace::fs_resolve,
+            crate::workspace::fs_read_text,
+            crate::workspace::fs_read_range,
+            crate::workspace::fs_line_index,
+            crate::workspace::fs_read_lines,
+            crate::workspace::fs_table_page,
+            crate::workspace::fs_capability_url,
+            crate::workspace::fs_capability_revoke,
+            crate::workspace::open_external,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -378,6 +394,21 @@ mod tests {
             "accountRulesSet",
             "profileSetKind",
             "sessionTerminalCommand",
+            "wsRoots",
+            "wsPickFile",
+            "wsWatch",
+            "wsUnwatch",
+            "fsList",
+            "fsStat",
+            "fsResolve",
+            "fsReadText",
+            "fsReadRange",
+            "fsLineIndex",
+            "fsReadLines",
+            "fsTablePage",
+            "fsCapabilityUrl",
+            "fsCapabilityRevoke",
+            "openExternal",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }

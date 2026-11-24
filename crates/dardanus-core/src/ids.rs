@@ -62,6 +62,11 @@ id_type!(
     RequestId
 );
 id_type!(TaskId);
+id_type!(
+    /// A workspace root (a folder or one picked file Dardanus may serve), valid for one app
+    /// run; built only in Rust (`dardanus-workspace`).
+    RootId
+);
 
 impl ProfileId {
     /// The id of the adopted default login (brief 5.1): spawns with CLAUDE_CONFIG_DIR unset.

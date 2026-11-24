@@ -1,0 +1,274 @@
+//! The deny list (ide §5.2 step 6; brief §3.2; roadmap L9). A path is denied when it is:
+//!
+//! - inside Dardanus's data root, except its ordinary user folders (the worktrees) and the
+//!   attachments root of the chat that asks;
+//! - inside a denied tree (the vendor's `%APPDATA%` folder);
+//! - a protected entry of a profile config folder (the vendor's skip list, relative to the
+//!   folder: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE
+//!   locks); skills, agents and the rest of the folder stay visible;
+//! - `.config.json` directly inside the user's home (and in config folders, by the skip list),
+//!   but nowhere else, so ordinary project files keep the name;
+//! - any path with a component that starts with a credential name (`.credentials.json`,
+//!   `.claude.json`, `.oauth_refresh.lock`), wherever it is.
+//!
+//! The rules hold both the paths as given and, for those that exist, their final paths, so
+//! a data root reached through a junction or an 8.3 name is still recognized.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use crate::paths;
+
+/// The vendor's skip list: true when a path relative to a config folder (with `/`) is one
+/// of its protected entries.
+pub type ConfigEntryProtected = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+/// What the shell knows about protected places; [`DenyRules::resolve`] makes it
+/// comparable.
+#[derive(Clone)]
+pub struct DenyRulesSpec {
+    /// `DARDANUS_HOME`.
+    pub data_root: PathBuf,
+    /// Folders inside the data root that hold ordinary user files (the worktrees folder).
+    pub data_root_allowed: Vec<PathBuf>,
+    /// Trees denied whole (`%APPDATA%\Anthropic`).
+    pub denied_trees: Vec<PathBuf>,
+    /// Profile config folders (`%USERPROFILE%\.claude`, each profile's `CLAUDE_CONFIG_DIR`).
+    pub config_dirs: Vec<PathBuf>,
+    /// The user's home folder (`%USERPROFILE%`): `.config.json` right inside it is denied.
+    pub user_home: Option<PathBuf>,
+    /// Names denied anywhere, matched as component prefixes, case-insensitively.
+    pub names_anywhere: Vec<String>,
+    /// The skip list for paths inside `config_dirs`.
+    pub config_entry_protected: ConfigEntryProtected,
+}
+
+/// One place, in its given and (when it exists) final forms.
+#[derive(Clone, Debug, Default)]
+struct Place {
+    forms: Vec<Vec<String>>,
+}
+
+impl Place {
+    fn new(path: &Path) -> Place {
+        let mut forms = Vec::new();
+        if let Some(s) = path.to_str() {
+            let c = paths::comps(s);
+            if !c.is_empty() {
+                forms.push(c);
+            }
+        }
+        if let Some(v) = paths::verbatim(path)
+            && let Some(f) = final_form(&v)
+        {
+            let c = paths::comps(&f);
+            if !forms.contains(&c) {
+                forms.push(c);
+            }
+        }
+        Place { forms }
+    }
+
+    /// The length of the matching prefix, when `path` lies in this place.
+    fn prefix_in(&self, path: &[String]) -> Option<usize> {
+        self.forms.iter().find(|f| paths::within(path, f)).map(Vec::len)
+    }
+}
+
+#[cfg(windows)]
+fn final_form(verbatim: &str) -> Option<String> {
+    let h = crate::win::open_meta(verbatim, false).ok()?;
+    crate::win::final_path(&h).ok()
+}
+
+#[cfg(not(windows))]
+fn final_form(_verbatim: &str) -> Option<String> {
+    None
+}
+
+/// The resolved rules.
+#[derive(Clone)]
+pub struct DenyRules {
+    data_root: Place,
+    data_root_allowed: Vec<Place>,
+    denied_trees: Vec<Place>,
+    config_dirs: Vec<Place>,
+    user_home: Option<Place>,
+    names_anywhere: Vec<String>,
+    config_entry_protected: ConfigEntryProtected,
+}
+
+impl std::fmt::Debug for DenyRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Paths stay out of debug output too (brief §9.5).
+        f.debug_struct("DenyRules")
+            .field("denied_trees", &self.denied_trees.len())
+            .field("config_dirs", &self.config_dirs.len())
+            .field("names_anywhere", &self.names_anywhere.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// `.config.json`, denied right inside the user's home (L9).
+const HOME_CONFIG_JSON: &str = ".CONFIG.JSON";
+
+impl DenyRules {
+    /// Makes the rules comparable: each path in its given form and, when it exists, its
+    /// final form. Call it again when a profile is added (its config folder joins).
+    pub fn resolve(spec: &DenyRulesSpec) -> DenyRules {
+        DenyRules {
+            data_root: Place::new(&spec.data_root),
+            data_root_allowed: spec.data_root_allowed.iter().map(|p| Place::new(p)).collect(),
+            denied_trees: spec.denied_trees.iter().map(|p| Place::new(p)).collect(),
+            config_dirs: spec.config_dirs.iter().map(|p| Place::new(p)).collect(),
+            user_home: spec.user_home.as_deref().map(Place::new),
+            names_anywhere: spec.names_anywhere.iter().map(|n| paths::fold(n)).filter(|n| !n.is_empty()).collect(),
+            config_entry_protected: Arc::clone(&spec.config_entry_protected),
+        }
+    }
+
+    /// A component is (or starts with) a credential name.
+    pub fn is_protected_name(&self, component: &str) -> bool {
+        let up = paths::fold(component);
+        self.names_anywhere.iter().any(|n| up.starts_with(n.as_str()))
+    }
+
+    /// Whether `path` (from [`paths::comps`]) is denied. `exempt`: the attachments roots of
+    /// the asking chat, which may lie inside the data root. `original` is the same path in
+    /// its original case (for the skip list, which compares case-insensitively itself).
+    pub fn is_denied(&self, path: &[String], exempt: &[&[String]]) -> bool {
+        // Component 0 is the drive or `UNC`.
+        if path.iter().skip(1).any(|c| self.names_anywhere.iter().any(|n| c.starts_with(n.as_str()))) {
+            return true;
+        }
+        if self.data_root.prefix_in(path).is_some()
+            && !self.data_root_allowed.iter().any(|a| a.prefix_in(path).is_some())
+            && !exempt.iter().any(|e| paths::within(path, e))
+        {
+            return true;
+        }
+        if self.denied_trees.iter().any(|t| t.prefix_in(path).is_some()) {
+            return true;
+        }
+        for dir in &self.config_dirs {
+            if let Some(n) = dir.prefix_in(path)
+                && n < path.len()
+            {
+                let rel = path[n..].join("/").to_lowercase();
+                if (self.config_entry_protected)(Path::new(&rel)) {
+                    return true;
+                }
+            }
+        }
+        if let Some(home) = &self.user_home
+            && path.last().is_some_and(|n| n == HOME_CONFIG_JSON)
+            && home.forms.iter().any(|f| f.len() + 1 == path.len() && paths::within(path, f))
+        {
+            return true;
+        }
+        false
+    }
+
+    /// The data root contains `path` (roots other than attachments may not live there).
+    pub fn in_data_root(&self, path: &[String]) -> bool {
+        self.data_root.prefix_in(path).is_some() && !self.data_root_allowed.iter().any(|a| a.prefix_in(path).is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    /// The skip list as the vendor adapter defines it (profiles::is_protected_entry), for
+    /// tests only.
+    pub fn skip_list() -> ConfigEntryProtected {
+        Arc::new(|rel: &Path| {
+            let p = rel.to_string_lossy().replace('\\', "/").to_lowercase();
+            [".credentials.json", ".claude.json", ".config.json", "backups/", "remote-settings", "policy-limits"]
+                .iter()
+                .any(|pre| p.starts_with(pre) || (pre.ends_with('/') && p == pre.trim_end_matches('/')))
+                || (p.starts_with("ide/") && p.ends_with(".lock"))
+        })
+    }
+
+    fn rules() -> DenyRules {
+        DenyRules::resolve(&DenyRulesSpec {
+            data_root: PathBuf::from(r"Q:\dh"),
+            data_root_allowed: vec![PathBuf::from(r"Q:\dh\worktrees")],
+            denied_trees: vec![PathBuf::from(r"Q:\u\AppData\Roaming\Vendor")],
+            config_dirs: vec![PathBuf::from(r"Q:\u\.claude")],
+            user_home: Some(PathBuf::from(r"Q:\u")),
+            names_anywhere: vec![".credentials.json".into(), ".claude.json".into(), ".oauth_refresh.lock".into()],
+            config_entry_protected: skip_list(),
+        })
+    }
+
+    fn denied(r: &DenyRules, p: &str) -> bool {
+        r.is_denied(&paths::comps(p), &[])
+    }
+
+    #[test]
+    fn credential_names_are_denied_anywhere_in_any_case() {
+        let r = rules();
+        for p in [
+            r"Q:\proj\.credentials.json",
+            r"Q:\proj\.CREDENTIALS.JSON",
+            r"Q:\proj\.Credentials.Json.tmp.123",
+            r"Q:\proj\sub\.claude.json",
+            r"Q:\proj\.claude.json.backup\x",
+            r"Q:\proj\.oauth_refresh.lock",
+            r"\\?\Q:\proj\.claude.JSON",
+        ] {
+            assert!(denied(&r, p), "{p}");
+        }
+        for p in [r"Q:\proj\credentials.json", r"Q:\proj\.claude\settings.json", r"Q:\proj\x.claude.json"] {
+            assert!(!denied(&r, p), "{p}");
+        }
+    }
+
+    #[test]
+    fn the_data_root_is_denied_except_worktrees_and_the_exempt_attachments() {
+        let r = rules();
+        assert!(denied(&r, r"Q:\dh"));
+        assert!(denied(&r, r"Q:\DH\db\dardanus.sqlite"));
+        assert!(denied(&r, r"q:\dh\attachments\p\s\a.png"));
+        assert!(!denied(&r, r"Q:\dh\worktrees\abc\src\main.rs"));
+        assert!(!denied(&r, r"Q:\dhx\file"));
+        let own = paths::comps(r"Q:\dh\attachments\p\s");
+        assert!(!r.is_denied(&paths::comps(r"Q:\dh\attachments\p\s\a.png"), &[&own]));
+        assert!(r.is_denied(&paths::comps(r"Q:\dh\attachments\p\other\a.png"), &[&own]));
+        assert!(r.in_data_root(&paths::comps(r"Q:\dh\x")));
+        assert!(!r.in_data_root(&paths::comps(r"Q:\dh\worktrees\x")));
+    }
+
+    #[test]
+    fn config_folders_use_the_skip_list_and_home_config_json_is_denied() {
+        let r = rules();
+        for p in [
+            r"Q:\u\.claude\.credentials.json",
+            r"Q:\u\.claude\backups\b1",
+            r"Q:\u\.claude\backups",
+            r"Q:\u\.claude\remote-settings.json",
+            r"Q:\u\.claude\policy-limits.json",
+            r"Q:\u\.claude\.config.json",
+            r"Q:\u\.claude\ide\1234.lock",
+            r"Q:\u\.config.json",
+            r"Q:\u\AppData\Roaming\Vendor",
+            r"Q:\u\AppData\Roaming\vendor\x.json",
+        ] {
+            assert!(denied(&r, p), "{p}");
+        }
+        for p in [
+            r"Q:\u\.claude",
+            r"Q:\u\.claude\skills\s\SKILL.md",
+            r"Q:\u\.claude\agents\a.md",
+            r"Q:\u\.claude\settings.json",
+            r"Q:\u\proj\.config.json",
+            r"Q:\u\AppData\Roaming\VendorX",
+        ] {
+            assert!(!denied(&r, p), "{p}");
+        }
+    }
+}

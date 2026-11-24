@@ -1,0 +1,221 @@
+//! Text decoding (ide §4.5): a byte order mark first (UTF-8, UTF-16LE, UTF-16BE), then
+//! valid UTF-8, then a guess by chardetng (with the user's locale as a hint), decoded with
+//! encoding_rs. The result keeps what a save needs to write the bytes back: the encoding,
+//! the BOM, the majority line ending and the final newline. Text with NUL bytes and no
+//! UTF-16 BOM is binary.
+
+use dardanus_core::workspace::{EncodingSource, Eol, FsErrorCode, TextMeta};
+use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
+
+/// How much of the start a binary check and a guess look at.
+const SNIFF: usize = 64 * 1024;
+
+/// No NUL byte in `head` (the first bytes of a file); a UTF-16 BOM counts as text.
+pub fn looks_like_text(head: &[u8]) -> bool {
+    if head.starts_with(&[0xFF, 0xFE]) || head.starts_with(&[0xFE, 0xFF]) {
+        return true;
+    }
+    !head[..head.len().min(SNIFF)].contains(&0)
+}
+
+/// An encoding by its WHATWG label ("utf-8", "windows-1251", "cp866", "utf-16le", …).
+pub fn encoding_for_label(label: &str) -> Option<&'static Encoding> {
+    Encoding::for_label(label.trim().as_bytes())
+}
+
+/// The encoding `bytes` (a whole file) are in, how it was found, and the BOM length.
+pub fn detect(bytes: &[u8], tld: Option<&[u8]>) -> Result<(&'static Encoding, EncodingSource, usize), FsErrorCode> {
+    detect_impl(bytes, tld, false)
+}
+
+/// [`detect`] for the first bytes of a file: a UTF-8 sequence cut at the end still counts.
+pub fn detect_head(head: &[u8], tld: Option<&[u8]>) -> Result<(&'static Encoding, EncodingSource, usize), FsErrorCode> {
+    detect_impl(head, tld, true)
+}
+
+fn detect_impl(
+    bytes: &[u8],
+    tld: Option<&[u8]>,
+    partial: bool,
+) -> Result<(&'static Encoding, EncodingSource, usize), FsErrorCode> {
+    if let Some((enc, bom)) = Encoding::for_bom(bytes) {
+        return Ok((enc, EncodingSource::Bom, bom));
+    }
+    if !looks_like_text(bytes) {
+        return Err(FsErrorCode::Binary);
+    }
+    match std::str::from_utf8(bytes) {
+        Ok(_) => return Ok((UTF_8, EncodingSource::Utf8, 0)),
+        Err(e) if partial && e.error_len().is_none() => return Ok((UTF_8, EncodingSource::Utf8, 0)),
+        Err(_) => {}
+    }
+    Ok((guess(&bytes[..bytes.len().min(SNIFF * 4)], tld), EncodingSource::Guess, 0))
+}
+
+/// The guess for bytes that are not UTF-8. A sample cut inside a UTF-8 sequence still
+/// guesses UTF-8 when the rest is UTF-8 (`allow_utf8`).
+pub fn guess(sample: &[u8], tld: Option<&[u8]>) -> &'static Encoding {
+    let mut det = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+    det.feed(sample, true);
+    det.guess(tld, chardetng::Utf8Detection::Allow)
+}
+
+/// Decodes a whole file. `requested` forces an encoding ("Reopen with encoding"); its BOM
+/// is still removed and recorded.
+pub fn decode(
+    bytes: &[u8],
+    requested: Option<&'static Encoding>,
+    tld: Option<&[u8]>,
+) -> Result<(String, TextMeta), FsErrorCode> {
+    let (enc, source, bom_len) = match requested {
+        Some(enc) => {
+            let bom = Encoding::for_bom(bytes).filter(|(b, _)| *b == enc).map_or(0, |(_, n)| n);
+            (enc, EncodingSource::Requested, bom)
+        }
+        None => detect(bytes, tld)?,
+    };
+    let body = &bytes[bom_len..];
+    let (text, lossy) = if enc == UTF_8 && source == EncodingSource::Utf8 {
+        // Valid UTF-8 already (checked in `detect`).
+        (String::from_utf8_lossy(body).into_owned(), false)
+    } else {
+        let (cow, had_errors) = enc.decode_without_bom_handling(body);
+        (cow.into_owned(), had_errors)
+    };
+    let (eol, final_newline) = line_endings(&text);
+    let meta = TextMeta { encoding: enc.name().to_string(), source, bom: bom_len > 0, eol, final_newline, lossy };
+    Ok((text, meta))
+}
+
+/// The majority line ending and whether the text ends with one.
+pub fn line_endings(text: &str) -> (Eol, bool) {
+    let b = text.as_bytes();
+    let (mut lf, mut crlf, mut cr) = (0u64, 0u64, 0u64);
+    let mut i = 0;
+    while let Some(off) = memchr::memchr2(b'\n', b'\r', &b[i..]) {
+        let at = i + off;
+        if b[at] == b'\r' {
+            if b.get(at + 1) == Some(&b'\n') {
+                crlf += 1;
+                i = at + 2;
+                continue;
+            }
+            cr += 1;
+        } else {
+            lf += 1;
+        }
+        i = at + 1;
+    }
+    let eol = if lf == 0 && crlf == 0 && cr == 0 {
+        Eol::None
+    } else if crlf >= lf && crlf >= cr {
+        Eol::Crlf
+    } else if lf >= cr {
+        Eol::Lf
+    } else {
+        Eol::Cr
+    };
+    (eol, b.last().is_some_and(|c| *c == b'\n' || *c == b'\r'))
+}
+
+/// The newline byte pattern of an encoding for line scans: one byte for ASCII-compatible
+/// encodings, two for UTF-16.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Byte,
+    Utf16Le,
+    Utf16Be,
+}
+
+pub fn unit_of(enc: &'static Encoding) -> Unit {
+    if enc == UTF_16LE {
+        Unit::Utf16Le
+    } else if enc == UTF_16BE {
+        Unit::Utf16Be
+    } else {
+        Unit::Byte
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    const RU: &str =
+        "Съешь же ещё этих мягких французских булок, да выпей чаю.\r\nПривет, мир! Это проверка кодировки.\r\n";
+
+    #[test]
+    fn utf8_and_ascii_are_utf8() {
+        let (t, m) = decode("héllo\nworld\n".as_bytes(), None, None).unwrap();
+        assert_eq!(t, "héllo\nworld\n");
+        assert_eq!(
+            (m.encoding.as_str(), m.source, m.bom, m.eol, m.final_newline),
+            ("UTF-8", EncodingSource::Utf8, false, Eol::Lf, true)
+        );
+        let (_, m) = decode(b"abc", None, None).unwrap();
+        assert_eq!((m.eol, m.final_newline), (Eol::None, false));
+    }
+
+    #[test]
+    fn boms_are_found_and_removed() {
+        let mut b = vec![0xEF, 0xBB, 0xBF];
+        b.extend_from_slice("x\r\ny".as_bytes());
+        let (t, m) = decode(&b, None, None).unwrap();
+        assert_eq!(
+            (t.as_str(), m.encoding.as_str(), m.bom, m.source, m.eol),
+            ("x\r\ny", "UTF-8", true, EncodingSource::Bom, Eol::Crlf)
+        );
+        // encoding_rs has no UTF-16 encoder (the Encoding Standard has none): built by hand.
+        let mut le = vec![0xFF, 0xFE];
+        le.extend(RU.encode_utf16().flat_map(u16::to_le_bytes));
+        let (t, m) = decode(&le, None, None).unwrap();
+        assert_eq!((t.as_str(), m.encoding.as_str(), m.bom, m.eol), (RU, "UTF-16LE", true, Eol::Crlf));
+        let mut be = vec![0xFE, 0xFF];
+        be.extend(RU.encode_utf16().flat_map(u16::to_be_bytes));
+        let (t, m) = decode(&be, None, None).unwrap();
+        assert_eq!((t.as_str(), m.encoding.as_str(), m.bom), (RU, "UTF-16BE", true));
+    }
+
+    #[test]
+    fn cyrillic_code_pages_are_guessed() {
+        let (cp1251, _, _) = encoding_rs::WINDOWS_1251.encode(RU);
+        let (cp866, _, _) = encoding_rs::IBM866.encode(RU);
+        for tld in [None, Some(&b"ru"[..])] {
+            let (t, m) = decode(&cp1251, None, tld).unwrap();
+            assert_eq!(
+                (t.as_str(), m.encoding.as_str(), m.source, m.lossy),
+                (RU, "windows-1251", EncodingSource::Guess, false),
+                "{tld:?}"
+            );
+            let (t, m) = decode(&cp866, None, tld).unwrap();
+            assert_eq!((t.as_str(), m.encoding.as_str(), m.lossy), (RU, "IBM866", false), "{tld:?}");
+        }
+    }
+
+    #[test]
+    fn a_requested_encoding_wins() {
+        let (cp866, _, _) = encoding_rs::IBM866.encode(RU);
+        let (t, m) = decode(&cp866, encoding_for_label("cp866"), None).unwrap();
+        assert_eq!((t.as_str(), m.source), (RU, EncodingSource::Requested));
+        assert!(encoding_for_label("no-such-encoding").is_none());
+    }
+
+    #[test]
+    fn nul_bytes_without_a_bom_are_binary() {
+        assert_eq!(decode(b"MZ\x90\x00\x03\x00", None, None).unwrap_err(), FsErrorCode::Binary);
+        let le: Vec<u8> = "ab".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(decode(&le, None, None).unwrap_err(), FsErrorCode::Binary);
+        // Asked for, UTF-16 without a BOM decodes.
+        let (t, _) = decode(&le, Some(UTF_16LE), None).unwrap();
+        assert_eq!(t, "ab");
+    }
+
+    #[test]
+    fn line_ending_majority() {
+        assert_eq!(line_endings("a\r\nb\r\nc\n"), (Eol::Crlf, true));
+        assert_eq!(line_endings("a\nb\nc\r\n"), (Eol::Lf, true));
+        assert_eq!(line_endings("a\rb\rc"), (Eol::Cr, false));
+    }
+}

@@ -357,6 +357,56 @@ export const commands = {
 	 *  shows the line before it copies it, and Dardanus runs nothing.
 	 */
 	sessionTerminalCommand: (sessionId: SessionId, options?: InvokeOptions) => typedError<TerminalCommand_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_terminal_command", { sessionId }, options)),
+	/**
+	 *  The roots of a chat or a project (registered on first use; ids and URL tokens last for
+	 *  this run).
+	 */
+	wsRoots: (scope: WsScope, options?: InvokeOptions) => typedError<RootInfo[], CommandError_Serialize>(__TAURI_INVOKE("ws_roots", { scope }, options)),
+	/**
+	 *  Shows the open dialog for one file and makes it a read-only root; null when the user
+	 *  cancels.
+	 */
+	wsPickFile: (options?: InvokeOptions) => typedError<RootInfo | null, CommandError_Serialize>(__TAURI_INVOKE("ws_pick_file", undefined, options)),
+	/**
+	 *  Sends the root's change batches to `on_changes` (at most every 100 ms) until
+	 *  `ws_unwatch` with the returned id.
+	 */
+	wsWatch: (root: RootId, onChanges: Channel<FsChangeBatch>, options?: InvokeOptions) => typedError<number, CommandError_Serialize>(__TAURI_INVOKE("ws_watch", { root, onChanges }, options)),
+	wsUnwatch: (watch: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("ws_unwatch", { watch }, options)),
+	/**
+	 *  One level of a folder: protected entries left out, links badged, `.gitignore` matches
+	 *  marked.
+	 */
+	fsList: (root: RootId, path: string, options?: InvokeOptions) => typedError<FsListing_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_list", { root, path }, options)),
+	/**  Stats up to 512 paths of one root. */
+	fsStat: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<FsStatItem_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("fs_stat", { root, paths }, options)),
+	/**
+	 *  Maps up to 512 paths from tool output (absolute, or relative to the chat's folder) into
+	 *  the scope's roots; null for paths outside them, UNC paths included (never opened).
+	 */
+	fsResolve: (scope: WsScope, paths: string[], options?: InvokeOptions) => typedError<(RootPath | null)[], CommandError_Serialize>(__TAURI_INVOKE("fs_resolve", { scope, paths }, options)),
+	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
+	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
+	/**  Up to 4 MiB from `offset` (fewer at the end of the file), raw. */
+	fsReadRange: (root: RootId, path: string, offset: number, len: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_read_range", { root, path, offset, len }, options)),
+	/**  Indexes a large text's lines (a 1 GB log in well under a second). */
+	fsLineIndex: (root: RootId, path: string, options?: InvokeOptions) => typedError<LineIndexInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_line_index", { root, path }, options)),
+	/**  Up to 10 000 lines from line `start` (0-based) of an indexed text. */
+	fsReadLines: (root: RootId, path: string, start: number, count: number, options?: InvokeOptions) => typedError<TextLines, CommandError_Serialize>(__TAURI_INVOKE("fs_read_lines", { root, path, start, count }, options)),
+	/**  Up to 1000 rows of a CSV or TSV file from data row `start`. */
+	fsTablePage: (root: RootId, path: string, start: number, count: number, options?: InvokeOptions) => typedError<TablePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_table_page", { root, path, start, count }, options)),
+	/**
+	 *  A capability URL for one file (`http://dardanus-fs.localhost/c/<token>`), for a viewer
+	 *  frame; it ends with `fs_capability_revoke` (the tab closes) or the app run.
+	 */
+	fsCapabilityUrl: (root: RootId, path: string, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_url", { root, path }, options)),
+	fsCapabilityRevoke: (url: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_capability_revoke", { url }, options)),
+	/**
+	 *  Opens a file or folder of a root in VS Code, Cursor or Zed (at `line` and `column`), in
+	 *  Explorer (selected), or with its default app (executables and scripts refused with
+	 *  `executable`: offer Explorer). Called only from the user's click.
+	 */
+	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
 };
 
 /** Events */
@@ -775,6 +825,22 @@ export type EffectiveView_Serialize = {
 	ultracode: boolean | null,
 };
 
+/**  How the encoding was found. */
+export type EncodingSource = 
+/**  A byte order mark. */
+"bom" | 
+/**  The bytes are valid UTF-8 (ASCII included). */
+"utf8" | 
+/**  A guess from the bytes (chardetng): show it, offer "Reopen with encoding". */
+"guess" | 
+/**  The caller named it ("Reopen with encoding"). */
+"requested";
+
+/**  The majority line ending of a text. */
+export type Eol = "lf" | "crlf" | "cr" | 
+/**  No line break at all. */
+"none";
+
 export type Event = Event_Serialize | Event_Deserialize;
 
 export type EventKind = { type: "sessionCreated" } | { type: "processStarted" } | { type: "vendorSessionStarted" } | { type: "vendorSessionEnded" } | { type: "statusChanged" } | { type: "userPrompt" } | 
@@ -874,6 +940,40 @@ export type Event_Serialize = {
 	raw: Value | null,
 };
 
+/**  Where to open a file. */
+export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
+
+/**
+ *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
+ *  the first bytes of names it does not know.
+ */
+export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion_Deserialize = {
+	size: number,
+	/**  Last write, ms since 1970 (for display; `tag` is exact). */
+	mtimeMs: number,
+	/**  Size and the exact last-write time; also the protocol's ETag (without quotes). */
+	tag: string,
+	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
+	sha256?: string | null,
+};
+
+/**  The version of a file a read saw; a later write compares it (W4-02). */
+export type FileVersion_Serialize = {
+	size: number,
+	/**  Last write, ms since 1970 (for display; `tag` is exact). */
+	mtimeMs: number,
+	/**  Size and the exact last-write time; also the protocol's ETag (without quotes). */
+	tag: string,
+	/**  SHA-256 of the bytes read (hex), when the call read the whole file. */
+	sha256: string | null,
+};
+
 /**
  *  A folder rule (profiles.md §3.6): new chats in a matching folder start with this account
  *  unless the project has its own default or the draft picked another.
@@ -927,6 +1027,153 @@ export type ForeignWorktree_Serialize = {
 	path: string,
 	branch: string | null,
 	locked: boolean,
+};
+
+export type FsChange = {
+	path: string,
+	kind: FsChangeKind,
+};
+
+/**  What changed in a watched root, sent at most every 100 ms (ide §4.4; spike-ide 21-25). */
+export type FsChangeBatch = {
+	root: RootId,
+	changes: FsChange[],
+	/**
+	 *  Over the cap of 256 paths: the top-level folders that changed ("" is the root
+	 *  itself) instead of `changes`. The tree re-lists them.
+	 */
+	folders: string[],
+	/**
+	 *  Events were lost (the change buffer overflowed): re-list the expanded folders and
+	 *  re-check open files.
+	 */
+	rescan: boolean,
+	/**  `.git/HEAD`, `.git/index` or a ref changed: refresh the git status. */
+	git: boolean,
+};
+
+export type FsChangeKind = "created" | "removed" | "changed";
+
+/**  One entry of a folder listing. */
+export type FsEntry = FsEntry_Serialize | FsEntry_Deserialize;
+
+/**  One entry of a folder listing. */
+export type FsEntry_Deserialize = {
+	name: string,
+	isDir: boolean,
+	/**  Bytes (0 for folders). */
+	size: number,
+	/**  Last write, ms since 1970. */
+	mtimeMs: number,
+	kind: FileKind,
+	link?: LinkKind | null,
+	/**  Matched by a `.gitignore` of the root (or `.git/info/exclude`), or the `.git` folder. */
+	ignored: boolean,
+	/**  The hidden attribute is set. */
+	hidden: boolean,
+};
+
+/**  One entry of a folder listing. */
+export type FsEntry_Serialize = {
+	name: string,
+	isDir: boolean,
+	/**  Bytes (0 for folders). */
+	size: number,
+	/**  Last write, ms since 1970. */
+	mtimeMs: number,
+	kind: FileKind,
+	link: LinkKind | null,
+	/**  Matched by a `.gitignore` of the root (or `.git/info/exclude`), or the `.git` folder. */
+	ignored: boolean,
+	/**  The hidden attribute is set. */
+	hidden: boolean,
+};
+
+/**  Why a file operation failed; the UI words the message from it (ide §9). */
+export type FsErrorCode = 
+/**
+ *  Outside the roots, protected (brief §3.2, Dardanus's own data) or not a valid path.
+ *  The UI does not say which.
+ */
+"denied" | "notFound" | 
+/**  The file changed since the version the caller holds (W4-02). */
+"conflict" | "tooLarge" | 
+/**  Not text. */
+"binary" | 
+/**  Another program holds the file without sharing it. */
+"inUse" | 
+/**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
+"invalid" | 
+/**  The system call failed for another reason. */
+"unavailable";
+
+/**  A folder listing. */
+export type FsListing = FsListing_Serialize | FsListing_Deserialize;
+
+/**  A folder listing. */
+export type FsListing_Deserialize = {
+	/**  Folders first, then files, each by name (case-insensitive). */
+	entries: FsEntry_Deserialize[],
+	/**  More entries than the cap: the rest were left out. */
+	truncated: boolean,
+};
+
+/**  A folder listing. */
+export type FsListing_Serialize = {
+	/**  Folders first, then files, each by name (case-insensitive). */
+	entries: FsEntry_Serialize[],
+	/**  More entries than the cap: the rest were left out. */
+	truncated: boolean,
+};
+
+/**  One stat result. */
+export type FsStat = FsStat_Serialize | FsStat_Deserialize;
+
+/**  One `fs_stat` answer. */
+export type FsStatItem = FsStatItem_Serialize | FsStatItem_Deserialize;
+
+/**  One `fs_stat` answer. */
+export type FsStatItem_Deserialize = {
+	stat?: FsStat_Deserialize | null,
+	error?: FsErrorCode | null,
+};
+
+/**  One `fs_stat` answer. */
+export type FsStatItem_Serialize = {
+	stat: FsStat_Serialize | null,
+	error: FsErrorCode | null,
+};
+
+/**  One stat result. */
+export type FsStat_Deserialize = {
+	name: string,
+	isDir: boolean,
+	size: number,
+	mtimeMs: number,
+	kind: FileKind,
+	/**  The `Content-Type` the file protocol serves it with ("" for folders). */
+	mime: string,
+	/**  The path itself is a junction or a symbolic link (the stat describes its target). */
+	link?: LinkKind | null,
+	/**  The read-only attribute is set. */
+	readOnly: boolean,
+	version: FileVersion_Deserialize,
+};
+
+/**  One stat result. */
+export type FsStat_Serialize = {
+	name: string,
+	isDir: boolean,
+	size: number,
+	mtimeMs: number,
+	kind: FileKind,
+	/**  The `Content-Type` the file protocol serves it with ("" for folders). */
+	mime: string,
+	/**  The path itself is a junction or a symbolic link (the stat describes its target). */
+	link: LinkKind | null,
+	/**  The read-only attribute is set. */
+	readOnly: boolean,
+	version: FileVersion_Serialize,
 };
 
 /**  A hook `git worktree add` will run. */
@@ -1105,6 +1352,34 @@ export type IpcError = { kind: "invalidValue"; message: string } | { kind: "inva
 { kind: "inUse"; message: string };
 
 export type ItemId = string;
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo = LineIndexInfo_Serialize | LineIndexInfo_Deserialize;
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo_Deserialize = {
+	/**  Lines, counting a last line without a line break. */
+	lines: number,
+	bytes: number,
+	/**  The longest line in bytes (the editor turns highlighting off above 128 KiB). */
+	longestLine: number,
+	encoding: string,
+	version: FileVersion_Deserialize,
+};
+
+/**  What a large-text index found (the log viewer reads lines by number afterwards). */
+export type LineIndexInfo_Serialize = {
+	/**  Lines, counting a last line without a line break. */
+	lines: number,
+	bytes: number,
+	/**  The longest line in bytes (the editor turns highlighting off above 128 KiB). */
+	longestLine: number,
+	encoding: string,
+	version: FileVersion_Serialize,
+};
+
+/**  A link entry in a listing. Links are shown with a badge and never followed by walks. */
+export type LinkKind = "junction" | "symlink";
 
 /**  How a sign-in runs. */
 export type LoginMode = 
@@ -1652,6 +1927,55 @@ export type RemovalItem_Serialize = {
 /**  An open interaction request (approval, question, plan, elicitation). */
 export type RequestId = string;
 
+/**
+ *  A workspace root (a folder or one picked file Dardanus may serve), valid for one app
+ *  run; built only in Rust (`dardanus-workspace`).
+ */
+export type RootId = string;
+
+/**  A root as the UI sees it. */
+export type RootInfo = {
+	id: RootId,
+	kind: RootKind,
+	/**  The folder (or file) name, for tabs and switchers. */
+	name: string,
+	/**  The absolute path as Windows shows it (no `\\?\` prefix), for display and copying. */
+	path: string,
+	readOnly: boolean,
+	/**  A `Pick` root is one file: its only path is "". */
+	isFile: boolean,
+	/**
+	 *  `http://dardanus-fs.localhost/r/<token>/`: append a percent-encoded relative path
+	 *  for the file protocol. The token is random per root and per app run.
+	 */
+	fileBase: string,
+	/**  `http://dardanus-fs.localhost/t/<token>/`, the thumbnail route (`?w=` sets the width). */
+	thumbBase: string,
+};
+
+/**  Where a root comes from (ide §4.1). */
+export type RootKind = 
+/**  A stored project's folder. */
+"project" | 
+/**  A Dardanus worktree's folder. */
+"worktree" | 
+/**  A chat's working folder when it differs from its project or worktree root. */
+"chatCwd" | 
+/**  A folder the chat was given with `--add-dir`. */
+"addedDir" | 
+/**  One chat's stored attachments (read-only). */
+"attachments" | 
+/**  One file the user chose in the open dialog (read-only). */
+"pick";
+
+/**  A path inside a root (what `fs_resolve` maps an absolute or cwd-relative path to). */
+export type RootPath = {
+	root: RootId,
+	/**  Relative, with `/`; "" is the root itself. */
+	path: string,
+	isDir: boolean,
+};
+
 /**  One running session in the quit dialog. */
 export type RunningSession = {
 	sessionId: SessionId,
@@ -1965,6 +2289,41 @@ export type StorageMode =
 /**  Settings last until the app exits (the database is not available). */
 "memory";
 
+/**  One page of a CSV or TSV file. */
+export type TablePage = TablePage_Serialize | TablePage_Deserialize;
+
+/**  One page of a CSV or TSV file. */
+export type TablePage_Deserialize = {
+	/**  "," ";" "\t" or "|". */
+	delimiter: string,
+	/**  The first record looks like a header; it is returned as `header`, not as a row. */
+	header?: string[] | null,
+	/**  The first data row's number (0-based, after the header). */
+	start: number,
+	rows: string[][],
+	/**  Data rows in the file (without the header). */
+	totalRows: number,
+	/**  Some cells or rows were cut at the caps. */
+	truncated: boolean,
+	encoding: string,
+};
+
+/**  One page of a CSV or TSV file. */
+export type TablePage_Serialize = {
+	/**  "," ";" "\t" or "|". */
+	delimiter: string,
+	/**  The first record looks like a header; it is returned as `header`, not as a row. */
+	header: string[] | null,
+	/**  The first data row's number (0-based, after the header). */
+	start: number,
+	rows: string[][],
+	/**  Data rows in the file (without the header). */
+	totalRows: number,
+	/**  Some cells or rows were cut at the caps. */
+	truncated: boolean,
+	encoding: string,
+};
+
 /**  A task's latest output (`session_task_output`). */
 export type TaskOutputView = {
 	/**  The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup). */
@@ -2069,6 +2428,45 @@ export type TerminalKind =
  *  session UI knows stays valid until that UI is replaced.
  */
 { type: "session"; sessionId: SessionId } | { type: "login"; profileId: ProfileId; mode: LoginMode };
+
+/**  A text file, decoded. */
+export type TextFile = TextFile_Serialize | TextFile_Deserialize;
+
+/**  A text file, decoded. */
+export type TextFile_Deserialize = {
+	text: string,
+	meta: TextMeta,
+	version: FileVersion_Deserialize,
+};
+
+/**  A text file, decoded. */
+export type TextFile_Serialize = {
+	text: string,
+	meta: TextMeta,
+	version: FileVersion_Serialize,
+};
+
+/**  Lines of an indexed text. */
+export type TextLines = {
+	/**  The first line's number (0-based). */
+	start: number,
+	/**  Without their line breaks; a line longer than the per-line cap is cut. */
+	lines: string[],
+	/**  Lines the file has now (it may have grown since the index). */
+	total: number,
+};
+
+/**  How a text file is encoded (ide §4.5); W4-02 saves it back the same way. */
+export type TextMeta = {
+	/**  The WHATWG name ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
+	encoding: string,
+	source: EncodingSource,
+	bom: boolean,
+	eol: Eol,
+	finalNewline: boolean,
+	/**  Some bytes did not decode and became U+FFFD: a save would not round-trip. */
+	lossy: boolean,
+};
 
 /**  Milliseconds since the Unix epoch (UTC). */
 export type Timestamp = number;
@@ -2434,6 +2832,9 @@ export type Worktree_Serialize = {
 	/**  When "Remove worktree…" removed the folder; its chats stay readable. */
 	removedAt: Timestamp | null,
 };
+
+/**  Whose roots: a chat's or a project's. */
+export type WsScope = { kind: "chat"; id: SessionId } | { kind: "project"; id: ProjectId };
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
