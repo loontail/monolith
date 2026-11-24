@@ -4,7 +4,7 @@
   // checked ones and then retries the refused launch once, on that click. It names only
   // this account and offers no other (hard constraint 5); nothing closes without the click.
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-  import Square from '@lucide/svelte/icons/square';
+  import CircleStop from '@lucide/svelte/icons/circle-stop';
   import { Button } from '$lib/components/ui/button/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { IdleChat, SessionId } from '$lib/runtime/types';
@@ -66,7 +66,7 @@
     {#if onStop}
       <div class="mt-3 flex gap-2">
         <Button size="sm" disabled={busy || checked.length === 0} onclick={() => onStop(checked)}>
-          {#if busy}<LoaderCircle class="animate-spin" />{:else}<Square />{/if}
+          {#if busy}<LoaderCircle class="animate-spin" />{:else}<CircleStop />{/if}
           {account ? t('refusal.cap.stop', { account }) : t('refusal.cap.stopNoAccount')}
         </Button>
       </div>
