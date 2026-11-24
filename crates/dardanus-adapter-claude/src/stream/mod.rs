@@ -27,15 +27,20 @@ use dardanus_core::{Event, EventKind, EventSource, ItemId, SessionId, Timestamp}
 use serde_json::{Value, json};
 
 mod assistant;
+mod checklist;
 mod init;
 mod result;
 pub mod results;
+mod schedule;
 mod system;
 mod tasks;
 mod tools;
 mod user;
 
+pub use checklist::ChecklistItem;
 pub use init::{EFFORT_LEVELS, commands, models};
+pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
+pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;
 pub use user::result_payload;
 
@@ -226,13 +231,22 @@ pub enum Signal {
     /// The main conversation produced model output (a turn is running).
     Activity,
     /// A `result`: the turn ended. `queued` is its `queued_turn_count`: messages that wait
-    /// for turns of their own, so the chat keeps working (BT-09).
-    TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64 },
+    /// for turns of their own, so the chat keeps working (BT-09). `answered` are the uuids
+    /// of the messages it answered (`user_message_uuid(s)`).
+    TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64, answered: Vec<String> },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
-    /// The size of the live background-task set (`system/background_tasks_changed`),
-    /// ambient tasks included.
-    BackgroundTasks(usize),
+    /// The live background-task set (`system/background_tasks_changed`): its size with
+    /// ambient tasks, and how many of them are ambient.
+    BackgroundTasks { all: usize, ambient: usize },
+    /// Backgrounded tasks of the registry still running (task started, not ended; W2-10).
+    RunningTasks(usize),
+    /// The pending wakeups and crons changed: their expiry times (W2-10, BT-14).
+    Schedule(Vec<Timestamp>),
+    /// A scheduling result Dardanus cannot read: a job may be pending until the process ends.
+    ScheduleUnknown,
+    /// `system/session_state_changed`: `idle`, `running` or `requiresAction` (P15).
+    SessionState(&'static str),
     /// `system/informational` with `tag: "settings_not_in_effect"`: its cleaned text. The
     /// session stops the chat when the text names Dardanus's own `--settings` file
     /// (extensions.md G13).
@@ -254,6 +268,14 @@ struct ToolCall {
     started: Timestamp,
     agent_type: Option<String>,
     description: Option<String>,
+}
+
+/// What the task, schedule and checklist mapping keeps about a tool call until its result:
+/// the subagent call it runs in and, for TaskCreate and TaskUpdate, its input.
+#[derive(Clone, Debug, Default)]
+struct CallInfo {
+    parent: Option<String>,
+    input: Option<Value>,
 }
 
 /// A main-conversation `tool_use` block whose input streams now (E3).
@@ -278,17 +300,12 @@ const KNOWN_QUIET: &[&str] = &[
     // 2.1.330 sends it per uuid-stamped user message (capability `msg_lifecycle_v1`);
     // undocumented, so not mapped yet (bugs-reported.md E5).
     "command_lifecycle",
-    "tool_progress",
     "tool_use_summary",
     "prompt_suggestion",
     "auth_status",
     "system/hook_started",
     "system/hook_progress",
     "system/hook_response",
-    "system/task_started",
-    "system/task_progress",
-    "system/task_updated",
-    "system/session_state_changed",
     "system/files_persisted",
     "system/plugin_install",
     "system/control_request_progress",
@@ -342,6 +359,17 @@ pub struct StreamMapper {
     uuid_order: VecDeque<String>,
     /// The latest text per `system/notification` key (a repeat is not stored again).
     notified: HashMap<String, String>,
+    /// The CLI's task registry by task id, and the order tasks came in (`tasks.rs`).
+    tasks: HashMap<String, TaskEntry>,
+    task_order: VecDeque<String>,
+    /// The task ids of the last `background_tasks_changed` set (ambient included).
+    live_set: Vec<String>,
+    /// Facts about running tool calls the task mapping needs ([`CallInfo`]).
+    call_info: HashMap<String, CallInfo>,
+    /// The pending wakeups and crons (`schedule.rs`).
+    schedule: Vec<ScheduledJob>,
+    /// Claude's checklist from the task tools (`checklist.rs`).
+    checklist: Vec<ChecklistItem>,
 }
 
 impl StreamMapper {
@@ -367,7 +395,28 @@ impl StreamMapper {
             by_uuid: HashMap::new(),
             uuid_order: VecDeque::new(),
             notified: HashMap::new(),
+            tasks: HashMap::new(),
+            task_order: VecDeque::new(),
+            live_set: Vec::new(),
+            call_info: HashMap::new(),
+            schedule: Vec::new(),
+            checklist: Vec::new(),
         }
+    }
+
+    /// Notes what the task, schedule and checklist mapping needs of a `tool_use` block.
+    fn note_tool_use(&mut self, id: &str, name: &str, input: &Value, parent: Option<&str>) {
+        if id.is_empty() {
+            return;
+        }
+        let input = matches!(name, "TaskCreate" | "TaskUpdate").then(|| input.clone());
+        if parent.is_none() && input.is_none() {
+            return;
+        }
+        if self.call_info.len() >= 4096 {
+            self.call_info.clear();
+        }
+        self.call_info.insert(id.to_string(), CallInfo { parent: parent.map(str::to_string), input });
     }
 
     fn event(&self, ts: Timestamp, kind: EventKind, payload: Value) -> Event {
@@ -405,6 +454,9 @@ impl StreamMapper {
         }
         self.blocks.clear();
         self.end_stream_message();
+        self.call_info.clear();
+        self.end_tasks();
+        self.end_schedule(ts, &mut out);
         // The next process starts afresh: its first init is stored, its first mode report
         // is a change.
         self.last_init = None;
@@ -462,6 +514,7 @@ impl StreamMapper {
             "control_cancel_request" => {
                 out.control = Some(ControlIn::Cancel { request_id: s(v, "request_id").unwrap_or("").to_string() });
             }
+            "tool_progress" => self.tool_progress(v, ts, &mut out),
             k if KNOWN_QUIET.contains(&k) => {}
             other => {
                 let key = other.chars().take(64).collect::<String>();
@@ -619,7 +672,11 @@ mod tests {
         let w = m.map(&json!({ "type": "future_thing" }), Timestamp(1));
         assert_eq!(kinds(&w), vec![EventKind::Warning]);
         assert!(m.map(&json!({ "type": "future_thing" }), Timestamp(2)).events.is_empty(), "one warning per type");
-        assert!(m.map(&json!({ "type": "tool_progress", "tool_use_id": "x" }), Timestamp(2)).events.is_empty());
+        assert_eq!(
+            kinds(&m.map(&json!({ "type": "tool_progress", "tool_use_id": "x" }), Timestamp(2))),
+            vec![EventKind::ToolProgress],
+            "W2-10 maps the heartbeats"
+        );
         assert_eq!(
             kinds(&m.map(&json!({ "type": "system", "subtype": "new_kind" }), Timestamp(2))),
             vec![EventKind::Warning]

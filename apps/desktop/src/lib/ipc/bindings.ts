@@ -222,6 +222,33 @@ export const commands = {
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**
+	 *  Stops one background task (shell, monitor, agent, workflow) of a running chat: the
+	 *  user's click on its Stop. Refused with `unknownTask` for a task the chat does not know
+	 *  runs, `notRunning` without a process, `notAvailable` when the CLI does not take it.
+	 */
+	sessionStopTask: (sessionId: SessionId, taskId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_stop_task", { sessionId, taskId }, options)),
+	/**
+	 *  Moves the foreground Bash and Agent calls of the running turn (or the one named) to the
+	 *  background (Ctrl+B parity): the user's click. Refused with `noTurnRunning`, `unknownTask`
+	 *  for a call that is not running in the foreground, or `notAvailable`.
+	 */
+	sessionBackground: (sessionId: SessionId, toolUseId: string | null, options?: InvokeOptions) => typedError<BackgroundResult, CommandError_Serialize>(__TAURI_INVOKE("session_background", { sessionId, toolUseId }, options)),
+	/**
+	 *  A shell's or monitor's latest output: on the user's click (`visible: false`), or as the
+	 *  refresh of the output expander the user opened while it shows (`visible: true`, D1 (a)).
+	 *  The CLI's output file is tailed where it can be (no stdin write); otherwise
+	 *  `get_task_output`, at most every 2 s per task (sooner, the last read comes back
+	 *  `cached`). Refused with `unknownTask`, `notAvailable` (an agent, or the CLI does not
+	 *  answer) or `tooSoon`.
+	 */
+	sessionTaskOutput: (sessionId: SessionId, taskId: string, visible: boolean, options?: InvokeOptions) => typedError<TaskOutputView, CommandError_Serialize>(__TAURI_INVOKE("session_task_output", { sessionId, taskId, visible }, options)),
+	/**
+	 *  Drops a message that waits for its turn (`itemId` of its `userPrompt`): the user's
+	 *  click. Refused with `notQueued` for one that does not wait any more, or `notAvailable`.
+	 *  The message is then marked (`messagesCancelled`).
+	 */
+	sessionCancelQueued: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_cancel_queued", { sessionId, itemId }, options)),
+	/**
 	 *  Turns the chat's bypass opt-in on or off. A user action only: "Turn on" in Dardanus's
 	 *  confirmation dialog, which the UI shows each time, or "Turn off". On is refused
 	 *  (`bypassUnavailable`, with the reason) unless the chat runs in a Dardanus worktree that
@@ -359,6 +386,12 @@ export type ApplyResult_Serialize = {
 	 *  for the next start (CU-15).
 	 */
 	options: ChatOptions_Serialize,
+};
+
+/**  What `session_background` moved. */
+export type BackgroundResult = {
+	/**  The tool use ids of the calls that run in the background now. */
+	backgrounded: string[],
 };
 
 /**  One base the user can start from. */
@@ -1671,6 +1704,19 @@ export type StorageMode =
 "database" | 
 /**  Settings last until the app exits (the database is not available). */
 "memory";
+
+/**  A task's latest output (`session_task_output`). */
+export type TaskOutputView = {
+	/**  The last 8 KiB as plain text (terminal sequences removed; untrusted, never markup). */
+	text: string,
+	totalBytes: number,
+	/**  `text` is only the end of the output. */
+	truncated: boolean,
+	/**  `file` (a passive tail of the CLI's output file) or `cli` (`get_task_output`). */
+	source: string,
+	/**  The previous read again: the rate does not allow a new one yet. */
+	cached: boolean,
+};
 
 /**  Things a terminal reports besides its bytes. */
 export type TerminalEvent = TerminalEvent_Serialize | TerminalEvent_Deserialize;

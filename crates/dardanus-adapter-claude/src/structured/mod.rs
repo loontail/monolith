@@ -60,15 +60,17 @@ mod control;
 mod init;
 mod interactions;
 mod lifecycle;
+mod tasks;
 
 pub use bypass::BypassOptIn;
 pub use control::{
-    ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FlagSettings, ReadGrant, ReadRequest, Requirement,
-    UserAction, UserRequest,
+    ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
+    PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, ViewOpen,
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
-pub use lifecycle::{CloseFacts, EXIT_GRACE, end_all};
+pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
+pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
 
 /// Flags every structured launch passes (spec §1), before the session's own.
 pub const STREAM_FLAGS: &[&str] = &[
@@ -90,9 +92,10 @@ pub const STREAM_FLAGS: &[&str] = &[
 pub const FORBIDDEN_FLAGS: &[&str] =
     &["--bare", "--dangerously-skip-permissions", "--permission-prompts", "--no-session-persistence"];
 
-/// Dardanus's own environment addition for structured launches: a refused start writes
-/// a result naming the reason (B2 SDK-76, ENV-53).
-pub const STREAM_ENV: &[(&str, &str)] = &[("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1")];
+/// Dardanus's own environment additions for structured launches ([`crate::env::STRUCTURED_ADDITIONS`]):
+/// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
+/// reports its session state (D7 (1), P15).
+pub const STREAM_ENV: &[(&str, &str)] = crate::env::STRUCTURED_ADDITIONS;
 
 /// Largest message text one send takes (the input box's cap).
 pub const MAX_TEXT_BYTES: usize = 256 << 10;
@@ -454,12 +457,25 @@ struct ChatState {
     pending: HashMap<RequestId, Card>,
     turn_running: bool,
     interrupt_sent: bool,
-    /// The last `background_tasks_changed` set of this process, ambient tasks included.
+    /// The last `background_tasks_changed` set of this process, ambient tasks included, and
+    /// how many of it are ambient.
     background: usize,
-    /// This process called a scheduling tool (ScheduleWakeup, CronCreate): a wakeup or a
-    /// session cron may be pending, which Dardanus does not track before W2-10, so the
-    /// chat counts as busy for [`CloseFacts::may_close`] until the process ends.
+    ambient: usize,
+    /// Backgrounded tasks the CLI started in this process that have not ended (W2-10).
+    running_tasks: usize,
+    /// When this process's pending wakeups and crons expire (W2-10, BT-14).
+    schedule: Vec<Timestamp>,
+    /// A scheduling result Dardanus could not read (or one from a subagent): a job may be
+    /// pending, so the chat counts as busy until the process ends.
     schedule_unknown: bool,
+    /// The CLI's own session state (`session_state_changed`, P15) says it runs or waits for
+    /// an answer: a cross-check that keeps the chat busy.
+    cli_busy: bool,
+    /// The idle-ceiling note went out for the current hold (once per hold).
+    held_noted: bool,
+    /// Uuids of the messages sent while a turn ran that no turn answered yet
+    /// (`session_cancel_queued`).
+    queued: Vec<String>,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,
@@ -489,6 +505,12 @@ pub(crate) struct ChatShared {
     timer_wakeups: AtomicU64,
     /// The managed policy read at the latest launch (W2-12, docs/design/policy.md).
     policy: Mutex<Option<PolicyView>>,
+    /// Transient task progress waiting for its frame (W2-10).
+    progress: Mutex<stream::ProgressFrames>,
+    /// The last output read per task and when (the tail and `get_task_output` rates, D1).
+    outputs: Mutex<HashMap<String, (Timestamp, TaskOutput)>>,
+    /// When each rate-bounded read-only request last went out (`ControlClient::read`).
+    read_rates: Mutex<HashMap<String, Timestamp>>,
 }
 
 /// A chat on the structured transport.

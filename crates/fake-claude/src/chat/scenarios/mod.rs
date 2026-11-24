@@ -31,10 +31,11 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use results::shaped;
+pub(super) use work::{Wakeup, eof_linger};
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
 }
 
 impl Chat {
@@ -62,7 +63,7 @@ impl Chat {
             self.subagent(acc, notes)?;
         }
         if lower.contains("background") {
-            self.background_agent(acc, notes)?;
+            self.background_agent(acc, notes, lower.contains("nested"))?;
         }
         if lower.contains("todo") {
             self.todos(acc, notes)?;
@@ -83,7 +84,13 @@ impl Chat {
             self.ambient_watcher(notes);
         }
         if lower.contains("wakeup") {
-            self.schedule_wakeup(acc, notes)?;
+            self.schedule_wakeup(lower, acc, notes)?;
+        }
+        if lower.contains("cron") {
+            self.schedule_cron(acc, notes)?;
+        }
+        if lower.contains("peer") {
+            self.peer_message();
         }
         if lower.contains("vanish") {
             self.vanish(acc)?;

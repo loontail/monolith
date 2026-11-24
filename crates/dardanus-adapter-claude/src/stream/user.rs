@@ -10,7 +10,13 @@
 //! subagent, the `-p` default) or `remote_launched` (a cloud session) has not ended: its
 //! `toolCallFinished` carries `background` and no `subagentStopped` follows; the
 //! subagent ends with its task's `system/task_notification` (`tasks.rs`, `taskEnded`;
-//! W2-13, CU-05 = BT-13).
+//! W2-13, CU-05 = BT-13). A `subagentBackgrounded` event follows its `toolCallFinished`
+//! (W2-10), as it does for a foreground Agent call the user moved to the background.
+//!
+//! Main-thread scheduling results feed the schedule (`schedule.rs`) and TaskCreate,
+//! TaskUpdate and TaskList the checklist (`checklist.rs`). Turns a peer session or a channel
+//! injected arrive as `isReplay` user messages and become labelled `userMessage` events
+//! (`injected: true`, G13); Dardanus's own messages echoed back stay dropped.
 
 use dardanus_core::{EventKind, ItemId, Timestamp};
 use serde_json::{Value, json};
@@ -93,21 +99,41 @@ pub fn result_payload(content: Option<&Value>) -> Value {
 }
 
 impl StreamMapper {
-    /// One `tool_result` block; `structured` is the message's `tool_use_result`.
-    pub(super) fn tool_result(&mut self, block: &Value, structured: Option<&Value>, ts: Timestamp, out: &mut Mapped) {
+    /// One `tool_result` block; `structured` is the message's `tool_use_result`, `parent`
+    /// the subagent call it belongs to.
+    pub(super) fn tool_result(
+        &mut self,
+        block: &Value,
+        structured: Option<&Value>,
+        parent: Option<&str>,
+        ts: Timestamp,
+        out: &mut Mapped,
+    ) {
         let id = s(block, "tool_use_id").unwrap_or("").to_string();
         let call = self.tools.remove(&id);
         let is_error = block.get("is_error").and_then(Value::as_bool).unwrap_or(false);
         let subagent = call.as_ref().is_some_and(|c| is_subagent_tool(&c.name));
-        let background = if subagent && !is_error { background_launch(structured) } else { None };
+        // A foreground Agent call the user moved to the background (`task_updated`
+        // `is_backgrounded`): its result is not its subagent's end either.
+        let moved = self.background.iter().find(|(_, c)| **c == id).map(|(t, _)| t.clone());
+        let background = if subagent && !is_error {
+            background_launch(structured).or_else(|| moved.map(|t| ("moved", Some(t))))
+        } else {
+            None
+        };
+        let name = call.as_ref().map_or(String::new(), |c| c.name.clone());
+        let hooked = matches!(
+            name.as_str(),
+            "ScheduleWakeup" | "CronCreate" | "CronDelete" | "CronList" | "TaskCreate" | "TaskUpdate" | "TaskList"
+        );
+        let mut kept_projection: Option<Value> = None;
         let mut e = if is_error {
             let (text, _) = result_text(block.get("content"));
             let (kept, _) = truncate(&text, MAX_RESULT_BYTES);
             self.event(ts, EventKind::ToolCallFailed, json!({ "toolUseId": id, "error": clean_text(kept) }))
         } else {
             let mut result = result_payload(block.get("content"));
-            let name = call.as_ref().map_or("", |c| c.name.as_str());
-            let mut projected = structured.and_then(|r| results::project(name, r));
+            let mut projected = structured.and_then(|r| results::project(&name, r));
             // The images: the result's image blocks, and a Read's image data (most often
             // the same bytes, so the same hash).
             let mut images: Vec<NewAttachment> = image_data(block.get("content"))
@@ -136,6 +162,9 @@ impl StreamMapper {
                 result["attachments"] = Value::Array(refs);
             }
             let mut p = json!({ "toolUseId": id, "result": result });
+            if hooked {
+                kept_projection.clone_from(&projected);
+            }
             if let Some(v) = projected {
                 p["structured"] = v;
             }
@@ -148,9 +177,19 @@ impl StreamMapper {
             self.event(ts, EventKind::ToolCallFinished, p)
         };
         e.item_id = Some(ItemId::new(id.clone()));
-        if let Some((_, task)) = &background {
+        let mut after = Vec::new();
+        if let Some((status, task)) = &background {
             // Launched, not ended: the subagent runs on until its task's notification.
-            self.background.insert(task.clone().unwrap_or_else(|| id.clone()), id.clone());
+            let task = task.clone().unwrap_or_else(|| id.clone());
+            self.background.insert(task.clone(), id.clone());
+            self.launched(&task, &id, out);
+            if *status != "moved" {
+                after.push(self.event(
+                    ts,
+                    EventKind::Other("subagentBackgrounded".into()),
+                    json!({ "toolUseId": id, "taskId": task, "via": "launch", "status": status }),
+                ));
+            }
         } else if let Some(c) = &call
             && subagent
         {
@@ -161,10 +200,21 @@ impl StreamMapper {
             ));
         }
         out.events.push(e);
+        out.events.extend(after);
+        if hooked && !is_error {
+            let main = parent.is_none() && self.call_info.get(&id).is_none_or(|i| i.parent.is_none());
+            self.schedule_result(&name, &id, kept_projection.as_ref(), main, ts, out);
+            self.checklist_result(&name, &id, kept_projection.as_ref(), ts, out);
+        }
+        self.call_info.remove(&id);
     }
 
     pub(super) fn user(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
-        if v.get("isReplay").and_then(Value::as_bool) == Some(true) {
+        let origin = v.get("origin").and_then(|o| o.get("kind")).and_then(Value::as_str);
+        // Replays: Dardanus's own messages echoed back are dropped; a turn a peer session or
+        // a channel injected is shown, labelled (G13; TS:1858).
+        let injected = v.get("isReplay").and_then(Value::as_bool) == Some(true);
+        if injected && !matches!(origin, Some("peer" | "channel")) {
             return;
         }
         let parent = Self::parent(v);
@@ -175,7 +225,9 @@ impl StreamMapper {
             Some(Value::Array(blocks)) => {
                 for b in blocks {
                     match s(b, "type") {
-                        Some("tool_result") => self.tool_result(b, v.get("tool_use_result"), ts, out),
+                        Some("tool_result") => {
+                            self.tool_result(b, v.get("tool_use_result"), parent.as_deref(), ts, out);
+                        }
                         Some("text") => texts.push(s(b, "text").unwrap_or("").to_string()),
                         _ => {}
                     }
@@ -189,17 +241,17 @@ impl StreamMapper {
         let text = texts.join("\n");
         let (kept, truncated) = truncate(&text, MAX_RESULT_BYTES);
         let name = if parent.is_some() { "subagentPrompt" } else { "userMessage" };
-        out.events.push(self.event(
-            ts,
-            EventKind::Other(name.into()),
-            json!({
-                "text": clean_text(kept),
-                "truncated": truncated,
-                "parentToolUseId": parent,
-                "synthetic": v.get("isSynthetic").and_then(Value::as_bool).unwrap_or(false),
-                "origin": v.get("origin").and_then(|o| o.get("kind")).cloned().unwrap_or(Value::Null),
-            }),
-        ));
+        let mut p = json!({
+            "text": clean_text(kept),
+            "truncated": truncated,
+            "parentToolUseId": parent,
+            "synthetic": v.get("isSynthetic").and_then(Value::as_bool).unwrap_or(false),
+            "origin": origin.map(|o| clean_text(truncate(o, 64).0)),
+        });
+        if injected {
+            p["injected"] = Value::Bool(true);
+        }
+        out.events.push(self.event(ts, EventKind::Other(name.into()), p));
     }
 }
 

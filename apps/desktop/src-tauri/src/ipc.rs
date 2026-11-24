@@ -206,7 +206,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::terminals::terminal_close,
             crate::terminals::terminal_attach,
             crate::terminals::terminals_list,
-            // ---- Sessions (sessions/: lifecycle, attach, options, interactions; tasks from W2-10) ----
+            // ---- Sessions (sessions/: lifecycle, attach, options, interactions, tasks) ----
             crate::sessions::lifecycle::session_start,
             crate::sessions::lifecycle::session_send,
             crate::sessions::attach::session_attach_events,
@@ -223,6 +223,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::interactions::interaction_answer,
             crate::sessions::lifecycle::profile_idle_chats,
             crate::sessions::lifecycle::profile_stop_idle_chats,
+            crate::sessions::tasks::session_stop_task,
+            crate::sessions::tasks::session_background,
+            crate::sessions::tasks::session_task_output,
+            crate::sessions::tasks::session_cancel_queued,
             crate::sessions::bypass::session_set_bypass_opt_in,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,

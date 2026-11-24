@@ -7,8 +7,13 @@
 //! with `FAKE_CLAUDE_BACKGROUND_STATUS`, the empty `background_tasks_changed`, and a
 //! task-notification turn (a user message with `origin.kind: "task-notification"`, a
 //! reply, a `result` with the same origin). End of input delivers the notification at once,
-//! without the turn. Shapes: Agent SDK reference (`AgentOutput`, `SDKTaskStartedMessage`,
-//! `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
+//! without the turn. With `FAKE_CLAUDE_TASK_PROGRESS_MS` the agent reports
+//! `system/task_progress` at that interval while it runs (W2-10: the host coalesces them).
+//! A `stop_task` for it, or an interrupt without `perTaskStopAffordance` (the CLI "fails
+//! closed"), ends it `stopped` with no notification turn. The prompt word `nested` adds a
+//! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`). Shapes: Agent
+//! SDK reference (`AgentOutput`, `SDKTaskStartedMessage`, `SDKTaskProgressMessage`,
+//! `SDKTaskUpdatedMessage`, `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
 
 use std::time::{Duration, Instant};
 
@@ -23,23 +28,38 @@ use crate::log::log;
 pub(super) const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_BACKGROUND_MS", "<ms>", "400", "structured mode: idle time before the `background` agent ends (its task_notification)"),
     knob("FAKE_CLAUDE_BACKGROUND_STATUS", "completed|failed|stopped", "completed", "structured mode: the status of the `background` agent's task_notification"),
+    knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "<ms> (0: none)", "0", "structured mode: a running `background` agent sends system/task_progress this often"),
 ];
 
 const DESCRIPTION: &str = "Map the crates";
 const PROMPT: &str = "List the crates and what each one does";
+const CHILD_DESCRIPTION: &str = "Read the manifests";
 
 /// A background agent that has not ended yet.
 pub(in crate::chat) struct Background {
     task_id: String,
     tool_use_id: String,
+    run_id: String,
     output_file: String,
     started: Instant,
     due: Instant,
+    /// When its next `task_progress` is due (`FAKE_CLAUDE_TASK_PROGRESS_MS`), and how many
+    /// it sent.
+    progress: Option<Instant>,
+    reports: u64,
+    /// The agent that spawned it (a nested agent), with its depth.
+    parent: Option<String>,
+    description: &'static str,
 }
 
 fn idle_time() -> Duration {
     let ms = std::env::var("FAKE_CLAUDE_BACKGROUND_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
     Duration::from_millis(ms)
+}
+
+fn progress_interval() -> Option<Duration> {
+    let ms: u64 = std::env::var("FAKE_CLAUDE_TASK_PROGRESS_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    (ms > 0).then(|| Duration::from_millis(ms))
 }
 
 fn end_status() -> &'static str {
@@ -51,7 +71,12 @@ fn end_status() -> &'static str {
 }
 
 impl Chat {
-    pub(super) fn background_agent(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
+    pub(super) fn background_agent(
+        &mut self,
+        acc: &mut Acc,
+        notes: &mut Vec<String>,
+        nested: bool,
+    ) -> Result<(), Stop> {
         let call = self.tool_id();
         let agent_id = format!("a{}", self.s.rng.hex(16));
         let input = json!({ "subagent_type": "Explore", "description": DESCRIPTION, "prompt": PROMPT, "run_in_background": true });
@@ -61,25 +86,58 @@ impl Chat {
             "tool_use",
             1,
         )?;
+        let run_id = format!("run_{}", self.s.rng.hex(8));
         self.system(json!({
-            "subtype": "task_started", "task_id": agent_id, "tool_use_id": call, "description": DESCRIPTION,
+            "subtype": "task_started", "task_id": agent_id, "run_id": run_id, "tool_use_id": call, "description": DESCRIPTION,
             "task_type": "local_agent", "subagent_type": "Explore", "prompt": PROMPT, "is_backgrounded": true, "spawn_depth": 1
         }));
-        let output_file = std::env::temp_dir()
-            .join("claude")
-            .join(&self.s.session_id)
-            .join("tasks")
-            .join(format!("{agent_id}.output"))
-            .to_string_lossy()
-            .into_owned();
+        let output_file = self.task_output_path(&agent_id);
         let now = Instant::now();
         self.background.push(Background {
             task_id: agent_id.clone(),
             tool_use_id: call.clone(),
+            run_id,
             output_file: output_file.clone(),
             started: now,
             due: now + idle_time(),
+            progress: progress_interval().map(|d| now + d),
+            reports: 0,
+            parent: None,
+            description: DESCRIPTION,
         });
+        if nested {
+            // The background agent's own Agent call: a child task one level down, keyed by
+            // its parent's task id (orchestration.md §2.1).
+            let child_call = self.tool_id();
+            let child = format!("a{}", self.s.rng.hex(16));
+            let msg = self.s.assistant_message(
+                json!([{ "type": "tool_use", "id": child_call, "name": "Agent",
+                         "input": { "subagent_type": "Explore", "description": CHILD_DESCRIPTION, "prompt": "Read every Cargo.toml" } }]),
+                "tool_use",
+                0,
+            );
+            let uuid = self.s.uuid();
+            emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": call, "agent_id": agent_id,
+                          "session_id": self.s.session_id, "uuid": uuid }));
+            let child_run = format!("run_{}", self.s.rng.hex(8));
+            self.system(json!({
+                "subtype": "task_started", "task_id": child, "run_id": child_run, "tool_use_id": child_call,
+                "description": CHILD_DESCRIPTION, "task_type": "local_agent", "subagent_type": "Explore",
+                "is_backgrounded": true, "spawn_depth": 2, "parent_task_id": agent_id
+            }));
+            self.background.push(Background {
+                task_id: child.clone(),
+                tool_use_id: child_call,
+                run_id: child_run,
+                output_file: self.task_output_path(&child),
+                started: now,
+                due: now + idle_time() / 2,
+                progress: None,
+                reports: 0,
+                parent: Some(agent_id.clone()),
+                description: CHILD_DESCRIPTION,
+            });
+        }
         self.background_set();
         let text = format!(
             "Async agent launched successfully.\nagentId: {agent_id}\nThe agent is working in the background. You will be notified automatically when it completes."
@@ -92,53 +150,147 @@ impl Chat {
             json!({ "status": "async_launched", "isAsync": true, "agentId": agent_id, "description": DESCRIPTION,
                     "prompt": PROMPT, "outputFile": output_file, "canReadOutputFile": true }),
         );
-        log("background_agent", json!({ "task_id": agent_id }));
+        log("background_agent", json!({ "task_id": agent_id, "nested": nested }));
         notes.push("An Explore agent maps the crates in the background.".into());
         Ok(())
     }
 
-    /// When the next background agent ends, if one runs.
-    pub(in crate::chat) fn background_due(&self) -> Option<Instant> {
-        self.background.iter().map(|b| b.due).min()
+    /// Where a task's output goes: `<CLAUDE_CODE_TMPDIR>\claude\<hash>\<session>\tasks\<id>.output`
+    /// (B2 BG-47; the hash is the fake's), the system temp folder without the variable.
+    pub(in crate::chat) fn task_output_path(&self, task_id: &str) -> String {
+        let tmp =
+            std::env::var_os("CLAUDE_CODE_TMPDIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        tmp.join("claude")
+            .join("fake-project")
+            .join(&self.s.session_id)
+            .join("tasks")
+            .join(format!("{task_id}.output"))
+            .to_string_lossy()
+            .into_owned()
     }
 
-    /// Ends the background agents that are due (every one with `all`, at the end of input).
+    /// When the next background agent reports or ends, if one runs.
+    pub(in crate::chat) fn background_due(&self) -> Option<Instant> {
+        self.background.iter().flat_map(|b| [Some(b.due), b.progress]).flatten().min()
+    }
+
+    /// Sends the progress that is due, then ends the background agents that are due (every
+    /// one with `all`, at the end of input).
     pub(in crate::chat) fn finish_background(&mut self, all: bool) {
         let now = Instant::now();
+        self.report_progress(now);
         let (due, rest): (Vec<Background>, Vec<Background>) =
             std::mem::take(&mut self.background).into_iter().partition(|b| all || b.due <= now);
         self.background = rest;
-        for b in due {
-            self.end_background(&b);
+        // Children first: a parent's end comes after its child's.
+        let (children, parents): (Vec<Background>, Vec<Background>) = due.into_iter().partition(|b| b.parent.is_some());
+        for b in children.iter().chain(&parents) {
+            self.end_background(b);
+        }
+        if self.background.is_empty() && !self.in_turn && self.queue.is_empty() && !all {
+            self.session_state("idle");
         }
     }
 
+    /// `system/task_progress` of each running agent whose report is due (shape: TS:5698-5716,
+    /// `usage {total_tokens, tool_uses, duration_ms}`, `last_tool_name`).
+    fn report_progress(&mut self, now: Instant) {
+        let Some(every) = progress_interval() else { return };
+        let mut frames = Vec::new();
+        for b in &mut self.background {
+            if b.progress.is_some_and(|t| t <= now) {
+                b.reports += 1;
+                b.progress = Some(now + every);
+                frames.push(json!({
+                    "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
+                    "description": b.description, "subagent_type": "Explore", "last_tool_name": "Read",
+                    "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": b.started.elapsed().as_millis() as u64 }
+                }));
+            }
+        }
+        for f in frames {
+            self.system(f);
+        }
+    }
+
+    /// Ends a background agent at once as `stopped` (a `stop_task`, or an interrupt without
+    /// `perTaskStopAffordance`): `task_updated` (`killed`), `task_notification` (`stopped`),
+    /// the smaller set; no notification turn. Its children end first. False when no agent
+    /// has that id.
+    pub(in crate::chat) fn stop_background(&mut self, task_id: &str, why: &str) -> bool {
+        let Some(at) = self.background.iter().position(|b| b.task_id == task_id) else { return false };
+        let children: Vec<String> = self
+            .background
+            .iter()
+            .filter(|b| b.parent.as_deref() == Some(task_id))
+            .map(|b| b.task_id.clone())
+            .collect();
+        for c in children {
+            self.stop_background(&c, why);
+        }
+        let at = self.background.iter().position(|b| b.task_id == task_id).unwrap_or(at);
+        let b = self.background.remove(at);
+        let ms = b.started.elapsed().as_millis() as u64;
+        self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": { "status": "killed" } }));
+        self.system(json!({
+            "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
+            "status": "stopped", "output_file": b.output_file, "summary": format!("Agent \"{}\" was stopped", b.description),
+            "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": ms }
+        }));
+        self.background_set();
+        log("background_agent_stopped", json!({ "task_id": b.task_id, "why": why }));
+        true
+    }
+
+    /// Whether a background agent (or a child of one) has this task id.
+    pub(in crate::chat) fn has_background(&self, task_id: &str) -> bool {
+        self.background.iter().any(|b| b.task_id == task_id)
+    }
+
+    /// The ids of the top-level background agents that run.
+    pub(in crate::chat) fn background_ids(&self) -> Vec<String> {
+        self.background.iter().filter(|b| b.parent.is_none()).map(|b| b.task_id.clone()).collect()
+    }
+
     fn end_background(&mut self, b: &Background) {
-        // The subagent's own work, then its task's end.
-        let read = self.tool_id();
-        let input = json!({ "file_path": self.s.cwd.join("Cargo.toml").to_string_lossy() });
-        let msg = self.s.assistant_message(
-            json!([{ "type": "tool_use", "id": read, "name": "Read", "input": input }]),
-            "tool_use",
-            0,
-        );
-        let uuid = self.s.uuid();
-        emit(&json!({ "type": "assistant", "message": msg, "parent_tool_use_id": b.tool_use_id, "agent_id": b.task_id,
-                      "session_id": self.s.session_id, "uuid": uuid }));
-        let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
-        self.tool_result(&read, json!(content), false, Some(&b.tool_use_id), super::results::read_text(&path, content));
+        if b.parent.is_none() {
+            // The subagent's own work, then its task's end.
+            let read = self.tool_id();
+            let input = json!({ "file_path": self.s.cwd.join("Cargo.toml").to_string_lossy() });
+            let msg = self.s.assistant_message(
+                json!([{ "type": "tool_use", "id": read, "name": "Read", "input": input }]),
+                "tool_use",
+                0,
+            );
+            let uuid = self.s.uuid();
+            emit(
+                &json!({ "type": "assistant", "message": msg, "parent_tool_use_id": b.tool_use_id, "agent_id": b.task_id,
+                          "session_id": self.s.session_id, "uuid": uuid }),
+            );
+            let (path, content) = (input["file_path"].as_str().unwrap_or("Cargo.toml").to_string(), "1\t[workspace]\n");
+            self.tool_result(
+                &read,
+                json!(content),
+                false,
+                Some(&b.tool_use_id),
+                super::results::read_text(&path, content),
+            );
+        }
         let status = end_status();
         let ms = b.started.elapsed().as_millis() as u64;
-        self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "patch": { "status": status } }));
-        let summary = format!("Agent \"{DESCRIPTION}\" {status}");
+        self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": { "status": status } }));
+        let summary = format!("Agent \"{}\" {status}", b.description);
         self.system(json!({
-            "subtype": "task_notification", "task_id": b.task_id, "tool_use_id": b.tool_use_id, "status": status,
+            "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id, "status": status,
             "output_file": b.output_file, "summary": summary,
             "usage": { "total_tokens": 1200, "tool_uses": 1, "duration_ms": ms }
         }));
         self.background_set();
-        log("background_agent_ended", json!({ "task_id": b.task_id, "status": status, "turn": !self.eof }));
-        if !self.eof {
+        log(
+            "background_agent_ended",
+            json!({ "task_id": b.task_id, "status": status, "turn": !self.eof && b.parent.is_none() }),
+        );
+        if !self.eof && b.parent.is_none() {
             self.notification_turn(b, status, &summary);
         }
     }
@@ -148,7 +300,8 @@ impl Chat {
         let started = Instant::now();
         self.in_turn = true;
         self.interrupted = false;
-        let origin = json!({ "kind": "task-notification" });
+        self.session_state("running");
+        let origin = json!({ "kind": "task-notification", "runId": b.run_id });
         let note = format!(
             "<task-notification>\n<task-id>{}</task-id>\n<tool-use-id>{}</tool-use-id>\n<status>{status}</status>\n<summary>{summary}</summary>\n</task-notification>",
             b.task_id, b.tool_use_id
@@ -183,13 +336,20 @@ impl Chat {
         let mut tasks: Vec<Value> = self
             .background
             .iter()
-            .map(|b| json!({ "task_id": b.task_id, "task_type": "local_agent", "subagent_type": "Explore", "description": DESCRIPTION }))
+            .map(|b| {
+                let mut t = json!({ "task_id": b.task_id, "run_id": b.run_id, "task_type": "local_agent",
+                                    "subagent_type": "Explore", "description": b.description });
+                if let Some(p) = &b.parent {
+                    t["parent_task_id"] = json!(p);
+                }
+                t
+            })
             .collect();
         tasks.extend(self.live_tasks.iter().cloned());
         self.system(json!({ "subtype": "background_tasks_changed", "tasks": tasks }));
     }
 
-    fn system(&mut self, mut v: Value) {
+    pub(in crate::chat) fn system(&mut self, mut v: Value) {
         v["type"] = json!("system");
         v["session_id"] = json!(self.s.session_id);
         v["uuid"] = json!(self.s.uuid());

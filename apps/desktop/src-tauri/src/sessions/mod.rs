@@ -40,7 +40,7 @@ pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
-mod tasks;
+pub(crate) mod tasks;
 
 use lifecycle::{open_or_reopen, title_from};
 use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
@@ -360,6 +360,12 @@ mod tests {
             ".handle.stop(",
             ".handle.answer(",
             ".chat.close_idle(",
+            ".chat.evict(",
+            ".chat.stop_task(",
+            ".chat.background(",
+            ".chat.task_output(",
+            ".chat.cancel_queued(",
+            "ViewOpen::visible(",
             ".chat.set_bypass_opt_in(",
         ];
         let sources = production_sources();

@@ -87,6 +87,9 @@ function notes(): ChatItem[] {
       ev('permissionDenied', { toolUseId: 'x', toolName: 'Bash', reasonType: 'classifier', reason: 'Risky' }),
       ev('permissionDenied', { toolUseId: 'y', toolName: 'Read', reasonType: 'rule', reason: 'Deny rule' }),
       ev('turnFailed', { subtype: 'error_max_budget_usd', message: 'Budget reached' }),
+      // W2-10: a chat held open by background work, and one closed to make room.
+      ev('idleCeilingHeld', { reasons: ['schedule'], until: 5 }),
+      ev('chatEvicted', { forSessionId: 's2', forTitle: 'Fix the build' }),
     ),
   );
   return t.items;
@@ -108,7 +111,7 @@ const buttons = (html: string): string[] =>
 describe('C5: notes offer no account', () => {
   it('every warning, refusal, credits, limit, classifier and denial note renders no account action', () => {
     const items = notes();
-    expect(items.length).toBe(WARNINGS.length + 1 + 2 + 2 + 2 + 1);
+    expect(items.length).toBe(WARNINGS.length + 1 + 2 + 2 + 2 + 1 + 2);
     for (const item of items) {
       const html = markup(item);
       expect(html, item.kind).not.toMatch(ACCOUNT_ACTIONS);
@@ -159,7 +162,7 @@ describe('C5: notes offer no account', () => {
  * lists it here.
  */
 const SCANNED =
-  /\/(session\/[^/]*Refusal|chat\/rows\/(NoteRow|DenialRow|TailRow|ToolRow|ToolDetails)|chat\/panel\/UsageTab|Notices|WarningsButton)\.svelte$/u;
+  /\/(session\/[^/]*Refusal|chat\/rows\/(NoteRow|DenialRow|TailRow|ToolRow|ToolDetails)|chat\/panel\/UsageTab|chat\/StopConfirm|Notices|WarningsButton)\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|[Ff]ork)[^;]*;/u;
@@ -173,7 +176,7 @@ describe('C5: the note components import no account picker or fork entry', () =>
 
   it('scans each of them', () => {
     const scanned = Object.keys(sources).filter((f) => SCANNED.test(f));
-    expect(scanned.length).toBeGreaterThanOrEqual(8);
+    expect(scanned.length).toBeGreaterThanOrEqual(9);
     for (const file of scanned) {
       expect(sources[file], file).not.toMatch(ACCOUNT_IMPORTS);
       expect(sources[file], file).not.toMatch(/\bfork\b/iu);

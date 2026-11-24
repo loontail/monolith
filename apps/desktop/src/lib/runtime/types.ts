@@ -26,6 +26,7 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  BackgroundResult,
   BypassResult,
   CommandErrorKind,
   EventKind,
@@ -48,6 +49,7 @@ export type {
   SignInState,
   StopIdleResult,
   StopResult,
+  TaskOutputView,
   TerminalInfo,
   TerminalKind,
   Timestamp,

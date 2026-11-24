@@ -2,15 +2,18 @@
   // A subagent ("Agent · Explore · Find the PTY code"): a collapsible block that holds its
   // own rows, with a live count of its tool calls while it runs, and its report at the end.
   // One launched in the background reads "Running in background" until its task ends, then
-  // its task's status and summary (CU-05; docs/design/activity.md).
+  // its task's status and summary (CU-05; docs/design/activity.md), and has a small Stop
+  // (`session_stop_task`, only on the click; W2-10's minimum until W3-01a's Activity).
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleX from '@lucide/svelte/icons/circle-x';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Square from '@lucide/svelte/icons/square';
   import { untrack } from 'svelte';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { chatRows, type SubagentItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ChatRowView from './ChatRowView.svelte';
 
@@ -21,18 +24,30 @@
   let reportOpen = $state(false);
 
   let rows = $derived(open ? chatRows(item.children) : []);
+  // The chat that runs this background agent, and its task (the Stop needs both).
+  let owner = $derived(item.backgrounded ? sessions.taskOwner(item.taskId, item.key) : null);
+  let task = $derived(owner?.parts.activity.taskOf(item.taskId, item.key) ?? null);
+  let canStop = $derived(!!owner && !!task && task.status === 'running' && owner.running);
+  let stopping = $derived(!!task && !!owner?.parts.activity.stopping.includes(task.taskId));
+
+  function stop(): void {
+    if (owner && task) void sessions.stopTask(owner.id, task.taskId);
+  }
   let report = $derived(item.result?.text.trim() ?? '');
 </script>
 
 <div
-  class="overflow-hidden rounded-xl border border-border bg-card/60"
+  class="relative overflow-hidden rounded-xl border border-border bg-card/60"
   data-subagent
   data-phase={item.phase}
   data-background={item.background ? (item.taskStatus ?? 'running') : undefined}
 >
   <button
     type="button"
-    class="group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-[13px] transition-colors duration-150 hover:bg-hover"
+    class={cn(
+      'group/agent flex h-10 w-full min-w-0 items-center gap-2.5 px-3 text-left text-[13px] transition-colors duration-150 hover:bg-hover',
+      canStop && 'pr-[76px]',
+    )}
     aria-expanded={open}
     onclick={() => (open = !open)}
   >
@@ -86,6 +101,19 @@
       class={cn('size-3.5 shrink-0 text-faint transition-transform duration-150', open && 'rotate-90')}
     />
   </button>
+  {#if canStop}
+    <button
+      type="button"
+      class="absolute top-2 right-2.5 flex h-6 items-center gap-1 rounded-md border border-border-strong px-2 text-[11.5px] text-muted-foreground transition-colors duration-150 hover:bg-hover hover:text-foreground disabled:opacity-40"
+      title={t('activity.stop.hint')}
+      aria-label={t('activity.stop.hint')}
+      disabled={stopping}
+      data-task-stop
+      onclick={stop}
+    >
+      <Square class="size-3" />{t('activity.stop')}
+    </button>
+  {/if}
   {#if open}
     <div class="border-t border-border px-3 pt-1.5 pb-2.5">
       {#if rows.length === 0 && item.phase === 'running'}
