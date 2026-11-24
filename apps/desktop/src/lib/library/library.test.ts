@@ -302,9 +302,17 @@ describe('nothing runs before a click (C4, C12)', () => {
       lines.forEach((line, i) => {
         if (!calls.test(line)) return;
         seen += 1;
-        // The call takes the DOM event of an `onclick` on this line or just above it.
-        expect(line, `${name}:${i + 1}`).toMatch(/\be\)/u);
-        expect(lines.slice(Math.max(0, i - 3), i + 1).join('\n'), `${name}:${i + 1}`).toContain('onclick=');
+        // The call takes the DOM event: of an `onclick` on this line or just above it, or of a
+        // named handler whose only use is an `onclick`.
+        const where = `${name}:${i + 1}`;
+        expect(line, where).toMatch(/\be\)/u);
+        const above = lines.slice(Math.max(0, i - 6), i + 1);
+        const handler = /function (\w+)\(e: MouseEvent\)/u.exec(above.join('\n'))?.[1];
+        if (handler) {
+          const uses = lines.filter((l) => l.includes(handler));
+          expect(uses, where).toHaveLength(2);
+          expect(uses[1], where).toContain(`onclick={${handler}}`);
+        } else expect(above.slice(-4).join('\n'), where).toContain('onclick=');
       });
     }
     expect(seen).toBeGreaterThanOrEqual(8);

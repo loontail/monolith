@@ -10,7 +10,7 @@
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
-  import { commandLine } from '$lib/library/model';
+  import { commandWords } from '$lib/library/model';
   import type { LibraryAction, LibraryScope } from '$lib/library/port';
   import { app, library, ui } from '$lib/stores';
 
@@ -18,7 +18,13 @@
   let flow = $derived(library.flow);
   let preview = $derived(flow?.preview ?? null);
   let outcome = $derived(flow?.outcome ?? null);
-  let shown = $derived(flow?.phase === 'shown' ? (outcome?.shownCommand ?? null) : null);
+  // The declared command stays on screen while the default login is asked once more about it.
+  let accepting = $derived(flow?.action.kind === 'install' && !!flow.action.acceptSha256);
+  let shown = $derived(
+    flow?.phase === 'shown' || (flow?.phase === 'ownSetup' && accepting)
+      ? (outcome?.shownCommand ?? null)
+      : null,
+  );
   let cancel: HTMLElement | null = $state(null);
 
   const subject = (a: LibraryAction) =>
@@ -54,6 +60,15 @@
   );
   let hasProjectScope = $derived(!!preview?.folderPath);
   let pluginChange = $derived(flow ? 'id' in flow.action : false);
+
+  /** After an install with options still unset: its options instead of this dialog. */
+  function configureNow(e: MouseEvent): void {
+    if (flow?.action.kind !== 'install') return;
+    // Read before the dialog closes: `flow` is gone afterwards.
+    const { action, projectId: project } = flow;
+    library.cancelFlow();
+    void library.openOptions(action.id, project, e);
+  }
 
   function onOpenChange(next: boolean): void {
     if (!next) library.cancelFlow();
@@ -94,8 +109,29 @@
         <p class="text-[12.5px] text-muted-foreground">{t('library.review.loading')}</p>
       {/if}
 
-      {#if preview && flow.phase !== 'loading' && flow.phase !== 'done' && flow.phase !== 'failed'}
-        {#if flow.phase === 'review' && flow.action.kind === 'install'}
+      {#if shown}
+        {#if shown.matched === false}
+          <p class="text-[12.5px] text-state-attention" role="alert">{t('library.shownAgain')}</p>
+        {/if}
+        <pre
+          class="max-h-56 overflow-auto rounded-lg border border-border-strong bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+          dir="ltr"
+          data-shown-command>{shown.command}</pre>
+        {#if outcome?.message}
+          <p class="text-[12px] leading-4.5 whitespace-pre-wrap text-muted-foreground select-text">
+            {outcome.message}
+          </p>
+        {/if}
+        {#if shown.hiddenCharacters}
+          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownHidden')}</p>
+        {/if}
+        {#if shown.truncated}
+          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownTruncated')}</p>
+        {/if}
+      {/if}
+
+      {#if preview && flow.phase !== 'loading' && flow.phase !== 'done' && flow.phase !== 'failed' && !shown?.truncated}
+        {#if flow.phase === 'review' && flow.action.kind === 'install' && projectId}
           <fieldset class="flex flex-col gap-1 text-[12.5px] text-body">
             <legend class="mb-1 text-[12px] text-muted-foreground">{t('library.review.scope')}</legend>
             {#each [['user', t('library.review.scopeUser')], ['local', t( 'library.review.scopeLocal', { project: projectName } )], ['project', t( 'library.review.scopeProject', { project: projectName } )]] as [scope, text] (scope)}
@@ -141,14 +177,16 @@
 
         <div class="flex flex-col gap-1">
           <p class="text-[12px] text-muted-foreground">
-            {t('library.review.runs')},
+            {t(shown ? 'library.shownRuns' : 'library.review.runs')},
             {hasProjectScope
               ? t('library.review.project', { path: preview.folderPath ?? '' })
               : t('library.review.account')}:
           </p>
           <pre
-            class="overflow-x-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 break-all whitespace-pre-wrap text-foreground select-text"
-            data-command-line>{commandLine(preview)}</pre>
+            class="overflow-x-auto rounded-lg border border-border bg-code px-3 py-2 font-mono text-[12px] leading-5 wrap-anywhere whitespace-pre-wrap text-foreground select-text"
+            data-command-line>{#each commandWords(preview) as word, i (i)}{i > 0 ? ' ' : ''}<span
+                class="inline-block max-w-full">{word}</span
+              >{/each}</pre>
           <p class="text-[12px] leading-4.5 text-muted-foreground">
             {t('library.review.writes', { files: writes })}.
             {#if preview.network}{t('library.review.network')}{/if}
@@ -170,30 +208,6 @@
           <LoaderCircle class="size-3.5 shrink-0 animate-spin" />{t('library.running')}
           {t('library.runningNote')}
         </p>
-      {/if}
-
-      {#if shown}
-        {#if shown.matched === false}
-          <p class="text-[12.5px] text-state-attention" role="alert">{t('library.shownAgain')}</p>
-        {/if}
-        <pre
-          class="max-h-56 overflow-auto rounded-lg border border-border-strong bg-code px-3 py-2 font-mono text-[12px] leading-5 break-all whitespace-pre-wrap text-foreground select-text"
-          dir="ltr"
-          data-shown-command>{shown.command}</pre>
-        {#if outcome?.message}
-          <p class="text-[12px] leading-4.5 whitespace-pre-wrap text-muted-foreground select-text">
-            {outcome.message}
-          </p>
-        {/if}
-        <p class="text-[11.5px] leading-4.5 text-faint select-text">
-          {t('library.shownHash', { hash: shown.sha256 })}
-        </p>
-        {#if shown.hiddenCharacters}
-          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownHidden')}</p>
-        {/if}
-        {#if shown.truncated}
-          <p class="text-[12.5px] text-state-error" role="alert">{t('library.shownTruncated')}</p>
-        {/if}
       {/if}
 
       {#if flow.phase === 'done' && outcome}
@@ -266,17 +280,7 @@
           </Button>
         {/if}
         {#if flow.phase === 'done' && flow.action.kind === 'install' && outcome?.unsetOptionCount}
-          {@const id = flow.action.id}
-          {@const project = flow.projectId}
-          <Button
-            variant="outline"
-            size="sm"
-            onclick={(e) => {
-              library.cancelFlow();
-              void library.openOptions(id, project, e);
-            }}
-            data-configure-now
-          >
+          <Button variant="outline" size="sm" onclick={configureNow} data-configure-now>
             {t('library.plugin.configure')}
           </Button>
         {/if}

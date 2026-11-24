@@ -87,7 +87,11 @@
       </p>
     {/if}
 
-    <Tabs.Root value={library.tab} onValueChange={(v) => (library.tab = v as LibraryTab)}>
+    <Tabs.Root
+      value={library.tab}
+      onValueChange={(v) => (library.tab = v as LibraryTab)}
+      class="flex min-w-0 flex-col"
+    >
       <Tabs.List
         class="mb-3 gap-0.5 overflow-x-auto border-b border-border pb-1.5"
         aria-label={t('library.tabs')}
@@ -100,7 +104,9 @@
       </Tabs.List>
       {#each LIBRARY_TABS as tab (tab.id)}
         <Tabs.Content value={tab.id}>
-          {#if tab.id === 'library'}<CatalogTab {locked} />
+          <!-- Only the open tab exists: a hidden one would still be in the page. -->
+          {#if library.tab !== tab.id}{''}
+          {:else if tab.id === 'library'}<CatalogTab {locked} />
           {:else if tab.id === 'plugins'}<PluginsTab {locked} />
           {:else if tab.id === 'marketplaces'}<MarketplacesTab {locked} />
           {:else if tab.id === 'servers'}<ServersTab />

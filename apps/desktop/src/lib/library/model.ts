@@ -125,9 +125,13 @@ export function enabledBy(
 }
 
 /** The command a preview shows, quoted only for reading (it never goes through a shell). */
-export function commandLine(p: Pick<LibraryPreview, 'program' | 'args'>): string {
+export function commandWords(p: Pick<LibraryPreview, 'program' | 'args'>): string[] {
   const show = (a: string) => (a !== '' && !/[\s"'`]/u.test(a) ? a : JSON.stringify(a));
-  return [p.program, ...p.args].map(show).join(' ');
+  return [p.program, ...p.args].map(show);
+}
+
+export function commandLine(p: Pick<LibraryPreview, 'program' | 'args'>): string {
+  return commandWords(p).join(' ');
 }
 
 /** The lists after a change Dardanus made, without asking the CLI again. */
