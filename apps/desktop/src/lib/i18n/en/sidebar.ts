@@ -21,6 +21,7 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'project.noChats': 'No chats yet',
   'project.working': '{count} working',
   'project.waiting': '{count} need you',
+  'project.failed': '{count} failed',
   'project.showAll': 'Show all ({count})',
   'project.showFewer': 'Show fewer',
   'project.reveal': 'Open in Explorer',
@@ -43,6 +44,9 @@ export const sidebar = area(['sidebar.', 'project.', 'chat.state.'], {
   'chat.state.working': 'Working',
   'chat.state.attention': 'Needs you',
   'chat.state.error': 'Error',
-  'chat.state.done': 'Done',
+  'chat.state.interrupted': 'Interrupted',
+  'chat.state.interruptedHint': 'Interrupted: Dardanus closed during its turn. Your next message resumes it.',
+  'chat.state.result': 'New result',
+  'chat.state.resultHint': 'New result, not opened yet',
   'chat.state.idle': 'Idle',
 });

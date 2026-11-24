@@ -12,6 +12,7 @@ import type { MockArea } from './registry';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
+import { states } from './states';
 import { trust } from './trust';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
@@ -25,6 +26,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   cards,
   trust,
   settings,
+  // Last: it sets the sidebar's statuses after the other areas recorded their histories.
+  states,
 };
 
 /** Every flag the mocks understand (unknown ones are ignored), besides `open:` and `panel:`. */

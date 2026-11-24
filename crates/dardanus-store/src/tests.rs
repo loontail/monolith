@@ -508,6 +508,38 @@ fn list_sessions_projection_joins_counts_and_orders_by_activity() -> TestResult 
     let s2 = &rows[2];
     assert_eq!(s2.last_event_at, None);
     assert_eq!(s2.project_path, PathBuf::from(r"D:\src\tool"));
+    assert!(rows.iter().all(|row| !row.interrupted));
+    Ok(())
+}
+
+#[test]
+fn list_sessions_says_when_an_app_exit_cut_a_turn() -> TestResult {
+    let store = seeded()?;
+    let status = |session: &str, ts: i64, payload: serde_json::Value| -> Result<u64> {
+        let mut e = Event::new(sid(session), Timestamp(ts), EventKind::StatusChanged, EventSource::App, payload);
+        store.append_event(&mut e)
+    };
+    let interrupted = |store: &Store| -> Result<Vec<(String, bool)>> {
+        let rows = store.list_sessions(&SessionFilter::default())?;
+        let mut out: Vec<(String, bool)> = rows.into_iter().map(|r| (r.session.id.0, r.interrupted)).collect();
+        out.sort();
+        Ok(out)
+    };
+    // s1: the startup pass ended a turn; s2: it ended a chat idle at its prompt; s3: the
+    // user's Stop, after an earlier app exit that cut a turn.
+    status("s1", 10, json!({ "state": "working", "status": { "state": "working" } }))?;
+    status("s1", 11, json!({ "state": "exited", "reason": "appExit", "interrupted": true }))?;
+    store.append_event(&mut event("s1", 12, EventKind::ProcessExited))?;
+    status("s2", 10, json!({ "state": "exited", "reason": "appExit", "interrupted": false }))?;
+    status("s3", 10, json!({ "state": "exited", "reason": "appExit", "interrupted": true }))?;
+    status("s3", 20, json!({ "state": "exited", "reason": null }))?;
+    for id in ["s1", "s2", "s3"] {
+        store.set_session_status(&sid(id), SessionStatus::Exited)?;
+    }
+    assert_eq!(interrupted(&store)?, [("s1".into(), true), ("s2".into(), false), ("s3".into(), false)]);
+    // A chat that runs again is no longer interrupted, whatever its log says.
+    store.set_session_status(&sid("s1"), SessionStatus::Working)?;
+    assert!(interrupted(&store)?.iter().all(|(_, flag)| !flag));
     Ok(())
 }
 

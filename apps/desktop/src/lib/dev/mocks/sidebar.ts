@@ -22,6 +22,8 @@ export interface MockChat {
   minutesAgo: number;
   /** A chat from the terminal days (read-only now). */
   transport?: 'pty' | 'streamJson';
+  /** An app exit cut its turn (the startup pass); its status is `exited`. */
+  interrupted?: boolean;
 }
 
 export const CHATS: MockChat[] = [
@@ -104,6 +106,7 @@ export function listItem(
     lastEventAt: now - chat.minutesAgo * MINUTE,
     openInteractions: open,
     runningSubagents: 0,
+    interrupted: chat.interrupted === true,
   };
 }
 

@@ -7,12 +7,15 @@ import {
   defaultProfile,
   inkOn,
   initials,
-  loginState,
   projectChatCount,
+  rowState,
   safeColor,
   visibleChats,
   VISIBLE_CHATS,
+  waitingProjects,
 } from './chats';
+import { viewFromProfile } from './accounts/model';
+import type { ProfileView } from './runtime/types';
 import { nextPrerequisite } from './prerequisites';
 import { chat, profile, project } from './testing';
 
@@ -63,8 +66,41 @@ describe('chatState', () => {
     expect(chatState({ state: 'background' })).toBe('working');
     expect(chatState({ state: 'blocked', kind: 'question' })).toBe('attention');
     expect(chatState({ state: 'failed' })).toBe('error');
-    expect(chatState({ state: 'exited' })).toBe('done');
+    // A chat without a process is idle, not done: its next message resumes it (UX-P1-done).
+    expect(chatState({ state: 'exited' })).toBe('idle');
     expect(chatState({ state: 'idle' })).toBe('idle');
+  });
+
+  it('gives each row one state, in order of what the user must do', () => {
+    const exited = { status: { state: 'exited' as const } };
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }))).toBe('working');
+    expect(rowState(chat('a', 'p', { status: { state: 'blocked', kind: 'dialog' } }))).toBe('attention');
+    // An open card needs the user even before the status says so.
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }, 0, { openInteractions: 1 }))).toBe(
+      'attention',
+    );
+    expect(rowState(chat('a', 'p', { status: { state: 'failed' } }, 0, { openInteractions: 1 }))).toBe(
+      'error',
+    );
+    expect(rowState(chat('a', 'p', exited))).toBe('idle');
+    expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }))).toBe('interrupted');
+    // Only an exited chat can be interrupted (a later run clears it).
+    expect(rowState(chat('a', 'p', {}, 0, { interrupted: true }))).toBe('idle');
+    expect(rowState(chat('a', 'p'), true)).toBe('result');
+    expect(rowState(chat('a', 'p', exited), true)).toBe('result');
+    expect(rowState(chat('a', 'p', exited, 0, { interrupted: true }), true)).toBe('interrupted');
+    expect(rowState(chat('a', 'p', { status: { state: 'working' } }), true)).toBe('working');
+  });
+
+  it('lists the projects with a waiting chat', () => {
+    const items = [
+      chat('a', 'p1', { status: { state: 'blocked', kind: 'question' } }),
+      chat('b', 'p2', {}, 0, { openInteractions: 2 }),
+      chat('c', 'p3', { status: { state: 'blocked', kind: 'question' }, archived: true }),
+      chat('d', 'p4', { status: { state: 'working' } }),
+    ];
+    expect([...waitingProjects(items)].sort()).toEqual(['p1', 'p2']);
+    expect(waitingProjects([]).size).toBe(0);
   });
 });
 
@@ -87,17 +123,26 @@ describe('profiles', () => {
     expect(inkOn('nope')).toBe('#fafafa');
   });
 
-  it('knows the sign-in state only from the identity pin', () => {
-    expect(loginState(profile('work1234', 'Work'))).toBe('signedIn');
-    expect(loginState(profile('home1234', 'Home', false))).toBe('notSignedIn');
-  });
-
-  it('starts new chats with the saved profile, else the first', () => {
-    const work = profile('work1234', 'Work');
-    const home = profile('home1234', 'Home');
+  it('starts new chats with the saved account unless it was removed (T4)', () => {
+    const view = (id: string, signIn: ProfileView['signIn'], removed = false): ProfileView => ({
+      ...viewFromProfile(profile(id, id)),
+      signIn,
+      removed,
+    });
+    const work = view('work1234', 'signedIn');
+    const home = view('home1234', 'signedIn');
+    const old = view('old12345', 'signedOut');
+    const gone = view('gone5678', 'signedIn', true);
     expect(defaultProfile([work, home], 'home1234')).toBe(home);
-    expect(defaultProfile([work, home], 'gone5678')).toBe(work);
     expect(defaultProfile([work, home], null)).toBe(work);
+    // A removed account is never the default, saved or not.
+    expect(defaultProfile([gone, work], 'gone5678')).toBe(work);
+    expect(defaultProfile([gone, work], null)).toBe(work);
+    expect(defaultProfile([gone], 'gone5678')).toBeNull();
+    // Without a usable saved choice, a signed-in account comes first; a signed-out choice stays.
+    expect(defaultProfile([old, home], 'missing1')).toBe(home);
+    expect(defaultProfile([old, home], 'old12345')).toBe(old);
+    expect(defaultProfile([old], null)).toBe(old);
     expect(defaultProfile([], 'home1234')).toBeNull();
   });
 });
@@ -118,9 +163,15 @@ describe('composerProject', () => {
 
 describe('nextPrerequisite', () => {
   it('asks for one thing at a time: an account, then a project', () => {
-    expect(nextPrerequisite(0, 0)).toBe('account');
-    expect(nextPrerequisite(0, 3)).toBe('account');
-    expect(nextPrerequisite(1, 0)).toBe('project');
-    expect(nextPrerequisite(2, 1)).toBeNull();
+    const live = { removed: false };
+    expect(nextPrerequisite([], 0)).toBe('account');
+    expect(nextPrerequisite([], 3)).toBe('account');
+    expect(nextPrerequisite([live], 0)).toBe('project');
+    expect(nextPrerequisite([live, live], 1)).toBeNull();
+  });
+
+  it('asks for an account when only removed ones remain (T4)', () => {
+    expect(nextPrerequisite([{ removed: true }, { removed: true }], 2)).toBe('account');
+    expect(nextPrerequisite([{ removed: true }, { removed: false }], 2)).toBeNull();
   });
 });

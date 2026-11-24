@@ -1032,6 +1032,8 @@ export type SessionListItem_Deserialize = {
 	lastEventAt?: Timestamp | null,
 	openInteractions: number,
 	runningSubagents: number,
+	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
+	interrupted: boolean,
 };
 
 /**  One sidebar row (mirrors `dardanus_store::SessionRow`, which has no specta derive). */
@@ -1043,6 +1045,8 @@ export type SessionListItem_Serialize = {
 	lastEventAt: Timestamp | null,
 	openInteractions: number,
 	runningSubagents: number,
+	/**  An app exit cut this chat's turn or wait (the startup pass); it is exited now. */
+	interrupted: boolean,
 };
 
 /**  What `session_start` returns. */

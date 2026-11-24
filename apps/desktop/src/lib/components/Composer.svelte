@@ -11,12 +11,13 @@
   import FolderPlus from '@lucide/svelte/icons/folder-plus';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
-  import { accountState } from '$lib/accounts/model';
-  import { composerProject, defaultProfile } from '$lib/chats';
+  import { composerProject } from '$lib/chats';
   import type { DraftAttachment } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { rowSignIn } from '$lib/accounts/model';
   import { DEFAULT_OPTIONS, type ChatOptions } from '$lib/runtime/types';
   import { accounts, addAccount, app, projects, sessions, settings, ui } from '$lib/stores';
+  import AccountSignIn from './accounts/AccountSignIn.svelte';
   import OptionChips from './composer/OptionChips.svelte';
   import PromptBox from './composer/PromptBox.svelte';
   import { HOME_COMPOSER_CHIPS, type HomeChipProps } from './composer/slots';
@@ -30,10 +31,11 @@
   let attachments = $state.raw<DraftAttachment[]>([]);
   let options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
   let project = $derived(composerProject(app.projects, app.sessions, ui.composerProjectId));
-  let profile = $derived(defaultProfile(app.profiles, settings.defaultProfile));
-  let profileState = $derived(
-    profile ? accountState(accounts.view(profile.id) ?? { signIn: 'signedIn', removed: false }) : null,
-  );
+  // The live accounts with their live sign-in state (profiles.md T2): a removed account is
+  // never listed or chosen; a signed-out one is listed and reads "Sign in".
+  let account = $derived(accounts.defaultView(settings.defaultProfile));
+  let profile = $derived(account?.profile ?? null);
+  let signedIn = $derived(account ? rowSignIn(account) === 'signedIn' : false);
   let ready = $derived(sessions.available && !!project && !project.missing && !!profile);
   // The account's model catalog as its CLI last reported it (a read; empty before any chat).
   let catalog = $derived(profile ? (sessions.profileModels.get(profile.id) ?? []) : []);
@@ -141,24 +143,31 @@
             >
               <ProfileAvatar label={profile.label} color={profile.color} size={16} />
               <span class="truncate">{profile.label}</span>
-              {#if profileState && profileState !== 'signedIn'}
-                <CircleAlert
-                  class="size-3.5 shrink-0 text-state-attention"
-                  aria-label={t('account.state.needsSignIn')}
-                />
+              {#if !signedIn}
+                <CircleAlert class="size-3.5 shrink-0 text-state-attention" aria-hidden="true" />
+                <span class="sr-only">{t('account.signIn')}</span>
               {/if}
               <ChevronDown class="size-3 shrink-0 text-faint" />
             </button>
           {/snippet}
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content side="top" align="start" class="w-60">
+        <DropdownMenu.Content side="top" align="start" class="w-64">
           <DropdownMenu.Group>
             <DropdownMenu.GroupHeading>{t('home.account')}</DropdownMenu.GroupHeading>
-            {#each app.profiles as item (item.id)}
-              <DropdownMenu.Item onSelect={() => void settings.setDefaultProfile(item.id)}>
-                <ProfileAvatar label={item.label} color={item.color} size={18} />
-                <span class="min-w-0 flex-1 truncate">{item.label}</span>
-                {#if item.id === profile.id}<Check class="text-foreground" />{/if}
+            {#each accounts.live as item (item.profile.id)}
+              <DropdownMenu.Item
+                class="h-10"
+                data-account-row={item.profile.id}
+                onSelect={() => void settings.setDefaultProfile(item.profile.id)}
+              >
+                <ProfileAvatar label={item.profile.label} color={item.profile.color} size={18} />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] leading-4 text-foreground">
+                    {item.profile.label}
+                  </span>
+                  <AccountSignIn view={item} />
+                </span>
+                {#if item.profile.id === profile.id}<Check class="text-foreground" />{/if}
               </DropdownMenu.Item>
             {/each}
           </DropdownMenu.Group>

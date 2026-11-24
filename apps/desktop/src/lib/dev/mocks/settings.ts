@@ -1,8 +1,10 @@
 // DEV ONLY. The Command line settings in the dev mocks: the installed CLI and the runtime
-// status.
+// status; and the whitelisted settings (the theme, the default account), kept in memory
+// for the page.
 
+import type { SettingKey, Value } from '$lib/ipc/client';
 import type { CliInfo } from '$lib/runtime/types';
-import { ok, type MockArea } from './registry';
+import { ok, okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 function cliInfo(world: MockWorld): CliInfo {
@@ -41,6 +43,16 @@ export const settings: MockArea = {
   flags: {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
+  },
+  api: () => {
+    const values = new Map<SettingKey, Value>();
+    return {
+      settingsGet: async (key: SettingKey) => okData(values.get(key) ?? null),
+      settingsSet: async (key: SettingKey, value: Value) => {
+        values.set(key, value);
+        return okData(null);
+      },
+    };
   },
   runtime: (world) => ({
     cli: {

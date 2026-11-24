@@ -81,13 +81,13 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
   - at most 5 chats show, then "Show all (N)";
   - an empty project shows a muted "No chats yet".
 - The rows Background (N) and Archived (N) appear only when N > 0.
-- **Account footer**: avatar (initials on the profile colour), profile name and login state. With no profiles it shows an "Add account" button. Clicking opens a menu with these items:
-  - the profiles with their login state; the selected one is the default for new chats. Hard constraint 5: this is an identity choice, never a capacity switch, so the menu has no limit-driven suggestions;
+- **Account footer**, labelled "Default for new chats": avatar (initials on the profile colour), profile name and login state. With no profiles it shows an "Add account" button. Clicking opens a menu with these items:
+  - the profiles with their login state; the selected one is the default for new chats. Removed accounts are not listed and never the default; the state comes from the live view ("Signed in", or "Sign in" for any other state; W2-07b). Hard constraint 5: this is an identity choice, never a capacity switch, so the menu has no limit-driven suggestions;
   - Add account…;
   - Settings (`Ctrl+,`);
   - About Dardanus.
 - Row metrics: 32px high, 8px radius, hover white/5%, selected white/8% with full-brightness text.
-- Chat rows (wave 1, bugs-reported.md item 3): the chats of a project hang from a 1 px tree line under the centre of the folder icon, 30 px rows, with the state icon first, a 12.5 px muted title (selected: foreground and a 2 px bar on the line), and the account dot last. Project rows show the chevron (always), the folder icon and the name (13 px, weight 500); a collapsed project shows how many of its chats work or need the user.
+- Chat rows (wave 1, bugs-reported.md item 3): the chats of a project hang from a 1 px tree line under the centre of the folder icon, 30 px rows, with the state icon first, a 12.5 px muted title (selected: foreground and a 2 px bar on the line), and the account dot last. Project rows show the chevron (always), the folder icon and the name (13 px, weight 500); a collapsed project shows how many of its chats work or need the user. W2-07b: the state icon reads working, needs you, failed, interrupted (an app exit cut its turn), a new result not opened yet (a solid dot) or idle (an exited chat is idle, never done); a collapsed project also counts failed chats; a project whose chat starts waiting expands once per waiting episode, and a collapse during it stays.
 
 ### 2.3 Projects (data)
 - A project is a folder Dardanus knows. It is added by the user through the folder picker or implicitly when a chat starts in a folder. Its name defaults to the folder name and can be renamed. Paths are canonicalized and deduplicated (`find_project_by_path`).
@@ -196,7 +196,7 @@ The findings come from the Phase 1 screenshots of the empty state, the open pane
 Where the build differs from the sections above, and why:
 
 - **Command line (§2.6)** shows "Not checked yet" with a one-line note. Install detection (path, version, gate) belongs to the adapter work and has no IPC command yet, so the section has no facts to show.
-- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Dardanus), not from a live `claude auth status`, which needs the session runtime. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
+- **Accounts (§2.2, §2.6):** the login state comes from the profile's identity pin (signed in through Dardanus), not from a live `claude auth status`, which needs the session runtime. Superseded for the footer and the composer by W2-07b: they read the runtime's live view (`profiles_list`) and show nothing until it answers. "Add account" in the footer, the account menu and the home card opens Settings › Accounts, where Add stays disabled with its note.
 - **Default account:** the account chosen in the footer menu or the composer chip is saved as the new whitelisted setting `ui.defaultProfile` (a valid profile id), so the choice survives a restart.
 - **Project → account rules (§2.6)** have no working control yet, so Settings › Projects shows a one-line note instead of an empty editor.
 - **Rename** is inline in the sidebar row (Enter saves, Esc cancels). Rename in Settings › Projects closes the dialog and starts that inline rename.

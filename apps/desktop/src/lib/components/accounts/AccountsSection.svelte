@@ -22,16 +22,15 @@
     labelProblem,
     MAX_LABEL,
   } from '$lib/accounts/model';
-  import { defaultProfile } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
-  import { accounts, app, settings } from '$lib/stores';
+  import { accounts, settings } from '$lib/stores';
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
 
   const t = i18n.t;
-  let current = $derived(defaultProfile(app.profiles, settings.defaultProfile));
+  let current = $derived(accounts.defaultView(settings.defaultProfile)?.profile ?? null);
   let list = $derived(accounts.list);
   let live = $derived(accounts.canAdd);
 

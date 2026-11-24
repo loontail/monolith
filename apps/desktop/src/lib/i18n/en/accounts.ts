@@ -6,11 +6,9 @@ import { area } from './area';
 export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.add': 'Add account',
   'account.addMenu': 'Add account…',
-  'account.menu': 'Account menu',
+  'account.menuFor': 'Account menu: {label}, {state}',
+  'account.footerLabel': 'Default for new chats',
   'account.signedIn': 'Signed in',
-  'account.notSignedIn': 'Not signed in',
-  'account.defaultHint': 'New chats use this account',
-  'account.accounts': 'Accounts',
   'account.settings': 'Settings',
   'account.about': 'About Dardanus',
   'account.signIn': 'Sign in',

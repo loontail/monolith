@@ -111,8 +111,9 @@ export const accounts: MockArea = {
     world.views = world.flags.has('empty') ? [] : baseViews(world.now, world.flags.has('accounts'));
   },
   api: (world) => ({
-    listProfiles: async () =>
-      okData(world.views.filter((v) => !v.removed).map((v) => v.profile as Profile_Serialize)),
+    // As the real `list_profiles`: a removed account with chats stays in the store's list
+    // (only the runtime's views mark it removed, profiles.md T2).
+    listProfiles: async () => okData(world.views.map((v) => v.profile as Profile_Serialize)),
   }),
   runtime: (world) => ({
     profiles: {

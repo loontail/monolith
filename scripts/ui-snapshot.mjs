@@ -98,6 +98,18 @@ const openFirstChat = async (page, nth = 0) => {
 
 // Sessions UI (dev mocks). Each mock scenario is { mocks: '<flags>', run }.
 const mock = (mocks, run = async () => {}) => ({ mocks, run });
+/** Forgets the sidebar's remembered expansions and "•" marks, then loads again. */
+const freshSidebar = async (page) => {
+  await page.evaluate(() => {
+    for (const key of ['dardanus.sidebar.expanded', 'dardanus.sidebar.unseen']) localStorage.removeItem(key);
+  });
+  await page.reload({ waitUntil: 'load' });
+  await pause(page, 900);
+};
+const openAccountMenu = async (page) => {
+  await page.getByRole('button', { name: /^Account menu/ }).click();
+  await pause(page);
+};
 const typeInComposer = async (page, text) => {
   const box = page.getByRole('textbox', { name: 'Message to Claude Code' });
   await box.click();
@@ -408,6 +420,32 @@ const SCENARIOS = {
     const dardanus = page.getByRole('button', { name: 'dardanus', exact: true });
     if ((await dardanus.getAttribute('aria-expanded')) === 'true') await dardanus.click();
     await pause(page, 400);
+  }),
+  // W2-07b: row states, counts, the expand-once rule and honest account rows. "dardanus"
+  // starts collapsed and opens itself for its waiting chat; loontail-launcher stays shut.
+  'sidebar-states': mock('sidebar-states,unseen:m3', freshSidebar),
+  'sidebar-states-collapsed': mock('sidebar-states,unseen:m3', async (page) => {
+    await freshSidebar(page);
+    await page.getByRole('button', { name: 'dardanus', exact: true }).click();
+    // Away from the row (hover and focus swap its counts for its buttons); it stays shut.
+    await page.mouse.move(700, 700);
+    await page.evaluate(() => document.activeElement?.blur());
+    await pause(page, 600);
+  }),
+  'account-menu-rows': mock('accounts,sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await openAccountMenu(page);
+  }),
+  'account-footer-signin': mock('accounts,sidebar-states', async (page) => {
+    await freshSidebar(page);
+    await openAccountMenu(page);
+    await page.locator('[data-account-row="mockold1"]').click();
+    await pause(page, 400);
+    await openAccountMenu(page);
+  }),
+  'home-account-rows': mock('accounts', async (page) => {
+    await page.getByRole('button', { name: /^Account: / }).click();
+    await pause(page);
   }),
   'chat-action-error': mock('demo,action-error,open:m1', async (page) => {
     await page.getByRole('button', { name: /^Model:/ }).click();

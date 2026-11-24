@@ -76,6 +76,9 @@ pub struct SessionRow {
     pub last_event_at: Option<Timestamp>,
     pub open_interactions: u32,
     pub running_subagents: u32,
+    /// The chat is exited and its latest `statusChanged` says an app exit cut a turn or a
+    /// wait (`interrupted: true`, written by the desktop's startup pass).
+    pub interrupted: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -332,10 +335,18 @@ impl Store {
     /// or `requiresAction`.
     pub fn list_sessions(&self, filter: &SessionFilter) -> Result<Vec<SessionRow>> {
         let open = enum_text(&InteractionState::Open)?;
+        let (exited, _) = split_tagged(&SessionStatus::Exited, "state", "kind")?;
+        let (status_changed, _) = split_tagged(&dardanus_core::EventKind::StatusChanged, "type", "value")?;
         let conn = self.lock();
+        // `interrupted`: the latest status change of an exited chat (a backward walk of
+        // its log on the primary key, usually a few rows).
         let mut stmt = conn.prepare_cached(
             "SELECT s.data, p.path, pr.label, pr.color, s.last_event_at,
-                    (SELECT count(*) FROM interactions i WHERE i.session_id = s.id AND i.state = ?4)
+                    (SELECT count(*) FROM interactions i WHERE i.session_id = s.id AND i.state = ?4),
+                    CASE WHEN s.status = ?5 THEN coalesce(
+                        (SELECT json_extract(e.payload, '$.interrupted') = 1 FROM events e
+                         WHERE e.session_id = s.id AND e.kind = ?6
+                         ORDER BY e.seq DESC LIMIT 1), 0) ELSE 0 END
              FROM sessions s
              JOIN projects p ON p.id = s.project_id
              JOIN profiles pr ON pr.id = s.profile_id
@@ -349,7 +360,9 @@ impl Store {
                 filter.profile_id.as_ref().map(ProfileId::as_str),
                 filter.project_id.as_ref().map(ProjectId::as_str),
                 filter.include_archived,
-                open
+                open,
+                exited,
+                status_changed
             ],
             |row| {
                 Ok((
@@ -359,12 +372,13 @@ impl Store {
                     row.get::<_, String>(3)?,
                     row.get::<_, Option<i64>>(4)?,
                     row.get::<_, i64>(5)?,
+                    row.get::<_, i64>(6)?,
                 ))
             },
         )?;
         let mut out = Vec::new();
         for row in rows {
-            let (data, path, label, color, last_event_at, open) = row?;
+            let (data, path, label, color, last_event_at, open, interrupted) = row?;
             out.push(SessionRow {
                 session: serde_json::from_str(&data)?,
                 project_path: PathBuf::from(path),
@@ -373,6 +387,7 @@ impl Store {
                 last_event_at: last_event_at.map(Timestamp),
                 open_interactions: u32::try_from(open).unwrap_or(u32::MAX),
                 running_subagents: 0,
+                interrupted: interrupted != 0,
             });
         }
         Ok(out)

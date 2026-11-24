@@ -137,6 +137,8 @@ pub struct SessionListItem {
     pub last_event_at: Option<Timestamp>,
     pub open_interactions: u32,
     pub running_subagents: u32,
+    /// An app exit cut this chat's turn or wait (the startup pass); it is exited now.
+    pub interrupted: bool,
 }
 
 impl From<dardanus_store::SessionRow> for SessionListItem {
@@ -149,6 +151,7 @@ impl From<dardanus_store::SessionRow> for SessionListItem {
             last_event_at: row.last_event_at,
             open_interactions: row.open_interactions,
             running_subagents: row.running_subagents,
+            interrupted: row.interrupted,
         }
     }
 }
