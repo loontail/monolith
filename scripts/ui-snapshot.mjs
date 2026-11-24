@@ -328,6 +328,42 @@ const SCENARIOS = {
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
+  // W2-10: the background agent's block with its Stop.
+  'chat-bg-stop': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-subagent] [data-task-stop]').last().scrollIntoViewIfNeeded();
+    await page.locator('[data-subagent] [data-task-stop]').last().hover();
+    await pause(page, 300);
+  }),
+  // Esc while a turn runs beside a background agent: the confirm lists what ends.
+  'chat-bg-confirm': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
+    await pause(page, 1800);
+    await page.keyboard.press('Escape');
+    await pause(page, 500);
+  }),
+  // The chat menu's Stop with a background agent and a pending wakeup.
+  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
+    await pause(page, 900);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 500);
+  }),
+  // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.
+  'chat-bg-refusal': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+  }),
+  'chat-bg-refusal-confirm': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+    await page.locator('[data-refusal="backgroundWork"]').getByRole('button', { name: 'Stop' }).click();
+    await pause(page, 500);
+  }),
+  // The idle ceiling held by a wakeup (the note), and a chat closed to make room.
+  'chat-idle-held': mock('demo,bg-agent,bg-long,bg-held,open:m1', (page) => pause(page, 1200)),
+  'chat-evicted': mock('demo,bg-evicted,open:m2', (page) => pause(page, 1200)),
   'chat-streaming': mock('working,open:m1', (page) => pause(page, 2600)),
   'chat-todos-collapsed': mock('working,open:m1', async (page) => {
     await pause(page, 1500);

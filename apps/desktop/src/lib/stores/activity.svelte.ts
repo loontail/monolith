@@ -1,27 +1,64 @@
 // What a chat's CLI is doing besides the conversation, a sub-store of the session store
 // (W2-00b): API retries shown on the Working row, the runtime's warning codes of this run,
-// and its background tasks. Everything is shown, nothing acts.
+// and its background work (docs/design/activity.md).
 //
-// Background tasks (docs/design/activity.md): W2-13 keeps the minimum, the subagents an
-// Agent call launched in the background until their task ends (CU-05 = BT-13). W2-10 adds
-// the CLI's task events (started, updated, progress) and the close rules here.
+// Background work (W2-10, on W2-13's minimum): every task the chat's CLI reported (by task
+// id: shells, agents, workflows, monitors, with their run, parent, usage and end), the CLI's
+// live set (counts come from it, never from start and end pairs, brief §8.5), the pending
+// wakeups and crons, the CLI's own session state and the last "held open" note. Events
+// only update what is shown. The controls run only on the user's click: Stop on a task,
+// and the confirm that Esc and Stop open while background work runs, which writes nothing
+// until "Stop all" (orchestration P0 gap 3; L4).
 
-import type { ChatEvent, TaskEndStatus } from '$lib/chat/events';
-import type { SessionPart } from './sessionParts';
+import type { ChatEvent, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
+import type { CommandError, Result, SessionId } from '$lib/runtime/types';
+import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
-/** One background task of a chat. */
+/**
+ * `initialize.perTaskStopAffordance` (the runtime's `PER_TASK_STOP_AFFORDANCE`): off until
+ * W3-01a's visible Stop, so an interrupt ends background agents and Esc confirms first.
+ */
+export const PER_TASK_STOP_AFFORDANCE = false;
+
+/** One task of a chat's CLI. */
 export interface BackgroundTask {
   taskId: string;
-  /** The call that launched it (an Agent call's tool use id). */
+  /** The call that launched it first (an Agent call's tool use id: the block's key). */
   toolUseId: string | null;
-  kind: 'agent';
+  kind: TaskKind;
+  /** The CLI's description of it, cleaned ('' when it sent none). */
+  title: string;
+  runId: string | null;
+  parentTaskId: string | null;
+  depth: number;
+  /** It runs in the background (not the turn's own call). */
+  background: boolean;
+  /** The CLI's own housekeeping or a watcher: not counted, not listed. */
+  ambient: boolean;
   /** `running` until its task ends, then how it ended. */
   status: 'running' | TaskEndStatus;
   /** The task's one-line summary from its end. */
   summary: string | null;
+  usage: TaskUsage | null;
+  lastTool: string | null;
   startedAt: number;
   endedAt: number | null;
+}
+
+/** What a Stop stands for: the turn's interrupt, the process Stop, or ending a process
+ * that finishes background work (the `backgroundWork` refusal). */
+export type StopAction = 'interrupt' | 'stop' | 'end';
+
+/** The open confirm of Esc or Stop (it lists what ends; nothing is written meanwhile). */
+export interface StopConfirm {
+  action: StopAction;
+  tasks: BackgroundTask[];
+  /** Pending wakeups and crons (they end with the process). */
+  jobs: ScheduledJob[];
+  /** Ambient watchers that end with the process. */
+  watchers: number;
+  busy: boolean;
 }
 
 /** One chat's activity (`session.parts.activity`). */
@@ -30,14 +67,33 @@ export class SessionActivity {
   retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
   /** Runtime warning codes of this run. */
   warnings = $state.raw<string[]>([]);
-  /** Background tasks by task id (a new map on every change). */
+  /** Tasks by task id (a new map on every change). */
   // A read-only map replaced as a whole, not mutated in place.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   tasks = $state.raw<ReadonlyMap<string, BackgroundTask>>(new Map());
+  /** The CLI's live set: the listed task ids and how many ambient tasks it has. */
+  live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
+  /** Pending wakeups and crons. */
+  schedule = $state.raw<readonly ScheduledJob[]>([]);
+  /** The CLI's own session state (`session_state_changed`), when it reported one. */
+  cliState = $state<'idle' | 'running' | 'requiresAction' | null>(null);
+  /** The last note that background work holds the chat open past its idle time. */
+  held = $state.raw<{ message: string; ts: number } | null>(null);
+  /** The open Esc or Stop confirm. */
+  confirm = $state.raw<StopConfirm | null>(null);
+  /** Task ids whose Stop was clicked and has not answered yet. */
+  stopping = $state.raw<readonly string[]>([]);
+  /** Why the last task Stop failed. */
+  stopError = $state.raw<CommandError | null>(null);
 
-  /** The background tasks that still run. */
+  /** The background tasks that still run (W2-13's list; ambient ones included). */
   get running(): BackgroundTask[] {
     return [...this.tasks.values()].filter((t) => t.status === 'running');
+  }
+
+  /** What a Stop would end besides the turn: the running background tasks, not ambient. */
+  get backgroundRunning(): BackgroundTask[] {
+    return this.running.filter((t) => t.background && !t.ambient);
   }
 
   /** Changes one task (a new map, so views follow). */
@@ -48,9 +104,42 @@ export class SessionActivity {
     next.set(task.taskId, task);
     this.tasks = next;
   }
+
+  /** The task a background subagent block shows (by its task id or its Agent call). */
+  taskOf(taskId: string | null, toolUseId: string | null = null): BackgroundTask | undefined {
+    return (
+      (taskId ? this.tasks.get(taskId) : undefined) ??
+      (toolUseId ? [...this.tasks.values()].find((t) => t.toolUseId === toolUseId) : undefined)
+    );
+  }
 }
 
+const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): BackgroundTask => ({
+  taskId,
+  toolUseId: null,
+  kind: 'other',
+  title: '',
+  runId: null,
+  parentTaskId: null,
+  depth: 0,
+  background: true,
+  ambient: false,
+  status: 'running',
+  summary: null,
+  usage: null,
+  lastTool: null,
+  startedAt: ts,
+  endedAt: null,
+  ...over,
+});
+
 export class ActivityStore implements SessionPart {
+  readonly #ctx: SessionsContext | null;
+
+  constructor(ctx: SessionsContext | null = null) {
+    this.#ctx = ctx;
+  }
+
   onEvent(session: LiveSession, event: ChatEvent): void {
     const activity = session.parts.activity;
     switch (event.type) {
@@ -71,28 +160,91 @@ export class ActivityStore implements SessionPart {
         // A launch without a task id is keyed by its call (a task's end names the call too).
         const taskId = event.background?.taskId ?? (event.background ? event.toolUseId : null);
         if (!taskId) break;
+        const known = activity.tasks.get(taskId);
+        activity.put(
+          known
+            ? { ...known, background: true, toolUseId: known.toolUseId ?? event.toolUseId }
+            : newTask(taskId, event.ts, { toolUseId: event.toolUseId, kind: 'agent' }),
+        );
+        break;
+      }
+      case 'taskStarted': {
+        const known = activity.tasks.get(event.taskId);
         activity.put({
-          taskId,
-          toolUseId: event.toolUseId,
-          kind: 'agent',
+          ...(known ?? newTask(event.taskId, event.ts, {})),
+          toolUseId: known?.toolUseId ?? event.rootToolUseId,
+          kind: event.kind,
+          title: event.description || known?.title || '',
+          runId: event.runId,
+          parentTaskId: event.parentTaskId,
+          depth: event.depth,
+          background: event.background || (known?.background ?? false),
+          ambient: event.ambient,
           status: 'running',
-          summary: null,
-          startedAt: event.ts,
           endedAt: null,
         });
         break;
       }
-      case 'taskEnded': {
-        const known =
-          (event.taskId ? activity.tasks.get(event.taskId) : undefined) ??
-          [...activity.tasks.values()].find(
-            (t) => event.toolUseId !== null && t.toolUseId === event.toolUseId,
-          );
-        // Only the tasks this chat knows of (W2-10 adds the others from task_started).
-        if (!known) break;
-        activity.put({ ...known, status: event.status, summary: event.summary || null, endedAt: event.ts });
+      case 'subagentBackgrounded': {
+        const known = activity.taskOf(event.taskId, event.toolUseId);
+        if (known) activity.put({ ...known, background: true });
+        else if (event.taskId)
+          activity.put(newTask(event.taskId, event.ts, { toolUseId: event.toolUseId, kind: 'agent' }));
         break;
       }
+      case 'taskUpdated': {
+        const known = activity.tasks.get(event.taskId);
+        if (!known) break;
+        activity.put({
+          ...known,
+          title: event.description ?? known.title,
+          background: event.background ?? known.background,
+        });
+        break;
+      }
+      case 'taskProgress': {
+        const known = activity.tasks.get(event.taskId);
+        if (!known || known.status !== 'running') break;
+        activity.put({
+          ...known,
+          usage: event.usage ?? known.usage,
+          lastTool: event.lastTool ?? known.lastTool,
+          summary: event.summary ?? known.summary,
+        });
+        break;
+      }
+      case 'taskEnded': {
+        const known = activity.taskOf(event.taskId, event.toolUseId);
+        // Only the tasks this chat knows of (a task of an earlier run is started again).
+        if (!known) break;
+        activity.put({
+          ...known,
+          status: event.status,
+          summary: event.summary || null,
+          usage: event.usage ?? known.usage,
+          endedAt: event.ts,
+        });
+        activity.stopping = activity.stopping.filter((t) => t !== known.taskId);
+        break;
+      }
+      case 'backgroundTasks': {
+        const ids = event.tasks.map((t) => t.taskId);
+        activity.live = { ids, ambient: event.ambient };
+        // A background task the set no longer lists has ended (its end may be lost).
+        for (const t of activity.running)
+          if (t.background && !t.ambient && !ids.includes(t.taskId))
+            activity.put({ ...t, status: 'stopped', endedAt: event.ts });
+        break;
+      }
+      case 'schedule':
+        activity.schedule = event.jobs;
+        break;
+      case 'cliState':
+        activity.cliState = event.state;
+        break;
+      case 'notice':
+        if (event.code === 'idleCeilingHeld') activity.held = { message: event.message, ts: event.ts };
+        break;
       case 'processExited':
         this.#endAll(session, event.ts);
         break;
@@ -104,14 +256,108 @@ export class ActivityStore implements SessionPart {
     }
   }
 
-  /** The process ended: nothing it ran runs on. */
+  /** The process ended: nothing it ran runs on, nothing it scheduled fires. */
   #endAll(session: LiveSession, ts: number): void {
     const activity = session.parts.activity;
+    activity.live = { ids: [], ambient: 0 };
+    activity.schedule = [];
+    activity.cliState = null;
+    activity.confirm = null;
+    activity.stopping = [];
     if (activity.running.length === 0) return;
     // A copy published as state, not state itself.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Map(activity.tasks);
     for (const task of activity.running) next.set(task.taskId, { ...task, status: 'stopped', endedAt: ts });
     activity.tasks = next;
+  }
+
+  // -------------------------------------------------------------------------------------
+  // Controls: each is the user's click
+
+  /**
+   * What `action` would end besides the turn, when that needs the user's confirm first
+   * (Esc, Stop): the running background tasks, and for the process Stop also the pending
+   * jobs and watchers. Null when nothing would end (or the interrupt spares them).
+   */
+  confirmFor(session: LiveSession, action: StopAction): StopConfirm | null {
+    const activity = session.parts.activity;
+    const tasks = activity.backgroundRunning;
+    if (action === 'interrupt') {
+      if (PER_TASK_STOP_AFFORDANCE || tasks.length === 0) return null;
+      return { action, tasks, jobs: [], watchers: 0, busy: false };
+    }
+    const jobs = [...activity.schedule];
+    const watchers = activity.live.ambient;
+    if (action === 'stop' && tasks.length === 0 && jobs.length === 0 && watchers === 0) return null;
+    return { action, tasks, jobs, watchers, busy: false };
+  }
+
+  /** Stop on one task (a background agent's block): `session_stop_task` on the click. */
+  async stopTask(session: LiveSession, taskId: string): Promise<boolean> {
+    const ctx = this.#ctx;
+    const activity = session.parts.activity;
+    if (!ctx || activity.stopping.includes(taskId)) return false;
+    activity.stopping = [...activity.stopping, taskId];
+    activity.stopError = null;
+    const result = await ctx.rt().sessions.stopTask(session.id, taskId);
+    if (result.status === 'error') {
+      activity.stopping = activity.stopping.filter((t) => t !== taskId);
+      activity.stopError = result.error;
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * "Stop all" in the confirm: each listed task's Stop, then the Stop it stood for, on the
+   * same click. A task that ended meanwhile refuses its Stop; that is fine.
+   */
+  async confirmStop(
+    session: LiveSession,
+    finish: (action: StopAction) => Promise<boolean>,
+  ): Promise<boolean> {
+    const ctx = this.#ctx;
+    const activity = session.parts.activity;
+    const confirm = activity.confirm;
+    if (!ctx || !confirm || confirm.busy) return false;
+    activity.confirm = { ...confirm, busy: true };
+    try {
+      if (confirm.action === 'interrupt')
+        for (const task of confirm.tasks) await ctx.rt().sessions.stopTask(session.id, task.taskId);
+      return await finish(confirm.action);
+    } finally {
+      activity.confirm = null;
+    }
+  }
+
+  /** Cancel in the confirm: nothing is written. */
+  cancelStop(session: LiveSession): void {
+    session.parts.activity.confirm = null;
+  }
+
+  /** A shell's or monitor's output (W3-01a's expander): the click, or a visible refresh. */
+  taskOutput(id: SessionId, taskId: string, visible: boolean) {
+    return this.#rt('taskOutput', (rt) => rt.sessions.taskOutput(id, taskId, visible));
+  }
+
+  /** Run in background (Ctrl+B parity) on the click. */
+  background(id: SessionId, toolUseId: string | null) {
+    return this.#rt('background', (rt) => rt.sessions.background(id, toolUseId));
+  }
+
+  /** Take back a queued message on the click (W3-08's control). */
+  cancelQueued(id: SessionId, itemId: string) {
+    return this.#rt('cancelQueued', (rt) => rt.sessions.cancelQueued(id, itemId));
+  }
+
+  #rt<T>(
+    what: string,
+    run: (rt: ReturnType<SessionsContext['rt']>) => Promise<Result<T>>,
+  ): Promise<Result<T>> {
+    const ctx = this.#ctx;
+    if (!ctx)
+      return Promise.resolve({ status: 'error', error: { kind: 'unavailable', code: null, message: what } });
+    return run(ctx.rt());
   }
 }

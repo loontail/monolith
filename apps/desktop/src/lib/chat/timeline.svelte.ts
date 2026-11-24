@@ -658,6 +658,19 @@ export class ChatTimeline {
         if (sub instanceof SubagentItem && sub.phase === 'running' && !sub.background) sub.phase = 'done';
         break;
       }
+      case 'subagentBackgrounded': {
+        // The settle rule's input (W2-10): a subagent moved to the background (Ctrl+B) runs
+        // on past its call's result and the turn's end, as a launched one does.
+        const sub = this.#byKey.get(e.toolUseId);
+        if (sub instanceof SubagentItem && sub.phase === 'running') {
+          sub.background = true;
+          if (e.taskId && !sub.taskId) {
+            sub.taskId = e.taskId;
+            this.#byTask.set(e.taskId, sub);
+          }
+        }
+        break;
+      }
       case 'taskEnded': {
         const known = e.toolUseId ? this.#byKey.get(e.toolUseId) : undefined;
         const sub = known instanceof SubagentItem ? known : e.taskId ? this.#byTask.get(e.taskId) : undefined;

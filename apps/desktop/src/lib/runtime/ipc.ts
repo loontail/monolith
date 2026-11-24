@@ -275,7 +275,7 @@ export const ipcRuntime: Runtime = {
       ),
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
-    stop: (sessionId) => run(() => commands.sessionStop(sessionId, false)),
+    stop: (sessionId, force) => run(() => commands.sessionStop(sessionId, force === true)),
     setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), appliedOf),
     setPermissionMode: (sessionId, mode) =>
       map(() => commands.sessionSetPermissionMode(sessionId, mode), appliedOf),
@@ -294,6 +294,11 @@ export const ipcRuntime: Runtime = {
     removeFolder: (sessionId, folder) => run(() => commands.sessionRemoveFolder(sessionId, folder)),
     idleChats: (profileId) => run(() => commands.profileIdleChats(profileId)),
     stopIdle: (profileId, sessionIds) => run(() => commands.profileStopIdleChats(profileId, sessionIds)),
+    stopTask: (sessionId, taskId) => run(() => commands.sessionStopTask(sessionId, taskId)),
+    background: (sessionId, toolUseId) => run(() => commands.sessionBackground(sessionId, toolUseId)),
+    taskOutput: (sessionId, taskId, visible) =>
+      run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
+    cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
   },
   trust: {
