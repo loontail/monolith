@@ -16,6 +16,7 @@ import { extensions } from './extensions';
 import { lsp } from './lsp';
 import { notices } from './notices';
 import { policy } from './policy';
+import { previews } from './previews';
 import type { MockArea } from './registry';
 import { rows } from './rows';
 import { session } from './session';
@@ -56,6 +57,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lifecycle,
   // W3-13 phase B: the projects' folders for Files, file tabs and path links.
   workspace,
+  // W3-06b: rich tool cards and links; after chat (it adds to m1's seeded history).
+  previews,
   // W3-12: Branch chat and the lineage view; after the areas that seed m1's history.
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).

@@ -11,11 +11,12 @@
 
 import { useApi } from '$lib/ipc/client';
 import { useRuntime } from '$lib/runtime';
-import { useWorkspace } from '$lib/workspace';
+import { useFileUrls, useWorkspace } from '$lib/workspace';
 import { ui } from '$lib/stores';
 import { panelTabOf } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
 import { MockWorld } from './world';
+import { mockFileUrls } from './workspace';
 
 export { FLAGS, MOCK_AREAS } from './areas';
 
@@ -35,6 +36,8 @@ export async function installDevMocks(scenario: string): Promise<void> {
   useApi(world.api());
   useRuntime(world.runtime());
   useWorkspace(world.workspace());
+  // W3-06b: mock images as data addresses (the real app serves dardanus-fs ones).
+  useFileUrls(mockFileUrls);
   // A fresh world each load, so fresh tab sets too (their chats and files are this world's).
   if (!flags.has('keep-layout')) {
     try {

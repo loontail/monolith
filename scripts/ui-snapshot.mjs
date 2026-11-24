@@ -162,6 +162,17 @@ const checkSignIn = async (page) => {
   await page.getByRole('button', { name: 'Check sign-in' }).click();
   await pause(page, 700);
 };
+/** Scrolls the windowed conversation up from its end until `locator` is rendered (W3-06b). */
+const findInChat = async (page, locator) => {
+  for (const at of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0]) {
+    if ((await locator.count()) > 0) break;
+    await scrollChat(page, at);
+    await pause(page, 200);
+  }
+  const found = locator.last();
+  await found.scrollIntoViewIfNeeded();
+  return found;
+};
 /** Scrolls the conversation to a fraction of its height, as the user would. */
 const scrollChat = async (page, fraction) => {
   for (let i = 0; i < 3; i++) {
@@ -2068,6 +2079,159 @@ const SCENARIOS = {
     });
     await context.close();
   }),
+  // W3-06b: chat previews on the dev mocks (`previews` adds m1's turn with rich cards, path
+  // links, a local image and formulas). Each viewer opens from a code span in the answer.
+  'preview-cards': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    const read = await findInChat(page, page.locator('[data-tool-row="read"] > button').filter({ hasText: 'session.rs' }));
+    await read.click();
+    await pause(page, 400);
+    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    if ((await group.count()) > 0) await group.click();
+    await pause(page, 300);
+    const edit = page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last();
+    await edit.click();
+    await pause(page, 600);
+    await read.scrollIntoViewIfNeeded();
+    await pause(page, 400);
+  }),
+  'preview-cards-2': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    const group = await findInChat(page, page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]'));
+    await group.click();
+    await pause(page, 300);
+    for (const kind of ['write', 'bash']) {
+      const row = page.locator(`[data-tool-row="${kind}"] > button`).last();
+      await row.scrollIntoViewIfNeeded();
+      await row.click();
+      await pause(page, 400);
+    }
+    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await pause(page, 600);
+  }),
+  'preview-answer': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-math]').last().scrollIntoViewIfNeeded();
+    await pause(page, 1200);
+  }),
+  'preview-lightbox': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
+    await thumb.click();
+    await pause(page, 900);
+  }),
+  'preview-path-menu': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    const span = page.locator('[data-path-link]').filter({ hasText: 'docs/previews/guide.md' }).last();
+    await span.scrollIntoViewIfNeeded();
+    await span.click({ button: 'right' });
+    await pause(page, 600);
+  }),
+  'preview-at': mock('demo,previews,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('textarea[aria-label="Message to Claude Code"]').click();
+    await page.keyboard.type('Look at @docs/prev');
+    await pause(page, 2500);
+  }),
+  ...Object.fromEntries(
+    [
+      ['markdown', 'guide.md'],
+      ['image', 'chart.png'],
+      ['svg', 'logo.svg'],
+      ['json', 'package.json'],
+      ['csv', 'files.csv'],
+      ['log', 'server.log'],
+      ['hex', 'tool.bin'],
+    ].map(([name, file]) => [
+      `preview-${name}`,
+      mock('demo,previews,open:m1', async (page) => {
+        await pause(page, 900);
+        const span = page.locator('[data-path-link]').filter({ hasText: `docs/previews/${file}` }).last();
+        await span.scrollIntoViewIfNeeded();
+        await span.click();
+        // A viewer is a chunk of its own: the first one may still be loading.
+        await page.locator('[data-preview-view] [data-image-viewer], [data-preview-view] [data-json-viewer="ok"], [data-preview-view] [data-table-viewer], [data-preview-view] [data-lines-viewer], [data-preview-view] [data-hex-viewer], [data-preview-view] [data-markdown-viewer]').first().waitFor({ timeout: 15000 });
+        await pause(page, 1500);
+        if (name === 'json') {
+          const toggles = page.locator('[data-json-viewer] [role="treeitem"] button');
+          if ((await toggles.count()) > 2) await toggles.nth(2).click();
+          await pause(page, 400);
+        }
+        if (name === 'hex') {
+          await page.locator('[data-hex-viewer] button').nth(20).click();
+          await pause(page, 300);
+        }
+      }),
+    ]),
+  ),
+  // W3-06b live (fake-claude; after live-signin-done, live-project with a scratch folder that
+  // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
+  'live-previews': async (page) => {
+    await openLiveChat(page);
+    await page.locator('textarea[aria-label="Message to Claude Code"]').click();
+    await page.keyboard.type('previews screenshot please');
+    await page.keyboard.press('Enter');
+    await pause(page, 6000);
+  },
+  // The `previews` turn's cards: the Read's excerpt and the Edit's patch, then (second
+  // screenshot) the Write, the commit chips and the screenshot's image.
+  'live-preview-cards': async (page) => {
+    await openLiveChat(page);
+    const read = await findInChat(page, page.locator('[data-tool-row="read"] > button').filter({ hasText: 'main.rs' }));
+    await read.click();
+    await pause(page, 500);
+    const group = page.locator('[data-tool-group="edit"] > button[aria-expanded="false"]').last();
+    if ((await group.count()) > 0) await group.click();
+    await pause(page, 300);
+    await page.locator('[data-tool-row="edit"] > button').filter({ hasText: 'README.md' }).last().click();
+    await pause(page, 600);
+    await read.scrollIntoViewIfNeeded();
+    await pause(page, 600);
+    await page.screenshot({ path: join(outDir, 'live-preview-cards-1-read-edit.png') });
+    for (const kind of ['write', 'bash']) {
+      await page.locator(`[data-tool-row="${kind}"] > button`).last().click();
+      await pause(page, 400);
+    }
+    await page.locator('[data-tool-row="write"]').last().scrollIntoViewIfNeeded();
+    await pause(page, 800);
+    await page.screenshot({ path: join(outDir, 'live-preview-cards-2-write-bash.png') });
+    const mcp = page.locator('[data-tool-row="mcp"] > button').last();
+    await mcp.scrollIntoViewIfNeeded();
+    await mcp.click();
+    await pause(page, 800);
+  },
+  // The `@` picker over the chat's CLI (`file_suggestions` while it shows), then a PDF and a
+  // JSON file attached (their chips), sent: the bubble lists them as documents.
+  'live-preview-at': async (page) => {
+    await openLiveChat(page);
+    await chatBox(page).click();
+    await page.keyboard.type('Compare @dat');
+    await page.locator('[data-at-picker] [data-mention]').first().waitFor({ timeout: 10000 });
+    await pause(page, 600);
+    await page.screenshot({ path: join(outDir, 'live-preview-at-1-picker.png') });
+    await page.locator('[data-at-picker] [data-mention="data/files.csv"]').click();
+    await page.keyboard.type('with the spec');
+    const folder = process.env.UI_SNAPSHOT_PROJECT;
+    if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to the scratch folder');
+    await page.locator('input[type="file"]').setInputFiles([`${folder}\\docs\\spec.pdf`, `${folder}\\data\\package.json`]);
+    await pause(page, 900);
+    await page.screenshot({ path: join(outDir, 'live-preview-at-2-chips.png') });
+    await page.keyboard.press('Enter');
+    await pause(page, 3000);
+  },
+  // UI_SNAPSHOT_FILE names a file of the reply's list; writes live-preview-open-<name>.png and
+  // the window title (an SVG's script must not have changed it).
+  'live-preview-open': async (page) => {
+    await openLiveChat(page);
+    const file = process.env.UI_SNAPSHOT_FILE ?? 'docs/chart.png';
+    const span = await findInChat(page, page.locator('[data-path-link]').filter({ hasText: file }));
+    await span.click();
+    await page.locator('[data-preview-view]:not([data-preview-view="loading"])').first().waitFor({ timeout: 15000 });
+    await pause(page, 2500);
+    const name = file.split('/').pop();
+    await page.screenshot({ path: join(outDir, `live-preview-open-${name}.png`) });
+    console.log(`ui-snapshot: title after ${name}: ${await page.title()}`);
+  },
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
