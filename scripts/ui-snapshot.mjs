@@ -1307,6 +1307,24 @@ const SCENARIOS = {
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Esc opens
+  // the confirm (nothing written), Cancel closes it, then the agent's own Stop ends it.
+  // Writes live-bg-1-confirm.png and live-bg-2-cancelled.png on the way.
+  'live-bg': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'background lengthy: map the crates while you explain');
+    await pause(page, 2500);
+    await page.keyboard.press('Escape');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'live-bg-1-confirm.png') });
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'live-bg-2-cancelled.png') });
+    await page.locator('[data-subagent] [data-task-stop]').last().click();
+    await pause(page, 1500);
+    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  },
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
