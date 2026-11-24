@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { git } from '$lib/git';
+import type { Repo } from '$lib/git/api';
 import { closable, CHAT_TAB, emptySet } from '$lib/layout/tabs';
+import { layout } from '$lib/stores';
 import { CENTER_TAB_KINDS, PANEL_TABS, PROJECT_VIEWS } from '$lib/stores/ui.svelte';
 import { PANEL_TAB_VIEWS } from '../chat/panel/tabs';
-import { PROJECT_VIEW_VIEWS, shownProjectViews } from './project-views';
+import { PROJECT_VIEW_COUNTS, PROJECT_VIEW_VIEWS, shownProjectViews } from './project-views';
 import { CENTER_TAB_VIEWS } from './tab-kinds';
 
 const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
@@ -30,5 +33,29 @@ describe('the layout registries (W3-13 phase B)', () => {
 
   it('lists only the project views that work (ui-v2 R1): Files now, Git with W4-04, Search with W4-05', () => {
     expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files']);
+  });
+
+  it('lists Git while the project folder holds a repository, with its changed files (W4-04)', () => {
+    const repo = (id: string, total: number) =>
+      ({ id, path: `C:\p\${id}`, status: { total } }) as unknown as Repo;
+    layout.use('p-registry-git');
+    git.projects['p-registry-git'] = {
+      list: {
+        folder: 'C:\p',
+        repos: [repo('a', 2), repo('b', 1)],
+        more: 0,
+        partial: false,
+        problem: null,
+        problemDetail: null,
+      },
+      loading: false,
+      error: null,
+      revision: 0,
+    };
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files', 'git']);
+    expect(PROJECT_VIEW_COUNTS.git?.('p-registry-git')).toBe(3);
+    git.projects['p-registry-git'] = { list: null, loading: false, error: null, revision: 0 };
+    expect(shownProjectViews(PROJECT_VIEWS).map((v) => v.id)).toEqual(['files']);
+    layout.use(null);
   });
 });

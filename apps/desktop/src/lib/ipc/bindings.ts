@@ -624,7 +624,7 @@ export const commands = {
 	/**  Switches to a local branch (the user's click, after a confirm when the tree is dirty). */
 	gitSwitch: (repo: string, branch: string, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_switch", { repo, branch, hooks }, options)),
 	/**  Creates a branch at a commit, and switches to it when asked (the user's click). */
-	gitBranchCreate: (repo: string, name: string, start: string, switch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, switch, hooks }, options)),
+	gitBranchCreate: (repo: string, name: string, start: string, andSwitch: boolean, hooks: string[], options?: InvokeOptions) => typedError<RepoStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_branch_create", { repo, name, start, andSwitch, hooks }, options)),
 };
 
 /** Events */

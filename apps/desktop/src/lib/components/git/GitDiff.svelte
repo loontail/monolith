@@ -1,0 +1,158 @@
+<script lang="ts">
+  // One file's diff in the Git view (W4-04): of a commit against its first parent, of the
+  // index, of the work tree, or an untracked file's text. Only the rows on screen are drawn,
+  // so a long diff scrolls like a short one. Text only; hidden characters show as tokens
+  // (BT-06). Reads only.
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import { untrack } from 'svelte';
+  import { gitApi, type DiffSource, type FileDiff } from '$lib/git/api';
+  import { diffCounts, diffRows, parseDiff } from '$lib/git/diff';
+  import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+  import VisibleText from '../cards/VisibleText.svelte';
+
+  let { repoId, source, title }: { repoId: string; source: DiffSource | null; title: string } = $props();
+  const t = i18n.t;
+
+  const ROW = 18;
+  let result = $state<{ key: string; diff: FileDiff | null; error: string | null } | null>(null);
+  let key = $derived(source ? `${repoId}|${JSON.stringify(source)}` : '');
+
+  $effect(() => {
+    const k = key;
+    // The source object may be rebuilt with the same content: only its key reloads.
+    const s = untrack(() => source);
+    if (!s) return;
+    let gone = false;
+    result = { key: k, diff: null, error: null };
+    void gitApi
+      .gitDiff(repoId, s)
+      .then((r) => {
+        if (gone) return;
+        result =
+          r.status === 'ok'
+            ? { key: k, diff: r.data, error: null }
+            : { key: k, diff: null, error: r.error.message };
+      })
+      .catch((e: unknown) => {
+        if (!gone) result = { key: k, diff: null, error: String(e) };
+      });
+    return () => {
+      gone = true;
+    };
+  });
+
+  let parsed = $derived(result?.diff ? parseDiff(result.diff.text) : null);
+  let rows = $derived(parsed ? diffRows(parsed) : []);
+  let counts = $derived(parsed ? diffCounts(parsed) : { added: 0, removed: 0 });
+  let numberWidth = $derived(
+    Math.max(
+      3,
+      String(rows.reduce((n, r) => Math.max(n, r.kind === 'hunk' ? 0 : (r.new ?? r.old ?? 0)), 0)).length,
+    ),
+  );
+
+  let scrollTop = $state(0);
+  let height = $state(400);
+  let box: HTMLElement | undefined = $state();
+  let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 20));
+  let to = $derived(Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + 20));
+
+  $effect(() => {
+    void key;
+    scrollTop = 0;
+    if (box) box.scrollTop = 0;
+  });
+</script>
+
+<div class="flex h-full min-h-0 flex-col" data-git-diff={title}>
+  <div
+    class="flex h-7 shrink-0 items-center gap-2 border-b border-border px-3 text-[11.5px] text-muted-foreground"
+  >
+    <span class="min-w-0 flex-1 truncate font-mono text-body" {title}>{title}</span>
+    {#if parsed?.renamedFrom}<span class="shrink-0 truncate text-faint">← {parsed.renamedFrom}</span>{/if}
+    {#if parsed && !parsed.binary}
+      <span class="shrink-0 font-mono tabular-nums">
+        <span class="text-state-done">+{counts.added}</span>
+        <span class="text-state-error">−{counts.removed}</span>
+      </span>
+    {/if}
+  </div>
+  {#if !source}
+    <p class="p-3 text-[12px] text-faint">{t('git.diff.pick')}</p>
+  {:else if !result || (!result.diff && !result.error)}
+    <p class="flex items-center gap-2 p-3 text-[12px] text-faint">
+      <LoaderCircle class="size-3.5 animate-spin" />{t('git.diff.loading')}
+    </p>
+  {:else if result.error}
+    <p class="p-3 text-[12px] text-state-error select-text" role="alert">{result.error}</p>
+  {:else if result.diff?.binary || parsed?.binary}
+    <p class="p-3 text-[12px] text-faint">{t('git.diff.binary')}</p>
+  {:else if rows.length === 0}
+    <p class="p-3 text-[12px] text-faint">{parsed?.notes.join(' · ') || t('git.diff.empty')}</p>
+  {:else}
+    <div
+      bind:this={box}
+      bind:clientHeight={height}
+      class="min-h-0 flex-1 overflow-auto font-mono text-[12px] select-text"
+      onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+      data-git-diff-rows={rows.length}
+    >
+      <div class="relative min-w-max" style:height="{rows.length * ROW}px">
+        <div class="absolute inset-x-0" style:top="{from * ROW}px">
+          {#each rows.slice(from, to) as row, i (from + i)}
+            {#if row.kind === 'hunk'}
+              <div
+                class="flex items-center bg-hover px-3 text-[11px] text-faint"
+                style:height="{ROW}px"
+                style:padding-left="{numberWidth * 2 + 3}ch"
+              >
+                {row.text}
+              </div>
+            {:else}
+              <div
+                class={cn(
+                  'flex items-center whitespace-pre',
+                  row.kind === 'add' && 'bg-state-done/10',
+                  row.kind === 'del' && 'bg-state-error/10',
+                )}
+                style:height="{ROW}px"
+              >
+                <span
+                  class="shrink-0 pr-1 text-right text-faint select-none"
+                  style:width="{numberWidth + 1}ch"
+                >
+                  {row.old ?? ''}
+                </span>
+                <span
+                  class="shrink-0 pr-1 text-right text-faint select-none"
+                  style:width="{numberWidth + 1}ch"
+                >
+                  {row.new ?? ''}
+                </span>
+                <span
+                  class={cn(
+                    'w-4 shrink-0 text-center select-none',
+                    row.kind === 'add'
+                      ? 'text-state-done'
+                      : row.kind === 'del'
+                        ? 'text-state-error'
+                        : 'text-faint',
+                  )}
+                >
+                  {row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}
+                </span>
+                <span class="pr-4 text-body"><VisibleText text={row.text} /></span>
+              </div>
+            {/if}
+          {/each}
+        </div>
+      </div>
+    </div>
+    {#if result.diff?.truncated}
+      <p class="shrink-0 border-t border-border px-3 py-1 text-[11.5px] text-faint">
+        {t('git.diff.truncated')}
+      </p>
+    {/if}
+  {/if}
+</div>
