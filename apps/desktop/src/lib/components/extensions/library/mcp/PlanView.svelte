@@ -24,7 +24,9 @@
       .filter((k): k is MessageKey => k !== null)
       .map((k) => t(k, { source })),
   );
-  let kept = $derived(plan.fields.some((f) => !f.reference && f.place !== 'oauth'));
+  let kept = $derived(
+    plan.fields.some((f) => !f.reference && f.place !== 'oauth') || (plan.stdin?.includes('•••') ?? false),
+  );
 </script>
 
 <div class="flex flex-col gap-2" data-mcp-plan>

@@ -215,8 +215,10 @@ pub fn secret_shape(value: &str) -> bool {
     {
         return true;
     }
-    // A long run of one token alphabet with letters and digits mixed.
-    v.split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+' | '/' | '=')))
+    // A long run of one token alphabet with letters and digits mixed. What pins code is none:
+    // it must stay readable in what is shown.
+    without_pins(v)
+        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+' | '/' | '=')))
         .filter(|run| run.len() >= 24)
         .any(|run| {
             let digits = run.chars().filter(char::is_ascii_digit).count();
@@ -224,6 +226,25 @@ pub fn secret_shape(value: &str) -> bool {
             let seps = run.len() - digits - letters;
             digits >= 4 && letters >= 4 && seps * 6 < run.len()
         })
+}
+
+/// `value` without image digests (`sha256:<64 hex>`) and commits a git URL is pinned to
+/// (`git…@<40 hex>`).
+fn without_pins(value: &str) -> String {
+    let pinned = |rest: &str, n: usize| {
+        let hex = rest.chars().take_while(char::is_ascii_hexdigit).count();
+        hex == n
+    };
+    let mut out = value.to_string();
+    for (mark, n, needs) in [("sha256:", 64, ""), ("@", 40, "git")] {
+        while let Some(i) = out.match_indices(mark).map(|(i, _)| i).find(|i| pinned(&out[i + mark.len()..], n)) {
+            if !out[..i].contains(needs) {
+                break;
+            }
+            out.replace_range(i..i + mark.len() + n, " ");
+        }
+    }
+    out
 }
 
 /// The value is nothing but `${VAR}` references (no `:-default`, which would be a literal).
@@ -1310,6 +1331,19 @@ mod tests {
         ] {
             assert!(!secret_shape(v), "{v}");
         }
+        // What pins code stays readable: a digest, a commit. The same hex elsewhere does not.
+        let (digest, commit) = ("0a1b2c3d".repeat(8), "0a1b2c3d4e".repeat(4));
+        assert!(!secret_shape(&format!("ghcr.io/acme/w@sha256:{digest}")));
+        assert!(!secret_shape(&format!("git+https://git.example.invalid/a/b@{commit}")));
+        for v in [digest.clone(), commit.clone(), format!("x@{commit}"), format!("sha256:{digest}{digest}")] {
+            assert!(secret_shape(&v), "{v}");
+        }
+        let pinned = McpServerDef::Local {
+            command: "docker".into(),
+            args: ["run".to_string(), format!("acme/w@sha256:{digest}")].into_iter().map(McpArg::plain).collect(),
+            env: vec![],
+        };
+        assert!(pinned.masked_text().contains(&digest), "what runs is shown in full");
         assert!(is_reference("${TOKEN}") && is_reference("Bearer ${TOKEN}") && is_reference("${A}${B}"));
         for v in ["${TOKEN:-abc}", "x${TOKEN}", "Bearer x", "", "${}", "${1A}", "${A", "$A"] {
             assert!(!is_reference(v), "{v}");
