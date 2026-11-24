@@ -448,6 +448,7 @@ Running (wave 3, plus early wave 4):
 - **W4-05 (quick open, Ctrl+P, and project search and replace).**
 - **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
 - **W4-03 (agent-aware editing and the review queue).**
+- **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:
 - never use `git stash`;
