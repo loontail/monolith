@@ -3057,6 +3057,7 @@ dependencies = [
  "dardanus-core",
  "dardanus-pty",
  "futures-core",
+ "image",
  "regex",
  "serde_json",
  "tempfile",
