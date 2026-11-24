@@ -9,9 +9,10 @@ import type { Block } from '$lib/markdown';
 import type { Value } from '$lib/ipc/client';
 import type { EditDiff } from '$lib/cards/diff';
 import type {
+  AnswerReport,
   ChatEvent,
+  ContextReport,
   MessageAttachment,
-  RateLimit,
   TaskEndStatus,
   Todo,
   TokenUsage,
@@ -77,6 +78,8 @@ export class TextItem extends StreamedItem {
   readonly kind = 'text';
   /** An interrupt cut the block: its text is what streamed until then. */
   interrupted = $state(false);
+  /** The structured copy of a typed `/context` or `/usage` answer: shown as a table. */
+  report = $state.raw<AnswerReport | null>(null);
   #md = new MarkdownStream();
   #finished: string | null = null;
   #final: Block[] = [];
@@ -269,8 +272,10 @@ export interface UsageTotals {
   costUsd: number | null;
   turns: number;
   durationMs: number;
+  /** What the context held after the last API response (its input, cache and output). */
   contextTokens: number | null;
-  contextPercent: number | null;
+  /** The main model's context window, from the last turn that named it. */
+  contextWindow: number | null;
 }
 
 const EMPTY_USAGE: UsageTotals = {
@@ -282,7 +287,7 @@ const EMPTY_USAGE: UsageTotals = {
   turns: 0,
   durationMs: 0,
   contextTokens: null,
-  contextPercent: null,
+  contextWindow: null,
 };
 
 export class ChatTimeline {
@@ -291,7 +296,8 @@ export class ChatTimeline {
   /** The latest todo list (TodoWrite). */
   todos = $state.raw<Todo[]>([]);
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
-  rateLimits = $state.raw<{ limits: RateLimit[]; at: number } | null>(null);
+  /** The latest context breakdown an open Usage view asked for (D1), with its time. */
+  contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
   edits = $state.raw<ToolItem[]>([]);
   /** The latest plan Claude asked to approve; it stays after the answer (the Plan tab). */
@@ -593,6 +599,7 @@ export class ChatTimeline {
         item.text = e.text;
         item.streaming = false;
         if (item instanceof TextItem && e.type === 'text' && e.interrupted) item.interrupted = true;
+        if (item instanceof TextItem && e.type === 'text' && e.report) item.report = e.report;
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
           item.endedAt = e.ts;
@@ -750,7 +757,7 @@ export class ChatTimeline {
           turns: u.turns + 1,
           durationMs: u.durationMs + (e.durationMs ?? 0),
           contextTokens: e.contextTokens ?? u.contextTokens,
-          contextPercent: u.contextPercent,
+          contextWindow: e.contextWindow ?? u.contextWindow,
         };
         this.#turnText = [];
         this.#lastStep = e.ts;
@@ -783,24 +790,12 @@ export class ChatTimeline {
         );
         break;
       case 'usage':
-        this.usage = {
-          ...this.usage,
-          contextTokens: e.contextTokens ?? this.usage.contextTokens,
-          contextPercent: e.contextPercent ?? this.usage.contextPercent,
-        };
+        // Each API response of the main conversation: the context ring's figure.
+        if (e.contextTokens !== null) this.usage = { ...this.usage, contextTokens: e.contextTokens };
         break;
-      case 'rateLimits': {
-        if (e.limits.length === 0) break;
-        // Events may carry one window each: the latest value per window wins.
-        const merged = [...(this.rateLimits?.limits ?? [])];
-        for (const limit of e.limits) {
-          const i = merged.findIndex((l) => l.window === limit.window);
-          if (i >= 0) merged[i] = limit;
-          else merged.push(limit);
-        }
-        this.rateLimits = { limits: merged, at: e.ts };
+      case 'contextReport':
+        this.contextReport = { report: e.report, at: e.ts };
         break;
-      }
       case 'warning':
         if (e.code === 'inputNotSent' && e.itemId) {
           const item = this.#byItemId.get(e.itemId);

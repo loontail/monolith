@@ -6,6 +6,7 @@ import type { Value } from '$lib/ipc/client';
 import { imageRef, type ImageRef } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
+import { answerReportOf, type AnswerReport } from './usage';
 
 export interface MessageAttachment {
   kind: 'image' | 'file';
@@ -47,6 +48,8 @@ export type ConversationEvent =
       parent: string | null;
       /** An interrupt cut the block: this is the text so far (`aborted`). */
       interrupted: boolean;
+      /** The structured copy of a typed `/context` or `/usage` answer (shown as a table). */
+      report: AnswerReport | null;
     }
   | {
       type: 'thinking';
@@ -66,6 +69,8 @@ export type ConversationEvent =
       totalCostUsd: number | null;
       usage: TokenUsage;
       contextTokens: number | null;
+      /** The context window of the main model (its `modelUsage` row), when known. */
+      contextWindow: number | null;
       /** Messages that wait for turns of their own (BT-09): the chat goes on working. */
       queuedTurns: number;
     }
@@ -153,6 +158,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     text: text(p.text),
     parent,
     interrupted: p.interrupted === true,
+    report: parent === null ? answerReportOf(p) : null,
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -180,6 +186,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
         thinking: num(u.thinking) ?? 0,
       },
       contextTokens: num(p.contextTokens),
+      contextWindow: num(p.contextWindow),
       queuedTurns: num(p.queuedTurns) ?? 0,
     };
   },

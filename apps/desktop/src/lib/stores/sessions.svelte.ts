@@ -44,6 +44,7 @@ import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
+import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
 export type { CardEntry } from './cards.svelte';
@@ -213,6 +214,7 @@ export class SessionsStore {
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
   readonly alerts: AlertsStore;
+  readonly usage: UsageStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -245,7 +247,8 @@ export class SessionsStore {
     this.activity = new ActivityStore();
     this.extensions = new ExtensionsStore();
     this.alerts = new AlertsStore();
-    this.#parts = [this.cards, this.options, this.activity, this.extensions, this.alerts];
+    this.usage = new UsageStore(ctx);
+    this.#parts = [this.cards, this.options, this.activity, this.extensions, this.alerts, this.usage];
   }
 
   get available(): boolean {

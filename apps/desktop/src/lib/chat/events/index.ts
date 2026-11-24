@@ -32,7 +32,16 @@ export { kindName } from './read';
 export type { TaskEndStatus, TaskEvent } from './tasks';
 export type { BackgroundLaunch, Todo, TodoStatus, ToolEvent, ToolKind, ToolResult } from './tools';
 export { todosOf } from './tools';
-export type { RateLimit, UsageEvent } from './usage';
+export type {
+  AnswerReport,
+  ContextCategory,
+  ContextReport,
+  RateLimit,
+  UsageEvent,
+  UsageLimitRow,
+  UsageReport,
+} from './usage';
+export { contextReportOf, planWindowsOf, usageReportOf } from './usage';
 
 /** Every area's parsers (a kind belongs to exactly one area). */
 const AREAS = {

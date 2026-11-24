@@ -52,6 +52,8 @@ describe('event parser registry (W2-00b)', () => {
         'interactionClosed',
         'usageUpdated',
         'rateLimitUpdated',
+        'contextUsageReported',
+        'planUsageReported',
         'modelChanged',
         'permissionModeChanged',
         'modelsChanged',
