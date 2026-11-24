@@ -1,9 +1,10 @@
 // Interaction cards of every chat (docs/design/chat-structured.md 3), a sub-store of the
-// session store (W2-00b): each chat's cards, the Inbox, and the answer path. An answer is
-// sent only from the user's click on a full card (brief 8.4, C4); events only update what
-// the card shows (C11).
+// session store (W2-00b): each chat's cards, the Inbox, the answer path, and what the user
+// typed into a card before answering it (its draft, CU-08). An answer is sent only from the
+// user's click on a full card (brief 8.4, C4); events only update what the card shows (C11).
 
 import type { CardStatus } from '$lib/cards/model';
+import type { FormValues } from '$lib/cards/schemaForm';
 import type { ChatEvent } from '$lib/chat/events';
 import { call } from '$lib/runtime';
 import type { CommandError, InteractionAnswer, InteractionRequest, SessionId } from '$lib/runtime/types';
@@ -20,9 +21,26 @@ export interface CardEntry {
   error: CommandError | null;
 }
 
+/**
+ * What the user typed into an open card and has not sent: the card view binds to it, so it
+ * survives a chat switch and the windowed list unmounting the card (CU-08). It goes once the
+ * card is answered.
+ */
+export interface CardDraft {
+  /** The free text of a deny-kind option (deny reason, plan feedback, own-words reply). */
+  message: string;
+  /** The question or elicitation form. */
+  values: FormValues;
+  /** The permission card's reason box is open. */
+  reasonOpen: boolean;
+}
+
 /** One chat's cards (`session.parts.cards`). */
 export class SessionCards {
   cards = $state.raw<CardEntry[]>([]);
+  /** Drafts by request id; each draft is reactive itself, the index is not state. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly drafts = new Map<string, CardDraft>();
 
   get open(): CardEntry[] {
     return this.cards.filter((c) => c.status === 'open' || c.status === 'sending');
@@ -54,6 +72,19 @@ export class CardsStore implements SessionPart {
     return undefined;
   }
 
+  /**
+   * The draft of a card, created on its first view from the form's initial values; the
+   * card binds its text, form and reason box to it (CU-08).
+   */
+  draft(request: InteractionRequest, initial: () => FormValues): CardDraft {
+    const drafts = this.#ctx.live.get(request.sessionId)?.parts.cards.drafts;
+    const known = drafts?.get(request.id);
+    if (known) return known;
+    const draft = $state<CardDraft>({ message: '', values: initial(), reasonOpen: false });
+    drafts?.set(request.id, draft);
+    return draft;
+  }
+
   /** The user's click on a full card (brief 8.4). */
   async answer(requestId: string, answer: InteractionAnswer): Promise<boolean> {
     const entry = this.card(requestId);
@@ -71,6 +102,7 @@ export class CardsStore implements SessionPart {
       return false;
     }
     const scope = entry.request.options.find((o) => o.id === answer.optionId)?.scope ?? null;
+    this.#ctx.live.get(sessionId)?.parts.cards.drafts.delete(requestId);
     this.set(sessionId, requestId, {
       status: 'answered',
       answeredWith: answer.optionId,
