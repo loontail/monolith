@@ -34,7 +34,7 @@ Nothing runs before `browser_open` or `browser_open_file`. Every open, in this o
 6. settings, event handlers and the request filter; a missing interface fails the tab;
 7. only then the first navigation.
 
-A folder another process holds is `browserFolderInUse`: shown, never retried. Every call has a deadline (60 s to open, 10 s, 5 s for a picture) and must come off the UI thread. The first tab of an identity usually takes 0.2 to 0.8 s and sometimes about 5 s (as in S8 2.4; the cause is in the runtime and unknown); the UI does not wait for it.
+A folder another process holds is `browserFolderInUse`: shown, never retried. The runtime keeps other processes out while the browser process lives; within one process it would share the browser process of an environment with the same arguments, so an engine claims the folder first and the claim ends with the browser process itself (`windows/claims.rs`). Every call has a deadline (60 s to open, 10 s, 5 s for a picture) and must come off the UI thread. The first tab of an identity usually takes 0.2 to 0.8 s and sometimes about 5 s (as in S8 2.4; the cause is in the runtime and unknown); the UI does not wait for it.
 
 ## Identities
 

@@ -489,7 +489,7 @@ impl Live {
 fn wait_ended(pids: &[u32]) -> Vec<u32> {
     let start = Instant::now();
     loop {
-        let alive: Vec<u32> = pids.iter().copied().filter(|p| process::is_alive(*p)).collect();
+        let alive: Vec<u32> = pids.iter().copied().filter(|p| process::is_browser(*p)).collect();
         if alive.is_empty() || start.elapsed() > Duration::from_secs(15) {
             return alive;
         }
@@ -942,11 +942,32 @@ fn identities_are_apart_and_wiped_at_exit() {
     live.eval(ids[0], "(localStorage.setItem('k', 'STORAGE-MARKER-4711'), 1)");
     live.eval(ids[2], "(localStorage.setItem('k', 'STORAGE-MARKER-4711'), 1)");
 
-    // The folder is exclusive: another engine on it is refused, and says why.
-    let other = Live::start(tmp.path(), UrlPolicy::default());
-    assert_eq!(other.try_open(a.clone(), "about:blank").unwrap_err(), EngineError::FolderInUse);
-    assert!(other.engine.tabs().unwrap().is_empty());
-    other.stop();
+    // The folder is exclusive while its browser process lives, whoever asks: an engine of this
+    // process and one of another process, each with the first one's very arguments and with
+    // other ones. (The runtime itself would share the browser process within one process and
+    // the same arguments: `claims`.)
+    let first = live.pid(ids[0]);
+    let arguments = lock(&live.engine.shared.test_args).clone();
+    for same in [true, false] {
+        let mut args = offline_args();
+        while args == arguments {
+            args = offline_args();
+        }
+        if same {
+            args.clone_from(&arguments);
+        }
+        let other = Live::start(tmp.path(), UrlPolicy::default());
+        lock(&other.engine.shared.test_args).clone_from(&args);
+        assert!(process::is_browser(first), "the first browser process runs before the second asks (same: {same})");
+        let refused = other.try_open(a.clone(), "about:blank").map(|t| (other.pid(t.id), t));
+        assert!(process::is_browser(first), "and after it (same: {same})");
+        assert_eq!(refused.unwrap_err(), EngineError::FolderInUse, "in this process (same: {same})");
+        assert!(other.engine.tabs().unwrap().is_empty());
+        other.stop();
+        assert_eq!(second_process(tmp.path(), &args), "browserFolderInUse", "in another (same: {same})");
+        assert!(process::is_browser(first));
+    }
+    assert!(live.info(ids[0]).is_some(), "the first one's tab is untouched");
 
     let all: Vec<u32> = [&a, &b, &Identity::Clean].iter().flat_map(|i| live.pids(i)).collect();
     assert!(all.len() >= 9, "{all:?}");
@@ -978,6 +999,37 @@ fn identities_are_apart_and_wiped_at_exit() {
     for marker in ["STORAGE-MARKER-4711", "live_marker"] {
         assert_eq!(files_with(&root, marker), Vec::<String>::new(), "{marker}");
     }
+    // Control: with the first browser process gone the folder is free, for both.
+    assert_eq!(second_process(&root, &arguments), "ok");
+    let again = Live::start(&root, UrlPolicy::default());
+    lock(&again.engine.shared.test_args).clone_from(&arguments);
+    again.open(a, "about:blank");
+    again.stop();
+}
+
+/// What an engine of another process gets on account A's folder.
+fn second_process(root: &Path, args: &str) -> String {
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "windows::live::second_engine_child", "--ignored", "--nocapture", "--test-threads=1"])
+        .env("DARDANUS_LIVE_ROOT", root)
+        .env("DARDANUS_LIVE_ARGS", args)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&child.stdout).into_owned();
+    let line = text.lines().find_map(|l| l.split("SECOND ").nth(1)).unwrap_or_else(|| panic!("{text}"));
+    line.trim().to_string()
+}
+
+/// The child of `second_process`: never run on its own.
+#[test]
+#[ignore = "started by identities_are_apart_and_wiped_at_exit"]
+fn second_engine_child() {
+    let Some(root) = std::env::var_os("DARDANUS_LIVE_ROOT") else { return };
+    let live = Live::start(Path::new(&root), UrlPolicy::default());
+    *lock(&live.engine.shared.test_args) = std::env::var("DARDANUS_LIVE_ARGS").unwrap();
+    let result = live.try_open(account("aaaa1111"), "about:blank");
+    println!("SECOND {}", result.map_or_else(|e| e.code(), |_| "ok"));
+    live.stop();
 }
 
 /// C12: no environment of the pane uploads crash dumps. The option is set, read back from the

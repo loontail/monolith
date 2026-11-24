@@ -8,6 +8,7 @@
 
 mod args;
 mod ask;
+mod claims;
 mod com;
 #[cfg(test)]
 mod live;
@@ -298,8 +299,14 @@ fn with_environment(
         (slot.env.clone(), slot.web == web)
     });
     if let Some(env) = ready {
-        // A running environment keeps the hosts it started with.
-        return then(if same { Ok(env) } else { Err(EngineError::Os("the environment has other hosts".into())) });
+        // A running environment keeps the hosts it started with; one whose browser process ended
+        // must not join another engine's.
+        let ours = data::identity_dir(&shared.config.data_root, identity).is_some_and(|d| claims::take(&d, shared));
+        return then(match (same, ours) {
+            (true, true) => Ok(env),
+            (false, _) => Err(EngineError::Os("the environment has other hosts".into())),
+            (_, false) => Err(EngineError::FolderInUse),
+        });
     }
     let Some(cleared) = cleared else {
         // A popup needs its opener's environment, which is gone.
@@ -316,7 +323,12 @@ fn with_environment(
     }
 }
 
-fn environment_ready(identity: &Identity, result: EngineResult<ICoreWebView2Environment>) {
+fn environment_ready(shared: &Arc<Shared>, identity: &Identity, result: EngineResult<ICoreWebView2Environment>) {
+    if result.is_err()
+        && let Some(dir) = data::identity_dir(&shared.config.data_root, identity)
+    {
+        claims::give_up(&dir, shared);
+    }
     let waiting = ui(|u| {
         let slot = u.slots.entry(identity.clone()).or_default();
         slot.env = result.as_ref().ok().cloned();
@@ -355,23 +367,25 @@ fn create_environment(
 ) {
     let config = &shared.config;
     let Some(dir) = data::identity_dir(&config.data_root, identity) else {
-        return environment_ready(identity, Err(EngineError::Folder("not a folder name".into())));
+        return environment_ready(shared, identity, Err(EngineError::Folder("not a folder name".into())));
     };
+    if !claims::take(&dir, shared) {
+        tracing::error!(identity = %identity.key(), "browser: another engine of this process holds the folder");
+        return environment_ready(shared, identity, Err(EngineError::FolderInUse));
+    }
     let arguments = args::browser_arguments(&config.policy.get(), identity, choices, web);
     #[cfg(test)]
     let arguments = format!("{arguments} {}", lock(&shared.test_args));
     let options = environment_options(arguments, config.language.clone());
-    // What a crash of an earlier run left stays within its bounds.
-    data::prune_crash_reports(&dir, SystemTime::now());
     let started = Instant::now();
     let handler = {
-        let (identity, dir, shared) = (identity.clone(), dir.clone(), Arc::downgrade(shared));
+        let (identity, dir, shared) = (identity.clone(), dir.clone(), Arc::clone(shared));
         CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
             let result = hr
                 .map_err(|e| com::creation_error(&e))
                 .and_then(|()| env.ok_or_else(|| EngineError::Os("no environment".into())))
                 .and_then(|env| check_environment(&env, &dir).map(|()| env));
-            if let (Ok(env), Some(shared)) = (&result, shared.upgrade()) {
+            if let Ok(env) = &result {
                 watch_exit(&shared, env, &identity);
                 lock(&shared.started).insert(identity.clone());
                 tracing::info!(
@@ -381,7 +395,7 @@ fn create_environment(
                     "browser: environment ready"
                 );
             }
-            environment_ready(&identity, result);
+            environment_ready(&shared, &identity, result);
             Ok(())
         }))
     };
@@ -392,7 +406,7 @@ fn create_environment(
         CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &com::wide(&dir.to_string_lossy()), &options, &handler)
     };
     if let Err(e) = call {
-        environment_ready(identity, Err(com::creation_error(&e)));
+        environment_ready(shared, identity, Err(com::creation_error(&e)));
     }
 }
 
@@ -579,7 +593,7 @@ fn adopt(
     let prepared = (|| -> EngineResult<ICoreWebView2> {
         // SAFETY: COM calls on the UI thread.
         let core = unsafe { controller.CoreWebView2() }.map_err(|e| com::os(&e))?;
-        tie(env, &core, &request.identity)?;
+        tie(shared, env, &core, &request.identity)?;
         tab::configure(controller, &core, choices.smart_screen && local.is_none()).map_err(|e| tab::too_old(&e))?;
         tab::arm(shared, id, env, controller, &core, local.as_ref(), choices).map_err(|e| tab::too_old(&e))?;
         // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
@@ -684,12 +698,20 @@ fn load(shared: &Shared, core: &ICoreWebView2, url: &Url, local: Option<&LocalSi
 
 /// Ties the identity's browser process to the app and checks how it was started (both once per
 /// process).
-fn tie(env: &ICoreWebView2Environment, core: &ICoreWebView2, identity: &Identity) -> EngineResult<()> {
+fn tie(
+    shared: &Arc<Shared>,
+    env: &ICoreWebView2Environment,
+    core: &ICoreWebView2,
+    identity: &Identity,
+) -> EngineResult<()> {
     let mut pid = 0u32;
     // SAFETY: reads an out-parameter.
     unsafe { core.BrowserProcessId(&mut pid) }.map_err(|e| com::os(&e))?;
     if ui(|u| u.slots.get(identity).and_then(|s| s.running.as_ref()).is_some_and(|r| r.pid == pid)) {
         return Ok(());
+    }
+    if let Some(dir) = data::identity_dir(&shared.config.data_root, identity) {
+        claims::runs(&dir, shared, pid);
     }
     let running = Running::tie(env, pid)?;
     if let Err(e) = running.verify() {
@@ -781,7 +803,12 @@ impl BrowserEngine for WebView2Engine {
             // A page as the local identity, or a local page as an account.
             _ => return Err(EngineError::Os("this identity does not open that".into())),
         }
-        data::prepare(&self.shared.config.data_root, &tab.identity).map_err(|e| EngineError::Folder(e.to_string()))?;
+        let dir = data::prepare(&self.shared.config.data_root, &tab.identity)
+            .map_err(|e| EngineError::Folder(e.to_string()))?;
+        if !lock(&self.shared.tabs).values().any(|t| t.identity == tab.identity) {
+            // What a crash of an earlier run left stays within its bounds.
+            data::prune_crash_reports(&dir, SystemTime::now());
+        }
         self.call(OPEN_DEADLINE, move |shared, reply| {
             let request =
                 TabRequest { identity: tab.identity, content: Some(tab.content), opener: None, choices: tab.choices };
@@ -1112,6 +1139,11 @@ fn close_identity(shared: &Arc<Shared>, identity: &Identity) -> Option<Running> 
     }
     ask::downloads_ended(shared, identity);
     let slot = ui(|u| u.slots.remove(identity))?;
+    if slot.running.is_none()
+        && let Some(dir) = data::identity_dir(&shared.config.data_root, identity)
+    {
+        claims::give_up(&dir, shared);
+    }
     drop(slot.env);
     for then in slot.waiting {
         then(Err(EngineError::Stopped));
