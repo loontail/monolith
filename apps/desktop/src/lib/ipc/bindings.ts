@@ -1790,6 +1790,11 @@ export type LaunchPreview_Deserialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  What starting `language`'s server in a folder would run, and what is still missing. */
@@ -1802,6 +1807,11 @@ export type LaunchPreview_Serialize = {
 	trusted: boolean,
 	/**  The user confirmed this exact launch in this folder. */
 	confirmed: boolean,
+	/**
+	 *  The program, or a path among its arguments, lies inside the folder: repository code
+	 *  (C10). The dialog says so; its fingerprint is confirmed on its own.
+	 */
+	projectLocal: boolean,
 };
 
 /**  Where a launch comes from. */
@@ -3130,7 +3140,13 @@ export type SettingKey =
  *  The shell a new terminal starts (W3-15): "auto" (the default: PowerShell 7, then
  *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
  */
-"terminal.defaultShell";
+"terminal.defaultShell" | 
+/**
+ *  The editor's per-language code-intelligence settings (W4-10, Settings › Language
+ *  servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
+ *  missing from the object is enabled, without format on save.
+ */
+"editor.languages";
 
 /**  A settings file the CLI skipped (its rules are not in effect and not listed). */
 export type SettingsError = SettingsError_Serialize | SettingsError_Deserialize;

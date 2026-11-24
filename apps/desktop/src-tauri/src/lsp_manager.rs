@@ -11,9 +11,16 @@
 //! first-start confirmation for exactly that server, command line and folder (L16), recorded
 //! by the click-only `lsp_confirm_start`. Messages reach the webview on a raw channel (one
 //! LSP body per `ArrayBuffer`), lifecycle events on a second one.
+//!
+//! W4-10 (the editor's client): the start gates live in [`start_host`], which counts every
+//! spawn (`LspState::spawns`) so the tests can show that nothing starts in an untrusted folder
+//! or before its confirmation; a launch whose program (or a path argument) lies inside the
+//! folder is repository code (C10) and says so (`projectLocal`), and its own fingerprint needs
+//! its own confirmation.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use dardanus_core::{Paths, Project, ProjectId, Timestamp, Worktree, WorktreeId};
@@ -38,6 +45,8 @@ const STOP_GRACE: Duration = Duration::from_secs(2);
 pub struct LspState {
     pub manager: Arc<Manager>,
     pub hosts: HostRegistry,
+    /// Servers started in this run (the gates' tests count them).
+    pub spawns: AtomicU64,
 }
 
 impl LspState {
@@ -51,7 +60,7 @@ impl LspState {
         });
         let fetcher = Fetcher::new(env!("CARGO_PKG_VERSION"));
         let manager = Manager::new(crate::paths::lsp_dir(paths), catalog, fetcher);
-        LspState { manager: Arc::new(manager), hosts: HostRegistry::default() }
+        LspState { manager: Arc::new(manager), hosts: HostRegistry::default(), spawns: AtomicU64::new(0) }
     }
 
     /// At startup: the opt-in daily update check, when the user turned it on (off by
@@ -385,6 +394,39 @@ pub struct LaunchPreview {
     pub trusted: bool,
     /// The user confirmed this exact launch in this folder.
     pub confirmed: bool,
+    /// The program, or a path among its arguments, lies inside the folder: repository code
+    /// (C10). The dialog says so; its fingerprint is confirmed on its own.
+    pub project_local: bool,
+}
+
+/// `program` or an absolute path argument lies inside `root` (compared case-insensitively,
+/// by components, after `..` and `.` are resolved lexically).
+pub(crate) fn project_local(launch: &ServerLaunch, root: &Path) -> bool {
+    fn parts(p: &Path) -> Option<Vec<String>> {
+        use std::path::{Component, Prefix};
+        if !p.is_absolute() {
+            return None;
+        }
+        let mut out: Vec<String> = Vec::new();
+        for c in p.components() {
+            match c {
+                Component::ParentDir => {
+                    out.pop();
+                }
+                Component::CurDir | Component::RootDir => {}
+                // `C:` and `\\?\C:` name the same drive.
+                Component::Prefix(pre) => out.push(match pre.kind() {
+                    Prefix::Disk(d) | Prefix::VerbatimDisk(d) => format!("{}:", (d as char).to_ascii_lowercase()),
+                    _ => pre.as_os_str().to_string_lossy().to_lowercase(),
+                }),
+                Component::Normal(n) => out.push(n.to_string_lossy().to_lowercase()),
+            }
+        }
+        Some(out)
+    }
+    let Some(root) = parts(root) else { return false };
+    let inside = |p: &Path| parts(p).is_some_and(|c| c.len() > root.len() && c.starts_with(&root));
+    inside(&launch.program) || launch.args.iter().any(|a| inside(Path::new(a)))
 }
 
 fn preview(
@@ -403,6 +445,7 @@ fn preview(
         confirmed: confirmed(rt, &key, &fingerprint),
         trusted,
         folder: root.display().to_string(),
+        project_local: project_local(&launch, &root),
         fingerprint,
         launch,
     };
@@ -440,20 +483,32 @@ pub async fn lsp_confirm_start(
 ) -> Result<LaunchPreview, CommandError> {
     let click = UserClick::clicked("lsp_confirm_start");
     let (rt, manager) = (Arc::clone(&rt), Arc::clone(&lsp.manager));
-    blocking(move || {
-        let (mut p, key, project, worktree, _) = preview(&rt, &manager, &language, &project_id, worktree_id.as_ref())?;
-        crate::trust::require_trusted_in(&rt, &project, worktree.as_ref())?;
-        if p.fingerprint != fingerprint {
-            return Err(CommandError::refused("launchChanged", "the server's command line changed; review it again"));
-        }
-        let record = ConfirmRecord { fingerprint, accepted_at: dardanus_adapter_claude::session::now() };
-        let value = serde_json::to_value(&record).map_err(|e| CommandError::invalid(e.to_string()))?;
-        rt.store.setting_set(&key, &value)?;
-        tracing::info!(command = click.command(), server = %p.launch.server, "language server: first start confirmed");
-        p.confirmed = true;
-        Ok(p)
-    })
-    .await
+    blocking(move || confirm_start(&rt, &manager, &click, &language, &project_id, worktree_id.as_ref(), fingerprint))
+        .await
+}
+
+/// Records the user's confirmation of exactly the launch the dialog showed (`click` comes
+/// from `lsp_confirm_start`).
+pub(crate) fn confirm_start(
+    rt: &Runtime,
+    manager: &Manager,
+    click: &UserClick,
+    language: &str,
+    project_id: &ProjectId,
+    worktree_id: Option<&WorktreeId>,
+    fingerprint: String,
+) -> Result<LaunchPreview, CommandError> {
+    let (mut p, key, project, worktree, _) = preview(rt, manager, language, project_id, worktree_id)?;
+    crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
+    if p.fingerprint != fingerprint {
+        return Err(CommandError::refused("launchChanged", "the server's command line changed; review it again"));
+    }
+    let record = ConfirmRecord { fingerprint, accepted_at: dardanus_adapter_claude::session::now() };
+    let value = serde_json::to_value(&record).map_err(|e| CommandError::invalid(e.to_string()))?;
+    rt.store.setting_set(&key, &value)?;
+    tracing::info!(command = click.command(), server = %p.launch.server, "language server: first start confirmed");
+    p.confirmed = true;
+    Ok(p)
 }
 
 /// A running server, as the client sees it.
@@ -464,6 +519,37 @@ pub struct HostInfo {
     pub launch: ServerLaunch,
     /// `true` when this call attached to a server already running for that folder.
     pub attached: bool,
+}
+
+/// The gates and the spawn behind `lsp_start`: the folder's trust, then the recorded
+/// confirmation of exactly this launch (L16), then one server per launch and folder. Every
+/// spawn is counted in `LspState::spawns`.
+pub(crate) fn start_host(
+    rt: &Runtime,
+    state: &LspState,
+    language: &str,
+    project_id: &ProjectId,
+    worktree_id: Option<&WorktreeId>,
+    sink: Arc<dyn HostSink>,
+) -> Result<HostInfo, CommandError> {
+    let (p, _, project, worktree, root) = preview(rt, &state.manager, language, project_id, worktree_id)?;
+    crate::trust::require_trusted_in(rt, &project, worktree.as_ref())?;
+    if !p.confirmed {
+        return Err(CommandError::refused(
+            "confirmationNeeded",
+            format!("confirm starting {} in this folder first", p.launch.name),
+        ));
+    }
+    let key = HostKey { server: format!("{}#{}", p.launch.server, p.fingerprint), root: root.clone() };
+    if let Some(host) = state.hosts.running(&key) {
+        host.attach(sink);
+        return Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: true });
+    }
+    let env = server_env(&base_env(), &p.launch.env_additions);
+    state.spawns.fetch_add(1, Ordering::SeqCst);
+    let host = Host::start(key, p.launch, env, root, sink).map_err(host_error)?;
+    state.hosts.insert(Arc::clone(&host));
+    Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: false })
 }
 
 /// Starts `language`'s server in the project (or worktree) folder, or attaches to the one
@@ -482,25 +568,8 @@ pub async fn lsp_start(
 ) -> Result<HostInfo, CommandError> {
     let (rt, state) = (Arc::clone(&rt), Arc::clone(&lsp));
     blocking(move || {
-        let (p, _, project, worktree, root) =
-            preview(&rt, &state.manager, &language, &project_id, worktree_id.as_ref())?;
-        crate::trust::require_trusted_in(&rt, &project, worktree.as_ref())?;
-        if !p.confirmed {
-            return Err(CommandError::refused(
-                "confirmationNeeded",
-                format!("confirm starting {} in this folder first", p.launch.name),
-            ));
-        }
-        let key = HostKey { server: format!("{}#{}", p.launch.server, p.fingerprint), root: root.clone() };
         let sink: Arc<dyn HostSink> = Arc::new(ChannelSink { messages: on_message, events: on_event });
-        if let Some(host) = state.hosts.running(&key) {
-            host.attach(sink);
-            return Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: true });
-        }
-        let env = server_env(&base_env(), &p.launch.env_additions);
-        let host = Host::start(key, p.launch, env, root, sink).map_err(host_error)?;
-        state.hosts.insert(Arc::clone(&host));
-        Ok(HostInfo { host_id: host.id.clone(), launch: host.launch.clone(), attached: false })
+        start_host(&rt, &state, &language, &project_id, worktree_id.as_ref(), sink)
     })
     .await
 }
@@ -603,6 +672,153 @@ mod tests {
         base.push(("CLAUDE_CODE_SKIP_PROMPT_HISTORY".into(), "1".into()));
         let env = server_env(&base, &[]);
         assert_eq!(env, [("Path".to_string(), r"C:\Windows".to_string())]);
+    }
+
+    // ---- The start gates (W4-10 Accept: no server starts in an untrusted folder or before
+    // its confirmation; a project-local server asks on its own) ----
+
+    struct NoSink;
+    impl HostSink for NoSink {
+        fn message(&self, _: Vec<u8>) {}
+        fn event(&self, _: HostEvent) {}
+    }
+
+    struct World {
+        _tmp: tempfile::TempDir,
+        rt: Arc<Runtime>,
+        lsp: LspState,
+        project: Project,
+    }
+
+    fn world() -> World {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let folder = tmp.path().join("proj");
+        std::fs::create_dir_all(&folder).unwrap();
+        let project = Project { id: ProjectId::new("p1"), name: "p".into(), path: folder, repo: None };
+        rt.db().unwrap().upsert_project(&project).unwrap();
+        let lsp = LspState::open(&paths);
+        World { _tmp: tmp, rt, lsp, project }
+    }
+
+    fn trust(w: &World) {
+        let st = crate::trust::status_of(&w.rt, &w.project.id, None, None).unwrap();
+        crate::trust::accept(&w.rt, &w.project.id, &st.fingerprint, None, None).unwrap();
+    }
+
+    /// A Custom server for Rust: `program` with `args`.
+    fn custom(w: &World, program: &Path, args: &[&str]) {
+        let choice = Choice::Custom {
+            program: program.display().to_string(),
+            args: args.iter().map(|a| (*a).to_string()).collect(),
+        };
+        w.lsp.manager.set_choice(&UserClick::clicked("test"), "rust", Some(choice), &base_env()).unwrap();
+    }
+
+    /// A program that stays up until its input closes (it reads stdin for a pattern).
+    fn waiting_program() -> PathBuf {
+        PathBuf::from(std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()))
+            .join("System32")
+            .join("findstr.exe")
+    }
+
+    fn start(w: &World) -> Result<HostInfo, CommandError> {
+        start_host(&w.rt, &w.lsp, "rust", &w.project.id, None, Arc::new(NoSink))
+    }
+
+    fn code<T>(r: Result<T, CommandError>) -> Option<String> {
+        r.err().and_then(|e| e.code)
+    }
+
+    #[test]
+    fn nothing_starts_before_trust_and_confirmation() {
+        let w = world();
+        custom(&w, &waiting_program(), &["x"]);
+        let spawns = || w.lsp.spawns.load(Ordering::SeqCst);
+
+        // An untrusted folder: refused, nothing spawned, and no confirmation can be recorded.
+        assert_eq!(code(start(&w)).as_deref(), Some("trustRequired"));
+        let p = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        assert!(!p.trusted && !p.confirmed && !p.project_local);
+        let click = UserClick::clicked("test");
+        let refused = confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint.clone());
+        assert_eq!(code(refused).as_deref(), Some("trustRequired"));
+        assert_eq!(spawns(), 0);
+
+        // Trusted, not confirmed: still nothing.
+        trust(&w);
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 0);
+
+        // A confirmation of another command line does not count.
+        let stale = confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, "0".repeat(64));
+        assert_eq!(code(stale).as_deref(), Some("launchChanged"));
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 0);
+
+        // Confirmed: one spawn; a second start attaches to it.
+        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, p.fingerprint).unwrap();
+        let first = start(&w).unwrap();
+        assert!(!first.attached);
+        assert_eq!(spawns(), 1);
+        let again = start(&w).unwrap();
+        assert!(again.attached);
+        assert_eq!(again.host_id, first.host_id);
+        assert_eq!(spawns(), 1);
+
+        // A changed command line asks again before anything starts.
+        custom(&w, &waiting_program(), &["y"]);
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(spawns(), 1);
+        w.lsp.shutdown();
+    }
+
+    #[test]
+    fn a_project_local_server_asks_on_its_own() {
+        let w = world();
+        trust(&w);
+        let click = UserClick::clicked("test");
+        // The user confirmed an outside server for this folder...
+        custom(&w, &waiting_program(), &["x"]);
+        let outside = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        assert!(!outside.project_local);
+        confirm_start(&w.rt, &w.lsp.manager, &click, "rust", &w.project.id, None, outside.fingerprint).unwrap();
+        // ...then picked a program from the folder itself: repository code, its own question.
+        let tools = w.project.path.join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        std::fs::write(tools.join("server.exe"), b"MZ").unwrap();
+        custom(&w, &tools.join("server.exe"), &[]);
+        let local = preview(&w.rt, &w.lsp.manager, "rust", &w.project.id, None).unwrap().0;
+        assert!(local.project_local && !local.confirmed);
+        assert_eq!(code(start(&w)).as_deref(), Some("confirmationNeeded"));
+        assert_eq!(w.lsp.spawns.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn project_local_compares_by_components() {
+        let root = Path::new(r"C:\work\proj");
+        let mut l = ServerLaunch {
+            server: "custom".into(),
+            name: "x".into(),
+            program: PathBuf::from(r"C:\tools\server.exe"),
+            args: vec!["--stdio".into()],
+            env_additions: vec![],
+            version: None,
+            source: dardanus_lsp_manager::launch::LaunchSource::Custom,
+        };
+        assert!(!project_local(&l, root));
+        l.program = PathBuf::from(r"c:\WORK\Proj\node_modules\.bin\x.exe");
+        assert!(project_local(&l, root));
+        l.program = PathBuf::from(r"\\?\C:\work\proj\x.exe");
+        assert!(project_local(&l, root));
+        l.program = PathBuf::from(r"C:\work\proj\..\other\x.exe");
+        assert!(!project_local(&l, root));
+        l.program = PathBuf::from(r"C:\work\project2\x.exe");
+        assert!(!project_local(&l, root));
+        l.program = PathBuf::from(r"C:\node\node.exe");
+        l.args = vec![r"C:\work\proj\node_modules\ts\cli.js".into(), "--stdio".into()];
+        assert!(project_local(&l, root));
     }
 
     /// Opening the manager, reading Settings and the prompt make no request (the fetcher's

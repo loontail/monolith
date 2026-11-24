@@ -27,6 +27,11 @@ pub enum SettingKey {
     /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
     #[serde(rename = "terminal.defaultShell")]
     TerminalDefaultShell,
+    /// The editor's per-language code-intelligence settings (W4-10, Settings › Language
+    /// servers): `{ "<language>": { "enabled": bool, "formatOnSave": bool } }`. A language
+    /// missing from the object is enabled, without format on save.
+    #[serde(rename = "editor.languages")]
+    EditorLanguages,
 }
 
 /// The "Show thinking summaries" setting as stored (unset or invalid: on).
@@ -47,6 +52,7 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries => "chat.thinkingSummaries",
             SettingKey::ChatShowCostEstimate => "chat.showCostEstimate",
             SettingKey::TerminalDefaultShell => "terminal.defaultShell",
+            SettingKey::EditorLanguages => "editor.languages",
         }
     }
 
@@ -76,8 +82,34 @@ impl SettingKey {
                     Err("expected \"auto\" or a shell kind".to_string())
                 }
             }
+            SettingKey::EditorLanguages => validate_languages(value),
         }
     }
+}
+
+/// `{ "<language>": { "enabled"?: bool, "formatOnSave"?: bool } }`, at most 64 languages
+/// with catalog-style ids.
+fn validate_languages(value: &Value) -> Result<(), String> {
+    let map = value.as_object().ok_or("expected an object of languages")?;
+    if map.len() > 64 {
+        return Err("too many languages".to_string());
+    }
+    for (id, prefs) in map {
+        let valid_id = !id.is_empty()
+            && id.len() <= 32
+            && id.starts_with(|c: char| c.is_ascii_lowercase())
+            && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-_".contains(c));
+        if !valid_id {
+            return Err(format!("not a language id: {id:?}"));
+        }
+        let prefs = prefs.as_object().ok_or("expected { enabled, formatOnSave }")?;
+        for (k, v) in prefs {
+            if !matches!(k.as_str(), "enabled" | "formatOnSave") || !v.is_boolean() {
+                return Err(format!("{id}: unexpected {k:?}"));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -129,6 +161,27 @@ mod tests {
         for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn editor_languages_take_only_known_booleans() {
+        let key = SettingKey::EditorLanguages;
+        assert_eq!(serde_json::to_string(&key).unwrap(), "\"editor.languages\"");
+        assert_eq!(key.as_str(), "editor.languages");
+        let good = serde_json::json!({ "rust": { "enabled": true, "formatOnSave": true }, "c++": {}, "python": { "enabled": false } });
+        assert!(key.validate(&good).is_ok());
+        for bad in [
+            serde_json::json!([]),
+            serde_json::json!({ "Rust": {} }),
+            serde_json::json!({ "../x": {} }),
+            serde_json::json!({ "rust": { "enabled": "yes" } }),
+            serde_json::json!({ "rust": { "program": "x.exe" } }),
+            serde_json::json!({ "rust": true }),
+        ] {
+            assert!(key.validate(&bad).is_err(), "{bad}");
+        }
+        let many: serde_json::Map<String, Value> = (0..65).map(|i| (format!("l{i}"), serde_json::json!({}))).collect();
+        assert!(key.validate(&Value::Object(many)).is_err());
     }
 
     #[test]
