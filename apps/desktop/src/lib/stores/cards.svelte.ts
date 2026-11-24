@@ -18,6 +18,11 @@ export interface CardEntry {
   /** Where the user chose to save an "always" rule (the option's own scope or another). */
   answeredScope?: string | null;
   error: CommandError | null;
+  /**
+   * The answer came back `notOpen` before the event that closed the card: its status is a
+   * placeholder that the close event replaces (BT-16).
+   */
+  closedByAnswer?: boolean;
 }
 
 /** One chat's cards (`session.parts.cards`). */
@@ -62,12 +67,13 @@ export class CardsStore implements SessionPart {
     this.set(sessionId, requestId, { status: 'sending', error: null });
     const result = await call(() => this.#ctx.rt().interactions.answer(requestId, answer));
     if (result.status === 'error') {
-      // A closed request is read-only now; anything else can be tried again by the user.
-      const closed = result.error.code === 'notOpen';
-      this.set(sessionId, requestId, {
-        status: closed ? 'expired' : 'open',
-        error: closed ? null : result.error,
-      });
+      // An event that came first (the card closed, the chat ended) keeps its status (BT-16).
+      if (this.card(requestId)?.status !== 'sending') return false;
+      // A request that is not open any more is read-only now, until its close event says
+      // why; anything else can be tried again by the user.
+      if (result.error.code === 'notOpen')
+        this.set(sessionId, requestId, { status: 'closed', error: null, closedByAnswer: true });
+      else this.set(sessionId, requestId, { status: 'open', error: result.error });
       return false;
     }
     const scope = entry.request.options.find((o) => o.id === answer.optionId)?.scope ?? null;
@@ -116,10 +122,10 @@ export class CardsStore implements SessionPart {
   }
 
   closeOpen(session: LiveSession, status: CardStatus, quiet = false): void {
-    if (!session.cards.some((c) => c.status === 'open' || c.status === 'sending')) return;
-    session.cards = session.cards.map((c) =>
-      c.status === 'open' || c.status === 'sending' ? { ...c, status } : c,
-    );
+    const closing = (c: CardEntry) =>
+      c.status === 'open' || c.status === 'sending' || c.closedByAnswer === true;
+    if (!session.cards.some(closing)) return;
+    session.cards = session.cards.map((c) => (closing(c) ? { ...c, status, closedByAnswer: false } : c));
     if (!quiet) this.syncCount(session);
   }
 
@@ -147,14 +153,14 @@ export class CardsStore implements SessionPart {
         break;
       case 'cardClosed': {
         const entry = session.cards.find((c) => c.request.id === event.requestId);
-        if (entry && (entry.status === 'open' || entry.status === 'sending')) {
+        if (entry && (entry.status === 'open' || entry.status === 'sending' || entry.closedByAnswer)) {
           const status: CardStatus =
             event.reason === 'expired'
               ? 'expired'
               : event.reason === 'sessionEnded'
                 ? 'sessionEnded'
                 : 'closed';
-          this.set(session.id, event.requestId, { status });
+          this.set(session.id, event.requestId, { status, closedByAnswer: false });
         }
         break;
       }
