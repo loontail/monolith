@@ -5,8 +5,8 @@
   // effort and Ultracode apply live where the CLI takes them, else from the next start.
   // Further chips come from the composer chip slot (../composer/slots.ts). Auto is off where
   // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
-  // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03) is
-  // offered only in a Dardanus worktree chat where policy allows it, behind its dialog.
+  // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03,
+  // W3-03b) is offered in any folder where policy allows it, behind its dialog.
   //
   // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
   // pick for the next start says so under the box; the first Fable pick asks once (L18);
@@ -58,12 +58,10 @@
   // a reported mode shows as reported); Auto under policy runs as Manual, and so does Bypass
   // where the chat cannot use it (W3-03).
   let view = $derived(chipView(session));
-  let worktreeId = $derived(app.chat(session.id)?.session.worktreeId ?? null);
   let bypass = $derived(
     bypassRow(
       bypassBlock({
-        worktreeId,
-        removed: worktrees.isRemoved(worktreeId),
+        removed: worktrees.isRemoved(app.chat(session.id)?.session.worktreeId),
         views: [policy.view(profileId, projectId), policy.view(profileId)],
       }),
       session.parts.bypass.optIn,
