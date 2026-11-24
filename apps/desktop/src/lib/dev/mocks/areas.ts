@@ -19,6 +19,7 @@ import { settings } from './settings';
 import { sidebar } from './sidebar';
 import { states } from './states';
 import { trust } from './trust';
+import { usage } from './usage';
 import { worktrees } from './worktrees';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
@@ -40,6 +41,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   worktrees,
   // After worktrees: its seeded bypass chat is the worktree chat.
   bypass,
+  // After chat: it adds to m1's seeded history.
+  usage,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

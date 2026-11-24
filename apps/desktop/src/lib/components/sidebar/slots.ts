@@ -1,6 +1,7 @@
-// Sidebar slots (W2-00b). A chat row has three: `leading` (before the state icon, e.g. an
+// Sidebar slots (W2-00b). A chat row has three: `leading` (before the state icon, e.g. the
 // account avatar), `glyphs` (right after the state icon, e.g. a worktree or branch glyph) and
-// `trailing` (before the account dot, e.g. a running-work badge). A collapsed project shows
+// `trailing` (at the end, e.g. a running-work badge). The row's accessible name is its
+// title, account and state, then what the glyphs and trailing badges say. A collapsed project shows
 // its counts (PROJECT_COUNTS): each counts some of its chats and renders when non-zero. A WP
 // adds its component and one line in a list; nothing here may offer another account (C5).
 // The state counts (W2-07b) count by `rowState`, the function behind each row's state icon,
@@ -12,6 +13,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import SidebarBypassBadge from '../bypass/SidebarBypassBadge.svelte';
 import WorktreeGlyph from '../worktrees/WorktreeGlyph.svelte';
+import AccountAvatar from './AccountAvatar.svelte';
 import FailedCount from './FailedCount.svelte';
 import WaitingCount from './WaitingCount.svelte';
 import WorkingCount from './WorkingCount.svelte';
@@ -27,7 +29,8 @@ export interface ChatRowSlots {
 }
 
 export const CHAT_ROW_SLOTS: ChatRowSlots = {
-  leading: [],
+  // W3-04: the account's avatar, hidden with one account (profiles.md 3.7).
+  leading: [{ id: 'account', component: AccountAvatar }],
   // W2-11: worktree chats under their project with a branch glyph (ux-patterns 1.6).
   glyphs: [{ id: 'worktree', component: WorktreeGlyph }],
   // W3-03: a bypass chat (ux-audit P0-3).

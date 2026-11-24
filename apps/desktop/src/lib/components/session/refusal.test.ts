@@ -55,12 +55,21 @@ describe('cap and identity refusals (C5)', () => {
         code,
       ).toEqual([]);
       expect(markup, code).not.toMatch(ACCOUNT_ACTIONS);
-      expect(markup, code).not.toContain('Work');
       expect(markup, code).not.toContain('type="checkbox"');
     }
+    expect(html({ error: error('profileBusy'), account: 'Work' })).not.toContain('Work');
     expect(html({ error: error('profileBusy') })).toContain('All chats of this account are busy');
     expect(html({ error: error('chatIdentityChanged') })).toContain(
       'This chat started under a different sign-in',
     );
+  });
+
+  it('a changed sign-in names only the chat’s own account (W3-04 wording)', () => {
+    const markup = html({ error: error('chatIdentityChanged'), chat: 's1', account: 'Work', idle: [] });
+    expect(markup).toContain('This chat started under another sign-in of Work');
+    expect(markup).toContain('Work is signed in to a different account now than when this chat started');
+    expect(markup).toContain('The chat stays readable.');
+    expect(markup).not.toMatch(ACCOUNT_ACTIONS);
+    expect(buttons(markup).filter((b) => b !== '')).toEqual([]);
   });
 });

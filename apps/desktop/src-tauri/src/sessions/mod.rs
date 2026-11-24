@@ -41,6 +41,7 @@ pub(crate) mod interactions;
 pub(crate) mod lifecycle;
 pub(crate) mod options;
 pub(crate) mod tasks;
+pub(crate) mod usage;
 
 use lifecycle::{open_or_reopen, title_from};
 use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
@@ -156,6 +157,13 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             tracing::warn!(error = %err, "cannot keep the model catalog");
         }
     }
+    if e.kind == EventKind::Other("accountPlan".into())
+        && let Some(plan) = e.payload["plan"].as_str()
+    {
+        // The plan the CLI reported for this account: a hint for the kind the user
+        // confirms in Settings › Accounts (W3-04). Nothing else of `account` arrives.
+        crate::accounts::note_plan(rt, live.chat.profile_id(), plan, e.ts);
+    }
     if e.kind == EventKind::Other("foldersChanged".into())
         && let Ok(folders) = serde_json::from_value::<Vec<String>>(e.payload["folders"].clone())
     {
@@ -164,6 +172,10 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         let mut o = load_options(rt, &live.id);
         o.add_dirs = (!folders.is_empty()).then_some(folders);
         save_options(rt, &live.id, &o);
+    }
+    if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
+        // The profile's plan limits (W3-05): they inform only, nothing picks an account.
+        usage::remember_limits(rt, live.chat.profile_id(), &e);
     }
     if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
         // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
@@ -355,6 +367,9 @@ mod tests {
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",
             ".chat.read(",
+            ".chat.check_plan_usage(",
+            ".chat.view_reads(",
+            "ViewOpen::visible(",
             ".handle.send_input(",
             ".handle.interrupt(",
             ".handle.stop(",
@@ -365,7 +380,6 @@ mod tests {
             ".chat.background(",
             ".chat.task_output(",
             ".chat.cancel_queued(",
-            "ViewOpen::visible(",
             ".chat.set_bypass_opt_in(",
         ];
         let sources = production_sources();

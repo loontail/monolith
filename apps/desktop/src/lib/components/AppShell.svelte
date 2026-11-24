@@ -7,6 +7,7 @@
   import { accounts, app, cli, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
   import AddAccountDialog from './accounts/AddAccountDialog.svelte';
+  import TerminalDialog from './accounts/TerminalDialog.svelte';
   import ChatView from './ChatView.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import Home from './Home.svelte';
@@ -115,5 +116,6 @@
   <CreateWorktreeDialog />
   <RemoveWorktreeDialog />
   <TrustDialog />
+  <TerminalDialog />
   <Notices />
 </Tooltip.Provider>

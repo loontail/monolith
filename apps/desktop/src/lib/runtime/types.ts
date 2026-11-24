@@ -3,6 +3,10 @@
 // local additions are marked and disappear when the generator emits them.
 
 import type {
+  AccountMeta_Serialize,
+  AccountSettings_Serialize,
+  FolderRule_Serialize,
+  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
   DefaultLoginView_Serialize,
@@ -26,6 +30,10 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  AccountKind,
+  ProjectDefault,
+  Shell,
+  ShellCommand,
   BackgroundResult,
   BypassResult,
   CommandErrorKind,
@@ -93,6 +101,21 @@ export type WorktreeCreated = WorktreeCreated_Serialize;
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
 
+/**
+ * Per-chat accounts (docs/design/accounts.md, W3-04). What Dardanus knows about an account
+ * besides its sign-in: the plan its CLI reported and the kind the user confirmed. Never an
+ * e-mail, an organization name or usage.
+ */
+export type AccountMeta = AccountMeta_Serialize;
+export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
+/** A folder rule: new chats in a matching folder start with its account. */
+export type FolderRule = FolderRule_Serialize;
+/** The folder rules and the project defaults the user set. */
+export type AccountSettings = AccountSettings_Serialize;
+export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
+/** "Continue in a terminal…": the command lines and whether Dardanus holds the chat. */
+export type TerminalCommand = TerminalCommand_Serialize;
+
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
 // $lib/runtime/ipc maps the generated bindings onto these, one place each.
@@ -159,6 +182,25 @@ export interface EffectiveSettings {
   /** A level, `ultracode` (xhigh plus Ultracode), or null when the CLI did not say. */
   effort: Effort | 'ultracode' | null;
   ultracode: boolean | null;
+}
+
+/**
+ * One plan window as a chat of the account reported it (W3-05): a `rate_limit_event`, or
+ * the answer to "Check plan usage". It only informs: nothing picks an account from it (C5).
+ */
+export interface PlanWindow {
+  /** The CLI's window: "five_hour", "seven_day", "seven_day_opus", …, "model_scoped". */
+  window: string;
+  /** The display name of a model-scoped window. */
+  label: string | null;
+  /** 0-100; null where the CLI did not say (an allowed window carries none). */
+  usedPercent: number | null;
+  /** When the window resets (ms). */
+  resetsAt: number | null;
+  /** "allowed", "allowed_warning", "rejected"; null from "Check plan usage". */
+  status: string | null;
+  /** When it was reported (ms). */
+  at: number;
 }
 
 /** The effort settings the user picked for a chat: always both (the CLI wants both). */

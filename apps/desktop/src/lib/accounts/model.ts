@@ -5,19 +5,51 @@
 import type { Profile } from '$lib/ipc/client';
 import type { Profile_Serialize } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import type { ProfileView, SignInState } from '$lib/runtime/types';
+import { NO_ACCOUNT_META, type AccountKind, type ProfileView, type SignInState } from '$lib/runtime/types';
 
-/** Eight swatches for new accounts (colour is identity here, never state). */
+/**
+ * Eight swatches for new accounts (colour is identity here, never state). They keep away
+ * from the state hues (profiles.md T8: needs-you amber, done green, error red), so an
+ * avatar never reads as a state; the account is never shown by colour alone either.
+ */
 export const ACCOUNT_COLORS: readonly string[] = [
   '#5b8def',
-  '#e0a94a',
-  '#4fb39c',
+  '#c26fd6',
+  '#3fb6b6',
   '#d0679d',
   '#9a7cf0',
-  '#e07a55',
+  '#7c86e8',
   '#62b0d8',
   '#a3a3a3',
 ];
+
+/** The plan names `subscriptionType` uses, as people say them. */
+const PLAN_LABEL: Readonly<Record<string, string>> = {
+  free: 'Free',
+  pro: 'Pro',
+  max: 'Max',
+  team: 'Team',
+  enterprise: 'Enterprise',
+};
+
+/** A plan as shown ("Max", "Team"); an unknown one reads as itself, capitalized. */
+export function planLabel(plan: string | null | undefined): string | null {
+  if (!plan) return null;
+  const known = PLAN_LABEL[plan];
+  if (known) return known;
+  const words = plan.split('_').filter(Boolean).join(' ');
+  return words === '' ? null : `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`;
+}
+
+/**
+ * The kind a plan suggests (a hint the user confirms, profiles.md 3.6): personal for Free,
+ * Pro and Max, organization for Team and Enterprise, nothing for anything else.
+ */
+export function suggestedKind(plan: string | null | undefined): AccountKind | null {
+  if (plan === 'free' || plan === 'pro' || plan === 'max') return 'personal';
+  if (plan === 'team' || plan === 'enterprise') return 'organization';
+  return null;
+}
 
 /** "Personal" first, then "Work", then "Account N" (skipping labels already used). */
 export function defaultLabel(used: readonly string[]): string {
@@ -111,6 +143,7 @@ export function viewFromProfile(profile: Profile): ProfileView {
     loginTerminal: null,
     pendingIdentity: null,
     reloginReplacesSystemLogin: profile.id === 'default',
+    account: NO_ACCOUNT_META,
   };
 }
 
