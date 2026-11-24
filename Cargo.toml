@@ -154,6 +154,13 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.usvg]
 opt-level = 3
+# The editor (W3-14) hashes every file it reads and saves (the version check), and a 5 MB
+# file crosses IPC as one JSON string: optimized in debug builds too, so opening a large
+# file in the dev build stays near the release numbers.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

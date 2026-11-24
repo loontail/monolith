@@ -104,7 +104,18 @@ pub fn classify(rules: &DenyRules, root: &Root, path: &std::path::Path, exempt: 
     if rules.is_denied(&comps, exempt) || rel_up.iter().any(|c| looks_short(c)) {
         return Filtered::Drop;
     }
+    // The save path's temp file (W3-14, `write.rs`) lives for the few milliseconds of a save;
+    // the change that matters is the target's.
+    if rel_up.last().is_some_and(|c| is_save_temp(c)) {
+        return Filtered::Drop;
+    }
     Filtered::Path(crate::paths::relative_original(s, root.comps.len()))
+}
+
+/// A save's temp name (`.<name>.<hex>.dardanus-tmp`), compared as [`crate::paths::comps`]
+/// folds it.
+pub fn is_save_temp(folded: &str) -> bool {
+    folded.ends_with(".DARDANUS-TMP")
 }
 
 /// A name shaped like an 8.3 alias: up to 8 characters ending in `~` and digits, then at
@@ -382,6 +393,14 @@ mod tests {
         for n in ["file.txt", "~1.txt", "notes~.md", "longername~1.txt", "a~1.json", "x~y.txt"] {
             assert!(!looks_short(n), "{n}");
         }
+    }
+
+    #[test]
+    fn save_temp_files_are_not_news() {
+        let temp = crate::write::temp_name("main.rs").unwrap();
+        assert!(is_save_temp(&crate::paths::fold(&temp)));
+        assert!(!is_save_temp(&crate::paths::fold("main.rs")));
+        assert!(!is_save_temp(&crate::paths::fold("dardanus-tmp")));
     }
 
     #[test]
