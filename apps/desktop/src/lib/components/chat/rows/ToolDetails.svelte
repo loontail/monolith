@@ -2,15 +2,20 @@
   // What an expanded tool row shows: edits as the diff view, a command with its output,
   // other tools' input and result. Long output is cut to a preview with "Show more". Images
   // the result carried (a screenshot, a Read of an image) show as thumbnails first (W2-09).
+  // A denial without a card says who denied it and why; a web search lists its result
+  // links and a fetch its address (cli-features D6), each opened through the link dialog.
   import CircleX from '@lucide/svelte/icons/circle-x';
   import AttachmentImage from '$lib/components/chat/AttachmentImage.svelte';
   import DiffView from '$lib/components/cards/DiffView.svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { todosOf } from '$lib/chat/events';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
-  import { inputText, preview, relativePath } from '$lib/chat/tools';
+  import { denialLabel, hostOf, inputText, preview, relativePath, webLinks } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Value } from '$lib/ipc/client';
+  import { safeHref } from '$lib/markdown';
+  import { links as linkDialog } from '$lib/stores';
+  import VisibleText from '../../cards/VisibleText.svelte';
 
   let { tool, cwd }: { tool: ToolItem; cwd: string | null } = $props();
   const t = i18n.t;
@@ -26,6 +31,16 @@
     tool.toolKind === 'todo' ? todosOf((tool.input as Record<string, Value> | null)?.todos) : [],
   );
   let images = $derived(tool.result?.images ?? []);
+  let results = $derived(
+    tool.toolKind === 'web' && tool.result && (tool.name === 'WebSearch' || tool.name === 'web_search')
+      ? webLinks(tool.result.text)
+      : [],
+  );
+  let address = $derived.by(() => {
+    if (tool.toolKind !== 'web' || tool.name === 'WebSearch' || tool.name === 'web_search') return null;
+    const f = tool.input as Record<string, Value> | null;
+    return f && typeof f === 'object' && typeof f.url === 'string' ? safeHref(f.url) : null;
+  });
   let large = $state(false);
 </script>
 
@@ -67,6 +82,58 @@
 {/snippet}
 
 <div class="mt-1 mb-2 ml-[26px] flex flex-col gap-2">
+  {#if tool.denial}
+    <div
+      class="rounded-lg border border-border bg-code px-3.5 py-2.5 text-[12.5px] leading-5 select-text [overflow-wrap:anywhere]"
+      data-denial={tool.denial.by}
+    >
+      <p class="text-muted-foreground">
+        {t(denialLabel(tool.denial))} <span class="text-body">{tool.name}</span>
+      </p>
+      {#if tool.denial.reason}
+        <p class="text-body"><VisibleText text={tool.denial.reason} /></p>
+      {/if}
+      {#if tool.denial.message && tool.denial.message !== tool.denial.reason}
+        <p class="text-faint"><VisibleText text={tool.denial.message} /></p>
+      {/if}
+      {#if tool.denial.hiddenCharacters}
+        <p class="mt-1 text-[11.5px] text-state-attention">{t('tool.denied.hidden')}</p>
+      {/if}
+    </div>
+  {/if}
+  {#if address}
+    <p class="flex min-w-0 items-baseline gap-2 text-[12.5px]" data-tool-address>
+      <span class="shrink-0 text-faint">{t('tool.address')}</span>
+      <button
+        type="button"
+        class="min-w-0 truncate text-left text-body underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+        title={address}
+        onclick={() => linkDialog.request(address ?? '')}
+      >
+        {address}
+      </button>
+    </p>
+  {/if}
+  {#if results.length > 0}
+    <div class="rounded-lg border border-border bg-code px-3.5 py-2" data-tool-links={results.length}>
+      <p class="pb-1 text-[11px] font-medium text-faint">{t('tool.links')}</p>
+      <ul class="flex flex-col gap-0.5 text-[12.5px]">
+        {#each results as link, i (i)}
+          <li class="flex min-w-0 items-baseline gap-2">
+            <button
+              type="button"
+              class="min-w-0 truncate text-left text-body underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground"
+              title={link.url}
+              onclick={() => linkDialog.request(link.url)}
+            >
+              {link.title}
+            </button>
+            <span class="shrink-0 text-[11.5px] text-faint">{hostOf(link.url)}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
   {#if images.length > 0}
     <div class="flex flex-wrap items-start gap-2" data-tool-images={images.length}>
       {#each images as image, i (image.hash)}
