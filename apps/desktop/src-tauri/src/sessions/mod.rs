@@ -443,6 +443,11 @@ mod tests {
             ".adapter.ext_lists(",
             ".adapter.ext_mcp_list(",
             ".adapter.ext_probe(",
+            // W4-07: every MCP change, and every request to a registry.
+            ".adapter.ext_mcp_add(",
+            ".adapter.ext_mcp_remove(",
+            "registries.search(",
+            "start_sign_in(&rt",
         ];
         let sources = production_sources();
         let mut seen = 0;

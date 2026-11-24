@@ -106,6 +106,10 @@ export const extensions = area(['extensions.'], {
   'extensions.action.toggleHintChat':
     'Off in this chat: Claude Code leaves it out when this chat starts. It also turns off now; Claude Code may remember that for the project.',
   'extensions.action.toggleHintNext': 'Off in this chat from its next start.',
+  // D5: the switch of a chat on the adopted default login.
+  'extensions.toggleOwn.off': 'Turns {server} off in this chat.',
+  'extensions.toggleOwn.on': 'Turns {server} on in this chat.',
+  'extensions.toggleOwn.kept': 'Claude Code may remember that in your setup, for this project.',
   'extensions.offInChat': 'Off in this chat',
   'extensions.onInChat': 'On in this chat',
   'extensions.offInSettings': 'Off in your settings',

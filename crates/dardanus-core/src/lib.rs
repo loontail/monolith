@@ -12,6 +12,7 @@ pub mod extensions;
 pub mod ids;
 pub mod interaction;
 pub mod library;
+pub mod mcp_library;
 pub mod model;
 pub mod paths;
 pub mod permissions;

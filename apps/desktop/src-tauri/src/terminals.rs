@@ -63,6 +63,10 @@ pub enum TerminalEvent {
     /// after the reconnect (`None` when the reconnect failed or the chat stopped).
     #[serde(rename_all = "camelCase")]
     McpReconnected { status: Option<String> },
+    /// An MCP sign-in of the library ended with 0 (W4-07): how many of the account's running
+    /// chats that know the server reconnected it.
+    #[serde(rename_all = "camelCase")]
+    McpChatsReconnected { reconnected: u32, failed: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -78,6 +82,9 @@ pub enum TerminalKind {
     /// `claude mcp login <server>` for a chat's MCP server (W3-02a), in either mode.
     #[serde(rename_all = "camelCase")]
     McpSignIn { session_id: SessionId, profile_id: ProfileId, server: String, mode: LoginMode },
+    /// `claude mcp login <server>` from the account's library (W4-07), in either mode.
+    #[serde(rename_all = "camelCase")]
+    McpLibrarySignIn { profile_id: ProfileId, server: String, mode: LoginMode },
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -265,6 +272,12 @@ impl TerminalRegistry {
         self.add("mt", kind, mode)
     }
 
+    /// An MCP sign-in from the account's library (W4-07; its process is set once it runs).
+    pub fn add_mcp_library_sign_in(&self, profile: &ProfileId, server: &str, mode: LoginMode) -> Arc<Terminal> {
+        let kind = TerminalKind::McpLibrarySignIn { profile_id: profile.clone(), server: server.to_string(), mode };
+        self.add("mt", kind, mode)
+    }
+
     fn add(&self, prefix: &str, kind: TerminalKind, mode: LoginMode) -> Arc<Terminal> {
         let id = self.next_id(prefix);
         let io = match mode {
@@ -281,7 +294,9 @@ impl TerminalRegistry {
         lock(&self.terminals)
             .values()
             .find(|t| {
-                matches!(&t.kind, TerminalKind::McpSignIn { profile_id, .. } if profile_id == profile) && !t.ended()
+                matches!(&t.kind, TerminalKind::McpSignIn { profile_id, .. }
+                    | TerminalKind::McpLibrarySignIn { profile_id, .. } if profile_id == profile)
+                    && !t.ended()
             })
             .cloned()
     }

@@ -1,6 +1,6 @@
 # Extensions: what a chat loaded, per-chat choices and the library
 
-Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 built (the library: plugins and marketplaces); W4-07 adds its part.
+Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 built (the library: plugins and marketplaces); W4-07 built (the library: MCP servers and registries).
 
 Owned by W3-02a, W3-02b and W3-02c (`docs/research/discovery-2026-11-22/roadmap.md` §4) and by W4-06 and W4-07 (roadmap §5); W3-02a and W4-06 name this file. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/extensions.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -83,20 +83,23 @@ The answer to `mcp_status`: `{servers[McpServerView], trigger: "view" | "action"
 #[tauri::command] async fn session_extensions_view(session_id, opened: bool) -> McpViewReadView
 // { asked: bool, nextInMs: number | null }: the view's read (the handler creates ViewOpen);
 // `opened` on open, false for the follow-ups the answer's `nextInMs` asks for.
-#[tauri::command] async fn session_mcp_toggle(session_id, server: String, enabled: bool) -> McpViewReadView
+#[tauri::command] async fn session_mcp_toggle(session_id, server: String, enabled: bool,
+    own_setup_confirmed: bool) -> ChoiceView  // W3-02b; ownSetupConfirm: W4-07
 #[tauri::command] async fn session_mcp_reconnect(session_id, server: String) -> McpViewReadView
 // The click's request (UserAction), then one mcp_status; `nextInMs` for an open view.
 // Refused without a write: notRunning, unknownServer, policyLocked; a CLI error is
 // controlRequestRefused.
-#[tauri::command] async fn session_mcp_sign_in(session_id, server, mode: LoginMode, cols, rows,
+#[tauri::command] async fn session_mcp_sign_in(session_id, server, own_setup_confirmed: bool,
+    mode: LoginMode, cols, rows,
     on_output: Channel<TerminalBytes>, on_events: Channel<TerminalEvent>) -> String  // terminal id
 ```
 
-The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, profileId, server, mode}`): `terminal_close` cancels it, one runs per profile (`mcpSignInRunning`), and none while the profile's own sign-in runs (`signInRunning`). After an exit with 0, `TerminalEvent::McpReconnected {status}` carries the server's status after the reconnect (`null` when it failed). Refusals: `unknownServer` (no `mcp_status` row of that name yet), `accountConnector`, `signInNotNeeded`, `trustRequired`, `projectApiKeyHelper`.
+The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, profileId, server, mode}`): `terminal_close` cancels it, one runs per profile (`mcpSignInRunning`), and none while the profile's own sign-in runs (`signInRunning`). After an exit with 0, `TerminalEvent::McpReconnected {status}` carries the server's status after the reconnect (`null` when it failed). Refusals: `unknownServer` (no `mcp_status` row of that name yet), `accountConnector`, `signInNotNeeded`, `trustRequired`, `projectApiKeyHelper`, `ownSetupConfirm`.
 
 ### MCP sign-in
 
 - Only for a server the chat's latest `mcp_status` reports `needs-auth`, on the user's click (`UserAction::clicked("session_mcp_sign_in")`).
+- **On the adopted default login** (D5, W4-07) the core refuses with `ownSetupConfirm` until the call says the user confirmed it. The dialog then shows "This changes your own Claude Code setup outside Dardanus" and the command, with "Change it"; the console fallback carries the same answer, and the next sign-in asks again.
 - `claude mcp login <name>` with the profile's environment (the CLI resolved as for chats, no bridge, no plugin, no `--settings`), never `--no-browser`.
 - **Where it runs:** a server of the `project` or `local` scope needs the project's configuration, so it runs in the chat's folder (the project, or the worktree), and only once Dardanus's trust for that folder matches what it runs now (the folder's `.mcp.json` `headersHelper` can run; `trustRequired` otherwise; the adapter checks the fingerprint again). Every other server runs in the profile's Dardanus-owned `login` folder, which holds no project files.
 - **Browser mode** (the default): on pipes, no console, stdin closed, stdout and stderr drained and dropped (never parsed, stored or logged). The CLI opens the system browser and waits for its own localhost callback.
@@ -140,7 +143,7 @@ A chat turns extensions off or on for itself only, without editing the user's or
 
 - **Plugins:** `apply_flag_settings {enabledPlugins: <full map>}` (the flag layer is replaced per top-level key; the bridge entry while the process loaded it, `true` only for ids the click's own `plugin list --json` lists), then `reload_plugins {hold_on_cache_impact: true, refuse_if_busy: true}` (`refuse_if_busy` only where `reload_plugins_refuse_if_busy_v1` is offered). An answer with `held: true` is not applied: the result is `applied: "held"` with `cacheImpact {serversAdded, serversRemoved, lspToolChange}` (plugin-authored names, checked, at most 50), and the UI asks "Apply now: the next message re-reads the conversation without cache" (`session_extensions_reload(plugins, hold: false)`, a second click) or "At the next start" (nothing is sent).
 - **Skills:** `apply_flag_settings {skillOverrides: <full map>}`; from the next turn.
-- **MCP servers:** while `MCP_TOGGLE_LIVE` (adapter `structured::MCP_TOGGLE_LIVE`, mirrored by `lib/extensions/model.ts`, a desktop test pins it) the same click also sends W3-02a's `mcp_toggle` and one `mcp_status`. If V2 shows that `mcp_toggle` writes `.claude.json`, the constant goes `false`: the switch then only records the choice for the next start, offered for any row (`rowActions`' `next`), with "Apply now" restarting the chat.
+- **MCP servers:** while `MCP_TOGGLE_LIVE` (adapter `structured::MCP_TOGGLE_LIVE`, mirrored by `lib/extensions/model.ts`, a desktop test pins it) the same click also sends W3-02a's `mcp_toggle` and one `mcp_status`. **On the adopted default login** (D5, W4-07) the core first refuses with `ownSetupConfirm`, whether or not a process runs, and `McpToggleDialog.svelte` asks "This changes your own Claude Code setup outside Dardanus"; "Change it" repeats the call with the answer. `session_extensions_choose` never carries that answer, so there a server's switch on that login is refused. If V2 shows that `mcp_toggle` writes `.claude.json`, the constant goes `false`: the switch then only records the choice for the next start, offered for any row (`rowActions`' `next`), with "Apply now" restarting the chat.
 - **Account connectors, agents, the output style:** next start only. `permissions` is never sent live (it would replace the generated deny rules; `FlagSettings` has typed builders only, a test scans production code).
 - **Policy (C8), refused without a write (`policyLocked`):** plugins and skills under `extensionsReadOnly`; a `managed`/`enterprise` server under `mcpRestricted`, a plugin server under `extensionsReadOnly`; agents under `noRememberRules`.
 - **"Apply now"** (`ChatSession::restart_for_choices`, the restart dialog's click): refused while the chat may not close (`chatBusy`: a turn, a card, background work, W2-03's predicate); otherwise a notice `extensionsRestart` ("Restarting this chat to apply your extension choices. Approvals you gave in this chat will be asked again.", L21), stdin closes, the job ends the process after the grace, and a new launch resumes the conversation (BT-07) with the choices.
@@ -162,7 +165,7 @@ A chat turns extensions off or on for itself only, without editing the user's or
 ```rust
 #[tauri::command] async fn session_extensions_choose(session_id, change: ExtensionChange) -> ChoiceView
 // {applied, choices, pending, cacheImpact?, skipped[], mcp?}; kept in ChatOptions.extensions.
-#[tauri::command] async fn session_mcp_toggle(session_id, server, enabled) -> ChoiceView
+#[tauri::command] async fn session_mcp_toggle(session_id, server, enabled, own_setup_confirmed) -> ChoiceView
 // The server's per-chat switch (a `server` change); live mcp_toggle behind MCP_TOGGLE_LIVE.
 #[tauri::command] async fn session_extensions_plugins(session_id) -> Vec<InstalledPluginView>
 // {id, name, scope?, version?, enabled, errors}: an open Extensions view's read, once per open;
@@ -226,7 +229,7 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 
 ## Library (W4-06)
 
-Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown (W4-07 adds and removes them).
+Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown here and changed in "MCP servers and registries (W4-07)".
 
 ### What runs when
 
@@ -275,6 +278,67 @@ Settings › Accounts › <account> › Extensions: what an account has, and the
 
 `crates/runtime-tests/tests/library.rs` (13), adapter `extcli`, `extfiles`, `extprobe`, `lib/library/library.test.ts`. fake-claude's `library.rs` simulates the commands (README "Library (W4-06)"; knobs `FAKE_CLAUDE_LIBRARY_{MARKETS,DELAY_MS,FAIL,NOISE,CATALOG_MOVED}`); a structured chat does not load its installs. Dev mock `library` (`library-changed`), snapshot scenarios `library-*`.
 
+## MCP servers and registries (W4-07)
+
+The library's "MCP servers" tab also adds, signs in to and removes servers, by hand or from a registry (extensions research §3.3, §4.2, §4.3; D5; ADR 0024). The rules of "Library (W4-06)" apply; this section says what is added.
+
+### What runs when
+
+| What | When | Starts or contacts |
+|---|---|---|
+| Which registries are on (`registries_list`) | "Browse registries" | nothing |
+| A registry's switch, adding or forgetting an own one (`registry_set`, `registry_add`, `registry_remove`) | a click | nothing |
+| A search, More, "Ask again" (`registry_search`) | a click, only for a registry that is on | one HTTP request, or none within the hour |
+| What adding or removing would run (`library_mcp_plan`, `library_mcp_remove_plan`) | "Review", a removal's dialog | nothing |
+| `mcp add-json <name> - --scope <s> [--client-secret]` (`library_mcp_add`) | the dialog's "Run it" | the CLI, once |
+| `mcp logout <name>` when ticked, then `mcp remove <name> --scope <s>` (`library_mcp_remove`) | "Remove it" | the CLI, once each |
+| `mcp login <name>` (`library_mcp_sign_in`) | "Sign in" in a dialog that shows it | the CLI |
+| `mcp_reconnect` in the account's open chats (`library_mcp_reconnect`) | its button, or a sign-in that ended with 0 | a control request per chat that knows the server |
+
+### Registries (`apps/desktop/src-tauri/src/registry.rs`)
+
+- **Known:** the MCP Registry, the GitHub MCP Registry, and at most ten the user adds by URL. All off until their switch is turned on; a new own one starts off too. Kept in the setting `library.registries`, which no generic settings command can write.
+- **One request:** `GET <base>/v0.1/servers?limit=30&version=latest[&search][&cursor]` through the language-server manager's fetcher (`Fetcher::for_registries`): https, or plain http to this computer only; redirects within the same host; no cookies and no account; 4 MiB and 20 s. Anthropic and OpenAI hosts are refused when an address is added, when the setting is read, and on every hop (C12). While the debug webview is open to CDP, only a registry on this computer is asked.
+- **Cache:** one hour, in memory, 64 pages. Turning a registry off drops its pages.
+- **Adding an entry** names the registry, the entry, its version and the option. The package, version and URL come from the cached page (`entryExpired` otherwise), never from the webview.
+
+### Entries become servers (`crates/dardanus-adapter-claude/src/mcp_registry.rs`)
+
+| Option | Becomes | Not installable (`reason`) |
+|---|---|---|
+| npm | `npx -y <name>@<exact version> …` | `unpinned`, `badPackage`, `otherRegistry`, `runtime`, `runtimeOptions`, `localHttp` |
+| PyPI | `uvx <name>==<exact version> …` | the same |
+| OCI | `docker run -i --rm [-v, --mount, -p] [-e NAME]… <image:tag or digest> …` | `unpinned` (no tag, or `latest`), `runtimeOptions` (any other option) |
+| `streamable-http`, `sse` | `{type, url, headers}` | `badUrl` (not plain https), `secretInUrl` |
+| `mcpb`, `cargo`, `nuget`, others | - | `kind` |
+
+- Entries are hostile text: cleaned and capped, names matched against what their kind allows and never repaired, icons not read, links only as plain `https://` and opened through the link dialog. At most 100 entries per page; unreadable ones are counted.
+- `npx` and `uvx` take no options of an entry (`--package`, `--registry` would change what runs). A container variable is passed as `-e NAME` with its value in the server's environment.
+- Inputs: variables, headers, arguments and `{placeholders}`, with required, choices, format and repeated. A default of a secret is dropped. A name or value that looks like a secret counts as one, whatever the entry says.
+
+### Adding
+
+1. **Form.** By hand (a program with arguments and variables, or a URL with headers and an optional pre-registered OAuth client), or the values an entry asks for. Secrets are masked while typed. Who gets it: local ("only you, in <project>"), user ("only you, in every project"), project ("everyone who uses <project>"), each with where it is kept.
+2. **Review.** From the core: the exact command line, the JSON it reads on stdin with every secret as `•••`, what Claude Code will start or connect to, the names of the values (secret, reference, shown), what is written, and notes (`downloads`, `unpinned`, `secretInArgs`, `mounts`, `plainHttp`, `sse`, `oauthClient`, `trustAgain`, `managedName`). Name clashes across scopes are warned about.
+3. **Checks, before anything runs:** `mcpName`, `reservedName` (the CLI's own names, and names whose tools would read as a connector's, a plugin's or Dardanus's), `mcpUrl`, `mcpField`, `mcpValue`, `mcpInput`, `mcpInputMissing`; `literalSecret` in project scope (only `${VAR}` references, plus OAuth); `policyLocked`; `shareRequired`; `ownSetupConfirm`; `needsProject`; `trustRequired`.
+4. **Run.** Only what was shown: the plan leaves a salted digest of its arguments, its whole stdin, its client secret and its folder, and the run is refused unless it is exactly that, once (`planNotShown`). Each button that runs something or asks once more takes one trusted, single click, at least 700 ms after it appeared (`lib/gate.svelte.ts`, `READ_MS`; also W4-06's dialogs and the chat's sign-in). Until then it is disabled, and the keyboard's focus is on Cancel, so a double-click on the button before it, or Enter, runs nothing.
+5. **Result.** `Added …` with exit code 0 is a success; "was not saved" and "may not have been saved" are failures whatever the code (pages/errors.md). Then Sign in (remote servers) and "Reconnect in open chats"; a chat that does not know the server gets it at its next start.
+
+**Secrets.** Values exist in the form, the call and the child's stdin only; a client secret in one child's environment (`MCP_CLIENT_SECRET`). `Debug` of every type that carries one shows none. CLI messages are cleaned and scrubbed of every value, also as JSON text. The UI drops the form whatever the answer. Dardanus stores nothing of a server; the rows "Added here" are names in memory. The main webview's form autofill is off (`window.rs`): WebView2 kept text typed into plain fields in its own database on disk, `autocomplete="off"` or not.
+
+### Removing and signing in
+
+- **Remove:** offered for rows whose configuration is the user's or the project's own (not plugin servers, connectors or the organization's), for servers added in this run, and by name. `mcp logout` first when ticked (the default for remote servers); a failed sign-out stops there, and removing without it is another plan and another click.
+- **Sign in:** `claude mcp login <name>` as in W3-02a (browser mode, or the embedded console), in the account's own folder, or in the trusted project for local and project scopes. One per account. Dardanus never sees a token.
+
+### Policy (C8)
+
+`policy::mcp_verdict` judges each server with the policy reader (docs/design/policy.md): `exclusive`, `pluginsOnly`, `denied`, `notAllowed`. The review shows it and has no Run; the core refuses the add. Removing is always allowed, except for a server the organization provides.
+
+### Tests, mocks and fake-claude
+
+`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`, `ext-own-setup`; snapshot scenarios `mcp-*`. The scenarios `library-own-setup-double-click`, `library-own-setup-focus`, `library-options-double-click`, `mcp-own-setup-double-click`, `mcp-own-setup-focus`, `mcp-sign-in-double-click`, `ext-signin-own-setup`, `ext-toggle-own-setup` and `ext-toggle-own-setup-done` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
+
 ## Decisions taken here
 
 - **`mcp_toggle` is built before V2.** The live check asks for it, so the row offers "Turn off" with the note "Claude Code may remember this for the project" instead of "Off for this chat". W3-02b: the switch now also records the chat's choice (`deniedMcpServers` at the next start); the live part stays behind `MCP_TOGGLE_LIVE` (Rust and `model.ts`). If V2 shows that `mcp_toggle` persists into `.claude.json`, set both to `false` (`rowActions`' `next` then offers the switch as the next-start route).
@@ -299,9 +363,18 @@ Settings › Accounts › <account> › Extensions: what an account has, and the
 - **W4-06: policy is all or nothing.** A `PolicyView` has no values, so `extensionsReadOnly` locks every plugin and marketplace change, not only the listed ids.
 - **W4-06: not built:** loose skills through a Dardanus-owned local marketplace (L15, later); `plugin update` (not in the spec's "In"); `strictKnownMarketplaces` and `blockedMarketplaces` in the policy table (the CLI refuses such an add itself, and its message is shown).
 
+- **W4-07: `mcp add-json <name> -`, not `mcp add`.** `mcp add -e KEY=value` would put every value on a command line (Accept: none may be there).
+- **W4-07: the core maps entries, not the webview,** so a page script cannot swap the package of a reviewed entry.
+- **W4-07: own registries start off,** like the known ones: adding an address and asking it are two decisions.
+- **W4-07: plain http only to this computer,** for a registry the user runs; the registry's own URL is the only host a request or a redirect may name.
+- **W4-07: the policy is judged per server.** A managed allowlist exists so that users can add what is on it; locking every add would go further than the policy does. A `${VAR}` in a policy entry is read the strict way.
+- **W4-07: a removal is not blocked by a denylist;** it only takes something away.
+- **W4-07: the sign-out before a removal stops on failure.** Removing deletes the tokens on this computer without revoking them, so the user should know.
+- **W4-07: not built:** `websocket` servers, `headersHelper`, importing a JSON block, editing a server in place (remove and add), registry API keys (extensions research §3.3: none in v1).
+
 ## Open questions
 
-- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route.
+- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route. On the adopted default login the switch asks D5's question first (W4-07).
 - `mcp_status` shapes for raw clients, `liveReply`, the name normalization of qualified tool names, and `claude mcp login` in browser mode (V2).
 - W3-02b (V2): `enabledPlugins` through `apply_flag_settings` plus `reload_plugins` (the `held` and `cache_impact` shapes, the wire field names), the label and start behaviour of a `deniedMcpServers` entry from `--settings`, `skillOverrides` timing, the `reload_skills` and `reload_output_styles` responses, and the `settings_not_in_effect` text for a refused key.
 - W4-06 (V2): see the list in [reports/w4-06.md](../reports/w4-06.md) "V2 must confirm".

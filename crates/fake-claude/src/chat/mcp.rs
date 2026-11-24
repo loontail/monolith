@@ -371,6 +371,19 @@ fn parse_project(text: &str) -> Vec<Server> {
     out
 }
 
+/// A server of `crate::mcp_servers`: a local one is pending first; a remote one needs a
+/// sign-in unless it carries its own Authorization header.
+fn added_server(r: &crate::mcp_servers::Rec) -> Server {
+    let scope = if r.scope == "user" { "user" } else { "local" };
+    let own_auth = r.headers.iter().any(|h| h.eq_ignore_ascii_case("authorization"));
+    let link = if r.kind == "stdio" || own_auth { Link::Stdio } else { Link::OAuth };
+    server(&r.name, scope, scope, r.config(), link).pending(true).tools(vec![tool(
+        "ping",
+        "Check that the server answers",
+        read_only(),
+    )])
+}
+
 /// `<config>\fake-mcp-auth`, where `mcp login` records sign-ins.
 pub(crate) fn marker_dir(config: &Path) -> PathBuf {
     config.join("fake-mcp-auth")
@@ -399,11 +412,13 @@ impl Mcp {
     pub(crate) fn from_env(cwd: &Path) -> Mcp {
         let var = |name: &str| std::env::var(name).ok();
         let (config, explicit) = crate::paths::config_dir();
-        let mut m = Mcp::with(
-            Preset::parse(var("FAKE_CLAUDE_MCP").as_deref()),
-            project_servers(cwd),
-            explicit.then(|| marker_dir(&config)),
-        );
+        // W4-07: the servers `mcp add-json` added here, and the preset's `mcp remove` took out.
+        let state = crate::mcp_servers::Servers::load();
+        let mut extra: Vec<Server> = state.in_folder(cwd).into_iter().map(added_server).collect();
+        extra.extend(project_servers(cwd));
+        let mut m =
+            Mcp::with(Preset::parse(var("FAKE_CLAUDE_MCP").as_deref()), extra, explicit.then(|| marker_dir(&config)));
+        m.servers.retain(|s| !(state.removed.contains(&s.name) && matches!(s.scope, "user" | "local")));
         m.connect_ms = connect_ms(var("FAKE_CLAUDE_MCP_CONNECT_MS").as_deref());
         m.settle = Settle::parse(var("FAKE_CLAUDE_MCP_SETTLE").as_deref());
         m.refuse_status = match var("FAKE_CLAUDE_MCP_STATUS").as_deref().map(str::trim) {
@@ -417,7 +432,12 @@ impl Mcp {
         m
     }
 
-    /// `preset`'s servers, then the `project` ones whose names are new.
+    /// Whether the set has a server of this name in this scope.
+    pub(crate) fn has(&self, name: &str, scope: &str) -> bool {
+        self.servers.iter().any(|s| s.name == name && s.scope == scope && s.source != "plugin")
+    }
+
+    /// `preset`'s servers, then the added and `project` ones whose names are new.
     fn with(preset: Preset, project: Vec<Server>, markers: Option<PathBuf>) -> Mcp {
         let mut servers = preset_servers(preset);
         for p in project {

@@ -175,8 +175,10 @@ pub enum AdapterError {
         "Claude Code has no saved history of the conversation this chat continues in this account's folder (its retention may have deleted it)"
     )]
     NoTranscript,
-    /// A library command refused before it ran (W4-06, [`crate::extcli`]): `code` is one of
-    /// `ownSetupConfirm`, `policyLocked`, `needsProject`, `commandNotShown`.
+    /// A library command refused before it ran (W4-06, [`crate::extcli`]; W4-07,
+    /// [`crate::extmcp`]): `code` is one of `ownSetupConfirm`, `policyLocked`, `needsProject`,
+    /// `commandNotShown`, `planNotShown`, `shareRequired`, `notRemovable`, or a server check's
+    /// (`reservedName`, `literalSecret`, `mcpUrl`, …).
     #[error("{message}")]
     Library { code: &'static str, message: String },
 }
@@ -311,6 +313,8 @@ pub struct ClaudeAdapter {
     checklist: std::sync::Mutex<std::collections::HashSet<ProfileId>>,
     /// The marketplace-declared commands the UI was given to show (W4-06).
     pub(crate) ext_shown: crate::extcli::Shown,
+    /// The latest MCP plan shown per account (W4-07, [`crate::extmcp`]).
+    pub(crate) mcp_shown: crate::extmcp::ShownPlans,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -349,6 +353,7 @@ impl ClaudeAdapter {
             thinking_summaries: AtomicBool::new(true),
             checklist: std::sync::Mutex::new(std::collections::HashSet::new()),
             ext_shown: crate::extcli::Shown::default(),
+            mcp_shown: crate::extmcp::ShownPlans::default(),
         }
     }
 

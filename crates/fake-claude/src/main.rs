@@ -18,6 +18,7 @@ mod input;
 mod knobs;
 mod library;
 mod log;
+mod mcp_servers;
 mod paths;
 mod plugins;
 mod print;
@@ -135,6 +136,27 @@ fn run(argv: &[String]) -> i32 {
                 return 0;
             }
             library::mcp_list()
+        }
+        cli::Invocation::McpAddJson { parsed } => {
+            if parsed.flag("help") {
+                println!("{}", mcp_servers::ADD_USAGE);
+                return 0;
+            }
+            mcp_servers::add_json(&parsed)
+        }
+        cli::Invocation::McpRemove { parsed } => {
+            if parsed.flag("help") {
+                println!("{}", mcp_servers::REMOVE_USAGE);
+                return 0;
+            }
+            mcp_servers::remove(&parsed)
+        }
+        cli::Invocation::McpLogout { parsed } => {
+            if parsed.flag("help") {
+                println!("{}", mcp_servers::LOGOUT_USAGE);
+                return 0;
+            }
+            mcp_servers::logout(&parsed)
         }
         cli::Invocation::Library { command, parsed } => {
             if parsed.flag("help") {

@@ -178,6 +178,17 @@ const MARKETPLACE_UPDATE: &[Spec] = &[flag(&["--json"], "json"), flag(&["-h", "-
 /// Options of `claude mcp list`.
 const MCP_LIST: &[Spec] = &[flag(&["-h", "--help"], "help")];
 
+// Options of `claude mcp add-json`, `mcp remove` and `mcp logout` (help of 2.1.330,
+// extensions-cli-help.md; W4-07).
+const MCP_ADD_JSON: &[Spec] = &[
+    flag(&["--client-secret"], "client-secret"),
+    flag(&["-h", "--help"], "help"),
+    choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES),
+];
+const MCP_REMOVE: &[Spec] =
+    &[flag(&["-h", "--help"], "help"), choice(&["-s", "--scope"], "scope", "<scope>", crate::library::SCOPES)];
+const MCP_LOGOUT: &[Spec] = &[flag(&["-h", "--help"], "help")];
+
 /// Options of `claude auth status`.
 const AUTH_STATUS: &[Spec] = &[flag(&["--json"], "json"), flag(&["--text"], "text"), flag(&["-h", "--help"], "help")];
 
@@ -228,8 +239,8 @@ const REAL_UNSIMULATED: &[&str] = &[
     "--worktree",
 ];
 
-/// Real subcommands. `auth`, `agents`, `mcp login`, `mcp list`, `plugin list` and the library
-/// subcommands (`crate::library::Command`) are simulated; the rest exit 1 with a notice.
+/// Real subcommands. `auth`, `agents`, `mcp login`, `mcp list`, `mcp add-json`, `mcp remove`,
+/// `mcp logout`, `plugin list` and the library subcommands (`crate::library::Command`) are simulated; the rest exit 1 with a notice.
 const SUBCOMMANDS: &[&str] = &[
     "agents",
     "attach",
@@ -299,6 +310,18 @@ pub enum Invocation {
     },
     /// `mcp list`.
     McpList {
+        parsed: Parsed,
+    },
+    /// `mcp add-json [-s <scope>] [--client-secret] <name> <json|->` (W4-07).
+    McpAddJson {
+        parsed: Parsed,
+    },
+    /// `mcp remove [-s <scope>] <name>` (W4-07).
+    McpRemove {
+        parsed: Parsed,
+    },
+    /// `mcp logout <name>` (W4-07).
+    McpLogout {
         parsed: Parsed,
     },
     /// `plugin list [--json] [--available]` (also `plugins list`).
@@ -392,6 +415,25 @@ pub fn parse(argv: &[String]) -> Result<Invocation, CliError> {
                     arity(&parsed, "list", 0, 0, "")?;
                 }
                 Ok(Invocation::McpList { parsed })
+            }
+            Some(action @ ("add-json" | "remove" | "logout")) => {
+                if let Some(first) = root.typed.first() {
+                    return Err(unknown(first));
+                }
+                let (specs, min, arg) = match action {
+                    "add-json" => (MCP_ADD_JSON, 2, "json"),
+                    "remove" => (MCP_REMOVE, 1, "name"),
+                    _ => (MCP_LOGOUT, 1, "name"),
+                };
+                let (parsed, _) = parse_opts(&rest[1..], specs, false)?;
+                if !parsed.flag("help") {
+                    arity(&parsed, action, min, min, if parsed.positionals.is_empty() { "name" } else { arg })?;
+                }
+                Ok(match action {
+                    "add-json" => Invocation::McpAddJson { parsed },
+                    "remove" => Invocation::McpRemove { parsed },
+                    _ => Invocation::McpLogout { parsed },
+                })
             }
             Some(action) if !action.starts_with('-') => Ok(Invocation::NotSimulated(format!("mcp {action}"))),
             _ => Ok(Invocation::NotSimulated("mcp".into())),
@@ -729,7 +771,7 @@ mod tests {
     }
 
     #[test]
-    fn mcp_login_is_the_only_simulated_mcp_command() {
+    fn mcp_login_list_and_the_changes_are_simulated() {
         let Invocation::McpLogin { name, parsed } = parse(&args(&["mcp", "login", "docs"])).unwrap() else {
             panic!("not mcp login")
         };
@@ -753,12 +795,22 @@ mod tests {
             parse(&args(&["--settings", "{}", "mcp", "login", "docs"])).unwrap_err().0,
             "error: unknown option '--settings'"
         );
-        for other in [&["mcp", "logout", "docs"][..], &["mcp"], &["mcp", "--help"]] {
+        for other in [&["mcp", "get", "docs"][..], &["mcp", "add", "x", "y"], &["mcp"], &["mcp", "--help"]] {
             assert!(matches!(parse(&args(other)).unwrap(), Invocation::NotSimulated(_)), "{other:?}");
         }
         assert!(matches!(parse(&args(&["mcp", "list"])).unwrap(), Invocation::McpList { .. }));
         assert!(matches!(parse(&args(&["mcp", "list", "--help"])).unwrap(), Invocation::McpList { .. }));
         assert!(parse(&args(&["mcp", "list", "x"])).unwrap_err().0.contains("too many arguments for 'list'"));
+        let add = ["mcp", "add-json", "docs", "-", "--scope", "local", "--client-secret"];
+        let Invocation::McpAddJson { parsed } = parse(&args(&add)).unwrap() else { panic!("not mcp add-json") };
+        assert_eq!(parsed.positionals, ["docs", "-"]);
+        assert_eq!((parsed.value("scope"), parsed.flag("client-secret")), (Some("local"), true));
+        assert_eq!(parse(&args(&["mcp", "add-json"])).unwrap_err().0, "error: missing required argument 'name'");
+        assert_eq!(parse(&args(&["mcp", "add-json", "x"])).unwrap_err().0, "error: missing required argument 'json'");
+        assert!(parse(&args(&["mcp", "add-json", "x", "-", "--scope", "odd"])).is_err());
+        assert!(matches!(parse(&args(&["mcp", "remove", "x", "-s", "user"])).unwrap(), Invocation::McpRemove { .. }));
+        assert!(matches!(parse(&args(&["mcp", "logout", "x"])).unwrap(), Invocation::McpLogout { .. }));
+        assert!(parse(&args(&["mcp", "logout"])).is_err() && parse(&args(&["mcp", "remove", "a", "b"])).is_err());
     }
 
     #[test]

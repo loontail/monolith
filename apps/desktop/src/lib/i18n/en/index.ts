@@ -25,6 +25,7 @@ import { layout } from './layout';
 import { library } from './library';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
+import { mcp } from './mcp';
 import { panel } from './panel';
 import { permissions } from './permissions';
 import { policy } from './policy';
@@ -66,6 +67,7 @@ export const EN_AREAS = {
   editor,
   lsp,
   library,
+  mcp,
   intel,
   previews,
   documents,

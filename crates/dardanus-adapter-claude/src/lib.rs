@@ -15,7 +15,11 @@
 //!   and `mcp list` commands (typed, guarded, one at a time per account).
 //! - [`extfiles`]: the account's and the project's extension folders and settings keys,
 //!   read when the library opens (no process, no credential file, no link followed).
+//! - [`extmcp`]: adding, signing out of and removing MCP servers through the CLI's own
+//!   commands, with the configuration on stdin (W4-07).
 //! - [`extprobe`]: the MCP probe, a chat launch without a message, on a click.
+//! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
+//!   start, pinned (W4-07; the requests are the desktop's, on a click).
 //! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
@@ -54,6 +58,7 @@ pub mod detect;
 pub mod env;
 pub mod extcli;
 pub mod extfiles;
+pub mod extmcp;
 pub mod extprobe;
 pub mod gate;
 pub mod hub;
@@ -61,6 +66,7 @@ pub mod identity;
 pub mod locks;
 pub mod mapper;
 pub mod mcp_login;
+pub mod mcp_registry;
 pub mod platform;
 pub mod plugin;
 pub mod policy;

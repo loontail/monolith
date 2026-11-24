@@ -27,9 +27,9 @@ use std::sync::Arc;
 use dardanus_adapter_claude::choices::InstalledPlugin;
 use dardanus_adapter_claude::mcp_login::{McpLoginFolder, needs_project_folder};
 use dardanus_adapter_claude::structured::{
-    CacheImpact, ChoiceResult, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
+    CacheImpact, ChoiceResult, MCP_TOGGLE_LIVE, McpViewRead, PluginReload, ReloadKind, UserAction, ViewOpen,
 };
-use dardanus_core::{ExtensionChange, ExtensionChoices, ProfileId, SessionHandle, SessionId};
+use dardanus_core::{ExtensionChange, ExtensionChoices, Profile, ProfileId, SessionHandle, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
@@ -37,7 +37,7 @@ use tauri::ipc::Channel;
 
 use crate::profiles::get_profile;
 use crate::runtime::{CommandError, Runtime};
-use crate::terminals::{LoginMode, TerminalBytes, TerminalEvent};
+use crate::terminals::{LoginMode, Terminal, TerminalBytes, TerminalEvent};
 
 /// What an Extensions view's call (or an MCP click) did.
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -79,7 +79,9 @@ pub async fn session_extensions_view(
 /// project server). While `MCP_TOGGLE_LIVE` is on (until V2 shows whether `mcp_toggle`
 /// writes `.claude.json`), the same click turns it off or on in the running CLI
 /// (`mcp_toggle`, W3-02a) and reads the status once (`choice.mcp`). Refused:
-/// `unknownServer`, `policyLocked`, `controlRequestRefused`.
+/// `unknownServer`, `policyLocked`, `controlRequestRefused`, `ownSetupConfirm` (the adopted
+/// default login, until the user confirmed "This changes your own Claude Code setup outside
+/// Dardanus"; D5).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_mcp_toggle(
@@ -87,14 +89,39 @@ pub async fn session_mcp_toggle(
     session_id: SessionId,
     server: String,
     enabled: bool,
+    own_setup_confirmed: bool,
 ) -> Result<ChoiceView, CommandError> {
     let by = UserAction::clicked("session_mcp_toggle");
     let rt = Arc::clone(&rt);
     let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
     let change = ExtensionChange::Server { name: server, off: !enabled };
+    guard_choice(&rt, live.chat.profile_id(), &change, own_setup_confirmed).await?;
     let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
     keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
+}
+
+/// A choice that can change the user's own setup asks once more on the adopted default login
+/// (D5): a server's switch, which goes to the running CLI (`mcp_toggle`), and the CLI may keep it
+/// in `.claude.json` (V2). Asked whether or not a process runs now: one can start meanwhile.
+fn check_choice(profile: &Profile, change: &ExtensionChange, own_setup_confirmed: bool) -> Result<(), CommandError> {
+    match change {
+        ExtensionChange::Server { .. } if MCP_TOGGLE_LIVE => check_own_setup(profile, own_setup_confirmed),
+        _ => Ok(()),
+    }
+}
+
+/// [`check_choice`] for the chat's account, before anything is written.
+async fn guard_choice(
+    rt: &Arc<Runtime>,
+    profile_id: &ProfileId,
+    change: &ExtensionChange,
+    own_setup_confirmed: bool,
+) -> Result<(), CommandError> {
+    let (rt, id) = (Arc::clone(rt), profile_id.clone());
+    let profile =
+        tauri::async_runtime::spawn_blocking(move || get_profile(&rt, &id)).await.map_err(CommandError::join)??;
+    check_choice(&profile, change, own_setup_confirmed)
 }
 
 /// What a choice did (`session_extensions_choose`, `session_mcp_toggle`).
@@ -160,7 +187,8 @@ fn keep_choices(rt: &Runtime, id: &SessionId, choices: &ExtensionChoices) {
 /// a plugin off or on (on only when installed), a skill's state, every account connector
 /// off, an agent off, the output style. Kept for every later launch; plugins (with the held
 /// reload) and skills go to the running process now. Refused without a write: `invalid`,
-/// `policyLocked`, `nothingToResume`; a CLI error reply is `controlRequestRefused`.
+/// `policyLocked`, `nothingToResume`, `ownSetupConfirm` (a server's switch on the adopted default
+/// login); a CLI error reply is `controlRequestRefused`.
 #[tauri::command]
 #[specta::specta]
 pub async fn session_extensions_choose(
@@ -175,6 +203,8 @@ pub async fn session_extensions_choose(
         rt.check_cdp()?;
     }
     let live = crate::sessions::lifecycle::open_or_reopen(&rt, &session_id).await?;
+    // A server's switch comes with its question: `session_mcp_toggle` only, on the default login.
+    guard_choice(&rt, live.chat.profile_id(), &change, false).await?;
     let done = live.chat.choose(&by, change).await.map_err(CommandError::from_core)?;
     keep_choices(&rt, &session_id, &done.choices);
     Ok(done.into())
@@ -336,7 +366,7 @@ pub async fn session_mcp_reconnect(
 }
 
 /// The latest `mcp_status` row of a chat's server (a sign-in needs one: the tab read it).
-fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Value> {
+pub(crate) fn server_row(servers: Option<Vec<Value>>, server: &str) -> Option<Value> {
     servers?.into_iter().find(|s| s.get("name").and_then(Value::as_str) == Some(server))
 }
 
@@ -361,6 +391,18 @@ fn sign_in_folder(rt: &Runtime, session_id: &SessionId, row: &Value) -> Result<M
     Ok(McpLoginFolder::Project { folder, trusted_fingerprint: Some(fingerprint) })
 }
 
+/// The adopted default login asks once more before a sign-in: the CLI keeps the token in the
+/// user's own setup (D5).
+pub(crate) fn check_own_setup(profile: &Profile, confirmed: bool) -> Result<(), CommandError> {
+    if dardanus_adapter_claude::extcli::is_own_setup(profile) && !confirmed {
+        return Err(CommandError::refused(
+            "ownSetupConfirm",
+            "this changes your own Claude Code setup outside Dardanus; confirm it first",
+        ));
+    }
+    Ok(())
+}
+
 /// Checks a sign-in may start for `server` of the chat; returns the profile and the folder.
 fn sign_in_plan(
     rt: &Runtime,
@@ -368,6 +410,7 @@ fn sign_in_plan(
     profile_id: &ProfileId,
     servers: Option<Vec<Value>>,
     server: &str,
+    own_setup_confirmed: bool,
 ) -> Result<(dardanus_core::Profile, McpLoginFolder), CommandError> {
     let row = server_row(servers, server)
         .ok_or_else(|| CommandError::refused("unknownServer", "this chat reported no MCP server of that name"))?;
@@ -389,6 +432,7 @@ fn sign_in_plan(
         return Err(CommandError::refused("mcpSignInRunning", "an MCP sign-in of this account is running"));
     }
     let profile = get_profile(rt, profile_id)?;
+    check_own_setup(&profile, own_setup_confirmed)?;
     let folder = sign_in_folder(rt, session_id, &row)?;
     Ok((profile, folder))
 }
@@ -406,7 +450,9 @@ fn sign_in_plan(
 /// this click; `onEvents` then gets `mcpReconnected` with the server's status. Refused:
 /// `unknownServer`, `accountConnector` (a link-out instead), `signInNotNeeded`,
 /// `trustRequired` (a project server's folder is not trusted), `signInRunning`,
-/// `mcpSignInRunning`. Returns the terminal id (`terminal_close` cancels it).
+/// `mcpSignInRunning`, `ownSetupConfirm` (the adopted default login, until the user confirmed
+/// "This changes your own Claude Code setup outside Dardanus"; D5). Returns the terminal id
+/// (`terminal_close` cancels it).
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -414,6 +460,7 @@ pub async fn session_mcp_sign_in(
     rt: State<'_, Arc<Runtime>>,
     session_id: SessionId,
     server: String,
+    own_setup_confirmed: bool,
     mode: LoginMode,
     cols: u16,
     rows: u16,
@@ -429,73 +476,20 @@ pub async fn session_mcp_sign_in(
     let servers = live.chat.mcp_servers();
     let (profile, folder) = {
         let (rt, id, p, s) = (Arc::clone(&rt), session_id.clone(), profile_id.clone(), server.clone());
-        tauri::async_runtime::spawn_blocking(move || sign_in_plan(&rt, &id, &p, servers, &s))
+        tauri::async_runtime::spawn_blocking(move || sign_in_plan(&rt, &id, &p, servers, &s, own_setup_confirmed))
             .await
             .map_err(CommandError::join)??
     };
     let terminal = rt.terminals.add_mcp_sign_in(&session_id, &profile_id, &server, mode);
     terminal.attach(on_output, Some(on_events));
-    // When the CLI's sign-in ends: its exit code.
-    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<Option<u32>>();
-    let started = match mode {
-        LoginMode::Browser => {
-            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
-            let spawned = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_process(&p, &s, &f))
-                .await
-                .map_err(CommandError::join)?;
-            spawned.map(|login| {
-                let login = Arc::new(login);
-                rt.terminals.set_login_process(&terminal, Arc::clone(&login));
-                tauri::async_runtime::spawn(async move {
-                    let code = tauri::async_runtime::spawn_blocking(move || login.wait(None)).await.unwrap_or(None);
-                    let _ = ended_tx.send(code);
-                });
-            })
-        }
-        LoginMode::Console => {
-            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
-            let spec = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_command(&p, &s, &f))
-                .await
-                .map_err(CommandError::join)?;
-            match spec {
-                Err(e) => Err(e),
-                Ok(spec) => {
-                    let sink_terminal = Arc::clone(&terminal);
-                    let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
-                    let make_sink = move || -> dardanus_pty::EventSink {
-                        let t = Arc::clone(&sink_terminal);
-                        let ended = Arc::clone(&ended);
-                        // The console's output is not parsed: the bytes go to the view only.
-                        Box::new(move |event| match event {
-                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
-                            dardanus_pty::PtyEvent::Exited(code) => {
-                                let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
-                                if let Some(tx) = tx {
-                                    let _ = tx.send(code);
-                                }
-                            }
-                            dardanus_pty::PtyEvent::Title(_)
-                            | dardanus_pty::PtyEvent::Bell
-                            | dardanus_pty::PtyEvent::Status(_)
-                            | dardanus_pty::PtyEvent::StatusProbe => {}
-                        })
-                    };
-                    let adapter = Arc::clone(&rt.adapter);
-                    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
-                    let spawned = tauri::async_runtime::spawn_blocking(move || {
-                        adapter.spawn_terminal(&spec, cols, rows, &make_sink)
-                    })
-                    .await
-                    .map_err(CommandError::join)?;
-                    spawned.map(|process| rt.terminals.set_login_pty(&terminal, Arc::new(process.pty)))
-                }
-            }
+    let started = start_sign_in(&rt, &by, &terminal, &profile, &server, &folder, mode, cols, rows).await;
+    let ended_rx = match started {
+        Ok(ended) => ended,
+        Err(e) => {
+            rt.terminals.remove(&terminal.id);
+            return Err(e);
         }
     };
-    if let Err(e) = started {
-        rt.terminals.remove(&terminal.id);
-        return Err(e.into());
-    }
     terminal.send_event(TerminalEvent::Started { mode });
     tracing::info!(session = %session_id, profile = %profile_id, ?mode, "mcp sign-in started");
     let (t, rt2) = (Arc::clone(&terminal), Arc::clone(&rt));
@@ -524,6 +518,84 @@ pub async fn session_mcp_sign_in(
     Ok(terminal.id.clone())
 }
 
+/// Starts `claude mcp login <server>` for a terminal of the registry, in browser mode (no
+/// console, output dropped) or in the embedded console; the receiver gets its exit code. The
+/// user's click (`by`) is the caller's.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn start_sign_in(
+    rt: &Arc<Runtime>,
+    by: &UserAction,
+    terminal: &Arc<Terminal>,
+    profile: &Profile,
+    server: &str,
+    folder: &McpLoginFolder,
+    mode: LoginMode,
+    cols: u16,
+    rows: u16,
+) -> Result<tokio::sync::oneshot::Receiver<Option<u32>>, CommandError> {
+    tracing::debug!(by = by.command(), ?mode, "mcp sign-in starts");
+    // When the CLI's sign-in ends: its exit code.
+    let (ended_tx, ended_rx) = tokio::sync::oneshot::channel::<Option<u32>>();
+    let server = server.to_string();
+    let started = match mode {
+        LoginMode::Browser => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spawned = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_process(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            spawned.map(|login| {
+                let login = Arc::new(login);
+                rt.terminals.set_login_process(terminal, Arc::clone(&login));
+                tauri::async_runtime::spawn(async move {
+                    let code = tauri::async_runtime::spawn_blocking(move || login.wait(None)).await.unwrap_or(None);
+                    let _ = ended_tx.send(code);
+                });
+            })
+        }
+        LoginMode::Console => {
+            let (adapter, p, s, f) = (Arc::clone(&rt.adapter), profile.clone(), server.clone(), folder.clone());
+            let spec = tauri::async_runtime::spawn_blocking(move || adapter.mcp_login_command(&p, &s, &f))
+                .await
+                .map_err(CommandError::join)?;
+            match spec {
+                Err(e) => Err(e),
+                Ok(spec) => {
+                    let sink_terminal = Arc::clone(terminal);
+                    let ended = Arc::new(std::sync::Mutex::new(Some(ended_tx)));
+                    let make_sink = move || -> dardanus_pty::EventSink {
+                        let t = Arc::clone(&sink_terminal);
+                        let ended = Arc::clone(&ended);
+                        // The console's output is not parsed: the bytes go to the view only.
+                        Box::new(move |event| match event {
+                            dardanus_pty::PtyEvent::Output(bytes) => t.push_output(&bytes),
+                            dardanus_pty::PtyEvent::Exited(code) => {
+                                let tx = ended.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                                if let Some(tx) = tx {
+                                    let _ = tx.send(code);
+                                }
+                            }
+                            dardanus_pty::PtyEvent::Title(_)
+                            | dardanus_pty::PtyEvent::Bell
+                            | dardanus_pty::PtyEvent::Status(_)
+                            | dardanus_pty::PtyEvent::StatusProbe => {}
+                        })
+                    };
+                    let adapter = Arc::clone(&rt.adapter);
+                    let (cols, rows) = crate::terminals::clamp_size(cols, rows);
+                    let spawned = tauri::async_runtime::spawn_blocking(move || {
+                        adapter.spawn_terminal(&spec, cols, rows, &make_sink)
+                    })
+                    .await
+                    .map_err(CommandError::join)?;
+                    spawned.map(|process| rt.terminals.set_login_pty(terminal, Arc::new(process.pty)))
+                }
+            }
+        }
+    };
+    started?;
+    Ok(ended_rx)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -537,6 +609,97 @@ mod tests {
         assert_eq!(server_row(servers.clone(), "docs").unwrap()["status"], "needs-auth");
         assert!(server_row(servers, "nope").is_none());
         assert!(server_row(None, "docs").is_none());
+    }
+
+    fn profile(id: &str, home: Option<&str>) -> Profile {
+        Profile {
+            id: ProfileId::new(id),
+            provider_id: dardanus_core::ProviderId::new("claude"),
+            label: id.to_string(),
+            color: "#5b8def".into(),
+            home_dir: home.map(std::path::PathBuf::from),
+            env_allowlist: vec![],
+            identity_pin: None,
+            policy_flags: Default::default(),
+            created_at: dardanus_core::Timestamp(1),
+        }
+    }
+
+    /// A runtime with the adopted default login and one Dardanus account.
+    fn runtime() -> (tempfile::TempDir, Arc<Runtime>, ProfileId, ProfileId) {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let add = |p: Profile| {
+            rt.db().unwrap().upsert_profile(&p).unwrap();
+            p.id
+        };
+        let own = add(profile("default", None));
+        let work = add(profile("ab12cd34", Some(r"C:\dh\profiles\ab12cd34\claude")));
+        (tmp, rt, own, work)
+    }
+
+    /// D5: a server's switch goes to the running CLI, which may keep it in the user's own setup:
+    /// on the adopted default login it asks once more, before anything is written.
+    #[test]
+    fn a_server_switch_on_the_default_login_asks_once_more() {
+        let (_tmp, rt, own, work) = runtime();
+        let guard = |id: &ProfileId, change: &ExtensionChange, confirmed: bool| {
+            tauri::async_runtime::block_on(guard_choice(&rt, id, change, confirmed))
+        };
+        for off in [true, false] {
+            let change = ExtensionChange::Server { name: "docs".into(), off };
+            let e = guard(&own, &change, false).unwrap_err();
+            assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
+            assert!(guard(&own, &change, true).is_ok());
+            assert!(guard(&work, &change, false).is_ok());
+        }
+        // A choice that stays in Dardanus and the chat's generated settings asks nothing.
+        for change in [
+            ExtensionChange::Connectors { off: true },
+            ExtensionChange::Agent { name: "reviewer".into(), off: true },
+            ExtensionChange::OutputStyle { style: None },
+        ] {
+            assert!(guard(&own, &change, false).is_ok());
+        }
+        assert!(guard(&ProfileId::new("gone"), &ExtensionChange::Connectors { off: true }, true).is_err());
+    }
+
+    /// Every call that writes a choice runs the guard first, and only the toggle command hands it
+    /// the user's answer.
+    #[test]
+    fn every_choice_is_guarded() {
+        let source = include_str!("extensions.rs").replace("\r\n", "\n");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let mut seen = 0;
+        for body in code.split("\npub async fn ").skip(1) {
+            let Some(write) = body.find(".chat.choose(") else { continue };
+            let guard = body.find("guard_choice(&rt, live.chat.profile_id(), &change, ").expect("a guard");
+            assert!(guard < write, "the guard comes first");
+            let answer = if body.starts_with("session_mcp_toggle(") { "own_setup_confirmed" } else { "false" };
+            let call = format!("guard_choice(&rt, live.chat.profile_id(), &change, {answer}).await?;");
+            assert!(body[guard..].starts_with(&call), "{}", &body[..40]);
+            seen += 1;
+        }
+        assert_eq!(seen, 2);
+        assert_eq!(code.matches(".chat.choose(").count(), 2);
+    }
+
+    /// D5: a chat's sign-in asks once more on the adopted default login, before anything starts;
+    /// a Dardanus account does not.
+    #[test]
+    fn a_sign_in_on_the_default_login_asks_once_more() {
+        let (_tmp, rt, own, work) = runtime();
+        let rows = || Some(vec![json!({ "name": "docs", "status": "needs-auth", "source": "user", "scope": "user" })]);
+        let plan =
+            |id: &ProfileId, confirmed: bool| sign_in_plan(&rt, &SessionId::new("s1"), id, rows(), "docs", confirmed);
+        let e = plan(&own, false).unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("ownSetupConfirm"));
+        assert_eq!(plan(&own, true).unwrap().1, McpLoginFolder::Profile);
+        assert!(plan(&work, false).is_ok());
+        // The other refusals come first: the question is asked only for a sign-in that can start.
+        let e = sign_in_plan(&rt, &SessionId::new("s1"), &own, rows(), "nope", false).unwrap_err();
+        assert_eq!(e.code.as_deref(), Some("unknownServer"));
     }
 
     /// W3-02b: the UI's `MCP_TOGGLE_LIVE` (whether a server's switch also goes live) mirrors

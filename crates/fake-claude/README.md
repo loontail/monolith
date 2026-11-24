@@ -9,7 +9,7 @@ Safety rules it keeps:
 - It never calls a model or any network endpoint other than the hook URLs it is configured with.
 - It never reads credential files. Sign-in state comes from `FAKE_CLAUDE_AUTH` only.
 - It reads only what the command line names: `--settings` and `--plugin-dir`. User, project, local and managed settings are never read. The exceptions are in the launch folder: its `.mcp.json` (the MCP servers it adds) and the entry names of `.claude/skills/` (never their contents).
-- It writes only under an explicit `CLAUDE_CONFIG_DIR` (transcripts, the `mcp login` marker `fake-mcp-auth\<name>`, which never holds a token, and the library state `fake-library.json`, which never holds a sensitive option's value), and a background shell's output file under an explicit `CLAUDE_CODE_TMPDIR`. Without one it reports the default `%USERPROFILE%\.claude` paths but writes nothing there.
+- It writes only under an explicit `CLAUDE_CONFIG_DIR` (transcripts, the `mcp login` marker `fake-mcp-auth\<name>`, which never holds a token, the library state `fake-library.json`, which never holds a sensitive option's value, the added MCP servers `fake-mcp-servers.json`, which never hold a value, and the cwd's `.mcp.json` for a project-scope server), and a background shell's output file under an explicit `CLAUDE_CODE_TMPDIR`. Without one it reports the default `%USERPROFILE%\.claude` paths but writes nothing there.
 
 Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtures/claude/<version>/` (see Deferred).
 
@@ -24,13 +24,14 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 | `plugin list [--json] [--available]` (also `plugins list`) | The plugin installs as a JSON array, pretty-printed, exit 0: none without `FAKE_CLAUDE_EXTENSIONS=rich`, four with it (see [Extension choices](#extension-choices-w3-02b)), plus those of the library state. `--json --available` prints one object, `installed` and `available` (see [Library](#library-w4-06)). Without `--json`, one id per line (`No plugins installed.` when there are none). `FAKE_CLAUDE_PLUGIN_LIST=refuse` exits 1 with an error on stderr and nothing on stdout; `garbage` prints text that is not JSON and exits 0. Options before `plugin` fail with `error: unknown option '<opt>'`, as for `agents`. Logged as `plugin_list` (`count`, `json`, `available`). |
 | `plugin install\|uninstall\|enable\|disable\|configure`, `plugin marketplace add\|list\|remove\|update` (also `plugins ...`, `i`, `remove`, `rm`) | The extension library, see [Library](#library-w4-06). Nothing is fetched or run. |
 | `mcp list` | The current MCP set as text, see [Library](#library-w4-06). |
+| `mcp add-json`, `mcp remove`, `mcp logout` | Servers added and removed by Dardanus's library, see [MCP servers (W4-07)](#mcp-servers-w4-07). Nothing is started or signed in. |
 | `-p` / `--print` | Print mode, see below. |
 | no subcommand | Interactive TUI, see below. A positional prompt is submitted after SessionStart. |
 | `--bg` | Prints an 8-hex short id and exits 0. No background supervisor is simulated. |
 | `--flood <MB/s\|max>` | Fake-only. Writes ANSI-coloured lines at that rate (1 MB = 10^6 bytes; `max` or `0` = unthrottled) until killed, stdout closes, or `FAKE_CLAUDE_FLOOD_SECONDS` elapse. |
 | `--fake-linger <ms>` | Fake-only; must be the first argument. Sleeps that long (at most 10 s) and exits 0: the helper `vanish` starts, which holds the inherited stdout open. |
 | `--fake-hook-sink <file> [args...]` | Fake-only; must be the first argument. A real `.exe` for exec-form command hooks in tests: it appends `{"args", "stdin", "cwd", "env", "otel_env_names", "dardanus_env_names"}` as one JSON line to `<file>`. It prints `FAKE_HOOK_SINK_STDOUT` if set and exits with `FAKE_HOOK_SINK_EXIT` (default 0). `DARDANUS_*` variables are recorded by name only. |
-| `auth logout`, `install`, `update`, `mcp` other than `mcp login` and `mcp list` (`mcp add`, ...), the other `plugin` commands (`plugin update`, `plugin details`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing real is ever installed or signed in. |
+| `auth logout`, `install`, `update`, `mcp` other than `mcp login`, `mcp list`, `mcp add-json`, `mcp remove` and `mcp logout` (`mcp add`, `mcp get`, ...), the other `plugin` commands (`plugin update`, `plugin details`, ...), `attach`, `purge`, ... | Exit 1 with "not simulated". Nothing real is ever installed or signed in. |
 
 ## Flags
 
@@ -320,6 +321,20 @@ Presets (`FAKE_CLAUDE_MCP`):
 - **Not simulated:** a chat does not load an install made here (init and `reload_plugins` know only the rich installs of `src/plugins.rs`).
 - **Log:** `library` (`command`, `plugin`, `marketplace`, `scope`, `json`, `accept`, `yes`, `keepData`, `prune`, `config_keys`, `stdin_bytes`, `outcome`, `persisted`), `network` (`host`, `why`: `marketplace-add`, `marketplace-update` or `plugin-install`, where the real CLI would go online), `mcp_list` (`count`) and `mcp_health_check` (`name`, one per stdio server: the real command starts them). Names and flags only: never an option or stdin value, a declared command or `mcp list`'s text. (`start` logs argv, as for every command.)
 
+### MCP servers (W4-07)
+
+`src/mcp_servers.rs`. The commands of the library's MCP part. The texts are the fake's, except where pages/mcp.md, errors.md or managed-mcp.md quote the CLI's.
+
+| Command | Behaviour |
+|---|---|
+| `mcp add-json [-s local\|user\|project] [--client-secret] <name> <json\|->` | `-` reads the JSON from stdin. Prints `Added <type> MCP server <name> to <scope> config`, exit 0. Refused with exit 1: a bad or reserved name, invalid JSON, an entry that is no server, `MCP server <name> already exists in <scope> config`, `--client-secret` without `MCP_CLIENT_SECRET`. |
+| `mcp remove [-s] <name>` | Prints `Removed MCP server <name> from <scope> config`, exit 0; `No MCP server found with name: ...`, exit 1. Also takes a user or local server out of the `FAKE_CLAUDE_MCP` set. |
+| `mcp logout <name>` | Deletes the sign-in marker of `mcp login`. Exit 1 for an unknown server or one without OAuth, `FAKE_CLAUDE_MCP_LOGOUT_EXIT` otherwise. |
+
+- **State:** `<CLAUDE_CONFIG_DIR>\fake-mcp-servers.json`, only under an explicit `CLAUDE_CONFIG_DIR`: names, scope, project, transport, the program's basename or the URL's origin, and the names of variables and headers. Never a value, an argument, a URL path or a client secret. A project-scope server is written to the cwd's `.mcp.json` as it was given.
+- **The set:** added servers join chats, `mcp list` and `mcp login` (a local one in its project). A stdio one is pending, then connected; a remote one needs a sign-in unless it has an `Authorization` header.
+- **Log:** `mcp_add` (`name`, `scope`, `stdin`, `bytes`, `outcome`, `client_secret`, `client_secret_flag`, `persisted`, `cwd`), `mcp_remove`, `mcp_logout`. Names and flags only.
+
 ### Legacy shapes
 
 Before W2-01 the fake sent shapes 2.1.330 does not send, and some tests relied on them (BT-17). Each earlier behaviour stays reachable:
@@ -440,6 +455,9 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | `FAKE_CLAUDE_LIBRARY_FAIL` | `install`, `uninstall`, `enable`, `disable`, `configure`, `marketplace-add`, `marketplace-remove` or `marketplace-update`: that subcommand fails with `fake_failure`, exit 1. |
 | `FAKE_CLAUDE_LIBRARY_NOISE` | `1`: every `--json` library result is preceded by decoy lines, one a JSON object that claims success. |
 | `FAKE_CLAUDE_LIBRARY_CATALOG_MOVED` | `1`: the digest of a declared command changes on every install run, so `--accept-command` never matches. |
+| `FAKE_CLAUDE_MCP_ADD` | `not-saved` (prints `was not saved`, exit 0), `unconfirmed`, `blocked` (a policy), or `echo` (an error that repeats the JSON it read). |
+| `FAKE_CLAUDE_MCP_REMOVE` | `not-removed` or `unconfirmed`. |
+| `FAKE_CLAUDE_MCP_LOGOUT_EXIT` | Exit code of `mcp logout` (not 0: the stored sign-in stays). |
 | `FAKE_CLAUDE_SEED` | Seed (a number or any string) for session ids, message ids, tool ids and reply and flood text. Timestamps stay wall-clock. The same seed gives the same session id, so use a fresh `CLAUDE_CONFIG_DIR` per run, or pass `--session-id`. |
 | `FAKE_CLAUDE_MODEL` | Default model name (`fake-model`). |
 | `FAKE_CLAUDE_FORK_KEEPS_ID`, `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID`, `FAKE_CLAUDE_FORK_TRANSCRIPT` | `--fork-session` that keeps the resumed id, a fork that takes an id of its own, and when the fork's transcript is written (`start` or `first-message`); see Transcript. |

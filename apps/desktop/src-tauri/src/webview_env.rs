@@ -15,6 +15,10 @@
 //! `CreateCoreWebView2EnvironmentWithOptions`). So [`check_secondary_environment`] refuses
 //! any other environment (the browser pane, W4-08a) while the dev loop's CDP or an override
 //! is present (browser 2.4; ADR 0003 T20, T21).
+//!
+//! Crash reports (C12): WebView2 sends crash data to Microsoft by itself unless the environment
+//! says the app handles it (`IsCustomCrashReportingEnabled`). No environment of this process may
+//! be without it: the main window's is made in window.rs, the browser pane's in the engine crate.
 
 /// The variables WebView2 reads when it creates an environment (WebView2 IDL,
 /// `CreateCoreWebView2EnvironmentWithOptions`; `RELEASE_CHANNEL_PREFERENCE` is the older name
@@ -65,11 +69,21 @@ fn cdp_port(value: Option<&str>, default: u16) -> Option<u16> {
     }
 }
 
-/// wry's default arguments, kept because the variable replaces them, plus the debug port
+/// wry's default `--disable-features` (no mini menu, no SmartScreen for the app's own pages).
+const WRY_FEATURES: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// wry's default arguments, for the main window's own environment (window.rs): autoplay included,
+/// no proxy (the app sets none).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn main_arguments() -> String {
+    format!("{WRY_FEATURES} --autoplay-policy=no-user-gesture-required")
+}
+
+/// wry's default features, kept in case the variable replaces them, plus the debug port
 /// (Chromium binds it to 127.0.0.1).
 #[cfg(any(debug_assertions, test))]
 fn cdp_arguments(port: u16) -> String {
-    format!("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port={port}")
+    format!("{WRY_FEATURES} --remote-debugging-port={port}")
 }
 
 /// Removes the inherited overrides and, in debug builds with `DARDANUS_DEV_CDP=1`, opens
@@ -258,6 +272,66 @@ mod tests {
             "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222"
         );
         assert!(cdp_arguments(9241).ends_with(" --remote-debugging-port=9241"));
+    }
+
+    /// The main window's environment repeats what wry 0.57.3 gives one it makes itself
+    /// (`InnerWebView::create_environment`: these arguments, the UI language, the default scroll
+    /// bars, no extensions). On another wry, compare it again and change the version here.
+    #[test]
+    fn the_main_arguments_are_the_wry_defaults() {
+        assert_eq!(
+            main_arguments(),
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required"
+        );
+        let lock = include_str!("../../../../Cargo.lock").replace("\r\n", "\n");
+        assert!(
+            lock.contains("name = \"wry\"\nversion = \"0.57.3\"\n"),
+            "compare window.rs with the new wry's defaults"
+        );
+    }
+
+    /// C12: no WebView2 environment of this process sends crash reports. Every one is made from
+    /// options that say so, in the app and in the browser pane's engine.
+    #[test]
+    fn every_environment_keeps_its_crash_reports() {
+        /// Test modules in files of their own (their needles are not calls).
+        const TESTS: [&str; 3] = ["tests.rs", "live.rs", "acl.rs"];
+        fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if name.ends_with(".rs") && !TESTS.contains(&name.as_str()) {
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap().to_owned();
+                    out.push((name, code));
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut sources = Vec::new();
+        walk(&root.join("src"), &mut sources);
+        walk(&root.join("../../../crates"), &mut sources);
+        let mut made = Vec::new();
+        for (file, code) in &sources {
+            let calls = |needle: &str| {
+                code.lines().filter(|l| !l.trim_start().starts_with("//")).filter(|l| l.contains(needle)).count()
+            };
+            let options = calls("CoreWebView2EnvironmentOptions::default()");
+            assert_eq!(options, calls(".set_is_custom_crash_reporting_enabled(true)"), "{file}");
+            assert_eq!(options, calls("CreateCoreWebView2EnvironmentWithOptions("), "{file}");
+            assert_eq!(calls("CreateCoreWebView2Environment("), 0, "{file}");
+            assert_eq!(calls(".set_is_custom_crash_reporting_enabled(false)"), 0, "{file}");
+            // A window without it would get an environment wry makes.
+            let windows = calls("WebviewWindowBuilder::from_config(") + calls("WebviewWindowBuilder::new(");
+            assert_eq!(windows, calls(".with_environment("), "{file}");
+            if options > 0 {
+                made.push(file.as_str());
+            }
+        }
+        made.sort_unstable();
+        assert_eq!(made, ["mod.rs", "window.rs"], "the engine crate's and the main window's");
     }
 
     #[test]
