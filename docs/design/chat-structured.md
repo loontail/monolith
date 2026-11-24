@@ -4,7 +4,7 @@ Date: 2026-11-22. Status: accepted (ADR 0008). It supersedes the Terminal | Chat
 - the structured transport (Rust: adapter, process host, IPC);
 - the chat UI (Svelte).
 
-Where this file and the code disagree, the transport task updates this file in the same commit. §1-§4 and §6 describe the transport as built (task/p2-structured, then task/p3-wave1, then W2-03); §8 lists what changed against the first version, §7 what still needs the real CLI, §9 the wave 1 changes, §10 the W2-00a corrections from protocol.md, §11 the W2-03 lifecycle changes, §12 W2-04's mapping, §13 W2-07a's composer and chips, §14 W2-05's timeline and tool rows, §15 W3-03's and W3-03b's bypass per chat, in any folder, §16 W2-10's background work (its events and IPC are in activity.md).
+Where this file and the code disagree, the transport task updates this file in the same commit. §1-§4 and §6 describe the transport as built (task/p2-structured, then task/p3-wave1, then W2-03); §8 lists what changed against the first version, §7 what still needs the real CLI, §9 the wave 1 changes, §10 the W2-00a corrections from protocol.md, §11 the W2-03 lifecycle changes, §12 W2-04's mapping, §13 W2-07a's composer and chips, §14 W2-05's timeline and tool rows, §15 W3-03's and W3-03b's bypass per chat, in any folder, §16 W2-10's background work (its events and IPC are in activity.md), §17-§19 W3-05, W3-08 and W3-01a, §20 W3-01c's workflows, schedules and checklist.
 
 ## 1. Process
 - **Command line** (`structured::STREAM_FLAGS`, in this order): `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --permission-prompt-tool stdio`, then:
@@ -334,6 +334,13 @@ Text changes only; no code changed with them. New events of later work packages 
 ## 19. W3-01a changes (Activity)
 - §1: `initialize` carries `perTaskStopAffordance: true` (L4): Esc's interrupt ends the turn only; background agents and workflows keep running.
 - §5: the activity line above the composer replaces the Working tail row (its states and their precedence: activity.md "The Activity view"); the Activity tab is the panel's first tab; Esc with background work shows "N background tasks keep running · Stop all"; the chat menu's Stop confirm offers End process (`session_stop` with `force: true`); the footers of CLI-started turns say why they ran.
+
+## 20. W3-01c changes (workflows, schedules and the checklist)
+- §1: while the profile's "Show Claude's checklist" switch is on (D7 (3), off by default), a structured launch's generated `--settings` env carries `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, never the process env; `processStarted.checklist` says so.
+- §2: `taskListChanged` items keep `id`, and the event names its `source` (`tasks` or `todo`).
+- §3: a Workflow call's permission card has its own body (name, planned phases, usage caution, Ultracode note); its options and click-only answer are unchanged.
+- §4: `profile_set_feature(profileId, "checklist", on)`.
+- §5: the Activity tab's Scheduled section with "Ask to cancel" (it fills the draft only) and its Checklist section; workflow and scheduling rows show live facts; the activity line's checklist chip replaces the sticky todo card. Details: activity.md "Workflows, schedules and the checklist (W3-01c)".
 
 ## UI deviations (task/p2-chat-ui)
 
