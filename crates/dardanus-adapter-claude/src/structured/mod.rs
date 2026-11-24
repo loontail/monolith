@@ -90,9 +90,10 @@ pub const FORBIDDEN_FLAGS: &[&str] = &[
     "--no-session-persistence",
 ];
 
-/// Dardanus's own environment addition for structured launches: a refused start writes
-/// a result naming the reason (B2 SDK-76, ENV-53).
-pub const STREAM_ENV: &[(&str, &str)] = &[("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1")];
+/// Dardanus's own environment additions for structured launches ([`crate::env::STRUCTURED_ADDITIONS`]):
+/// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
+/// reports its session state (D7 (1), P15).
+pub const STREAM_ENV: &[(&str, &str)] = crate::env::STRUCTURED_ADDITIONS;
 
 /// Largest message text one send takes (the input box's cap).
 pub const MAX_TEXT_BYTES: usize = 256 << 10;

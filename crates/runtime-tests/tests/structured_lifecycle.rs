@@ -271,6 +271,10 @@ async fn argv_env_files_and_events_hold_no_secrets_or_forbidden_flags() {
         assert!(!names.iter().any(|n| n.eq_ignore_ascii_case(bad)), "{bad} reached the child");
     }
     assert!(names.iter().any(|n| n == "CLAUDE_CODE_STARTUP_FAILURE_RESULTS"));
+    assert!(
+        names.iter().any(|n| n == "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"),
+        "D7 (1): structured chats report their state"
+    );
     assert!(names.iter().any(|n| n == "TERM_PROGRAM"));
     assert_eq!(start["env"]["TERM_PROGRAM"], "Dardanus");
 
