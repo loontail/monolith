@@ -1,0 +1,1012 @@
+//! The Windows engine: own WebView2 controllers, one per tab, each in its own child window of
+//! the main window, one environment and data folder per identity (spike-s8 option C).
+//!
+//! Every COM object lives on the UI thread, in [`UI`]. Other threads post closures to it and
+//! get plain values back through a channel with a deadline; completion handlers run on the UI
+//! thread and answer the same way, so nothing pumps messages or blocks the UI thread. No
+//! borrow of `UI` is held across a COM call: a call may run an event handler at once.
+
+mod args;
+mod com;
+#[cfg(test)]
+mod live;
+mod process;
+mod tab;
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::ThreadId;
+use std::time::{Duration, Instant};
+
+use url::Url;
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC,
+    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2_3, ICoreWebView2_19,
+    ICoreWebView2Controller, ICoreWebView2Environment, ICoreWebView2Environment5, ICoreWebView2Environment7,
+    ICoreWebView2Environment10, ICoreWebView2EnvironmentOptions,
+};
+use webview2_com::{
+    BrowserProcessExitedEventHandler, CapturePreviewCompletedHandler, CoreWebView2EnvironmentOptions,
+    CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
+    TrySuspendCompletedHandler,
+};
+use windows::Win32::Foundation::RECT;
+use windows::core::{Interface, PCWSTR};
+
+use crate::data;
+use crate::engine::{
+    BrowserEngine, CloseReason, EngineCapabilities, EngineConfig, EngineError, EngineEvent, EngineResult,
+    HistoryAction, MAX_SHOWN_TITLE, MAX_SHOWN_URL, MAX_TABS, OpenTab, PixelRect, TabContent, TabId, TabInfo,
+    shown_text,
+};
+use crate::grant::EnvironmentCleared;
+use crate::identity::Identity;
+use crate::local::{LocalSite, START_SCRIPT};
+use crate::policy::{RequestKind, TabScope};
+
+use self::com::HostWindow;
+use self::process::Running;
+
+/// The agent flags turn on with their implementation (W5-01).
+pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
+    tabs: true,
+    identities: true,
+    in_private: true,
+    local_pages: true,
+    capture: true,
+    ends_with_app: true,
+    trusted_input: false,
+    ax_tree: false,
+    network_log: false,
+    response_bodies: false,
+    isolated_world: false,
+};
+
+/// An identity's first start can take several seconds (spike-s8 2.4).
+const OPEN_DEADLINE: Duration = Duration::from_secs(60);
+const CALL_DEADLINE: Duration = Duration::from_secs(10);
+const CAPTURE_DEADLINE: Duration = Duration::from_secs(5);
+/// The size of a page that was never placed.
+const DEFAULT_SIZE: (i32, i32) = (1024, 768);
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What every thread shares.
+struct Shared {
+    config: EngineConfig,
+    ui_thread: OnceLock<ThreadId>,
+    stopped: AtomicBool,
+    next_tab: AtomicU32,
+    /// The tabs as last reported, for [`BrowserEngine::tabs`].
+    tabs: Mutex<BTreeMap<TabId, TabInfo>>,
+    started: Mutex<BTreeSet<Identity>>,
+    /// Reads local pages' files off the UI thread (one thread, started with the first page).
+    reader: Mutex<Option<mpsc::Sender<ReadJob>>>,
+    /// Extra browser arguments of a test (the post-start check, network off).
+    #[cfg(test)]
+    test_args: Mutex<String>,
+}
+
+impl Shared {
+    fn emit(&self, event: EngineEvent) {
+        (self.config.events)(event);
+    }
+
+    fn on_ui_thread(&self) -> bool {
+        self.ui_thread.get() == Some(&std::thread::current().id())
+    }
+
+    /// Posts `f` to the UI thread.
+    fn post(self: &Arc<Self>, f: impl FnOnce(&Arc<Shared>) + Send + 'static) -> bool {
+        let shared = Arc::clone(self);
+        (self.config.ui)(Box::new(move || {
+            let _ = shared.ui_thread.set(std::thread::current().id());
+            f(&shared);
+        }))
+    }
+}
+
+type ReadJob = Box<dyn FnOnce() + Send>;
+
+impl Shared {
+    /// Runs `job` on the reader thread; `false` when it cannot.
+    fn read(&self, job: ReadJob) -> bool {
+        let mut reader = lock(&self.reader);
+        if reader.is_none() {
+            let (tx, rx) = mpsc::channel::<ReadJob>();
+            let spawned = std::thread::Builder::new().name("browser-local-pages".into()).spawn(move || {
+                for job in rx {
+                    job();
+                }
+            });
+            if spawned.is_ok() {
+                *reader = Some(tx);
+            }
+        }
+        reader.as_ref().is_some_and(|tx| tx.send(job).is_ok())
+    }
+}
+
+/// Answers a waiting caller. Dropped without an answer, the caller gets an error.
+struct Reply<T>(SyncSender<EngineResult<T>>);
+
+impl<T> Reply<T> {
+    /// `false` when the caller has given up waiting.
+    fn send(&self, value: EngineResult<T>) -> bool {
+        self.0.try_send(value).is_ok()
+    }
+}
+
+/// The UI thread's own state.
+#[derive(Default)]
+struct Ui {
+    slots: BTreeMap<Identity, Slot>,
+    tabs: BTreeMap<TabId, Tab>,
+    /// Tabs being created.
+    opening: usize,
+    rect: Option<PixelRect>,
+    active: Option<TabId>,
+    minimized: bool,
+    /// Requests of local pages whose file is being read.
+    local_requests: BTreeMap<u64, tab::LocalRequest>,
+    next_local: u64,
+}
+
+type EnvWaiter = Box<dyn FnOnce(EngineResult<ICoreWebView2Environment>)>;
+
+/// One identity's environment.
+#[derive(Default)]
+struct Slot {
+    env: Option<ICoreWebView2Environment>,
+    /// Tabs waiting for the environment; non-empty while it is being created.
+    waiting: Vec<EnvWaiter>,
+    running: Option<Running>,
+}
+
+struct Tab {
+    info: TabInfo,
+    host: HostWindow,
+    controller: ICoreWebView2Controller,
+    core: ICoreWebView2,
+    /// The host of a local page.
+    local: Option<LocalSite>,
+    suspended: bool,
+    /// The address of the navigation under way, and whether its certificate was refused.
+    navigating: String,
+    bad_certificate: bool,
+}
+
+thread_local! {
+    static UI: RefCell<Ui> = RefCell::new(Ui::default());
+}
+
+fn ui<T>(f: impl FnOnce(&mut Ui) -> T) -> T {
+    UI.with(|u| f(&mut u.borrow_mut()))
+}
+
+fn core_of(tab: TabId) -> EngineResult<ICoreWebView2> {
+    ui(|u| u.tabs.get(&tab).map(|t| t.core.clone())).ok_or(EngineError::NoTab)
+}
+
+pub struct WebView2Engine {
+    shared: Arc<Shared>,
+}
+
+impl WebView2Engine {
+    pub fn new(config: EngineConfig) -> WebView2Engine {
+        WebView2Engine {
+            shared: Arc::new(Shared {
+                config,
+                ui_thread: OnceLock::new(),
+                stopped: AtomicBool::new(false),
+                next_tab: AtomicU32::new(1),
+                tabs: Mutex::default(),
+                started: Mutex::default(),
+                reader: Mutex::default(),
+                #[cfg(test)]
+                test_args: Mutex::default(),
+            }),
+        }
+    }
+
+    /// Runs `f` on the UI thread and waits for its answer.
+    fn call<T: Send + 'static>(
+        &self,
+        deadline: Duration,
+        f: impl FnOnce(&Arc<Shared>, Reply<T>) + Send + 'static,
+    ) -> EngineResult<T> {
+        if self.shared.on_ui_thread() {
+            return Err(EngineError::WrongThread);
+        }
+        if self.shared.stopped.load(Ordering::Acquire) {
+            return Err(EngineError::Stopped);
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let posted = self.shared.post(move |shared| f(shared, Reply(tx)));
+        if !posted {
+            return Err(EngineError::Stopped);
+        }
+        match rx.recv_timeout(deadline) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err(EngineError::Deadline),
+            Err(RecvTimeoutError::Disconnected) => Err(EngineError::Stopped),
+        }
+    }
+
+    /// [`Self::call`] for work that is done when `f` returns.
+    fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Arc<Shared>) -> EngineResult<T> + Send + 'static,
+    ) -> EngineResult<T> {
+        self.call(CALL_DEADLINE, move |shared, reply| {
+            let result = f(shared);
+            reply.send(result);
+        })
+    }
+}
+
+// ---- Environments ------------------------------------------------------------------------
+
+/// Hands `then` the identity's environment, creating it first when there is none.
+fn with_environment(
+    shared: &Arc<Shared>,
+    identity: &Identity,
+    cleared: Option<EnvironmentCleared>,
+    smart_screen: bool,
+    then: EnvWaiter,
+) {
+    let ready = ui(|u| u.slots.entry(identity.clone()).or_default().env.clone());
+    if let Some(env) = ready {
+        return then(Ok(env));
+    }
+    let Some(cleared) = cleared else {
+        // A popup needs its opener's environment, which is gone.
+        return then(Err(EngineError::Stopped));
+    };
+    let first = ui(|u| {
+        let slot = u.slots.entry(identity.clone()).or_default();
+        slot.waiting.push(then);
+        slot.waiting.len() == 1
+    });
+    if first {
+        create_environment(shared, identity, cleared, smart_screen);
+    }
+}
+
+fn environment_ready(identity: &Identity, result: EngineResult<ICoreWebView2Environment>) {
+    let waiting = ui(|u| {
+        let slot = u.slots.entry(identity.clone()).or_default();
+        slot.env = result.as_ref().ok().cloned();
+        std::mem::take(&mut slot.waiting)
+    });
+    for then in waiting {
+        then(result.clone());
+    }
+}
+
+/// Starts an environment. `cleared` (the start guard's proof) ends here.
+fn create_environment(shared: &Arc<Shared>, identity: &Identity, cleared: EnvironmentCleared, smart_screen: bool) {
+    let config = &shared.config;
+    let Some(dir) = data::identity_dir(&config.data_root, identity) else {
+        return environment_ready(identity, Err(EngineError::Folder("not a folder name".into())));
+    };
+    let arguments = args::browser_arguments(&config.policy.get(), identity, smart_screen, config.runtime_services);
+    #[cfg(test)]
+    let arguments = format!("{arguments} {}", lock(&shared.test_args));
+    let options = CoreWebView2EnvironmentOptions::default();
+    // SAFETY: plain setters on an object no one else has yet.
+    unsafe {
+        options.set_additional_browser_arguments(arguments);
+        options.set_language(config.language.clone());
+        options.set_allow_single_sign_on_using_os_primary_account(false);
+        options.set_exclusive_user_data_folder_access(true);
+        // Crash dumps stay in the data folder; nothing is uploaded.
+        options.set_is_custom_crash_reporting_enabled(true);
+        options.set_enable_tracking_prevention(true);
+        options.set_are_browser_extensions_enabled(false);
+    }
+    let options: ICoreWebView2EnvironmentOptions = options.into();
+    let started = Instant::now();
+    let handler = {
+        let (identity, dir, shared) = (identity.clone(), dir.clone(), Arc::downgrade(shared));
+        CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
+            let result = hr
+                .map_err(|e| com::creation_error(&e))
+                .and_then(|()| env.ok_or_else(|| EngineError::Os("no environment".into())))
+                .and_then(|env| check_environment(&env, &dir).map(|()| env));
+            if let (Ok(env), Some(shared)) = (&result, shared.upgrade()) {
+                watch_exit(&shared, env, &identity);
+                lock(&shared.started).insert(identity.clone());
+                tracing::info!(
+                    identity = %identity.key(),
+                    ms = started.elapsed().as_millis() as u64,
+                    version = %com::text(|p| unsafe { env.BrowserVersionString(p) }),
+                    "browser: environment ready"
+                );
+            }
+            environment_ready(&identity, result);
+            Ok(())
+        }))
+    };
+    cleared.spend();
+    // SAFETY: the options and handler are COM objects that outlive the call; the folder is a
+    // NUL-terminated string.
+    let call = unsafe {
+        CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &com::wide(&dir.to_string_lossy()), &options, &handler)
+    };
+    if let Err(e) = call {
+        environment_ready(identity, Err(com::creation_error(&e)));
+    }
+}
+
+/// The environment uses the folder it was asked to use: an override that moves it is refused.
+fn check_environment(env: &ICoreWebView2Environment, dir: &std::path::Path) -> EngineResult<()> {
+    let actual = env
+        .cast::<ICoreWebView2Environment7>()
+        .map(|e| com::text(|p| unsafe { e.UserDataFolder(p) }))
+        .map_err(|e| com::os(&e))?;
+    let same = |a: &str, b: &str| a.trim_end_matches('\\').eq_ignore_ascii_case(b.trim_end_matches('\\'));
+    if same(&actual, &dir.to_string_lossy()) {
+        Ok(())
+    } else {
+        tracing::error!("browser: the environment uses another data folder than asked for");
+        Err(EngineError::Tampered("another data folder"))
+    }
+}
+
+/// Tabs end with their browser process; the next tab starts a new environment (and so asks the
+/// start guard again).
+fn watch_exit(shared: &Arc<Shared>, env: &ICoreWebView2Environment, identity: &Identity) {
+    let Ok(env5) = env.cast::<ICoreWebView2Environment5>() else { return };
+    let (identity, shared) = (identity.clone(), Arc::downgrade(shared));
+    let handler = BrowserProcessExitedEventHandler::create(Box::new(move |_, args| {
+        let mut pid = 0u32;
+        if let Some(a) = args {
+            // SAFETY: reads an out-parameter.
+            unsafe {
+                let _ = a.BrowserProcessId(&mut pid);
+            }
+        }
+        if let Some(shared) = shared.upgrade() {
+            browser_exited(&shared, &identity, pid);
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: registers a handler; it lives as long as the environment.
+    unsafe {
+        let _ = env5.add_BrowserProcessExited(&handler, &mut token);
+    }
+}
+
+fn browser_exited(shared: &Arc<Shared>, identity: &Identity, pid: u32) {
+    let (gone, running) = ui(|u| {
+        let Some(slot) = u.slots.get_mut(identity) else { return (Vec::new(), None) };
+        if slot.running.as_ref().is_some_and(|r| r.pid != pid) {
+            // An older process of the same identity; its tabs are gone already.
+            return (Vec::new(), None);
+        }
+        slot.env = None;
+        let running = slot.running.take();
+        let gone: Vec<TabId> = u.tabs.iter().filter(|(_, t)| &t.info.identity == identity).map(|(id, _)| *id).collect();
+        (gone, running)
+    });
+    for id in gone {
+        close_tab(shared, id, CloseReason::BrowserEnded);
+    }
+    // Dropping the job ends helpers that outlived the browser process.
+    drop(running);
+    tracing::debug!(identity = %identity.key(), pid, "browser: process exited");
+}
+
+// ---- Tabs --------------------------------------------------------------------------------
+
+/// A tab to create.
+struct TabRequest {
+    identity: Identity,
+    /// `None` for a popup: the engine navigates it.
+    content: Option<TabContent>,
+    opener: Option<TabId>,
+    smart_screen: bool,
+}
+
+/// Called on the UI thread with the tab, or why there is none.
+type TabDone = Box<dyn FnOnce(EngineResult<(TabInfo, ICoreWebView2)>)>;
+
+fn create_tab(shared: &Arc<Shared>, cleared: Option<EnvironmentCleared>, request: TabRequest, done: TabDone) {
+    if shared.stopped.load(Ordering::Acquire) {
+        return done(Err(EngineError::Stopped));
+    }
+    let full = ui(|u| {
+        let full = u.tabs.len() + u.opening >= MAX_TABS;
+        if !full {
+            u.opening += 1;
+        }
+        full
+    });
+    if full {
+        return done(Err(EngineError::TabLimit));
+    }
+    let done: TabDone = Box::new(move |result| {
+        ui(|u| u.opening = u.opening.saturating_sub(1));
+        done(result);
+    });
+    let (identity, smart_screen) = (request.identity.clone(), request.smart_screen);
+    let then: EnvWaiter = {
+        let shared = Arc::clone(shared);
+        Box::new(move |env| match env {
+            Ok(env) => create_controller(&shared, &env, request, done),
+            Err(e) => done(Err(e)),
+        })
+    };
+    with_environment(shared, &identity, cleared, smart_screen, then);
+}
+
+fn create_controller(shared: &Arc<Shared>, env: &ICoreWebView2Environment, request: TabRequest, done: TabDone) {
+    // Called by exactly one of the two paths below.
+    let done = Rc::new(RefCell::new(Some(done)));
+    let finish = {
+        let done = Rc::clone(&done);
+        move |result| {
+            let done = done.borrow_mut().take();
+            if let Some(done) = done {
+                done(result);
+            }
+        }
+    };
+    let rect = ui(|u| u.rect);
+    let size = rect.map_or(DEFAULT_SIZE, |r| (r.width, r.height));
+    let host = match HostWindow::new(shared.config.parent.0, size) {
+        Ok(host) => host,
+        Err(e) => return finish(Err(com::os(&e))),
+    };
+    let hwnd = host.hwnd();
+    let start = || -> windows::core::Result<()> {
+        let env10: ICoreWebView2Environment10 = env.cast()?;
+        // SAFETY: COM calls on the UI thread; every object outlives its call.
+        unsafe {
+            let options = env10.CreateCoreWebView2ControllerOptions()?;
+            options.SetProfileName(&com::wide(request.identity.profile_name()))?;
+            options.SetIsInPrivateModeEnabled(request.identity.in_private())?;
+            let handler = {
+                let (shared, env, finish) = (Arc::clone(shared), env.clone(), finish.clone());
+                let mut pending = Some((request, host));
+                CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, controller| {
+                    let Some((request, host)) = pending.take() else { return Ok(()) };
+                    let controller = hr
+                        .map_err(|e| com::creation_error(&e))
+                        .and_then(|()| controller.ok_or_else(|| EngineError::Os("no controller".into())));
+                    match controller {
+                        Ok(controller) => adopt(&shared, &env, &controller, host, request, Box::new(finish.clone())),
+                        Err(e) => finish(Err(e)),
+                    }
+                    Ok(())
+                }))
+            };
+            env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &handler)
+        }
+    };
+    if let Err(e) = start() {
+        finish(Err(com::creation_error(&e)));
+    }
+}
+
+/// Turns a new controller into a tab: the process is tied and checked, the settings, the
+/// handlers and the request filter are in place, and only then anything loads.
+fn adopt(
+    shared: &Arc<Shared>,
+    env: &ICoreWebView2Environment,
+    controller: &ICoreWebView2Controller,
+    host: HostWindow,
+    request: TabRequest,
+    done: TabDone,
+) {
+    let local = match &request.content {
+        Some(TabContent::Local(site, _)) => Some(site.clone()),
+        Some(TabContent::Page(_)) | None => None,
+    };
+    let id = TabId(shared.next_tab.fetch_add(1, Ordering::Relaxed));
+    let prepared = (|| -> EngineResult<ICoreWebView2> {
+        // SAFETY: COM calls on the UI thread.
+        let core = unsafe { controller.CoreWebView2() }.map_err(|e| com::os(&e))?;
+        tie(env, &core, &request.identity)?;
+        tab::configure(controller, &core, request.smart_screen).map_err(|e| tab::too_old(&e))?;
+        tab::arm(shared, id, env, controller, &core, local.as_ref()).map_err(|e| tab::too_old(&e))?;
+        // SAFETY: as above. The controller stays visible; showing and hiding a tab is its
+        // window's (spike-s8 5.3).
+        unsafe {
+            let (width, height) = ui(|u| u.rect).map_or(DEFAULT_SIZE, |r| (r.width, r.height));
+            let _ = controller.SetBounds(RECT { left: 0, top: 0, right: width, bottom: height });
+            let _ = controller.SetIsVisible(!ui(|u| u.minimized));
+        }
+        Ok(core)
+    })();
+    let core = match prepared {
+        Ok(core) => core,
+        Err(e) => {
+            // SAFETY: closes the controller we just got; nothing has loaded in it.
+            unsafe {
+                let _ = controller.Close();
+            }
+            return done(Err(e));
+        }
+    };
+    let info = TabInfo {
+        id,
+        identity: request.identity.clone(),
+        opener: request.opener,
+        local: local.is_some(),
+        url: "about:blank".into(),
+        title: String::new(),
+        loading: false,
+        can_go_back: false,
+        can_go_forward: false,
+        error: None,
+        crashed: false,
+    };
+    ui(|u| {
+        u.tabs.insert(
+            id,
+            Tab {
+                info: info.clone(),
+                host,
+                controller: controller.clone(),
+                core: core.clone(),
+                local: local.clone(),
+                suspended: false,
+                navigating: String::new(),
+                bad_certificate: false,
+            },
+        )
+    });
+    lock(&shared.tabs).insert(id, info.clone());
+    shared.emit(EngineEvent::Tab { tab: info.clone() });
+    match request.content {
+        Some(TabContent::Page(url)) => {
+            let result = load(shared, &core, &url, local.as_ref());
+            finish_open(shared, id, info, core, result, done);
+        }
+        Some(TabContent::Local(_, url)) => {
+            // The script that removes WebRTC is in place before the first document.
+            let shared = Arc::clone(shared);
+            tab::add_start_script(
+                &core.clone(),
+                START_SCRIPT,
+                Box::new(move |added| {
+                    let result = added.and_then(|()| load(&shared, &core, &url, local.as_ref()));
+                    finish_open(&shared, id, info, core, result, done);
+                }),
+            );
+        }
+        None => done(Ok((info, core))),
+    }
+}
+
+fn finish_open(
+    shared: &Arc<Shared>,
+    id: TabId,
+    info: TabInfo,
+    core: ICoreWebView2,
+    result: EngineResult<()>,
+    done: TabDone,
+) {
+    match result {
+        Ok(()) => done(Ok((info, core))),
+        Err(e) => {
+            close_tab(shared, id, CloseReason::Host);
+            done(Err(e));
+        }
+    }
+}
+
+/// The only way the engine itself navigates. The policy is asked here because a `javascript:`
+/// address runs in the page without any navigation event.
+fn load(shared: &Shared, core: &ICoreWebView2, url: &Url, local: Option<&LocalSite>) -> EngineResult<()> {
+    let policy = shared.config.policy.get();
+    policy.check_url(url, RequestKind::Page, scope_of(local)).map_err(EngineError::Blocked)?;
+    // SAFETY: COM call on the UI thread.
+    unsafe { core.Navigate(&com::wide(url.as_str())) }.map_err(|e| com::os(&e))
+}
+
+/// Ties the identity's browser process to the app and checks how it was started (both once per
+/// process).
+fn tie(env: &ICoreWebView2Environment, core: &ICoreWebView2, identity: &Identity) -> EngineResult<()> {
+    let mut pid = 0u32;
+    // SAFETY: reads an out-parameter.
+    unsafe { core.BrowserProcessId(&mut pid) }.map_err(|e| com::os(&e))?;
+    if ui(|u| u.slots.get(identity).and_then(|s| s.running.as_ref()).is_some_and(|r| r.pid == pid)) {
+        return Ok(());
+    }
+    let running = Running::tie(env, pid)?;
+    if let Err(e) = running.verify() {
+        running.kill();
+        return Err(e);
+    }
+    let old = ui(|u| u.slots.entry(identity.clone()).or_default().running.replace(running));
+    drop(old);
+    Ok(())
+}
+
+/// Closes a tab and reports it. Nothing when it is gone already.
+fn close_tab(shared: &Arc<Shared>, id: TabId, reason: CloseReason) {
+    let Some(tab) = ui(|u| {
+        if u.active == Some(id) {
+            u.active = None;
+        }
+        u.tabs.remove(&id)
+    }) else {
+        return;
+    };
+    // SAFETY: the controller is ours; closed once.
+    unsafe {
+        let _ = tab.controller.Close();
+    }
+    // The window goes after its controller.
+    drop(tab);
+    lock(&shared.tabs).remove(&id);
+    shared.emit(EngineEvent::Closed { tab: id, reason });
+}
+
+/// Reads the tab's state from the engine, applies `change` and reports it.
+fn update_tab(shared: &Arc<Shared>, id: TabId, change: impl FnOnce(&mut TabInfo)) {
+    let Ok(core) = core_of(id) else { return };
+    // SAFETY: reads out-parameters on the UI thread.
+    let (url, title, back, forward) = unsafe {
+        (
+            com::text(|p| core.Source(p)),
+            com::text(|p| core.DocumentTitle(p)),
+            com::flag(|b| core.CanGoBack(b)),
+            com::flag(|b| core.CanGoForward(b)),
+        )
+    };
+    let info = ui(|u| {
+        let tab = u.tabs.get_mut(&id)?;
+        let before = tab.info.clone();
+        tab.info.url = shown_text(&url, MAX_SHOWN_URL);
+        tab.info.title = shown_text(&title, MAX_SHOWN_TITLE);
+        tab.info.can_go_back = back;
+        tab.info.can_go_forward = forward;
+        change(&mut tab.info);
+        (tab.info != before).then(|| tab.info.clone())
+    });
+    if let Some(info) = info {
+        lock(&shared.tabs).insert(id, info.clone());
+        shared.emit(EngineEvent::Tab { tab: info });
+    }
+}
+
+/// The tab's policy scope.
+fn scope_of(site: Option<&LocalSite>) -> TabScope<'_> {
+    match site {
+        Some(site) => TabScope::Local { host: site.host() },
+        None => TabScope::Web,
+    }
+}
+
+// ---- The trait ---------------------------------------------------------------------------
+
+impl BrowserEngine for WebView2Engine {
+    fn capabilities(&self) -> EngineCapabilities {
+        CAPABILITIES
+    }
+
+    fn open_tab(&self, cleared: EnvironmentCleared, tab: OpenTab) -> EngineResult<TabInfo> {
+        let policy = self.shared.config.policy.get();
+        match (&tab.content, &tab.identity) {
+            (TabContent::Page(url), identity) if identity.is_choosable() => {
+                policy.check_url(url, RequestKind::Page, TabScope::Web).map_err(EngineError::Blocked)?;
+            }
+            (TabContent::Local(site, url), Identity::LocalPages) => {
+                let scope = TabScope::Local { host: site.host() };
+                policy.check_url(url, RequestKind::Page, scope).map_err(EngineError::Blocked)?;
+            }
+            // A page as the local identity, or a local page as an account.
+            _ => return Err(EngineError::Os("this identity does not open that".into())),
+        }
+        data::prepare(&self.shared.config.data_root, &tab.identity).map_err(|e| EngineError::Folder(e.to_string()))?;
+        self.call(OPEN_DEADLINE, move |shared, reply| {
+            let request = TabRequest {
+                identity: tab.identity,
+                content: Some(tab.content),
+                opener: None,
+                smart_screen: tab.smart_screen,
+            };
+            let late = Arc::clone(shared);
+            create_tab(
+                shared,
+                Some(cleared),
+                request,
+                Box::new(move |result| {
+                    let id = result.as_ref().ok().map(|(info, _)| info.id);
+                    let heard = reply.send(result.map(|(info, _)| info));
+                    // The caller gave up: no tab nobody knows of.
+                    if let (false, Some(id)) = (heard, id) {
+                        close_tab(&late, id, CloseReason::Host);
+                    }
+                }),
+            );
+        })
+    }
+
+    fn close_tab(&self, tab: TabId) -> EngineResult<()> {
+        self.run(move |shared| {
+            core_of(tab)?;
+            close_tab(shared, tab, CloseReason::Host);
+            Ok(())
+        })
+    }
+
+    fn tabs(&self) -> EngineResult<Vec<TabInfo>> {
+        Ok(lock(&self.shared.tabs).values().cloned().collect())
+    }
+
+    fn navigate(&self, tab: TabId, url: &Url) -> EngineResult<()> {
+        let url = url.clone();
+        self.run(move |shared| {
+            let (core, site) =
+                ui(|u| u.tabs.get(&tab).map(|t| (t.core.clone(), t.local.clone()))).ok_or(EngineError::NoTab)?;
+            load(shared, &core, &url, site.as_ref())
+        })
+    }
+
+    fn history(&self, tab: TabId, action: HistoryAction) -> EngineResult<()> {
+        self.run(move |shared| {
+            let core = core_of(tab)?;
+            // SAFETY: COM calls on the UI thread.
+            unsafe {
+                match action {
+                    HistoryAction::Back => core.GoBack(),
+                    HistoryAction::Forward => core.GoForward(),
+                    HistoryAction::Reload => core.Reload(),
+                    HistoryAction::Stop => core.Stop(),
+                }
+            }
+            .map_err(|e| com::os(&e))?;
+            if action == HistoryAction::Reload {
+                update_tab(shared, tab, |info| info.crashed = false);
+            }
+            Ok(())
+        })
+    }
+
+    fn place(&self, rect: Option<PixelRect>, active: Option<TabId>) -> EngineResult<()> {
+        self.run(move |_| {
+            if let Some(id) = active
+                && ui(|u| !u.tabs.contains_key(&id))
+            {
+                return Err(EngineError::NoTab);
+            }
+            let controllers: Vec<(TabId, ICoreWebView2Controller)> = ui(|u| {
+                if rect.is_some() {
+                    u.rect = rect;
+                }
+                u.active = active.filter(|_| rect.is_some());
+                u.tabs.iter().map(|(id, t)| (*id, t.controller.clone())).collect()
+            });
+            if let Some(r) = rect {
+                for (id, controller) in &controllers {
+                    ui(|u| u.tabs.get(id).map(|t| t.host.place(r)));
+                    // SAFETY: COM call on the UI thread.
+                    unsafe {
+                        let _ = controller.SetBounds(RECT { left: 0, top: 0, right: r.width, bottom: r.height });
+                    }
+                }
+            }
+            show_active();
+            Ok(())
+        })
+    }
+
+    fn window_moved(&self) {
+        self.shared.post(|_| {
+            let controllers: Vec<ICoreWebView2Controller> =
+                ui(|u| u.tabs.values().map(|t| t.controller.clone()).collect());
+            for c in controllers {
+                // SAFETY: COM call on the UI thread.
+                unsafe {
+                    let _ = c.NotifyParentWindowPositionChanged();
+                }
+            }
+        });
+    }
+
+    fn window_minimized(&self, minimized: bool) {
+        self.shared.post(move |_| {
+            let controllers: Vec<ICoreWebView2Controller> = ui(|u| {
+                if u.minimized == minimized {
+                    return Vec::new();
+                }
+                u.minimized = minimized;
+                u.tabs.values().filter(|t| !t.suspended).map(|t| t.controller.clone()).collect()
+            });
+            for c in controllers {
+                // SAFETY: COM call on the UI thread.
+                unsafe {
+                    let _ = c.SetIsVisible(!minimized);
+                }
+            }
+        });
+    }
+
+    fn focus(&self, tab: TabId) -> EngineResult<()> {
+        self.run(move |_| {
+            let controller = ui(|u| u.tabs.get(&tab).map(|t| t.controller.clone())).ok_or(EngineError::NoTab)?;
+            // SAFETY: COM call on the UI thread.
+            unsafe { controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC) }.map_err(|e| com::os(&e))
+        })
+    }
+
+    fn suspend(&self, tab: TabId, suspended: bool) -> EngineResult<()> {
+        self.call(CALL_DEADLINE, move |_, reply| {
+            let parts = ui(|u| {
+                let t = u.tabs.get_mut(&tab)?;
+                t.suspended = suspended;
+                Some((t.controller.clone(), t.core.clone(), u.minimized))
+            });
+            let Some((controller, core, minimized)) = parts else {
+                reply.send(Err(EngineError::NoTab));
+                return;
+            };
+            let reply = Rc::new(reply);
+            let result = suspend_tab(&controller, &core, suspended, minimized, &reply);
+            match result {
+                Ok(true) => {}
+                Ok(false) => {
+                    reply.send(Ok(()));
+                }
+                Err(e) => {
+                    reply.send(Err(com::os(&e)));
+                }
+            }
+        })
+    }
+
+    fn capture(&self, tab: TabId) -> EngineResult<Vec<u8>> {
+        self.call(CAPTURE_DEADLINE, move |_, reply| {
+            let core = match core_of(tab) {
+                Ok(core) => core,
+                Err(e) => {
+                    reply.send(Err(e));
+                    return;
+                }
+            };
+            let Some(stream) = com::empty_stream() else {
+                reply.send(Err(EngineError::Os("no memory stream".into())));
+                return;
+            };
+            let reply = Rc::new(reply);
+            let handler = {
+                let (reply, stream) = (Rc::clone(&reply), stream.clone());
+                CapturePreviewCompletedHandler::create(Box::new(move |hr| {
+                    reply.send(hr.and_then(|()| com::read_stream(&stream)).map_err(|e| com::os(&e)));
+                    Ok(())
+                }))
+            };
+            // SAFETY: the stream and handler outlive the call.
+            let call = unsafe { core.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream, &handler) };
+            if let Err(e) = call {
+                reply.send(Err(com::os(&e)));
+            }
+        })
+    }
+
+    fn stop_identity(&self, identity: &Identity, grace: Duration) -> EngineResult<()> {
+        let identity = identity.clone();
+        let running = self.run(move |shared| Ok(close_identity(shared, &identity)))?;
+        if let Some(running) = running {
+            running.stop(grace);
+        }
+        Ok(())
+    }
+
+    fn started(&self) -> BTreeSet<Identity> {
+        lock(&self.shared.started).clone()
+    }
+
+    fn shutdown(&self, grace_for: &dyn Fn(&Identity) -> Duration) {
+        if self.started().is_empty() {
+            // Nothing ever ran.
+            self.shared.stopped.store(true, Ordering::Release);
+            return;
+        }
+        let running = if self.shared.on_ui_thread() {
+            self.shared.stopped.store(true, Ordering::Release);
+            close_all(&self.shared)
+        } else {
+            let running = self.run(|shared| {
+                shared.stopped.store(true, Ordering::Release);
+                Ok(close_all(shared))
+            });
+            self.shared.stopped.store(true, Ordering::Release);
+            running.unwrap_or_default()
+        };
+        // Those that need no grace first: they end at once.
+        let (kept, rest): (Vec<_>, Vec<_>) = running.into_iter().partition(|(i, _)| !grace_for(i).is_zero());
+        for (_, r) in rest {
+            r.stop(Duration::ZERO);
+        }
+        let start = Instant::now();
+        for (identity, r) in kept {
+            r.stop(grace_for(&identity).saturating_sub(start.elapsed()));
+        }
+    }
+}
+
+/// Shows the active tab's window and hides the others'.
+fn show_active() {
+    ui(|u| {
+        let active = u.active;
+        for (id, tab) in &u.tabs {
+            if active != Some(*id) {
+                tab.host.show(false);
+            }
+        }
+        if let Some(tab) = active.and_then(|id| u.tabs.get(&id)) {
+            tab.host.show(true);
+        }
+    });
+}
+
+/// Suspends or resumes a tab. `Ok(true)`: the answer comes from the completion handler.
+fn suspend_tab(
+    controller: &ICoreWebView2Controller,
+    core: &ICoreWebView2,
+    suspended: bool,
+    minimized: bool,
+    reply: &Rc<Reply<()>>,
+) -> windows::core::Result<bool> {
+    let core3: ICoreWebView2_3 = core.cast()?;
+    let core19: ICoreWebView2_19 = core.cast()?;
+    // SAFETY: COM calls on the UI thread; the handler outlives its call.
+    unsafe {
+        if !suspended {
+            core3.Resume()?;
+            core19.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL)?;
+            controller.SetIsVisible(!minimized)?;
+            return Ok(false);
+        }
+        // Suspending needs an invisible controller.
+        controller.SetIsVisible(false)?;
+        core19.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW)?;
+        let reply = Rc::clone(reply);
+        let handler = TrySuspendCompletedHandler::create(Box::new(move |hr, _ok| {
+            reply.send(hr.map_err(|e| com::os(&e)));
+            Ok(())
+        }));
+        core3.TrySuspend(&handler)?;
+    }
+    Ok(true)
+}
+
+/// Closes an identity's tabs and gives up its environment; returns its process to end.
+fn close_identity(shared: &Arc<Shared>, identity: &Identity) -> Option<Running> {
+    let ids: Vec<TabId> =
+        ui(|u| u.tabs.iter().filter(|(_, t)| &t.info.identity == identity).map(|(id, _)| *id).collect());
+    for id in ids {
+        close_tab(shared, id, CloseReason::Host);
+    }
+    let slot = ui(|u| u.slots.remove(identity))?;
+    drop(slot.env);
+    for then in slot.waiting {
+        then(Err(EngineError::Stopped));
+    }
+    slot.running
+}
+
+fn close_all(shared: &Arc<Shared>) -> Vec<(Identity, Running)> {
+    let identities: Vec<Identity> = ui(|u| u.slots.keys().cloned().collect());
+    let mut out = Vec::new();
+    for identity in identities {
+        if let Some(running) = close_identity(shared, &identity) {
+            out.push((identity, running));
+        }
+    }
+    out
+}
