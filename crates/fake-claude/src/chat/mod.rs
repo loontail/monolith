@@ -29,7 +29,9 @@
 //!   `set_permission_mode` (`auto` only on a model with Auto: "Cannot set permission mode to
 //!   auto: auto mode unavailable for this model"), `apply_flag_settings` (`effortLevel`,
 //!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /
-//!   `applied.ultracode`, plus an `effective.env` value a host must not keep); any other
+//!   `applied.ultracode`, plus an `effective.env` value a host must not keep), the task
+//!   controls `stop_task`, `background_tasks`, `get_task_output` and
+//!   `cancel_async_message` (`control.rs`, `scenarios/{background,work}.rs`); any other
 //!   subtype gets an error response.
 //! - **Auto mode** approves the calls that would ask (the classifier), logged as
 //!   `auto_approved`.
@@ -56,8 +58,9 @@
 //! `hidden` (a tool input with a bidi control), `interact` (the `perm` call with
 //! `requires_user_interaction`), `outside` (a Read beside the project folder that suggests
 //! adding that folder), `bgshell` (a background Bash task in the
-//! live set), `watcher` (an ambient task in the live set), `wakeup` (a ScheduleWakeup
-//! call), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
+//! live set, with its output file), `watcher` (an ambient task in the live set), `wakeup`
+//! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
+//! call), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
 //! `diskfull` (`system/session_writes_lost`), `apierror` (an API error result), `bye`
 //! (exit 0 after the result), `crash` (exit 3 in the middle of the turn), `vanish` (asks
@@ -272,8 +275,13 @@ struct Chat {
     /// Background agents still running (`background`); they end while the chat is idle.
     background: Vec<scenarios::Background>,
     /// The other live background tasks (`work.rs`: shells, ambient watchers), until the
-    /// process ends; `background_tasks_changed` carries them with the agents.
+    /// process ends or a `stop_task`; `background_tasks_changed` carries them with the agents.
     live_tasks: Vec<Value>,
+    /// Pending wakeups (`wakeup`): they fire while the chat is idle (`work.rs`).
+    wakeups: Vec<scenarios::Wakeup>,
+    /// `initialize` declared `perTaskStopAffordance: true`: an interrupt spares background
+    /// agents. Without it the interrupt ends them ("fails closed", sdk.d.ts:4982-4984).
+    per_task_stop: bool,
     /// `FAKE_CLAUDE_CLEAR_ID=other`: after `/clear` the next messages carry an id other
     /// than `new_conversation_id` (PY:1843-1859 says it is not theirs).
     clear_id_other: bool,
@@ -363,6 +371,8 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         open_request: None,
         running: None,
         live_tasks: Vec::new(),
+        wakeups: Vec::new(),
+        per_task_stop: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
             Some("other") => true,
             Some("" | "same") | None => false,
@@ -401,9 +411,10 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
             c.finish_background(true);
             break;
         }
-        // Idle: wait for input, or until the next background agent ends.
-        match c.background_due() {
-            Some(due) if due <= Instant::now() => c.finish_background(false),
+        // Idle: wait for input, or until the next background agent reports or ends, or the
+        // next wakeup fires.
+        match c.next_due() {
+            Some(due) if due <= Instant::now() => c.on_due(),
             Some(due) => match c.rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
                 Ok(input) => c.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -414,6 +425,12 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
                 Err(_) => c.eof = true,
             },
         }
+    }
+    // A CLI finishing background work outlives its input (`FAKE_CLAUDE_EOF_LINGER_MS`).
+    let linger = scenarios::eof_linger();
+    if !linger.is_zero() {
+        log("eof_linger", json!({ "ms": linger.as_millis() as u64 }));
+        std::thread::sleep(linger);
     }
     c.s.end("other");
     0
@@ -487,6 +504,20 @@ impl Chat {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => self.eof = true,
             }
+        }
+    }
+
+    /// When the idle loop has something to do on its own: a background agent's progress or
+    /// end, or a wakeup.
+    fn next_due(&self) -> Option<Instant> {
+        [self.background_due(), self.wakeup_due()].into_iter().flatten().min()
+    }
+
+    /// What is due now: background agents first (their end turns), then one wakeup.
+    fn on_due(&mut self) {
+        self.finish_background(false);
+        if self.queue.is_empty() && self.wakeup_due().is_some_and(|d| d <= Instant::now()) {
+            self.fire_wakeup();
         }
     }
 
