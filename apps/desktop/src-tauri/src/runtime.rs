@@ -166,6 +166,8 @@ pub struct Runtime {
     pub cdp: bool,
     /// The user confirmed quitting with running sessions (quit.rs).
     pub quit_confirmed: AtomicBool,
+    /// The policy views the UI watches (policy.rs).
+    pub policy: crate::policy::PolicyWatch,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -231,6 +233,8 @@ impl Runtime {
         let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), relay.clone(), String::new());
         config.identity_salt = salt;
         config.conpty = conpty;
+        // The machine's managed-policy sources, read-only (policy.rs; brief §A.10).
+        config.policy = dardanus_adapter_claude::policy::PolicyConfig::system();
         #[cfg(debug_assertions)]
         if let Some(exe) = std::env::var_os(DEV_CLI_OVERRIDE).filter(|v| !v.is_empty()) {
             let exe = PathBuf::from(exe);
@@ -269,6 +273,7 @@ impl Runtime {
             profile_ops: Arc::default(),
             cdp,
             quit_confirmed: AtomicBool::new(false),
+            policy: crate::policy::PolicyWatch::default(),
         })
     }
 
@@ -286,6 +291,7 @@ impl Runtime {
             profile_ops: Arc::default(),
             cdp: false,
             quit_confirmed: AtomicBool::new(false),
+            policy: crate::policy::PolicyWatch::default(),
         })
     }
 

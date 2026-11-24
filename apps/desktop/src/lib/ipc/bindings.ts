@@ -194,10 +194,18 @@ export const commands = {
 	 *  `false` cancels (the window stays open, nothing is sent).
 	 */
 	appQuit: (stopSessions: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_quit", { stopSessions }, options)),
+	/**
+	 *  The managed policy that applies to a profile, and to a project folder when
+	 *  `project_id` is given: each key with its source and what it turns off, whether managed
+	 *  settings Dardanus cannot read may apply, and the sources it could not read. The view
+	 *  is watched from then on: a change arrives as `policy-changed`.
+	 */
+	policyView: (profileId: ProfileId, projectId: ProjectId | null, options?: InvokeOptions) => typedError<PolicyView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("policy_view", { profileId, projectId }, options)),
 };
 
 /** Events */
 export const events = {
+	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
 };
 
@@ -721,6 +729,70 @@ export type ModelInfo_Serialize = {
 
 export type OptionKind = "allowOnce" | "allowSession" | "allowAlways" | "deny" | "cancel" | "custom";
 
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged = PolicyChanged_Serialize | PolicyChanged_Deserialize;
+
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged_Deserialize = {
+	view: PolicyView_Deserialize,
+};
+
+/**  Emitted (event name `policy-changed`) when a watched view changed. */
+export type PolicyChanged_Serialize = {
+	view: PolicyView_Serialize,
+};
+
+/**  What a key turns off in Dardanus (the key table in docs/design/policy.md). */
+export type PolicyEffect = 
+/**  `permissions.disableBypassPermissionsMode` (any scope): bypass is unavailable. */
+"bypassUnavailable" | 
+/**  `disableAutoMode` (any scope): Auto mode is unavailable. */
+"autoUnavailable" | 
+/**
+ *  `allowManagedPermissionRulesOnly`: no rule-saving ("remember") options on cards; deny
+ *  rules travel in `--disallowedTools`.
+ */
+"noRememberRules" | 
+/**
+ *  `permissions.denyInsteadOfPrompting`: no cards appear; AskUserQuestion and the plan
+ *  tools are unavailable.
+ */
+"noPrompts" | 
+/**  `allowManagedHooksOnly`, managed `disableAllHooks`: no Elicitation hook route. */
+"noHookRoute" | 
+/**
+ *  `strictPluginOnlyCustomization`, managed `enabledPlugins`: those extensions are
+ *  read-only.
+ */
+"extensionsReadOnly" | 
+/**
+ *  `managed-mcp.json`, `managedMcpServers`, `allowedMcpServers`, `deniedMcpServers`:
+ *  app MCP tools are blocked or filtered.
+ */
+"mcpRestricted" | 
+/**
+ *  `disableBrowserExternalNavigation` (Boolean true), `browserExternalPageTools`: the
+ *  browser pane mirrors them.
+ */
+"browserRestricted" | 
+/**
+ *  `requiredMinimumVersion` / `requiredMaximumVersion`, with the installed CLI inside
+ *  the range (or not known yet): shown.
+ */
+"versionRestricted" | 
+/**
+ *  The same keys with the installed CLI outside the range, or a range that excludes
+ *  Dardanus's version gate: the profile starts no sessions.
+ */
+"versionBlocked" | 
+/**  `enforceAnthropicSignIn`: shown. */
+"signInEnforced" | 
+/**
+ *  `policyHelper`: a helper's output replaces the managed settings; what it says is
+ *  unknown ("policy may apply").
+ */
+"unknownManaged";
+
 /**  Effects of managed policy on a profile (brief A.10); features are off when set. */
 export type PolicyFlags = PolicyFlags_Serialize | PolicyFlags_Deserialize;
 
@@ -752,6 +824,118 @@ export type PolicyFlags_Serialize = {
 	noAgentView: boolean,
 	/**  Retention imposed by the organization, in days. */
 	retentionDays: number | null,
+};
+
+/**  One key in force (or possibly in force) and what it turns off. */
+export type PolicyKey = {
+	/**
+	 *  The settings key, dotted (`permissions.disableBypassPermissionsMode`), or the file
+	 *  name `managed-mcp.json`.
+	 */
+	key: string,
+	source: PolicySource,
+	effect: PolicyEffect,
+};
+
+/**  A source that exists but could not be read: shown as an "unreadable source" note. */
+export type PolicyNote = {
+	source: PolicySource,
+	problem: PolicyProblem,
+};
+
+/**  Why a source could not be used. */
+export type PolicyProblem = 
+/**  Larger than the reader's cap: not parsed. */
+"tooLarge" | 
+/**  Not JSON. */
+"invalid" | 
+/**  JSON, but not an object. */
+"notAnObject" | 
+/**  The OS refused the read, or the value has another type. */
+"unreadable" | 
+/**  More drop-in files than the reader reads. */
+"tooMany";
+
+/**
+ *  One source: its kind and exactly where it is (a file path, or the registry key and
+ *  value name), so the badge can name it.
+ */
+export type PolicySource = {
+	kind: PolicySourceKind,
+	location: string,
+};
+
+/**
+ *  Where a key was read, highest rank first for the managed tiers (amendments §A.10:
+ *  remote, HKLM, files, HKCU; the remote tier is never readable and is not listed).
+ */
+export type PolicySourceKind = 
+/**  `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source). */
+"machineRegistry" | 
+/**
+ *  `C:\Program Files\ClaudeCode\managed-settings.json` or a `managed-settings.d\*.json`
+ *  drop-in (an admin source).
+ */
+"managedFile" | 
+/**  `C:\Program Files\ClaudeCode\managed-mcp.json` (its presence only). */
+"managedMcp" | 
+/**
+ *  `HKCU\SOFTWARE\Policies\ClaudeCode`, value `Settings` (used only when no admin
+ *  document is present).
+ */
+"userRegistry" | 
+/**  The profile's own `settings.json` (its `CLAUDE_CONFIG_DIR`). */
+"userSettings" | 
+/**  The project's `.claude\settings.json`. */
+"projectSettings" | 
+/**  The project's `.claude\settings.local.json`. */
+"localSettings";
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView = PolicyView_Serialize | PolicyView_Deserialize;
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView_Deserialize = {
+	profileId: ProfileId,
+	projectId?: ProjectId | null,
+	/**  The keys found, highest-ranked source first, one entry per key and effect. */
+	keys: PolicyKey[],
+	/**
+	 *  Managed settings may apply that Dardanus cannot read: a `policyHelper`, or an admin
+	 *  document that is present but unreadable, too large or invalid. Server-managed
+	 *  settings are never readable either; the CLI's own refusals show them.
+	 */
+	mayApplyUnknown: boolean,
+	/**  Sources that exist but could not be read. */
+	notes: PolicyNote[],
+};
+
+/**
+ *  The policy that applies to a profile, and to a project folder when `project_id` is set
+ *  (roadmap W2-12: `PolicyView {profileId, projectId?, keys[{key, source, effect}],
+ *  mayApplyUnknown}`). Names, sources and effects only, never values.
+ */
+export type PolicyView_Serialize = {
+	profileId: ProfileId,
+	projectId: ProjectId | null,
+	/**  The keys found, highest-ranked source first, one entry per key and effect. */
+	keys: PolicyKey[],
+	/**
+	 *  Managed settings may apply that Dardanus cannot read: a `policyHelper`, or an admin
+	 *  document that is present but unreadable, too large or invalid. Server-managed
+	 *  settings are never readable either; the CLI's own refusals show them.
+	 */
+	mayApplyUnknown: boolean,
+	/**  Sources that exist but could not be read. */
+	notes: PolicyNote[],
 };
 
 /**  One signed-in vendor identity with its own config folder (brief 5.1). */
