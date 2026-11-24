@@ -100,6 +100,8 @@ export class LibraryStore {
     if (result.status === 'ok') {
       this.opened = result.data;
       this.openError = null;
+      // Only once V2 showed that the lists stay offline (`LISTS_OFFLINE_VERIFIED`).
+      if (result.data.listsOnOpen && !this.lists) await this.#readLists();
     } else this.openError = result.error;
   }
 
@@ -130,8 +132,12 @@ export class LibraryStore {
 
   /** "Load" and "Refresh" (a click): the CLI's lists, read one after the other. */
   async load(event: UserEvent): Promise<void> {
+    if (clicked(event)) await this.#readLists();
+  }
+
+  async #readLists(): Promise<void> {
     const profileId = this.profileId;
-    if (!clicked(event) || !profileId || this.listing) return;
+    if (!profileId || this.listing) return;
     const projectId = this.projectId;
     const key = this.#key;
     const open = this.#open;
@@ -257,6 +263,8 @@ export class LibraryStore {
       if (action.kind === 'marketplaceAdd' && this.opened?.officialOffer && this.profileId === profileId)
         void this.show(profileId, this.projectId);
       flow.phase = 'done';
+      // After a change the same holds: until V2 the rows are patched and Refresh asks again.
+      if (this.opened?.listsOnOpen && this.profileId === profileId) void this.#readLists();
     } else if (outcome.shownCommand && action.kind === 'install') {
       // The next click accepts exactly what is shown now (an earlier hash is gone), and the
       // dialog shows the command line that click runs.

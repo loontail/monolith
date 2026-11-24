@@ -239,6 +239,26 @@ describe('nothing runs before a click (C4, C12)', () => {
     expect(LISTS_OFFLINE_VERIFIED).toBe(false);
   });
 
+  it('reads the lists on open and after a change only once V2 allows it', async () => {
+    const off = fakePort();
+    const a = store(off);
+    await a.show('work');
+    await a.plan(install());
+    await a.confirm(user);
+    expect(off.lists).not.toHaveBeenCalled();
+    const on = fakePort({ open: { listsOnOpen: true } });
+    const b = store(on);
+    await b.show('work');
+    expect(on.lists).toHaveBeenCalledTimes(1);
+    await b.plan(install());
+    await b.confirm(user);
+    expect(on.lists).toHaveBeenCalledTimes(2);
+    // The MCP servers stay a click even then.
+    await b.show('work', null, 'servers');
+    expect(on.mcpList).not.toHaveBeenCalled();
+    expect(on.mcpProbe).not.toHaveBeenCalled();
+  });
+
   it('runs nothing for a click a script made', async () => {
     const port = fakePort();
     const s = store(port);
