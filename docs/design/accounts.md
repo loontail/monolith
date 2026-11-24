@@ -13,7 +13,7 @@ Rules (profiles.md §3.1, hard constraint 5):
 
 | Kind | Payload | Stored | Notes |
 |---|---|---|---|
-| `other: accountPlan` | `{ plan }` | stored | From the `initialize` response, once per process: `account.subscriptionType`, only when it matches `[a-z_]{1,32}` (`stream::account_plan`). Nothing else of `account` is read; its e-mail and organization name never reach an event or a log line (runtime test `secrets.rs`). The desktop keeps the plan per profile (`profile.meta.<id>.plan`); the UI does not parse it. |
+| `other: accountPlan` | `{ plan }` | stored | From the `initialize` response, once per process: `account.subscriptionType` as a plain word (`stream::account_plan`): the word itself, or the plan's display name that 2.1.331 sends (V1: "Claude" and one to three words), in lower case with `_` between the words; anything else is dropped. Nothing else of `account` is read; its e-mail and organization name never reach an event or a log line (runtime test `secrets.rs`). The desktop keeps the plan per profile (`profile.meta.<id>.plan`); the UI does not parse it. |
 | `processStarted` | adds `profileId` | stored | The account the process runs under. |
 
 ## Settings keys
@@ -108,7 +108,7 @@ Snapshot scenarios (`scripts/ui-snapshot.mjs`): `account-home-chip`, `account-ho
 ## fake-claude
 
 - `initialize.account` now also carries `"organization": "Example Org (fake)"` beside the e-mail.
-- `FAKE_CLAUDE_PLAN` (default `max`) sets `subscriptionType`.
+- `FAKE_CLAUDE_PLAN` (default `max`) sets the plan of `subscriptionType`, sent as its display name (`Claude Max`), as the real CLI does (V1).
 
 ## Deviations from profiles.md
 
@@ -122,6 +122,6 @@ Snapshot scenarios (`scripts/ui-snapshot.mjs`): `account-home-chip`, `account-ho
 
 ## Open questions
 
-- The real `subscriptionType` values per plan are unverified (V2). `suggestedKind` maps `free`/`pro`/`max` to personal and `team`/`enterprise` to organization; anything else suggests nothing.
+- The real `subscriptionType` values per plan are unverified (V2); V1 saw the display form. `suggestedKind` reads the plan's first word: `free`/`pro`/`max` are personal, `team`/`enterprise` organization; anything else suggests nothing.
 - Should "Continue in a terminal" offer the CLI's absolute path (the one Dardanus runs) instead of `claude` from PATH?
 - Avatars use the first letter only (14 px); two-letter initials remain in the chips and the footer.

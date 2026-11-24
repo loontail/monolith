@@ -54,6 +54,8 @@ pub struct Options {
     pub chat_decision_timeout: Option<Duration>,
     /// Chats: the idle ceiling (off unless set).
     pub chat_idle_exit: Option<Duration>,
+    /// How long the CLI has to exit after its input closed (15 s unless set).
+    pub stop_grace: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
     pub chat_elicitation_hook: Option<bool>,
 }
@@ -70,6 +72,7 @@ impl Default for Options {
             auth_timeout: None,
             chat_decision_timeout: None,
             chat_idle_exit: None,
+            stop_grace: None,
             chat_elicitation_hook: None,
         }
     }
@@ -153,7 +156,7 @@ impl Harness {
             config.identity_salt = Err("the test store has no salt".into());
         }
         config.session = SessionOptions {
-            stop_grace: Duration::from_secs(15),
+            stop_grace: options.stop_grace.unwrap_or(Duration::from_secs(15)),
             queue_while_working: options.queue_while_working,
             chat_idle_exit: options.chat_idle_exit,
             ..SessionOptions::default()

@@ -2,6 +2,7 @@
 // parsed as the chat parses it): grouped by source, fuzzy on name, aliases and description,
 // recently sent commands first, terminal-only commands hidden; a pick only fills the draft.
 
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import SlashMenu from '$lib/components/composer/SlashMenu.svelte';
@@ -106,6 +107,20 @@ describe('the `/` menu groups the 96 fixture commands by source (W3-02c)', () =>
     expect(html).toMatch(/\/issue-kit:<\/span>triage-plus/u);
     expect(html).toContain('[instructions]');
     expect(html).toContain('also /reset, /new');
+  });
+
+  it('lists the real CLI’s 57 commands, each once (V1, a1-control:2; F12)', () => {
+    const url = new URL('../../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson', import.meta.url);
+    const reply = JSON.parse(readFileSync(url, 'utf8').split('\n')[1] ?? '') as {
+      line: { response: { response: { commands: Record<string, Value>[] } } };
+    };
+    const real = reply.line.response.response.commands;
+    const e = chatEvent(event('commandsChanged', { commands: real as Value }));
+    if (e?.type !== 'commands') throw new Error('no commands event');
+    const menu = slashMenu(e.commands, '', {});
+    expect(real).toHaveLength(57);
+    expect(menu.matches.map((m) => m.name).sort()).toEqual(names(real).sort());
+    expect(menu.sections.map((s) => s.group)).toContain('builtin');
   });
 
   it('takes the runtime’s origin, else the same name rules, else init’s skills', () => {

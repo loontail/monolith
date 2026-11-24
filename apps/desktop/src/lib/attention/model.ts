@@ -60,10 +60,23 @@ export function loginExpiry(
 export const warns = (level: ExpiryLevel): boolean =>
   level === 'warning' || level === 'urgent' || level === 'expired';
 
+/** Whether version `a` is newer than `b`, part by part; unreadable ones count as newer. */
+function newer(a: string, b: string): boolean {
+  const parts = (v: string) => (/^\d+(\.\d+)*$/u.test(v) ? v.split('.').map(Number) : null);
+  const x = parts(a);
+  const y = parts(b);
+  if (!x || !y) return a !== b;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d !== 0) return d > 0;
+  }
+  return false;
+}
+
 /**
- * "Claude Code updated: re-verify" (brief 8.2; W2-04): the version Dardanus finds is not the
- * one it was verified with, and the user has not dismissed the note for it. It shows once per
- * version.
+ * "Claude Code updated: re-verify" (brief 8.2; W2-04): the version Dardanus finds is newer
+ * than the one it was verified with, and the user has not dismissed the note for it. It shows
+ * once per version. An older version the gate admits has nothing to re-verify (F1).
  */
 export function cliNotice(
   info: Pick<CliInfo, 'version'> & { verifiedVersion?: string | null },
@@ -71,7 +84,7 @@ export function cliNotice(
 ): { version: string; verified: string } | null {
   const version = info.version ?? null;
   const verified = info.verifiedVersion ?? null;
-  if (!version || !verified || version === verified || version === seen) return null;
+  if (!version || !verified || !newer(version, verified) || version === seen) return null;
   return { version, verified };
 }
 

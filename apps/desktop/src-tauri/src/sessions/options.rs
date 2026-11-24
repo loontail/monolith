@@ -92,7 +92,10 @@ pub struct ChatSettings {
 #[serde(rename_all = "camelCase")]
 pub struct EffectiveView {
     pub effort: Option<String>,
+    /// Ultracode is on (asked for and available).
     pub ultracode: Option<bool>,
+    /// The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8).
+    pub ultracode_available: Option<bool>,
 }
 
 /// Where an effort change took effect, and what the CLI applies after it.
@@ -257,7 +260,11 @@ pub async fn session_apply_settings(
     });
     Ok(SettingsResult {
         applied: result.applied.as_str().to_string(),
-        effective: result.effective.map(|EffectiveSettings { effort, ultracode }| EffectiveView { effort, ultracode }),
+        effective: result.effective.map(|EffectiveSettings { effort, ultracode, ultracode_available }| EffectiveView {
+            effort,
+            ultracode,
+            ultracode_available,
+        }),
         options,
     })
 }

@@ -173,15 +173,30 @@ pub fn models(v: Option<&Value>) -> Vec<Value> {
 }
 
 /// The plan of the signed-in account, from the `initialize` response's `account`
-/// (`subscriptionType`, e.g. `max`, `team`, `enterprise`): only a value of 1-32 characters
-/// from `[a-z_]` is taken. Nothing else of `account` is read here: it can carry the e-mail
-/// and the organization's name, which Dardanus never keeps (profiles.md T12, C2). A hint
-/// only; the user confirms the account's kind (W3-04).
-// shape: SDK typings (`AccountInfo.subscriptionType?: string`), pending V2 per profile.
+/// (`subscriptionType`): the plain word (`max`, `team`, `team_premium`), or the display name
+/// 2.1.331 sends there (V1, spike-v1.md F3: "Claude" and the plan's words, capitalized), as
+/// that word. Nothing else is taken ([`plan_word`]), and nothing else of `account` is read
+/// here: it can carry the e-mail and the organization's name, which Dardanus never keeps
+/// (profiles.md T12, C2). A hint only; the user confirms the account's kind (W3-04).
 pub fn account_plan(account: Option<&Value>) -> Option<String> {
     let plan = account?.get("subscriptionType")?.as_str()?;
-    let valid = (1..=32).contains(&plan.len()) && plan.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
-    valid.then(|| plan.to_string())
+    match plan.strip_prefix("Claude ") {
+        // One to three words of letters and digits, one space between them.
+        Some(name) => {
+            let words: Vec<&str> = name.split(' ').collect();
+            let plain = |w: &&str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric());
+            let word = words.join("_").to_ascii_lowercase();
+            (words.len() <= 3 && words.iter().all(plain) && plan_word(&word)).then_some(word)
+        }
+        None => plan_word(plan).then(|| plan.to_string()),
+    }
+}
+
+/// A plan's plain name as Dardanus keeps it: 1-32 characters from `[a-z0-9_]`, a letter first.
+pub fn plan_word(plan: &str) -> bool {
+    (1..=32).contains(&plan.len())
+        && plan.starts_with(|c: char| c.is_ascii_lowercase())
+        && plan.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 #[cfg(test)]
@@ -232,7 +247,30 @@ mod tests {
         assert!(models(None).is_empty());
     }
 
-    /// T12: only `subscriptionType` is read, and only `[a-z_]{1,32}`.
+    /// F3 (spike-v1.md): the real CLI's `account` names the plan by its display name; the
+    /// fixture's is `Claude <Plan>` (the plan itself is replaced there).
+    #[test]
+    fn the_plans_display_name_gives_its_plain_word() {
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson");
+        let reply: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+        let account = &reply["line"]["response"]["response"]["account"];
+        let real = account["subscriptionType"].as_str().unwrap();
+        let plan = |name: &str| account_plan(Some(&json!({ "subscriptionType": real.replace("<Plan>", name) })));
+        assert_eq!(plan("Max").as_deref(), Some("max"));
+        assert_eq!(plan("Team Premium").as_deref(), Some("team_premium"));
+        assert_eq!(plan("Max 20x").as_deref(), Some("max_20x"));
+        assert_eq!(account_plan(Some(account)), None, "the fixture's placeholder is no plan");
+        for bad in ["", " Max", "Max ", "Max  5x", "Max <b>", "someone@example.invalid", "Pro-2", "A B C D", "Mäx"] {
+            assert_eq!(plan(bad), None, "{bad:?}");
+        }
+        // Only that form: a name with capitals or spaces may be an organization's.
+        for bad in ["Example Org", "Claude", "claude Max", "Claude\u{a0}Max"] {
+            assert_eq!(account_plan(Some(&json!({ "subscriptionType": bad }))), None, "{bad:?}");
+        }
+        assert_eq!(plan(&"x".repeat(33)), None);
+    }
+
+    /// T12: only `subscriptionType` is read, and only a plain plan name.
     #[test]
     fn the_account_plan_is_the_checked_subscription_type_only() {
         let account = |plan: Value| {

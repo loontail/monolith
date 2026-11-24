@@ -65,23 +65,36 @@ fn clean(s: &str, max: usize) -> String {
     dardanus_adapter_claude::stream::clean_text(dardanus_adapter_claude::stream::truncate(s, max).0)
 }
 
-/// The windows an event reports: a `rateLimitUpdated` (one window, `utilization` a
-/// fraction) or a `planUsageReported` (`windows`, `utilization` 0-100).
+/// The windows an event reports: a `rateLimitUpdated` (the window that decided, and every
+/// other one of `windows`; `utilization` a fraction) or a `planUsageReported` (`windows`,
+/// `utilization` 0-100).
 pub(super) fn windows_of(e: &Event) -> Vec<PlanWindow> {
     let p = &e.payload;
     let time = |v: &Value| v.as_i64().filter(|t| *t > 0).map(Timestamp);
     match &e.kind {
         EventKind::RateLimitUpdated => {
-            let Some(window) = p["rateLimitType"].as_str().filter(|w| !w.is_empty()) else { return vec![] };
-            let used = p["utilization"].as_f64().filter(|u| u.is_finite() && *u >= 0.0);
-            vec![PlanWindow {
-                window: clean(window, 64),
-                label: None,
-                used_percent: used.map(|u| if u <= 1.0 { u * 100.0 } else { u }),
-                status: p["status"].as_str().map(|s| clean(s, 32)),
-                resets_at: time(&p["resetsAt"]),
-                observed_at: e.ts,
-            }]
+            let row = |window: &str, w: &Value| {
+                let used = w["utilization"].as_f64().filter(|u| u.is_finite() && *u >= 0.0);
+                PlanWindow {
+                    window: clean(window, 64),
+                    label: None,
+                    // A fraction; a little over 1 while usage credits cover the rest.
+                    used_percent: used.map(|u| if u <= 2.0 { u * 100.0 } else { u }),
+                    status: w["status"].as_str().map(|s| clean(s, 32)),
+                    resets_at: time(&w["resetsAt"]),
+                    observed_at: e.ts,
+                }
+            };
+            let named = |w: &Value| w.as_str().filter(|w| !w.is_empty()).map(str::to_string);
+            let own = named(&p["rateLimitType"]);
+            let mut out: Vec<PlanWindow> = own.iter().map(|w| row(w, p)).collect();
+            for w in p["windows"].as_array().into_iter().flatten() {
+                if let Some(name) = named(&w["window"]).filter(|n| own.as_ref() != Some(n)) {
+                    out.push(row(&name, w));
+                }
+            }
+            out.truncate(MAX_WINDOWS);
+            out
         }
         EventKind::Other(k) if k == "planUsageReported" => p["windows"]
             .as_array()
@@ -260,6 +273,38 @@ mod tests {
         remember_limits(&rt, &profile, &event(EventKind::TurnCompleted, 40, json!({})));
         assert_eq!(load_limits(&rt, &profile).windows.len(), 3);
         assert!(load_limits(&rt, &ProfileId::new("other123")).windows.is_empty());
+    }
+
+    /// F4 (spike-v1.md): 2.1.331 reports every window with its use in one event.
+    #[test]
+    fn a_rate_limit_event_fills_every_window_it_reports() {
+        let e = event(
+            EventKind::RateLimitUpdated,
+            5,
+            json!({ "status": "allowed", "resetsAt": 9_000, "utilization": 0.1, "rateLimitType": "seven_day", "windows": [
+                { "window": "seven_day", "utilization": 0.1, "resetsAt": 9_000, "status": "allowed" },
+                { "window": "five_hour", "utilization": 1.04, "resetsAt": 4_000, "status": "rejected" },
+                { "window": "" }
+            ] }),
+        );
+        let w = windows_of(&e);
+        assert_eq!(w.len(), 2);
+        assert_eq!(
+            (w[0].window.as_str(), w[0].used_percent, w[0].status.as_deref()),
+            ("seven_day", Some(10.0), Some("allowed"))
+        );
+        assert_eq!(
+            (w[1].window.as_str(), w[1].used_percent, w[1].status.as_deref()),
+            ("five_hour", Some(104.0), Some("rejected"))
+        );
+        assert_eq!(w[1].resets_at, Some(Timestamp(4_000)));
+        // Without a deciding window, the others still count.
+        let only = event(
+            EventKind::RateLimitUpdated,
+            6,
+            json!({ "windows": [{ "window": "five_hour", "utilization": 0.5 }] }),
+        );
+        assert_eq!(windows_of(&only).len(), 1);
     }
 
     #[test]

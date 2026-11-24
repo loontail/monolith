@@ -18,6 +18,7 @@
   import { worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { orderedChecks } from '$lib/worktrees/model';
+  import CliWorktrees from './CliWorktrees.svelte';
   import { checkText } from './text';
 
   const t = i18n.t;
@@ -142,6 +143,13 @@
               </li>
             {/each}
           </ul>
+          {#if check.cliWorktrees.length > 0}
+            <section class="mt-4" data-worktree-cli>
+              <h3 class="text-[12px] font-medium text-foreground">{t('worktree.create.cli')}</h3>
+              <p class="mt-0.5 text-[12px] text-muted-foreground">{t('worktree.remove.cliHint')}</p>
+              <CliWorktrees items={check.cliWorktrees} />
+            </section>
+          {/if}
         {/if}
       </div>
 

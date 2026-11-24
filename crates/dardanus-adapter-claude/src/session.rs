@@ -61,7 +61,9 @@ pub const STOP_INTERRUPT_GAP: Duration = Duration::from_millis(400);
 /// Per-session behaviour the adapter configures.
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
-    /// How long Stop waits for the CLI to exit before it reports "still running".
+    /// How long the CLI has to exit after its input closed (Stop, the idle ceiling, "Stop
+    /// idle chats", eviction, a restart) before the job ends it; on the pseudo-console, how
+    /// long Stop waits before it reports "still running".
     pub stop_grace: Duration,
     /// Write input-box text while the session is working; the CLI queues it (brief §4.2,
     /// the default). Off: nothing is written while working and the UI keeps the draft.
@@ -92,6 +94,14 @@ pub struct SessionOptions {
     pub managed_rules_only: bool,
     /// Bypass mode was enabled for this session and policy allows it.
     pub bypass_available: bool,
+}
+
+impl SessionOptions {
+    /// How long to wait for a chat whose input was closed: the grace, then the job's end and
+    /// the exit cleanup.
+    pub fn close_wait(&self) -> Duration {
+        self.stop_grace + Duration::from_secs(5)
+    }
 }
 
 impl Default for SessionOptions {
@@ -808,6 +818,7 @@ impl Shared {
                         managed_rules_only: self.options.managed_rules_only,
                         bypass_available: self.options.bypass_available,
                         choose_scope: false,
+                        question_free_text: false,
                     };
                     match mapper::map_decision(&event, &body, &ctx) {
                         Some(pending) => {

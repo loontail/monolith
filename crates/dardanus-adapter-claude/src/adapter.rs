@@ -1183,11 +1183,12 @@ pub(crate) fn runtime_warnings(
 }
 
 /// Whether Claude Code is verified to take `--thinking-display summarized` (hidden in
-/// `--help`; the SDKs pass it, protocol.md §1.1 and P2). V1 (W2-02) checks it, and D7 item
-/// 5 approves it only then; the lead sets this after V1. While it is false the flag is never
-/// passed and the "Show thinking summaries" setting reads "Not available in this Claude Code
-/// version". There is no control-request fallback (ADR 0009: D1 part (b) is declined).
-pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = false;
+/// `--help`; the SDKs pass it, protocol.md §1.1 and P2): V1 (spike-v1.md Q2) saw 2.1.331
+/// accept it on Haiku 5.5 and Opus 5.5, with thinking text on Haiku. Were it false, the flag
+/// would never be passed and the "Show thinking summaries" setting would read "Not available
+/// in this Claude Code version". There is no control-request fallback (ADR 0009: D1 part (b)
+/// is declined).
+pub const THINKING_DISPLAY_FLAG_VERIFIED: bool = true;
 
 /// `--thinking-display summarized` while the "Show thinking summaries" setting is on, once
 /// the flag is verified ([`THINKING_DISPLAY_FLAG_VERIFIED`]); nothing otherwise (E1 = P2).
@@ -1572,9 +1573,8 @@ mod tests {
         assert_eq!(thinking_display_args_if(true, true), vec!["--thinking-display", "summarized"]);
         assert!(thinking_display_args_if(true, false).is_empty(), "the setting is off");
         assert!(thinking_display_args_if(false, true).is_empty(), "not verified for this CLI");
-        // Until V1 verifies the flag (the lead sets the constant), no launch passes it,
-        // whatever the setting says.
-        assert_eq!(thinking_display_args(true).is_empty(), !THINKING_DISPLAY_FLAG_VERIFIED);
+        // V1 (spike-v1.md Q2): launches pass it while the setting is on, and only then.
+        assert_eq!(thinking_display_args(true), vec!["--thinking-display", "summarized"]);
         assert!(thinking_display_args(false).is_empty());
     }
 

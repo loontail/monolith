@@ -153,6 +153,7 @@
             {t('usage.autoCompact', { tokens: formatTokens(fill.autoCompactAt) })}
           {/if}
         </p>
+        {#if fill.window}<p class="mt-0.5 text-[11.5px] text-faint">{t('usage.contextNote')}</p>{/if}
         {#if fill.warn}
           <p class="mt-1 text-[12px] leading-4 text-state-attention">{t('usage.contextNear')}</p>
         {/if}

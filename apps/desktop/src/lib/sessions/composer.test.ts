@@ -23,6 +23,7 @@ import ChatComposer from '$lib/components/chat/ChatComposer.svelte';
 import SessionDetails from '$lib/components/chat/SessionDetails.svelte';
 import AccountChip from '$lib/components/composer/AccountChip.svelte';
 import FableConfirm from '$lib/components/composer/FableConfirm.svelte';
+import OptionChips from '$lib/components/composer/OptionChips.svelte';
 import PromptBox from '$lib/components/composer/PromptBox.svelte';
 import WarningBanner from '$lib/components/composer/WarningBanner.svelte';
 import { sessions as appSessions } from '$lib/stores';
@@ -232,6 +233,50 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     expect(rt.sessions.options).toHaveBeenCalledWith('s1');
     const s = store.get('s1') as LiveSession;
     expect(chipView(s)).toMatchObject({ model: 'fable', mode: 'plan', effort: 'high', ultracode: false });
+  });
+});
+
+describe('Ultracode where the running model does not have it (F8)', () => {
+  it('is never shown as on: the chip and the switch say that it stays off', async () => {
+    const { rt, emit } = runtime({
+      applySettings: vi.fn(async () =>
+        ok({
+          applied: 'now' as const,
+          effective: { effort: null, ultracode: false, ultracodeAvailable: false },
+          options: { ...DEFAULT_OPTIONS, ultracode: true },
+        }),
+      ),
+    });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    await store.applySettings('s1', { effort: null, ultracode: true });
+    expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: true });
+    const chips = (view = chipView(s)) =>
+      show(OptionChips, {
+        model: null,
+        catalog,
+        mode: 'default',
+        effort: null,
+        ultracode: view.ultracode,
+        ultracodeOff: view.ultracodeOff,
+        effective: s.effective,
+        onModel: () => {},
+        onMode: () => {},
+        onEffort: () => {},
+      });
+    expect(chips()).toContain('data-ultracode-chip="off"');
+    expect(chips()).toContain(en['effort.ultracode.off']);
+    // Another model: not known until the CLI says it; then it is on.
+    emit([ev('modelChanged', { model: 'opus', applied: 'now' })]);
+    expect(chipView(s).ultracodeOff).toBe(false);
+    emit([ev('settingsReported', { effort: 'high', ultracode: true, ultracodeAvailable: true })]);
+    expect(chipView(s)).toMatchObject({ ultracode: true, ultracodeOff: false });
+    expect(chips()).toContain('data-ultracode-chip="on"');
+    // A stopped chat shows the pick only.
+    s.running = false;
+    emit([ev('settingsReported', { effort: null, ultracode: false, ultracodeAvailable: false })]);
+    expect(chipView(s).ultracodeOff).toBe(false);
   });
 });
 

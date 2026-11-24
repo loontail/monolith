@@ -11,6 +11,7 @@
   import { untrack } from 'svelte';
   import { editDiffs } from '$lib/cards/diff';
   import {
+    askDescription,
     askedBecause,
     commandText,
     inputStartsOpen,
@@ -32,14 +33,7 @@
   let perm = $derived(permissionPayload(request));
   let shell = $derived(perm.tool === 'Bash' || perm.tool === 'PowerShell');
   let command = $derived(commandText(perm.tool, perm.input));
-  // The CLI's description, else the one the call carries (Bash's `description`).
-  let described = $derived.by(() => {
-    if (perm.description) return perm.description;
-    const f = perm.input as Record<string, unknown> | null;
-    return f && typeof f === 'object' && typeof f.description === 'string' && f.description.trim() !== ''
-      ? f.description.trim()
-      : null;
-  });
+  let described = $derived(askDescription(perm));
   let because = $derived(askedBecause(perm));
   let diffs = $derived(editDiffs(perm.tool, perm.input));
   // The user's toggles; the start depends only on the tool (a card never changes request).

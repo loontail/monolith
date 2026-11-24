@@ -423,9 +423,9 @@ describe("the popover's Stop is W3-01a's (C4)", () => {
     sessions.activity.cancelRowStop(session);
     expect(list()).not.toContain('data-running-confirm');
     expect(await sessions.activity.stopFromRow(session, 'a1', true)).toBe('asked');
-    expect(await sessions.activity.stopFromRow(session, 'a1', true)).toBe('stopped');
+    expect(await sessions.activity.stopFromRow(session, 'a1', true)).toBe('sent');
     expect(calls).toEqual(['stopTask:a1']);
-    expect(await sessions.activity.stopFromRow(session, 'bash_1')).toBe('stopped');
+    expect(await sessions.activity.stopFromRow(session, 'bash_1')).toBe('sent');
     expect(calls).toEqual(['stopTask:a1', 'stopTask:bash_1']);
   });
 

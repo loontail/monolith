@@ -18,12 +18,12 @@ function cliInfo(world: MockWorld): CliInfo {
       problem: 'No claude.exe was found on PATH or in the default install folders.',
       candidates: [],
       overrideActive: false,
-      thinkingDisplay: false,
-      verifiedVersion: '2.1.330',
+      thinkingDisplay: true,
+      verifiedVersion: '2.1.331',
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
   // W3-11: a newer CLI than Dardanus was verified with ("CLI updated · re-verify").
-  const current = world.flags.has('cli-updated') ? '2.1.400' : '2.1.330';
+  const current = world.flags.has('cli-updated') ? '2.1.400' : '2.1.331';
   return {
     selected: old ? null : path,
     version: old ? '2.1.200' : current,
@@ -40,9 +40,9 @@ function cliInfo(world: MockWorld): CliInfo {
       },
     ],
     overrideActive: false,
-    // E1: verified only with the `thinking-display` flag (W2-02 sets the constant).
-    thinkingDisplay: world.flags.has('thinking-display'),
-    verifiedVersion: '2.1.330',
+    // E1: V1 verified the flag; `no-thinking-display` shows the row's unavailable state.
+    thinkingDisplay: !world.flags.has('no-thinking-display'),
+    verifiedVersion: '2.1.331',
   };
 }
 
@@ -51,7 +51,8 @@ export const settings: MockArea = {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
     'cli-updated': 'the installed CLI is 2.1.400, newer than Dardanus was verified with (W3-11)',
-    'thinking-display': 'the installed CLI takes --thinking-display (Settings › Chats offers summaries)',
+    'no-thinking-display':
+      'the installed CLI is not verified to take --thinking-display (Settings › Chats says so)',
   },
   api: () => {
     const values = new Map<SettingKey, Value>();

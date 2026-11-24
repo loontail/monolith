@@ -39,7 +39,6 @@ use crate::knobs::Knob;
 
 pub(super) use background::Background;
 pub(super) use commands::command;
-pub(super) use previews::file_suggestions;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
@@ -106,6 +105,9 @@ impl Chat {
         if lower.contains("todo") {
             self.todos(acc, notes)?;
         }
+        if lower.contains("touchfile") || lower.contains("touchbeside") {
+            self.touch_file(lower.contains("touchbeside"), acc, notes)?;
+        }
         if lower.contains("ask") {
             self.ask_question(acc, notes)?;
         }
@@ -125,7 +127,7 @@ impl Chat {
             self.schedule_wakeup(lower, acc, notes)?;
         }
         if lower.contains("cron") {
-            self.schedule_cron(acc, notes)?;
+            self.schedule_cron(lower, acc, notes)?;
         }
         if lower.contains("peer") {
             self.peer_message();

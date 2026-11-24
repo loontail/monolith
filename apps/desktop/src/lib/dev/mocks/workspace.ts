@@ -28,7 +28,7 @@ import type {
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
 import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
-import { ok, okData, type MockArea } from './registry';
+import { okData, type MockArea } from './registry';
 import { PROJECTS } from './sidebar';
 import type { MockWorld } from './world';
 
@@ -610,30 +610,9 @@ export function mockFileUrls(root: { id: string }, path: string): string | null 
   return root.id.startsWith('root-') ? mockImageUrl(path) : null;
 }
 
-/** The chat CLI's `@` matches in the mocks: the project's paths holding the query's characters in order. */
-function suggestions(world: MockWorld, sessionId: string, query: string) {
-  const project = world.chats.find((c) => c.id === sessionId)?.projectId;
-  const tree = project ? (TREES[project] ?? {}) : {};
-  const want = [...query.toLowerCase()];
-  const hits = Object.entries(tree)
-    .filter(([path]) => {
-      let at = 0;
-      const lower = path.toLowerCase();
-      return want.every((c) => (at = lower.indexOf(c, at) + 1) > 0);
-    })
-    .sort(([a], [b]) => a.length - b.length || a.localeCompare(b))
-    .slice(0, 20);
-  return hits.map(([path, text]) => ({ path: text === null ? `${path}/` : path, isDir: text === null }));
-}
-
 export const workspace: MockArea = {
   flags: {
     'keep-layout': 'keep the tab sets of an earlier load (each dev-mock load starts fresh otherwise)',
   },
   workspace: workspaceApi,
-  runtime: (world) => ({
-    sessions: {
-      fileSuggestions: async (sessionId: string, query: string) => ok(suggestions(world, sessionId, query)),
-    },
-  }),
 };

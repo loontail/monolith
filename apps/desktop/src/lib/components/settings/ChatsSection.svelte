@@ -1,9 +1,9 @@
 <script lang="ts">
   // Settings › Chats: how chats start. "Show thinking summaries" (E1) asks Claude Code for a
-  // summary of the model's thinking on every chat launch (`--thinking-display summarized`),
-  // once the installed Claude Code is verified to take the flag (`cli_status`
-  // `thinkingDisplay`); until then the row reads "Not available in this Claude Code version"
-  // and nothing is passed. A change applies from the next chat start. "Show cost estimates"
+  // summary of the model's thinking on every chat launch (`--thinking-display summarized`;
+  // V1 verified that Claude Code takes the flag, `cli_status` `thinkingDisplay`). Were it not,
+  // the row would read "Not available in this Claude Code version" and nothing would be
+  // passed. A change applies from the next chat start. "Show cost estimates"
   // (W3-05, default off) puts the API-equivalent estimate, labelled, in the turn footer.
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, cli, settings } from '$lib/stores';

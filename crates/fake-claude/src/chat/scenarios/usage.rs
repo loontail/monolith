@@ -136,12 +136,17 @@ impl Chat {
     }
 
     /// `limits`: the plan's windows near a limit, one `rate_limit_event` each (protocol.md
-    /// §1.4: `resetsAt` in seconds, `utilization` a fraction, absent while allowed).
+    /// §1.4: `resetsAt` in seconds, `utilization` a fraction, absent while allowed). Every
+    /// event carries all windows in `unifiedWindows` (V1).
     pub(in crate::chat) fn plan_limits(&mut self, notes: &mut Vec<String>) {
         let now = crate::time::unix_ms() / 1000;
+        let windows = json!({
+            "five_hour": { "utilization": 0.34, "resetsAt": now + 2 * 3_600, "status": "allowed" },
+            "seven_day": { "utilization": 0.91, "resetsAt": now + 3 * 86_400, "status": "allowed_warning" }
+        });
         let frames = [
-            json!({ "status": "allowed", "resetsAt": now + 2 * 3_600, "rateLimitType": "five_hour" }),
-            json!({ "status": "allowed_warning", "resetsAt": now + 3 * 86_400, "rateLimitType": "seven_day", "utilization": 0.91, "surpassedThreshold": 0.9, "isUsingOverage": false }),
+            json!({ "status": "allowed", "resetsAt": now + 2 * 3_600, "rateLimitType": "five_hour", "unifiedWindows": windows }),
+            json!({ "status": "allowed_warning", "resetsAt": now + 3 * 86_400, "rateLimitType": "seven_day", "utilization": 0.91, "surpassedThreshold": 0.9, "isUsingOverage": false, "unifiedWindows": windows }),
         ];
         for info in frames {
             let uuid = self.s.uuid();

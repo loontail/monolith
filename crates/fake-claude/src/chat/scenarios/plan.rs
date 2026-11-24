@@ -20,8 +20,13 @@ impl Chat {
                 "tool_use",
                 1,
             )?;
-            let suggestions = json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }]);
-            let ask = Ask { display_name: Some("Exit plan mode".into()), ..Ask::default() };
+            // V1 (b1-main:217): no suggestions; the host changes the mode itself.
+            let suggestions = if self.legacy.permission {
+                json!([{ "type": "setMode", "mode": "acceptEdits", "destination": "session" }])
+            } else {
+                json!([])
+            };
+            let ask = Ask { requires_user_interaction: true, ..Ask::default() };
             match self.permission("ExitPlanMode", &input, suggestions, &id, ask)? {
                 Decision::Allow { permissions, .. } => {
                     let mode = permissions

@@ -6,39 +6,13 @@
 //! carries `gitOperation` and whose output names a path and a web address. The closing
 //! reply has code spans naming files, a local and a remote Markdown image, formulas and a
 //! hostile one, and the cwd's files a preview shows (by their endings) as code spans.
-//!
-//! Also the `@` picker's `file_suggestions` answer (`suggestions`): the cwd's files and
-//! folders (four levels, `node_modules`, `target` and `.git` left out) whose path holds the
-//! query's characters in order, shortest first, at most 20.
 
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::chat::turn::Acc;
 use crate::chat::{Chat, Stop};
-
-/// The fake's `file_suggestions` reply for `query` in `cwd`.
-// shape: sdk.d.ts:4247 names the request only; `{ suggestions: [{ path, type }] }` is the
-// fake's own guess until V2 records the CLI's reply.
-pub(in crate::chat) fn file_suggestions(cwd: &Path, query: &str) -> Value {
-    let mut found: Vec<(String, bool)> = Vec::new();
-    walk(cwd, "", 0, &mut found);
-    let want: Vec<char> = query.to_lowercase().replace('\\', "/").chars().collect();
-    let mut hits: Vec<&(String, bool)> = found.iter().filter(|(p, _)| in_order(&p.to_lowercase(), &want)).collect();
-    hits.sort_by_key(|(p, _)| (p.len(), p.clone()));
-    let rows: Vec<Value> = hits
-        .into_iter()
-        .take(20)
-        .map(|(p, dir)| json!({ "path": if *dir { format!("{p}/") } else { p.clone() }, "type": if *dir { "directory" } else { "file" } }))
-        .collect();
-    json!({ "suggestions": rows })
-}
-
-fn in_order(path: &str, want: &[char]) -> bool {
-    let mut it = path.chars();
-    want.iter().all(|c| it.any(|p| p == *c))
-}
 
 fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, bool)>) {
     if depth > 3 || out.len() >= 2000 {
@@ -175,27 +149,5 @@ impl Chat {
              A formula that tries a link stays text: $\\href{{javascript:alert(1)}}{{click}}$\n"
         ));
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used, clippy::expect_used)]
-
-    use super::*;
-
-    #[test]
-    fn suggestions_match_in_order_shortest_first() {
-        let tmp = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(tmp.path().join("src")).unwrap();
-        std::fs::create_dir_all(tmp.path().join("node_modules/x")).unwrap();
-        std::fs::write(tmp.path().join("src/main.rs"), "").unwrap();
-        std::fs::write(tmp.path().join("README.md"), "").unwrap();
-        let v = file_suggestions(tmp.path(), "srma");
-        assert_eq!(v["suggestions"], json!([{ "path": "src/main.rs", "type": "file" }]));
-        let all = file_suggestions(tmp.path(), "");
-        let paths: Vec<&str> =
-            all["suggestions"].as_array().unwrap().iter().map(|r| r["path"].as_str().unwrap()).collect();
-        assert_eq!(paths, ["src/", "README.md", "src/main.rs"]);
     }
 }

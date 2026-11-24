@@ -17,7 +17,7 @@ use crate::settings::{self, Plugin};
 use crate::transcript::Transcript;
 use crate::turn::{self, ToolPlan};
 
-pub const DEFAULT_VERSION: &str = "2.1.330";
+pub const DEFAULT_VERSION: &str = "2.1.331";
 
 pub fn version() -> String {
     std::env::var("FAKE_CLAUDE_VERSION").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| DEFAULT_VERSION.into())
@@ -135,9 +135,8 @@ pub const BYPASS_DISABLED_START: &str =
 pub const BYPASS_DISABLED_SET: &str = "Cannot set permission mode to bypassPermissions: bypass permissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)";
 
 /// `set_permission_mode bypassPermissions` in a session started without an enabling flag
-/// (docs: bypass "can't be entered from a session started without it enabled").
-// shape: modelled on the documented auto refusal; the real text is V2's (W3-09).
-pub const BYPASS_NOT_ENABLED: &str = "Cannot set permission mode to bypassPermissions: bypass permissions mode was not enabled when this session started (--allow-dangerously-skip-permissions)";
+/// (V1, a1-control:35; with `error_code: "bypass_not_launched"`).
+pub const BYPASS_NOT_LAUNCHED: &str = "Cannot set permission mode to bypassPermissions because the session was not launched with --dangerously-skip-permissions";
 
 /// The model without `--model` (or with `--model default`): `FAKE_CLAUDE_MODEL`, else
 /// `fake-model`.
