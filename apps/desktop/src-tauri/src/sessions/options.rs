@@ -208,7 +208,7 @@ pub async fn session_set_model(
 }
 
 /// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
-/// `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+/// `bypassPermissions` for a chat the user opted in, ADR 0011): a control request while its
 /// process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
 /// the running CLI does not take it (`auto` on a model without it, bypass under a policy
 /// Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or

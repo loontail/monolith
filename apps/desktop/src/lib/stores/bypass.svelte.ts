@@ -1,4 +1,4 @@
-// Bypass permissions in a worktree chat (ADR 0011, W3-03; brief 3.7), a sub-store of the
+// Bypass permissions in a chat, in any folder (ADR 0011, W3-03, W3-03b; brief 3.7), a sub-store of the
 // session store (W2-00b): each chat's opt-in as the runtime reports it, the opt-in dialog,
 // and the two clicks that change it. The dialog opens each time the user turns the opt-in
 // on; only its "Turn on" click reaches the runtime, and "Turn off" in the mode menu. Events
@@ -61,7 +61,7 @@ export class BypassStore implements SessionPart {
 
   /**
    * "Turn on bypass" in the dialog, the user's click: the chat's opt-in, then the pick that
-   * opened the dialog (Bypass), as one action. A refusal (not a worktree chat, policy) keeps
+   * opened the dialog (Bypass), as one action. A refusal (policy, a removed worktree) keeps
    * the dialog open with the runtime's reason.
    */
   async confirm(): Promise<boolean> {

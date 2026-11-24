@@ -32,7 +32,7 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 
 | Key | Value that counts | Scope | Effect | Consumer |
 |---|---|---|---|---|
-| `permissions.disableBypassPermissionsMode` | `"disable"` | any | `bypassUnavailable`: the Bypass row is disabled with "Turned off by policy", the opt-in is refused, a launch passes no bypass flag and an opted-in chat runs in Manual with a notice (ADR 0011) | W3-03 |
+| `permissions.disableBypassPermissionsMode` | `"disable"` | any | `bypassUnavailable`: the Bypass row is disabled with "Turned off by policy", the opt-in is refused, a launch passes no bypass flag and an opted-in chat runs in Manual with a notice, in any folder (ADR 0011) | W3-03, W3-03b |
 | `disableAutoMode`, `permissions.disableAutoMode` | `"disable"` | any | `autoUnavailable`: Auto disabled with "Turned off by policy"; a chat launched in Auto runs in Manual with an `autoOffByPolicy` warning | W1 (fixed forward here), W2-06 |
 | `allowManagedPermissionRulesOnly` | `true` | managed | `noRememberRules`: no rule-saving options on cards (setMode and directory options stay); deny rules travel in `--disallowedTools` | W1 (fixed forward here), W2-06, W2-11 |
 | `permissions.denyInsteadOfPrompting` | `true` | managed or the profile's settings | `noPrompts`: a chat notice that no cards appear; AskUserQuestion and plan tools unavailable | W2-05, W2-06 |

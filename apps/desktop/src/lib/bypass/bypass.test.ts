@@ -1,4 +1,4 @@
-// W3-03: Bypass permissions in worktree chats, UI side. The rules for the mode menu's row and
+// W3-03, W3-03b: Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row and
 // the badges, the opt-in dialog's text, the events, the sub-store (the opt-in changes only on
 // its clicks) and the slots that show a bypass chat.
 
@@ -33,6 +33,7 @@ import {
   BLOCK_TEXT,
   DIALOG_POINTS,
   DIALOG_RESTART,
+  DIALOG_WORKTREE,
   bypassBlock,
   bypassRow,
   isBypassChat,
@@ -70,16 +71,17 @@ const show = (component: Component<any>, props: Record<string, unknown> = {}) =>
   render(SlotHarness, { props: { component, props } }).body;
 
 describe('the Bypass row (W3-03)', () => {
-  const facts = { worktreeId: 'wt1', removed: false, views: [] };
+  const facts = { removed: false, views: [] };
 
-  it('is offered only in a worktree chat that was not removed, where policy allows', () => {
+  it('is offered in any folder, but not for a removed worktree or under policy', () => {
+    // The user's decision of 2026-11-24: a chat in the project's own folder too.
     expect(bypassBlock(facts)).toBeNull();
-    expect(bypassBlock({ ...facts, worktreeId: null })).toBe('notWorktree');
     expect(bypassBlock({ ...facts, removed: true })).toBe('worktreeRemoved');
     expect(bypassBlock({ ...facts, views: [null, policyView('bypassUnavailable')] })).toBe('policy');
     // disableAutoMode turns Auto off, not Bypass.
     expect(bypassBlock({ ...facts, views: [policyView('autoUnavailable')] })).toBeNull();
-    expect(en[BLOCK_TEXT.notWorktree]).toBe('Not a worktree chat');
+    expect(Object.keys(BLOCK_TEXT)).not.toContain('notWorktree');
+    expect(Object.keys(en)).not.toContain('bypass.off.notWorktree');
     expect(en[BLOCK_TEXT.policy]).toBe('Turned off by policy');
     expect(en[BLOCK_TEXT.worktreeRemoved]).toBe('This worktree was removed');
   });
@@ -87,9 +89,9 @@ describe('the Bypass row (W3-03)', () => {
   it('sets up through the dialog, then offers the mode and its turn-off', () => {
     expect(bypassRow(null, false)).toEqual({ kind: 'setup' });
     expect(bypassRow(null, true)).toEqual({ kind: 'on' });
-    expect(bypassRow('notWorktree', false)).toEqual({
+    expect(bypassRow('worktreeRemoved', false)).toEqual({
       kind: 'off',
-      reason: 'notWorktree',
+      reason: 'worktreeRemoved',
       canTurnOff: false,
     });
     // An opted-in chat that policy now blocks can still turn its opt-in off.
@@ -126,6 +128,7 @@ describe('the opt-in dialog (W3-03)', () => {
   const text = DIALOG_POINTS.map((k) => en[k]).join('\n');
 
   it('says what changes, each time, and carries the approvals sentence', () => {
+    expect(text).toMatch(/change or delete anything in this folder and run any command, without asking/);
     expect(text).toMatch(/No prompts for edits, commands or network access/);
     for (const path of ['.git', '.claude', 'runtime plugin', '--settings']) expect(text).toContain(path);
     expect(text).toMatch(/not the container or virtual machine/);
@@ -133,6 +136,9 @@ describe('the opt-in dialog (W3-03)', () => {
     expect(text).toMatch(/Plan mode stops blocking edits/);
     expect(text).toMatch(/Deny rules, ask rules and the actions Claude Code always asks about still ask/);
     expect(text).toMatch(/browser site approvals still apply/);
+    // A worktree chat is recommended in one line, not required.
+    expect(en[DIALOG_WORKTREE]).toMatch(/^Safer: a worktree chat works on a copy/);
+    expect(en[DIALOG_WORKTREE].split('\n')).toHaveLength(1);
     expect(en[DIALOG_RESTART]).toBe(
       'Turning it on restarts the chat at your next message. Approvals you gave in this chat will be asked again.',
     );
@@ -142,6 +148,8 @@ describe('the opt-in dialog (W3-03)', () => {
     const src = dialogSource;
     expect(src).toContain('DIALOG_POINTS');
     expect(src).toContain('DIALOG_RESTART');
+    // The recommendation only outside a worktree.
+    expect(src).toMatch(/\{#if !inWorktree\}[\s\S]*DIALOG_WORKTREE/);
     expect(src).toMatch(/onOpenAutoFocus[\s\S]*cancel\?\.focus\(\)/);
     // No "don't ask again": the dialog opens every time the opt-in is turned on.
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember/);
