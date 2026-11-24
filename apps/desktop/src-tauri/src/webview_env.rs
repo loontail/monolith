@@ -303,19 +303,8 @@ mod tests {
                 if path.is_dir() {
                     walk(&path, out);
                 } else if name.ends_with(".rs") && !TESTS.contains(&name.as_str()) {
-                    let text = std::fs::read_to_string(&path).unwrap().replace(
-                        "
-", "
-",
-                    );
-                    let code = text
-                        .split(
-                            "#[cfg(test)]
-mod tests {",
-                        )
-                        .next()
-                        .unwrap()
-                        .to_owned();
+                    let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+                    let code = text.split("#[cfg(test)]\nmod tests {").next().unwrap().to_owned();
                     out.push((name, code));
                 }
             }
