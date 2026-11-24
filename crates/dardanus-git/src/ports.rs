@@ -1,10 +1,10 @@
 //! Per-worktree port ranges (amendments §6.7, BG-55): a Dardanus design with no CLI
 //! equivalent. Each worktree gets [`BLOCK`] ports of its own in [`FIRST`]..=[`LAST`];
 //! its chats get the first one as `PORT` (Desktop's `PORT` convention) and the range as
-//! `DARDANUS_PORT_RANGE`. A block is skipped when it overlaps another worktree's or a
-//! port in it cannot be bound on 127.0.0.1 right now: Windows refuses ports it has
-//! excluded (Hyper-V and WinNAT reservations) with an access error, and ports in use
-//! fail too.
+//! `DARDANUS_PORT_RANGE` (`dardanus_adapter_claude::env::worktree_port_env`). A block is
+//! skipped when it overlaps another worktree's or a port in it cannot be bound on
+//! 127.0.0.1 right now: Windows refuses ports it has excluded (Hyper-V and WinNAT
+//! reservations) with an access error, and ports in use fail too.
 
 use dardanus_core::PortRange;
 
@@ -30,14 +30,6 @@ pub fn bindable(port: u16) -> bool {
     std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
-/// The child-environment pairs of a range: `PORT` and `DARDANUS_PORT_RANGE=<start>-<end>`.
-pub fn env_pairs(range: &PortRange) -> Vec<(String, String)> {
-    vec![
-        ("PORT".to_string(), range.start.to_string()),
-        ("DARDANUS_PORT_RANGE".to_string(), format!("{}-{}", range.start, range.end())),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,8 +44,5 @@ mod tests {
         let reserved = |p: u16| !(FIRST + 20..FIRST + 45).contains(&p);
         assert_eq!(pick(&taken, &reserved), Some(PortRange { start: FIRST + 50, count: BLOCK }));
         assert_eq!(pick(&[], &|_| false), None);
-        let env = env_pairs(&PortRange { start: 41_020, count: 10 });
-        assert_eq!(env[0], ("PORT".to_string(), "41020".to_string()));
-        assert_eq!(env[1].1, "41020-41029");
     }
 }
