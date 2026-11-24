@@ -396,7 +396,10 @@ mod tests {
 
     #[test]
     fn access_and_save_encoding_are_camel_case() {
-        assert_eq!(serde_json::to_value(FileAccess::ReadOnlyAttribute).unwrap(), serde_json::json!("readOnlyAttribute"));
+        assert_eq!(
+            serde_json::to_value(FileAccess::ReadOnlyAttribute).unwrap(),
+            serde_json::json!("readOnlyAttribute")
+        );
         assert_eq!(serde_json::to_value(FileAccess::ViewOnly).unwrap(), serde_json::json!("viewOnly"));
         let enc = SaveEncoding { encoding: "UTF-8".into(), bom: true };
         assert_eq!(serde_json::to_value(&enc).unwrap(), serde_json::json!({"encoding": "UTF-8", "bom": true}));
