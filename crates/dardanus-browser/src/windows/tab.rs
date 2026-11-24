@@ -2,6 +2,9 @@
 //! request filter. Everything here is armed before anything loads; an interface that is missing
 //! (a runtime too old for one of the guards) fails the tab, never just that guard.
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::result::Result;
 use std::sync::{Arc, Weak};
 
@@ -59,9 +62,9 @@ pub fn configure(
 
 /// A document-start script, then `done` on the UI thread.
 pub fn add_start_script(core: &ICoreWebView2, script: &str, done: Box<dyn FnOnce(EngineResult<()>)>) {
-    let done = std::rc::Rc::new(std::cell::RefCell::new(Some(done)));
+    let done = Rc::new(RefCell::new(Some(done)));
     let finish = {
-        let done = std::rc::Rc::clone(&done);
+        let done = Rc::clone(&done);
         move |r: EngineResult<()>| {
             let f = done.borrow_mut().take();
             if let Some(f) = f {
@@ -88,18 +91,22 @@ struct Ctx {
     id: TabId,
     shared: Weak<Shared>,
     local: Option<LocalSite>,
+    /// Refusals already in the log: each kind once per tab, so a page cannot fill it.
+    logged: Rc<RefCell<BTreeSet<(Refused, Option<BlockReason>)>>>,
 }
 
 impl Ctx {
     fn refused(&self, what: Refused, reason: Option<BlockReason>, uri: &str) {
         let Some(shared) = self.shared.upgrade() else { return };
         let host = Url::parse(uri).ok().and_then(|u| u.host_str().map(|h| h.chars().take(253).collect()));
-        tracing::info!(
-            tab = self.id.0,
-            what = ?what,
-            reason = reason.map_or("", BlockReason::as_str),
-            "browser: refused"
-        );
+        if self.logged.borrow_mut().insert((what, reason)) {
+            tracing::info!(
+                tab = self.id.0,
+                what = ?what,
+                reason = reason.map_or("", BlockReason::as_str),
+                "browser: refused (later ones of this kind are not logged)"
+            );
+        }
         shared.emit(EngineEvent::Refused { tab: self.id, what, reason, host });
     }
 
@@ -143,7 +150,7 @@ pub fn arm(
     core: &ICoreWebView2,
     local: Option<&LocalSite>,
 ) -> windows::core::Result<()> {
-    let ctx = Ctx { id, shared: Arc::downgrade(shared), local: local.cloned() };
+    let ctx = Ctx { id, shared: Arc::downgrade(shared), local: local.cloned(), logged: Rc::default() };
     navigation(&ctx, core)?;
     windows_and_files(&ctx, core)?;
     prompts(&ctx, core)?;

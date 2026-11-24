@@ -77,6 +77,7 @@
       if (r.status === 'error') return note(`status: ${r.error.message}`);
       status = r.data;
       tabs = r.data.tabs;
+      identity = r.data.identities.at(-1)?.identity ?? identity;
       for (const reason of r.data.refusals) note(`guard: ${reason}`);
       if (initial !== '1') await open(initial);
     })();
