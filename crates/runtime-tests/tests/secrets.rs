@@ -1,7 +1,8 @@
 //! No bridge token (or any token-shaped value) in the CLI's command line, the session's
 //! events, the runtime files, fake-claude's record of what it got, or Dardanus's own logs
-//! at trace level (brief §9.3, §9.5). Its own test binary: it installs a global log
-//! subscriber.
+//! at trace level (brief §9.3, §9.5); and nothing of the `initialize` response's `account`
+//! but its checked plan (its e-mail and organization name never reach an event or a log
+//! line; profiles.md T12, W3-04). Its own test binary: it installs a global log subscriber.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,6 +11,7 @@ mod common;
 use std::io::Write;
 use std::sync::Mutex;
 
+use common::chat::text;
 use common::*;
 use dardanus_core::{EventKind, SessionHandle, UserInput};
 
@@ -61,6 +63,14 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     s.stop().await.unwrap();
     rec.wait_kind(EventKind::ProcessExited).await;
 
+    // A structured chat: fake-claude's `initialize` answers with an `account` that carries
+    // an e-mail and an organization name beside `subscriptionType` (FAKE_CLAUDE_PLAN, "max").
+    let (chat, mut chat_rec) = h.started_chat(&profile).await;
+    let plan = chat_rec.wait("accountPlan", |e| is_other(e, "accountPlan")).await;
+    assert_eq!(plan.payload, serde_json::json!({ "plan": "max" }), "the plan and nothing else");
+    chat.send(text("hello")).await.unwrap();
+    chat_rec.wait_kind(EventKind::TurnCompleted).await;
+
     let starts = h.log_events("start");
     assert!(starts.iter().any(|l| l["argv"].as_array().is_some_and(|a| a.iter().any(|x| x == "--settings"))));
     for line in &starts {
@@ -70,8 +80,16 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     for e in &rec.seen {
         assert!(!has_token_shape(&serde_json::to_string(e).unwrap()), "event {:?}", e.kind);
     }
+    for e in rec.seen.iter().chain(&chat_rec.seen) {
+        let line = serde_json::to_string(e).unwrap();
+        assert!(!line.contains("example.invalid"), "the account e-mail in event {:?}", e.kind);
+        assert!(!line.contains("Example Org"), "the organization name in event {:?}", e.kind);
+    }
+    chat.stop().await.unwrap();
     let logs = String::from_utf8_lossy(&LOGS.lock().unwrap()).into_owned();
     assert!(logs.contains("claude session started"), "the logs were captured");
     assert!(!has_token_shape(&logs), "a token-shaped value in the logs");
     assert!(!logs.contains("Bearer"), "no authorization header in the logs");
+    assert!(!logs.contains("example.invalid"), "the account e-mail in the logs");
+    assert!(!logs.contains("Example Org"), "the organization name in the logs");
 }

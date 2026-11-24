@@ -35,7 +35,7 @@ mod tasks;
 mod tools;
 mod user;
 
-pub use init::{EFFORT_LEVELS, commands, models};
+pub use init::{EFFORT_LEVELS, account_plan, commands, models};
 pub use tools::tool_kind;
 pub use user::result_payload;
 
