@@ -430,6 +430,40 @@ const SCENARIOS = {
   }),
   // W2-04: the CLI-version notice, a notification, a refusal fallback, an interrupted
   // partial with its mark, a message Stop cancelled; Settings › Chats.
+  // W2-05: a call waiting for approval, a streaming Write, the 2.1.330 tool rows, denials
+  // without a card, the classifier notice, warning notes, an edit group, a failed attach.
+  'chat-rows-waiting': mock('rows-waiting,open:m1', (page) => pause(page, 900)),
+  'chat-rows-writing': mock('rows-writing,open:m1', (page) => pause(page, 2600)),
+  'chat-rows-named': mock('rows-named,open:m1', (page) => pause(page, 900)),
+  'chat-rows-named-open': mock('rows-named,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-tool-row="skill"] > button').first().click();
+    await page.locator('[data-tool-row="web"] > button').first().click();
+    await page.locator('[data-fetch-agent] > button').first().click();
+    await pause(page, 500);
+    await page.locator('[data-tool-row="skill"]').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await pause(page, 400);
+  }),
+  'chat-rows-denied': mock('rows-denied,open:m1', (page) => pause(page, 900)),
+  'chat-rows-denied-open': mock('rows-denied,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-status="denied"] > button').first().click();
+    await pause(page, 400);
+  }),
+  'chat-rows-classifier': mock('rows-classifier,open:m1', (page) => pause(page, 900)),
+  'chat-rows-warnings': mock('rows-warnings,open:m1', (page) => pause(page, 900)),
+  'chat-rows-edits': mock('rows-edits,open:m1', (page) => pause(page, 900)),
+  'chat-rows-edits-open': mock('rows-edits,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-tool-group="edit"] > button').first().click();
+    await pause(page, 400);
+  }),
+  'chat-attach-failed': mock('attach-failed,open:m1', (page) => pause(page, 900)),
+  'chat-attach-reload': mock('attach-failed,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await pause(page, 900);
+  }),
   'chat-notices': mock('notices,open:m1', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -909,8 +943,9 @@ const SCENARIOS = {
   // Live scenarios: the real core and the structured transport with fake-claude
   // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
-  // fake-claude reacts to words in a prompt: think, read, todo, agent, ask, plan, perm,
-  // slow, crash, big (crates/fake-claude/src/chat.rs).
+  // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
+  // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
+  // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
   'live-add-account': async (page) => {
     await openAddAccount(page);
     await pause(page, 1500);
@@ -946,10 +981,10 @@ const SCENARIOS = {
   },
   'live-trust': async (page) => {
     // The first start in a folder asks for trust: the dialog lists what the folder runs.
-    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
   },
   'live-start': async (page) => {
-    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
     await page.getByRole('button', { name: 'Trust this folder' }).click();
     await pause(page, 5000);
   },
@@ -1145,6 +1180,18 @@ const SCENARIOS = {
     await openChatMenu(page);
     await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
     await pause(page, 4000);
+  },
+  // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
+  // a reload that replays them from the log.
+  'live-denied': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'autodeny ruledeny classifier: clean the build and read the env file');
+    await pause(page, 3500);
+  },
+  'live-reload': async (page) => {
+    await page.reload({ waitUntil: 'load' });
+    await pause(page, 900);
+    await SCENARIOS['live-chat'](page);
   },
   'live-resume': async (page) => {
     await SCENARIOS['live-chat'](page);

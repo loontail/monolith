@@ -5,14 +5,95 @@
 use dardanus_core::{Event, EventKind, EventSource, Timestamp};
 use serde_json::{Value, json};
 
-use super::{KNOWN_QUIET, Mapped, Signal, StreamMapper, clean_text, commands, s, truncate, u};
+use super::{KNOWN_QUIET, Mapped, Signal, StreamMapper, clean_text, commands, hidden, s, truncate, u};
 
 /// Longest notice text kept (notifications, refusal notices).
 const MAX_NOTICE_BYTES: usize = 2000;
+/// Longest denial text kept (`decision_reason` and `message` of `permission_denied`).
+const MAX_DENIAL_BYTES: usize = 1000;
 
 /// A short cleaned string field (a model name, a code), at most `max` bytes.
 fn short(v: &Value, key: &str, max: usize) -> Option<String> {
     s(v, key).map(|t| clean_text(truncate(t, max).0)).filter(|t| !t.is_empty())
+}
+
+/// Drops ANSI escape sequences (CSI `ESC [ … final`, OSC `ESC ] … BEL | ESC \`, and two-byte
+/// `ESC x`): the CLI's reasons may carry its terminal colours (protocol.md §1.6).
+fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.peek().copied() {
+            Some('[') => {
+                chars.next();
+                // Parameters and intermediates, then one final byte in @..~.
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                chars.next();
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' {
+                        break;
+                    }
+                    if c == '\u{1b}' && chars.peek() == Some(&'\\') {
+                        chars.next();
+                        break;
+                    }
+                }
+            }
+            Some(_) => {
+                chars.next();
+            }
+            None => {}
+        }
+    }
+    out
+}
+
+/// Hidden characters (the [`clean_text`] set) shown as `⟨U+202E⟩` instead of removed, so the
+/// reason the user reads is the reason the CLI gave (W2-05; W2-06's `visibleText` in the UI
+/// uses the same set). The flag says whether any was there.
+fn shown_text(text: &str) -> (String, bool) {
+    let mut found = false;
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if hidden(c) {
+            found = true;
+            out.push_str(&format!("⟨U+{:04X}⟩", u32::from(c)));
+        } else {
+            out.push(c);
+        }
+    }
+    (out, found)
+}
+
+/// A denial text as kept: escapes dropped, cut at `max` bytes, hidden characters shown.
+fn denial_text(v: &Value, key: &str, max: usize) -> (Option<String>, bool) {
+    let Some(raw) = s(v, key) else { return (None, false) };
+    let plain = strip_ansi(raw);
+    let (kept, _) = truncate(&plain, max);
+    let (text, found) = shown_text(kept.trim());
+    (Some(text).filter(|t| !t.is_empty()), found)
+}
+
+/// Auto mode's classifier-charges notice (`docs:auto-mode-classifier-billing`): "We're
+/// changing auto mode to no longer charge for classifier requests in Claude Code. However,
+/// this session isn't eligible." In stream-json it is a `system` warning; told apart by its
+/// tag, or by its words while no tag is documented.
+fn is_classifier_notice(text: &str, tag: Option<&str>) -> bool {
+    if tag.is_some_and(|t| t.contains("classifier")) {
+        return true;
+    }
+    let lower = text.to_lowercase();
+    lower.contains("auto mode") && lower.contains("classifier request")
 }
 
 /// The level a `system/notification` priority shows as (DTS:6053-6063: `low` … `immediate`).
@@ -46,18 +127,7 @@ impl StreamMapper {
                     json!({ "trigger": s(&meta, "trigger"), "preTokens": meta.get("pre_tokens") }),
                 ));
             }
-            "permission_denied" => {
-                out.events.push(self.event(
-                    ts,
-                    EventKind::Other("permissionDenied".into()),
-                    json!({
-                        "toolUseId": s(v, "tool_use_id"),
-                        "toolName": s(v, "tool_name"),
-                        "message": s(v, "message").map(clean_text),
-                        "reason": s(v, "decision_reason_type"),
-                    }),
-                ));
-            }
+            "permission_denied" => self.permission_denied(v, ts, out),
             "api_retry" => {
                 out.events.push(self.event(
                     ts,
@@ -159,14 +229,46 @@ impl StreamMapper {
         }
     }
 
+    /// `system/permission_denied` (`tool_name`, `tool_use_id`, `agent_id`,
+    /// `decision_reason_type`, `decision_reason`, `message`; TS:2297-2317): a call the CLI
+    /// denied without asking (auto mode's classifier, a rule, the mode, a hook). Its own
+    /// event kind since W2-05 (before: `other` `permissionDenied`, whose `reason` held the
+    /// type); the texts are cut and their hidden characters shown, the type is a short code.
+    fn permission_denied(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let (reason, hidden_reason) = denial_text(v, "decision_reason", MAX_DENIAL_BYTES);
+        let (message, hidden_message) = denial_text(v, "message", MAX_DENIAL_BYTES);
+        let id = s(v, "tool_use_id").filter(|id| !id.is_empty());
+        let mut p = json!({
+            "toolUseId": id,
+            "toolName": short(v, "tool_name", 200),
+            "reasonType": short(v, "decision_reason_type", 32),
+            "reason": reason,
+            "message": message,
+        });
+        if let Some(agent) = short(v, "agent_id", 64) {
+            p["agentId"] = Value::String(agent);
+        }
+        if hidden_reason || hidden_message {
+            p["hiddenCharacters"] = Value::Bool(true);
+        }
+        let mut e = self.event(ts, EventKind::PermissionDenied, p);
+        e.item_id = id.map(|id| dardanus_core::ItemId::new(id.to_string()));
+        out.events.push(e);
+    }
+
     /// `system/informational` (`content`, `level`, `tag`, `tool_use_id`,
-    /// `prevent_continuation`). `settings_not_in_effect` also signals the session (G13).
+    /// `prevent_continuation`). `settings_not_in_effect` also signals the session (G13);
+    /// auto mode's classifier-charges notice gets `code: "classifierCharges"`, so the chat
+    /// shows it once.
     fn informational(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
         let text = s(v, "content").or_else(|| s(v, "message")).map(|t| clean_text(truncate(t, MAX_NOTICE_BYTES).0));
         let tag = short(v, "tag", 64);
         let mut p = json!({ "message": text, "level": s(v, "level"), "source": "informational" });
         if let Some(tag) = &tag {
             p["tag"] = Value::String(tag.clone());
+        }
+        if is_classifier_notice(text.as_deref().unwrap_or(""), tag.as_deref()) {
+            p["code"] = Value::String("classifierCharges".into());
         }
         if let Some(id) = s(v, "tool_use_id") {
             p["toolUseId"] = Value::String(id.to_string());
@@ -208,11 +310,12 @@ impl StreamMapper {
                 _ => "info",
             },
         );
-        out.events.push(self.event(
-            ts,
-            EventKind::Notification,
-            json!({ "message": text, "level": level, "source": "notification", "key": key, "priority": priority }),
-        ));
+        let mut p =
+            json!({ "message": text, "level": level, "source": "notification", "key": key, "priority": priority });
+        if is_classifier_notice(&text, key.as_deref()) {
+            p["code"] = Value::String("classifierCharges".into());
+        }
+        out.events.push(self.event(ts, EventKind::Notification, p));
     }
 
     /// `system/model_refusal_fallback` (the model refused; the CLI retried on a fallback
@@ -347,6 +450,74 @@ mod tests {
         assert_eq!(lost.events[0].payload["errorCode"], "ENOSPC");
         assert_eq!(lost.events[0].payload["lost"], 2);
         assert!(lost.events[0].payload["message"].as_str().unwrap().contains("2 entries"));
+    }
+
+    /// W2-05: `system/permission_denied {tool_name, tool_use_id, agent_id?,
+    /// decision_reason_type?, decision_reason?, message}` (TS:2297-2317).
+    #[test]
+    fn denials_without_a_card_get_their_own_event() {
+        let mut m = mapper();
+        let d = m.map(
+            &json!({
+                "type": "system", "subtype": "permission_denied", "tool_name": "Bash", "tool_use_id": "toolu_1",
+                "decision_reason_type": "classifier", "decision_reason": "Deletes files outside the project",
+                "message": "Permission to use Bash has been denied.", "uuid": "u", "session_id": "s"
+            }),
+            Timestamp(1),
+        );
+        assert_eq!(kinds(&d), vec![EventKind::PermissionDenied]);
+        assert!(!d.events[0].kind.is_transient(), "stored: the row survives a reload");
+        assert_eq!(d.events[0].item_id.as_ref().map(|i| i.as_str()), Some("toolu_1"));
+        assert_eq!(
+            d.events[0].payload,
+            json!({ "toolUseId": "toolu_1", "toolName": "Bash", "reasonType": "classifier",
+                "reason": "Deletes files outside the project", "message": "Permission to use Bash has been denied." })
+        );
+        // From a subagent, with the CLI's colours and a hidden character: escapes dropped,
+        // the hidden character shown, the text capped.
+        let long = "x".repeat(3000);
+        let r = m.map(&json!({
+            "type": "system", "subtype": "permission_denied", "tool_name": "Read", "tool_use_id": "toolu_2", "agent_id": "a1",
+            "decision_reason_type": "rule", "decision_reason": "\u{1b}[31mRead(./.env)\u{1b}[0m is denied\u{202e} here",
+            "message": long
+        }), Timestamp(2));
+        let p = &r.events[0].payload;
+        assert_eq!(p["reasonType"], "rule");
+        assert_eq!(p["agentId"], "a1");
+        assert_eq!(p["reason"], "Read(./.env) is denied⟨U+202E⟩ here");
+        assert_eq!(p["hiddenCharacters"], true);
+        assert_eq!(p["message"].as_str().unwrap().len(), 1000);
+        // Tolerant: a frame without the optional fields.
+        let bare =
+            m.map(&json!({ "type": "system", "subtype": "permission_denied", "tool_name": "Write" }), Timestamp(3));
+        assert_eq!(
+            bare.events[0].payload,
+            json!({ "toolUseId": null, "toolName": "Write", "reasonType": null, "reason": null, "message": null })
+        );
+        assert!(bare.events[0].item_id.is_none());
+    }
+
+    /// ux-patterns §3 item 1: auto mode's classifier-charges notice, a `system` warning in
+    /// stream-json (`docs:auto-mode-classifier-billing`).
+    #[test]
+    fn the_classifier_charges_notice_has_its_code() {
+        let mut m = mapper();
+        let text = "We're changing auto mode to no longer charge for classifier requests in Claude Code. However, this session isn't eligible.";
+        let n = m.map(
+            &json!({ "type": "system", "subtype": "informational", "level": "warning", "content": text }),
+            Timestamp(1),
+        );
+        assert_eq!(kinds(&n), vec![EventKind::Notification]);
+        assert_eq!(n.events[0].payload["code"], "classifierCharges");
+        assert_eq!(n.events[0].payload["message"], text);
+        let tagged = m.map(&json!({ "type": "system", "subtype": "informational", "level": "warning", "tag": "auto_mode_classifier_charges", "content": "Not eligible" }), Timestamp(2));
+        assert_eq!(tagged.events[0].payload["code"], "classifierCharges");
+        let other = m.map(
+            &json!({ "type": "system", "subtype": "informational", "level": "warning", "content": "Hook said hi" }),
+            Timestamp(3),
+        );
+        assert!(other.events[0].payload.get("code").is_none());
+        assert_eq!(super::strip_ansi("a\u{1b}]0;title\u{7}b\u{1b}=c\u{1b}]8;;x\u{1b}\\d\u{1b}"), "abcd");
     }
 
     /// P26: `system/status {status: "requesting" | "compacting" | null, compact_result,

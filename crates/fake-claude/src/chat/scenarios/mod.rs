@@ -9,6 +9,7 @@ mod ask;
 mod background;
 mod bash;
 mod big;
+mod denials;
 mod elicit;
 mod notices;
 mod outside;
@@ -16,6 +17,7 @@ mod plan;
 mod read;
 mod results;
 mod settings;
+mod skill;
 mod thinking;
 mod todo;
 mod vanish;
@@ -100,6 +102,18 @@ impl Chat {
         }
         if lower.contains("diskfull") {
             self.disk_full(acc);
+        }
+        if lower.contains("skill") {
+            self.skill(acc, notes)?;
+        }
+        if lower.contains("autodeny") {
+            self.auto_deny(acc, notes)?;
+        }
+        if lower.contains("ruledeny") {
+            self.rule_deny(acc, notes)?;
+        }
+        if lower.contains("classifier") {
+            self.classifier_notice();
         }
         Ok(())
     }

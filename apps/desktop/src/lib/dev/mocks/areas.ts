@@ -12,6 +12,7 @@ import { composer } from './composer';
 import { notices } from './notices';
 import { policy } from './policy';
 import type { MockArea } from './registry';
+import { rows } from './rows';
 import { session } from './session';
 import { settings } from './settings';
 import { sidebar } from './sidebar';
@@ -29,6 +30,7 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   attachments,
   activity,
   notices,
+  rows,
   cards,
   trust,
   settings,
