@@ -17,7 +17,7 @@ use crate::store::StoreHandle;
 #[cfg(test)]
 mod acl;
 mod app;
-mod folders;
+pub(crate) mod folders;
 
 /// Shared state of the running app.
 pub struct AppState {
@@ -219,6 +219,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::interactions::interaction_answer,
             crate::sessions::lifecycle::profile_idle_chats,
             crate::sessions::lifecycle::profile_stop_idle_chats,
+            // W3-08: the chat menu's lifecycle and the queue controls (sessions/manage.rs).
+            crate::sessions::manage::session_archive,
+            crate::sessions::manage::session_delete,
+            crate::sessions::manage::session_export_markdown,
+            crate::sessions::manage::session_take_back,
+            crate::sessions::manage::session_send_now,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -339,6 +345,11 @@ mod tests {
             "profileModels",
             "sessionOptions",
             "chatRename",
+            "sessionArchive",
+            "sessionDelete",
+            "sessionExportMarkdown",
+            "sessionTakeBack",
+            "sessionSendNow",
             "projectTrustStatus",
             "projectTrustAccept",
             "interactionsOpen",

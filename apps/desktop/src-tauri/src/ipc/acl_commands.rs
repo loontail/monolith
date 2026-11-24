@@ -61,6 +61,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "interaction_answer",
     "profile_idle_chats",
     "profile_stop_idle_chats",
+    "session_archive",
+    "session_delete",
+    "session_export_markdown",
+    "session_take_back",
+    "session_send_now",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
