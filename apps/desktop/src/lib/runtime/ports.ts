@@ -10,6 +10,10 @@
 // constraint 4).
 
 import type {
+  AccountKind,
+  AccountSettings,
+  FolderRule,
+  TerminalCommand,
   ApplyOutcome,
   BackgroundResult,
   ChatOptions,
@@ -131,6 +135,24 @@ export interface ProfilePort {
    * read; empty before any chat of the profile ran).
    */
   models(profileId: ProfileId): Promise<Result<ModelInfo[]>>;
+  /**
+   * -> `account_settings_get()`: the folder rules and the project defaults (W3-04). A read.
+   */
+  accountSettings(): Promise<Result<AccountSettings>>;
+  /**
+   * -> `project_set_default_profile(projectId, profileId)`: only on the user's click on "Use
+   * <account> for every new chat in <project>" (null clears it). Never the global default.
+   */
+  setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
+  /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
+  setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
+  /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
+  setKind(
+    profileId: ProfileId,
+    kind: AccountKind,
+    zdr: boolean | null,
+    hipaa: boolean | null,
+  ): Promise<Result<ProfileView>>;
 }
 
 export interface SessionPort {
@@ -235,6 +257,12 @@ export interface SessionPort {
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).
    */
   thumbnail(sessionId: SessionId, hash: string): Promise<Result<ArrayBuffer>>;
+  /**
+   * -> `session_terminal_command(sessionId)`: "Continue in a terminal…" (W3-04). The command
+   * lines that resume the chat in the user's own terminal, and whether Dardanus's process
+   * holds the conversation. A read; the UI shows the line, the user copies it.
+   */
+  terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
 }
 
 export interface TrustPort {

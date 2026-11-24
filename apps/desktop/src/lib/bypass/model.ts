@@ -1,23 +1,22 @@
-// Bypass permissions in a worktree chat (ADR 0011, W3-03; brief 3.7): pure rules for the
-// mode menu's Bypass row, the badges and the plan-mode hint. The runtime decides for real
-// (the adapter checks the worktree, the opt-in and the policy at every launch); these rules
-// only decide what the UI offers, and never offer more than the runtime would take.
+// Bypass permissions in a chat, in any folder (ADR 0011, W3-03, W3-03b; brief 3.7 as amended
+// by the user on 2026-11-24): pure rules for the mode menu's Bypass row, the badges and the
+// plan-mode hint. The runtime decides for real (the adapter checks the opt-in, a removed
+// worktree and the policy at every launch); these rules only decide what the UI offers, and
+// never offer more than the runtime would take.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { hasEffect } from '$lib/policy/model';
 import { BYPASS_MODE, type PolicyView } from '$lib/runtime/types';
 
 /**
- * Why the Bypass row is disabled: not a Dardanus worktree chat, its worktree was removed,
- * policy turns it off (`permissions.disableBypassPermissionsMode`, any scope), or a new chat
- * (the home composer: the opt-in belongs to a chat that exists).
+ * Why the Bypass row is disabled: the chat's worktree was removed, policy turns it off
+ * (`permissions.disableBypassPermissionsMode`, any scope), or a new chat (the home composer:
+ * the opt-in belongs to a chat that exists). Any folder may use it otherwise.
  */
-export type BypassBlock = 'notWorktree' | 'worktreeRemoved' | 'policy' | 'newChat';
+export type BypassBlock = 'worktreeRemoved' | 'policy' | 'newChat';
 
 export interface BypassFacts {
-  /** The chat's worktree (`session.worktreeId`); null for a chat in the project's folder. */
-  worktreeId: string | null;
-  /** The worktree was removed (the chat can only be read). */
+  /** The chat's worktree was removed (the chat can only be read). */
   removed: boolean;
   /** Policy views of the chat's account and folder, and of the account alone. */
   views: readonly (PolicyView | null | undefined)[];
@@ -28,8 +27,7 @@ export const bypassPolicyOff = (views: readonly (PolicyView | null | undefined)[
   views.some((v) => hasEffect(v, 'bypassUnavailable'));
 
 /** Why a chat cannot use Bypass, or null when the row may be offered. */
-export function bypassBlock({ worktreeId, removed, views }: BypassFacts): BypassBlock | null {
-  if (!worktreeId) return 'notWorktree';
+export function bypassBlock({ removed, views }: BypassFacts): BypassBlock | null {
   if (removed) return 'worktreeRemoved';
   if (bypassPolicyOff(views)) return 'policy';
   return null;
@@ -63,7 +61,6 @@ export function shownMode(chosen: string, row: BypassRow, autoPolicy: boolean): 
 }
 
 export const BLOCK_TEXT: Readonly<Record<BypassBlock, MessageKey>> = {
-  notWorktree: 'bypass.off.notWorktree',
   worktreeRemoved: 'bypass.off.worktreeRemoved',
   policy: 'bypass.off.policy',
   newChat: 'bypass.off.newChat',
@@ -85,7 +82,7 @@ export interface LiveBypass {
 
 /**
  * A bypass chat (the badges): opted in and in Bypass. What this run saw of the chat wins;
- * otherwise the sidebar listing's `bypass` flag (worktree chat, opted in, last pick Bypass).
+ * otherwise the sidebar listing's `bypass` flag (opted in, last pick Bypass).
  */
 export function isBypassChat(
   item: { bypass?: boolean } | null | undefined,
@@ -96,12 +93,15 @@ export function isBypassChat(
 }
 
 /**
- * What the opt-in dialog says, in this order (W3-03): no prompts (protected paths, the
- * runtime plugin and `--settings` included), not a container or VM, no Bash sandbox on
- * native Windows, plan mode stops blocking edits, what still asks, the scope; then the
- * restart sentence (L21).
+ * What the opt-in dialog says, in this order (W3-03, W3-03b): anything in this folder may
+ * change or go without asking, no prompts (protected paths, the runtime plugin and
+ * `--settings` included), not a container or VM, no Bash sandbox on native Windows, plan
+ * mode stops blocking edits, what still asks, the scope; then the restart sentence (L21).
+ * A chat outside a worktree also reads the one-line worktree recommendation
+ * (`DIALOG_WORKTREE`).
  */
 export const DIALOG_POINTS: readonly MessageKey[] = [
+  'bypass.dialog.anything',
   'bypass.dialog.noPrompts',
   'bypass.dialog.notSandbox',
   'bypass.dialog.noBashSandbox',
@@ -110,6 +110,8 @@ export const DIALOG_POINTS: readonly MessageKey[] = [
   'bypass.dialog.scope',
 ];
 export const DIALOG_RESTART: MessageKey = 'bypass.dialog.restart';
+/** The recommendation for a chat outside a worktree: a worktree works on a copy. */
+export const DIALOG_WORKTREE: MessageKey = 'bypass.dialog.worktree';
 
 /**
  * Plan mode's hint. With the opt-in on, the CLI runs with bypass available, and then plan

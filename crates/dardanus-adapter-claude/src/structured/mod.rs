@@ -89,7 +89,7 @@ pub const STREAM_FLAGS: &[&str] = &[
 
 /// Flags no structured launch ever passes (hard constraint 7; B2 SDK-13, SDK-56).
 /// `--allow-dangerously-skip-permissions` is not here: it is the opt-in's flag, passed only
-/// for an opted-in Dardanus worktree chat where policy allows ([`crate::bypass::check_args`]
+/// for a chat the user opted in where policy allows ([`crate::bypass::check_args`]
 /// refuses it on every other launch; ADR 0011).
 pub const FORBIDDEN_FLAGS: &[&str] =
     &["--bare", "--dangerously-skip-permissions", "--permission-prompts", "--no-session-persistence"];
@@ -158,7 +158,7 @@ pub struct ChatRequest {
     pub add_dirs: Vec<String>,
     /// The chat's bypass opt-in as stored (given only in Dardanus's dialog, on a click,
     /// [`ChatSession::set_bypass_opt_in`]): a launch passes the bypass flag only with it,
-    /// in a Dardanus worktree, where policy allows ([`crate::bypass`]). `false` for a new chat.
+    /// in any folder, where policy allows ([`crate::bypass`]). `false` for a new chat.
     pub bypass_opt_in: bool,
 }
 

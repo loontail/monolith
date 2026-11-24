@@ -469,12 +469,14 @@ describe('the Session popover and the account chip', () => {
     expect(shown).not.toMatch(ACCOUNT_ACTIONS);
   });
 
-  it('the account chip is read-only and names only this chat’s account', () => {
+  it('the account chip names only this chat’s account and lists no other (W3-04)', () => {
     const markup = render(AccountChip, {
       props: { session: new LiveSession('s1'), account: { label: 'Work', color: '#4f9fd5' } },
     }).body;
     expect(markup).toContain('This chat runs under Work');
-    expect(buttons(markup)).toEqual([]);
+    // One button: the chip, which opens its menu (the menu renders only when open).
+    expect(buttons(markup)).toEqual(['W Work']);
+    expect(markup).toContain('aria-haspopup="menu"');
     expect(text(markup)).not.toMatch(ACCOUNT_ACTIONS);
   });
 });

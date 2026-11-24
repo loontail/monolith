@@ -860,7 +860,7 @@ impl ChatSession {
     }
 
     /// The permission mode (`default`, `acceptEdits`, `plan`, `auto`, or `bypassPermissions`
-    /// for an opted-in Dardanus worktree chat where policy allows, ADR 0011): a control
+    /// for a chat the user opted in, in any folder, where policy allows; ADR 0011): a control
     /// request while a process runs, otherwise from the next launch on. A mode the running
     /// CLI refuses (`auto` on a model without it, bypass under a policy Dardanus cannot
     /// read) is not kept: the error carries the CLI's text. Bypass before the opt-in is

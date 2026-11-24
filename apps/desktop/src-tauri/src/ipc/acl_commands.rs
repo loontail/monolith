@@ -86,4 +86,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_removal_check",
     "worktree_remove",
     "worktree_open_folder",
+    // ---- Accounts (accounts.rs) ----
+    "account_settings_get",
+    "project_set_default_profile",
+    "account_rules_set",
+    "profile_set_kind",
+    "session_terminal_command",
 ];

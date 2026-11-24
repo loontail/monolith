@@ -2,6 +2,8 @@
 // note"): no refusal, limit, credits, error or denial note offers another account or an
 // account action, and none names another account. W2-05 adds this render test and the
 // source scan; each work package that adds such a note extends NOTES or SCANNED below.
+// W3-04 extends it in accounts/c5.test.ts: every refusal code rendered, the plan limits,
+// and where "Continue in another account…" and the global default may live.
 //
 // Rendered on the server: what the markup holds, without a browser.
 
