@@ -1,6 +1,9 @@
-// Chat header slots (W2-00b): badges before the state pill, and the items of the chat menu
-// ("…"). A WP adds its component and one line in a list (e.g. a running-work chip, Branch
-// chat, Archive). Menu items are DropdownMenu.Item elements, run only on the user's click.
+// Chat header slots (W2-00b): badges, and the items of the chat menu. Since W3-13 phase B the
+// header row is gone and the chat tab in the title bar renders both (components/layout/
+// ChatTab.svelte): badges as small glyphs (compact), the items in the tab's menu. The names
+// stay so work packages that register here need no rebase. A WP adds its component and one
+// line in a list (e.g. Branch chat, Archive). Menu items are DropdownMenu.Item elements, run
+// only on the user's click.
 
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
@@ -19,10 +22,12 @@ export interface HeaderProps {
   chat: SessionListItem;
   /** The chat's live state, once the view opened it. */
   session: LiveSession | undefined;
+  /** In the chat tab: a glyph only, its words in the tooltip and the label. */
+  compact?: boolean;
 }
 
 export interface HeaderMenuProps extends HeaderProps {
-  /** Starts the title edit in the header. */
+  /** Starts the title edit in the chat tab. */
   rename: () => void;
 }
 

@@ -217,15 +217,16 @@ describe('notes', () => {
 });
 
 describe('a chat switch (CU-11)', () => {
-  const source = import.meta.glob(['../../AppShell.svelte', '../../composer/PromptBox.svelte'], {
+  const source = import.meta.glob(['../../layout/ChatTabView.svelte', '../../composer/PromptBox.svelte'], {
     query: '?raw',
     import: 'default',
     eager: true,
   }) as Record<string, string>;
 
   it('mounts a fresh chat view per chat, so scroll, row heights and the composer start over', () => {
-    const shell = source['../../AppShell.svelte'] ?? '';
-    expect(shell).toMatch(/\{#key chat\.session\.id\}\s*<ChatView \{chat\} \/>\s*\{\/key\}/u);
+    // Since W3-13 phase B a chat tab holds the view (components/layout/ChatTabView.svelte).
+    const view = source['../../layout/ChatTabView.svelte'] ?? '';
+    expect(view).toMatch(/\{#key chat\.session\.id\}\s*<ChatView \{chat\} \{visible\} \/>\s*\{\/key\}/u);
     // The attachment error and a pending paste are the prompt box's own state: a remount
     // clears them.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let problem = \$state/u);

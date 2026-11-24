@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The bottom panel region (W3-15, kept small for W3-13 phase B to move): the registered
-  // views of BOTTOM_PANELS under the main area, resizable from its top edge. It is hidden at
-  // every start, and a view mounts only when it is first shown (its views keep their state
-  // while the panel is hidden). Its height is a per-window convenience in localStorage.
+  // The bottom panel region (W3-15; placed by W3-13 phase B under the centre only): the
+  // registered views of BOTTOM_PANELS, resizable from its top edge, maximized to fill the
+  // centre (W3-13). It is hidden at every start, and a view mounts only when it is first
+  // shown (its views keep their state while the panel is hidden). Its height is kept per
+  // project (stores/layout.svelte.ts), else the window's last height.
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ui } from '$lib/stores';
+  import { layout, ui } from '$lib/stores';
   import { BOTTOM_PANELS } from '$lib/stores/ui.svelte';
   import { cn } from '$lib/utils';
   import { BOTTOM_PANEL_VIEWS, clampHeight, DEFAULT_HEIGHT, MAX_SHARE, MIN_HEIGHT } from './bottom-panels';
@@ -32,8 +33,9 @@
   let section: HTMLElement | undefined = $state();
   // The centre's height (the column the panel shares with the main area) caps the panel.
   let centreHeight = $state(800);
-  let height = $state(loadHeight());
-  let shown = $derived(clampHeight(height, centreHeight));
+  let fallback = $state(loadHeight());
+  let height = $derived(layout.bottomHeight > 0 ? layout.bottomHeight : fallback);
+  let shown = $derived(layout.bottomMaximized ? centreHeight : clampHeight(height, centreHeight));
 
   $effect(() => {
     const column = section?.parentElement;
@@ -68,22 +70,29 @@
 
   function onpointermove(event: PointerEvent): void {
     if (!drag) return;
-    height = clampHeight(drag.height + (drag.y - event.clientY), centreHeight);
+    layout.bottomMaximized = false;
+    layout.setBottomHeight(clampHeight(drag.height + (drag.y - event.clientY), centreHeight), false);
   }
 
   function onpointerup(): void {
     if (!drag) return;
     drag = null;
+    fallback = shown;
     saveHeight(shown);
+    layout.setBottomHeight(shown);
   }
 
   function onkeydown(event: KeyboardEvent): void {
     const step = event.shiftKey ? 64 : 16;
-    if (event.key === 'ArrowUp') height = clampHeight(shown + step, centreHeight);
-    else if (event.key === 'ArrowDown') height = clampHeight(shown - step, centreHeight);
+    let next: number;
+    if (event.key === 'ArrowUp') next = clampHeight(shown + step, centreHeight);
+    else if (event.key === 'ArrowDown') next = clampHeight(shown - step, centreHeight);
     else return;
     event.preventDefault();
-    saveHeight(height);
+    layout.bottomMaximized = false;
+    fallback = next;
+    saveHeight(next);
+    layout.setBottomHeight(next);
   }
 </script>
 
@@ -92,6 +101,8 @@
     bind:this={section}
     aria-label={t('terminal.panel')}
     class={cn('relative flex shrink-0 flex-col border-t border-border', !ui.bottomOpen && 'hidden')}
+    data-own-esc
+    data-bottom-panel={layout.bottomMaximized ? 'maximized' : 'open'}
     style:height="{shown}px"
   >
     <!-- The resize handle: drag it, or focus it and use the arrow keys. -->
