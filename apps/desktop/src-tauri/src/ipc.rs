@@ -211,6 +211,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::chat_rename,
             crate::sessions::interactions::interactions_open,
             crate::sessions::interactions::interaction_answer,
+            // ---- Attachments (attachments.rs) ----
+            crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
             crate::trust::project_trust_status,
             crate::trust::project_trust_accept,
@@ -320,6 +322,7 @@ mod tests {
             "projectTrustAccept",
             "interactionsOpen",
             "interactionAnswer",
+            "attachmentThumbnail",
             "appQuit",
             "quitRequested",
         ] {

@@ -180,6 +180,12 @@ export const commands = {
 	 *  as the reason Claude sees.
 	 */
 	interactionAnswer: (requestId: RequestId, answer: InteractionAnswer_Deserialize, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("interaction_answer", { requestId, answer }, options)),
+	/**
+	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
+	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
+	 *  chat or the file does not exist (evicted, purged, never stored). A read only.
+	 */
+	attachmentThumbnail: (sessionId: SessionId, hash: string, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("attachment_thumbnail", { sessionId, hash }, options)),
 	/**  What the project folder will run in a chat, and whether the user trusted exactly that. */
 	projectTrustStatus: (projectId: ProjectId, options?: InvokeOptions) => typedError<TrustStatus_Serialize, CommandError_Serialize>(__TAURI_INVOKE("project_trust_status", { projectId }, options)),
 	/**

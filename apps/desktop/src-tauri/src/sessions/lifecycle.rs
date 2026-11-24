@@ -179,7 +179,7 @@ pub async fn session_start(
         Ok(c) => c,
         Err(e) => {
             if let Ok(db) = rt.db() {
-                let _ = db.delete_session(&id);
+                let _ = crate::attachments::delete_chat(&rt.adapter.config().paths, db, &profile_id, &id);
             }
             return Err(e.into());
         }
@@ -190,7 +190,7 @@ pub async fn session_start(
         live.chat.close().await;
         rt.sessions.remove(&id);
         if let Ok(db) = rt.db() {
-            let _ = db.delete_session(&id);
+            let _ = crate::attachments::delete_chat(&rt.adapter.config().paths, db, &profile_id, &id);
         }
         tracing::info!(error = %e, "chat start refused");
         return Err(CommandError::from_core(e));

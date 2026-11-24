@@ -223,6 +223,8 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             }
             _ => {}
         }
+        // The images the event references (W2-09): indexed, then the chat's cap.
+        crate::attachments::index_event(&rt.adapter.config().paths, db, live.chat.profile_id(), &e)?;
         Ok(())
     })();
     if let Err(err) = result {
