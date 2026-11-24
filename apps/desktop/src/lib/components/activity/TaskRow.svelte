@@ -1,6 +1,6 @@
 <script lang="ts">
   // One task in the Activity tab (W3-01a, orchestration §7): its kind, name and live facts
-  // ("Background · 3 tools · 9k · 0:31", a shell's "stops 14:52" from the 30-minute limit),
+  // ("Background · 3 tools · 9k · 0:31", a shell's "stops 14:52" from its time limit),
   // Stop (an agent's or workflow's asks first, naming the agents it started), Output for
   // shells and watchers, and Show in chat. Nested tasks sit under their parent with a guide
   // line. Every control is the user's click. W3-01c: a workflow's row lists the phases its
@@ -12,7 +12,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Locate from '@lucide/svelte/icons/locate';
   import Square from '@lucide/svelte/icons/square';
-  import { formatElapsed, hasOutput, taskFacts } from '$lib/activity/model';
+  import { callTimeout, formatElapsed, hasOutput, taskFacts } from '$lib/activity/model';
   import { workflowPlan } from '$lib/activity/workflow';
   import { formatClock, formatTokens } from '$lib/chat/format';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -54,7 +54,9 @@
     task.title || (call?.kind === 'subagent' ? call.description : '') || t('activity.untitled'),
   );
   let name = $derived([t(KIND_LABEL[task.kind]), type, title].filter(Boolean).join(' · '));
-  let facts = $derived(taskFacts(task, now));
+  let facts = $derived(taskFacts(task, now, { usage: activity.usageOf(task), timeoutMs: callTimeout(call) }));
+  // What its end said: why it failed, else the CLI's line. An agent's answer shows in its block.
+  let note = $derived(task.status === 'failed' && task.error ? task.error : task.report ? '' : task.summary);
   let stopping = $derived(activity.stopping.includes(task.taskId));
   let canStop = $derived(running && session.running);
   let outputOpen = $derived(activity.outputOpen.includes(task.taskId));
@@ -214,9 +216,9 @@
       {/if}
     </p>
   {/if}
-  {#if task.summary && !running}
+  {#if note && !running}
     <p class="pr-3 pb-1.5 pl-[52px] text-[11.5px] leading-4 text-muted-foreground select-text">
-      {task.summary}
+      {note}
     </p>
   {/if}
   {#if confirming && canStop}

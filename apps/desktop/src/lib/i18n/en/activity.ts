@@ -106,7 +106,7 @@ export const activity = area(['activity.'], {
   'activity.row.foreground': 'In this turn',
   'activity.row.stopsAt': 'stops {time}',
   'activity.row.stopsAt.hint':
-    'Claude Code stops a background command after 30 minutes when it runs without a terminal.',
+    'Claude Code stops a background command that runs without a terminal after 30 minutes, or at its own longer time limit.',
   'activity.row.output': 'Output',
   'activity.row.output.hide': 'Hide output',
   'activity.row.output.empty': 'No output yet.',

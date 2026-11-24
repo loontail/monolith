@@ -23,8 +23,21 @@
 // W3-01b: selectors only. `backgroundOf` is one chat's count (its sidebar row, its chat tab,
 // its project's sum) and `appWide` every chat's (the title bar's popover, W3-11's status
 // bar), both from the same live set and jobs as the activity line (lib/activity/aggregates.ts).
+//
+// AI-1: what an agent was asked, its model, its answer, why it failed and whether it waits out
+// an API error are kept with its task, and what its responses used per call (`agentUsage`,
+// stored, so a reload keeps the tokens of a running agent). `agentsRunning` is the work that
+// makes a chat not finished: agents, not a dev server.
 
-import type { ChatEvent, LiveTask, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
+import {
+  isAgentWork,
+  type ChatEvent,
+  type LiveTask,
+  type ScheduledJob,
+  type TaskEndStatus,
+  type TaskKind,
+  type TaskUsage,
+} from '$lib/chat/events';
 import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
 import {
   NO_APP_BACKGROUND,
@@ -35,7 +48,9 @@ import {
 } from '$lib/activity/aggregates';
 import { stopConfirms } from '$lib/activity/model';
 import { cancelMessage, jobCall, withCancelMessage } from '$lib/activity/schedule';
+import { agentFacts } from '$lib/chat/cards';
 import { formatClock } from '$lib/chat/format';
+import { agentResponse, type AgentUsage } from '$lib/usage/tokens';
 import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
@@ -60,6 +75,10 @@ export interface BackgroundTask {
   /** An agent's type ("Explore") and a workflow's name, when the CLI named them. */
   subagentType: string | null;
   workflowName: string | null;
+  /** What it was asked (cut at 2000 bytes; the call's input has all of it), when the CLI said. */
+  prompt: string | null;
+  /** An agent's model: its launch's, then the one its responses name. */
+  model: string | null;
   runId: string | null;
   parentTaskId: string | null;
   depth: number;
@@ -72,8 +91,14 @@ export interface BackgroundTask {
    * lists it and no end of it came (`stopped` is said only by a task's end, V1 F10).
    */
   status: 'running' | TaskEndStatus | 'ended';
-  /** The task's one-line summary from its end. */
+  /** The task's summary from its end (a line while it runs, when the CLI sends one). */
   summary: string | null;
+  /** The summary is the agent's own answer (Markdown), not the CLI's line about its end. */
+  report: boolean;
+  /** Why it failed, when the CLI said. */
+  error: string | null;
+  /** It waits out an API error (an attempt of how many), until it goes on. */
+  retry: { attempt: number | null; maxRetries: number | null } | null;
   usage: TaskUsage | null;
   lastTool: string | null;
   startedAt: number;
@@ -134,6 +159,10 @@ export class SessionActivity {
   live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
   /** The live set's rows (their kinds give the counts, brief §8.5). */
   liveTasks = $state.raw<readonly LiveTask[]>([]);
+  /** What the responses inside a call used, by the call (`agentUsage`). */
+  // A read-only map replaced as a whole, not mutated in place.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  agentUsage = $state.raw<ReadonlyMap<string, AgentUsage>>(new Map());
   /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
   perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
   /**
@@ -198,6 +227,11 @@ export class SessionActivity {
     this.tasks = next;
   }
 
+  /** What a task's agent used, by its responses (its call's). */
+  usageOf(task: Pick<BackgroundTask, 'toolUseId'>): AgentUsage | undefined {
+    return task.toolUseId ? this.agentUsage.get(task.toolUseId) : undefined;
+  }
+
   /** The task a background subagent block shows (by its task id or its Agent call). */
   taskOf(taskId: string | null, toolUseId: string | null = null): BackgroundTask | undefined {
     return (
@@ -214,6 +248,8 @@ const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): Bac
   title: '',
   subagentType: null,
   workflowName: null,
+  prompt: null,
+  model: null,
   runId: null,
   parentTaskId: null,
   depth: 0,
@@ -221,6 +257,9 @@ const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): Bac
   ambient: false,
   status: 'running',
   summary: null,
+  report: false,
+  error: null,
+  retry: null,
   usage: null,
   lastTool: null,
   startedAt: ts,
@@ -245,6 +284,16 @@ export class ActivityStore implements SessionPart {
    */
   backgroundOf(id: SessionId): Background {
     return chatBackground(this.#ctx?.live.get(id)?.parts.activity);
+  }
+
+  /**
+   * How much of an agent's work runs in a chat (agents, workflows, MCP tasks, cloud sessions,
+   * tasks of an unknown kind), from the CLI's live set: a chat with any is not finished. A
+   * command or a watcher does not count (a dev server runs on while the chat is done).
+   */
+  agentsRunning(id: SessionId): number {
+    const live = this.#ctx?.live.get(id)?.parts.activity.liveTasks ?? [];
+    return live.filter((t) => isAgentWork(t.kind)).length;
   }
 
   /** Every chat with background work and the app-wide sum (title bar; W3-11's status bar). */
@@ -294,11 +343,28 @@ export class ActivityStore implements SessionPart {
         const taskId = event.background?.taskId ?? (event.background ? event.toolUseId : null);
         if (!taskId) break;
         const known = activity.tasks.get(taskId);
+        // The launch names the model it starts on (its responses name the one that answered).
+        const model = known?.model ?? agentFacts(event.result.structured)?.model ?? null;
         activity.put(
           known
-            ? { ...known, background: true, toolUseId: known.toolUseId ?? event.toolUseId }
-            : newTask(taskId, event.ts, { toolUseId: event.toolUseId, kind: 'agent' }),
+            ? { ...known, background: true, toolUseId: known.toolUseId ?? event.toolUseId, model }
+            : newTask(taskId, event.ts, { toolUseId: event.toolUseId, kind: 'agent', model }),
         );
+        break;
+      }
+      case 'agentUsage': {
+        const usage = agentResponse(
+          activity.agentUsage.get(event.toolUseId),
+          event.messageId,
+          event.model,
+          event.usage,
+        );
+        // A copy published as state, not state itself.
+        // eslint-disable-next-line svelte/prefer-svelte-reactivity
+        activity.agentUsage = new Map(activity.agentUsage).set(event.toolUseId, usage);
+        const task = activity.taskOf(event.agentId, event.toolUseId);
+        if (task?.kind === 'agent' && event.model && task.model !== event.model)
+          activity.put({ ...task, model: event.model });
         break;
       }
       case 'taskStarted': {
@@ -310,12 +376,22 @@ export class ActivityStore implements SessionPart {
           title: event.description || known?.title || '',
           subagentType: event.subagentType ?? known?.subagentType ?? null,
           workflowName: event.workflowName ?? known?.workflowName ?? null,
+          prompt: event.prompt ?? known?.prompt ?? null,
+          model:
+            known?.model ??
+            (event.rootToolUseId ? activity.agentUsage.get(event.rootToolUseId)?.model : null) ??
+            null,
           runId: event.runId,
           parentTaskId: event.parentTaskId,
           depth: event.depth,
           background: event.background || (known?.background ?? false),
           ambient: event.ambient,
           status: 'running',
+          // A task that runs again (resumed) has not ended: what its last end said is past.
+          summary: null,
+          report: false,
+          error: null,
+          retry: null,
           endedAt: null,
         });
         break;
@@ -334,6 +410,7 @@ export class ActivityStore implements SessionPart {
           ...known,
           title: event.description ?? known.title,
           background: event.background ?? known.background,
+          error: event.error ?? known.error,
         });
         break;
       }
@@ -345,7 +422,16 @@ export class ActivityStore implements SessionPart {
           usage: event.usage ?? known.usage,
           lastTool: event.lastTool ?? known.lastTool,
           summary: event.summary ?? known.summary,
+          retry: null,
         });
+        break;
+      }
+      case 'toolProgress': {
+        // A heartbeat of a task's call: with a retry its agent waits one out, without one it
+        // goes on.
+        const known = event.taskId ? activity.tasks.get(event.taskId) : undefined;
+        if (known?.status === 'running' && (event.retry !== null || known.retry !== null))
+          activity.put({ ...known, retry: event.retry });
         break;
       }
       case 'taskEnded': {
@@ -356,6 +442,8 @@ export class ActivityStore implements SessionPart {
           ...known,
           status: event.status,
           summary: event.summary || null,
+          report: event.report && event.summary !== '',
+          retry: null,
           usage: event.usage ?? known.usage,
           endedAt: event.ts,
         });
@@ -370,7 +458,7 @@ export class ActivityStore implements SessionPart {
         // Stop was clicked waits for its end (or for STOP_CONFIRM_MS).
         for (const t of activity.running)
           if (t.background && !t.ambient && !ids.includes(t.taskId) && !activity.stopping.includes(t.taskId))
-            activity.put({ ...t, status: 'ended', endedAt: event.ts });
+            activity.put({ ...t, status: 'ended', retry: null, endedAt: event.ts });
         break;
       }
       case 'schedule':
@@ -407,7 +495,8 @@ export class ActivityStore implements SessionPart {
     // A copy published as state, not state itself.
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const next = new Map(activity.tasks);
-    for (const task of activity.running) next.set(task.taskId, { ...task, status: 'stopped', endedAt: ts });
+    for (const task of activity.running)
+      next.set(task.taskId, { ...task, status: 'stopped', retry: null, endedAt: ts });
     activity.tasks = next;
   }
 
@@ -519,7 +608,7 @@ export class ActivityStore implements SessionPart {
     const task = activity.tasks.get(taskId);
     if (!task || task.status !== 'running') return;
     if (task.background && !activity.live.ids.includes(taskId))
-      activity.put({ ...task, status: 'ended', endedAt: Date.now() });
+      activity.put({ ...task, status: 'ended', retry: null, endedAt: Date.now() });
     else
       activity.stopError = {
         kind: 'refused',

@@ -46,7 +46,9 @@
   function stop(): void {
     if (owner && task) void sessions.stopTask(owner.id, task.taskId);
   }
-  let report = $derived(item.result?.text.trim() ?? '');
+  // The call's result, or the answer a background agent's task ended with.
+  let report = $derived(item.result?.text.trim() || (task?.report ? (item.summary ?? '') : ''));
+  let note = $derived(item.summary && !task?.report ? item.summary : '');
 
   // A background agent's tokens and time from its task (display only; the clock ticks
   // while it runs).
@@ -57,7 +59,9 @@
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
-  let facts = $derived(task ? taskFacts(task, now) : null);
+  let facts = $derived(
+    task ? taskFacts(task, now, { usage: owner?.parts.activity.agentUsage.get(item.key) }) : null,
+  );
   let done = $derived.by(() => {
     const f = agentFacts(item.result?.structured);
     if (!f || f.status !== 'completed') return [];
@@ -180,8 +184,8 @@
       {#if done.length > 0}
         <p class="mt-1 px-0.5 text-[11.5px] text-faint tabular-nums" data-agent-facts>{done.join(' · ')}</p>
       {/if}
-      {#if item.summary}
-        <p class="mt-1.5 px-0.5 text-[12.5px] leading-5 text-muted-foreground select-text">{item.summary}</p>
+      {#if note}
+        <p class="mt-1.5 px-0.5 text-[12.5px] leading-5 text-muted-foreground select-text">{note}</p>
       {/if}
       {#if report}
         <div class="mt-2 rounded-lg border border-border bg-code">

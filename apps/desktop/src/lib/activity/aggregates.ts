@@ -151,6 +151,8 @@ export function liveRows(live: readonly LiveTask[], known: ReadonlyMap<string, B
       title: row.description,
       subagentType: row.subagentType,
       workflowName: null,
+      prompt: null,
+      model: null,
       runId: row.runId,
       parentTaskId: row.parentTaskId,
       depth: 0,
@@ -158,6 +160,9 @@ export function liveRows(live: readonly LiveTask[], known: ReadonlyMap<string, B
       ambient: false,
       status: 'running',
       summary: null,
+      report: false,
+      error: null,
+      retry: null,
       usage: null,
       lastTool: null,
       // Not known: listed after the known ones, and no elapsed time is shown for it.
