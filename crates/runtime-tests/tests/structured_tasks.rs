@@ -309,7 +309,13 @@ async fn eviction_closes_an_idle_chat_with_its_note_and_the_launch_goes_through(
 async fn a_process_that_outlives_its_input_is_finishing_background_work() {
     let h = Harness::new(Options::default().knob("FAKE_CLAUDE_EOF_LINGER_MS", "15000")).await;
     let profile = h.signed_in_profile().await;
-    let (chat, _rec, _) = after_turn(&h, &profile, "hello").await;
+    let (chat, mut rec, _) = after_turn(&h, &profile, "hello").await;
+    // The CLI's `idle` may arrive after the turn's result (P15), and until then the chat is
+    // busy (`cli_busy`), so `close_idle` waits for it. The only turn's `running` comes first.
+    rec.wait_from(0, "the CLI's idle state", |e| {
+        e.kind == EventKind::SessionStateChanged && e.payload["state"] == "idle"
+    })
+    .await;
     assert!(chat.close_idle(&UserAction::clicked("profile_stop_idle_chats")).await);
     let started = Instant::now();
     let err = chat.send(text("next")).await.unwrap_err();
