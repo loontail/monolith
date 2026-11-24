@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-11-24
 decision-makers: lead agent (D5, adopted under the user's delegation of 2026-11-22); W4-07 (the rules below)
 ---
