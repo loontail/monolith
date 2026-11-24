@@ -4,9 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 02b2a1a (W3-03b merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at bfbd333 (W3-04 merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
+
+Merged: W3-04 (bfbd333), per-chat accounts (report: [reports/w3-04.md](reports/w3-04.md), contract: [design/accounts.md](design/accounts.md)). Gate green (12/12).
+- **Resolving a chat's account** (`resolveAccount`): the draft's pick, the project default, the longest matching folder rule, the project's last used account, `ui.defaultProfile`, then the first signed-in account. Only removed or unknown accounts are skipped. No usage, limit, error or running state is an input. A composer pick never sets the global default.
+- **IPC** (new `accounts.rs`, in the ACL list): `account_settings_get`, `project_set_default_profile`, `account_rules_set` (at most 100 rules), `profile_set_kind` (personal or organization, ZDR, HIPAA) and `session_terminal_command` (PowerShell, cmd and Git Bash lines, with `lockHeld`). Settings keys are `profile.meta.<id>`, `accounts.rules` and `accounts.projectDefaults`.
+- **Adapter:** the stored `accountPlan` event carries the plan from `initialize.account.subscriptionType`, checked against `[a-z_]{1,32}`; nothing else of `account` is read. `processStarted` gains `profileId`.
+- **UI:** an account chip in every composer with a reason line; the project-default checkbox; a folder-rules editor; the kind dialog; sidebar avatars only with two or more accounts. A signed-out pick is kept, and Send reads "Sign in to <account>".
+- **C5:** `lib/accounts/c5.test.ts`. "Continue in another account…" appears only in the chat chip and the header slot, and is disabled until W4-09.
+- **Deviations:** project defaults live in the settings table, not in a `Project` field. The project row's default avatar and a project "Default account ▸" menu are not built yet.
 
 Merged: ide-program-2 (2c4023b), docs only. Revision 2 of [design/ide-program.md](design/ide-program.md) records the user's answers to U1-U5, adds W4-12 (the language-server manager) and makes W3-13, W3-14 and W3-15 ready to dispatch. Fast gate green (8/8) at 2c4023b.
 
@@ -259,7 +267,6 @@ Running (wave 3, plus W4-12 early):
 - **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
 - **W3-15 (terminal panel).**
 - **W4-12 (language-server manager: download, verify and host).**
-- **W3-04 (per-chat accounts):** `w3-04`, ports 1483/9283.
 - **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
 - **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
 
@@ -320,6 +327,9 @@ Open follow-ups:
   - `InstallCandidate` status field; `CommandSpec.env` doc;
   - read-only "decided elsewhere" interaction state;
   - `--disallowedTools` command-line length (SET-25).
+- **Accounts (W3-04):**
+  - "Continue in a terminal…" should use the absolute path of the CLI Dardanus runs, not `claude` from PATH (lead decision; small, goes in the next accounts touch).
+  - The `subscriptionType` mapping (personal vs organization) is a guess until V2.
 - **UI:**
   - project → account rules control; `delete_profile` to `StoreError::InUse`;
   - black first frame for Light-theme users;
