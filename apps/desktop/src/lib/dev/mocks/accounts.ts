@@ -178,6 +178,10 @@ export const accounts: MockArea = {
       ? []
       : baseViews(world.now, world.flags.has('accounts'), world.flags);
   },
+  // With one account, every chat is that account's (after the areas added theirs).
+  seed: (world) => {
+    if (world.flags.has('one-account')) for (const c of world.chats) c.profileId = 'mockwork';
+  },
   api: (world) => ({
     // As the real `list_profiles`: a removed account with chats stays in the store's list
     // (only the runtime's views mark it removed, profiles.md T2).

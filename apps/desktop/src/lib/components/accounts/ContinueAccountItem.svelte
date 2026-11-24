@@ -12,8 +12,10 @@
   const t = i18n.t;
 </script>
 
-<DropdownMenu.Item disabled data-continue-account={chat.session.id}>
+<DropdownMenu.Item class="h-auto items-start py-2" disabled data-continue-account={chat.session.id}>
   <ArrowRightLeft />
-  <span class="min-w-0 flex-1">{t('account.chat.continueElsewhere')}</span>
-  <span class="shrink-0 text-[11px] text-faint">{t('account.chat.comingSoon')}</span>
+  <span class="flex min-w-0 flex-col">
+    <span>{t('account.chat.continueElsewhere')}</span>
+    <span class="text-[11.5px] leading-4 text-muted-foreground">{t('account.chat.comingSoon')}</span>
+  </span>
 </DropdownMenu.Item>

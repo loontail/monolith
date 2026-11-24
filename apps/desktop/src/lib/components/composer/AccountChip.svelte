@@ -80,10 +80,12 @@
       </DropdownMenu.Group>
       <DropdownMenu.Separator />
       <!-- W4-09 enables it: a linked copy under another account, after its dialog. -->
-      <DropdownMenu.Item disabled data-continue-account>
+      <DropdownMenu.Item class="h-auto items-start py-2" disabled data-continue-account>
         <ArrowRightLeft />
-        <span class="min-w-0 flex-1">{t('account.chat.continueElsewhere')}</span>
-        <span class="shrink-0 text-[11px] text-faint">{t('account.chat.comingSoon')}</span>
+        <span class="flex min-w-0 flex-col">
+          <span>{t('account.chat.continueElsewhere')}</span>
+          <span class="text-[11.5px] leading-4 text-muted-foreground">{t('account.chat.comingSoon')}</span>
+        </span>
       </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={() => ui.openSettings('accounts')}>
         <Settings />
