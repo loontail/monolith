@@ -19,7 +19,9 @@
 //! - **AppUserModelID.** Release builds use the bundle identifier, which the installer's
 //!   Start menu shortcut carries. Debug builds use Windows PowerShell's, as Tauri's own
 //!   notification plugin does in development: an unpackaged build has no registered id,
-//!   and registering one would write the registry.
+//!   and registering one would write the registry. Dardanus's notifications leave the Action
+//!   Center when the app exits ([`clear_on_exit`]): a click on one then would start the app
+//!   behind the id (PowerShell, in a debug build) instead of opening anything.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,10 +71,11 @@ impl NotifyKind {
         }
     }
 
+    /// The Action Center group (Dardanus's own name: debug builds share PowerShell's id).
     fn group(self) -> &'static str {
         match self {
-            NotifyKind::NeedsYou => "needsYou",
-            NotifyKind::Finished => "finished",
+            NotifyKind::NeedsYou => "dardanus.needsYou",
+            NotifyKind::Finished => "dardanus.finished",
         }
     }
 }
@@ -407,6 +410,27 @@ fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str
     }
 }
 
+/// Removes this app's notifications from the Action Center (at exit; Windows only).
+pub fn clear_on_exit(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        use windows::UI::Notifications::ToastNotificationManager;
+        use windows::core::HSTRING;
+        let id = HSTRING::from(aumid(app));
+        let result = ToastNotificationManager::History().and_then(|history| {
+            for kind in [NotifyKind::NeedsYou, NotifyKind::Finished] {
+                history.RemoveGroupWithId(&HSTRING::from(kind.group()), &id)?;
+            }
+            Ok(())
+        });
+        if let Err(e) = result {
+            tracing::debug!(error = %e, "cannot clear the notifications");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
 /// A notification that a chat needs the user (`requestId`: its open card) or finished.
 /// Shown only with the kind's switch on and while the main window is not focused; the
 /// text names only the chat and the tool (module docs). A read of the store; nothing
@@ -474,9 +498,12 @@ pub async fn attention_badge(
     }
     let Some(window) = app.get_webview_window(MAIN_LABEL) else { return Ok(()) };
     let icon = badge_icon(count).map(|rgba| tauri::image::Image::new_owned(rgba, BADGE, BADGE));
-    if let Err(e) = window.set_overlay_icon(icon) {
-        tracing::warn!(error = %e, "cannot set the taskbar count");
-        *lock(&attention.badge) = None;
+    match window.set_overlay_icon(icon) {
+        Ok(()) => tracing::debug!(count, "taskbar count"),
+        Err(e) => {
+            tracing::warn!(error = %e, "cannot set the taskbar count");
+            *lock(&attention.badge) = None;
+        }
     }
     Ok(())
 }

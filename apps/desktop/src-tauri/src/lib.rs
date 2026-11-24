@@ -178,6 +178,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::Exit => {
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
+            notifications::clear_on_exit(app);
             lsp.shutdown();
             runtime.shutdown_blocking();
         }
