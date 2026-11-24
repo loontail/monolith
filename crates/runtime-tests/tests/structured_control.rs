@@ -288,15 +288,19 @@ async fn default_while_running_resets_the_model_and_a_resume_names_it() {
     let starts = h.chat_starts();
     assert_eq!(argv_after(starts.last().unwrap(), "--model").as_deref(), Some("default"));
     assert!(argv_after(&starts[0], "--model").is_none(), "a new conversation needs no flag for it");
-    // E1: with the setting on, every launch passes the thinking display flag once V1
-    // verified it (THINKING_DISPLAY_FLAG_VERIFIED), and none before.
+    // E1: with the setting on, every launch passes the thinking display flag (V1 verified
+    // it), and none with the setting off.
     for start in &starts {
-        let display = argv_after(start, "--thinking-display");
-        let expected =
-            dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED.then(|| "summarized".to_string());
-        assert_eq!(display, expected, "{start}");
+        assert_eq!(argv_after(start, "--thinking-display").as_deref(), Some("summarized"), "{start}");
     }
     stop_and_check(&h, &chat, &mut rec).await;
+    h.adapter.set_thinking_summaries(false);
+    let from = rec.mark();
+    chat.launch().await.unwrap();
+    rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    let starts = h.chat_starts();
+    assert!(argv_after(starts.last().unwrap(), "--thinking-display").is_none(), "the setting is off");
+    chat.terminate().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

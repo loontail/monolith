@@ -6,8 +6,8 @@
 use std::path::Path;
 
 use dardanus_adapter_claude::mapper::{
-    AnswerError, DecisionContext, MapContext, PendingInteraction, answer_body, check_response_body, decision_response,
-    map_decision,
+    AnswerError, DecisionContext, MAX_FREE_TEXT, MapContext, PendingInteraction, answer_body, check_response_body,
+    decision_response, map_decision,
 };
 use dardanus_bridge::DecisionResponse;
 use dardanus_core::{EventKind, InteractionAnswer, InteractionKind, OptionKind, RequestId, SessionId, Timestamp};
@@ -36,6 +36,7 @@ impl Ctx {
             managed_rules_only,
             bypass_available,
             choose_scope: false,
+            question_free_text: false,
         }
     }
 
@@ -266,6 +267,40 @@ fn ask_user_question_becomes_a_form_and_echoes_the_questions() {
     };
     assert_eq!(answer_body(&p, &missing), Err(AnswerError::MissingFormValues));
     assert_eq!(answer(&p, &pick("decline"))["hookSpecificOutput"]["decision"]["behavior"], "deny");
+}
+
+/// V1 (spike-v1.md Constants, b1-main:67): on the stdio host the answer "Green" to a Red/Blue
+/// question reached Claude as given, so a question may be answered in the user's own words.
+#[test]
+fn a_question_on_the_stdio_host_takes_the_users_own_words() {
+    let c = Ctx::new();
+    let ctx = DecisionContext { question_free_text: true, ..c.decision(false, false) };
+    let p = card("PermissionRequest-askuserquestion", &ctx);
+    let form = p.request.form.clone().unwrap();
+    let own = json!({ "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT });
+    assert_eq!(
+        form["properties"]["q0"]["anyOf"],
+        json!([{ "type": "string", "enum": ["React", "Vue"] }, own]),
+        "a label or the user's own words"
+    );
+    assert!(form["properties"]["q0"].get("enum").is_none());
+    assert_eq!(form["properties"]["q1"]["items"]["anyOf"][1], own);
+    let submit = |values: serde_json::Value| InteractionAnswer {
+        option_id: Some("submit".into()),
+        form_values: Some(values),
+        message: None,
+        destination: None,
+        interrupt: false,
+    };
+    let body = answer(&p, &submit(json!({ "q0": "Svelte", "q1": ["Windows", "BeOS"] })));
+    assert_eq!(
+        body["hookSpecificOutput"]["decision"]["updatedInput"]["answers"],
+        json!({ "Which framework?": "Svelte", "Which targets?": "Windows, BeOS" })
+    );
+    for bad in [json!("  "), json!("x".repeat(MAX_FREE_TEXT + 1))] {
+        let e = answer_body(&p, &submit(json!({ "q0": bad, "q1": ["Windows"] })));
+        assert!(matches!(e, Err(AnswerError::Invalid(_))), "{e:?}");
+    }
 }
 
 #[test]

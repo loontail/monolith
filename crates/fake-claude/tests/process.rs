@@ -390,7 +390,7 @@ fn print_stream_json_lines_parse() {
     let init = &lines[0];
     assert_eq!((init["type"].as_str(), init["subtype"].as_str()), (Some("system"), Some("init")));
     assert_eq!(init["session_id"], id);
-    assert_eq!(init["claude_code_version"], "2.1.330");
+    assert_eq!(init["claude_code_version"], "2.1.331");
     assert_eq!(init["apiKeySource"], "none");
     assert!(init["tools"].as_array().unwrap().iter().any(|t| t == "Bash"));
     assert!(lines.iter().filter(|l| l["type"] == "assistant").count() >= 2);

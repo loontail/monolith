@@ -102,7 +102,9 @@ async fn ask_user_question_answers_reach_the_cli() {
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
     assert_eq!(req["kind"]["type"], "question");
-    assert_eq!(req["form"]["properties"]["q0"]["enum"], json!(["Blue", "Red"]));
+    // V1: a label, or the user's own words (the stdio host took an answer that was no label).
+    assert_eq!(req["form"]["properties"]["q0"]["anyOf"][0]["enum"], json!(["Blue", "Red"]));
+    assert_eq!(req["form"]["properties"]["q0"]["anyOf"][1]["type"], "string");
     let answer = InteractionAnswer {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "Red" })),
@@ -116,6 +118,25 @@ async fn ask_user_question_answers_reach_the_cli() {
     let a = &h.log_events("permission_answer")[0];
     assert_eq!(a["tool"], "AskUserQuestion");
     assert_eq!(a["answers"], json!({ "Which color should the button be?": "Red" }));
+
+    // F1 (spike-v1.md Constants): the user's own words go as the answer.
+    let from = rec.mark();
+    chat.send(text("ask me again")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let answer = InteractionAnswer {
+        option_id: Some("submit".into()),
+        form_values: Some(json!({ "q0": "Green" })),
+        message: None,
+        destination: None,
+        interrupt: false,
+    };
+    chat.answer(request_id(&opened), answer).await.unwrap();
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("You chose Green"));
+    assert_eq!(
+        h.log_events("permission_answer")[1]["answers"],
+        json!({ "Which color should the button be?": "Green" })
+    );
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

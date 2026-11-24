@@ -256,7 +256,7 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_eq!(notices(&rec), 0);
     let record = h.adapter.cli_report(&profile.id).expect("recorded at the init");
-    assert_eq!(record.cli_version, "2.1.330");
+    assert_eq!(record.cli_version, "2.1.331");
     assert_eq!(record.capabilities.len(), 22);
     stop_and_check(&h, &chat, &mut rec).await;
 
@@ -281,8 +281,8 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     assert_eq!(total, 1, "one notice per profile and version");
     assert_eq!(changed.len(), 1);
     assert_eq!(changed[0].payload["version"], "2.1.400");
-    assert_eq!(changed[0].payload["previous"], "2.1.330");
-    assert_eq!(changed[0].payload["verifiedVersion"], "2.1.330");
+    assert_eq!(changed[0].payload["previous"], "2.1.331");
+    assert_eq!(changed[0].payload["verifiedVersion"], "2.1.331");
     // Another profile of the same CLI hears it too, once.
     let other = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&newer, &other, None, Some(h.trusted()));
@@ -292,7 +292,38 @@ async fn a_changed_cli_version_gives_one_notice_per_profile_and_version() {
     chat.send(text("hello")).await.unwrap();
     rec.next_kind(at, EventKind::TurnCompleted).await;
     let notice = rec.seen.iter().find(|e| e.payload["code"] == "cliVersionChanged").unwrap();
-    assert_eq!(notice.payload["message"], "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330");
+    assert_eq!(notice.payload["message"], "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.331");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// F1: a user still on 2.1.330 (the gate admits it) gets no notice without a record, and
+/// their update to the verified 2.1.331 moves the record without one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_older_admitted_cli_and_its_update_to_the_verified_one_give_no_notice() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_VERSION", "2.1.330")).await;
+    let profile = h.signed_in_profile().await;
+    let notices = |rec: &Recorder| rec.seen.iter().filter(|e| e.payload["code"] == "cliVersionChanged").count();
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(notices(&rec), 0, "nothing updated");
+    assert!(!rec.seen.iter().any(|e| e.kind == EventKind::CliVersionChanged));
+    let record = h.adapter.cli_report(&profile.id).expect("recorded at the init");
+    assert_eq!(record.cli_version, "2.1.330");
+    stop_and_check(&h, &chat, &mut rec).await;
+
+    let newer = h.with_options(Options::default());
+    newer.seed_cli_report(&profile.id, record);
+    let (chat, mut rec) = h.open_chat(&newer, &profile, None, Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    let changed = rec.next_kind(from, EventKind::CliVersionChanged).await;
+    assert_eq!((&changed.payload["previous"], &changed.payload["version"]), (&"2.1.330".into(), &"2.1.331".into()));
+    assert_eq!(notices(&rec), 0, "an update to the verified version is no news");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

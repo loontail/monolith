@@ -297,7 +297,7 @@ fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests(
     assert_eq!(r["fast_mode_state"], "off");
     assert_eq!(r["account"]["subscriptionType"], "pro");
     assert_eq!(r["account"]["apiKeySource"], "none");
-    assert_eq!(r["claude_code_version"], "2.1.330");
+    assert_eq!(r["claude_code_version"], "2.1.331");
 
     // A repeated initialize while a card is open lists it again.
     chat.user("perm", Some(UUID_A));

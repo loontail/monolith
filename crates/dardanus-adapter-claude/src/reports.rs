@@ -8,9 +8,11 @@
 //!   another version, a gated request is refused as `notOffered`, as before
 //!   (`structured::control`).
 //! - **The CLI-version notice** (brief §8.2): when an init reports a version other than the
-//!   one the profile reported last (or, without a record, other than
-//!   [`VERIFIED_CLI_VERSION`]), the chat gets one notice and a `cliVersionChanged` event.
-//!   The record is updated at once, so the notice comes once per profile and version.
+//!   one the profile reported last (or, without a record, one newer than
+//!   [`VERIFIED_CLI_VERSION`]), the chat gets a `cliVersionChanged` event, and one notice
+//!   while that version is newer than the verified one ([`newer_than_verified`]): an older
+//!   version the gate admits has nothing to re-verify, and an update to the verified one is
+//!   no news. The record is updated at once, so the notice comes once per profile and version.
 //!
 //! The desktop keeps each record in its settings (`profile.cli.<id>`, beside the model
 //! catalog) and seeds it here before a chat of the profile runs; everything after that
@@ -22,8 +24,11 @@ use std::sync::Mutex;
 use dardanus_core::ProfileId;
 use serde::{Deserialize, Serialize};
 
-/// The Claude Code version Dardanus was verified with (the notice names it).
-pub const VERIFIED_CLI_VERSION: &str = "2.1.330";
+use crate::detect::Version;
+
+/// The Claude Code version Dardanus was verified with (the notice names it; V1,
+/// docs/research/discovery-2026-11-22/spike-v1.md).
+pub const VERIFIED_CLI_VERSION: &str = "2.1.331";
 
 /// Most capabilities a record keeps (2.1.330 reports 22).
 const MAX_CAPABILITIES: usize = 200;
@@ -59,12 +64,21 @@ impl CliReport {
     }
 }
 
-/// Whether an init that reports `version` gets the CLI-version notice, given the profile's
-/// record before it.
+/// Whether an init that reports `version` is a change, given the profile's record before it
+/// (`cliVersionChanged`).
 pub fn version_changed(previous: Option<&CliReport>, version: &str) -> bool {
     match previous {
         Some(p) => p.cli_version != version,
-        None => version != VERIFIED_CLI_VERSION,
+        None => newer_than_verified(version),
+    }
+}
+
+/// Whether `version` is newer than [`VERIFIED_CLI_VERSION`] (the notice asks to re-verify);
+/// one that cannot be read as `x.y.z` counts as newer.
+pub fn newer_than_verified(version: &str) -> bool {
+    match (Version::parse(version), Version::parse(VERIFIED_CLI_VERSION)) {
+        (Some(v), Some(verified)) => v > verified,
+        _ => version != VERIFIED_CLI_VERSION,
     }
 }
 
@@ -125,7 +139,23 @@ mod tests {
         let b = ProfileId::new("bbbb2222");
         reports.seed(&b, CliReport::new("2.1.330", &caps).unwrap());
         assert!(reports.get(&b).unwrap().offers("interrupt_cancel_queued_v1"));
-        assert_eq!(version_notice("2.1.400"), "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330");
+        assert_eq!(version_notice("2.1.400"), "Claude Code updated to 2.1.400; Dardanus was verified with 2.1.331");
+    }
+
+    /// V1 moved the verified version to 2.1.331 while the gate stays at 2.1.330: a user who is
+    /// still on 2.1.330 hears nothing (nothing updated), and their update to 2.1.331 is a
+    /// change without a notice.
+    #[test]
+    fn a_user_on_an_older_admitted_version_gets_no_notice() {
+        assert_eq!(VERIFIED_CLI_VERSION, "2.1.331");
+        assert!(Version::parse(VERIFIED_CLI_VERSION).unwrap().meets_gate());
+        assert!(!version_changed(None, "2.1.330"));
+        assert!(!newer_than_verified("2.1.330") && !newer_than_verified("2.1.331"));
+        assert!(newer_than_verified("2.1.332") && newer_than_verified("2.2.0") && newer_than_verified("3.0"));
+        let old = CliReport::new("2.1.330", &[]).unwrap();
+        assert!(!version_changed(Some(&old), "2.1.330"));
+        assert!(version_changed(Some(&old), "2.1.331"), "the record follows");
+        assert!(version_changed(Some(&old), "2.1.400"));
     }
 
     #[test]

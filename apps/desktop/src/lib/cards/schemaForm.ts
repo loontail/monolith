@@ -30,6 +30,8 @@ export interface FormField {
   multiline: boolean;
   /** For email/uri/date fields: the input type hint. */
   format: string | null;
+  /** A choice that also takes the user's own words (`anyOf` of an enum and a string). */
+  freeText: { maxLength: number | null } | null;
   defaultValue: FieldValue | null;
 }
 
@@ -60,8 +62,22 @@ const asStr = (v: Value | undefined): string | null => (typeof v === 'string' ? 
 const asNum = (v: Value | undefined): number | null =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
+/**
+ * A choice that also takes the user's own words: exactly an `anyOf` of a string enum and a
+ * plain string (a question's form, mapper.rs `question_form`). Returns the two variants.
+ */
+function freeTextOf(schema: Obj): { choice: Obj; own: Obj } | null {
+  const variants = Array.isArray(schema.anyOf) && schema.anyOf.length === 2 ? schema.anyOf : null;
+  const [choice, own] = (variants ?? []).map((v) => asObj(v));
+  if (!choice || !own || !Array.isArray(choice.enum)) return null;
+  return own.type === 'string' && own.enum === undefined && own.const === undefined ? { choice, own } : null;
+}
+
 /** Choices from `enum` (+ `enumNames`, `x-optionDescriptions`) or `oneOf`/`anyOf` consts. */
 function choicesOf(schema: Obj): Choice[] | null {
+  const free = freeTextOf(schema);
+  if (free)
+    return choicesOf({ 'x-optionDescriptions': schema['x-optionDescriptions'] ?? null, ...free.choice });
   const descriptions = Array.isArray(schema['x-optionDescriptions']) ? schema['x-optionDescriptions'] : [];
   if (Array.isArray(schema.enum)) {
     const names = Array.isArray(schema.enumNames) ? schema.enumNames : [];
@@ -107,9 +123,14 @@ function fieldOf(key: string, raw: Value, required: boolean): FormField {
     minItems: asNum(schema.minItems),
     multiline: false,
     format: asStr(schema.format),
+    freeText: null,
     defaultValue: null,
   };
   const type = asStr(schema.type);
+  const freeText = (s: Obj): FormField['freeText'] => {
+    const free = freeTextOf(s);
+    return free && { maxLength: asNum(free.own.maxLength) };
+  };
   const choices = choicesOf(schema);
   if ((type === 'string' || type === null) && choices) {
     const def = asStr(schema.default);
@@ -117,19 +138,32 @@ function fieldOf(key: string, raw: Value, required: boolean): FormField {
       ...base,
       kind: 'choice',
       choices,
+      freeText: freeText(schema),
       defaultValue: def !== null && choices.some((c) => c.value === def) ? def : null,
     };
   }
   if (type === 'array') {
     const items = asObj(schema.items);
-    const itemChoices = items && (asStr(items.type) ?? 'string') === 'string' ? choicesOf(items) : null;
+    // The descriptions sit on the property, beside `items`.
+    const described: Obj | null = items && {
+      'x-optionDescriptions': schema['x-optionDescriptions'] ?? null,
+      ...items,
+    };
+    const itemChoices =
+      described && (asStr(described.type) ?? 'string') === 'string' ? choicesOf(described) : null;
     if (!itemChoices) return base;
     const def = Array.isArray(schema.default)
       ? schema.default.filter(
           (v): v is string => typeof v === 'string' && itemChoices.some((c) => c.value === v),
         )
       : null;
-    return { ...base, kind: 'multiChoice', choices: itemChoices, defaultValue: def };
+    return {
+      ...base,
+      kind: 'multiChoice',
+      choices: itemChoices,
+      freeText: items ? freeText(items) : null,
+      defaultValue: def,
+    };
   }
   if (type === 'string') {
     return {

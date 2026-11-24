@@ -15,6 +15,7 @@ import {
   interactionCard,
   permissionCard,
   planCard,
+  questionCard,
   ruleCard,
   subagentCard,
 } from '$lib/dev/mocks/cards';
@@ -41,6 +42,7 @@ import {
   QUESTION_FREE_TEXT_VERIFIED,
   withOtherAnswers,
 } from './model';
+import { formModel } from './schemaForm';
 
 const NOW = 1_800_000_000_000;
 const entry = (request: InteractionRequest, extra: Partial<CardEntry> = {}): CardEntry => ({
@@ -398,13 +400,48 @@ describe('plans (ux-audit P1-6)', () => {
     expect(planApproval(own, 'acceptEdits')).toEqual({ optionId: 'approve-mode-0', thenMode: null });
   });
 
-  it('free text after "Other…" waits for V1 (QUESTION_FREE_TEXT_VERIFIED)', () => {
-    expect(QUESTION_FREE_TEXT_VERIFIED).toBe(false);
-    expect(withOtherAnswers({ q0: 'WebGL' }, { q0: 'Canvas 2D' })).toEqual({ q0: 'WebGL' });
-    expect(withOtherAnswers({ q0: 'WebGL', q1: ['vitest'] }, { q0: ' Canvas 2D ', q1: '' }, true)).toEqual({
+  it('free text after "Other…" goes as the answer (V1, QUESTION_FREE_TEXT_VERIFIED)', () => {
+    expect(QUESTION_FREE_TEXT_VERIFIED).toBe(true);
+    expect(withOtherAnswers({ q0: 'WebGL' }, { q0: 'Canvas 2D' }, false)).toEqual({ q0: 'WebGL' });
+    expect(withOtherAnswers({ q0: 'WebGL', q1: ['vitest'] }, { q0: ' Canvas 2D ', q1: '' })).toEqual({
       q0: 'Canvas 2D',
       q1: ['vitest'],
     });
+    // Where several may be picked, the own words join them.
+    expect(withOtherAnswers({ q1: ['vitest'] }, { q1: 'playwright' })).toEqual({
+      q1: ['vitest', 'playwright'],
+    });
+    expect(withOtherAnswers({}, { q1: 'playwright' })).toEqual({ q1: 'playwright' });
+  });
+
+  it("a question's form offers its labels and the user's own words (F1)", () => {
+    const own = { type: 'string', minLength: 1, maxLength: 4000 };
+    const labels = (...l: string[]) => ({ anyOf: [{ type: 'string', enum: l }, own] });
+    const model = formModel({
+      type: 'object',
+      properties: {
+        q0: { ...labels('Red', 'Blue'), title: 'Which color?', 'x-optionDescriptions': ['Bold', 'Calm'] },
+        q1: { type: 'array', items: labels('a', 'b'), minItems: 1, 'x-optionDescriptions': ['A', ''] },
+        q2: { type: 'string', enum: ['x'] },
+      },
+      required: ['q0', 'q1', 'q2'],
+    });
+    expect(model.supported).toBe(true);
+    expect(model.fields.map((f) => [f.key, f.kind, f.freeText])).toEqual([
+      ['q0', 'choice', { maxLength: 4000 }],
+      ['q1', 'multiChoice', { maxLength: 4000 }],
+      ['q2', 'choice', null],
+    ]);
+    expect(model.fields[0]?.choices).toEqual([
+      { value: 'Red', label: 'Red', description: 'Bold' },
+      { value: 'Blue', label: 'Blue', description: 'Calm' },
+    ]);
+    expect(model.fields[1]?.choices[0]?.description).toBe('A');
+    // The card shows the field under each question that takes the user's own words.
+    const card = html(entry(questionCard('s1', NOW)));
+    expect(card).toContain('data-question-other="q0"');
+    expect(card).toContain('data-question-other="q1"');
+    expect(card).not.toContain('data-card-note');
   });
 });
 

@@ -17,7 +17,7 @@ use crate::settings::{self, Plugin};
 use crate::transcript::Transcript;
 use crate::turn::{self, ToolPlan};
 
-pub const DEFAULT_VERSION: &str = "2.1.330";
+pub const DEFAULT_VERSION: &str = "2.1.331";
 
 pub fn version() -> String {
     std::env::var("FAKE_CLAUDE_VERSION").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| DEFAULT_VERSION.into())

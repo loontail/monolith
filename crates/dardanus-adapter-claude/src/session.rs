@@ -808,6 +808,7 @@ impl Shared {
                         managed_rules_only: self.options.managed_rules_only,
                         bypass_available: self.options.bypass_available,
                         choose_scope: false,
+                        question_free_text: false,
                     };
                     match mapper::map_decision(&event, &body, &ctx) {
                         Some(pending) => {

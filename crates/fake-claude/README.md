@@ -17,7 +17,7 @@ Phase 1 is a skeleton. Later phases add recorded, scrubbed payloads from `fixtur
 
 | Invocation | Behaviour |
 |---|---|
-| `--version`, `-v` | Prints `2.1.330 (Claude Code)` (`FAKE_CLAUDE_VERSION` overrides the number). |
+| `--version`, `-v` | Prints `2.1.331 (Claude Code)` (`FAKE_CLAUDE_VERSION` overrides the number). |
 | `auth status [--json\|--text]` | JSON by default: `loggedIn`, `authMethod`, `configDirectory`, `loginExpiresAt`, in that order. `configDirectory` is `CLAUDE_CONFIG_DIR`, else `%USERPROFILE%\.claude`. `loginExpiresAt` is an ISO time one year ahead for `claude.ai` and `null` otherwise. Exits 0 when signed in, 1 when not. |
 | `agents --json [--all] [--cwd <p>]` | Prints `[]`, or echoes the file named by `FAKE_CLAUDE_AGENTS` verbatim. `--all` and `--cwd` are accepted but not applied. Any option placed before `agents` fails with `error: unknown option '<opt>'`, as in the real CLI. Without `--json`: exit 1 (no agent view). |
 | `mcp login [--no-browser] <name>` | A simulated OAuth sign-in to an MCP server of the current set (`FAKE_CLAUDE_MCP` plus the cwd's `.mcp.json`) whose transport is `http`, `sse` or `claudeai-proxy`; see [MCP servers](#mcp-servers). An unknown name exits 1 with `No MCP server found with name: <name>`, a stdio server with `... does not use OAuth`. Options before `mcp` fail with `error: unknown option '<opt>'`, as for `agents`. |
@@ -429,7 +429,7 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 | Variable | Effect |
 |---|---|
 | `FAKE_CLAUDE_LOG` | Debug log path (JSON Lines). It records argv, the parsed flags, the names of all environment variables, and the values of `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_TMPDIR`, `TERM`, `COLORTERM`, `TERM_PROGRAM` and `TERM_PROGRAM_VERSION`. It also records the session, every hook call (status, header names, no values), the probe result, every OSC 7501 report and turn events. |
-| `FAKE_CLAUDE_VERSION` | Version number for `--version`, init and the statusline (default `2.1.330`). |
+| `FAKE_CLAUDE_VERSION` | Version number for `--version`, init and the statusline (default `2.1.331`). |
 | `FAKE_CLAUDE_AUTH` | `claude.ai` (default), `none` (logged out), `api_key`, or any other `authMethod` string. |
 | `FAKE_CLAUDE_AUTH_DELAY_MS` | `auth status` sleeps this long before it answers (at most 120 s; a slow token refresh). |
 | `FAKE_CLAUDE_AGENTS` | File echoed by `agents --json`. |

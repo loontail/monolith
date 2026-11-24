@@ -137,8 +137,9 @@ impl ChatShared {
 
     /// One init's capabilities and version: the control client gates on them from now on,
     /// the profile's record takes them, and a version the profile has not reported before
-    /// (or, without a record, one other than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
-    /// one notice and a `cliVersionChanged` event (brief §8.2; once per profile and version).
+    /// (or, without a record, one newer than [`crate::reports::VERIFIED_CLI_VERSION`]) gives
+    /// a `cliVersionChanged` event, with one notice while it is newer than the verified one
+    /// (brief §8.2; once per profile and version).
     pub(super) fn note_init(
         &self,
         proc: &Proc,
@@ -156,16 +157,18 @@ impl ChatShared {
         }
         let version = report.cli_version;
         tracing::info!(session = %self.id, %profile, version, "Claude Code reports another version");
-        out.push(app_event(
-            &self.id,
-            EventKind::Notification,
-            json!({
-                "message": crate::reports::version_notice(&version),
-                "level": "notice",
-                "source": "dardanus",
-                "code": "cliVersionChanged",
-            }),
-        ));
+        if crate::reports::newer_than_verified(&version) {
+            out.push(app_event(
+                &self.id,
+                EventKind::Notification,
+                json!({
+                    "message": crate::reports::version_notice(&version),
+                    "level": "notice",
+                    "source": "dardanus",
+                    "code": "cliVersionChanged",
+                }),
+            ));
+        }
         out.push(app_event(
             &self.id,
             EventKind::CliVersionChanged,
