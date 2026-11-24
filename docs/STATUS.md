@@ -207,6 +207,11 @@ Gate green (12/12) at c778747.
 - **W3-03 (bypass in worktree chats):** `E:\workspace\dardanus-wt\w3-03`. No commits yet, 8 files changed but not committed. It was mid-way through `set_permission_mode` in `control.rs`. Port 1479/9279.
 - **W2-10 (background work):** `E:\workspace\dardanus-wt\w2-10`. It had just started and nothing is changed. Port 1481/9281.
 
+Started early from wave 3, because they don't depend on the rest of wave 2:
+- **W3-04 (per-chat accounts):** `w3-04`, ports 1483/9283.
+- **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
+- **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
+
 Rules each resumed agent must get:
 - never use `git stash`;
 - add new commands to `ipc/acl_commands.rs`;
