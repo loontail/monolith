@@ -17,6 +17,7 @@ import { composer } from './composer';
 import { extensions } from './extensions';
 import { library } from './library';
 import { lsp } from './lsp';
+import { mcpLibrary } from './mcpLibrary';
 import { notices } from './notices';
 import { permissions } from './permissions';
 import { policy } from './policy';
@@ -72,6 +73,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   lsp,
   // W4-06: the extension library of an account (its own port, $lib/library/port).
   library,
+  // W4-07: its MCP servers and registries (their own port, $lib/library/mcpPort).
+  mcpLibrary,
   // W4-08b: the browser pane (its own port, $lib/browser/port).
   browser: browserMocks,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).

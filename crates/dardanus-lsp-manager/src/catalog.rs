@@ -325,13 +325,17 @@ fn hex64(s: &str) -> bool {
 
 /// The host (and port, when not 443) of an `https://` URL; `None` for anything else.
 pub fn https_host(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("https://")?;
+    authority_host(url.strip_prefix("https://")?, "443")
+}
+
+/// The host (with a port other than `default_port`) of a URL's text after its scheme.
+pub fn authority_host(rest: &str, default_port: &str) -> Option<String> {
     let authority = rest.split(['/', '?', '#']).next()?;
     if authority.is_empty() || authority.contains('@') {
         return None;
     }
     let lower = authority.to_ascii_lowercase();
-    Some(lower.strip_suffix(":443").map(str::to_string).unwrap_or(lower))
+    Some(lower.strip_suffix(&format!(":{default_port}")).map(str::to_string).unwrap_or(lower))
 }
 
 /// The hosts each source kind may use (reviewed; the tests over the real catalog check every

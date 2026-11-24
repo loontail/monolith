@@ -503,23 +503,36 @@ export interface ExtensionsPort {
   /** -> `session_extensions_view(sessionId, opened)`: the answer arrives as `mcpStatusChanged`. */
   view(sessionId: SessionId, opened: boolean): Promise<Result<McpRead>>;
   /**
-   * -> `session_mcp_toggle(sessionId, server, enabled)`: the server off or on for this chat
-   * (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off / on).
+   * -> `session_mcp_toggle(sessionId, server, enabled, ownSetupConfirmed)`: the server off or on
+   * for this chat (W3-02b; its next starts), and live while `MCP_TOGGLE_LIVE` (W3-02a's Turn off /
+   * on). Refused with `ownSetupConfirm` on the adopted default login until confirmed (D5).
    */
-  toggle(sessionId: SessionId, server: string, enabled: boolean): Promise<Result<ChoiceAnswer>>;
+  toggle(
+    sessionId: SessionId,
+    server: string,
+    enabled: boolean,
+    ownSetupConfirmed: boolean,
+  ): Promise<Result<ChoiceAnswer>>;
   /** -> `session_mcp_reconnect(sessionId, server)`. */
   reconnect(sessionId: SessionId, server: string): Promise<Result<McpRead>>;
   /**
    * -> `session_mcp_sign_in(…, 'browser', …)`: `claude mcp login <server>`; the CLI opens the
-   * browser. Nothing reads or relays codes or tokens.
+   * browser. Nothing reads or relays codes or tokens. On the adopted default login it is refused
+   * (`ownSetupConfirm`) until the user confirmed that it changes their own setup (D5).
    */
   signIn(
     sessionId: SessionId,
     server: string,
+    ownSetupConfirmed: boolean,
     onEvent: (event: McpSignInEvent) => void,
   ): Promise<Result<SignInHandle>>;
   /** The fallback: the same sign-in in an embedded console (`session_mcp_sign_in(…, 'console', …)`). */
-  signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
+  signInConsole(
+    sessionId: SessionId,
+    server: string,
+    ownSetupConfirmed: boolean,
+    size: TerminalSize,
+  ): Promise<Result<TerminalSource>>;
   /** -> `session_extensions_choose(sessionId, change)`: one per-chat choice, a click (W3-02b). */
   choose(sessionId: SessionId, change: ExtensionChange): Promise<Result<ChoiceAnswer>>;
   /**

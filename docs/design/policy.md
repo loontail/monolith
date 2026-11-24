@@ -38,7 +38,7 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 | `permissions.denyInsteadOfPrompting` | `true` | managed or the profile's settings | `noPrompts`: a chat notice that no cards appear; AskUserQuestion and plan tools unavailable | W2-05, W2-06 |
 | `allowManagedHooksOnly` | `true` | managed | `noHookRoute`: no Elicitation hook route; a structured chat loads no plugin (no `--plugin-dir`, no bridge address or token) and takes MCP elicitations as `elicitation` control requests (ADR 0016) | W3-07 |
 | `disableAllHooks` | `true` | managed | `noHookRoute` (as above) | W3-07 |
-| `strictPluginOnlyCustomization` | `true` or a non-empty list | managed | `extensionsReadOnly`: plugins and skills read-only in a chat; every plugin and marketplace change of the library refused (`policyLocked`) before anything runs | W3-02b, W4-06 |
+| `strictPluginOnlyCustomization` | `true` or a non-empty list | managed | `extensionsReadOnly`: plugins and skills read-only in a chat; every plugin and marketplace change of the library refused (`policyLocked`) before anything runs. `true` or with `"mcp"`: no MCP server is added either (`pluginsOnly`, below) | W3-02b, W4-06, W4-07 |
 | `enabledPlugins` | an object | managed | `extensionsReadOnly` | W3-02b, W4-06 |
 | `managed-mcp.json` | the file exists | managed folder | `mcpRestricted`: `--mcp-config` blocked or filtered | W4-07, W5-01, W5-06 |
 | `managedMcpServers` | set | managed | `mcpRestricted` | W4-07, W5-01, W5-06 |
@@ -49,7 +49,24 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 | `enforceAnthropicSignIn` | `true` | admin | `signInEnforced`: shown | W2-12 |
 | `policyHelper` | set | managed | `unknownManaged`: policy may apply | W2-12 |
 
-Tests: one per key in `policy.rs` over fixture files in a temporary managed folder and a fake registry; the ranking, drop-ins, merge, caps, the never-read names, "reading writes nothing" and the log capture beside them. Spawn behaviour in `crates/runtime-tests/tests/structured_policy.rs`; the library's refusal in `tests/library.rs` (W4-06).
+Tests: one per key in `policy.rs` over fixture files in a temporary managed folder and a fake registry; the ranking, drop-ins, merge, caps, the never-read names, "reading writes nothing" and the log capture beside them. Spawn behaviour in `crates/runtime-tests/tests/structured_policy.rs`; the library's refusals in `tests/library.rs` (W4-06) and `tests/library_mcp.rs` (W4-07).
+
+## MCP servers, one at a time (W4-07)
+
+`policy::mcp_verdict(config, inputs, candidate)` says whether the library may add one server, with the same reader, sources and ranking; the values stay in memory. A view's `mcpRestricted` only says that some rule exists. In the order the CLI checks (pages/managed-mcp.md):
+
+| Code | When |
+|---|---|
+| `exclusive` | `managed-mcp.json` is deployed |
+| `pluginsOnly` | `strictPluginOnlyCustomization` is `true` or names `"mcp"` (the applied managed source) |
+| `denied` | a `deniedMcpServers` entry of any admin source (also one below the selected source), of the user's or of the project's settings matches by name, command or URL |
+| `notAllowed` | an `allowedMcpServers` list exists and nothing in it matches. The managed list (all of them under `merge`) plus the user's and the project's own; with `allowManagedMcpServersOnly` in any admin source, only the highest-ranked managed one. A `serverName` counts only when the list has no entry of the server's own kind |
+
+- URL patterns as documented: `*` anywhere, the host without case, no port means the default port (every port when the host has a `*`), no path means any path. A deny entry also matches the path without the query.
+- A `${VAR}` in an entry is not expanded: in a deny entry it matches anything, in an allow entry nothing. A server whose own URL or argument has one is denied by any entry of its kind and allowed by none.
+- `managedMcpServers`: does not block an add (theirs wins; a note says so), and a server of such a name is not removed from here (`managed`).
+- An admin document that cannot be read, or a `policyHelper`, makes the verdict unknown: the dialog says so and the CLI decides.
+- A block by the user's own or the project's settings is named as theirs, not as the organization's.
 
 ## When the policy is read
 

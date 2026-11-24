@@ -51,7 +51,7 @@ fn set_offered(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
 }
 
 /// The account, refused once it was removed.
-fn account(rt: &Runtime, id: &ProfileId) -> Result<Profile, CommandError> {
+pub(crate) fn account(rt: &Runtime, id: &ProfileId) -> Result<Profile, CommandError> {
     let profile = get_profile(rt, id)?;
     if is_removed(rt, id) {
         return Err(CommandError::refused("profileRemoved", "the account was removed"));
@@ -65,7 +65,7 @@ fn project(rt: &Runtime, id: &ProjectId) -> Result<Project, CommandError> {
 
 /// Where a command runs (blocking): the project's folder while its trust matches
 /// (`trustRequired` otherwise), else the account's own.
-fn folder(rt: &Runtime, project_id: Option<&ProjectId>) -> Result<ExtFolder, CommandError> {
+pub(crate) fn folder(rt: &Runtime, project_id: Option<&ProjectId>) -> Result<ExtFolder, CommandError> {
     match project_id {
         None => Ok(ExtFolder::Account),
         Some(id) => {

@@ -20,6 +20,7 @@ mod library;
 mod links;
 mod logging;
 mod lsp_manager;
+mod mcp_library;
 mod navigation;
 mod notifications;
 mod office;
@@ -30,6 +31,7 @@ mod policy;
 mod profiles;
 mod projects;
 mod quit;
+mod registry;
 mod runtime;
 mod sessions;
 mod settings;
@@ -175,6 +177,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
+        // MCP registries (W4-07): off until the user turns one on; a request is a click.
+        .manage(Arc::new(registry::Registries::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(git_view)

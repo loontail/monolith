@@ -37,6 +37,7 @@ import {
   type LibraryPlugin,
   type LibraryPort,
 } from './port';
+import { READ_MS } from '$lib/gate.svelte';
 import { LibraryStore } from './store.svelte';
 
 /** The library components' sources, for the scans below. */
@@ -200,8 +201,14 @@ function fakePort(over: { ownSetup?: boolean; policyLocked?: boolean; open?: Par
 }
 type Fake = ReturnType<typeof fakePort>;
 
-function store(port: Fake, chatRuns = false) {
-  return new LibraryStore({ port: () => port, chatRuns: () => chatRuns });
+/** A clock on which every look is a second later: each button was there to be read. */
+function slow(): () => number {
+  let t = 0;
+  return () => (t += 1_000);
+}
+
+function store(port: Fake, chatRuns = false, now = slow()) {
+  return new LibraryStore({ port: () => port, chatRuns: () => chatRuns, now });
 }
 /** Every call of the port that runs the CLI. */
 const cliCalls = (p: Fake) =>
@@ -220,6 +227,106 @@ const install = (over: Partial<Extract<LibraryAction, { kind: 'install' }>> = {}
 afterEach(() => {
   library.close();
   useLibraryPort(ipcLibraryPort);
+});
+
+describe('a click sequence never answers the next question (D5)', () => {
+  /** What stands where the dialog's button stands, pressed like the browser reports it. */
+  function pressed(s: LibraryStore) {
+    return (detail: number) => {
+      const event = { isTrusted: true, detail };
+      return s.flow?.phase === 'ownSetup' ? s.confirmOwnSetup(event) : s.confirm(event);
+    };
+  }
+
+  // Counted as one gesture by the browser (detail 2), or (a slower one) as two single clicks.
+  it.each([60, 250, 500, READ_MS - 1].flatMap((gap) => [2, 1].map((second) => ({ gap, second }))))(
+    'a double-click $gap ms apart (detail $second) stops at the question',
+    async ({ gap, second }) => {
+      let now = 5_000;
+      const port = fakePort({ ownSetup: true });
+      const s = store(port, false, () => now);
+      await s.show('default');
+      await s.plan(install({ id: 'lint-rules@acme-tools' }));
+      const press = pressed(s);
+      // The dialog has just opened: the rest of the click that opened it runs nothing.
+      await press(2);
+      expect(s.flow?.phase).toBe('review');
+      now += READ_MS;
+      await press(1);
+      now += gap;
+      await press(second);
+      expect(s.flow?.phase).toBe('ownSetup');
+      expect(port.run).not.toHaveBeenCalled();
+      // A third click of the same gesture, however late, is not an answer either.
+      now += READ_MS;
+      await press(3);
+      expect(port.run).not.toHaveBeenCalled();
+      await press(1);
+      expect(port.run).toHaveBeenCalledTimes(1);
+      expect(port.run).toHaveBeenLastCalledWith('default', null, expect.anything(), false, true);
+    },
+  );
+
+  it('a double-click on “Change it” does not accept the command it then shows', async () => {
+    let now = 5_000;
+    const port = fakePort({ ownSetup: true });
+    port.run.mockResolvedValue(ok(outcome({ ok: false, outcome: 'failed', shownCommand: shown() })));
+    const s = store(port, false, () => now);
+    await s.show('default');
+    await s.plan(install());
+    const press = pressed(s);
+    now += READ_MS;
+    await press(1);
+    now += READ_MS;
+    await press(1);
+    expect(s.flow?.phase).toBe('shown');
+    now += 200;
+    await press(2);
+    await press(1);
+    expect(s.flow?.phase).toBe('shown');
+    expect(port.run).toHaveBeenCalledTimes(1);
+    // And accepting it asks once more, which a double-click does not answer.
+    now += READ_MS;
+    await press(1);
+    now += 200;
+    await press(2);
+    expect(s.flow?.phase).toBe('ownSetup');
+    expect(port.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('a double-click on Save does not answer the question of a plugin’s options', async () => {
+    let now = 5_000;
+    const port = fakePort({ open: { ownSetup: true }, ownSetup: true });
+    const s = store(port, false, () => now);
+    await s.show('default');
+    await s.openOptions('formatter@acme-tools', null, user);
+    const save = (detail: number) => s.saveOptions({ api_token: 'x' }, { isTrusted: true, detail });
+    await save(2);
+    expect(s.options?.phase).toBe('form');
+    now += READ_MS;
+    await save(1);
+    now += 250;
+    await save(2);
+    await save(1);
+    expect(s.options?.phase).toBe('ownSetup');
+    expect(port.saveOptions).not.toHaveBeenCalled();
+    now += READ_MS;
+    await save(1);
+    expect(port.saveOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('every such button is disabled until it was there, and the focus starts on the safe one', () => {
+    for (const name of ['ActionDialog', 'OptionsDialog']) {
+      const source = sourceOf(name);
+      expect(source, name).toContain('use:safeFocus={flow.phase}');
+      expect(source.match(/data-safe/gu), name).toHaveLength(1);
+    }
+    const runs =
+      /<Button(?:(?!<Button)[\s\S])*?onclick=\{\(e\) => void library\.(?:confirm|confirmOwnSetup|saveOptions)\(/gu;
+    const buttons = ['ActionDialog', 'OptionsDialog'].flatMap((n) => sourceOf(n).match(runs) ?? []);
+    expect(buttons).toHaveLength(5);
+    for (const b of buttons) expect(b).toContain('!flow.gate.armed');
+  });
 });
 
 describe('nothing runs before a click (C4, C12)', () => {
@@ -626,7 +733,7 @@ describe('the lists', () => {
   it('mark what changed outside Dardanus, and whether a chat ran meanwhile', async () => {
     const port = fakePort();
     let runs = false;
-    const s = new LibraryStore({ port: () => port, chatRuns: () => runs });
+    const s = new LibraryStore({ port: () => port, chatRuns: () => runs, now: slow() });
     await s.show('work');
     await s.load(user);
     expect(s.changes.size).toBe(0);

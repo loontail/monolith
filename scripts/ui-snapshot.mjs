@@ -84,6 +84,66 @@ const loadLibrary = async (page, account) => {
   await page.locator('[data-library-load]').click();
   await pause(page, 600);
 };
+/** MCP servers of an account's library, its registries, a search, an entry (W4-07). */
+const openServers = async (page, account) => {
+  await openLibrary(page, account);
+  await page.locator('[data-library-tab="servers"]').click();
+  await pause(page, 300);
+};
+const openRegistries = async (page, account) => {
+  await openServers(page, account);
+  await page.locator('[data-mcp-browse-open]').click();
+  await pause(page, 300);
+};
+const searchRegistry = async (page, account) => {
+  await openRegistries(page, account);
+  await page.locator('[data-mcp-search]').click();
+  await pause(page, 600);
+};
+const fillEntry = async (page, account) => {
+  await searchRegistry(page, account);
+  await page.locator('[data-mcp-entry-add="io.example/weather"]').click();
+  await page.locator('[data-mcp-input="env:WEATHER_API_KEY"] input').fill('not-a-real-value');
+  await pause(page, 300);
+};
+const reviewEntry = async (page, account) => {
+  await fillEntry(page, account);
+  await page.locator('[data-mcp-review]').click();
+  // Longer than the store's READ_MS: a click sooner runs nothing.
+  await pause(page, 800);
+};
+/**
+ * A double-click on a button that leads to "Change your own setup?" must stop at that question,
+ * as one gesture, with a slower click in the same place and with Enter held afterwards (D5).
+ * `asks` is the dialog at the question. Throws otherwise.
+ */
+const expectQuestionStays = async (page, button, asks) => {
+  const ready = () => page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
+  const here = async (what) => {
+    if (!(await page.locator(asks).count())) throw new Error(`the question did not stay: ${what}`);
+  };
+  await page.locator(button).waitFor();
+  await ready();
+  const box = await page.locator(button).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.dblclick(x, y);
+  await here('double-click');
+  await pause(page, 450);
+  await page.mouse.click(x, y);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Enter');
+  await pause(page, 1200);
+  await here('slow click and Enter');
+};
+/** One click on it moves the focus to the question's safe button. */
+const expectSafeFocus = async (page, button, asks) => {
+  await page.locator(button).waitFor();
+  await page.waitForFunction((sel) => document.querySelector(sel)?.disabled === false, button);
+  await page.locator(button).click();
+  await page.locator(asks).waitFor();
+  if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
+    throw new Error('the focus is not on the safe button');
+};
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
   await page.keyboard.press('Enter');
@@ -1056,6 +1116,48 @@ const SCENARIOS = {
     await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
     await pause(page, 2800);
   }),
+  // W4-07: a chat on the adopted default login asks once more before its MCP sign-in (D5).
+  'ext-signin-own-setup': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    const button = page.locator('[data-server="docs"] [data-server-action="signIn"]');
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await page.locator('[data-mcp-sign-in] [data-own-setup-run]').waitFor();
+    await pause(page, 1200);
+    if (!(await page.locator('[data-mcp-sign-in] [data-own-setup-run]').count()))
+      throw new Error('the question did not stay');
+  }),
+  // The same for a server's switch (D5): the question stays, with the focus on Cancel, and "Change
+  // it" turns the server off.
+  'ext-toggle-own-setup': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    const button = page.locator('[data-server="issue-tracker"] [data-server-action="turnOff"]');
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.dblclick(x, y);
+    const question = page.locator('[data-mcp-toggle-ask] [data-own-setup-run]');
+    await question.waitFor();
+    await pause(page, 300);
+    if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
+      throw new Error('the focus is not on the safe button');
+    await page.mouse.click(x, y);
+    await pause(page, 1200);
+    if (!(await question.count())) throw new Error('the question did not stay');
+    if (await page.locator('[data-server="issue-tracker"][data-off-in-chat]').count())
+      throw new Error('the server was turned off before the answer');
+  }),
+  'ext-toggle-own-setup-done': mock('demo,ext,ext-own-setup,open:m1,panel:extensions', async (page) => {
+    await pause(page, 1500);
+    await page.locator('[data-server="issue-tracker"] [data-server-action="turnOff"]').click();
+    const question = page.locator('[data-mcp-toggle-ask] [data-own-setup-run]');
+    await question.waitFor();
+    // "Change it" once it was there to be read (its own click).
+    await question.click();
+    await page.locator('[data-server="issue-tracker"][data-off-in-chat]').waitFor();
+  }),
   'ext-signin-failed': mock('demo,ext,ext-signin-fail,open:m1,panel:extensions', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-server="docs"] [data-server-action="signIn"]').click();
@@ -1613,6 +1715,29 @@ const SCENARIOS = {
     await page.locator('[data-library-run]').click();
     await pause(page, 500);
   }),
+  'library-own-setup-double-click': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await expectQuestionStays(page, '[data-library-run]', '[data-library-dialog="ownSetup"]');
+  }),
+  'library-own-setup-focus': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await expectSafeFocus(page, '[data-library-run]', '[data-library-dialog="ownSetup"]');
+  }),
+  'library-options-double-click': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await page.locator('[data-plugin-row="notes@acme-tools"]').getByRole('button', { name: 'Options' }).click();
+    await page.locator('[data-option="api_token"] input').fill('not-a-real-value');
+    await expectQuestionStays(page, '[data-options-save]', '[data-options-dialog="ownSetup"]');
+  }),
   'library-plugins': mock('demo,library', async (page) => {
     await loadLibrary(page);
     await page.locator('[data-library-tab="plugins"]').click();
@@ -1658,6 +1783,101 @@ const SCENARIOS = {
     await pause(page, 500);
     await page.locator('[data-library-tab="plugins"]').click();
     await pause(page, 300);
+  }),
+  // W4-07 (docs/design/extensions.md "MCP servers and registries"): the registries off and on;
+  // a search; an entry's values; what would run; done; by hand; a removal whose sign-out failed.
+  'mcp-registries-off': mock('demo,library', (page) => openRegistries(page)),
+  'mcp-registries': mock('demo,library,mcplib', (page) => searchRegistry(page)),
+  'mcp-entry': mock('demo,library,mcplib', (page) => fillEntry(page)),
+  'mcp-review': mock('demo,library,mcplib', (page) => reviewEntry(page)),
+  'mcp-review-container': mock('demo,library,mcplib', async (page) => {
+    await searchRegistry(page);
+    await page.locator('[data-mcp-entry-add="io.example/database"]').click();
+    await page.locator('[data-mcp-input="run:0:host_path"] input').fill('C:/data');
+    await page.locator('[data-mcp-input="run:1:dsn"] input').fill('not-a-real-value');
+    await page.locator('[data-mcp-review]').click();
+    await pause(page, 500);
+  }),
+  'mcp-done': mock('demo,library,mcplib', async (page) => {
+    await reviewEntry(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 700);
+    await page.locator('[data-mcp-reconnect]').click();
+    await pause(page, 400);
+  }),
+  'mcp-added': mock('demo,library,mcplib', async (page) => {
+    await reviewEntry(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 700);
+    await page.locator('[data-mcp-cancel]').click();
+    await page.locator('[data-mcp-back]').click();
+    await pause(page, 300);
+  }),
+  'mcp-by-hand': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-add-by-hand]').click();
+    await page.locator('[data-mcp-name]').fill('tracker');
+    await page.locator('[data-mcp-command]').fill('npx');
+    await page.locator('[data-mcp-args]').fill('-y\n@example/tracker@2.0.1');
+    await page.locator('[data-mcp-add-row="env"]').click();
+    await page.locator('[data-mcp-row-name]').fill('TRACKER_TOKEN');
+    await page.locator('[data-mcp-row-value]').fill('not-a-real-value');
+    await pause(page, 300);
+  }),
+  'mcp-literal-secret': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-library-project]').selectOption({ index: 1 });
+    await pause(page, 400);
+    await page.locator('[data-mcp-add-by-hand]').click();
+    await page.locator('[data-mcp-kind="remote"]').check();
+    await page.locator('[data-mcp-name]').fill('team-docs');
+    await page.locator('[data-mcp-url]').fill('https://mcp.docs.example.invalid/mcp');
+    await page.locator('[data-mcp-add-row="headers"]').click();
+    await page.locator('[data-mcp-row-name]').fill('Authorization');
+    await page.locator('[data-mcp-row-value]').fill('Bearer not-a-real-value');
+    await page.locator('[data-scope="project"]').check();
+    await page.locator('[data-mcp-review]').click();
+    await pause(page, 500);
+  }),
+  'mcp-blocked': mock('demo,library,mcplib,mcplib-blocked', (page) => reviewEntry(page)),
+  'mcp-own-setup': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 400);
+  }),
+  'mcp-own-setup-double-click': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await expectQuestionStays(page, '[data-mcp-run]', '[data-mcp-add-dialog="ownSetup"]');
+  }),
+  'mcp-own-setup-focus': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await expectSafeFocus(page, '[data-mcp-run]', '[data-mcp-add-dialog="ownSetup"]');
+  }),
+  'mcp-sign-in-double-click': mock('demo,accounts,library,mcplib', async (page) => {
+    await openServers(page, 'Claude Code (existing)');
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-sign-in="docs"]').click();
+    await expectQuestionStays(page, '[data-mcp-login-run]', '[data-mcp-login="ownSetup"]');
+  }),
+  'mcp-sign-in': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-sign-in="docs"]').click();
+    await pause(page, 400);
+  }),
+  'mcp-remove': mock('demo,library,mcplib,mcplib-signout', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-remove="docs"]').click();
+    await pause(page, 800);
+  }),
+  'mcp-remove-sign-out-failed': mock('demo,library,mcplib,mcplib-signout', async (page) => {
+    await SCENARIOS['mcp-remove'].run(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 600);
   }),
   'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
   'settings-lsp-download': mock('demo,lsp', async (page) => {

@@ -8,6 +8,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '$lib/components/ui/button/index.js';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
+  import { safeFocus } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { MessageKey } from '$lib/i18n/index.svelte';
   import { commandWords } from '$lib/library/model';
@@ -267,64 +268,69 @@
       {/if}
 
       <Dialog.Footer>
-        {#if flow.phase === 'done' && pluginChange}
+        <div class="contents" use:safeFocus={flow.phase}>
+          {#if flow.phase === 'done' && pluginChange}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={library.reloading}
+              onclick={(e) => void library.reloadChats(e)}
+              data-reload-chats
+            >
+              {#if library.reloading}<LoaderCircle class="size-3.5 animate-spin" />{/if}
+              {t('library.reload')}
+            </Button>
+          {/if}
+          {#if flow.phase === 'done' && flow.action.kind === 'install' && outcome?.unsetOptionCount}
+            <Button variant="outline" size="sm" onclick={configureNow} data-configure-now>
+              {t('library.plugin.configure')}
+            </Button>
+          {/if}
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            disabled={library.reloading}
-            onclick={(e) => void library.reloadChats(e)}
-            data-reload-chats
+            bind:ref={cancel}
+            disabled={flow.phase === 'running'}
+            onclick={() => library.cancelFlow()}
+            data-library-cancel
+            data-safe
           >
-            {#if library.reloading}<LoaderCircle class="size-3.5 animate-spin" />{/if}
-            {t('library.reload')}
+            {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
           </Button>
-        {/if}
-        {#if flow.phase === 'done' && flow.action.kind === 'install' && outcome?.unsetOptionCount}
-          <Button variant="outline" size="sm" onclick={configureNow} data-configure-now>
-            {t('library.plugin.configure')}
-          </Button>
-        {/if}
-        <Button
-          variant="ghost"
-          size="sm"
-          bind:ref={cancel}
-          disabled={flow.phase === 'running'}
-          onclick={() => library.cancelFlow()}
-          data-library-cancel
-        >
-          {t(flow.phase === 'done' || flow.phase === 'failed' ? 'common.close' : 'common.cancel')}
-        </Button>
-        {#if flow.phase === 'review' && preview && !preview.policyLocked}
-          <Button
-            size="sm"
-            variant={flow.action.kind === 'uninstall' || flow.action.kind === 'marketplaceRemove'
-              ? 'destructive'
-              : 'default'}
-            disabled={needsShare || flow.planning}
-            onclick={(e) => void library.confirm(e)}
-            data-library-run
-          >
-            {t('library.review.run')}
-          </Button>
-        {:else if flow.phase === 'ownSetup'}
-          <Button
-            variant="destructive"
-            size="sm"
-            onclick={(e) => void library.confirmOwnSetup(e)}
-            data-own-setup-run
-          >
-            {t('library.own.run')}
-          </Button>
-        {:else if shown && !shown.truncated}
-          <Button
-            variant="destructive"
-            size="sm"
-            onclick={(e) => void library.confirm(e)}
-            data-accept-command
-          >
-            {t('library.shownRun')}
-          </Button>
-        {/if}
+          {#if flow.phase === 'review' && preview && !preview.policyLocked}
+            <Button
+              size="sm"
+              variant={flow.action.kind === 'uninstall' || flow.action.kind === 'marketplaceRemove'
+                ? 'destructive'
+                : 'default'}
+              disabled={needsShare || flow.planning || !flow.gate.armed}
+              onclick={(e) => void library.confirm(e)}
+              data-library-run
+            >
+              {t('library.review.run')}
+            </Button>
+          {:else if flow.phase === 'ownSetup'}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void library.confirmOwnSetup(e)}
+              data-own-setup-run
+            >
+              {t('library.own.run')}
+            </Button>
+          {:else if shown && !shown.truncated}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!flow.gate.armed}
+              onclick={(e) => void library.confirm(e)}
+              data-accept-command
+            >
+              {t('library.shownRun')}
+            </Button>
+          {/if}
+        </div>
       </Dialog.Footer>
     {/if}
   </Dialog.Content>

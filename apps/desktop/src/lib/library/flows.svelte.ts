@@ -1,18 +1,11 @@
 // The library's two dialogs as state (W4-06): a change, and a plugin's options. The store
 // (store.svelte.ts) moves them from phase to phase; the components only show them.
 
+import { Gate } from '$lib/gate.svelte';
 import type { CommandError, ProjectId } from '$lib/runtime/types';
 import type { LibraryAction, LibraryOutcome, LibraryPreview, OptionsSaved, PluginOptions } from './port';
 
-/** What a click hands the store (a DOM event; tests pass `{ isTrusted: true }`). */
-export interface UserEvent {
-  readonly isTrusted: boolean;
-}
-
-/** The user's click, or nothing. */
-export function clicked(event: UserEvent | null | undefined): boolean {
-  return event?.isTrusted === true;
-}
+export { clicked, type UserEvent } from '$lib/gate.svelte';
 
 /** Where a change stands. */
 export type Phase = 'loading' | 'review' | 'ownSetup' | 'running' | 'shown' | 'done' | 'failed';
@@ -31,7 +24,12 @@ export class ActionFlow {
   /** The scope or an option was changed and its preview is on its way: nothing can run. */
   planning = $state(false);
 
-  constructor(action: LibraryAction, projectId: ProjectId | null) {
+  constructor(
+    action: LibraryAction,
+    projectId: ProjectId | null,
+    /** The button that runs it, or asks once more (a double-click never reaches the next). */
+    readonly gate = new Gate(),
+  ) {
     this.action = action;
     this.projectId = projectId;
   }
@@ -49,5 +47,6 @@ export class OptionsFlow {
   constructor(
     readonly id: string,
     readonly projectId: ProjectId | null,
+    readonly gate = new Gate(),
   ) {}
 }

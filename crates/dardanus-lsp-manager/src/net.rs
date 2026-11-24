@@ -1,4 +1,5 @@
-//! The manager's only network client (C12; ADR 0014).
+//! The manager's only network client (C12; ADR 0014). The MCP registry client (W4-07) shares
+//! it ([`Fetcher::for_registries`]): the same checks, plus plain `http://` to this computer.
 //!
 //! - HTTPS only, over the OS TLS stack (SChannel through native-tls) with the system roots;
 //!   no cookies, no compression, a plain `Dardanus/<version>` user agent, no other headers
@@ -20,7 +21,7 @@ use std::time::{Duration, Instant};
 use ureq::Agent;
 use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
 
-use crate::catalog::{banned_host, https_host};
+use crate::catalog::{authority_host, banned_host, https_host};
 use crate::grant::Grant;
 
 /// Redirect hops per fetch (GitHub's release downloads need one).
@@ -116,22 +117,50 @@ pub fn check_url(url: &str, hosts: &[String]) -> Result<String, NetError> {
     Ok(host)
 }
 
-/// Where a redirect from `from` to `location` goes, if it is a URL at all.
+/// The hosts a plain `http://` request may name (with any port): this computer only.
+pub fn is_loopback(host: &str) -> bool {
+    let name = match host.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(v6),
+        None => host.split(':').next().unwrap_or(host),
+    };
+    matches!(name, "localhost" | "127.0.0.1" | "::1")
+}
+
+/// [`check_url`] for a client that may also use plain `http://` on this computer.
+pub fn check_registry_url(url: &str, hosts: &[String]) -> Result<String, NetError> {
+    let Some(rest) = url.strip_prefix("http://") else { return check_url(url, hosts) };
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(NetError::BadRedirect);
+    }
+    let host = authority_host(rest, "80").ok_or(NetError::NotHttps)?;
+    if !is_loopback(&host) {
+        return Err(NetError::NotHttps);
+    }
+    if !hosts.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+        return Err(NetError::HostNotAllowed(host));
+    }
+    Ok(host)
+}
+
+/// Where a redirect from `from` to `location` goes, if it is a URL at all. A plain `http://`
+/// target is checked by the caller's URL check (it passes only on this computer).
 fn redirect_target(from: &str, location: &str) -> Result<String, NetError> {
     let location = location.trim();
     if location.starts_with("https://") {
         return Ok(location.to_string());
     }
+    let plain = from.starts_with("http://");
     if location.starts_with("http://") {
-        return Err(NetError::NotHttps);
+        return if plain { Ok(location.to_string()) } else { Err(NetError::NotHttps) };
     }
+    let scheme = if plain { "http://" } else { "https://" };
     if let Some(rest) = location.strip_prefix("//") {
-        return Ok(format!("https://{rest}"));
+        return Ok(format!("{scheme}{rest}"));
     }
     if location.starts_with('/') {
-        let rest = from.strip_prefix("https://").ok_or(NetError::NotHttps)?;
+        let rest = from.strip_prefix(scheme).ok_or(NetError::NotHttps)?;
         let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-        return Ok(format!("https://{authority}{location}"));
+        return Ok(format!("{scheme}{authority}{location}"));
     }
     Err(if location.contains("://") { NetError::NotHttps } else { NetError::BadRedirect })
 }
@@ -139,6 +168,10 @@ fn redirect_target(from: &str, location: &str) -> Result<String, NetError> {
 /// The HTTP client. Creating one makes no request.
 pub struct Fetcher {
     agent: Agent,
+    /// For plain `http://` on this computer (registries only): no proxy.
+    loopback: Option<Agent>,
+    /// Who asks, in log lines.
+    what: &'static str,
     requests: Arc<AtomicU64>,
 }
 
@@ -162,6 +195,27 @@ impl Fetcher {
         Fetcher::build(version, RootCerts::Specific(Arc::new(vec![root])), false)
     }
 
+    /// The MCP registry client (W4-07): as [`Fetcher::new`], and plain `http://` to this
+    /// computer for a registry the user runs on it. Nothing else differs.
+    pub fn for_registries(version: &str) -> Fetcher {
+        let mut f = Fetcher::new(version);
+        f.what = "mcp registries";
+        f.loopback = Some(
+            Agent::config_builder()
+                .https_only(false)
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .proxy(None)
+                .user_agent(format!("Dardanus/{version}"))
+                .max_response_header_size(64 << 10)
+                .timeout_connect(Some(Duration::from_secs(10)))
+                .timeout_recv_response(Some(Duration::from_secs(60)))
+                .build()
+                .new_agent(),
+        );
+        f
+    }
+
     fn build(version: &str, roots: RootCerts, env_proxy: bool) -> Fetcher {
         let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(roots).build();
         let builder = Agent::config_builder()
@@ -174,7 +228,12 @@ impl Fetcher {
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_recv_response(Some(Duration::from_secs(60)));
         let builder = if env_proxy { builder } else { builder.proxy(None) };
-        Fetcher { agent: builder.build().new_agent(), requests: Arc::new(AtomicU64::new(0)) }
+        Fetcher {
+            agent: builder.build().new_agent(),
+            loopback: None,
+            what: "language servers",
+            requests: Arc::new(AtomicU64::new(0)),
+        }
     }
 
     /// Requests made so far (each redirect hop counts).
@@ -199,15 +258,20 @@ impl Fetcher {
         let started = Instant::now();
         let mut current = url.to_string();
         for _hop in 0..=MAX_REDIRECTS {
-            let host = check_url(&current, hosts)?;
+            let (host, agent) = match &self.loopback {
+                Some(plain) => {
+                    let host = check_registry_url(&current, hosts)?;
+                    (host, if current.starts_with("http://") { plain } else { &self.agent })
+                }
+                None => (check_url(&current, hosts)?, &self.agent),
+            };
             if cancel.load(Ordering::Relaxed) {
                 return Err(NetError::Cancelled);
             }
             let remaining = limits.total.checked_sub(started.elapsed()).ok_or(NetError::Timeout)?;
             self.requests.fetch_add(1, Ordering::Relaxed);
-            tracing::info!(host = %host, grant = grant.label(), "language servers: request");
-            let response = self
-                .agent
+            tracing::info!(host = %host, grant = grant.label(), "{}: request", self.what);
+            let response = agent
                 .get(&current)
                 .header("Accept", "*/*")
                 .config()
@@ -359,5 +423,39 @@ mod tests {
         assert_eq!(redirect_target(from, "http://release-assets.githubusercontent.com/x"), Err(NetError::NotHttps));
         assert_eq!(redirect_target(from, "file:///C:/x"), Err(NetError::NotHttps));
         assert_eq!(redirect_target(from, "relative/path"), Err(NetError::BadRedirect));
+        // From plain http on this computer, a redirect keeps its scheme; the URL check decides.
+        let local = "http://127.0.0.1:9000/v0.1/servers";
+        assert_eq!(redirect_target(local, "/other").unwrap(), "http://127.0.0.1:9000/other");
+        assert_eq!(redirect_target(local, "http://evil.example/x").unwrap(), "http://evil.example/x");
+    }
+
+    /// The registry client's URL check: https as ever, plain http on this computer only.
+    #[test]
+    fn plain_http_reaches_only_this_computer() {
+        let list = hosts(&["127.0.0.1:9000", "localhost:9000", "[::1]:9000", "registry.example", "evil.example"]);
+        for ok in ["http://127.0.0.1:9000/v0.1/servers?x=1", "http://localhost:9000/", "http://[::1]:9000/"] {
+            assert!(check_registry_url(ok, &list).is_ok(), "{ok}");
+            assert_eq!(check_url(ok, &list), Err(NetError::NotHttps), "the other clients stay https-only");
+        }
+        assert_eq!(check_registry_url("https://registry.example/v0.1", &list), Ok("registry.example".into()));
+        for bad in [
+            "http://registry.example/",
+            "http://127.0.0.1.evil.example/",
+            "http://evil.example/",
+            "http://u@127.0.0.1:9000/",
+            "ftp://127.0.0.1:9000/",
+        ] {
+            assert_eq!(check_registry_url(bad, &list), Err(NetError::NotHttps), "{bad}");
+        }
+        assert_eq!(
+            check_registry_url("http://127.0.0.1:9001/", &list),
+            Err(NetError::HostNotAllowed("127.0.0.1:9001".into()))
+        );
+        assert!(matches!(
+            check_registry_url("https://api.anthropic.com/mcp-registry", &list),
+            Err(NetError::Banned(_))
+        ));
+        assert!(Fetcher::new("0").loopback.is_none() && Fetcher::for_registries("0").loopback.is_some());
+        assert_eq!(Fetcher::for_registries("0").requests(), 0, "creating a client makes no request");
     }
 }

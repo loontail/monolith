@@ -720,12 +720,55 @@ fn every_environment_goes_through_the_guard() {
     assert_eq!(uses("EnvironmentCleared::new("), once);
     assert_eq!(uses(".open_tab("), once);
     assert_eq!(uses("create_engine("), once);
-    assert!(uses("CreateCoreWebView2EnvironmentWithOptions(").is_empty(), "the engine crate makes environments");
+    // The main window's own (window.rs; not guarded); the engine crate makes every other.
+    assert_eq!(uses("CreateCoreWebView2EnvironmentWithOptions("), [("src".to_string(), 1)]);
     let (_, module) = all.iter().find(|(p, _)| p.ends_with("browser/mod.rs")).unwrap();
     let open = module.split("    fn open(").nth(1).unwrap().split("\n    }\n").next().unwrap();
     let (guard, engine) = (open.find("(self.guard)()").unwrap(), open.find("engine()?").unwrap());
     assert!(guard < engine, "the guard comes first");
     assert!(engine < open.find(".open_tab(").unwrap());
+}
+
+/// C12: the app makes one environment, the main window's, and the engine crate one kind, every
+/// identity's. Each is made from the options of one function, and that function says that crash
+/// reports are the app's own. (What WebView2 reads from them: window.rs, `live.rs`.)
+#[test]
+fn the_main_environment_and_every_identitys_have_the_crash_switch() {
+    const MAKES: &str = "CreateCoreWebView2EnvironmentWithOptions(";
+    const OPTIONS: &str = "CoreWebView2EnvironmentOptions::default()";
+    const SWITCH: &str = ".set_is_custom_crash_reporting_enabled(";
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let in_window = ("window.rs", "pub(super) fn options() -> ICoreWebView2EnvironmentOptions {", "&options(),");
+    let in_engine = (
+        "windows/mod.rs",
+        "fn environment_options(arguments: String, language: String) -> ICoreWebView2EnvironmentOptions {",
+        "&options, &handler",
+    );
+    for (dir, (file, function, given)) in
+        [(root.join("src"), in_window), (root.join("../../../crates/dardanus-browser/src"), in_engine)]
+    {
+        let mut all = Vec::new();
+        sources(&dir, &mut all);
+        // live.rs is a test module in a file of its own: its needles are not calls.
+        all.retain(|(p, _)| !p.ends_with("live.rs"));
+        let files = |needle: &str| -> Vec<(bool, usize)> {
+            let found = all.iter().map(|(p, t)| (p == &dir.join(file), t.matches(needle).count()));
+            found.filter(|(_, n)| *n > 0).collect()
+        };
+        for needle in [MAKES, OPTIONS, SWITCH] {
+            assert_eq!(files(needle), [(true, 1)], "{needle} once, in {file}");
+        }
+        let (_, text) = all.iter().find(|(p, _)| p == &dir.join(file)).unwrap();
+        let body = text.split(function).nth(1).unwrap().split("options.into()").next().unwrap();
+        assert!(body.contains(OPTIONS) && body.contains(&format!("{SWITCH}true)")), "{file}");
+        let call = text.split(MAKES).nth(1).unwrap().split(';').next().unwrap();
+        assert!(call.contains(given), "{file}: made from these options: {call}");
+    }
+    let mut all = Vec::new();
+    sources(&root.join("../../../crates/dardanus-browser/src/windows"), &mut all);
+    let (_, engine) = all.into_iter().find(|(p, _)| p.ends_with("mod.rs")).unwrap();
+    assert_eq!(engine.matches("let options = environment_options(").count(), 1);
+    assert_eq!(engine.matches("environment_options(").count(), 2, "made in one place, used in one place");
 }
 
 /// A click is made in the command that bears its name, and nowhere else: nothing that is not

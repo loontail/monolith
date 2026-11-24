@@ -29,6 +29,9 @@
   let view = $derived(policy.view(library.profileId, library.projectId) ?? policy.view(library.profileId));
   let locked = $derived(hasEffect(view, 'extensionsReadOnly'));
   let restricted = $derived(hasEffect(view, 'mcpRestricted'));
+  // `managed-mcp.json` has exclusive control: no server can be added. The other MCP keys are
+  // judged per server, in the dialog that adds it.
+  let noMcpAdds = $derived(view?.keys.some((k) => k.key === 'managed-mcp.json') ?? false);
 
   function pickProject(id: string): void {
     if (library.profileId) void library.show(library.profileId, id || null);
@@ -109,7 +112,7 @@
             {#if tab.id === 'library'}<CatalogTab {locked} />
             {:else if tab.id === 'plugins'}<PluginsTab {locked} />
             {:else if tab.id === 'marketplaces'}<MarketplacesTab {locked} />
-            {:else if tab.id === 'servers'}<ServersTab />
+            {:else if tab.id === 'servers'}<ServersTab locked={noMcpAdds} />
             {:else if tab.id === 'hooks'}<HooksTab />
             {:else}<FilesTab kinds={TAB_KINDS[tab.id] ?? []} />
             {/if}
