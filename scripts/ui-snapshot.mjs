@@ -800,8 +800,8 @@ const SCENARIOS = {
     await pause(page, 900);
     await scrollChat(page, 1);
   }),
-  'settings-chats': mock('demo', (page) => openSettings(page, 'Chats')),
-  'settings-chats-available': mock('demo,thinking-display', (page) => openSettings(page, 'Chats')),
+  'settings-chats': mock('demo,no-thinking-display', (page) => openSettings(page, 'Chats')),
+  'settings-chats-available': mock('demo', (page) => openSettings(page, 'Chats')),
   'sidebar-tree': mock('card-permission,open:m2', (page) => pause(page, 700)),
   'sidebar-collapsed': mock('card-permission,open:m6', async (page) => {
     await pause(page, 500);
@@ -3070,7 +3070,7 @@ const SCENARIOS = {
     await mcp.click();
     await pause(page, 800);
   },
-  // The `@` picker over the chat's CLI (`file_suggestions` while it shows), then a PDF and a
+  // The `@` picker over the chat folder's index (a running chat too, W2-02f), then a PDF and a
   // JSON file attached (their chips), sent: the bubble lists them as documents.
   'live-preview-at': async (page) => {
     await openLiveChat(page);

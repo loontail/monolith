@@ -24,13 +24,13 @@
 //!   the process env; logged as `task_tools`), init's `tools` add TaskCreate, TaskGet,
 //!   TaskList and TaskUpdate.
 //! - **Control protocol.** `initialize` (commands, agents, output styles, the model catalog
-//!   `models` with effort levels and Auto support, an `account` with `apiKeySource` and
+//!   `models` with effort levels and Auto support, an `account` with `apiProvider` and
 //!   `subscriptionType`, `fast_mode_state`; the wrapper's `pending_*` arrays), `interrupt`
 //!   (the receipt; `cancel_queued` drops the queued messages; a cut block arrives as an
 //!   `aborted` assistant message; the turn ends with `error_during_execution`; an open
 //!   permission request gets a `control_cancel_request`), `set_model`,
 //!   `set_permission_mode` (`auto` only on a model with Auto: "Cannot set permission mode to
-//!   auto: auto mode unavailable for this model"; `bypassPermissions` only in a session
+//!   auto: auto mode unavailable for this model", `error_code: "auto_mode_model"`; `bypassPermissions` only in a session
 //!   started with `--allow-dangerously-skip-permissions` or in bypass, and never under
 //!   `FAKE_CLAUDE_BYPASS_DISABLED`), `apply_flag_settings` (`effortLevel`,
 //!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /
@@ -90,7 +90,7 @@
 //! adding that folder), `bgshell` (a background Bash task in the
 //! live set, with its output file), `watcher` (an ambient task in the live set), `wakeup`
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
-//! call), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
+//! call; with `oneshot` it fires once, like a wakeup), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
 //! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `mcpcall` (a call
 //! of the plugin MCP server's `search` tool; an unknown-tool error unless that server is
@@ -149,11 +149,12 @@ use crate::session::Session;
 const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_STREAM_DELAY_MS", "<ms>", "2", "structured mode: pause between streamed pieces (`slow` at least 40, `ponder` 80)"),
     knob("FAKE_CLAUDE_STREAM_INIT", "per-message|start|first-message", "per-message", "structured mode: system/init after every user message (2.1.330), once at start, or once before the first turn"),
-    knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init and initialize"),
+    knob("FAKE_CLAUDE_API_KEY_SOURCE", "<source>", "from FAKE_CLAUDE_AUTH", "structured mode: apiKeySource in system/init (and in initialize with FAKE_CLAUDE_LEGACY=initialize)"),
     knob("FAKE_CLAUDE_LEGACY", "<item,...>", "none", "structured mode: earlier fake shapes to keep: initialize, permission, interrupt, result, assistant, rate-limit, requesting, transcript, tools"),
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
     knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "other", "structured mode: after `/clear`, later messages carry an id other than conversation_reset's new_conversation_id (other, as 2.1.331) or that one (same)"),
     knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
+    knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1", "off", "structured mode: a resumed process reports a background task that did not finish, and an empty result before its first turn (2.1.331 after background work)"),
     knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
 ];
 
@@ -200,9 +201,11 @@ impl InitMode {
 /// `FAKE_CLAUDE_CAPABILITIES`; `command_lifecycle` follows `msg_lifecycle_v1`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Legacy {
-    /// `initialize`: `agents: []`, one output style, no `pending_*` wrapper arrays.
+    /// `initialize`: `agents: []`, one output style, no `pending_*` wrapper arrays, an
+    /// `account.apiKeySource` and the plan's word; no `commands_changed` after it.
     initialize: bool,
-    /// `can_use_tool` with `decision_reason` only.
+    /// `can_use_tool` with `decision_reason` only, and the earlier suggestions (a plan's
+    /// `setMode`, a workflow's and a Bash call's session rule).
     permission: bool,
     /// `interrupt`: `{still_queued: []}` whatever is queued, `cancel_queued` ignored, no
     /// `aborted` partial.
@@ -269,6 +272,7 @@ enum Input {
 /// Why a turn stopped early.
 enum Stop {
     Interrupted,
+    /// The input ended while an elicitation waited.
     Eof,
 }
 
@@ -325,11 +329,15 @@ struct Chat {
     tasks_created: u64,
     /// The `uuid` of the user message the running turn answers.
     answering: Option<String>,
+    /// Its `origin.kind` (the result repeats it); `None` for a turn the CLI started.
+    answering_origin: Option<String>,
     /// The turn's first non-ping stream event and first assistant message still have to
     /// echo `user_message_uuid(s)`.
     echo_stream: bool,
     echo_assistant: bool,
     rate_limit_sent: bool,
+    /// The message id of the call that streams now (`api_message_id`).
+    stream_message: String,
     /// The last main-thread model call's input, cache read and output tokens (what
     /// `get_context_usage {detail:"summary"}` answers from).
     last_context: u64,
@@ -346,6 +354,8 @@ struct Chat {
     live_tasks: Vec<Value>,
     /// Pending wakeups (`wakeup`): they fire while the chat is idle (`work.rs`).
     wakeups: Vec<scenarios::Wakeup>,
+    /// `FAKE_CLAUDE_RESUME_EMPTY_RESULT`: the first turn still owes the empty result.
+    empty_result: bool,
     /// `initialize` declared `perTaskStopAffordance: true`: an interrupt spares background
     /// agents. Without it the interrupt ends them ("fails closed", sdk.d.ts:4982-4984).
     per_task_stop: bool,
@@ -470,9 +480,11 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         model_usage: BTreeMap::new(),
         api_key_source,
         answering: None,
+        answering_origin: None,
         echo_stream: false,
         echo_assistant: false,
         rate_limit_sent: false,
+        stream_message: String::new(),
         last_context: 0,
         conversation: turn::CACHE_START,
         open_request: None,
@@ -480,6 +492,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         live_tasks: Vec::new(),
         wakeups: Vec::new(),
         per_task_stop: false,
+        empty_result: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
             Some("" | "other") | None => true,
             Some("same") => false,
@@ -508,6 +521,13 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     c.s.fire("SessionStart", extra);
     if c.init_mode == InitMode::Start {
         c.emit_init();
+    }
+    c.empty_result =
+        c.s.source == "resume" && var("FAKE_CLAUDE_RESUME_EMPTY_RESULT").as_deref().map(str::trim) == Some("1");
+    if c.empty_result {
+        // V1 (b4-fork:2): the task the last process left, before the `initialize` reply.
+        c.system(json!({ "subtype": "task_notification", "task_id": "bash_old", "tool_use_id": "toolu_old", "status": "stopped",
+            "output_file": "", "summary": "Background shell command didn't finish before the previous session ended" }));
     }
     loop {
         if let Some(msg) = c.queue.pop_front() {
@@ -538,10 +558,12 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
             },
         }
     }
-    // A CLI finishing background work outlives its input (`FAKE_CLAUDE_EOF_LINGER_MS`).
-    let linger = scenarios::eof_linger();
+    // A CLI finishing background work outlives its input: for as long as a background shell
+    // runs (V1, d2-stdin-closed), and `FAKE_CLAUDE_EOF_LINGER_MS`.
+    let shells = c.live_tasks.iter().filter(|t| t["task_type"] == "local_bash").count();
+    let linger = scenarios::eof_linger(shells);
     if !linger.is_zero() {
-        log("eof_linger", json!({ "ms": linger.as_millis() as u64 }));
+        log("eof_linger", json!({ "ms": linger.as_millis() as u64, "shells": shells }));
         std::thread::sleep(linger);
     }
     c.s.end("other");
@@ -684,10 +706,13 @@ impl Chat {
     /// gives it a turn of its own.
     fn lifecycle(&mut self, message_uuid: &str, state: &str) {
         if self.offers("msg_lifecycle_v1") {
-            emit(
-                &json!({ "type": "command_lifecycle", "command_uuid": message_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
-            );
+            let frame = self.lifecycle_frame(message_uuid, state);
+            emit(&frame);
         }
+    }
+
+    fn lifecycle_frame(&mut self, command_uuid: &str, state: &str) -> Value {
+        json!({ "type": "command_lifecycle", "command_uuid": command_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id })
     }
 
     /// The message's turn is over: `completed` or, for an interrupted turn, `cancelled`.

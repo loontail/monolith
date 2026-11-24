@@ -9,6 +9,7 @@
 
 mod accounts;
 mod attachments;
+mod browser;
 mod extensions;
 mod external;
 mod fsproto;
@@ -140,6 +141,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // default, is the only request it may make without a click.
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
     lsp.startup();
+    // The browser pane (W4-08a): nothing runs before the user opens a tab; only the folders a
+    // crash left are emptied, on a thread of their own.
+    let browser = Arc::new(browser::BrowserState::new(&paths, Arc::clone(&store)));
+    browser.startup();
     let state = AppState { paths, store, warnings };
     // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
     // state; started only when the user opens the panel.
@@ -155,6 +160,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     office.sweep();
     let exit_office = Arc::clone(&office);
 
+    // The Git view (W4-04): the repositories listed this run, as the workspace guard allows.
+    let git_view = Arc::new(git::GitView::new(Arc::clone(&workspace)));
+
     // The viewer frames' handler (W4-01): installed on the main webview in window.rs.
     let viewers = Arc::new(viewproto::ViewerHost::default());
     let viewer_host = Arc::clone(&viewers);
@@ -167,9 +175,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
+        .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
-        // The Git view (W4-04): the repositories listed this run.
-        .manage(Arc::new(git::GitView::default()))
+        .manage(git_view)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);
@@ -184,11 +192,20 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .context("cannot build the Tauri app")?;
     let code = app.run_return(move |app, event| match event {
         // Closing the window or quitting while sessions run asks the user first (quit.rs).
-        tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. }
-            if label == window::MAIN_LABEL && quit::intercept(app, &runtime) =>
-        {
-            api.prevent_close();
-        }
+        tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                if quit::intercept(app, &runtime) {
+                    api.prevent_close();
+                } else {
+                    // The pane's tabs close before the window they live in.
+                    browser.shutdown();
+                }
+            }
+            // The pane's own windows follow the main window.
+            tauri::WindowEvent::Moved(_) => browser.window_moved(),
+            tauri::WindowEvent::Resized(_) => browser.window_resized(app),
+            _ => {}
+        },
         tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
             api.prevent_exit();
         }
@@ -197,6 +214,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             exit_shells.close_all();
             exit_office.close();
             notifications::clear_on_exit(app);
+            // The browser processes end before the app does; what is not kept is deleted.
+            browser.shutdown();
             lsp.shutdown();
             runtime.shutdown_blocking();
         }

@@ -170,6 +170,7 @@ impl ChatShared {
             bypass_available: self.bypass_live(proc),
             // The user picks where an "allow" rule is saved (docs/design/chat-structured.md §3).
             choose_scope: true,
+            question_free_text: true,
         };
         let Some(mut pending) = mapper::map_decision("PermissionRequest", &body, &ctx) else {
             let _ = self.write(proc, &deny("Denied: the request could not be shown in full.")).await;
@@ -246,6 +247,7 @@ impl ChatShared {
             managed_rules_only: self.rules_only(),
             bypass_available: self.bypass_live(proc),
             choose_scope: false,
+            question_free_text: false,
         };
         let Some(mut pending) = mapper::map_decision("Elicitation", &body, &ctx) else {
             let _ = self.write(proc, &decline("the request cannot be shown")).await;
@@ -337,6 +339,7 @@ impl ChatShared {
                     managed_rules_only: self.rules_only(),
                     bypass_available: self.bypass_live(proc),
                     choose_scope: false,
+                    question_free_text: false,
                 };
                 match mapper::map_decision("Elicitation", &body, &ctx) {
                     Some(pending) => {
@@ -877,6 +880,7 @@ mod tests {
             managed_rules_only: false,
             bypass_available: false,
             choose_scope: true,
+            question_free_text: true,
         };
         let input = json!({ "command": "ls" });
         let p = mapper::map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": input }), &ctx)
@@ -929,6 +933,7 @@ mod tests {
             managed_rules_only: false,
             bypass_available: false,
             choose_scope: true,
+            question_free_text: true,
         };
         mapper::map_decision("PermissionRequest", &body, &ctx).unwrap()
     }
@@ -1036,6 +1041,7 @@ mod tests {
             managed_rules_only: false,
             bypass_available: false,
             choose_scope: false,
+            question_free_text: false,
         };
         let body = elicitation_body(req).unwrap();
         let mut p = mapper::map_decision("Elicitation", &body, &ctx).unwrap();

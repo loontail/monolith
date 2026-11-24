@@ -95,11 +95,14 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     let fable = list.iter().find(|m| m["value"] == "fable").expect("Fable is listed");
     assert_eq!(fable["displayName"], "Fable 5.2");
     assert!(fable["supportedEffortLevels"].as_array().unwrap().iter().any(|l| l == "xhigh"));
-    assert_eq!(list.iter().find(|m| m["value"] == "haiku").unwrap()["supportsAutoMode"], false);
+    let row = |value: &str| list.iter().find(|m| m["value"] == value).unwrap().clone();
+    assert_eq!(row("haiku")["supportsAutoMode"], true, "V1: every model but Haiku 4.5");
+    let haiku45 = row("claude-haiku-4-5-20251001");
+    assert_eq!((&haiku45["supportsAutoMode"], &haiku45["supportsEffort"]), (&json!(false), &json!(false)));
     assert!(!models.payload.to_string().contains("example.invalid"), "nothing of the account is kept");
     // The launch read the applied effort back (get_settings), and only that.
     let reported = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
-    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true }));
+    assert_eq!(reported.payload, json!({ "effort": "high", "ultracode": true, "ultracodeAvailable": true }));
 
     // A live change sends both keys, then reads back what the CLI applies.
     let from = rec.mark();
@@ -134,6 +137,36 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     assert_eq!(argv_after(&start, "--effort").as_deref(), Some("ultracode"));
     assert!(launch_settings(&start).get("ultracode").is_none());
     chat.terminate().await.unwrap();
+}
+
+/// F8 (V1, a2-haiku45-modes): where the model has no Ultracode the request succeeds and stays
+/// off; the readback of the same click says so, and a model change reads it again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ultracode_on_a_model_without_it_is_reported_unavailable() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    rec.wait("settings", |e| is_other(e, "settingsReported")).await;
+    let reads = |h: &Harness| h.log_events("get_settings").len();
+    let before = reads(&h);
+    assert_eq!(chat.set_model(Some("claude-haiku-4-5-20251001".into())).await.unwrap(), Applied::Now);
+    assert_eq!(reads(&h), before, "without Ultracode picked a model change reads nothing");
+    let from = rec.mark();
+    let r = chat.apply_settings(None, true).await.unwrap();
+    assert_eq!(r.applied, Applied::Now, "the CLI took it without an error");
+    let effective = r.effective.unwrap();
+    assert_eq!((effective.ultracode, effective.ultracode_available), (Some(false), Some(false)));
+    let changed = rec.wait_from(from, "effortChanged", |e| is_other(e, "effortChanged")).await;
+    assert_eq!(
+        changed.payload["effective"],
+        json!({ "effort": null, "ultracode": false, "ultracodeAvailable": false })
+    );
+    // A model that has it: the request the CLI kept is on now, and the chat hears it.
+    let from = rec.mark();
+    chat.set_model(Some("opus".into())).await.unwrap();
+    let reported = rec.wait_from(from, "settings", |e| is_other(e, "settingsReported")).await;
+    assert_eq!((&reported.payload["ultracode"], &reported.payload["ultracodeAvailable"]), (&json!(true), &json!(true)));
+    stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -177,12 +210,12 @@ async fn auto_mode_runs_where_the_model_has_it_and_is_refused_elsewhere() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(rec.seen[from..].iter().all(|e| e.kind != EventKind::InteractionOpened));
     assert_eq!(h.log_events("auto_approved").len(), 1);
-    // A model without Auto: the CLI drops to Manual, and Auto is refused with its reason.
-    chat.set_model(Some("haiku".into())).await.unwrap();
+    // A model without Auto: the CLI drops to Manual, and Auto is refused by its code (F15).
+    chat.set_model(Some("claude-haiku-4-5-20251001".into())).await.unwrap();
     rec.wait("manual", |e| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == "default").await;
     let err = chat.set_permission_mode("auto").await.unwrap_err();
-    assert_eq!(error_code(&err), Some("modeRefused"));
-    assert!(err.to_string().contains("auto mode unavailable"), "{err}");
+    assert_eq!(error_code(&err), Some("autoNotForModel"));
+    assert!(err.to_string().contains("Auto mode is not available for this model"), "{err}");
     assert_eq!(chat.permission_mode(), "default", "a refused mode is not kept");
     for mode in ["bypassPermissions", "dontAsk"] {
         assert!(chat.set_permission_mode(mode).await.is_err(), "{mode}");
@@ -288,15 +321,19 @@ async fn default_while_running_resets_the_model_and_a_resume_names_it() {
     let starts = h.chat_starts();
     assert_eq!(argv_after(starts.last().unwrap(), "--model").as_deref(), Some("default"));
     assert!(argv_after(&starts[0], "--model").is_none(), "a new conversation needs no flag for it");
-    // E1: with the setting on, every launch passes the thinking display flag once V1
-    // verified it (THINKING_DISPLAY_FLAG_VERIFIED), and none before.
+    // E1: with the setting on, every launch passes the thinking display flag (V1 verified
+    // it), and none with the setting off.
     for start in &starts {
-        let display = argv_after(start, "--thinking-display");
-        let expected =
-            dardanus_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED.then(|| "summarized".to_string());
-        assert_eq!(display, expected, "{start}");
+        assert_eq!(argv_after(start, "--thinking-display").as_deref(), Some("summarized"), "{start}");
     }
     stop_and_check(&h, &chat, &mut rec).await;
+    h.adapter.set_thinking_summaries(false);
+    let from = rec.mark();
+    chat.launch().await.unwrap();
+    rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    let starts = h.chat_starts();
+    assert!(argv_after(starts.last().unwrap(), "--thinking-display").is_none(), "the setting is off");
+    chat.terminate().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -356,6 +393,11 @@ async fn a_queued_message_keeps_the_chat_working_and_stop_drops_it() {
     let end = rec.seen.iter().position(|e| e.seq == second.seq && e.kind == EventKind::TurnCompleted).unwrap();
     let idle = rec.seen[at..end].iter().find(|e| state(e, "idle"));
     assert!(idle.is_none(), "working until the count is 0 (BT-09): {idle:?}");
+    // E5: Claude reads it when its lifecycle says `started`, and only then.
+    let prompt = rec.seen.iter().find(|e| e.kind == EventKind::UserPrompt && e.payload["queued"] == true).unwrap();
+    let started: Vec<&dardanus_core::Event> = rec.seen.iter().filter(|e| is_other(e, "messagesStarted")).collect();
+    assert_eq!(started.len(), 1, "only a message that was queued");
+    assert_eq!(started[0].payload["itemIds"], json!([prompt.item_id.as_ref().unwrap().as_str()]));
     rec.wait_from(end, "idle", |e| state(e, "idle")).await;
 
     // Stop: the interrupt drops the queued message too, and the receipt names it.

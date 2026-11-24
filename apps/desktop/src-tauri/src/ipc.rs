@@ -239,8 +239,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::branch::session_branch,
             crate::sessions::branch::session_lineage,
             crate::sessions::branch::session_lineage_events,
-            // W3-06b: the composer's @ picker (sessions/mentions.rs).
-            crate::sessions::mentions::session_file_suggestions,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -292,6 +290,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::session_terminal_command,
             // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
+            crate::workspace::ws_refused_roots,
             crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
@@ -378,11 +377,21 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_branch_create,
             // ---- Viewer frames (viewproto.rs; W4-01) ----
             crate::viewproto::viewer_status,
+            // ---- Browser pane (browser/; W4-08a) ----
+            crate::browser::browser_status,
+            crate::browser::browser_open,
+            crate::browser::browser_open_file,
+            crate::browser::browser_close,
+            crate::browser::browser_navigate,
+            crate::browser::browser_history,
+            crate::browser::browser_place,
+            crate::browser::browser_focus,
         ])
         .events(collect_events![
             crate::quit::QuitRequested,
             crate::policy::PolicyChanged,
-            crate::notifications::AttentionActivated
+            crate::notifications::AttentionActivated,
+            crate::browser::BrowserChanged
         ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
@@ -514,6 +523,7 @@ mod tests {
             "profileSetKind",
             "sessionTerminalCommand",
             "wsRoots",
+            "wsRefusedRoots",
             "wsPickFile",
             "wsWatch",
             "wsUnwatch",

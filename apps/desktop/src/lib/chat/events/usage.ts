@@ -185,11 +185,11 @@ export function answerReportOf(p: Record<string, Value>): AnswerReport | null {
   return usage ? { kind: 'usage', report: usage } : null;
 }
 
-/** A utilization as 0-100 (a fraction up to 1 is scaled). */
+/** A utilization as 0-100 (a fraction is scaled; a little over 1 while usage credits cover the rest). */
 function percent(v: Value | undefined): number | null {
   const n = num(v);
   if (n === null || n < 0) return null;
-  return n <= 1 ? n * 100 : n;
+  return n <= 2 ? n * 100 : n;
 }
 
 /** The windows of a stored profile record or of `planUsageReported` (0-100 already). */
@@ -220,23 +220,23 @@ export const usageParsers: EventParsers<UsageEvent> = {
     model: str(p.model),
   }),
   rateLimitUpdated: ({ p, base }) => {
-    // One window per event (`rateLimitType`, `utilization` a fraction, `resetsAt` in ms).
-    const window = str(p.rateLimitType);
-    if (!window) return { ...base, type: 'rateLimits', limits: [] };
-    return {
-      ...base,
-      type: 'rateLimits',
-      limits: [
-        {
-          window,
-          label: null,
-          usedPercent: percent(p.utilization),
-          resetsAt: ms(p.resetsAt),
-          status: str(p.status),
-          at: base.ts,
-        },
-      ],
-    };
+    // The window that decided (`rateLimitType`, `utilization` a fraction, `resetsAt` in ms),
+    // then every other one the CLI reported (`windows`, 2.1.331).
+    const row = (window: string, w: Record<string, Value>): RateLimit => ({
+      window,
+      label: null,
+      usedPercent: percent(w.utilization),
+      resetsAt: ms(w.resetsAt),
+      status: str(w.status),
+      at: base.ts,
+    });
+    const own = str(p.rateLimitType);
+    const others = list(p.windows).flatMap((raw) => {
+      const w = obj(raw);
+      const window = w ? str(w.window) : null;
+      return w && window && window !== own ? [row(window, w)] : [];
+    });
+    return { ...base, type: 'rateLimits', limits: own ? [row(own, p), ...others] : others };
   },
   contextUsageReported: ({ p, base }) => {
     const report = contextReportOf(p);

@@ -41,7 +41,7 @@ Every host-to-CLI subtype Dardanus can name is a `ControlSubtype` variant (`crat
 |---|---|---|---|
 | `Launch` | the protocol handshake of a launch the user started | once per process, right after the spawn | `initialize` |
 | `UserAction` | changes the CLI's state, or makes it call out | only with the `UserAction` proof of the click that asks for it | `interrupt`, `set_permission_mode`, `set_model`, `set_max_thinking_tokens`, `apply_flag_settings`, `mcp_toggle`, `mcp_reconnect`, `get_usage`, `reload_plugins`, `reload_skills`, `reload_output_styles`, `rename_session`, `stop_task`, `background_tasks`, `cancel_async_message`, `rewind_files` |
-| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, the launch's one readback, or a visible view the user opened (D1 (a), from W2-10) | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `file_suggestions`, `get_task_output` |
+| `ReadOnly` | reads, changes nothing, starts no model turn | only with a `ReadGrant`: the user's action, the launch's one readback, or a visible view the user opened (D1 (a), from W2-10) | `get_settings`, `list_permission_rules`, `mcp_status`, `mcp_read_resource`, `get_context_usage` (`summary` only), `get_task_output` |
 
 `get_usage` only reads, but the CLI calls the plan-usage endpoint for it, so it needs a click. `get_context_usage` with `detail: "full"` makes token-count API calls and is never built as a read-only request.
 
@@ -65,7 +65,7 @@ The SDK bundle's internal subtypes have no variant, so they cannot be built: `cl
 D1 (roadmap §9) asked whether read-only requests may be sent without a separate click. Decision:
 * Read-only requests are allowed only while the view that shows the answer is open: a panel, tab or popover the user opened, an explicit 500 ms hover over the item whose detail it fetches, or at most one request after each finished turn of the chat on screen while its view is open.
 * Always-visible chips, hidden or background chats, and timers never trigger one.
-* Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `file_suggestions` debounced 150 ms while the user types in the `@` picker; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
+* Rates per kind: `mcp_status` on open, then at 2, 5 and 15 s while a server is pending; `get_context_usage {detail:"summary"}` and `get_settings` on open and at most once per turn; `list_permission_rules` on open; `get_task_output` at most every 2 s while its expander is open, and only where no output file can be tailed.
 * `get_usage` stays click-only, and so does every state-changing request.
 
 W2-10 needed it first (`get_task_output` for an output expander) and added it:
@@ -136,3 +136,4 @@ W3-07 also serves the CLI's `elicitation` requests (CLI to host) as cards answer
   * W3-05 added `get_context_usage` (summary) and `get_usage`; W3-02a added `mcp_status` (read-only, the Extensions views' schedule), `mcp_toggle` and `mcp_reconnect` (user actions).
   * W3-07 added `list_permission_rules` (read-only, the Permissions views: on open and Refresh).
   * W3-02b added `reload_plugins` (`hold_on_cache_impact`, and `refuse_if_busy` where `reload_plugins_refuse_if_busy_v1` is offered), `reload_skills` and `reload_output_styles` (user actions, each a click), and `apply_flag_settings` with the chat's full `enabledPlugins` or `skillOverrides` map (typed `FlagSettings` builders only; `permissions` is never sent live). A held reload is applied only by the user's second click. `claude plugin list --json`, which the Extensions view reads once per open, is a CLI subcommand under the profile's CLI lock, not a control request.
+  * W2-02f removed `file_suggestions` (W3-06b) with its rate: the `@` picker asks W4-05's index. V1 (F7) saw the CLI's answer empty for its first two seconds, then also with absolute paths in the account's synced skills, whose folder names are the organization's and the account's ids. No request of that name exists any more (`stream::tests::paths_with_account_ids_reach_no_event`).

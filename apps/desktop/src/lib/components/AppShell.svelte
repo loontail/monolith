@@ -6,7 +6,7 @@
   // floats over the centre. The slim status bar runs along the bottom (W3-11; ui-v2 R6 removed
   // the old one). After a reload the chats that still run are attached (reads only), and the
   // taskbar count follows the cards that wait (W3-11).
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
@@ -48,6 +48,8 @@
   /** Under 1100 px the context panel floats; under 1280 px it narrows (ide-layout.md §10). */
   let overlay = $state(false);
   let narrow = $state(false);
+  /** Debug builds only (W4-08a): the bare browser pane, until W4-08b's. */
+  let DevBrowser = $state.raw<Component | null>(null);
 
   onMount(() => {
     void start();
@@ -87,6 +89,8 @@
         const { installDevMocks } = await import('$lib/dev/mocks');
         await installDevMocks(scenario);
       }
+      if (import.meta.env.VITE_DEV_BROWSER)
+        DevBrowser = (await import('$lib/dev/BrowserDevPane.svelte')).default;
     }
     await app.load();
     // Notification clicks open their chat (or card) from now on (W3-11).
@@ -239,4 +243,5 @@
   <BranchDialog />
   <TerminalDialog />
   <Notices />
+  {#if DevBrowser}<DevBrowser />{/if}
 </Tooltip.Provider>

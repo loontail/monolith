@@ -34,7 +34,7 @@ Chosen option: "each item in its own place", because a per-profile opt-in then n
 | (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS=1` | `env::STRUCTURED_ADDITIONS` | unchanged |
 | (3) `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` | the generated `--settings` env (`plugin::CHECKLIST_ENV`), only for a structured chat of a profile whose "Show Claude's checklist" is on; off by default; from the next start | built in W3-01c |
 | (4) `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true` | a per-profile "Keep file checkpoints for Rewind" switch; an inherited value is still stripped; needs the Appendix B amendment that moves the name from "asserted absent" to "stripped, then set only by that switch" | W5-07 amends this ADR |
-| (5) `--thinking-display summarized` | the launch arguments, while "Show thinking summaries" is on, once V1 shows the flag is accepted | W2-04: built behind `adapter::THINKING_DISPLAY_FLAG_VERIFIED`, waits for V1 |
+| (5) `--thinking-display summarized` | the launch arguments, while "Show thinking summaries" is on (V1: the flag is accepted) | W2-04: built behind `adapter::THINKING_DISPLAY_FLAG_VERIFIED`; on since W2-02f |
 | (6) `--resume-session-at <uuid>` | the launch arguments, only on a "Rewind conversation to here" click, after V3 | W5-07 |
 
 `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_AGENT_SDK_*` and every Appendix B step 4 name stay forbidden.

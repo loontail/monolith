@@ -74,6 +74,7 @@ export const composer: MockArea = {
   flags: {
     'no-catalog': 'the CLI reports no model catalog',
     'action-error': 'model and mode changes fail',
+    'no-ultracode': 'the running model has no Ultracode: a pick of it stays off (V1 F8)',
     'slow-options': 'model, mode and effort changes take 6 s to answer (the chip spinner)',
     'stored-options': 'chats store Fable, Plan and effort High (the chips after an app restart)',
     'runtime-files': 'the running chat reports that its runtime files changed (the BT-05 banner)',
@@ -175,7 +176,11 @@ export const composer: MockArea = {
           s.options = { ...s.options, effort: settings.effort, ultracode: settings.ultracode };
           const now = s.running;
           const effective = now
-            ? { effort: settings.effort ?? 'medium', ultracode: settings.ultracode }
+            ? {
+                effort: settings.effort ?? 'medium',
+                ultracode: settings.ultracode && !world.flags.has('no-ultracode'),
+                ultracodeAvailable: !world.flags.has('no-ultracode'),
+              }
             : null;
           s.emit('effortChanged', {
             effort: settings.effort,

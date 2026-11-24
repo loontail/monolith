@@ -22,6 +22,7 @@ dardanus-git = { path = "crates/dardanus-git" }
 dardanus-workspace = { path = "crates/dardanus-workspace" }
 dardanus-lsp-manager = { path = "crates/dardanus-lsp-manager" }
 dardanus-preview = { path = "crates/dardanus-preview" }
+dardanus-browser = { path = "crates/dardanus-browser" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
 tauri = { version = "=2.12.7", features = [] }
@@ -104,6 +105,9 @@ lzma-rust2 = { version = "=0.25.0", default-features = false, features = ["std",
 quick-xml = { version = "=0.42.0", default-features = false }
 brotli-decompressor = { version = "=6.3.2", default-features = false, features = ["std"] }
 base64 = "0.23.1"
+# The browser pane's URL policy (W4-08a): the WHATWG parser tauri itself uses, so hosts are
+# read the way the engine reads them.
+url = "2.5.9"
 # Test-only TLS for the manager's fixture HTTPS server (dev-dependencies; never shipped).
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }

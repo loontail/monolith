@@ -56,17 +56,18 @@ pub mod write;
 
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex, RwLock};
 
 use dardanus_core::RootId;
 use dardanus_core::workspace::{
     FileKind, FileVersion, FsEntry, FsErrorCode, FsListing, FsStat, LineIndexInfo, LinkKind, RootInfo, RootKind,
-    RootPath, TablePage, TextFile, TextLines,
+    RootPath, RootRefusal, TablePage, TextFile, TextLines,
 };
 
 pub use deny::{ConfigEntryProtected, DenyRules, DenyRulesSpec};
-pub use roots::{FS_ORIGIN, RootSpec};
+pub use roots::{Below, FS_ORIGIN, RootSpec};
 pub use watch::{Sink, WatchId};
 
 use crate::roots::Root;
@@ -264,6 +265,23 @@ impl Workspace {
         let info = root.info();
         list.push(root);
         Ok(info)
+    }
+
+    /// Why [`Workspace::add_root`] refuses `spec`, or `None` when it does not. Registers
+    /// nothing.
+    pub fn refusal(&self, spec: &RootSpec) -> Option<RootRefusal> {
+        roots::refusal(&self.rules(), spec)
+    }
+
+    /// [`Workspace::refusal`] for a folder that is to be read without becoming a root (a
+    /// repository, its git folders).
+    pub fn folder_refusal(&self, path: &Path) -> Option<RootRefusal> {
+        self.refusal(&RootSpec { kind: RootKind::Project, path: path.into(), scope: String::new(), read_only: true })
+    }
+
+    /// The deny rules below `top`.
+    pub fn below(&self, top: &Path) -> Below {
+        Below::new(self.rules(), top)
     }
 
     /// The roots of a scope, in the order they were added.
@@ -696,6 +714,12 @@ impl Workspace {
     pub fn open_token(&self, token: &str, rel: &str) -> FsResult<Served> {
         let (root, siblings) = self.find_by_token(token)?;
         let r = guard::resolve(&self.rules(), &root, &siblings, rel)?;
+        Self::served(&r)
+    }
+
+    /// A file of a root, by the root's id (a local page's files; W4-08a).
+    pub fn open_root(&self, id: &RootId, rel: &str) -> FsResult<Served> {
+        let r = self.resolve(id, rel)?;
         Self::served(&r)
     }
 

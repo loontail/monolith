@@ -43,6 +43,8 @@ describe('the layout registries (W3-13 phase B)', () => {
       list: {
         folder: 'C:/p',
         repos: [repo('a', 2), repo('b', 1)],
+        refused: null,
+        refusedRepos: [],
         more: 0,
         partial: false,
         problem: null,

@@ -144,6 +144,7 @@
       {mode}
       effort={view.effort}
       ultracode={view.ultracode}
+      ultracodeOff={view.ultracodeOff}
       effective={session.effective}
       tools={session.init ? session.init.tools : null}
       disabled={!sessions.available || busy || removed}

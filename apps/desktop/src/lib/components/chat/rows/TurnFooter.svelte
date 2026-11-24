@@ -3,7 +3,8 @@
   // and Copy for the turn's answer. The cost, an API-equivalent estimate (brief 8.6), shows
   // only with its label and only with "Show cost estimates" on (W3-05, ux-audit P2-3). A
   // turn the CLI started itself says why, from its `origin` (W3-01a, G13): "After Agent
-  // Explore finished", "Started by a scheduled run", "From another session". A turn that
+  // Explore finished", "Started by a wakeup", "Started by a scheduled job" (the runtime takes
+  // these two from the turn's lifecycle frame, V1), "From another session". A turn that
   // changed files says how many, with "Review N" for the ones that wait (W4-03).
   import Check from '@lucide/svelte/icons/check';
   import Copy from '@lucide/svelte/icons/copy';
@@ -60,8 +61,12 @@
         return t('activity.origin.channel');
       case 'auto-continuation':
         return t('activity.origin.auto');
+      case 'wakeup':
+        return t('activity.origin.wakeup');
+      case 'cron':
+        return t('activity.origin.cron');
       default:
-        // A wakeup's or a cron's fire (its kind is not documented for raw clients yet, V1).
+        // A scheduled fire of another kind.
         return t('activity.origin.scheduled');
     }
   });

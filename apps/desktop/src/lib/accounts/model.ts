@@ -38,7 +38,7 @@ const PLAN_LABEL: Readonly<Record<string, string>> = {
   enterprise: 'Enterprise',
 };
 
-/** A plan as shown ("Max", "Team"); an unknown one reads as itself, capitalized. */
+/** A plan as shown ("Max", "Team", "Max 20x"); an unknown one reads as itself, capitalized. */
 export function planLabel(plan: string | null | undefined): string | null {
   if (!plan) return null;
   const known = PLAN_LABEL[plan];
@@ -52,8 +52,10 @@ export function planLabel(plan: string | null | undefined): string | null {
  * Pro and Max, organization for Team and Enterprise, nothing for anything else.
  */
 export function suggestedKind(plan: string | null | undefined): AccountKind | null {
-  if (plan === 'free' || plan === 'pro' || plan === 'max') return 'personal';
-  if (plan === 'team' || plan === 'enterprise') return 'organization';
+  // The plan's first word: a size or a seat may follow ("max_20x", "team_premium").
+  const base = plan?.split('_')[0];
+  if (base === 'free' || base === 'pro' || base === 'max') return 'personal';
+  if (base === 'team' || base === 'enterprise') return 'organization';
   return null;
 }
 

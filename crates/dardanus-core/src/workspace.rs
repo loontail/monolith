@@ -49,6 +49,29 @@ pub struct RootInfo {
     pub thumb_base: String,
 }
 
+/// Why a folder is not a root (what the UI says in place of its files).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum RootRefusal {
+    /// The folder is in Dardanus's data folder (worktrees and attachments aside).
+    DataRoot,
+    /// Refused otherwise: a protected place, a device path, or a folder Windows does not let
+    /// this user open.
+    Denied,
+    /// The folder is gone, is not a folder, or could not be read.
+    Unavailable,
+}
+
+/// A folder of a scope that is not a root, and why. No path: the UI has the project's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedRoot {
+    pub kind: RootKind,
+    pub reason: RootRefusal,
+}
+
 /// A path inside a root (what `fs_resolve` maps an absolute or cwd-relative path to).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

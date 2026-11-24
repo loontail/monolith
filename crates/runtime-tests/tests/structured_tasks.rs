@@ -298,6 +298,13 @@ async fn the_idle_ceiling_waits_for_a_wakeup_and_resumes_after_it_fires_or_expir
         .wait_from(at, "the fired job", |e| e.kind == EventKind::ScheduleChanged && e.payload["reason"] == "fired")
         .await;
     assert_eq!(fired.payload["jobs"], serde_json::json!([]));
+    // F2 (V1): its result names nothing; the lifecycle frame does, and the footer reads it.
+    let woken = rec
+        .wait_from(at, "the wakeup's turn", |e| {
+            e.kind == EventKind::TurnCompleted && e.payload["origin"]["kind"] == "wakeup"
+        })
+        .await;
+    assert_eq!(woken.payload["userMessageIds"], serde_json::json!([]));
     let exit = rec.next_kind(at, EventKind::ProcessExited).await;
     assert_eq!(exit.payload["idleExit"], true);
     assert_eq!(rec.seen.iter().filter(|e| other(e, "idleCeilingHeld")).count(), 1, "one note per hold");
@@ -312,6 +319,36 @@ async fn the_idle_ceiling_waits_for_a_wakeup_and_resumes_after_it_fires_or_expir
     let exit = rec.next_kind(at, EventKind::ProcessExited).await;
     assert_eq!(exit.payload["idleExit"], true);
     drop(chat);
+}
+
+/// F2 (V1, d1-wallclock): a one-shot cron fires from its lifecycle frame alone, so the chat
+/// may close right after its turn.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_one_shot_cron_is_marked_fired_by_its_turn() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec, at) = after_turn(&h, &profile, "cron oneshot soon please").await;
+    let scheduled = rec.seen.iter().rfind(|e| e.kind == EventKind::ScheduleChanged).unwrap();
+    assert_eq!(scheduled.payload["jobs"][0]["source"], "cron");
+    assert_eq!(scheduled.payload["jobs"][0]["recurring"], false);
+    assert!(!chat.may_close());
+    let fired = rec
+        .wait_from(at, "the fired job", |e| e.kind == EventKind::ScheduleChanged && e.payload["reason"] == "fired")
+        .await;
+    assert_eq!(fired.payload["jobs"], serde_json::json!([]));
+    rec.wait_from(at, "the cron's turn", |e| {
+        e.kind == EventKind::TurnCompleted && e.payload["origin"]["kind"] == "cron"
+    })
+    .await;
+    // The CLI's own `idle` follows the result.
+    for _ in 0..100 {
+        if chat.may_close() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(chat.may_close(), "{:?}", chat.close_facts());
+    chat.terminate().await.unwrap();
 }
 
 /// A chat with a background agent, an ambient watcher or a session cron is never idle-closed

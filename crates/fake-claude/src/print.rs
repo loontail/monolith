@@ -52,6 +52,20 @@ pub fn run(p: &Parsed) -> i32 {
         Ok(s) => s,
         Err(e) => {
             eprintln!("{e}");
+            // V1 (a3-resume-missing:2): with the variable a refused start also writes a
+            // result, without `startup_failure_reason` for a conversation it does not know.
+            let results = std::env::var("CLAUDE_CODE_STARTUP_FAILURE_RESULTS");
+            if out_fmt == "stream-json" && matches!(results.as_deref().map(str::trim), Ok("1" | "true")) {
+                println!(
+                    "{}",
+                    json!({
+                        "type": "result", "subtype": "error_during_execution", "duration_ms": 0, "duration_api_ms": 0,
+                        "is_error": true, "num_turns": 0, "stop_reason": null, "session_id": p.value("resume"),
+                        "total_cost_usd": 0, "usage": { "input_tokens": 0, "output_tokens": 0 }, "modelUsage": {},
+                        "permission_denials": [], "uuid": uuid::Uuid::new_v4().to_string(), "errors": [e], "result_index": 0
+                    })
+                );
+            }
             return 1;
         }
     };

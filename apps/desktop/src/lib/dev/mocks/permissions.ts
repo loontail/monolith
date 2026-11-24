@@ -46,15 +46,15 @@ function richRules(managed: boolean): PermissionRule[] {
       'session',
       'Bash(cargo test:*)',
       'session',
-      described('Any Bash command starting with', 'cargo test'),
+      described('Any Bash command starting with ', 'cargo test'),
     ),
     rule('allow', 'session', 'Read(//c/Users/<user>/notes/**)', 'session'),
     rule('allow', 'localSettings', 'Bash(pnpm -C apps/desktop test:*)', 'persistent', {
-      ...described('Any Bash command starting with', 'pnpm -C apps/desktop test'),
+      ...described('Any Bash command starting with ', 'pnpm -C apps/desktop test'),
       ...off,
     }),
     rule('allow', 'projectSettings', 'WebFetch(domain:docs.rs)', 'persistent', {
-      ...described('Fetches from', 'docs.rs'),
+      ...described('Fetches from ', 'docs.rs'),
       ...off,
     }),
     rule('allow', 'userSettings', 'mcp__issue-tracker', 'persistent', {
@@ -66,17 +66,17 @@ function richRules(managed: boolean): PermissionRule[] {
       'command',
       'Bash(git status:*)',
       'readonly',
-      described('Any Bash command starting with', 'git status'),
+      described('Any Bash command starting with ', 'git status'),
     ),
     ...(managed
       ? [rule('allow', 'policySettings', 'WebFetch(domain:intranet.example.com)', 'readonly')]
       : []),
     rule('ask', 'projectSettings', 'Bash(git push:*)', 'persistent', {
-      ...described('Any Bash command starting with', 'git push'),
+      ...described('Any Bash command starting with ', 'git push'),
       ...off,
     }),
     rule('ask', 'userSettings', 'Bash(rm:*)', 'persistent', {
-      ...described('Any Bash command starting with', 'rm'),
+      ...described('Any Bash command starting with ', 'rm'),
       ...off,
     }),
     ...(managed ? [rule('ask', 'policySettings', 'Bash(curl:*)', 'readonly')] : []),

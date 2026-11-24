@@ -32,7 +32,8 @@
   let effort = $derived.by(() => {
     const level = view?.effort ?? session?.effective?.effort ?? null;
     const text = level ? t(EFFORT_LABEL[level === 'ultracode' ? 'xhigh' : level]) : t('effort.default');
-    return view?.ultracode ? `${text} · ${t('effort.ultracode')}` : text;
+    if (!view?.ultracode) return text;
+    return `${text} · ${t(view.ultracodeOff ? 'effort.ultracode.off' : 'effort.ultracode')}`;
   });
   let tools = $derived(init?.tools.length ?? 0);
   let warnings = $derived(session?.warnings ?? []);

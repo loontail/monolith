@@ -4,11 +4,24 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 0a562b0 (W4-01 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at e131a35 (SEC-01 merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: SEC-01 (e131a35), the dev page CSP and the refused-folder messages (report: [reports/sec-01.md](reports/sec-01.md); notes in ADR 0003 T17, T22 and T23, ADR 0012 and ADR 0022). Gate green (12/12).
+- **Dev CSP:** Vite sends the shipped `csp` on every response, plus the HMR websocket and a hash per inline script, so dev and production cannot drift. `devCsp` is gone from `tauri.conf.json`. A test fails without the header.
+- **Refused folders:** Files, Git and Search say why a project's folder shows nothing (`ws_refused_roots`: `dataRoot`, `denied` or `unavailable`, no path).
+- **Git refuses what the guard refuses:** a repository gets an id only if its folder, its work tree and both git folders pass the guard, and every git command checks again.
+- **Fonts:** KaTeX fonts are files in the build, so the production CSP allows them all; the packaged build had lost one.
+- **Not verified, per the report:** the default port 1420, `denied` and `unavailable` on screen, the KaTeX font in a packaged build on screen, and objects borrowed through `objects/info/alternates`.
+
+Merged: W4-08a (6dd1e22), the browser pane's engine (report: [reports/w4-08a.md](reports/w4-08a.md); design: [design/browser.md](design/browser.md); ADR 0023, accepted; ADR 0003 T33-T45, proposed). Gate green (12/12) at 6dd1e22; two later commits change comments, one assertion message and ADRs (fast gate 8/8 at 612ab46).
+- **Crate `dardanus-browser`:** a `BrowserEngine` trait with capability flags, the URL policy, the request guard, identities and data folders; the Windows engine, and a refusing engine elsewhere. 8 commands in the app ACL. The only UI is a development pane, kept out of production builds.
+- **Isolation:** a hostile page reached no Tauri object, app host, file origin or dev server. The resolver rules are needed beside the request filter: without them a WebSocket reached `tauri.localhost`.
+- **Lifetime:** a kill-on-close job ends the browser with the app; identity data is wiped at exit and after a crash unless the user keeps it. It refuses to start under `DARDANUS_DEV_CDP`, the WebView2 overrides or a registry override.
+- **Not tried, per the report:** other monitors, DPI changes, IME, screen readers, keys pressed by hand, a proxy, and CI without a desktop session.
 
 Merged: W4-01 (6016a68), PDF and static HTML viewer frames (report: [reports/w4-01.md](reports/w4-01.md); ADR 0022, accepted, renumbered from 0021 at the merge; ADR 0003 T17 and T24). Gate green (12/12) at 0a562b0.
 - **PDF** (pdf.js 6.5.438): pages, thumbnails, zoom, find, text selection and passwords. **HTML** opens as a static page: own pictures and styles only; scripts, remote addresses and forms do not work.
@@ -50,7 +63,7 @@ Merged: W3-10 (b86cd08), spike S8: the browser pane and the in-band MCP route ([
 - **Option C works:** own WebView2 controllers in a child HWND gave a page no Tauri bridge, no app IPC and no message to the host.
 - **Raw CDP is too strong to expose:** a page it opened outlived the app. W4-08a needs a kill-on-close job, W5-01 a method allowlist.
 - **Local HTML needs our own handler:** WebView2's folder mapping served a hard-linked outside file and let the page reach loopback services.
-- **Open:** whether the CLI accepts a `type:"sdk"` MCP server from a raw client (R1). The report proposes threat rows from T33; they are not in ADR 0003 yet.
+- **Open:** whether the CLI accepts a `type:"sdk"` MCP server from a raw client (R1). Its proposed threat rows became ADR 0003 T33-T45 at the W4-08a merge.
 
 Merged: W4-03 (e7201a3), the review queue and agent-aware editing (report: [reports/w4-03.md](reports/w4-03.md); ADR 0018 "Reverting an agent's change"). Gate green (12/12).
 - **Queue:** changes by turn and file from the CLI's patches, with Keep and Revert per hunk or file. Review tab (kinds `review`, and `diff` for one file), and "Review N" in the turn footer, the editor toolbar and Changes.
@@ -304,15 +317,18 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
-- **Dev CSP (SEC-01):** the daily app runs a dev build, and `tauri dev` applies no page CSP. Vite must therefore send the `devCsp` from `tauri.conf.json` as a response header in dev, with the HMR websocket allowed. Until then W4-01's core navigation guard is the mitigation.
+- **Dev CSP (SEC-01):** done at e131a35. Vite sends the shipped `csp` in dev; `devCsp` is gone.
 - **Extension library (W4-06):** ADR 0021 is accepted; it records D5, which the lead adopted under the user's delegation. The all-or-nothing policy lock is acceptable for now.
 - **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
+- **Browser pane engine (W4-08a):**
+  - One WebView2 environment per browser identity, as built and per brief §9.6, not a shared `wv2` folder with profiles. Cost per identity: about 180 MB private and 21 MB on disk.
+  - Vendor hosts (Anthropic, OpenAI) are blocked as subresources in the pane too, so a user's page cannot call them from there (C12, D4).
 - **Browser pane (S8):**
   - Engine: option C (own WebView2 controllers, in-process CDP, no port), the L13 plan confirmed by S8. The ADR is written in W4-08a.
   - Interface: a `BrowserEngine` trait with capability flags from the start, because of the macOS and Linux port.
   - Local pages: "Open in browser" uses our own handler with the ADR 0012 guard, a CSP and a request filter, never folder mapping. Local pages are offline by default.
-  - WebView2 runtime component downloads stay on (default): they carry the certificate and tracking-protection lists, and turning them off would weaken security. S8's decision 3 says "Ask the user", suggests the opposite default and names C12, so the user's answer is still open.
+  - WebView2 runtime component downloads stay on (default): they carry the certificate and tracking-protection lists, and turning them off would weaken security. This is the lead's default, open to the user's override: S8's decision 3 says "Ask the user", suggests the opposite default and names C12, and the user has not answered.
   - Hidden rendering: a hidden tab hides only its HWND, and agents see screenshots only while the tab is shown. L14 stays.
   - Real CLI: S8's R1-R7 (2 haiku turns, within D6's S8 budget) go to the V2 run (W3-09). R8 (administrator rights) is dropped.
 - **Review queue (W4-03):** what its report lists as not built becomes W4-03b; it did not block the merge.
@@ -515,7 +531,12 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3, plus early wave 4):
+Running:
+- **W2-02F (V1 fix-forward, F1-F19):** `task/w2-02f`.
+- **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
+- **W4-07 (MCP library).**
+- **W5-05 (office, notebooks, archives, fonts, data).**
+- **W5-04 (3D and CAD viewer).**
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -547,11 +568,17 @@ Discovery reports: `docs/research/discovery-2026-11-22/`. The roadmap was verifi
 
 Next:
 - **P-01** (Win32 guardrail in `check.ps1`) and **P-02** (typed refusals instead of silent fallbacks), portability.md §11. **P-03** (extra Rust targets in `rustup`) is a global toolchain change and waits for the user's yes.
-- **V1 fix-forward:** F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
+- **V1 fix-forward:** W2-02F, F1-F19 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md).
+- **After W2-02F merges:** delete V1's unscrubbed raw captures, `%LOCALAPPDATA%\Dardanus-dev\scratch1-raw` (44 files, outside the repository).
 - **W4-10b (language servers, part two; ide-program.md §3.1):** declaration and type definition, scrollbar marks, outline, Ctrl+T, inlay hints, references across closed files, and a check of the running app.
 - **W4-03b (agent-aware editing, part two; ide-program.md §3.1):** attribution "outside Dardanus" and "chat X (command)", "Open proposed edit" and the dirty-file card warning, Follow the agent, no chips for Read-denied files, and shell-made changes in the queue.
 - **W4-04b (Git, part two; ide-program.md §3.1):** per-turn snapshots (shadow repo), the Changes panel sources, editor gutter markers, git letters in the file tree, hunk staging, discard, blame, conflict merge, and branch rename and delete.
 - At the end of wave 2: tell the user, fast-forward `stable`, and the user checks a normal chat day (roadmap §8).
+
+Waiting for the user:
+- **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
+- **`E:\workspace
+un.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
 
 Open follow-ups:
 - **Bridge:**
@@ -580,9 +607,12 @@ Open follow-ups:
   - a release build and an NSIS compile (NSIS not installed here).
 - **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
-- **SEC-01:** Vite sends the `devCsp` header in dev (decision above). A package starts after the merge queue.
+- **Browser pane (W4-08a), for W4-08b:** why two of four first starts took about 5 s; registry overrides are covered by a fake reader only.
 - **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
 - **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
+- **Docs (SEC-01):** brief §9.2 still says to use `devCsp` for the dev server; it is now the shipped `csp`, sent by Vite.
+- **Worktrees (SEC-01):** the worktree dialog (`worktrees.rs`) still works in a project whose folder is refused. Decide with the next worktree touch.
+- **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
@@ -592,10 +622,9 @@ Open follow-ups:
 - **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
-- **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; STATUS has no record of consent for the rust-analyzer one.
+- **Language servers (W4-12, W4-10):** W4-10 ran one live download, rust-analyzer (release 2026-11-23, run on 2026-11-24, hashes matched; `spikes.md`). The other servers' archive layouts are unverified, and each check is a download that needs the user's consent; for the rust-analyzer one, the lead reports: told the user before it ran, no explicit yes.
 - **Language servers in the editor (W4-10), as its agent reported:** `Channel` framing is tested in Node only; references and implementation have no test; not viewed on screen after the last main merge: the status-bar item, the settings panel, the project-local warning, the light theme, code actions, formatting and signature help with a real server, and the idle stop. W4-10b covers these.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
-- **Workspace (refused roots):** when a project's folder is refused as a workspace root (log: `a workspace root was left out code=denied kind=Project`), Files and Git must say why in the UI, for example "This folder is inside Dardanus's data folder, so Dardanus shows no files there". Today they show nothing and only the log says it. Seen with a project under `%LOCALAPPDATA%\Dardanus-dev\scratch`: that location is a dev-root artefact, but the silent emptiness is a bug.
 - **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
 - **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
 - **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".

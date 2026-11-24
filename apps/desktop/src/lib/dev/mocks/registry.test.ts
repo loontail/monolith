@@ -56,7 +56,7 @@ describe('dev mock registry (W2-00b)', () => {
       'bg-agent',
       'sidebar-states',
       'notices',
-      'thinking-display',
+      'no-thinking-display',
       'worktree',
       'worktree-untrusted',
       'worktree-dirty',

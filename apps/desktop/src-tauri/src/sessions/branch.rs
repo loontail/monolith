@@ -265,7 +265,7 @@ pub async fn session_branch(
         && let Some(victim) = eviction_candidate(&rt, &profile_id, &id)
         && victim.chat.evict(&by, &id, None).await
     {
-        victim.wait_exited(rt.adapter.config().session.stop_grace).await;
+        victim.wait_exited(rt.adapter.config().session.close_wait()).await;
         launched = live.chat.launch().await;
     }
     if let Err(e) = launched {

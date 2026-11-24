@@ -74,7 +74,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_branch",
     "session_lineage",
     "session_lineage_events",
-    "session_file_suggestions",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -126,6 +125,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_terminal_command",
     // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes, search.rs) ----
     "ws_roots",
+    "ws_refused_roots",
     "ws_pick_file",
     "ws_watch",
     "ws_unwatch",
@@ -215,4 +215,13 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_branch_create",
     // ---- Viewer frames (viewproto.rs; W4-01) ----
     "viewer_status",
+    // ---- Browser pane (browser/; W4-08a) ----
+    "browser_status",
+    "browser_open",
+    "browser_open_file",
+    "browser_close",
+    "browser_navigate",
+    "browser_history",
+    "browser_place",
+    "browser_focus",
 ];

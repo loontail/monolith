@@ -1,20 +1,21 @@
-// Where the composer's `@` picker gets its matches (W3-06b): the chat's running CLI
-// (`file_suggestions`, its own fuzzy `@` matches, D1: only while the picker shows), else the
-// core's file index of the chat's or the project's folder (W4-05: `ws_quick_open`, fuzzy over
-// files and folders, protected files never indexed). An empty query, or one ending in `/`,
-// lists that folder one level (`fs_list`), so a picked folder shows its contents. Nothing
-// here inserts anything.
+// Where the composer's `@` picker gets its matches: the core's file index of the chat's or the
+// project's folder (W4-05: `ws_quick_open`, fuzzy over files and folders, protected files never
+// indexed). An empty query, or one ending in `/`, lists that folder one level (`fs_list`), so a
+// picked folder shows its contents. The chat's CLI is not asked (its `file_suggestions` is
+// removed, W2-02f): it answers nothing for its first two seconds, and then also with absolute
+// paths of the account's synced skills, whose folder names are the organization's and the
+// account's ids (V1, F7). So a match is always inside the folder ([`inside`]). Nothing here
+// inserts anything.
 
 import type { RootInfo, WsScope } from '$lib/ipc/bindings';
-import { runtime } from '$lib/runtime';
 import { workspace } from '$lib/workspace';
 
 export interface MentionItem {
   /** Relative to the chat's folder, with `/`; a folder ends with `/`. */
   path: string;
   isDir: boolean;
-  /** The CLI's own match, the core's index, or a folder's listing. */
-  from: 'cli' | 'index' | 'folder';
+  /** The core's index, or a folder's listing. */
+  from: 'index' | 'folder';
 }
 
 export interface MentionSource {
@@ -53,17 +54,25 @@ async function mentionRoot(scope: WsScope): Promise<RootInfo | null> {
 const INDEX_WAIT_MS = 150;
 const INDEX_TRIES = 6;
 
-/** Fuzzy matches in the folder's index, or null when it cannot answer. */
+/** Whether a match stays inside its folder: relative, without a step up or a drive. */
+export function inside(path: string): boolean {
+  const p = path.replaceAll('\\', '/');
+  return p !== '' && !p.startsWith('/') && !p.includes(':') && !p.split('/').includes('..');
+}
+
+/** Fuzzy matches in the folder's index, or null when it cannot answer (yet). */
 async function indexMatches(root: RootInfo, query: string): Promise<MentionItem[] | null> {
   for (let i = 0; i < INDEX_TRIES; i++) {
     const r = await workspace.wsQuickOpen(root.id, query, MAX_MENTIONS, true);
     if (r.status !== 'ok') return null;
-    if (r.data.complete || r.data.items.length > 0 || i === INDEX_TRIES - 1)
-      return r.data.items.map((item) => ({
-        path: item.isDir ? `${item.path}/` : item.path,
-        isDir: item.isDir,
-        from: 'index' as const,
-      }));
+    if (r.data.complete || r.data.items.length > 0)
+      return r.data.items
+        .filter((item) => inside(item.path))
+        .map((item) => ({
+          path: item.isDir ? `${item.path}/` : item.path,
+          isDir: item.isDir,
+          from: 'index' as const,
+        }));
     await new Promise((done) => setTimeout(done, INDEX_WAIT_MS));
   }
   return null;
@@ -112,30 +121,9 @@ export async function listFolder(scope: WsScope, query: string): Promise<Mention
   }
 }
 
-/** A chat's source: its CLI while it runs, else its folder. */
+/** A chat's source: the index of its folder (its worktree's, its subfolder's). */
 export function chatMentions(sessionId: string): MentionSource {
-  const scope: WsScope = { kind: 'chat', id: sessionId };
-  return {
-    async suggest(query) {
-      try {
-        const r = await runtime().sessions.fileSuggestions(sessionId, query);
-        if (r.status === 'ok')
-          return r.data.slice(0, MAX_MENTIONS).map((s) => {
-            const path = s.path.replaceAll('\\', '/');
-            return {
-              path: s.isDir && !path.endsWith('/') ? `${path}/` : path,
-              isDir: s.isDir,
-              from: 'cli' as const,
-            };
-          });
-        // tooSoon: the next pause asks again; anything else lists the folder.
-        if (r.error.code === 'tooSoon') return [];
-      } catch {
-        // The folder below.
-      }
-      return folderMatches(scope, query);
-    },
-  };
+  return { suggest: (query) => folderMatches({ kind: 'chat', id: sessionId }, query) };
 }
 
 /** The home composer's source: the chosen project's folder. */

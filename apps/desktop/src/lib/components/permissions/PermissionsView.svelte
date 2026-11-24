@@ -23,6 +23,7 @@
   import {
     BEHAVIOR_LABELS,
     folderRows,
+    readingParts,
     ruleCounts,
     ruleSections,
     ruleWhere,
@@ -266,12 +267,11 @@
                         {/if}
                       </div>
                       {#if rule.description}
-                        <p class="text-[11.5px] leading-4 text-muted-foreground">
-                          {rule.description.prefix}
-                          {#if rule.description.emphasis}<strong class="font-semibold text-body">
-                              <VisibleText text={rule.description.emphasis} />
-                            </strong>{/if}
-                          {rule.description.suffix ?? ''}
+                        {@const reading = readingParts(rule.description)}
+                        <p class="text-[11.5px] leading-4 text-muted-foreground" data-rule-reading>
+                          {reading.before}{#if reading.own}<strong class="font-semibold text-body">
+                              <VisibleText text={reading.own} />
+                            </strong>{/if}{reading.after}
                         </p>
                       {/if}
                     </li>

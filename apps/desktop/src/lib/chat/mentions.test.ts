@@ -1,11 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FsEntry, RootInfo } from '$lib/ipc/bindings';
 import { notConnected, useRuntime, runtime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { draftKind, draftProblem, kindOf, MAX_DOCUMENT_BYTES, NotText, readDraft } from './drafts';
 import { appendMention, atQuery, mention, mentionPath, pickMention } from './mentions';
-import { chatMentions, folderMatches, listFolder, projectMentions, splitQuery } from './mentionSource';
+import {
+  chatMentions,
+  folderMatches,
+  inside,
+  listFolder,
+  projectMentions,
+  splitQuery,
+} from './mentionSource';
 
 describe('the @ picker (W3-06b)', () => {
   it('finds the query at the caret', () => {
@@ -77,7 +84,7 @@ describe('the @ picker (W3-06b)', () => {
     queried.length = 0;
   });
 
-  it('asks the index, and lists folders, when the chat’s CLI cannot answer', async () => {
+  it('asks the index, and lists folders', async () => {
     useWorkspace(fake);
     expect(splitQuery('src/ma')).toEqual({ folder: 'src', prefix: 'ma' });
     expect(splitQuery('../x')).toEqual({ folder: '', prefix: 'x' });
@@ -89,7 +96,7 @@ describe('the @ picker (W3-06b)', () => {
       'src/main.rs',
     ]);
     listed.length = 0;
-    // The runtime is not connected: the index, fuzzy over files and folders (W4-05).
+    // The index, fuzzy over files and folders (W4-05).
     expect((await chatMentions('c1').suggest('mai')).map((m) => [m.path, m.from])).toEqual([
       ['src/main.rs', 'index'],
       ['src/', 'index'],
@@ -120,37 +127,65 @@ describe('the @ picker (W3-06b)', () => {
     ]);
   });
 
-  it('asks the chat’s CLI first, and lists nothing on tooSoon', async () => {
+  it('asks the index only, never the chat’s CLI (F7), also for a running chat', async () => {
     useWorkspace(fake);
-    const asked: string[] = [];
-    let reply: 'ok' | 'tooSoon' = 'ok';
-    useRuntime({
-      ...runtime(),
-      available: true,
-      sessions: {
-        ...notConnected.sessions,
-        fileSuggestions: async (_id: string, q: string) => {
-          asked.push(q);
-          return reply === 'ok'
-            ? {
-                status: 'ok',
-                data: [
-                  { path: 'src\\main.rs', isDir: false },
-                  { path: 'src', isDir: true },
-                ],
-              }
-            : { status: 'error', error: { kind: 'refused', code: 'tooSoon', message: '' } };
-        },
-      },
-    } as unknown as Runtime);
-    expect(await chatMentions('c1').suggest('ma')).toEqual([
-      { path: 'src/main.rs', isDir: false, from: 'cli' },
-      { path: 'src/', isDir: true, from: 'cli' },
+    useRuntime({ ...runtime(), available: true } as Runtime);
+    expect('fileSuggestions' in notConnected.sessions).toBe(false);
+    expect((await chatMentions('c1').suggest('ma')).map((m) => [m.path, m.from])).toEqual([
+      ['src/main.rs', 'index'],
+      ['src/', 'index'],
     ]);
-    reply = 'tooSoon';
-    expect(await chatMentions('c1').suggest('mai')).toEqual([]);
-    expect(asked).toEqual(['ma', 'mai']);
-    expect(listed).toEqual([]);
+    expect(queried).toEqual([['ma', true]]);
+  });
+
+  it('lists nothing outside the folder: no path with account or organization ids (F7)', async () => {
+    // What V1's `file_suggestions` answered beside the project's files.
+    const synced = 'C:\\p\\claude\\skills\\synced\\org-11111111\\acct-22222222\\pptx\\SKILL.md';
+    const item = (path: string) => ({ path, isDir: false, positions: [] });
+    useWorkspace({
+      ...fake,
+      wsQuickOpen: async () => ({
+        status: 'ok',
+        data: {
+          items: [
+            item(synced),
+            item('/etc/x'),
+            item('..\\other\\a.rs'),
+            item('\\\\srv\\s\\a'),
+            item('src/a.rs'),
+          ],
+          indexed: 5,
+          complete: true,
+          truncated: false,
+        },
+      }),
+    } as unknown as WorkspaceApi);
+    const got = await chatMentions('c1').suggest('skill');
+    expect(got.map((m) => m.path)).toEqual(['src/a.rs']);
+    expect(JSON.stringify(got)).not.toMatch(/11111111|22222222/u);
+    expect([inside('src\\a.rs'), inside('C:a'), inside(''), inside('a/../b')]).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('lists the folder while the index has nothing yet', async () => {
+    let asked = 0;
+    useWorkspace({
+      ...fake,
+      wsQuickOpen: async () => {
+        asked += 1;
+        return { status: 'ok', data: { items: [], indexed: 0, complete: false, truncated: false } };
+      },
+    } as unknown as WorkspaceApi);
+    vi.useFakeTimers();
+    const got = chatMentions('c1').suggest('read');
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    expect(asked).toBeGreaterThan(1);
+    expect((await got).map((m) => [m.path, m.from])).toEqual([['README.md', 'folder']]);
   });
 });
 

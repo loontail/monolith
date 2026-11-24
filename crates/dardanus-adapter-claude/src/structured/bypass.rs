@@ -122,25 +122,16 @@ impl ChatShared {
             "notice",
             format!("Restarting this chat: Bypass permissions was turned {state}. {APPROVALS_ASKED_AGAIN}"),
         )]);
-        drop(lock(&proc.stdin).take());
-        let wait = |limit: Duration| {
-            let mut rx = proc.exited.clone();
-            async move {
-                tokio::time::timeout(limit, async {
-                    while !*rx.borrow() {
-                        if rx.changed().await.is_err() {
-                            break;
-                        }
-                    }
-                })
-                .await
-                .is_ok()
+        self.close_input(&proc, self.options.stop_grace);
+        let mut rx = proc.exited.clone();
+        let _ = tokio::time::timeout(self.options.close_wait(), async {
+            while !*rx.borrow() {
+                if rx.changed().await.is_err() {
+                    break;
+                }
             }
-        };
-        if !wait(self.options.stop_grace).await {
-            proc.child.terminate();
-            let _ = wait(Duration::from_secs(5)).await;
-        }
+        })
+        .await;
     }
 
     /// The runtime files of a process launched with the opt-in's flag changed: almost

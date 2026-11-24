@@ -29,6 +29,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu/index.js';
   import {
     answerFor,
+    askTitle,
     cannotAnswer,
     cardGuard,
     cardHeadline,
@@ -121,9 +122,13 @@
   let form = $derived(
     formModel(request.form, kind === 'elicitation' ? elicitationPayload(request).propertyOrder : null),
   );
+  // Questions whose form takes the user's own words ("Other…", V1).
+  let ownWords = $derived(
+    kind === 'question' && QUESTION_FREE_TEXT_VERIFIED && form.fields.some((f) => f.freeText !== null),
+  );
   let errors = $derived.by(() => {
     const all = validate(form.fields, draft.values);
-    if (!QUESTION_FREE_TEXT_VERIFIED) return all;
+    if (!ownWords) return all;
     // A question answered in the user's own words needs no choice.
     return Object.fromEntries(Object.entries(all).filter(([k]) => !(draft.other[k] ?? '').trim()));
   });
@@ -165,11 +170,17 @@
     sessions.focusRequest = null;
   });
 
+  // Without the CLI's own sentence (2.1.331 sends none), what the tool does (F16).
+  let asks = $derived.by((): string | null => {
+    if (kind !== 'permission' || cardVariant(request) !== 'permission') return null;
+    const ask = askTitle(perm);
+    return ask && ('key' in ask ? t(ask.key) : ask.text);
+  });
   let title = $derived(
     kind === 'elicitation' && elicitation
       ? (elicitation.displayTitle ??
           t('card.elicitation.asks', { server: elicitation.displayName ?? elicitation.server }))
-      : cardHeadline(request),
+      : (asks ?? cardHeadline(request)),
   );
   // An answered URL-mode elicitation waits for its server's confirmation.
   let urlConfirm = $derived.by(() => {
@@ -181,9 +192,11 @@
     const server = elicitation.displayName ?? elicitation.server;
     return { done, text: t(done ? 'card.elicitation.confirmed' : 'card.elicitation.waiting', { server }) };
   });
-  // With the CLI's own sentence as the title, the eyebrow names the tool.
+  // With a sentence as the title, the eyebrow names the tool.
   let eyebrowTool = $derived(
-    kind === 'permission' && perm.displayTitle && cardVariant(request) === 'permission' ? perm.tool : null,
+    kind === 'permission' && (perm.displayTitle || asks) && cardVariant(request) === 'permission'
+      ? perm.tool
+      : null,
   );
 
   // "Always" rules: where the user chose to save each (the CLI's suggestion until picked).
@@ -243,7 +256,7 @@
       return false;
     }
     let formValues = view.carriesForm ? toFormValues(form.fields, draft.values) : null;
-    if (formValues && kind === 'question') formValues = withOtherAnswers(formValues, draft.other);
+    if (formValues && ownWords) formValues = withOtherAnswers(formValues, draft.other);
     const ok = await sessions.answer(
       request.id,
       answerFor(view, formValues, draft.message, destination, interrupt),
@@ -534,6 +547,7 @@
             <SchemaForm
               fields={form.fields}
               bind:values={draft.values}
+              other={ownWords ? draft.other : null}
               {errors}
               {showErrors}
               disabled={sending}
@@ -541,19 +555,6 @@
             />
             {#if !form.supported}
               <p class="text-[12.5px] text-muted-foreground">{t('card.form.unsupported')}</p>
-            {/if}
-            {#if kind === 'question' && QUESTION_FREE_TEXT_VERIFIED}
-              {#each form.fields.filter((f) => f.kind === 'choice' || f.kind === 'multiChoice') as field (field.key)}
-                <label class="flex flex-col gap-1">
-                  <span class="text-[12px] text-muted-foreground">{t('card.question.other')}</span>
-                  <input
-                    class="h-8 rounded-md border border-border-strong bg-input px-2.5 text-[13px] text-foreground outline-none focus-visible:border-foreground/50"
-                    aria-label={t('card.question.otherLabel', { question: field.title })}
-                    disabled={sending}
-                    bind:value={draft.other[field.key]}
-                  />
-                </label>
-              {/each}
             {/if}
           {:else if kind === 'question'}
             <CodeBlock text={prettyJson(perm.input)} label={t('card.fullInput')} />
@@ -564,7 +565,7 @@
         <CodeBlock text={prettyJson(request.payload)} label={t('card.fullInput')} />
       {/if}
 
-      {#if noteOption && (kind === 'plan' || (kind === 'question' && !QUESTION_FREE_TEXT_VERIFIED) || draft.reasonOpen)}
+      {#if noteOption && (kind === 'plan' || (kind === 'question' && !ownWords) || draft.reasonOpen)}
         <label class="flex flex-col gap-1">
           <span class="text-[12px] text-muted-foreground">
             {kind === 'plan'

@@ -41,7 +41,7 @@ pub mod usage;
 mod user;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, account_plan, commands, models};
+pub use init::{EFFORT_LEVELS, account_plan, commands, models, plan_word};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;
@@ -236,9 +236,17 @@ pub enum ControlIn {
     /// A request from the CLI (`can_use_tool`, or a subtype Dardanus does not serve).
     Request { request_id: String, subtype: String, request: Value },
     /// The answer to a request Dardanus sent.
-    Response { request_id: String, result: Result<Value, String> },
+    Response { request_id: String, result: Result<Value, Refusal> },
     /// The CLI withdrew one of its requests (for example after an interrupt).
     Cancel { request_id: String },
+}
+
+/// The CLI's error reply to a control request: its text, and the code 2.1.331 sends beside
+/// some (`error_code`: `auto_mode_model`, `bypass_not_launched`; V1, spike-v1.md F15).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub message: String,
+    pub code: Option<String>,
 }
 
 /// State changes the session needs besides the events.
@@ -259,10 +267,15 @@ pub enum Signal {
     Reset { session_id: Option<String> },
     /// The main conversation produced model output (a turn is running).
     Activity,
+    /// `command_lifecycle started` for a message (its uuid): Claude reads it now, in a turn of
+    /// its own or folded into the running one (E5).
+    MessageStarted(String),
     /// A `result`: the turn ended. `queued` is its `queued_turn_count`: messages that wait
     /// for turns of their own, so the chat keeps working (BT-09). `answered` are the uuids
     /// of the messages it answered (`user_message_uuid(s)`).
     TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64, answered: Vec<String> },
+    /// A result that is no turn (F6): what it says about the queue and the running cost.
+    EmptyResult { total_cost_usd: Option<f64>, queued: u64 },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
     /// The live background-task set (`system/background_tasks_changed`): its size with
@@ -329,9 +342,6 @@ const MAX_REMEMBERED_UUIDS: usize = 512;
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
 const KNOWN_QUIET: &[&str] = &[
     "keep_alive",
-    // 2.1.330 sends it per uuid-stamped user message (capability `msg_lifecycle_v1`);
-    // undocumented, so not mapped yet (bugs-reported.md E5).
-    "command_lifecycle",
     "tool_use_summary",
     "prompt_suggestion",
     "auth_status",
@@ -402,6 +412,9 @@ pub struct StreamMapper {
     call_info: HashMap<String, CallInfo>,
     /// The pending wakeups and crons (`schedule.rs`).
     schedule: Vec<ScheduledJob>,
+    /// The turn a wakeup or cron started (`command_lifecycle started` with `wakeup_source`),
+    /// until its result or its end (`schedule.rs`).
+    woken: Option<schedule::Woken>,
     /// Claude's checklist from the task tools (`checklist.rs`).
     checklist: Vec<ChecklistItem>,
     /// Which MCP server each tool belongs to (init's server names, `mcp_status`'s tool
@@ -438,6 +451,7 @@ impl StreamMapper {
             live_set: Vec::new(),
             call_info: HashMap::new(),
             schedule: Vec::new(),
+            woken: None,
             checklist: Vec::new(),
             mcp: extensions::McpTools::default(),
         }
@@ -557,7 +571,10 @@ impl StreamMapper {
                 let request_id = s(&r, "request_id").unwrap_or("").to_string();
                 let result = match s(&r, "subtype") {
                     Some("success") => Ok(r.get("response").cloned().unwrap_or(Value::Null)),
-                    _ => Err(s(&r, "error").unwrap_or("error").to_string()),
+                    _ => Err(Refusal {
+                        message: s(&r, "error").unwrap_or("error").to_string(),
+                        code: s(&r, "error_code").filter(|c| !c.is_empty() && c.len() <= 64).map(clean_text),
+                    }),
                 };
                 out.control = Some(ControlIn::Response { request_id, result });
             }
@@ -565,6 +582,7 @@ impl StreamMapper {
                 out.control = Some(ControlIn::Cancel { request_id: s(v, "request_id").unwrap_or("").to_string() });
             }
             "tool_progress" => self.tool_progress(v, ts, &mut out),
+            "command_lifecycle" => self.command_lifecycle(v, ts, &mut out),
             k if KNOWN_QUIET.contains(&k) => {}
             other => {
                 let key = other.chars().take(64).collect::<String>();
@@ -715,6 +733,36 @@ mod tests {
         }
     }
 
+    /// F7 (spike-v1.md, c6-suggestions): the CLI's `file_suggestions` answers with absolute
+    /// paths of the account's synced skills, whose folder names are the organization's and the
+    /// account's ids. Dardanus does not ask for them (no such request exists), and such an
+    /// answer would reach no event and no signal.
+    #[test]
+    fn paths_with_account_ids_reach_no_event() {
+        use crate::structured::ControlSubtype;
+        assert!(ControlSubtype::ALL.iter().all(|s| s.wire() != "file_suggestions"));
+        let text = include_str!("../../../../fixtures/claude/2.1.331/stream/c6-suggestions.ndjson");
+        assert!(text.contains("synced"), "the fixture has the paths");
+        let mut m = mapper();
+        let mut answers = 0;
+        for l in text.lines() {
+            let r: Value = serde_json::from_str(l).unwrap();
+            if r["dir"] != "out" || !r["line"].is_object() {
+                continue;
+            }
+            let out = m.map(&r["line"], Timestamp(1));
+            for e in &out.events {
+                assert!(!e.payload.to_string().contains("synced"), "{:?}", e.kind);
+            }
+            assert!(!format!("{:?}", out.signals).contains("synced"));
+            if r["line"].to_string().contains("\"suggestions\"") {
+                answers += 1;
+                assert!(out.events.is_empty() && out.signals.is_empty());
+            }
+        }
+        assert!(answers > 1);
+    }
+
     #[test]
     fn control_messages_and_unknown_types() {
         let mut m = mapper();
@@ -723,7 +771,9 @@ mod tests {
         let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "d1", "response": { "commands": [] } } }), Timestamp(1));
         assert!(matches!(r.control, Some(ControlIn::Response { ref request_id, result: Ok(_) }) if request_id == "d1"));
         let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "error", "request_id": "d2", "error": "nope" } }), Timestamp(1));
-        assert!(matches!(r.control, Some(ControlIn::Response { result: Err(ref e), .. }) if e == "nope"));
+        assert!(
+            matches!(r.control, Some(ControlIn::Response { result: Err(ref e), .. }) if e.message == "nope" && e.code.is_none())
+        );
         let r = m.map(&json!({ "type": "control_cancel_request", "request_id": "r1" }), Timestamp(1));
         assert_eq!(r.control, Some(ControlIn::Cancel { request_id: "r1".into() }));
         let w = m.map(&json!({ "type": "future_thing" }), Timestamp(1));
