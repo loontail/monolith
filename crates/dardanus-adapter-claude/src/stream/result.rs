@@ -9,8 +9,8 @@
 //! `contextWindow`, the window of the main conversation's model (its `modelUsage` row;
 //! W3-05: the context ring measures `contextTokens` against it). Both
 //! carry `origin` (`{kind, runId?}`: what started the turn, G13: `human`,
-//! `task-notification`, `peer`, `channel`, `auto-continuation`, or a scheduled fire), or
-//! null when the result names none; a scheduled fire takes its job from the schedule.
+//! `task-notification`, `peer`, `channel`, `auto-continuation`; `wakeup` or `cron` when its
+//! `command_lifecycle` frame named one, V1), or null when nothing names it.
 //! Both carry `credentialExpiresAt` (ms) when the result has `credential_expires_at`
 //! (2.1.318+, success and error results): like `auth status`'s `loginExpiresAt`, the
 //! latest expected end of the login, which can end up to 3 days earlier (B2 CLN-13; W3-11
@@ -94,7 +94,12 @@ impl StreamMapper {
         let queued = v.get("queued_turn_count").and_then(Value::as_u64).unwrap_or(0);
         let terminal = s(v, "terminal_reason").map(|r| clean_text(truncate(r, 64).0));
         let answered = user_message_ids(v);
-        let origin = origin(v.get("origin"));
+        // A wakeup's or cron's turn: its result names nothing (V1, spike-v1.md F2).
+        let woken = self.woken_origin();
+        let origin = match (origin(v.get("origin")), woken) {
+            (Value::Null, Some(kind)) if answered.is_empty() => json!({ "kind": kind }),
+            (o, _) => o,
+        };
         let answered_ids: Vec<String> = answered.iter().filter_map(Value::as_str).map(str::to_string).collect();
         // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt` (V1 records it).
         let credential_expires = v.get("credential_expires_at").and_then(crate::auth::parse_timestamp);

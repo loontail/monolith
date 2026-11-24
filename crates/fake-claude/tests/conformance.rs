@@ -344,9 +344,16 @@ fn fake() -> Seen {
     c.result();
     c.user("wakeup soon");
     c.result();
-    c.user("cron please");
+    c.user("cron oneshot please");
     c.result();
-    c.wait("the wakeup turn", false, |v| v["type"] == "result");
+    let woken = |source: &'static str| move |v: &Value| v["wakeup_source"] == source && v["state"] == "started";
+    if !c.seen.iter().any(woken("loop_wakeup")) {
+        c.wait("the wakeup turn", false, woken("loop_wakeup"));
+    }
+    if !c.seen.iter().any(woken("schedule_wakeup")) {
+        c.wait("the cron turn", false, woken("schedule_wakeup"));
+    }
+    c.result();
     map_frames(&c.finish(), &mut out);
 
     // The task tools of the checklist (b2).
@@ -384,7 +391,6 @@ const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
             "wire_tool_inputs",
         ],
     ),
-    ("command_lifecycle", &["scheduled_for", "wakeup_source"]),
     ("control_request/can_use_tool", &["request.blocked_path"]),
     ("conversation_reset", &["user_message_from_human"]),
     (

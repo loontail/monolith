@@ -360,6 +360,11 @@ async fn a_queued_message_keeps_the_chat_working_and_stop_drops_it() {
     let end = rec.seen.iter().position(|e| e.seq == second.seq && e.kind == EventKind::TurnCompleted).unwrap();
     let idle = rec.seen[at..end].iter().find(|e| state(e, "idle"));
     assert!(idle.is_none(), "working until the count is 0 (BT-09): {idle:?}");
+    // E5: Claude reads it when its lifecycle says `started`, and only then.
+    let prompt = rec.seen.iter().find(|e| e.kind == EventKind::UserPrompt && e.payload["queued"] == true).unwrap();
+    let started: Vec<&dardanus_core::Event> = rec.seen.iter().filter(|e| is_other(e, "messagesStarted")).collect();
+    assert_eq!(started.len(), 1, "only a message that was queued");
+    assert_eq!(started[0].payload["itemIds"], json!([prompt.item_id.as_ref().unwrap().as_str()]));
     rec.wait_from(end, "idle", |e| state(e, "idle")).await;
 
     // Stop: the interrupt drops the queued message too, and the receipt names it.

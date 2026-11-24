@@ -751,6 +751,19 @@ impl ChatShared {
                             st.turn_running = true;
                         }
                     }
+                    Signal::MessageStarted(uuid) => {
+                        // E5: a queued message Claude reads now can no longer be taken back;
+                        // its bubble joins the conversation here.
+                        let before = st.queued.len();
+                        st.queued.retain(|q| q.uuid != *uuid);
+                        if st.queued.len() < before {
+                            events.push(app_event(
+                                &self.id,
+                                EventKind::Other("messagesStarted".into()),
+                                json!({ "itemIds": [uuid] }),
+                            ));
+                        }
+                    }
                     Signal::TurnEnded { failed, total_cost_usd, queued, answered } => {
                         // An open Usage view may read once more (D1, `ViewLedger`).
                         lock(&proc.view_reads).turn_ended();

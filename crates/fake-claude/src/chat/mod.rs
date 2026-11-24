@@ -90,7 +90,7 @@
 //! adding that folder), `bgshell` (a background Bash task in the
 //! live set, with its output file), `watcher` (an ambient task in the live set), `wakeup`
 //! (a ScheduleWakeup call that fires while idle; `soon`, `stale`), `cron` (a CronCreate
-//! call), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
+//! call; with `oneshot` it fires once, like a wakeup), `nested` (a child of the `background` agent), `peer` (an injected turn), `notify` (a `system/notification`), `refusal` (a refused answer, retracted by
 //! `system/model_refusal_fallback`), `declined` (`system/model_refusal_no_fallback`),
 //! `diskfull` (`system/session_writes_lost`), `skill` (a Skill call), `mcpcall` (a call
 //! of the plugin MCP server's `search` tool; an unknown-tool error unless that server is
@@ -684,10 +684,13 @@ impl Chat {
     /// gives it a turn of its own.
     fn lifecycle(&mut self, message_uuid: &str, state: &str) {
         if self.offers("msg_lifecycle_v1") {
-            emit(
-                &json!({ "type": "command_lifecycle", "command_uuid": message_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id }),
-            );
+            let frame = self.lifecycle_frame(message_uuid, state);
+            emit(&frame);
         }
+    }
+
+    fn lifecycle_frame(&mut self, command_uuid: &str, state: &str) -> Value {
+        json!({ "type": "command_lifecycle", "command_uuid": command_uuid, "state": state, "uuid": self.s.uuid(), "session_id": self.s.session_id })
     }
 
     /// The message's turn is over: `completed` or, for an interrupted turn, `cancelled`.

@@ -751,6 +751,18 @@ export class ChatTimeline {
           else item.cancelled = true;
         }
         break;
+      case 'started':
+        // A message sent mid-turn that Claude reads now: it joins the conversation here,
+        // between what came before it and what answers it (E5).
+        for (const id of e.itemIds) {
+          const item = this.#byItemId.get(id);
+          const at = item ? this.#queued.indexOf(item) : -1;
+          if (!item || at < 0) continue;
+          this.#queued.splice(at, 1);
+          this.#queuedDirty = true;
+          this.#append(null, item);
+        }
+        break;
       case 'retracted':
         for (const id of e.itemIds)
           for (const key of [`t:${id}`, `th:${id}`]) {

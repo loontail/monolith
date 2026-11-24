@@ -179,6 +179,8 @@ export const activity = area(['activity.'], {
   'activity.origin.task': 'After {name} finished',
   'activity.origin.taskNotification': 'After a background task finished',
   'activity.origin.scheduled': 'Started by a scheduled run',
+  'activity.origin.wakeup': 'Started by a wakeup',
+  'activity.origin.cron': 'Started by a scheduled job',
   'activity.origin.peer': 'From another session',
   'activity.origin.channel': 'From a channel',
   'activity.origin.auto': 'Continued by Claude Code',

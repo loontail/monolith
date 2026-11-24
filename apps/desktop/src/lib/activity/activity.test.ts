@@ -614,6 +614,9 @@ describe('turns the CLI started are labelled from their origin (G13)', () => {
       'After a background task finished',
     );
     expect(label({ kind: 'scheduled-trigger' })).toContain('Started by a scheduled run');
+    // F2: what the turn's lifecycle frame named (V1: the result itself has no origin).
+    expect(label({ kind: 'wakeup' })).toContain('Started by a wakeup');
+    expect(label({ kind: 'cron' })).toContain('Started by a scheduled job');
     expect(label({ kind: 'peer' })).toContain('From another session');
     expect(label({ kind: 'channel' })).toContain('From a channel');
     expect(label({ kind: 'human' })).not.toMatch(/After|Started by|From /u);

@@ -39,7 +39,7 @@ The adapter keeps the CLI's task registry per chat, across its processes (at mos
 
 From the main thread's results only (W2-09's projections; never a job's `prompt`): ScheduleWakeup (`scheduledFor`, `stopped`, `cancelledWakeups`) adds a wakeup (`id: "wakeup:<toolUseId>"`) or drops pending ones; CronCreate adds `cron:<id>`; CronDelete removes it; CronList replaces the crons with the CLI's list. Times are ms since the epoch.
 
-- A wakeup is pending until a turn the CLI started for it ends (a `result` whose `origin.kind` is none of `human`, `task-notification`, `peer`, `channel`, `auto-continuation`, at most 90 s before its time), or until `WAKEUP_GRACE_MS` (5 min) after its time: it may fire late, after a busy turn, or never.
+- A wakeup or a one-shot cron is pending until a turn the CLI started for it begins: only its `command_lifecycle` frame names that turn (`started` with `wakeup_source` `loop_wakeup` for ScheduleWakeup or `schedule_wakeup` for a cron, and `scheduled_for` for a wakeup; V1, the turn's `result` has no `origin`). The job at that time, else the earliest one due, has fired. A recurring cron stays with an unknown next time. A `result` whose `origin.kind` is none of `human`, `task-notification`, `peer`, `channel`, `auto-continuation` takes the due job too (at most 90 s before its time). Otherwise it is pending until `WAKEUP_GRACE_MS` (5 min) after its time: it may fire late, after a busy turn, or never.
 - A recurring cron is pending until `maxAgeMs` after it was created (30 days when the result does not say, 2.1.330); a one-shot cron like a wakeup.
 - At a process end the list empties (`processExited`); `--resume` restoring durable crons is not tracked (V1).
 - A ScheduleWakeup or CronCreate result Dardanus cannot read, or one from inside a subagent, holds the chat until its process ends (missing data counts as busy).
@@ -48,7 +48,7 @@ From the main thread's results only (W2-09's projections; never a job's `prompt`
 
 | kind | change |
 |---|---|
-| `turnCompleted`, `turnFailed` | gain `origin: { kind, runId? } \| null` (G13): what started the turn (`human`, `task-notification` with `runId`, `peer`, `channel`, `auto-continuation`, or a scheduled fire) |
+| `turnCompleted`, `turnFailed` | gain `origin: { kind, runId? } \| null` (G13): what started the turn (`human`, `task-notification` with `runId`, `peer`, `channel`, `auto-continuation`; `wakeup` or `cron` from the turn's lifecycle frame, V1) |
 | `userMessage` (`other`) | an `isReplay` message whose `origin.kind` is `peer` or `channel` (a turn another session or a channel injected) is no longer dropped: `{ text, truncated, parentToolUseId, synthetic, origin, injected: true }`. Replays of Dardanus's own messages stay dropped. Labelling it in the timeline is W3-01a's |
 | `taskListChanged` | also from TaskCreate, TaskUpdate and TaskList (G9): `{ todos: [{ id, content, activeForm, status }], toolUseId, source: "tasks" }`, the whole checklist with ids (`deleted` removes an item; a TaskList replaces the list) |
 | `processStarted` | gains `forwardSubagentText` (true: `initialize.forwardSubagentText`, G10, L5; subagents' text and thinking arrive with `parentToolUseId` and fold into their block) and `perTaskStopAffordance` (true since W3-01a, L4; the UI follows each process's value) |
@@ -100,7 +100,7 @@ Model: `apps/desktop/src/lib/activity/model.ts` (pure: the line's state, the Run
 - **Esc with `perTaskStopAffordance`** (L4). The runtime declares it on every launch (`PER_TASK_STOP_AFFORDANCE = true`); the UI reads `processStarted.perTaskStopAffordance` per process (default true until a process said). Esc and the composer's Stop interrupt at once; the background tasks keep running, and the note "2 background agents keep running" with **Show**, **Stop all** (the same `tasks` confirm, above the composer) and Dismiss follows. It goes when they ended, on the next message, or on Dismiss. A process without the flag keeps W2-10's confirm.
 - **Stop chat** (the chat menu's Stop) keeps W2-10's confirm (tasks, jobs, watchers, the approvals sentence) and adds **End process**: `session_stop(force: true)`, the process at once (STATUS follow-up).
 - **Subagent blocks**: a background agent's header adds its task's tokens and time ("Running in background · 14 tool calls · 31k · 1:42").
-- **CLI turns**: `turnCompleted.origin` labels the footer of a turn the CLI started: "After Agent Explore finished" (the task with that `runId`), "After a background task finished", "Started by a scheduled run" (any kind but the five named ones, as the wakeup rule reads them), "From another session", "From a channel", "Continued by Claude Code". Injected `userMessage` rows are not parsed yet.
+- **CLI turns**: `turnCompleted.origin` labels the footer of a turn the CLI started: "After Agent Explore finished" (the task with that `runId`), "After a background task finished", "Started by a wakeup", "Started by a scheduled job" (`wakeup`, `cron`), "Started by a scheduled run" (any kind but the named ones), "From another session", "From a channel", "Continued by Claude Code". Injected `userMessage` rows are not parsed yet.
 - **Dev mocks**: `act`, `act-turn`, `act-perf` (`dev/mocks/activityView.ts`); ui-snapshot `activity-*`, `perf-activity`, `live-activity`.
 
 ## Workflows, schedules and the checklist (W3-01c)
@@ -171,7 +171,7 @@ Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work
 - The task frames for raw stream-json clients with the fields above (`run_id`, `parent_task_id`, `spawn_depth`, `workflow_name`); whether a foreground Bash or Agent emits `task_started` with `is_backgrounded: false`, and whether it gets a `task_notification` (if not, the registry ends it only through the live set).
 - `stop_task`, `background_tasks`, `get_task_output`, `cancel_async_message` from a raw client: replies, and the errors for unknown, ended and agent ids; whether `stop_task` works on a cron or wakeup.
 - `perTaskStopAffordance` and `forwardSubagentText` in `initialize`, the first-client-wins rule across Dardanus's resumes, and what an interrupt does to background shells with and without the flag.
-- The `origin` of a wakeup's and a cron's turn (`scheduled-trigger` is a guess), the CronCreate and ScheduleWakeup `tool_use_result` shapes, and whether `background_tasks_changed` lists scheduled jobs.
+- **Answered by V1:** a wakeup's and a cron's turn has no `origin` (its lifecycle frame names it); the CronCreate and ScheduleWakeup `tool_use_result` shapes are in d1-wallclock.ndjson; `background_tasks_changed` does not list scheduled jobs. Open: a recurring cron's fire, a durable cron, crons after `--resume`.
 - The 30-minute background limit in a stream-json chat; what the process does after stdin closes with background work running (exit, or linger: `backgroundWork`).
 - `session_state_changed` order against `result` (Q11) and `requires_action` while `can_use_tool` is open.
 - The `subagent_retry` fields of `tool_progress`, the output file's path under `CLAUDE_CODE_TMPDIR`, and the rate of `task_progress` and `thinking_tokens` frames on Opus 5.5.

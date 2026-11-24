@@ -259,6 +259,9 @@ pub enum Signal {
     Reset { session_id: Option<String> },
     /// The main conversation produced model output (a turn is running).
     Activity,
+    /// `command_lifecycle started` for a message (its uuid): Claude reads it now, in a turn of
+    /// its own or folded into the running one (E5).
+    MessageStarted(String),
     /// A `result`: the turn ended. `queued` is its `queued_turn_count`: messages that wait
     /// for turns of their own, so the chat keeps working (BT-09). `answered` are the uuids
     /// of the messages it answered (`user_message_uuid(s)`).
@@ -329,9 +332,6 @@ const MAX_REMEMBERED_UUIDS: usize = 512;
 /// Message types and `system` subtypes that are understood and deliberately not mapped.
 const KNOWN_QUIET: &[&str] = &[
     "keep_alive",
-    // 2.1.330 sends it per uuid-stamped user message (capability `msg_lifecycle_v1`);
-    // undocumented, so not mapped yet (bugs-reported.md E5).
-    "command_lifecycle",
     "tool_use_summary",
     "prompt_suggestion",
     "auth_status",
@@ -402,6 +402,9 @@ pub struct StreamMapper {
     call_info: HashMap<String, CallInfo>,
     /// The pending wakeups and crons (`schedule.rs`).
     schedule: Vec<ScheduledJob>,
+    /// The turn a wakeup or cron started (`command_lifecycle started` with `wakeup_source`),
+    /// until its result or its end (`schedule.rs`).
+    woken: Option<schedule::Woken>,
     /// Claude's checklist from the task tools (`checklist.rs`).
     checklist: Vec<ChecklistItem>,
     /// Which MCP server each tool belongs to (init's server names, `mcp_status`'s tool
@@ -438,6 +441,7 @@ impl StreamMapper {
             live_set: Vec::new(),
             call_info: HashMap::new(),
             schedule: Vec::new(),
+            woken: None,
             checklist: Vec::new(),
             mcp: extensions::McpTools::default(),
         }
@@ -565,6 +569,7 @@ impl StreamMapper {
                 out.control = Some(ControlIn::Cancel { request_id: s(v, "request_id").unwrap_or("").to_string() });
             }
             "tool_progress" => self.tool_progress(v, ts, &mut out),
+            "command_lifecycle" => self.command_lifecycle(v, ts, &mut out),
             k if KNOWN_QUIET.contains(&k) => {}
             other => {
                 let key = other.chars().take(64).collect::<String>();

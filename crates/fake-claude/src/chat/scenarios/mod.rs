@@ -125,7 +125,7 @@ impl Chat {
             self.schedule_wakeup(lower, acc, notes)?;
         }
         if lower.contains("cron") {
-            self.schedule_cron(acc, notes)?;
+            self.schedule_cron(lower, acc, notes)?;
         }
         if lower.contains("peer") {
             self.peer_message();
