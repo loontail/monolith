@@ -57,7 +57,9 @@ export type CardStatus =
   | 'closed'
   /** Nobody answered in time: the call was denied. */
   | 'expired'
-  | 'sessionEnded';
+  | 'sessionEnded'
+  /** A URL-mode elicitation the MCP server confirmed while it was open (W3-07). */
+  | 'completed';
 
 export function isAnswerable(status: CardStatus, expiresAt: number | null, now: number): boolean {
   return status === 'open' && (expiresAt === null || expiresAt > now);
@@ -606,17 +608,39 @@ export interface ElicitationPayload {
   /** "form" or "url". */
   mode: string;
   url: string | null;
+  /**
+   * Which channel the request came on (W3-07): `elicitation` for the chat's own stdin (the
+   * `elicitation` control request), `hook` for the bridge's Elicitation hook.
+   */
+  route: 'elicitation' | 'hook';
+  /** The server's permission display copy (`_meta['anthropic/permissionDisplay']`), cleaned. */
+  displayTitle: string | null;
+  displayName: string | null;
+  description: string | null;
+  /** The form's field order as the server listed it. */
+  propertyOrder: string[];
+  /** A URL-mode request's id: its `elicitationCompleted` names it. */
+  elicitationId: string | null;
 }
 
 export function elicitationPayload(
   request: Pick<InteractionRequest, 'payload' | 'title'>,
 ): ElicitationPayload {
   const p = asObj(request.payload) ?? {};
+  const order = Array.isArray(p.propertyOrder)
+    ? p.propertyOrder.filter((k): k is string => typeof k === 'string')
+    : [];
   return {
     server: asStr(p.mcpServerName) || request.title,
     message: asStr(p.message),
     mode: asStr(p.mode) ?? 'form',
     url: asStr(p.url),
+    route: p.route === 'elicitation' ? 'elicitation' : 'hook',
+    displayTitle: asStr(p.displayTitle),
+    displayName: asStr(p.displayName),
+    description: asStr(p.description),
+    propertyOrder: order,
+    elicitationId: asStr(p.elicitationId),
   };
 }
 
@@ -658,8 +682,10 @@ export function cardHeadline(
         .find((l) => l !== '');
       return line ? (line.length > 120 ? `${line.slice(0, 119)}…` : line) : request.title;
     }
-    case 'elicitation':
-      return elicitationPayload(request).server;
+    case 'elicitation': {
+      const e = elicitationPayload(request);
+      return e.displayTitle ?? e.displayName ?? e.server;
+    }
     default:
       return request.title;
   }

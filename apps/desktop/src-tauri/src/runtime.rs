@@ -36,6 +36,11 @@ const SALT_KEY: &str = "identity.salt";
 /// installed CLI. The version gate still applies.
 #[cfg(debug_assertions)]
 const DEV_CLI_OVERRIDE: &str = "DARDANUS_DEV_CLAUDE_EXE";
+/// Debug builds only: `0` launches structured chats without the plugin's Elicitation hook,
+/// as V2 Q17 would make the default (ADR 0015), so the stdio elicitation route can be tried
+/// in the dev app before then.
+#[cfg(debug_assertions)]
+const DEV_ELICITATION_HOOK: &str = "DARDANUS_DEV_ELICITATION_HOOK";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -146,7 +151,8 @@ impl From<AdapterError> for CommandError {
 pub struct RuntimeWarning {
     /// "bridgeUnavailable", "relayMissing", "relayNotInstalled", "bundledConptyMissing",
     /// "providerVariablesIgnored", "parentSessionMarkers", "devCliOverride",
-    /// "devCliOverrideRefused", "databaseUnavailable", "identityUnavailable".
+    /// "devCliOverrideRefused", "devElicitationHookOff", "databaseUnavailable",
+    /// "identityUnavailable".
     pub code: String,
     /// Names or paths only, never values.
     pub detail: Option<String>,
@@ -248,6 +254,11 @@ impl Runtime {
                 // same); never a way to script a real CLI.
                 warn(&mut warnings, "devCliOverrideRefused", Some(exe.display().to_string()));
             }
+        }
+        #[cfg(debug_assertions)]
+        if std::env::var(DEV_ELICITATION_HOOK).is_ok_and(|v| v.trim() == "0") {
+            warn(&mut warnings, "devElicitationHookOff", None);
+            config.session.chat_elicitation_hook = false;
         }
         let adapter = Arc::new(ClaudeAdapter::new(config, hub));
         adapter.set_thinking_summaries(crate::settings::thinking_summaries(&store));

@@ -31,6 +31,7 @@ import type {
   ChatMode,
   ModelInfo,
   OutgoingMessage,
+  PermissionRules,
   PlanWindow,
   PolicyView,
   ProfileFeature,
@@ -465,6 +466,20 @@ export interface ExtensionsPort {
   signInConsole(sessionId: SessionId, server: string, size: TerminalSize): Promise<Result<TerminalSource>>;
 }
 
+/**
+ * The Permissions view (W3-07; docs/design/permissions.md; ADR 0009 D1). `rules` is the call
+ * of a Permissions view the user opened and that is on screen (the panel's Permissions tab,
+ * Settings › Permissions): when it opens, and on its Refresh click; never from a chip, a
+ * hidden chat or a timer. Read-only (roadmap L2): there is no call that writes a rule.
+ */
+export interface PermissionsPort {
+  /**
+   * -> `session_permission_rules(sessionId)`: the rules the chat's CLI applies now; null when
+   * the chat has no ready process (nothing was asked). `tooSoon`: asked less than a second ago.
+   */
+  rules(sessionId: SessionId): Promise<Result<PermissionRules | null>>;
+}
+
 export interface Runtime {
   /** False while the build has no session runtime: the UI says so and offers nothing. */
   readonly available: boolean;
@@ -482,4 +497,5 @@ export interface Runtime {
   readonly worktrees: WorktreePort;
   readonly usage: UsagePort;
   readonly extensions: ExtensionsPort;
+  readonly permissions: PermissionsPort;
 }

@@ -64,6 +64,8 @@ describe('event parser registry (W2-00b)', () => {
         'interactionOpened',
         'interactionAnswered',
         'interactionClosed',
+        // W3-07: a URL-mode elicitation confirmed.
+        'elicitationCompleted',
         'usageUpdated',
         'rateLimitUpdated',
         'contextUsageReported',

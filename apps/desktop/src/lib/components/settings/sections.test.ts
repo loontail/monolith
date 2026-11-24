@@ -13,6 +13,8 @@ describe('settings section registry (W2-00b)', () => {
       'terminal',
       'commandLine',
       'languageServers',
+      // W3-07: read-only rules of a running chat.
+      'permissions',
       'about',
     ]);
     expect(Object.keys(SETTINGS_SECTION_VIEWS).sort()).toEqual(SETTINGS_SECTIONS.map((s) => s.id).sort());

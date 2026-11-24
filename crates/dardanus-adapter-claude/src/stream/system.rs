@@ -187,6 +187,7 @@ impl StreamMapper {
             "task_progress" => self.task_progress(v, ts, out),
             "task_updated" => self.task_updated(v, ts, out),
             "session_state_changed" => self.session_state(v, ts, out),
+            "elicitation_complete" => self.elicitation_complete(v, ts, out),
             other => {
                 let key = format!("system/{}", other.chars().take(64).collect::<String>());
                 if !KNOWN_QUIET.contains(&key.as_str()) {
@@ -194,6 +195,21 @@ impl StreamMapper {
                 }
             }
         }
+    }
+
+    /// `system/elicitation_complete {mcp_server_name, elicitation_id}` (W3-07; sdk.d.ts:5706):
+    /// the server confirmed a URL-mode elicitation. A stored `elicitationCompleted` (an
+    /// answered card shows it as confirmed) and the signal that closes an open card.
+    fn elicitation_complete(&mut self, v: &Value, ts: Timestamp, out: &mut Mapped) {
+        let (Some(server), Some(id)) = (short(v, "mcp_server_name", 200), short(v, "elicitation_id", 200)) else {
+            return;
+        };
+        out.events.push(self.event(
+            ts,
+            EventKind::Other("elicitationCompleted".into()),
+            json!({ "mcpServerName": server, "elicitationId": id }),
+        ));
+        out.signals.push(Signal::ElicitationComplete { server, elicitation_id: id });
     }
 
     /// `system/status`: compaction (and its failure, P26), an API request in flight
@@ -353,6 +369,22 @@ mod tests {
 
     use crate::stream::tests::{kinds, mapper};
     use crate::stream::*;
+
+    /// W3-07: a confirmed URL-mode elicitation is stored and signalled; a frame without its
+    /// ids is dropped.
+    #[test]
+    fn elicitation_complete_is_stored_and_signalled() {
+        let mut m = mapper();
+        let v = json!({ "type": "system", "subtype": "elicitation_complete", "mcp_server_name": "tracker\u{7}",
+            "elicitation_id": "e1", "uuid": "u", "session_id": "s" });
+        let out = m.map(&v, Timestamp(1));
+        assert_eq!(kinds(&out), vec![EventKind::Other("elicitationCompleted".into())]);
+        assert_eq!(out.events[0].payload, json!({ "mcpServerName": "tracker", "elicitationId": "e1" }));
+        assert!(matches!(&out.signals[..], [Signal::ElicitationComplete { server, elicitation_id }]
+            if server == "tracker" && elicitation_id == "e1"));
+        let bare = m.map(&json!({ "type": "system", "subtype": "elicitation_complete" }), Timestamp(2));
+        assert!(bare.events.is_empty() && bare.signals.is_empty());
+    }
 
     #[test]
     fn compaction_mode_reset_and_abandoned_tools() {

@@ -839,6 +839,27 @@ const SCENARIOS = {
   // skills, agents), pending servers before the 5 s follow-up, a policy-restricted server,
   // a server's details, the sign-in in the browser and in the console, the composer chip
   // and the Session popover's section.
+  // W3-07: the Permissions tab (rules from every scope, session grants, the Folders list), under
+  // a managed allowManagedPermissionRulesOnly, with skipped settings files and a withheld
+  // answer, a refused read, and Settings › Permissions.
+  'permissions-tab': mock('demo,perm-rules,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-tab-filtered': mock('demo,perm-rules,open:m1,panel:permissions', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-permissions-filter]').fill('git');
+    await pause(page, 300);
+  }),
+  'permissions-managed': mock('demo,perm-managed,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-errors': mock('demo,perm-errors,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-refused': mock('demo,perm-refuse,open:m1,panel:permissions', (page) => pause(page, 900)),
+  'permissions-settings': mock('demo,perm-rules,open:m1', async (page) => {
+    await pause(page, 600);
+    await openSettings(page, 'Permissions');
+    await pause(page, 700);
+  }),
+  'permissions-settings-none': mock('empty', async (page) => {
+    await openSettings(page, 'Permissions');
+    await pause(page, 300);
+  }),
   'ext-tab': mock('demo,ext,open:m1,panel:extensions', (page) => pause(page, 1200)),
   'ext-tab-pending': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 900)),
   'ext-tab-connected': mock('demo,ext,ext-pending,open:m1,panel:extensions', (page) => pause(page, 5800)),
@@ -941,6 +962,20 @@ const SCENARIOS = {
   }),
   'card-plan': mock('card-plan,open:m2', (page) => pause(page, 600)),
   'card-elicitation': mock('card-elicitation,open:m2', (page) => pause(page, 600)),
+  // W3-07: an elicitation on the chat's own channel (URL mode, the server's display copy),
+  // with earlier ones answered, confirmed and completed while open; then "View rules…" on a
+  // permission card, which opens the Permissions tab filtered to the card's tool.
+  'card-elicitation-stdio': mock('card-elicitation-stdio,open:m2', (page) => pause(page, 700)),
+  'card-elicitation-stdio-answered': mock('card-elicitation-stdio,open:m2', async (page) => {
+    await pause(page, 700);
+    await page.getByRole('button', { name: 'Open in browser' }).click();
+    await pause(page, 500);
+  }),
+  'card-view-rules': mock('card-permission,perm-rules,open:m2', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-card-view-rules]').click();
+    await pause(page, 900);
+  }),
   'card-deny-reason': mock('card-permission,open:m2', async (page) => {
     await page.getByRole('button', { name: 'Deny with a note' }).click();
     await page
@@ -1572,6 +1607,69 @@ const SCENARIOS = {
     await pause(page, 2500);
     await page.locator('[data-server-action="signIn"]').first().click();
     await pause(page, 4000);
+  },
+  // W3-07 live (fake-claude; the dev app with DARDANUS_DEV_ELICITATION_HOOK=0 for the stdio
+  // route and DARDANUS_DEV_CAPTURE=1 to count stdin): the Permissions tab reads once on open
+  // and nothing after it closes; "View rules…" on a permission card opens it filtered; an MCP
+  // elicitation on the chat's own channel, answered on a click; a URL one.
+  'live-perm-tab': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 2500);
+  },
+  'live-perm-close': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 2000);
+    // Everything the chat's stdin gets after this moment came after the tab closed.
+    console.log(`ui-snapshot: Permissions tab closed at ${Date.now()}`);
+    await openPanelTab(page, 'Changes');
+    await pause(page, 8000);
+  },
+  'live-perm-card': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'perm: run the tool');
+    await pause(page, 3000);
+  },
+  'live-perm-view-rules': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.getByRole('button', { name: /View rules/ }).last().click();
+    await pause(page, 2500);
+  },
+  'live-perm-always': async (page) => {
+    // The card's own "Always allow" option, saved where the CLI suggested (this project, for you).
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="permission"]').last().getByRole('button', { name: /^Always allow/ }).click();
+    await pause(page, 2500);
+  },
+  'live-perm-refresh': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Permissions');
+    await pause(page, 1500);
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    await pause(page, 2000);
+  },
+  'live-elicit': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'elicit a color');
+    await pause(page, 3000);
+  },
+  'live-elicit-answer': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    const card = page.locator('[data-card-kind="elicitation"]').last();
+    await card.getByRole('textbox').first().fill('teal');
+    await card.getByRole('button', { name: /^Submit/ }).click();
+    await pause(page, 3000);
+  },
+  'live-elicit-link': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'elicit link');
+    await pause(page, 3000);
+  },
+  'live-elicit-decline': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('[data-card-kind="elicitation"]').last().getByRole('button', { name: /^Decline/ }).click();
+    await pause(page, 2500);
   },
   // W3-02c live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
   // tab's breakdown then names the agent's source; the `/` menu grouped, then with the

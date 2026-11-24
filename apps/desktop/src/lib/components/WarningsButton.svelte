@@ -23,6 +23,7 @@
     providerVariablesIgnored: 'warning.runtime.providerVariablesIgnored',
     parentSessionMarkers: 'warning.runtime.parentSessionMarkers',
     devCliOverride: 'warning.runtime.devCliOverride',
+    devElicitationHookOff: 'warning.runtime.devElicitationHookOff',
     databaseUnavailable: 'warning.runtime.databaseUnavailable',
   };
   /** Warnings whose details are in the log get a button that opens the logs folder. */

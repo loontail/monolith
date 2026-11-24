@@ -83,6 +83,11 @@ pub struct SessionOptions {
     /// Structured sessions: how long a control request (interrupt, model or mode change)
     /// waits for its response.
     pub chat_control_timeout: Duration,
+    /// Structured sessions: register the plugin's `Elicitation` HTTP hook (W3-07; the
+    /// default is [`crate::plugin::STRUCTURED_ELICITATION_HOOK`]). Off, a structured chat
+    /// passes no `--plugin-dir` and takes MCP elicitations only as `elicitation` control
+    /// requests on its own stdin (ADR "Elicitation route").
+    pub chat_elicitation_hook: bool,
     /// Managed `allowManagedPermissionRulesOnly` (no rule-saving "always" options).
     pub managed_rules_only: bool,
     /// Bypass mode was enabled for this session and policy allows it.
@@ -100,6 +105,7 @@ impl Default for SessionOptions {
             chat_idle_exit: Some(Duration::from_secs(15 * 60)),
             chat_ready_wait: Duration::from_secs(15),
             chat_control_timeout: Duration::from_secs(10),
+            chat_elicitation_hook: crate::plugin::STRUCTURED_ELICITATION_HOOK,
             managed_rules_only: false,
             bypass_available: false,
         }

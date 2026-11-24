@@ -41,9 +41,18 @@ pub(super) use work::{Wakeup, eof_linger};
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS, usage::KNOBS, commands::KNOBS]
-        .into_iter()
-        .flatten()
+    [
+        thinking::KNOBS,
+        background::KNOBS,
+        work::KNOBS,
+        results::KNOBS,
+        settings::KNOBS,
+        usage::KNOBS,
+        commands::KNOBS,
+        elicit::KNOBS,
+    ]
+    .into_iter()
+    .flatten()
 }
 
 impl Chat {
@@ -86,7 +95,7 @@ impl Chat {
             self.exit_plan(acc, notes)?;
         }
         if lower.contains("elicit") {
-            self.elicit(notes);
+            self.elicit(lower, notes)?;
         }
         if lower.contains("bgshell") {
             self.background_shell(acc, notes)?;
