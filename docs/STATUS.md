@@ -6,9 +6,9 @@ Last updated: 2026-11-24
 
 **Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 119f20a (W3-02b merge).
 
-Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it runs on `task/w2-02` (D6 is done). `stable` at b5a8d23 (lead, 2026-11-24). The installed CLI is now 2.1.331.
 
-**Wave 3 is merged except W3-09 (V2 real-CLI spike), which waits for the user's sign-in, and W3-10 (spike S8), which is running** (as of 119f20a).
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), not started, and W3-10 (spike S8), which is running** (as of 119f20a).
 
 Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups (report: [reports/w3-02b.md](reports/w3-02b.md); extensions.md; ADR 0009 updated). Gate green (12/12).
 - **Choices:** a chat turns plugins, skills, MCP servers, account connectors and agents off or on for itself, and picks the output style, without touching the user's or the project's files. They are stored as `ChatOptions.extensions` (`ExtensionChoices`). They are restrictions and selections only: never allow rules, never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`.
@@ -230,7 +230,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - per-chat accounts with "Continue in another account…";
   - browser identities and cookie rules;
   - CLI-driven extension installs.
-- **D6:** waits for the user to sign in `spike-a` and `spike-b`. W2-02 (V1) needs it.
+- **D6:** done. On 2026-11-24 the user signed in `spike-a` and `spike-b`, both claude.ai. W2-02 (V1) runs.
 - **D7:** env additions and launch flags:
   - (1) `CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1` for structured chats;
   - (2) `CLAUDE_CODE_STARTUP_FAILURE_RESULTS` unchanged;
@@ -442,6 +442,7 @@ W2-14's main results:
 Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
+- **W2-02 (V1 real-CLI verification):** on `task/w2-02`, with a budget of 18 haiku turns and 2 Opus turns, and no Fable turn.
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
 - **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
 - **W4-10 (LSP in the editor):** over W4-12's host channel.
@@ -457,7 +458,7 @@ Rules each resumed agent must get:
 - use its own ports and data root (CLAUDE.md dev loop).
 
 Remaining in wave 2:
-- W2-02 (V1 real-CLI spike), which needs the user to sign in to `spike-a` and `spike-b`.
+- W2-02 (V1 real-CLI spike), running on `task/w2-02`.
 
 Phase 2 summary (merged before wave 1; the gate was green at a2e136a):
 
@@ -546,7 +547,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## In progress
 
-- See Current. The Phase 0 items below (In progress, Next, Blockers) are kept as history; U1's installs are done, and the dev profiles `spike-a` and `spike-b` are still not signed in.
+- See Current. The Phase 0 items below (In progress, Next, Blockers) are kept as history; U1's installs are done, and the dev profiles `spike-a` and `spike-b` were signed in on 2026-11-24 (both claude.ai).
 
 ## Next
 
@@ -556,7 +557,7 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
 
 ## Blockers
 
-- U1.
+- None. U1's installs are done, and `spike-a` and `spike-b` were signed in on 2026-11-24.
 
 ## Open questions for the user
 
