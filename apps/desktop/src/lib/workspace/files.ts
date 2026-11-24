@@ -18,6 +18,16 @@ function chatLike(s: LiveSession) {
   } satisfies ChatLike;
 }
 
+/** The live chats of a project as the review queue reads them: only titles and edits. */
+export const reviewChatsOf = (projectId: string) =>
+  [...sessions.live.values()]
+    .filter((s) => app.chat(s.id)?.session.projectId === projectId)
+    .map((s) => ({
+      id: s.id,
+      title: s.title ?? app.chat(s.id)?.session.title ?? '',
+      edits: s.timeline.edits,
+    }));
+
 /** The live chats of a project. */
 export const chatsOf = (projectId: string) =>
   [...sessions.live.values()].filter((s) => app.chat(s.id)?.session.projectId === projectId).map(chatLike);

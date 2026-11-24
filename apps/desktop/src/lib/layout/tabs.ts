@@ -7,7 +7,7 @@
 import type { WsScope } from '$lib/ipc/bindings';
 
 /** The tab kinds of CENTER_TAB_KINDS (stores/ui.svelte.ts). */
-export type TabKind = 'chat' | 'file' | 'preview' | 'diff' | 'gitRepo' | 'browser';
+export type TabKind = 'chat' | 'file' | 'preview' | 'diff' | 'review' | 'gitRepo' | 'browser';
 
 /** Where a file, diff or repo tab points: a root by its folder (ids last one run) and a path in it. */
 export interface TabTarget {
@@ -30,7 +30,10 @@ export interface TabRef {
   target?: TabTarget;
   /** The line a path link asked for (1-based). */
   line?: number | null;
-  /** Text to find when no line is known (an Edit's new text: the tab opens at the change). */
+  /**
+   * Text to find when no line is known (an Edit's new text: the tab opens at the change).
+   * A review tab: the file to show first. Its `line`: the turn to show first.
+   */
   find?: string | null;
   /** Replaced by the next preview until kept. */
   preview?: boolean;
@@ -227,7 +230,7 @@ export function patchTab(set: TabSet, id: string, patch: Partial<Pick<TabRef, 't
   return { ...set, tabs: set.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) };
 }
 
-const KINDS: readonly TabKind[] = ['chat', 'file', 'preview', 'diff', 'gitRepo', 'browser'];
+const KINDS: readonly TabKind[] = ['chat', 'file', 'preview', 'diff', 'review', 'gitRepo', 'browser'];
 
 function validTarget(value: unknown): TabTarget | undefined {
   if (!value || typeof value !== 'object') return undefined;

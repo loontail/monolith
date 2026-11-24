@@ -11,7 +11,7 @@ describe('the layout registries (W3-13 phase B)', () => {
   it('tab kinds: unique, each with a view, the chat kind pinned', () => {
     const ids = CENTER_TAB_KINDS.map((k) => k.id);
     expect(unique(ids)).toBe(true);
-    expect(ids).toEqual(['chat', 'file', 'preview', 'diff', 'gitRepo', 'browser']);
+    expect(ids).toEqual(['chat', 'file', 'preview', 'diff', 'review', 'gitRepo', 'browser']);
     for (const id of ids) expect(CENTER_TAB_VIEWS[id], id).toBeTruthy();
     expect(Object.keys(CENTER_TAB_VIEWS).sort()).toEqual([...ids].sort());
     // The pinned chat tab is in every set and never closes.

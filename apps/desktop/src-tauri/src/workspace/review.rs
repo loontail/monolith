@@ -2,16 +2,16 @@
 //! a change an agent made, on the user's click in a review view or an editor's change.
 //!
 //! - **Only files the chat edited.** The file must be named by one of the chat's own finished
-//!   edit tool calls (Edit, Write, MultiEdit, NotebookEdit) in its stored events, or in its
-//!   lineage's events up to each fork point. Any other path is refused (`notEdited`) and
-//!   nothing is read or written.
+//!   edit tool calls (Edit, Write, MultiEdit, NotebookEdit) in its stored events; another
+//!   chat's edits, a branch's parent included, do not count. Any other path is refused
+//!   (`notEdited`) and nothing is read or written.
 //! - **Through the guard.** The path is mapped into the chat's own roots (`resolve_paths`,
 //!   the chat scope); a path outside them is refused. The write is the editor's save path:
 //!   no links followed, protected and view-only names refused, the file's encoding and BOM.
 //! - **Version-checked.** `expected` is the version the review read; another file on disk is
 //!   `conflict` and nothing is written. A revert never creates a file.
-//! - **A created file** goes to the Recycle Bin (`review_trash`), only while the disk still
-//!   has the version the review read.
+//! - **A created file** goes to the Recycle Bin (`review_trash`), only when the chat's own Write
+//!   reported creating it and the disk still has the version the review read.
 //!
 //! The text itself is computed in the UI (`lib/workspace/review.ts`) from the CLI's own patch
 //! and the file the review read; nothing here sends anything to a chat (C4) and nothing that
@@ -97,48 +97,42 @@ pub fn edited_files<'a>(events: impl IntoIterator<Item = &'a Event>) -> HashSet<
     out
 }
 
-/// Every event of `session` after `after` and up to `up_to`, page by page.
-fn scan(db: &Store, session: &SessionId, up_to: u64, sink: &mut impl FnMut(&[Event])) -> Result<(), CommandError> {
-    let mut after = 0;
-    loop {
-        let page = db.events_between(session, after, up_to, PAGE)?;
-        let Some(last) = page.last() else { return Ok(()) };
-        after = last.seq;
-        sink(&page);
-        if page.len() < PAGE as usize {
-            return Ok(());
-        }
-    }
+/// The files the finished Writes among `events` reported creating, normalized.
+pub fn created_files<'a>(events: impl IntoIterator<Item = &'a Event>) -> HashSet<String> {
+    events
+        .into_iter()
+        .filter(|e| e.kind == EventKind::ToolCallFinished)
+        .filter_map(|e| e.payload.get("structured"))
+        .filter(|s| str_of(s, "kind") == Some("write") && str_of(s, "type") == Some("create"))
+        .filter_map(|s| str_of(s, "filePath"))
+        .map(norm_path)
+        .collect()
 }
 
-/// Whether `file` is one the chat's finished edit tool calls named: its own events and its
-/// lineage's up to each fork point (a branch shows its parent's edits, W3-12).
+/// Whether `file` is one the chat's own finished edit tool calls named. A branch's parent does
+/// not count: the review queue of a chat holds its own edits only.
 pub fn chat_edited(db: &Store, chat: &SessionId, file: &str) -> Result<bool, CommandError> {
-    let want = norm_path(file);
-    if want.is_empty() {
-        return Ok(false);
-    }
-    let mut chain: Vec<(SessionId, u64)> = crate::sessions::branch::lineage(db, chat)?
-        .into_iter()
-        .filter(|l| l.exists)
-        .map(|l| (l.session_id, l.up_to_seq))
-        .collect();
-    chain.push((chat.clone(), u64::MAX));
-    for (session, up_to) in chain {
-        // Started and finished events of one call can fall on two pages: keep them together.
-        let mut events = Vec::new();
-        scan(db, &session, up_to, &mut |page| {
-            events.extend(
-                page.iter()
-                    .filter(|e| matches!(e.kind, EventKind::ToolCallStarted | EventKind::ToolCallFinished))
-                    .cloned(),
-            );
-        })?;
-        if edited_files(&events).contains(&want) {
-            return Ok(true);
+    Ok(edited_files(&tool_events(db, chat)?).contains(&norm_path(file)))
+}
+
+/// The chat's tool events.
+fn tool_events(db: &Store, chat: &SessionId) -> Result<Vec<Event>, CommandError> {
+    // A call's started and finished events can fall on two pages: keep the tool events together.
+    let mut events = Vec::new();
+    let mut after = 0;
+    loop {
+        let page = db.events_after(chat, after, PAGE)?;
+        let Some(last) = page.last() else { break };
+        after = last.seq;
+        let full = page.len() == PAGE as usize;
+        events.extend(
+            page.into_iter().filter(|e| matches!(e.kind, EventKind::ToolCallStarted | EventKind::ToolCallFinished)),
+        );
+        if !full {
+            break;
         }
     }
-    Ok(false)
+    Ok(events)
 }
 
 /// The chat's own root and relative path of `file`, once its edits name it.
@@ -177,6 +171,9 @@ pub fn trash_target(
     file: &str,
     expected: &FileVersion,
 ) -> Result<RootPath, CommandError> {
+    if !created_files(&tool_events(db, chat)?).contains(&norm_path(file)) {
+        return Err(CommandError::refused("notCreated", "this chat did not create that file"));
+    }
     let rp = target(db, ws, chat, file)?;
     let stat = ws.stat(&rp.root, std::slice::from_ref(&rp.path)).map_err(fs_error)?;
     match stat.into_iter().next() {
@@ -451,10 +448,17 @@ mod tests {
         let f = fixture();
         let created = f.proj.join("new.rs");
         std::fs::write(&created, "// new\n").unwrap();
-        record(&f.db, &f.chat, started("w", "Write", json!({ "file_path": created.display().to_string() })));
-        record(&f.db, &f.chat, finished("w"));
-        let (rp, v) = version_of(&f.ws, &f.chat, &created);
         let file = created.display().to_string();
+        record(&f.db, &f.chat, started("w", "Write", json!({ "file_path": file })));
+        record(
+            &f.db,
+            &f.chat,
+            ev(
+                EventKind::ToolCallFinished,
+                json!({ "toolUseId": "w", "structured": { "v": 1, "kind": "write", "tool": "Write", "type": "create", "filePath": file } }),
+            ),
+        );
+        let (rp, v) = version_of(&f.ws, &f.chat, &created);
         assert_eq!(trash_target(&f.db, &f.ws, &f.chat, &file, &v).unwrap().path, rp.path);
         // The file changed after the review read it: refused.
         std::fs::write(&created, "// new, and the user's line\n").unwrap();
@@ -465,6 +469,12 @@ mod tests {
         std::fs::write(&mine, "x").unwrap();
         let (_, v) = version_of(&f.ws, &f.chat, &mine);
         let r = trash_target(&f.db, &f.ws, &f.chat, &mine.display().to_string(), &v);
-        assert_eq!(r.unwrap_err().code.as_deref(), Some("notEdited"));
+        assert_eq!(r.unwrap_err().code.as_deref(), Some("notCreated"));
+        // Nor is one it only edited: the user's own file never goes to the Recycle Bin.
+        record(&f.db, &f.chat, started("e", "Edit", json!({ "file_path": mine.display().to_string() })));
+        record(&f.db, &f.chat, finished("e"));
+        assert!(chat_edited(&f.db, &f.chat, &mine.display().to_string()).unwrap());
+        let r = trash_target(&f.db, &f.ws, &f.chat, &mine.display().to_string(), &v);
+        assert_eq!(r.unwrap_err().code.as_deref(), Some("notCreated"));
     }
 }

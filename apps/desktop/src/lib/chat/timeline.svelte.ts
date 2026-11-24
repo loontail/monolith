@@ -242,8 +242,10 @@ export class CardItem {
 export class TurnItem {
   readonly kind = 'turn';
   readonly key: string;
-  /** Which turn of the chat it ends, 0 for the first (W4-03's review queue). */
+  /** Which turn of its timeline it ends, 0 for the first (W4-03's review queue). */
   turn = 0;
+  /** The timeline it belongs to: a branch also shows its parents' turns. */
+  owner: ChatTimeline | null = null;
   constructor(
     key: string,
     readonly durationMs: number | null,
@@ -945,6 +947,7 @@ export class ChatTimeline {
           e.origin,
         );
         turn.turn = this.#turns;
+        turn.owner = this;
         this.#append(null, turn);
         const u = this.usage;
         this.usage = {

@@ -266,6 +266,7 @@ export class ReviewQueue {
       case 'notFound':
         return 'gone';
       case 'notEdited':
+      case 'notCreated':
       case 'outside':
       case 'denied':
         return 'refused';

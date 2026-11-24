@@ -13,6 +13,7 @@
   import FileCode from '@lucide/svelte/icons/file-code';
   import GitCompare from '@lucide/svelte/icons/git-compare';
   import GitGraph from '@lucide/svelte/icons/git-graph';
+  import GitPullRequestArrow from '@lucide/svelte/icons/git-pull-request-arrow';
   import Globe from '@lucide/svelte/icons/globe';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import X from '@lucide/svelte/icons/x';
@@ -30,6 +31,7 @@
     file: FileCode,
     preview: Eye,
     diff: GitCompare,
+    review: GitPullRequestArrow,
     gitRepo: GitGraph,
     browser: Globe,
   };
