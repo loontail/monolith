@@ -158,6 +158,15 @@ pub const DARDANUS_ADDITIONS: &[&str] = &[
     "PORT",
 ];
 
+/// Dardanus's fixed additions for every structured (`claude -p` stream-json) chat launch:
+/// a refused start writes a result naming the reason (B2 SDK-76, ENV-53), and the CLI
+/// reports its session state as `system/session_state_changed` (decision D7 (1), amendments
+/// Appendix B step 3, SDK-52; P15). Both switch CLI features on; neither tells the CLI or a
+/// server who the client is (hard constraint 3), and neither is set for PTY sessions or
+/// utility invocations.
+pub const STRUCTURED_ADDITIONS: &[(&str, &str)] =
+    &[("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1"), ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")];
+
 /// A worktree chat's port variables (W2-11, BG-55): `PORT` (the range's first port) and
 /// `DARDANUS_PORT_RANGE=<start>-<end>`; none outside a worktree or without a range.
 pub fn worktree_port_env(worktree: Option<&dardanus_core::Worktree>) -> Vec<(String, String)> {
@@ -775,6 +784,8 @@ mod tests {
             ("CLAUDE_CONFIG_DIR", r"C:\Users\u\.claude-work"),
             ("CLAUDE_CODE_SKIP_PROMPT_HISTORY", "1"),
             ("DARDANUS_BRIDGE_TOKEN", "stale-token-from-a-parent"),
+            // A parent's value for a structured chat's own switch never passes through.
+            ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "0"),
         ]);
         let hook = SecretToken::new("a".repeat(64));
         let otlp = SecretToken::new("b".repeat(64));
@@ -783,7 +794,9 @@ mod tests {
             term_program_version: "0.1.0".into(),
             bridge: Some(BridgeEnv { port: 4242, token: &hook }),
             otel: Some(OtelEnv { port: 4242, token: &otlp }),
-            additions: pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]),
+            // A structured chat's additions (structured::spawn): the generated session's
+            // watch switch, then STRUCTURED_ADDITIONS (D7 (1) adds the session-state events).
+            additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
             user_allowlist: pairs(&[("CLAUDE_CODE_GIT_BASH_PATH", r"C:\Program Files\Git\bin\bash.exe")]),
         };
         let env = build(&base, &spec).unwrap();
@@ -810,8 +823,16 @@ mod tests {
         expected.extend(otel_vars(4242).into_iter().filter(|(k, _)| k != "ENABLE_BETA_TRACING_DETAILED"));
         expected.push(("OTEL_EXPORTER_OTLP_HEADERS".into(), format!("Authorization=Bearer {}", "b".repeat(64))));
         expected.push(("CLAUDE_CODE_PLUGIN_DIR_WATCH".into(), "0".into()));
+        expected.push(("CLAUDE_CODE_STARTUP_FAILURE_RESULTS".into(), "1".into()));
+        expected.push(("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS".into(), "1".into()));
         expected.push(("CLAUDE_CODE_GIT_BASH_PATH".into(), r"C:\Program Files\Git\bin\bash.exe".into()));
         assert_eq!(env.pairs(), expected.as_slice());
+        assert_eq!(
+            STRUCTURED_ADDITIONS,
+            [("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1"), ("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")],
+            "each D7 item is added here, one at a time"
+        );
+        assert!(STRUCTURED_ADDITIONS.iter().all(|(k, _)| is_dardanus_addition(k)));
 
         // No HOME is ever added; the OS directory variables pass through unchanged.
         assert!(!env.contains("HOME"));

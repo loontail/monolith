@@ -5,16 +5,19 @@
   // effort and Ultracode apply live where the CLI takes them, else from the next start.
   // Further chips come from the composer chip slot (../composer/slots.ts). Auto is off where
   // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
-  // worktree was removed can only be read: it offers no resume (W2-11).
+  // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03,
+  // W3-03b) is offered in any folder where policy allows it, behind its dialog.
   //
   // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
   // pick for the next start says so under the box; the first Fable pick asks once (L18);
   // a runtime warning that needs Stop shows a banner above the box (BT-05).
+  import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
   import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
   import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, policy, sessions, worktrees } from '$lib/stores';
   import { chipView, type NextStart } from '$lib/stores/options.svelte';
+  import BypassDialog from '../bypass/BypassDialog.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import FableConfirm from '../composer/FableConfirm.svelte';
   import OptionChips from '../composer/OptionChips.svelte';
@@ -52,9 +55,19 @@
   });
   let autoPolicy = $derived(policy.autoOff(profileId, projectId));
   // What runs now while the process runs, else what the next start uses (bugs-reported E6:
-  // a reported mode shows as reported); Auto under policy runs as Manual.
+  // a reported mode shows as reported); Auto under policy runs as Manual, and so does Bypass
+  // where the chat cannot use it (W3-03).
   let view = $derived(chipView(session));
-  let mode = $derived(autoPolicy && view.mode === 'auto' ? 'default' : view.mode);
+  let bypass = $derived(
+    bypassRow(
+      bypassBlock({
+        removed: worktrees.isRemoved(app.chat(session.id)?.session.worktreeId),
+        views: [policy.view(profileId, projectId), policy.view(profileId)],
+      }),
+      session.parts.bypass.optIn,
+    ),
+  );
+  let mode = $derived(shownMode(view.mode, bypass, autoPolicy));
   let catalog = $derived(sessions.catalog(session, profileId));
   // A chat whose CLI has not reported its catalog in this run (not running since the app
   // started) shows its account's last one (a read).
@@ -131,9 +144,14 @@
       pending={view.pending}
       {compact}
       {autoPolicy}
+      {bypass}
+      bypassOptIn={bypass.kind === 'on'}
+      bypassPending={session.parts.bypass.restartPending}
       onModel={(m) => sessions.options.pickModel(session.id, m, catalog)}
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
       onEffort={(settings) => void sessions.applySettings(session.id, settings)}
+      onBypassSetup={() => sessions.bypass.ask(session.id)}
+      onBypassOff={() => void sessions.bypass.turnOff(session.id)}
     />
     {#each extraChips as chip (chip.id)}
       <chip.component {session} {compact} />
@@ -145,3 +163,5 @@
     {note}
   </p>
 {/if}
+
+<BypassDialog sessionId={session.id} />

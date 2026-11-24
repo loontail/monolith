@@ -659,7 +659,11 @@ impl ClaudeAdapter {
         if !profile.id.is_valid() || start.session.profile_id != profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
-        check_launch_options(start)?;
+        if structured {
+            check_chat_options(start)?
+        } else {
+            check_launch_options(start)?
+        }
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         // A worktree chat runs at the project's place inside the worktree (W2-11).
         let cwd_source = start.worktree.as_ref().map_or_else(|| start.project.path.clone(), Worktree::chat_dir);
@@ -1062,18 +1066,32 @@ pub fn model_args(model: Option<&str>, resume: bool) -> Vec<String> {
 }
 
 /// Permission modes a launch may pass (`--permission-mode`). `auto` is the CLI's own
-/// classifier mode (the CLI refuses it for a model without it and starts in Manual). Never
-/// `bypassPermissions`: brief §3.7's conditions for bypass (opt-in per session, a Dardanus
-/// worktree, policy) are not implemented. Never `dontAsk` either: it denies instead of
-/// asking, which an attended chat never wants (amendments §A.13).
+/// classifier mode (the CLI refuses it for a model without it and starts in Manual).
+/// `bypassPermissions` is not in this list: only a structured chat may hold it as its pick,
+/// and a launch passes it only for a chat the user opted in, in any folder, where policy allows
+/// ([`crate::bypass`], ADR 0011); every other launch refuses it. Never `dontAsk` either: it
+/// denies instead of asking, which an attended chat never wants (amendments §A.13).
 pub const LAUNCH_PERMISSION_MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
 
 /// Checks the optional launch values before they reach the command line: a known
 /// permission mode, a model name of 1-100 characters from `A-Z a-z 0-9 . _ : / @ [ ] -`
-/// starting with a letter or digit, an effort level of 1-16 lowercase letters.
+/// starting with a letter or digit, an effort level of 1-16 lowercase letters. Never
+/// `bypassPermissions` (the pseudo-console transport and every non-chat launch).
 pub fn check_launch_options(start: &StartSession) -> Result<(), AdapterError> {
+    check_options(start, false)
+}
+
+/// [`check_launch_options`] for a structured chat, whose last pick may be
+/// `bypassPermissions`: the launch then decides with [`crate::bypass::BypassLaunch`]
+/// whether it passes it or runs in Manual.
+pub fn check_chat_options(start: &StartSession) -> Result<(), AdapterError> {
+    check_options(start, true)
+}
+
+fn check_options(start: &StartSession, chat: bool) -> Result<(), AdapterError> {
     if let Some(mode) = &start.permission_mode
         && !LAUNCH_PERMISSION_MODES.contains(&mode.as_str())
+        && !(chat && mode == crate::bypass::BYPASS_MODE)
     {
         return Err(AdapterError::Invalid(format!("permission mode {mode:?} is not offered")));
     }
@@ -1360,6 +1378,14 @@ mod tests {
         for mode in ["bypassPermissions", "dontAsk", "manual", "", "--dangerously-skip-permissions"] {
             start.permission_mode = Some(mode.into());
             assert!(check_launch_options(&start).is_err(), "{mode}");
+        }
+        // A structured chat may hold Bypass as its pick (the launch decides, W3-03); nothing
+        // else is added.
+        start.permission_mode = Some("bypassPermissions".into());
+        assert!(check_chat_options(&start).is_ok());
+        for mode in ["dontAsk", "manual", "", "--dangerously-skip-permissions", "bypass"] {
+            start.permission_mode = Some(mode.into());
+            assert!(check_chat_options(&start).is_err(), "{mode}");
         }
         start.permission_mode = None;
         for model in ["opus", "claude-sonnet-4-5[1m]", "us.anthropic.claude-x:0", "a/b@c"] {

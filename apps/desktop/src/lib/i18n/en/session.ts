@@ -15,6 +15,10 @@ export const session = area(['session.', 'refusal.'], {
   'refusal.action.signIn': 'Sign in',
   'refusal.action.retry': 'Try again',
   'refusal.action.openCli': 'Open Command line settings',
+  'refusal.action.stop': 'Stop',
+  'refusal.backgroundWork.title': 'Claude Code is finishing background work',
+  'refusal.backgroundWork.body':
+    'Its input is closed, but it keeps running until its background work ends. Stop it to send your message; the message stays in the box.',
   'refusal.runtimeMissing.title': 'Sessions are not available in this build',
   'refusal.runtimeMissing.body': 'The session runtime is not part of this build yet.',
   'refusal.cliMissing.title': 'Claude Code was not found',

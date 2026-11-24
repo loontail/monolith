@@ -27,6 +27,8 @@
 //!   logout, removal.
 //! - [`reports`]: each profile's last reported CLI version and capabilities (gating before
 //!   a process's first init, the CLI-version notice).
+//! - [`bypass`]: when a chat may use bypass permissions (any folder, with the per-chat
+//!   opt-in, where policy allows; ADR 0011).
 //! - [`attachments`]: images of chats (user attachments, tool-result images) stored by
 //!   content hash with thumbnails, caps and the eviction order.
 //!
@@ -37,6 +39,7 @@
 pub mod adapter;
 pub mod attachments;
 pub mod auth;
+pub mod bypass;
 pub mod capture;
 pub mod console;
 pub mod detect;

@@ -14,7 +14,14 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 4. Human-initiated input: PTY writes only from a user action in the window; no timers, retries, auto-continue or app-chosen dialog answers.
 5. Accounts are identities, not capacity: no auto-rotation; never offer "move to another account" on limit or error UI.
 6. Branding: no vendor names or logos in product name, icons or UI chrome; non-affiliation notice in About and README.
-7. Flags: never `--bare` for subscription profiles; `--dangerously-skip-permissions` only per session, opt-in, in a Dardanus worktree, where policy allows.
+7. Flags: never `--bare` for subscription profiles. Bypass (`--allow-dangerously-skip-permissions` plus the mode) is allowed only:
+   - per chat;
+   - after an opt-in in Dardanus's own dialog;
+   - never as a default;
+   - where policy allows;
+   - in any folder: the user decided this on 2026-11-24, replacing "only in a Dardanus worktree".
+
+   `--dangerously-skip-permissions` is never used.
 8. Managed policy: detect per profile and degrade; never work around it or install the bridge as a regular plugin.
 9. Observe-only bridge: fixed embedded template; events returned unmodified; decisions only as hook responses after a user click.
 10. Workspace trust: never accept trust for the user.

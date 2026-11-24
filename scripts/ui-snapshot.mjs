@@ -126,6 +126,22 @@ const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat actions' }).click();
   await pause(page);
 };
+/** Opens the first chat of the sidebar that is (or is not) a worktree chat (live scenarios). */
+const openLiveChat = async (page, worktree) => {
+  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+  if ((await rows.count()) === 0) {
+    await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
+    await pause(page);
+  }
+  const glyph = page.locator('[data-worktree-glyph]');
+  await (worktree ? rows.filter({ has: glyph }) : rows.filter({ hasNot: glyph })).first().click();
+  await pause(page, 2500);
+};
+const openModeMenu = async (page) => {
+  await pause(page, 500);
+  await page.getByRole('button', { name: /^Permission mode:/ }).click();
+  await pause(page);
+};
 const signInStep = async (page) => {
   await openAddAccount(page);
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -337,6 +353,42 @@ const SCENARIOS = {
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
+  // W2-10: the background agent's block with its Stop.
+  'chat-bg-stop': mock('demo,bg-agent,bg-long,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-subagent] [data-task-stop]').last().scrollIntoViewIfNeeded();
+    await page.locator('[data-subagent] [data-task-stop]').last().hover();
+    await pause(page, 300);
+  }),
+  // Esc while a turn runs beside a background agent: the confirm lists what ends.
+  'chat-bg-confirm': mock('demo,bg-agent,bg-long,bg-turn,open:m1', async (page) => {
+    await pause(page, 1800);
+    await page.keyboard.press('Escape');
+    await pause(page, 500);
+  }),
+  // The chat menu's Stop with a background agent and a pending wakeup.
+  'chat-bg-stop-chat': mock('demo,bg-agent,bg-long,bg-held,open:m1', async (page) => {
+    await pause(page, 900);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 500);
+  }),
+  // A send to a chat whose CLI finishes background work: the refusal with Stop, then its confirm.
+  'chat-bg-refusal': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+  }),
+  'chat-bg-refusal-confirm': mock('demo,bg-agent,bg-long,bg-refusal,open:m1', async (page) => {
+    await pause(page, 600);
+    await typeInComposer(page, 'One more thing: run the linter.');
+    await pause(page, 600);
+    await page.locator('[data-refusal="backgroundWork"]').getByRole('button', { name: 'Stop' }).click();
+    await pause(page, 500);
+  }),
+  // The idle ceiling held by a wakeup (the note), and a chat closed to make room.
+  'chat-idle-held': mock('demo,bg-agent,bg-long,bg-held,open:m1', (page) => pause(page, 1200)),
+  'chat-evicted': mock('demo,bg-evicted,open:m2', (page) => pause(page, 1200)),
   'chat-streaming': mock('working,open:m1', (page) => pause(page, 2600)),
   'chat-todos-collapsed': mock('working,open:m1', async (page) => {
     await pause(page, 1500);
@@ -430,6 +482,40 @@ const SCENARIOS = {
   }),
   // W2-04: the CLI-version notice, a notification, a refusal fallback, an interrupted
   // partial with its mark, a message Stop cancelled; Settings › Chats.
+  // W2-05: a call waiting for approval, a streaming Write, the 2.1.330 tool rows, denials
+  // without a card, the classifier notice, warning notes, an edit group, a failed attach.
+  'chat-rows-waiting': mock('rows-waiting,open:m1', (page) => pause(page, 900)),
+  'chat-rows-writing': mock('rows-writing,open:m1', (page) => pause(page, 2600)),
+  'chat-rows-named': mock('rows-named,open:m1', (page) => pause(page, 900)),
+  'chat-rows-named-open': mock('rows-named,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-tool-row="skill"] > button').first().click();
+    await page.locator('[data-tool-row="web"] > button').first().click();
+    await page.locator('[data-fetch-agent] > button').first().click();
+    await pause(page, 500);
+    await page.locator('[data-tool-row="skill"]').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await pause(page, 400);
+  }),
+  'chat-rows-denied': mock('rows-denied,open:m1', (page) => pause(page, 900)),
+  'chat-rows-denied-open': mock('rows-denied,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-status="denied"] > button').first().click();
+    await pause(page, 400);
+  }),
+  'chat-rows-classifier': mock('rows-classifier,open:m1', (page) => pause(page, 900)),
+  'chat-rows-warnings': mock('rows-warnings,open:m1', (page) => pause(page, 900)),
+  'chat-rows-edits': mock('rows-edits,open:m1', (page) => pause(page, 900)),
+  'chat-rows-edits-open': mock('rows-edits,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.locator('[data-tool-group="edit"] > button').first().click();
+    await pause(page, 400);
+  }),
+  'chat-attach-failed': mock('attach-failed,open:m1', (page) => pause(page, 900)),
+  'chat-attach-reload': mock('attach-failed,open:m1', async (page) => {
+    await pause(page, 900);
+    await page.getByRole('button', { name: 'Reload' }).click();
+    await pause(page, 900);
+  }),
   'chat-notices': mock('notices,open:m1', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -802,6 +888,32 @@ const SCENARIOS = {
     await pause(page, 1200);
   }),
   'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
+  // W3-03, W3-03b: Bypass permissions in any chat (behind Dardanus's dialog, where policy
+  // allows). The dialog of a project chat recommends a worktree chat in one line; a worktree
+  // chat's dialog does not.
+  'bypass-menu': mock('worktree,open:mw1', (page) => openModeMenu(page)),
+  'bypass-dialog': mock('demo,open:m1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 500);
+  }),
+  'bypass-dialog-worktree': mock('worktree,open:mw1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 500);
+  }),
+  'bypass-turned-on': mock('worktree,open:mw1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 400);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 900);
+  }),
+  // A project chat outside a worktree: available since 2026-11-24 ("Set up…").
+  'bypass-menu-not-worktree': mock('demo,open:m1', (page) => openModeMenu(page)),
+  'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
+  'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
+  'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
   'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
     await pause(page, 500);
     await openChatMenu(page);
@@ -909,8 +1021,9 @@ const SCENARIOS = {
   // Live scenarios: the real core and the structured transport with fake-claude
   // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
-  // fake-claude reacts to words in a prompt: think, read, todo, agent, ask, plan, perm,
-  // slow, crash, big (crates/fake-claude/src/chat.rs).
+  // fake-claude reacts to words in a prompt: think, read, tool, skill, agent, ask, plan,
+  // perm, autodeny, ruledeny, classifier, slow, crash, big (crates/fake-claude/README.md).
+  // 2.1.330 has no todo tool on Opus 5.5, so the prompts below ask for rows it can show.
   'live-add-account': async (page) => {
     await openAddAccount(page);
     await pause(page, 1500);
@@ -946,10 +1059,10 @@ const SCENARIOS = {
   },
   'live-trust': async (page) => {
     // The first start in a folder asks for trust: the dialog lists what the folder runs.
-    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
   },
   'live-start': async (page) => {
-    await startFromHome(page, 'Please think, read the files and keep a todo list', 2500);
+    await startFromHome(page, 'Please think, read the files, use the review skill and run a tool', 2500);
     await page.getByRole('button', { name: 'Trust this folder' }).click();
     await pause(page, 5000);
   },
@@ -1010,6 +1123,38 @@ const SCENARIOS = {
     await pause(page);
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
+  },
+  // W3-03b live (ADR 0011 as amended on 2026-11-24), after live-start: the plain project
+  // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
+  // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
+  // Bypass for this chat" drops the flag at the next launch.
+  'live-bypass-plain': async (page) => {
+    await openLiveChat(page, false);
+    await openModeMenu(page);
+  },
+  'live-bypass-dialog': async (page) => {
+    await openLiveChat(page, false);
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 600);
+  },
+  'live-bypass-on': async (page) => {
+    await SCENARIOS['live-bypass-dialog'](page);
+    await page.getByRole('button', { name: 'Turn on bypass' }).click();
+    await pause(page, 1500);
+  },
+  'live-bypass-send': async (page) => {
+    await openLiveChat(page, false);
+    await typeInComposer(page, 'perm: run the tool in bypass');
+    await pause(page, 5000);
+  },
+  'live-bypass-off': async (page) => {
+    await openLiveChat(page, false);
+    await openModeMenu(page);
+    await page.locator('[data-bypass="off"]').click();
+    await pause(page, 1500);
+    await typeInComposer(page, 'perm: run the tool again');
+    await pause(page, 5000);
   },
   // W2-07a live (fake-claude): the Fable confirmation asks once per chat; a mode change
   // during a launch; two sends of the same words each confirmed by their own prompt; the
@@ -1146,6 +1291,18 @@ const SCENARIOS = {
     await page.getByRole('menuitem', { name: /^Stop Claude Code/ }).click();
     await pause(page, 4000);
   },
+  // W2-05 live: a denial without a card (auto mode and a rule), the classifier notice, then
+  // a reload that replays them from the log.
+  'live-denied': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'autodeny ruledeny classifier: clean the build and read the env file');
+    await pause(page, 3500);
+  },
+  'live-reload': async (page) => {
+    await page.reload({ waitUntil: 'load' });
+    await pause(page, 900);
+    await SCENARIOS['live-chat'](page);
+  },
   'live-resume': async (page) => {
     await SCENARIOS['live-chat'](page);
     await typeInComposer(page, 'Hello again after the stop');
@@ -1158,6 +1315,24 @@ const SCENARIOS = {
   },
   'live-accounts': async (page) => openSettings(page, 'Accounts'),
   'live-cli': async (page) => openSettings(page, 'Command line'),
+  // W2-10 live (docs/design/activity.md): a background agent beside a long reply. Esc opens
+  // the confirm (nothing written), Cancel closes it, then the agent's own Stop ends it.
+  // Writes live-bg-1-confirm.png and live-bg-2-cancelled.png on the way.
+  'live-bg': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'background lengthy: map the crates while you explain');
+    await pause(page, 2500);
+    await page.keyboard.press('Escape');
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'live-bg-1-confirm.png') });
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await pause(page, 500);
+    await page.screenshot({ path: join(outDir, 'live-bg-2-cancelled.png') });
+    await page.locator('[data-subagent] [data-task-stop]').last().click();
+    await pause(page, 1500);
+    await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  },
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's

@@ -91,9 +91,20 @@ pub async fn list_sessions(
 ) -> Result<Vec<SessionListItem>, IpcError> {
     let store = Arc::clone(&state.store);
     let filter = SessionFilter { include_archived, ..SessionFilter::default() };
-    let rows =
-        tauri::async_runtime::spawn_blocking(move || store.list_sessions(&filter)).await.map_err(join_error)??;
-    Ok(rows.into_iter().map(SessionListItem::from).collect())
+    let rows = tauri::async_runtime::spawn_blocking(move || -> Result<_, IpcError> {
+        let rows = store.list_sessions(&filter)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                // A bypass chat: its opt-in, then (only when opted in) its stored pick.
+                let bypass = crate::sessions::bypass::is_bypass_chat(&store, &row.session);
+                SessionListItem { bypass, ..SessionListItem::from(row) }
+            })
+            .collect::<Vec<_>>())
+    })
+    .await
+    .map_err(join_error)??;
+    Ok(rows)
 }
 
 /// Opens an http(s) link in the system browser. The UI calls this only after it showed

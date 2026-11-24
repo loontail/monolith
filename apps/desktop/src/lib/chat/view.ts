@@ -25,7 +25,7 @@ export function foldsIntoRow(
   return tool?.kind === 'tool' && tool.parent === null;
 }
 
-export type TailKind = 'starting' | 'working' | 'error' | 'exited' | 'refusal' | 'empty';
+export type TailKind = 'starting' | 'working' | 'error' | 'exited' | 'refusal' | 'empty' | 'attachFailed';
 
 export type ListRow =
   | ChatRow
@@ -57,6 +57,8 @@ export interface TailFacts {
   empty: boolean;
   /** A stored terminal chat: nothing resumes it. */
   readOnly?: boolean;
+  /** Its events could not be read (CU-20): the tail offers Reload, not "Send a message". */
+  attachFailed?: boolean;
 }
 
 /**
@@ -88,6 +90,7 @@ export function tailRow(f: TailFacts): ListRow | null {
     space: f.empty ? 'none' : (tail === 'working' || tail === 'starting') && compact ? 'tight' : 'block',
   });
   if (f.refused) return row('refusal');
+  if (f.attachFailed) return row('attachFailed');
   if (f.state === 'error') return row('error');
   if (f.state === 'starting') return row('starting');
   if (f.running && (f.state === 'working' || f.turnOpen) && f.state !== 'needsYou' && !showsProgress(f.last))
@@ -108,7 +111,8 @@ export function spacePx(space: RowSpace): number {
 export function estimateRow(row: ListRow): number {
   const space = SPACE_PX[row.space];
   if (row.kind === 'group') return space + 32;
-  if (row.kind === 'tail') return space + (row.tail === 'error' || row.tail === 'refusal' ? 120 : 32);
+  if (row.kind === 'tail')
+    return space + (row.tail === 'error' || row.tail === 'refusal' || row.tail === 'attachFailed' ? 120 : 32);
   if (row.kind === 'queued')
     return space + (row.first ? 22 : 0) + 46 + Math.ceil(row.item.text.length / 70) * 23;
   const item = row.item;
@@ -123,6 +127,7 @@ export function estimateRow(row: ListRow): number {
     case 'tool':
     case 'notice':
     case 'turn':
+    case 'denial':
       return space + 32;
     case 'subagent':
       return space + 44;

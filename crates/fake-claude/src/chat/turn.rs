@@ -487,8 +487,9 @@ impl Chat {
         self.interrupted = false;
         self.answering = None;
         (self.echo_stream, self.echo_assistant) = (false, false);
-        // `idle` once nothing is queued (TS: it may come before or after the result).
-        if self.queue.is_empty() {
+        // `idle` once nothing is queued and no background agent runs (TS: it may come before
+        // or after the result; "stays `running` while background agents or workflows live").
+        if self.queue.is_empty() && self.background.is_empty() {
             self.session_state("idle");
         }
         code
