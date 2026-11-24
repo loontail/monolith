@@ -2,8 +2,9 @@
 //! here so the webview gets Dardanus's navigation, new-window and download policies and
 //! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
 //! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
-//! reach the page and the terminal; devtools exist in debug builds only. The viewer frames'
-//! handler goes on the same webview (viewproto.rs, ADR 0022).
+//! reach the page and the terminal; devtools exist in debug builds only. Its form autofill is
+//! off, so nothing typed is written to the webview's own files. The viewer frames' handler goes
+//! on the same webview (viewproto.rs, ADR 0022).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,6 +51,10 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
             false
         })
         .devtools(cfg!(debug_assertions))
+        // WebView2 keeps what is typed into plain text fields in its own database on disk,
+        // `autocomplete="off"` or not (W4-07 saw it): a token in a URL or an argument must not
+        // get there. Passwords are never saved (WebView2's default).
+        .general_autofill_enabled(false)
         .data_directory(data_dir)
         .build()
         .context("cannot create the main window")?

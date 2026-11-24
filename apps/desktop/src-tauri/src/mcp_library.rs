@@ -337,6 +337,13 @@ mod tests {
         assert_eq!(scoped(LibraryScope::Local, None), None);
     }
 
+    /// Nothing typed reaches the webview's own files: its form autofill is off.
+    #[test]
+    fn the_main_webview_keeps_no_typed_text() {
+        let window = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window.rs");
+        assert!(std::fs::read_to_string(window).unwrap().contains(".general_autofill_enabled(false)"));
+    }
+
     /// Accept: no secret in logs. The calls that carry values never name them in a log line,
     /// and the request's `Debug` shows none (core tests); nothing here stores anything.
     #[test]
