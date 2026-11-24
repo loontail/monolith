@@ -39,6 +39,7 @@ import {
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
 import { ActivityStore, SessionActivity } from './activity.svelte';
+import { AlertsStore, SessionAlerts } from './alerts.svelte';
 import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
@@ -59,6 +60,7 @@ export class LiveSession {
     options: new SessionOptions(),
     activity: new SessionActivity(),
     extensions: new SessionExtensions(),
+    alerts: new SessionAlerts(),
     bypass: new SessionBypass(),
   };
   /** The live state from the runtime; null until it reports one. */
@@ -212,6 +214,7 @@ export class SessionsStore {
   readonly options: OptionsStore;
   readonly activity: ActivityStore;
   readonly extensions: ExtensionsStore;
+  readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
 
   readonly #rt: () => Runtime;
@@ -233,18 +236,20 @@ export class SessionsStore {
       ensure: (id) => this.#ensure(id),
       setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
       action: (session, action, run) => this.#action(session, action, run),
+      control: (session, action, run) => this.#control(session, action, run),
       send: (session, text, attachments) => this.#send(session, text, attachments),
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
     };
-    this.home = new HomeStore(ctx);
-    this.cards = new CardsStore(ctx);
     this.options = new OptionsStore(ctx);
+    this.home = new HomeStore(ctx, (id) => this.options.markFable(id));
+    this.cards = new CardsStore(ctx);
     this.activity = new ActivityStore();
     this.extensions = new ExtensionsStore();
+    this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
-    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions];
+    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
   }
 
   get available(): boolean {
@@ -364,6 +369,8 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
+    // The chips show the stored options at once, before a long replay ends (CU-15).
+    void this.options.loadStored(session);
     // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
     // there (CU-04: large batches can arrive after the call resolved).
     const marker = this.#rt().replayMarker === true;
@@ -387,8 +394,6 @@ export class SessionsStore {
   #replayDone(session: LiveSession, e: Extract<ChatEvent, { type: 'replayDone' }>): void {
     session.replaying = false;
     session.running = e.running;
-    // The stored options are what the next start uses (CU-15).
-    if (e.options) session.options = e.options;
     if (
       !e.running &&
       (session.state === 'starting' || session.state === 'working' || session.state === 'needsYou')
@@ -464,6 +469,8 @@ export class SessionsStore {
         session.refusal = { kind: 'refused', code: result.data.reason, message: result.data.reason ?? '' };
         return false;
       }
+      // The bubble is confirmed by its `userPrompt`'s id from now on (W2-07a).
+      if (result.data.itemId) session.timeline.bindLocal(local, result.data.itemId);
       // A send to a chat without a process started it again (`--resume`) first.
       if (!session.running) {
         session.running = true;
@@ -600,13 +607,22 @@ export class SessionsStore {
     action: SessionAction,
     run: () => Promise<Result<unknown>>,
   ): Promise<boolean> {
-    if (session.pending) return false;
+    const result = await this.#control(session, action, run);
+    return result?.status === 'ok';
+  }
+
+  async #control<T>(
+    session: LiveSession,
+    action: SessionAction,
+    run: () => Promise<Result<T>>,
+  ): Promise<Result<T> | null> {
+    if (session.pending) return null;
     session.pending = action;
     session.actionError = null;
     try {
       const result = await call(run);
       if (result.status === 'error') session.actionError = result.error;
-      return result.status === 'ok';
+      return result;
     } finally {
       session.pending = null;
     }

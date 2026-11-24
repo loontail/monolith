@@ -707,11 +707,7 @@ impl ChatSession {
         // Bypass goes only to a process launched with the opt-in's flag; one without it
         // cannot enter the mode ("can't be entered from a session started without it"), so
         // the pick waits for the restart at the next message.
-        let target = self
-            .shared
-            .settled()
-            .await
-            .filter(|p| mode != crate::bypass::BYPASS_MODE || p.bypass.flag);
+        let target = self.shared.settled().await.filter(|p| mode != crate::bypass::BYPASS_MODE || p.bypass.flag);
         let applied = match target {
             Some(p) => {
                 let request = UserRequest::SetPermissionMode { mode: mode.to_string() };

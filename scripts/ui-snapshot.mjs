@@ -111,7 +111,7 @@ const openAccountMenu = async (page) => {
   await pause(page);
 };
 const typeInComposer = async (page, text) => {
-  const box = page.getByRole('textbox', { name: 'Message to Claude Code' });
+  const box = chatBox(page);
   await box.click();
   await page.keyboard.type(text);
   await page.keyboard.press('Enter');
@@ -206,6 +206,15 @@ const framesP95 = (page, count) =>
       }),
     count,
   );
+/** The chat's message box: a combobox while the chat has `/` commands (W2-07a, CU-22). */
+const chatBox = (page) => page.locator('textarea[aria-label="Message to Claude Code"]');
+/** Opens the chip menu whose button's accessible name starts with `name`, then picks `item`. */
+const pickChip = async (page, name, item) => {
+  await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
+  await pause(page);
+  await page.locator(item).click();
+  await pause(page, 300);
+};
 /** Named sequences: each runs after a reload and writes <name>-*.{png,txt}. */
 const SCENARIOS = {
   home: async () => {},
@@ -353,13 +362,13 @@ const SCENARIOS = {
     await pause(page, 700);
   }),
   'chat-slash': mock('demo,open:m1', async (page) => {
-    await page.getByRole('textbox', { name: 'Message to Claude Code' }).click();
+    await chatBox(page).click();
     await page.keyboard.type('/re');
     await pause(page, 400);
   }),
   'chat-attach': mock('demo,open:m1', async (page) => {
     await attachImage(page);
-    await page.getByRole('textbox', { name: 'Message to Claude Code' }).click();
+    await chatBox(page).click();
     await page.keyboard.type('What is wrong with this frame?');
     await pause(page, 300);
   }),
@@ -853,6 +862,73 @@ const SCENARIOS = {
     console.log(`ui-snapshot: scrolling rAF p95 ${p95.toFixed(1)} ms`);
   }),
 
+  // W2-07a: honest chips, the Fable confirmation, the Session popover, the account chip,
+  // the BT-05 banner, the `/` menu and the home chips' labels.
+  'chips-pending': mock('demo,slow-options,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Permission mode', '[data-mode="plan"]');
+    await pause(page, 500);
+  }),
+  'chips-rollback': mock('demo,action-error,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', '[data-model="haiku"]');
+    await pause(page, 600);
+  }),
+  'chips-next-start': mock('demo,open:m3', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', '[data-model="sonnet"]');
+    await pickChip(page, 'Permission mode', '[data-mode="acceptEdits"]');
+    await pause(page, 400);
+  }),
+  'chips-stored': mock('demo,stored-options,open:m3', (page) => pause(page, 900)),
+  'fable-chat': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await pickChip(page, 'Model', '[data-model="fable"]');
+    await pause(page, 300);
+  }),
+  'fable-chat-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.getByRole('button', { name: /^Model:/ }).click();
+    await pause(page, 400);
+  }),
+  'fable-home': mock('demo', async (page) => {
+    await pause(page, 600);
+    await page.getByRole('textbox', { name: 'Task description' }).click();
+    await page.keyboard.type('Refactor the session store into sub-stores.');
+    await pickChip(page, 'Model', '[data-model="fable"]');
+    await pause(page, 300);
+  }),
+  'session-popover': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-session-trigger]').click();
+    await pause(page, 400);
+  }),
+  'account-chip': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.locator('[data-account-chip]').hover();
+    await pause(page, 900);
+  }),
+  'banner-runtime-files': mock('demo,runtime-files,open:m1', (page) => pause(page, 1200)),
+  'banner-internal-error': mock('demo,internal-error,open:m1', (page) => pause(page, 1200)),
+  'slash-menu': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await chatBox(page).click();
+    await page.keyboard.type('/');
+    await pause(page, 300);
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 300);
+  }),
+  'home-chips': mock('demo', (page) => pause(page, 900)),
+  'chat-menu-closed': mock('demo,open:m1', async (page) => {
+    await pause(page, 700);
+    await page.getByRole('button', { name: 'Chat actions' }).click();
+    await pause(page, 300);
+    // Stop with the mouse: the menu hands the focus back to its button (no tooltip then).
+    await page.getByRole('menuitem', { name: /Stop Claude Code/ }).click();
+    await page.mouse.move(700, 400);
+    await pause(page, 900);
+  }),
+
   // Live scenarios: the real core and the structured transport with fake-claude
   // (DARDANUS_DEV_CLAUDE_EXE, docs/design/session-runtime.md "Native helpers"), on a
   // throwaway data root. They change that data root; run them in the order listed.
@@ -957,6 +1033,52 @@ const SCENARIOS = {
     await pause(page);
     await page.getByRole('button', { name: 'Remove worktree' }).click();
     await pause(page, 2500);
+  },
+  // W2-07a live (fake-claude): the Fable confirmation asks once per chat; a mode change
+  // during a launch; two sends of the same words each confirmed by their own prompt; the
+  // chips after an app restart (run live-chips-stored after restarting the app).
+  'live-fable': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await pickChip(page, 'Model', '[data-model="fable"]');
+    const first = await page.locator('[data-fable-confirm]').count();
+    await page.locator('[data-fable-use]').click();
+    await pause(page, 1200);
+    await pickChip(page, 'Model', '[data-model="opus"]');
+    await pause(page, 1200);
+    await pickChip(page, 'Model', '[data-model="fable"]');
+    await pause(page, 1200);
+    const second = await page.locator('[data-fable-confirm]').count();
+    console.log(`ui-snapshot: Fable asked ${first} then ${second} time(s)`);
+  },
+  'live-mode-launch': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openChatMenu(page);
+    await page.getByRole('menuitem', { name: /^Stop/ }).click();
+    await pause(page, 2500);
+    // The send resumes the chat; the mode is picked while that launch runs.
+    await typeInComposer(page, 'hello again');
+    await pickChip(page, 'Permission mode', '[data-mode="plan"]');
+    await pause(page, 5000);
+    const chip = await page.getByRole('button', { name: /^Permission mode:/ }).getAttribute('aria-label');
+    console.log(`ui-snapshot: after the launch the chip reads "${chip}"`);
+  },
+  'live-bubbles': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'slow story');
+    await pause(page, 600);
+    await typeInComposer(page, 'yes');
+    await typeInComposer(page, 'yes');
+    await pause(page, 9000);
+    const yes = page.locator('[data-user-message]').filter({ hasText: /^\s*yes\s*$/ });
+    const pending = page.locator('[data-user-message] .opacity-70');
+    console.log(`ui-snapshot: "yes" bubbles ${await yes.count()}, pending ${await pending.count()}`);
+  },
+  'live-chips-stored': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    const chips = await page
+      .locator('[aria-label^="Model:"], [aria-label^="Permission mode:"], [aria-label^="Effort:"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+    console.log(`ui-snapshot: chips ${JSON.stringify(chips)}`);
   },
   // Wave 1 live: the CLI's catalog, effort and Ultracode, Auto, the scope picker, the live
   // thinking row, and the Working row after an approval.

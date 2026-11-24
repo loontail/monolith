@@ -7,13 +7,22 @@
   // policy says so (docs/design/policy.md); such a chat runs in Manual. A chat whose
   // worktree was removed can only be read: it offers no resume (W2-11). Bypass (W3-03) is
   // offered only in a Dardanus worktree chat where policy allows it, behind its dialog.
-  import { bypassBlock, bypassRow, chosenMode, shownMode } from '$lib/bypass/model';
+  //
+  // W2-07a: the chips show what the running CLI reports, a pick on its way has a spinner, a
+  // pick for the next start says so under the box; the first Fable pick asks once (L18);
+  // a runtime warning that needs Stop shows a banner above the box (BT-05).
+  import { bypassBlock, bypassRow, shownMode } from '$lib/bypass/model';
+  import { EFFORT_LABEL, modeName } from '$lib/chat/composer';
+  import { modelLabel } from '$lib/chat/models';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, policy, sessions, worktrees } from '$lib/stores';
+  import { chipView, type NextStart } from '$lib/stores/options.svelte';
   import BypassDialog from '../bypass/BypassDialog.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import FableConfirm from '../composer/FableConfirm.svelte';
   import OptionChips from '../composer/OptionChips.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
+  import WarningBanner from '../composer/WarningBanner.svelte';
   import { CHAT_COMPOSER_CHIPS, type ChatChipProps } from '../composer/slots';
   import type { Slot } from '$lib/slots';
 
@@ -45,9 +54,10 @@
     void policy.ensure(profileId, projectId);
   });
   let autoPolicy = $derived(policy.autoOff(profileId, projectId));
-  // The chosen mode, else the one the CLI reports (shown as reported, bugs-reported E6);
-  // Auto under policy runs as Manual (the runtime launches it so).
-  let chosen = $derived(chosenMode(session.options.permissionMode, session.init?.permissionMode));
+  // What runs now while the process runs, else what the next start uses (bugs-reported E6:
+  // a reported mode shows as reported); Auto under policy runs as Manual, and so does Bypass
+  // where the chat cannot use it (W3-03).
+  let view = $derived(chipView(session));
   let worktreeId = $derived(app.chat(session.id)?.session.worktreeId ?? null);
   let bypass = $derived(
     bypassRow(
@@ -59,7 +69,7 @@
       session.parts.bypass.optIn,
     ),
   );
-  let mode = $derived(shownMode(chosen, bypass, autoPolicy));
+  let mode = $derived(shownMode(view.mode, bypass, autoPolicy));
   let catalog = $derived(sessions.catalog(session, profileId));
   // A chat whose CLI has not reported its catalog in this run (not running since the app
   // started) shows its account's last one (a read).
@@ -70,8 +80,39 @@
   let busy = $derived(
     session.pending === 'model' || session.pending === 'mode' || session.pending === 'effort',
   );
+  let part = $derived(session.parts.options);
+  let banner = $derived(session.parts.alerts.banner);
+  let note = $derived(nextStartNote(part.nextStart));
+
+  function nextStartNote(next: NextStart): string | null {
+    const changes: string[] = [];
+    if ('model' in next) changes.push(modelLabel(catalog, next.model ?? null, null) ?? t('model.default'));
+    if (next.mode) changes.push(modeName(next.mode, t));
+    if (next.effort) {
+      const level = next.effort.effort ? t(EFFORT_LABEL[next.effort.effort]) : t('effort.default');
+      changes.push(
+        `${t('effort.label')} ${level}${next.effort.ultracode ? ` · ${t('effort.ultracode')}` : ''}`,
+      );
+    }
+    return changes.length > 0 ? t('composer.nextStart', { changes: changes.join(' · ') }) : null;
+  }
 </script>
 
+{#if banner}
+  <WarningBanner
+    code={banner}
+    running={session.running}
+    stopping={session.pending === 'stop'}
+    onStop={() => void sessions.stop(session.id)}
+  />
+{/if}
+{#if part.fableAsk}
+  <FableConfirm
+    model={modelLabel(catalog, part.fableAsk.model, null) ?? 'Fable'}
+    onConfirm={() => void sessions.options.confirmFable(session.id)}
+    onCancel={() => sessions.options.cancelFable(session.id)}
+  />
+{/if}
 <PromptBox
   value={session.draft}
   attachments={session.attachments}
@@ -92,21 +133,23 @@
 >
   {#snippet chips()}
     <OptionChips
-      model={session.options.model}
+      model={view.model}
       reportedModel={session.init?.model ?? null}
+      runningModel={view.runningModel}
       {catalog}
       {mode}
-      effort={session.options.effort ?? session.init?.effort ?? null}
-      ultracode={session.options.ultracode === true}
+      effort={view.effort}
+      ultracode={view.ultracode}
       effective={session.effective}
       tools={session.init ? session.init.tools : null}
       disabled={!sessions.available || busy || removed}
+      pending={view.pending}
       {compact}
       {autoPolicy}
       {bypass}
       bypassOptIn={bypass.kind === 'on'}
       bypassPending={session.parts.bypass.restartPending}
-      onModel={(m) => void sessions.setModel(session.id, m)}
+      onModel={(m) => sessions.options.pickModel(session.id, m, catalog)}
       onMode={(m) => void sessions.setPermissionMode(session.id, m)}
       onEffort={(settings) => void sessions.applySettings(session.id, settings)}
       onBypassSetup={() => sessions.bypass.ask(session.id)}
@@ -117,5 +160,10 @@
     {/each}
   {/snippet}
 </PromptBox>
+{#if note}
+  <p class="mt-1.5 px-4 text-[12px] leading-4 text-muted-foreground" role="status" data-next-start>
+    {note}
+  </p>
+{/if}
 
 <BypassDialog sessionId={session.id} />

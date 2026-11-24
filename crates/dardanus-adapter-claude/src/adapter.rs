@@ -659,7 +659,11 @@ impl ClaudeAdapter {
         if !profile.id.is_valid() || start.session.profile_id != profile.id {
             return Err(AdapterError::Invalid("the session does not belong to this profile".into()));
         }
-        if structured { check_chat_options(start)? } else { check_launch_options(start)? }
+        if structured {
+            check_chat_options(start)?
+        } else {
+            check_launch_options(start)?
+        }
         let pin = profile.identity_pin.clone().ok_or(AdapterError::NotSignedIn)?;
         // A worktree chat runs at the project's place inside the worktree (W2-11).
         let cwd_source = start.worktree.as_ref().map_or_else(|| start.project.path.clone(), Worktree::chat_dir);

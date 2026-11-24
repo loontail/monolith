@@ -10,7 +10,7 @@
 // constraint 4).
 
 import type {
-  Applied,
+  ApplyOutcome,
   ChatOptions,
   ChatSendResult,
   CliInfo,
@@ -153,14 +153,22 @@ export interface SessionPort {
   interrupt(sessionId: SessionId): Promise<Result<null>>;
   /** -> `session_stop(sessionId, false)`: the process ends; the next message resumes the chat. */
   stop(sessionId: SessionId): Promise<Result<{ exited: boolean }>>;
-  /** -> `session_set_model`: now while the process runs, otherwise at the next start. */
-  setModel(sessionId: SessionId, model: string | null): Promise<Result<Applied>>;
   /**
-   * -> `session_set_permission_mode`: now while the process runs, otherwise at the next start.
-   * Bypass only after the chat's opt-in (`bypassNotOptedIn`), where the runtime allows it
-   * (`bypassUnavailable`); a process started before the opt-in takes it at its restart.
+   * -> `session_set_model`: now while the process runs, otherwise at the next start; with the
+   * chat's stored options after it.
    */
-  setPermissionMode(sessionId: SessionId, mode: ChatMode): Promise<Result<Applied>>;
+  setModel(sessionId: SessionId, model: string | null): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_set_permission_mode`: as `setModel`. Bypass only after the chat's opt-in
+   * (`bypassNotOptedIn`), where the runtime allows it (`bypassUnavailable`); a process
+   * started before the opt-in takes it at its restart.
+   */
+  setPermissionMode(sessionId: SessionId, mode: ChatMode): Promise<Result<ApplyOutcome>>;
+  /**
+   * -> `session_options(sessionId)`: the chat's stored options, what its next start or resume
+   * uses (CU-15). A read; nothing reaches a CLI.
+   */
+  options(sessionId: SessionId): Promise<Result<ChatOptions>>;
   /**
    * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
    * which shows each time, or "Turn off" (W3-03). Refused with `bypassUnavailable` outside a

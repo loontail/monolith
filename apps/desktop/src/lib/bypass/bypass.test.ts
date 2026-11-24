@@ -18,6 +18,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import {
   BYPASS_MODE,
+  type ApplyOutcome,
   type BypassResult,
   type PolicyView,
   type Result,
@@ -192,7 +193,7 @@ function setup(
 ) {
   let handler: EventsHandler = () => {};
   const setBypassOptIn = vi.fn(async () => result);
-  const setPermissionMode = vi.fn(async () => ok<'now' | 'nextStart'>('nextStart'));
+  const setPermissionMode = vi.fn(async () => ok<ApplyOutcome>({ applied: 'nextStart', options: null }));
   const rt: Runtime = {
     ...notConnected,
     available: true,

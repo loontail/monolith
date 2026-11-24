@@ -80,7 +80,8 @@ fn key(path: &Path) -> String {
 
 /// A plain absolute path without `.` or `..` parts (no way around the location check).
 fn plain(path: &Path) -> bool {
-    path.is_absolute() && path.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_)))
+    path.is_absolute()
+        && path.components().all(|c| matches!(c, Component::Prefix(_) | Component::RootDir | Component::Normal(_)))
 }
 
 /// Whether `path` is where Dardanus makes worktrees for `checkout`: directly in a

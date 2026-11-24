@@ -69,7 +69,10 @@ impl ChatShared {
                 &self.id,
                 "bypassUnavailable",
                 "warning",
-                format!("Bypass permissions is on for this chat, but this launch cannot use it: {}.{runs}", b.message()),
+                format!(
+                    "Bypass permissions is on for this chat, but this launch cannot use it: {}.{runs}",
+                    b.message()
+                ),
             ));
         } else if downgraded {
             events.push(notice(

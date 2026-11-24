@@ -350,6 +350,7 @@ mod tests {
             "UserAction::clicked(",
             ".chat.launch(",
             ".chat.send(",
+            ".chat.send_message(",
             ".chat.set_model(",
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",

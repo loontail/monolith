@@ -42,6 +42,7 @@ export const notConnected: Runtime = {
     stop: refuse,
     setModel: refuse,
     setPermissionMode: refuse,
+    options: refuse,
     setBypassOptIn: refuse,
     applySettings: refuse,
     attachEvents: refuse,

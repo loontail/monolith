@@ -87,12 +87,8 @@ pub const STREAM_FLAGS: &[&str] = &[
 /// `--allow-dangerously-skip-permissions` is not here: it is the opt-in's flag, passed only
 /// for an opted-in Dardanus worktree chat where policy allows ([`crate::bypass::check_args`]
 /// refuses it on every other launch; ADR 0011).
-pub const FORBIDDEN_FLAGS: &[&str] = &[
-    "--bare",
-    "--dangerously-skip-permissions",
-    "--permission-prompts",
-    "--no-session-persistence",
-];
+pub const FORBIDDEN_FLAGS: &[&str] =
+    &["--bare", "--dangerously-skip-permissions", "--permission-prompts", "--no-session-persistence"];
 
 /// Dardanus's own environment addition for structured launches: a refused start writes
 /// a result naming the reason (B2 SDK-76, ENV-53).
@@ -174,6 +170,14 @@ pub struct ChatAttachment {
 pub struct ChatMessage {
     pub text: String,
     pub attachments: Vec<ChatAttachment>,
+}
+
+/// What [`ChatSession::send_message`] did with one message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentMessage {
+    pub outcome: SendOutcome,
+    /// The item id of the message's `userPrompt` event; `None` when nothing was written.
+    pub item_id: Option<dardanus_core::ItemId>,
 }
 
 /// Where a model or permission-mode change took effect.

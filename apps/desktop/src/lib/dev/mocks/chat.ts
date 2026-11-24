@@ -550,7 +550,7 @@ export const chat: MockArea = {
             respond(s, message.text);
           });
         }
-        return ok<ChatSendResult>({ queued, held: false, reason: null });
+        return ok<ChatSendResult>({ queued, held: false, reason: null, itemId });
       },
       interrupt: async (sessionId) => {
         const s = world.sessions.get(sessionId);

@@ -1,16 +1,23 @@
-// The home composer's start, a sub-store of the session store (W2-00b): one click or Enter
-// starts the chat and sends its first message (docs/design/chat-structured.md 5); a refused
-// start keeps the text and says why. Nothing starts later on its own (C4).
+// The home composer's draft and its start, a sub-store of the session store (W2-00b): one
+// click or Enter starts the chat and sends its first message (docs/design/chat-structured.md
+// 5); a refused start keeps the text and says why. Nothing starts later on its own (C4).
+//
+// The draft (text, images and the chips' options) lives here, not in the component, so it
+// survives opening a chat and coming back (CU-16). The first Fable pick of a draft asks
+// once (L18); a chat started from a confirmed draft counts as confirmed.
 
 import type { DraftAttachment } from '$lib/chat/composer';
+import { isFable } from '$lib/chat/models';
 import { call } from '$lib/runtime';
-import type {
-  ChatOptions,
-  CommandError,
-  ProfileId,
-  ProjectId,
-  SessionId,
-  WorktreeId,
+import {
+  DEFAULT_OPTIONS,
+  type ChatOptions,
+  type CommandError,
+  type ModelInfo,
+  type ProfileId,
+  type ProjectId,
+  type SessionId,
+  type WorktreeId,
 } from '$lib/runtime/types';
 import { needsTrust } from '$lib/sessions/state';
 import type { SessionsContext } from './sessionParts';
@@ -35,11 +42,118 @@ export class HomeStore {
   /** The start that was refused (its account names the cap refusal; it can run once more). */
   refused = $state.raw<StartRequest | null>(null);
 
-  readonly #ctx: SessionsContext;
+  /** The draft's text (CU-16). */
+  draft = $state('');
+  /** The draft's images. */
+  attachments = $state.raw<DraftAttachment[]>([]);
+  /** The draft's chips: what the chat starts with. */
+  options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
+  /** The user confirmed Fable once for this draft (L18). */
+  fableConfirmed = $state(false);
+  /** A Fable pick that waits for the user's confirmation: its model value. */
+  fableAsk = $state.raw<{ model: string | null } | null>(null);
 
-  constructor(ctx: SessionsContext) {
+  readonly #ctx: SessionsContext;
+  readonly #markFable: (id: SessionId) => void;
+
+  constructor(ctx: SessionsContext, markFable: (id: SessionId) => void = () => {}) {
     this.#ctx = ctx;
+    this.#markFable = markFable;
   }
+
+  // -------------------------------------------------------------------------------------
+  // The draft
+
+  editDraft(text: string): void {
+    this.draft = text;
+  }
+
+  addAttachments(added: DraftAttachment[]): void {
+    this.attachments = [...this.attachments, ...added];
+  }
+
+  removeAttachment(id: string): void {
+    this.attachments = this.attachments.filter((a) => a.id !== id);
+  }
+
+  setOptions(patch: Partial<ChatOptions>): void {
+    this.options = { ...this.options, ...patch };
+  }
+
+  /**
+   * The model menu's pick for the draft. The draft's first Fable pick asks first; nothing
+   * changes until the user confirms. Returns whether it asked.
+   */
+  pickModel(model: string | null, catalog: readonly ModelInfo[]): boolean {
+    const asks = isFable(catalog, model) && !this.fableConfirmed && !isFable(catalog, this.options.model);
+    if (asks) {
+      this.fableAsk = { model };
+      return true;
+    }
+    this.fableAsk = null;
+    this.setOptions({ model });
+    return false;
+  }
+
+  /** "Use Fable": confirmed for this draft, and the pick is the draft's model. */
+  confirmFable(): void {
+    const ask = this.fableAsk;
+    this.fableAsk = null;
+    if (!ask) return;
+    this.fableConfirmed = true;
+    this.setOptions({ model: ask.model });
+  }
+
+  /** "Keep": nothing changes. */
+  cancelFable(): void {
+    this.fableAsk = null;
+  }
+
+  /**
+   * The home composer's Send for the draft: the start request for `projectId` under
+   * `profileId` with the draft's options, text and images (run by `start`, or by the
+   * worktree dialog, W2-11). The sent text and images leave the draft once the chat started;
+   * a later edit stays.
+   */
+  draftRequest(
+    projectId: ProjectId,
+    profileId: ProfileId,
+    onStarted?: (id: SessionId) => void,
+  ): StartRequest {
+    const text = this.draft;
+    const sent = this.attachments;
+    const confirmed = this.fableConfirmed;
+    return {
+      projectId,
+      profileId,
+      options: this.options,
+      text,
+      attachments: sent,
+      // Also after the trust gate, when the user's "Trust this folder" continued it.
+      onStarted: (id) => {
+        if (this.draft === text) this.draft = '';
+        this.attachments = this.attachments.filter((a) => !sent.includes(a));
+        // The Fable pick was confirmed for this draft: the chat does not ask again. The
+        // next draft asks again.
+        if (confirmed) this.#markFable(id);
+        this.fableConfirmed = false;
+        this.fableAsk = null;
+        onStarted?.(id);
+      },
+    };
+  }
+
+  /** Starts the draft's chat (`draftRequest`, then `start`). */
+  startDraft(
+    projectId: ProjectId,
+    profileId: ProfileId,
+    onStarted?: (id: SessionId) => void,
+  ): Promise<SessionId | null> {
+    return this.start(this.draftRequest(projectId, profileId, onStarted));
+  }
+
+  // -------------------------------------------------------------------------------------
+  // The start
 
   /**
    * The home composer's Send: starts the chat and sends the typed text as its first

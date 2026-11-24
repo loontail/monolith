@@ -84,7 +84,7 @@ function runtime(
   let handler: EventsHandler = () => {};
   const answer = vi.fn(async (): Promise<Result<null>> => ok(null));
   const send = vi.fn(async (): Promise<Result<ChatSendResult>> =>
-    ok({ queued: false, held: false, reason: null }),
+    ok({ queued: false, held: false, reason: null, itemId: null }),
   );
   const stopIdle = vi.fn(async (_p: string, ids: string[]) => ok({ stopped: ids, skipped: [] }));
   const start = vi.fn(async (_p, _a, _o, onEvents: EventsHandler) => {

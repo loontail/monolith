@@ -139,10 +139,15 @@ async fn no_launch_without_the_opt_in_or_outside_a_worktree_passes_a_bypass_flag
     chat_idle(&mut rec).await;
     let started = rec.seen.iter().find(|e| e.kind == EventKind::ProcessStarted).unwrap().clone();
     assert_eq!(started.payload["permissionMode"], "default");
-    assert_eq!(started.payload["bypass"], serde_json::json!({ "optIn": true, "flag": false, "blocked": "notWorktree" }));
+    assert_eq!(
+        started.payload["bypass"],
+        serde_json::json!({ "optIn": true, "flag": false, "blocked": "notWorktree" })
+    );
     let n = rec.seen.iter().find(|e| notice(e, "bypassUnavailable")).expect("the notice says why");
     assert!(n.payload["message"].as_str().unwrap().contains("worktree"), "{}", n.payload);
-    assert!(rec.seen.iter().any(|e| is_other(e, "permissionModeChanged") && e.payload["reason"] == "bypassUnavailable"));
+    assert!(
+        rec.seen.iter().any(|e| is_other(e, "permissionModeChanged") && e.payload["reason"] == "bypassUnavailable")
+    );
     assert_eq!(chat.permission_mode(), "default");
     assert_no_bypass(&h.chat_starts()[0]);
     let err = chat.set_bypass_opt_in(true).await.unwrap_err();
@@ -343,7 +348,8 @@ async fn the_clis_own_refusal_is_shown_as_it_is() {
     let exit = rec.next_kind(from, EventKind::ProcessExited).await;
     let shown = exit.payload["error"].as_str().unwrap_or_default().to_string();
     assert!(
-        shown.contains("bypassPermissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)"),
+        shown
+            .contains("bypassPermissions mode is disabled by your settings (permissions.disableBypassPermissionsMode)"),
         "{}",
         exit.payload
     );
@@ -371,7 +377,9 @@ async fn a_runtime_file_change_ends_a_bypass_chat() {
     assert!(n.payload["message"].as_str().unwrap().contains(APPROVALS), "{}", n.payload);
     let exit = rec.next_kind(from, EventKind::ProcessExited).await;
     assert_eq!(exit.payload["refused"], "runtimeFilesChanged");
-    assert!(rec.seen[from..].iter().any(|e| e.kind == EventKind::Warning && e.payload["code"] == "runtimeFilesChanged"));
+    assert!(
+        rec.seen[from..].iter().any(|e| e.kind == EventKind::Warning && e.payload["code"] == "runtimeFilesChanged")
+    );
     assert!(!chat.is_running());
     // The next message starts a new process with new files (generated again).
     turn(&chat, &mut rec, "are you back").await;

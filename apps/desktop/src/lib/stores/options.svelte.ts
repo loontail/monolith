@@ -2,39 +2,150 @@
 // sub-store of the session store (W2-00b). The chips change them only on the user's pick
 // (C4); what the CLI reports (model and mode changes, its catalog, the effort it applies)
 // updates what the chips show.
+//
+// Honest chips (W2-07a, ux-audit P1-4, BT-04): a running chat's chips show what its CLI
+// reports; a pick on its way shows with a spinner and nothing else changes until the CLI
+// took it (`applied: now`); a refused pick rolls back; a pick for the next start says so
+// ("Applies when the chat resumes"). The stored options (what the next start uses) come
+// from the runtime: on open (`session_options`, CU-15) and with every change's answer. A
+// stopped chat takes a pick at once. The first Fable pick of a chat asks first (L18).
 
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ChatEvent } from '$lib/chat/events';
+import { isFable } from '$lib/chat/models';
 import { call } from '$lib/runtime';
 import {
   BYPASS_MODE,
   DEFAULT_OPTIONS,
   PERMISSION_MODES,
+  type ApplyOutcome,
   type ChatMode,
   type ChatOptions,
   type EffectiveSettings,
+  type Effort,
   type EffortSettings,
   type ModelInfo,
   type PermissionMode,
   type ProfileId,
+  type Result,
   type SessionId,
+  type SettingsApplied,
 } from '$lib/runtime/types';
-import { emptyInit, type SessionPart, type SessionsContext } from './sessionParts';
+import {
+  emptyInit,
+  type InitInfo,
+  type SessionAction,
+  type SessionPart,
+  type SessionsContext,
+} from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
+
+/** The chips a pick can change. */
+export type OptionKind = 'model' | 'mode' | 'effort';
+
+/** Picks that apply when the chat resumes, by chip (the note under the composer). */
+export interface NextStart {
+  model?: string | null;
+  mode?: ChatMode;
+  effort?: EffortSettings;
+}
 
 /** One chat's options and what its CLI reported about them (`session.parts.options`). */
 export class SessionOptions {
-  /** What the chips chose: the next start or resume uses it; model and mode apply live. */
+  /** The stored options: what the next start or resume uses; model and mode apply live. */
   options = $state.raw<ChatOptions>(DEFAULT_OPTIONS);
   /** The model catalog this chat's CLI reported (`modelsChanged`); empty until it did. */
   models = $state.raw<ModelInfo[]>([]);
   /** The effort the CLI reports it applies (`get_settings`), when it said. */
   effective = $state.raw<EffectiveSettings | null>(null);
+  /** A pick on its way to the running CLI: its chip shows it with a spinner. */
+  pending = $state.raw<{ kind: OptionKind; options: ChatOptions } | null>(null);
+  /** Picks that apply when the chat resumes (cleared when a process starts). */
+  nextStart = $state.raw<NextStart>({});
+  /** A Fable pick that waits for the user's confirmation (L18): its model value. */
+  fableAsk = $state.raw<{ model: string | null } | null>(null);
+  /** Picks made in this run: a stored read that started before one does not undo it. */
+  picks = 0;
+}
+
+/** What the chips of a chat show (pure: the chat view and the header read the same). */
+export interface ChipView {
+  /** The model row the menu checks: the pick on its way, else the stored choice. */
+  model: string | null;
+  /** The model the running CLI reports (the chip names it), or null. */
+  runningModel: string | null;
+  /** The permission mode the chip shows: the pick on its way, the reported one, the stored one. */
+  mode: string;
+  effort: Effort | null;
+  ultracode: boolean;
+  /** The chip whose pick is on its way. */
+  pending: OptionKind | null;
+}
+
+/**
+ * The chips of a chat: what runs now while a process runs, else what the next start uses.
+ * `withPending: false` leaves a pick on its way out (the header shows what runs).
+ */
+export function chipView(
+  session: {
+    running: boolean;
+    init: InitInfo | null;
+    parts: { options: Pick<SessionOptions, 'options' | 'pending'> };
+  },
+  withPending = true,
+): ChipView {
+  const stored = session.parts.options.options;
+  const pending = withPending ? session.parts.options.pending : null;
+  const picked = pending?.options ?? stored;
+  const reportedMode = session.running ? (session.init?.permissionMode ?? null) : null;
+  return {
+    model: picked.model,
+    runningModel: session.running && pending?.kind !== 'model' ? (session.init?.model ?? null) : null,
+    mode:
+      pending?.kind === 'mode'
+        ? (picked.permissionMode ?? 'default')
+        : (reportedMode ?? stored.permissionMode ?? session.init?.permissionMode ?? 'default'),
+    effort: picked.effort ?? session.init?.effort ?? null,
+    ultracode: picked.ultracode === true,
+    pending: pending?.kind ?? null,
+  };
+}
+
+const ACTION: Readonly<Record<OptionKind, SessionAction>> = {
+  model: 'model',
+  mode: 'mode',
+  effort: 'effort',
+};
+
+/** Where the chats with a confirmed Fable pick are remembered (a per-window convenience). */
+const FABLE_KEY = 'dardanus.fable.confirmed';
+const MAX_IDS = 500;
+
+function loadIds(): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(FABLE_KEY);
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list)
+      ? list.filter((x): x is string => typeof x === 'string').slice(0, MAX_IDS)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveIds(ids: Iterable<string>): void {
+  try {
+    globalThis.localStorage?.setItem(FABLE_KEY, JSON.stringify([...ids].slice(-MAX_IDS)));
+  } catch {
+    // No storage (private window, tests): the set lives for this run.
+  }
 }
 
 export class OptionsStore implements SessionPart {
   /** Each account's model catalog as its CLI last reported it (the home composer's list). */
   readonly profileModels = new SvelteMap<ProfileId, ModelInfo[]>();
+  /** Chats where the user confirmed Fable once (L18): it is not asked again there. */
+  readonly fableConfirmed = new SvelteSet<SessionId>(loadIds());
 
   readonly #ctx: SessionsContext;
 
@@ -57,15 +168,75 @@ export class OptionsStore implements SessionPart {
   }
 
   /**
+   * The chat's stored options (`session_options`, CU-15) when the view opens it: the chips
+   * show what the next start uses before the replay ends. A read; nothing reaches the CLI.
+   */
+  async loadStored(session: LiveSession): Promise<void> {
+    const part = session.parts.options;
+    const picks = part.picks;
+    const result = await call(() => this.#ctx.rt().sessions.options(session.id));
+    if (result.status === 'ok' && part.picks === picks && part.pending === null) part.options = result.data;
+  }
+
+  // -------------------------------------------------------------------------------------
+  // Picks (each one the user's, C4)
+
+  /**
+   * The model menu's pick. The first Fable pick of a chat asks first (L18): nothing is
+   * sent until the user confirms. Returns whether it asked.
+   */
+  pickModel(id: SessionId, model: string | null, catalog: readonly ModelInfo[]): boolean {
+    const session = this.#ctx.ensure(id);
+    const part = session.parts.options;
+    if (this.#asksFable(session, model, catalog)) {
+      part.fableAsk = { model };
+      return true;
+    }
+    part.fableAsk = null;
+    void this.setModel(id, model);
+    return false;
+  }
+
+  /** "Use Fable" in the confirmation: confirmed for this chat, then the pick goes on. */
+  async confirmFable(id: SessionId): Promise<void> {
+    const session = this.#ctx.ensure(id);
+    const ask = session.parts.options.fableAsk;
+    session.parts.options.fableAsk = null;
+    if (!ask) return;
+    this.markFable(id);
+    await this.setModel(id, ask.model);
+  }
+
+  /** "Keep" in the confirmation: nothing changes and nothing is sent. */
+  cancelFable(id: SessionId): void {
+    const session = this.#ctx.live.get(id);
+    if (session) session.parts.options.fableAsk = null;
+  }
+
+  /** The chat counts as confirmed for Fable (asked here, or in the home draft it came from). */
+  markFable(id: SessionId): void {
+    if (this.fableConfirmed.has(id)) return;
+    this.fableConfirmed.add(id);
+    saveIds(this.fableConfirmed);
+  }
+
+  /** A Fable pick asks unless this chat was confirmed or already runs or chose Fable. */
+  #asksFable(session: LiveSession, model: string | null, catalog: readonly ModelInfo[]): boolean {
+    if (!isFable(catalog, model) || this.fableConfirmed.has(session.id)) return false;
+    const view = chipView(session);
+    const already =
+      (view.model !== null && isFable(catalog, view.model)) ||
+      (view.runningModel !== null && isFable(catalog, view.runningModel));
+    if (already) this.markFable(session.id);
+    return !already;
+  }
+
+  /**
    * The model chip: the runtime applies it now while the process runs, else at the next
-   * start (it keeps the chat's options).
+   * start (it keeps the chat's options). Called on the user's pick (or its confirmation).
    */
   async setModel(id: SessionId, model: string | null): Promise<void> {
-    const session = this.#ctx.ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, model };
-    const ok = await this.#ctx.action(session, 'model', () => this.#ctx.rt().sessions.setModel(id, model));
-    if (!ok && session.options.model === model) session.options = before;
+    await this.#change(id, 'model', { model }, () => this.#ctx.rt().sessions.setModel(id, model));
   }
 
   /**
@@ -73,13 +244,9 @@ export class OptionsStore implements SessionPart {
    * Bypass the runtime refuses (no opt-in, policy; the CLI's own text when it refuses).
    */
   async setPermissionMode(id: SessionId, mode: ChatMode): Promise<void> {
-    const session = this.#ctx.ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, permissionMode: mode };
-    const ok = await this.#ctx.action(session, 'mode', () =>
+    await this.#change(id, 'mode', { permissionMode: mode }, () =>
       this.#ctx.rt().sessions.setPermissionMode(id, mode),
     );
-    if (!ok && session.options.permissionMode === mode) session.options = before;
   }
 
   /**
@@ -88,21 +255,46 @@ export class OptionsStore implements SessionPart {
    * start; a change the CLI refuses is not kept.
    */
   async applySettings(id: SessionId, settings: EffortSettings): Promise<void> {
+    const result = await this.#change(
+      id,
+      'effort',
+      { effort: settings.effort, ultracode: settings.ultracode },
+      () => this.#ctx.rt().sessions.applySettings(id, settings),
+    );
+    const session = this.#ctx.live.get(id);
+    if (session && result?.status === 'ok' && result.data.effective)
+      session.effective = result.data.effective;
+  }
+
+  /**
+   * One pick: a running chat shows it pending until the CLI's answer, a stopped one takes it
+   * at once. The answer's stored options are what the chips keep; a refusal rolls back.
+   */
+  async #change<T extends ApplyOutcome | SettingsApplied>(
+    id: SessionId,
+    kind: OptionKind,
+    patch: Partial<ChatOptions>,
+    run: () => Promise<Result<T>>,
+  ): Promise<Result<T> | null> {
     const session = this.#ctx.ensure(id);
-    const before = session.options;
-    session.options = { ...session.options, effort: settings.effort, ultracode: settings.ultracode };
-    let effective: EffectiveSettings | null = null;
-    const ok = await this.#ctx.action(session, 'effort', async () => {
-      const result = await this.#ctx.rt().sessions.applySettings(id, settings);
-      if (result.status === 'ok') effective = result.data.effective;
+    const part = session.parts.options;
+    if (session.pending || part.pending) return null;
+    const before = part.options;
+    const next: ChatOptions = { ...before, ...patch };
+    const stopped = !session.running;
+    part.picks++;
+    if (stopped) part.options = next;
+    else part.pending = { kind, options: next };
+    const result = await this.#ctx.control(session, ACTION[kind], run);
+    part.pending = null;
+    if (!result || result.status === 'error') {
+      if (part.options === next) part.options = before;
       return result;
-    });
-    if (!ok) {
-      if (session.options.effort === settings.effort && session.options.ultracode === settings.ultracode)
-        session.options = before;
-      return;
     }
-    if (effective) session.effective = effective;
+    const { applied, options } = result.data;
+    part.options = options ?? (applied === 'now' || stopped ? next : part.options);
+    part.nextStart = withNote(part.nextStart, kind, applied === 'nextStart' ? next : null);
+    return result;
   }
 
   /**
@@ -118,6 +310,7 @@ export class OptionsStore implements SessionPart {
   }
 
   onEvent(session: LiveSession, event: ChatEvent): void {
+    const part = session.parts.options;
     switch (event.type) {
       case 'folders':
         session.options = { ...session.options, addDirs: event.folders };
@@ -129,29 +322,57 @@ export class OptionsStore implements SessionPart {
         if (profile) this.profileModels.set(profile, event.models);
         break;
       }
+      case 'replayDone':
+        // The stored options are what the next start uses (CU-15), unless the user picked
+        // since the view opened.
+        if (event.options && part.picks === 0 && part.pending === null) part.options = event.options;
+        break;
+      case 'processStarted':
+        // A new process starts with the stored options: nothing waits for the next start.
+        if (!session.replaying) part.nextStart = {};
+        break;
       case 'settingsReported':
         session.effective = event.effective;
         break;
       case 'effortChanged':
-        session.options = { ...session.options, effort: event.effort, ultracode: event.ultracode };
+        // The runtime's own record of a change; the pick's answer set the stored options.
         if (event.effective) session.effective = event.effective;
         break;
       case 'modelChanged':
-        session.init = { ...(session.init ?? emptyInit()), model: event.model };
+        // What the running CLI runs now; a change for the next start is not what it runs.
+        if (event.applied !== 'nextStart')
+          session.init = { ...(session.init ?? emptyInit()), model: event.model };
         break;
       case 'modeChanged':
+        if (event.applied === 'nextStart') break;
         session.init = { ...(session.init ?? emptyInit()), permissionMode: event.permissionMode };
-        // The CLI changed the mode (e.g. "Approve and accept edits"): it is the chat's now.
-        // Bypass only while the chat is opted in (W3-03); a launch that could not use it
-        // reports Manual, which replaces the pick.
+        // The CLI changed the mode on its own (e.g. "Approve and accept edits"): the next
+        // resume uses it too (the runtime keeps it), and the chip shows it. Bypass only while
+        // the chat is opted in (W3-03); a launch that could not use it reports Manual, which
+        // replaces the pick.
         if (
-          PERMISSION_MODES.includes(event.permissionMode as PermissionMode) ||
-          (event.permissionMode === BYPASS_MODE && session.parts.bypass.optIn)
+          !event.requested &&
+          (PERMISSION_MODES.includes(event.permissionMode as PermissionMode) ||
+            (event.permissionMode === BYPASS_MODE && session.parts.bypass.optIn))
         )
-          session.options = { ...session.options, permissionMode: event.permissionMode as ChatMode };
+          part.options = { ...part.options, permissionMode: event.permissionMode as ChatMode };
         break;
       default:
         break;
     }
   }
+}
+
+/** The note's picks with `kind` set (to the pick) or cleared (null). */
+function withNote(note: NextStart, kind: OptionKind, next: ChatOptions | null): NextStart {
+  const out: NextStart = { ...note };
+  if (kind === 'model') {
+    if (next) out.model = next.model;
+    else delete out.model;
+  } else if (kind === 'mode') {
+    if (next?.permissionMode) out.mode = next.permissionMode;
+    else delete out.mode;
+  } else if (next) out.effort = { effort: next.effort, ultracode: next.ultracode === true };
+  else delete out.effort;
+  return out;
 }

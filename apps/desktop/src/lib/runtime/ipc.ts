@@ -17,12 +17,14 @@ import type {
   TerminalEvent_Deserialize,
   TrustStatus_Serialize,
 } from '$lib/ipc/bindings';
+import { optionsOf } from '$lib/chat/events/lifecycle';
 import { effectiveOf, modelsOf } from '$lib/chat/models';
 import type { Value } from '$lib/ipc/client';
 import type { EventsHandler, IdentityConfirm, Runtime, SignInHandle, TerminalSource } from './ports';
 import { BufferedTerminal } from './terminal';
 import type {
   Applied,
+  ApplyOutcome,
   ChatSendResult,
   PolicyView,
   Result,
@@ -34,6 +36,7 @@ import type {
   TrustItemKind,
   TrustStatus,
 } from './types';
+import { DEFAULT_OPTIONS } from './types';
 
 const fail = (message: string): Result<never> => ({
   status: 'error',
@@ -116,12 +119,14 @@ function acceptFingerprint(confirm: IdentityConfirm | null): string | null {
 
 /** `session_send`'s answer as the chat needs it. */
 export function sendResultOf(
-  result: Pick<SendResult_Serialize, 'outcome' | 'written' | 'reason'>,
+  result: Pick<SendResult_Serialize, 'outcome' | 'written' | 'reason'> & { itemId?: string | null },
 ): ChatSendResult {
+  const held = result.outcome === 'held' && !result.written;
   return {
     queued: result.outcome === 'queued',
-    held: result.outcome === 'held' && !result.written,
+    held,
     reason: result.reason ?? null,
+    itemId: !held && typeof result.itemId === 'string' && result.itemId !== '' ? result.itemId : null,
   };
 }
 
@@ -129,11 +134,20 @@ export function appliedOf(value: { applied: string }): Applied {
   return value.applied === 'now' ? 'now' : 'nextStart';
 }
 
+/** A model or mode change's answer: where it applies, and the chat's stored options. */
+export function applyOutcomeOf(value: { applied: string; options?: unknown }): ApplyOutcome {
+  return { applied: appliedOf(value), options: optionsOf((value.options ?? null) as Value) };
+}
+
 /** `session_apply_settings`'s answer: where it applied, and what the CLI applies now. */
 export function settingsAppliedOf(
-  value: Pick<SettingsResult_Serialize, 'applied' | 'effective'>,
+  value: Pick<SettingsResult_Serialize, 'applied' | 'effective'> & { options?: unknown },
 ): SettingsApplied {
-  return { applied: appliedOf(value), effective: effectiveOf((value.effective ?? null) as Value) };
+  return {
+    applied: appliedOf(value),
+    effective: effectiveOf((value.effective ?? null) as Value),
+    options: optionsOf((value.options ?? null) as Value),
+  };
 }
 
 const TRUST_KINDS: readonly TrustItemKind[] = [
@@ -276,9 +290,14 @@ export const ipcRuntime: Runtime = {
     send: (sessionId, message) => map(() => commands.sessionSend(sessionId, message), sendResultOf),
     interrupt: (sessionId) => run(() => commands.sessionInterrupt(sessionId)),
     stop: (sessionId) => run(() => commands.sessionStop(sessionId, false)),
-    setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), appliedOf),
+    setModel: (sessionId, model) => map(() => commands.sessionSetModel(sessionId, model), applyOutcomeOf),
     setPermissionMode: (sessionId, mode) =>
-      map(() => commands.sessionSetPermissionMode(sessionId, mode), appliedOf),
+      map(() => commands.sessionSetPermissionMode(sessionId, mode), applyOutcomeOf),
+    options: (sessionId) =>
+      map(
+        () => commands.sessionOptions(sessionId),
+        (o) => optionsOf(o as unknown as Value) ?? { ...DEFAULT_OPTIONS },
+      ),
     setBypassOptIn: (sessionId, on) => run(() => commands.sessionSetBypassOptIn(sessionId, on)),
     applySettings: (sessionId, settings) =>
       map(

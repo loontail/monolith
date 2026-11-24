@@ -4,6 +4,7 @@
 
 use super::*;
 use dardanus_adapter_claude::reports::CliReport;
+use dardanus_adapter_claude::structured::Applied;
 use serde_json::Value;
 
 pub(super) fn options_key(id: &SessionId) -> String {
@@ -97,6 +98,8 @@ pub struct SettingsResult {
     pub applied: String,
     /// Read back from the CLI after a change it took; `None` when it was not asked.
     pub effective: Option<EffectiveView>,
+    /// The chat's stored options after the call ([`keep_change`]).
+    pub options: ChatOptions,
 }
 
 /// One model the CLI offers (`initialize.models`, cleaned by the adapter).
@@ -130,6 +133,9 @@ pub struct ModelCatalog {
 pub struct ApplyResult {
     /// "now" (the running process took it) or "nextStart".
     pub applied: String,
+    /// The chat's stored options after the call ([`keep_change`]): what the chips show
+    /// for the next start (CU-15).
+    pub options: ChatOptions,
 }
 
 pub(super) fn load_options(rt: &Runtime, id: &SessionId) -> ChatOptions {
@@ -149,8 +155,44 @@ pub(super) fn save_options(rt: &Runtime, id: &SessionId, o: &ChatOptions) {
     }
 }
 
+/// Keeps one change of a chat's options where it is in effect or will be at the next start
+/// (W2-07a, ux-audit P1-4): the running process took it (`now`), or no process runs (the
+/// next start passes it). A running chat whose process did not take it in time keeps its
+/// stored options, so they never claim what the CLI does not run. Returns the stored
+/// options after the call.
+pub(super) fn keep_change(
+    rt: &Runtime,
+    id: &SessionId,
+    applied: Applied,
+    running: bool,
+    change: impl FnOnce(&mut ChatOptions),
+) -> ChatOptions {
+    let mut o = load_options(rt, id);
+    if applied == Applied::Now || !running {
+        change(&mut o);
+        save_options(rt, id, &o);
+    }
+    o
+}
+
+/// The stored options of a stored chat (CU-15): what its next start or resume uses.
+fn stored_options(rt: &Runtime, id: &SessionId) -> Result<ChatOptions, CommandError> {
+    rt.db()?.get_session(id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+    Ok(load_options(rt, id))
+}
+
+/// The chat's stored options (CU-15): the chips show them when the chat opens, before its
+/// replay ends and after an app restart. A read; nothing reaches a CLI.
+#[tauri::command]
+#[specta::specta]
+pub async fn session_options(rt: State<'_, Arc<Runtime>>, session_id: SessionId) -> Result<ChatOptions, CommandError> {
+    let rt = Arc::clone(&rt);
+    tauri::async_runtime::spawn_blocking(move || stored_options(&rt, &session_id)).await.map_err(CommandError::join)?
+}
+
 /// The chat's model: a control request while its process runs, otherwise from the next
-/// start (`applied`). `null` returns to the CLI's default at the next start.
+/// start (`applied`). `null` returns to the CLI's default at the next start. Stored only
+/// where it is in effect or applies at the next start ([`keep_change`]).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_model(
@@ -161,15 +203,16 @@ pub async fn session_set_model(
     let rt = Arc::clone(&rt);
     let live = open_or_reopen(&rt, &session_id).await?;
     let applied = live.chat.set_model(model.clone()).await.map_err(CommandError::from_core)?;
-    let mut o = load_options(&rt, &session_id);
-    o.model = model;
-    save_options(&rt, &session_id, &o);
-    Ok(ApplyResult { applied: applied.as_str().to_string() })
+    let options = keep_change(&rt, &session_id, applied, live.chat.is_running(), |o| o.model = model);
+    Ok(ApplyResult { applied: applied.as_str().to_string(), options })
 }
 
-/// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`): a control request
-/// while its process runs, otherwise from the next start. Refused (`modeRefused`) when the
-/// running CLI does not take it (`auto` on a model without it).
+/// The chat's permission mode (`default`, `acceptEdits`, `plan`, `auto`, and
+/// `bypassPermissions` for an opted-in worktree chat, ADR 0011): a control request while its
+/// process runs, otherwise from the next start. Refused (`modeRefused`, the CLI's text) when
+/// the running CLI does not take it (`auto` on a model without it, bypass under a policy
+/// Dardanus cannot read), and without a write before the opt-in (`bypassNotOptedIn`) or
+/// where the place or the policy blocks bypass (`bypassUnavailable`).
 #[tauri::command]
 #[specta::specta]
 pub async fn session_set_permission_mode(
@@ -180,10 +223,12 @@ pub async fn session_set_permission_mode(
     let rt = Arc::clone(&rt);
     let live = open_or_reopen(&rt, &session_id).await?;
     let applied = live.chat.set_permission_mode(&mode).await.map_err(CommandError::from_core)?;
-    let mut o = load_options(&rt, &session_id);
-    o.permission_mode = Some(mode);
-    save_options(&rt, &session_id, &o);
-    Ok(ApplyResult { applied: applied.as_str().to_string() })
+    // A Bypass pick that waits for the restart at the next message (W3-03: the running
+    // process was launched without the opt-in's flag) is the pick the next start uses.
+    let waits_for_restart = mode == dardanus_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
+    let running = live.chat.is_running() && !waits_for_restart;
+    let options = keep_change(&rt, &session_id, applied, running, |o| o.permission_mode = Some(mode));
+    Ok(ApplyResult { applied: applied.as_str().to_string(), options })
 }
 
 /// The effort level and the Ultracode switch, always both (spec §4): an
@@ -201,13 +246,14 @@ pub async fn session_apply_settings(
     let live = open_or_reopen(&rt, &session_id).await?;
     let result =
         live.chat.apply_settings(settings.effort.clone(), settings.ultracode).await.map_err(CommandError::from_core)?;
-    let mut o = load_options(&rt, &session_id);
-    o.effort = settings.effort;
-    o.ultracode = Some(settings.ultracode);
-    save_options(&rt, &session_id, &o);
+    let options = keep_change(&rt, &session_id, result.applied, live.chat.is_running(), |o| {
+        o.effort = settings.effort;
+        o.ultracode = Some(settings.ultracode);
+    });
     Ok(SettingsResult {
         applied: result.applied.as_str().to_string(),
         effective: result.effective.map(|EffectiveSettings { effort, ultracode }| EffectiveView { effort, ultracode }),
+        options,
     })
 }
 
@@ -290,6 +336,75 @@ mod tests {
         assert_eq!(marker.payload["running"], true);
         assert!(!marker.kind.is_transient() && marker.seq == 0);
         assert_eq!(marker.payload["lastSeq"], 7);
+    }
+
+    /// W2-07a: a change is stored where it runs now or applies at the next start, and
+    /// `session_options` reads back what the next start uses (CU-15, after an app restart).
+    #[test]
+    fn options_are_kept_only_where_they_apply_and_read_back_for_a_stored_chat() {
+        use dardanus_core::{Profile, Project, ProviderId, Session, SessionStatus, TransportKind};
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = dardanus_core::Paths { root: tmp.path().join("home") };
+        let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
+        let db = rt.db().unwrap();
+        let profile = Profile {
+            id: ProfileId::new("ab12cd34"),
+            provider_id: ProviderId::new("claude"),
+            label: "Work".into(),
+            color: "#4f9fd5".into(),
+            home_dir: None,
+            env_allowlist: vec![],
+            identity_pin: None,
+            policy_flags: Default::default(),
+            created_at: Timestamp(1),
+        };
+        db.upsert_profile(&profile).unwrap();
+        let project = Project { id: ProjectId::new("p"), name: "p".into(), path: r"C:\p".into(), repo: None };
+        db.upsert_project(&project).unwrap();
+        let id = SessionId::new("s1");
+        db.upsert_session(&Session {
+            id: id.clone(),
+            provider_id: ProviderId::new("claude"),
+            profile_id: profile.id.clone(),
+            project_id: project.id.clone(),
+            worktree_id: None,
+            transport: TransportKind::StreamJson,
+            vendor_sessions: vec![],
+            title: String::new(),
+            status: SessionStatus::Idle,
+            parent_session_id: None,
+            created_at: Timestamp(1),
+            archived: false,
+            started_identity: None,
+        })
+        .unwrap();
+        assert_eq!(stored_options(&rt, &id).unwrap(), ChatOptions::default(), "nothing stored yet");
+
+        // The running process took it: stored.
+        let o = keep_change(&rt, &id, Applied::Now, true, |o| o.model = Some("opus".into()));
+        assert_eq!(o.model.as_deref(), Some("opus"));
+        // A stopped chat: stored at once, for the next start.
+        let o = keep_change(&rt, &id, Applied::NextStart, false, |o| o.effort = Some("high".into()));
+        assert_eq!((o.model.as_deref(), o.effort.as_deref()), (Some("opus"), Some("high")));
+        // A running chat whose process did not take it: the stored options stay.
+        let o = keep_change(&rt, &id, Applied::NextStart, true, |o| o.permission_mode = Some("plan".into()));
+        assert_eq!(o.permission_mode, None);
+
+        // After an app restart the chat's chips read exactly these back.
+        let stored = stored_options(&rt, &id).unwrap();
+        assert_eq!(
+            stored,
+            ChatOptions {
+                model: Some("opus".into()),
+                permission_mode: None,
+                effort: Some("high".into()),
+                ultracode: None,
+                add_dirs: None
+            }
+        );
+        assert_eq!(serde_json::to_value(&stored).unwrap()["model"], "opus");
+        let missing = stored_options(&rt, &SessionId::new("nope")).unwrap_err();
+        assert_eq!(missing.kind, crate::runtime::CommandErrorKind::NotFound);
     }
 
     /// The profile's CLI report: kept from a stored init, handed to the adapter before the

@@ -65,7 +65,11 @@ function runtime(
 ) {
   let handler: EventsHandler = () => {};
   const applySettings = vi.fn(async () =>
-    ok({ applied: 'now' as const, effective: { effort: 'high' as const, ultracode: true } }),
+    ok({
+      applied: 'now' as const,
+      effective: { effort: 'high' as const, ultracode: true },
+      options: null,
+    }),
   );
   const rt: Runtime = {
     ...notConnected,
