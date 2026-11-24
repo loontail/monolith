@@ -82,4 +82,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_removal_check",
     "worktree_remove",
     "worktree_open_folder",
+    // ---- Shells (shells/) ----
+    "shells_detect",
+    "shell_open",
+    "shell_write",
+    "shell_resize",
+    "shell_close",
+    "shell_attach",
+    "shells_list",
 ];

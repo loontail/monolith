@@ -23,6 +23,7 @@ mod quit;
 mod runtime;
 mod sessions;
 mod settings;
+mod shells;
 mod store;
 mod terminals;
 mod termio;
@@ -123,10 +124,19 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
     let state = AppState { paths, store, warnings };
+    // The user's own shells for the terminal panel (shells/): no chat, profile or sign-in
+    // state; started only when the user opens the panel.
+    let shells = Arc::new(shells::ShellHost::new(shells::ShellHostConfig {
+        bundled_conpty: bundled_conpty(),
+        base_env: Box::new(|| dardanus_adapter_claude::env::user_default_environment().map_err(|e| e.to_string())),
+        cdp_blocked: runtime.check_cdp().is_err(),
+    }));
+    let exit_shells = Arc::clone(&shells);
 
     let app = tauri::Builder::default()
         .manage(state)
         .manage(Arc::clone(&runtime))
+        .manage(shells)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);
@@ -149,13 +159,26 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
             api.prevent_exit();
         }
-        tauri::RunEvent::Exit => runtime.shutdown_blocking(),
+        tauri::RunEvent::Exit => {
+            // Shells first: their jobs end them and everything they started at once.
+            exit_shells.close_all();
+            runtime.shutdown_blocking();
+        }
         _ => {}
     });
     tracing::info!(code, "Dardanus exiting");
     drop(log_guard);
     drop(instance);
     Ok(code)
+}
+
+/// The bundled `conpty.dll` next to the executable when its console host is there too.
+fn bundled_conpty() -> Option<std::path::PathBuf> {
+    use dardanus_adapter_claude::console::{ConptyPreference, bundled_files_present};
+    match ConptyPreference::beside_current_exe() {
+        ConptyPreference::Bundled(dll) if bundled_files_present(&dll) => Some(dll),
+        _ => None,
+    }
 }
 
 /// The app's config, assets and ACL as tauri-build resolved them (capabilities/, build.rs);
