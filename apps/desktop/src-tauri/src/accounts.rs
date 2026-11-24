@@ -320,8 +320,7 @@ pub(crate) fn set_rules(rt: &Runtime, rules: Vec<FolderRule>) -> Result<AccountS
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Shell {
-    #[serde(rename = "powershell")]
-    PowerShell,
+    Powershell,
     Cmd,
     /// Git Bash and other POSIX shells.
     Posix,
@@ -357,13 +356,13 @@ pub struct TerminalCommand {
 pub fn shell_commands(config_dir: Option<&str>, conversation: &str) -> Vec<ShellCommand> {
     let resume = format!("claude --resume {conversation}");
     let Some(dir) = config_dir else {
-        return [Shell::PowerShell, Shell::Cmd, Shell::Posix]
+        return [Shell::Powershell, Shell::Cmd, Shell::Posix]
             .into_iter()
             .map(|shell| ShellCommand { shell, line: resume.clone() })
             .collect();
     };
     let mut out = vec![ShellCommand {
-        shell: Shell::PowerShell,
+        shell: Shell::Powershell,
         line: format!("$env:CLAUDE_CONFIG_DIR = '{}'; {resume}", dir.replace('\'', "''")),
     }];
     // cmd.exe expands %NAME% inside quotes and has no escape for it there.
@@ -636,7 +635,7 @@ mod tests {
         let lines = shell_commands(Some(r"C:\Users\<user>\AppData\Local\Dardanus\profiles\ab12cd34\claude"), id);
         let line = |shell: Shell| lines.iter().find(|c| c.shell == shell).map(|c| c.line.clone());
         assert_eq!(
-            line(Shell::PowerShell).as_deref(),
+            line(Shell::Powershell).as_deref(),
             Some(format!(
                 r"$env:CLAUDE_CONFIG_DIR = 'C:\Users\<user>\AppData\Local\Dardanus\profiles\ab12cd34\claude'; claude --resume {id}"
             ))
