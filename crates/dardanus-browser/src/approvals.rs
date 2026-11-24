@@ -225,7 +225,7 @@ impl ApprovalBook {
     /// What `request` gets (nothing is used up).
     pub fn access(&self, policy: &UrlPolicy, request: &AgentRequest<'_>) -> Access {
         let scope = match request.local_page {
-            Some(host) => TabScope::Local { host },
+            Some(host) => TabScope::Local { host, web: &[] },
             None => TabScope::Web,
         };
         let class = match policy.check_url(request.url, RequestKind::Page, scope) {

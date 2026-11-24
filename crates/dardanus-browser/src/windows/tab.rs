@@ -15,11 +15,13 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_ME
 use windows::core::Interface;
 
 use super::com::{self, flag, text, wide};
-use super::{Shared, TabRequest, close_tab, create_tab, scope_of, ui, update_tab};
-use crate::engine::{Chord, CloseReason, EngineError, EngineEvent, EngineResult, LoadError, Refused, TabId};
+use super::{Shared, TabRequest, ask, close_tab, create_tab, load, scope_of, ui, update_tab};
+use crate::engine::{
+    Chord, CloseReason, EngineChoices, EngineError, EngineEvent, EngineResult, LoadError, Refused, TabId,
+};
 use crate::guard::{self, FilterScope, REFUSED_STATUS};
-use crate::local::{LocalAnswer, LocalSite, not_found};
-use crate::policy::{BlockReason, RequestKind, SiteClass};
+use crate::local::{LocalAnswer, LocalSite, MAX_REPORT, not_found, reported_host};
+use crate::policy::{BlockReason, MAX_ADDRESS, RequestKind, SiteClass, TabScope};
 
 /// A guard that cannot be armed.
 pub fn too_old(e: &windows::core::Error) -> EngineError {
@@ -39,11 +41,12 @@ pub fn configure(
         // Nothing of the app is reachable from a page.
         s.SetIsWebMessageEnabled(false)?;
         s.SetAreHostObjectsAllowed(false)?;
-        // Dialogs, menus and status belong to the pane's own UI (W4-08b).
+        // Dialogs, errors and status belong to the pane's own UI.
         s.SetAreDefaultScriptDialogsEnabled(false)?;
         s.SetAreDefaultContextMenusEnabled(false)?;
         s.SetIsStatusBarEnabled(false)?;
-        // The user's own browser; W4-08b opens the window. Not the privileged UI's.
+        s.SetIsBuiltInErrorPageEnabled(false)?;
+        // The user's own browser; opened by their click. Not the privileged UI's.
         s.SetAreDevToolsEnabled(true)?;
         // Keys come to the page or to the host (AcceleratorKeyPressed), never to the engine.
         s.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
@@ -90,16 +93,18 @@ type Logged = BTreeSet<(Refused, Option<BlockReason>)>;
 
 /// What a handler needs: the tab and the engine, which may be gone.
 #[derive(Clone)]
-struct Ctx {
-    id: TabId,
-    shared: Weak<Shared>,
-    local: Option<LocalSite>,
+pub struct Ctx {
+    pub id: TabId,
+    pub shared: Weak<Shared>,
+    pub local: Option<LocalSite>,
+    /// `DNT` on every request.
+    do_not_track: bool,
     /// Refusals already in the log: each kind once per tab, so a page cannot fill it.
     logged: Rc<RefCell<Logged>>,
 }
 
 impl Ctx {
-    fn refused(&self, what: Refused, reason: Option<BlockReason>, uri: &str) {
+    pub fn refused(&self, what: Refused, reason: Option<BlockReason>, uri: &str) {
         let Some(shared) = self.shared.upgrade() else { return };
         let host = Url::parse(uri).ok().and_then(|u| u.host_str().map(|h| h.chars().take(253).collect()));
         if self.logged.borrow_mut().insert((what, reason)) {
@@ -114,9 +119,19 @@ impl Ctx {
     }
 
     /// The policy's answer for this tab; refused when the engine is gone.
-    fn check(&self, uri: &str, kind: RequestKind) -> Result<SiteClass, BlockReason> {
+    pub fn check(&self, uri: &str, kind: RequestKind) -> Result<SiteClass, BlockReason> {
         let Some(shared) = self.shared.upgrade() else { return Err(BlockReason::Invalid) };
         shared.config.policy.get().check(uri, kind, scope_of(self.local.as_ref()))
+    }
+
+    /// The user followed a link out of a local page: the host asks before it goes anywhere.
+    fn left_local_page(&self, uri: &str) {
+        let Some(shared) = self.shared.upgrade() else { return };
+        let web = shared.config.policy.get().check(uri, RequestKind::Page, TabScope::Web);
+        let a_site = matches!(web, Ok(SiteClass::Loopback | SiteClass::Private | SiteClass::External));
+        if self.local.is_some() && a_site && uri.len() <= MAX_ADDRESS && uri.starts_with("http") {
+            shared.emit(EngineEvent::Link { tab: self.id, url: uri.to_string() });
+        }
     }
 
     fn update(&self, change: impl FnOnce(&mut crate::engine::TabInfo)) {
@@ -152,8 +167,15 @@ pub fn arm(
     controller: &ICoreWebView2Controller,
     core: &ICoreWebView2,
     local: Option<&LocalSite>,
+    choices: EngineChoices,
 ) -> windows::core::Result<()> {
-    let ctx = Ctx { id, shared: Arc::downgrade(shared), local: local.cloned(), logged: Rc::default() };
+    let ctx = Ctx {
+        id,
+        shared: Arc::downgrade(shared),
+        local: local.cloned(),
+        do_not_track: choices.do_not_track && local.is_none(),
+        logged: Rc::default(),
+    };
     navigation(&ctx, core)?;
     windows_and_files(&ctx, core)?;
     prompts(&ctx, core)?;
@@ -173,10 +195,16 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             let uri = text(|p| a.Uri(p));
             match c.check(&uri, RequestKind::Page) {
                 Ok(_) => {
+                    // The page is left: what it asked is refused, and it may ask anew.
+                    if let Some(shared) = c.shared.upgrade() {
+                        ask::refuse_all(&shared, c.id, false);
+                    }
                     ui(|u| {
                         if let Some(t) = u.tabs.get_mut(&c.id) {
                             t.navigating.clone_from(&uri);
                             t.bad_certificate = false;
+                            t.downloaded = false;
+                            t.muted = false;
                         }
                     });
                     c.update(|t| {
@@ -187,6 +215,9 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
                 Err(reason) => {
                     a.SetCancel(true)?;
                     c.refused(Refused::Navigation, Some(reason), &uri);
+                    if reason == BlockReason::Offline && ask::by_user(&a) {
+                        c.left_local_page(&uri);
+                    }
                 }
             }
             Ok(())
@@ -213,12 +244,13 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             let _ = a.WebErrorStatus(&mut status);
             let cancelled = status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED;
             // A refused certificate ends as an aborted connection.
-            let certificate = ui(|u| u.tabs.get(&c.id).is_some_and(|t| t.bad_certificate));
+            let (certificate, download) =
+                ui(|u| u.tabs.get(&c.id).map_or((false, false), |t| (t.bad_certificate, t.downloaded)));
             c.update(|t| {
                 t.loading = false;
                 if certificate && !ok {
                     t.error = Some(LoadError::Certificate);
-                } else if !cancelled {
+                } else if !cancelled && !download {
                     t.error = (!ok).then(|| load_error(status));
                 }
                 t.crashed &= !ok;
@@ -244,7 +276,29 @@ fn navigation(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
             c.update(|_| {});
             Ok(())
         }));
-        core.add_DocumentTitleChanged(&h, &mut token)
+        core.add_DocumentTitleChanged(&h, &mut token)?;
+        let c = ctx.clone();
+        let h = FaviconChangedEventHandler::create(Box::new(move |_, _| {
+            ask::icon(&c);
+            Ok(())
+        }));
+        core.cast::<ICoreWebView2_15>()?.add_FaviconChanged(&h, &mut token)
+    }
+}
+
+/// The navigation under way turned into a download: the page stays, and nothing failed.
+pub fn navigation_became_download(c: &Ctx, uri: &str) {
+    let own = ui(|u| {
+        u.tabs.get_mut(&c.id).is_some_and(|t| {
+            t.downloaded |= t.navigating == uri;
+            t.downloaded
+        })
+    });
+    if own {
+        c.update(|t| {
+            t.loading = false;
+            t.error = None;
+        });
     }
 }
 
@@ -270,15 +324,15 @@ fn windows_and_files(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<(
         }));
         core.add_WindowCloseRequested(&h, &mut token)?;
 
-        // Downloads are W4-08b's; until then, and by default, none starts.
+        // None is saved before the user's answer.
         let c = ctx.clone();
         let h = DownloadStartingEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
-            a.SetCancel(true)?;
-            a.SetHandled(true)?;
-            let uri = a.DownloadOperation().map(|d| text(|p| d.Uri(p))).unwrap_or_default();
-            c.refused(Refused::Download, None, &uri);
-            Ok(())
+            let held = ask::download(&c, &a);
+            if held.is_err() {
+                a.SetCancel(true)?;
+            }
+            held
         }));
         core.cast::<ICoreWebView2_4>()?.add_DownloadStarting(&h, &mut token)?;
 
@@ -295,6 +349,11 @@ fn windows_and_files(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<(
         let c = ctx.clone();
         let h = SaveFileSecurityCheckStartingEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
+            // A download the user accepted (told what kind of file it is), at the place Dardanus
+            // gave it; nothing else. SmartScreen is not this check.
+            if ask::is_accepted_path(&text(|p| a.FilePath(p))) {
+                return a.SetSuppressDefaultPolicy(true);
+            }
             a.SetCancelSave(true)?;
             c.refused(Refused::SaveAs, None, "");
             Ok(())
@@ -318,15 +377,19 @@ fn new_window(c: &Ctx, a: &ICoreWebView2NewWindowRequestedEventArgs) -> windows:
         });
         a.SetHandled(true)?;
         if let Err(reason) = verdict {
+            if c.local.is_some() && by_user && local_window(c, &uri) {
+                return Ok(());
+            }
             c.refused(Refused::NewWindow, Some(reason), &uri);
             return Ok(());
         }
         let Some(shared) = c.shared.upgrade() else { return Ok(()) };
-        let Some(identity) = ui(|u| u.tabs.get(&c.id).map(|t| t.info.identity.clone())) else { return Ok(()) };
-        let smart_screen = opener_smart_screen(c.id);
+        // A popup keeps its opener's identity and choices.
+        let opener = ui(|u| u.tabs.get(&c.id).map(|t| (t.info.identity.clone(), t.choices)));
+        let Some((identity, choices)) = opener else { return Ok(()) };
         let deferral = a.GetDeferral()?;
         let (args, ctx) = (a.clone(), c.clone());
-        let request = TabRequest { identity, content: None, opener: Some(c.id), smart_screen };
+        let request = TabRequest { identity, content: None, opener: Some(c.id), choices };
         create_tab(
             &shared,
             None,
@@ -350,19 +413,21 @@ fn new_window(c: &Ctx, a: &ICoreWebView2NewWindowRequestedEventArgs) -> windows:
     Ok(())
 }
 
-/// A popup keeps its opener's SmartScreen setting.
-fn opener_smart_screen(id: TabId) -> bool {
-    let Ok(core) = super::core_of(id) else { return false };
-    // SAFETY: reads an out-parameter on the UI thread.
-    unsafe {
-        core.Settings()
-            .and_then(|s| s.cast::<ICoreWebView2Settings8>())
-            .is_ok_and(|s| flag(|b| s.IsReputationCheckingRequired(b)))
+/// A local page opens no window: the user's click on a link of its own folder loads in the same
+/// tab, and one to a site is handed to the host. `false` when neither fits.
+fn local_window(c: &Ctx, uri: &str) -> bool {
+    if c.check(uri, RequestKind::Page) == Ok(SiteClass::LocalPage) {
+        let (Some(shared), Ok(core), Ok(url)) = (c.shared.upgrade(), super::core_of(c.id), Url::parse(uri)) else {
+            return false;
+        };
+        return load(&shared, &core, &url, c.local.as_ref()).is_ok();
     }
+    c.left_local_page(uri);
+    false
 }
 
-/// Everything a page may ask the user for: refused, quietly. W4-08b puts the ones the user may
-/// allow in the pane's own UI.
+/// Everything a page may ask the user for. What the user may allow is held for their answer in
+/// the pane's own UI ([`super::ask`]); the rest is refused, quietly.
 fn prompts(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
     let mut token = 0i64;
     // SAFETY: as in `navigation`.
@@ -370,30 +435,14 @@ fn prompts(ctx: &Ctx, core: &ICoreWebView2) -> windows::core::Result<()> {
         let c = ctx.clone();
         let h = PermissionRequestedEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
-            a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
-            // Not remembered: a later choice in the pane's UI must not meet a stored "no".
-            if let Ok(a3) = a.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
-                a3.SetSavesInProfile(false)?;
-            }
-            let uri = text(|p| a.Uri(p));
-            c.refused(Refused::Permission, None, &uri);
-            Ok(())
+            ask::permission(&c, &a)
         }));
         core.add_PermissionRequested(&h, &mut token)?;
 
         let c = ctx.clone();
         let h = ScriptDialogOpeningEventHandler::create(Box::new(move |_, args| {
             let Some(a) = args else { return Ok(()) };
-            let mut kind = COREWEBVIEW2_SCRIPT_DIALOG_KIND::default();
-            a.Kind(&mut kind)?;
-            if kind == COREWEBVIEW2_SCRIPT_DIALOG_KIND_BEFOREUNLOAD {
-                // A page cannot hold the tab; W4-08b asks the user instead.
-                return a.Accept();
-            }
-            // Not accepted: alert closes, confirm is false, prompt is null.
-            let uri = text(|p| a.Uri(p));
-            c.refused(Refused::Dialog, None, &uri);
-            Ok(())
+            ask::dialog(&c, &a)
         }));
         core.add_ScriptDialogOpening(&h, &mut token)?;
 
@@ -561,7 +610,11 @@ fn requests(
     core: &ICoreWebView2,
 ) -> windows::core::Result<()> {
     let scope = if ctx.local.is_some() { FilterScope::Local } else { FilterScope::Web };
-    let patterns = guard::filter_patterns(&shared.config.policy.get(), scope);
+    let mut patterns = guard::filter_patterns(&shared.config.policy.get(), scope);
+    if ctx.do_not_track {
+        // The header goes on every request, so every request comes here.
+        patterns = vec!["*".to_string()];
+    }
     let core22: ICoreWebView2_22 = core.cast()?;
     let mut token = 0i64;
     let (c, env) = (ctx.clone(), env.clone());
@@ -605,11 +658,25 @@ fn request(
             }
             (Ok(SiteClass::LocalPage), Some(site)) => {
                 let method = text(|p| request.Method(p));
+                if Url::parse(&uri).is_ok_and(|url| site.is_report(&method, &url)) {
+                    blocked_load(c, &request);
+                }
                 serve_local(c, env, a, site.clone(), method, uri)
             }
-            // An ordinary page's request the filter over-matched, or a local page's data:.
+            // An ordinary page's request the filter over-matched, or one a local page may make.
+            (Ok(_), _) if c.do_not_track => request.Headers()?.SetHeader(&wide("DNT"), &wide("1")),
             (Ok(_), _) => Ok(()),
         }
+    }
+}
+
+/// A local page's policy stopped a load: the host it asked for is reported like one the filter
+/// stopped.
+fn blocked_load(c: &Ctx, request: &ICoreWebView2WebResourceRequest) {
+    // SAFETY: reads the request's body on the UI thread.
+    let body = unsafe { request.Content() }.ok().and_then(|s| com::read_up_to(&s, MAX_REPORT).ok());
+    if let Some(host) = body.as_deref().and_then(reported_host) {
+        c.refused(Refused::Request, Some(BlockReason::Offline), &format!("https://{host}/"));
     }
 }
 

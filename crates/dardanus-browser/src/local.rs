@@ -8,28 +8,60 @@
 //!   carries over and two folders cannot read each other;
 //! - GET and HEAD only, one strict percent-decoding, no separator or drive letter that appears
 //!   only after decoding; the source checks the rest;
-//! - [`CSP`] and the other headers on every answer, refusals included;
+//! - [`csp`] and the other headers on every answer, refusals included;
 //! - every other request of the tab is refused ([`crate::guard`], [`crate::policy::TabScope`]),
 //!   and nothing resolves in its environment;
 //! - [`START_SCRIPT`] removes WebRTC in every document, which no header or switch stops;
 //! - the [`crate::identity::Identity::LocalPages`] identity: InPrivate, no account's cookies.
+//!
+//! **"Load from the web"** ([`LocalSite::with_web`]) opens the same page again with the web
+//! hosts the user named for it: scripts, styles, images, media, fonts and connections from
+//! exactly these, over `https` and `wss` on the default port, in an environment of its own that
+//! resolves nothing else ([`crate::identity::Identity::LocalWeb`]). Loopback, private and
+//! vendor hosts and the app's own cannot be named. Pages, frames, forms and windows stay off.
+//!
+//! What the CSP stopped is reported to [`REPORT_PATH`], which the handler answers itself, so the
+//! user can be told which hosts the page asked for. A report changes nothing.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use url::Url;
 
-use crate::policy::LOCAL_PAGE_DOMAIN;
+use crate::policy::{BlockReason, LOCAL_PAGE_DOMAIN, UrlPolicy};
 
 /// The largest file served whole.
 pub const MAX_FILE: u64 = 32 << 20;
 
-/// Everything from the page's own origin; inline scripts and styles run (a report is often
-/// one file); no form target, plugin, base or embedding elsewhere.
-pub const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; \
-    style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; \
-    font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' data: blob:; \
-    worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
-    form-action 'none'; frame-ancestors 'self'; webrtc 'block'";
+/// Where a page's blocked loads are reported (on its own host; nothing leaves).
+pub const REPORT_PATH: &str = "/.dardanus-blocked";
+/// The largest report read.
+pub const MAX_REPORT: usize = 16 * 1024;
+/// The most web hosts one page may be given.
+pub const MAX_WEB: usize = 32;
+
+/// Everything from the page's own origin and, for what it loads, the `web` hosts; inline
+/// scripts and styles run (a report is often one file); no form target, plugin, base or
+/// embedding elsewhere.
+pub fn csp(web: &[String]) -> String {
+    let https: String = web.iter().map(|h| format!(" https://{h}")).collect();
+    let wss: String = web.iter().map(|h| format!(" wss://{h}")).collect();
+    format!(
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:{https}; \
+         style-src 'self' 'unsafe-inline'{https}; img-src 'self' data: blob:{https}; \
+         media-src 'self' data: blob:{https}; font-src 'self' data:{https}; \
+         connect-src 'self' data: blob:{https}{wss}; frame-src 'self' data: blob:; \
+         worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
+         form-action 'none'; frame-ancestors 'self'; webrtc 'block'; report-uri {REPORT_PATH}"
+    )
+}
+
+/// The host a blocked load asked for, from a CSP report's body.
+pub fn reported_host(body: &[u8]) -> Option<String> {
+    let report: serde_json::Value = serde_json::from_slice(body.get(..MAX_REPORT.min(body.len()))?).ok()?;
+    let url = Url::parse(report.get("csp-report")?.get("blocked-uri")?.as_str()?).ok()?;
+    matches!(url.scheme(), "http" | "https" | "ws" | "wss").then(|| url.host_str().map(str::to_string))?
+}
 
 /// Powerful features are refused before the engine would even ask (all permissions are denied
 /// anyway).
@@ -65,6 +97,7 @@ pub trait LocalFiles: Send + Sync {
 pub struct LocalSite {
     host: Arc<str>,
     files: Arc<dyn LocalFiles>,
+    web: Arc<[String]>,
 }
 
 impl std::fmt::Debug for LocalSite {
@@ -89,10 +122,10 @@ impl LocalAnswer {
     }
 }
 
-fn answer(status: u16, reason: &'static str, mime: &str, body: Vec<u8>) -> LocalAnswer {
+fn answer(web: &[String], status: u16, reason: &'static str, mime: &str, body: Vec<u8>) -> LocalAnswer {
     let headers = vec![
         ("Content-Type", mime.to_string()),
-        ("Content-Security-Policy", CSP.to_string()),
+        ("Content-Security-Policy", csp(web)),
         ("Permissions-Policy", PERMISSIONS_POLICY.to_string()),
         ("X-Content-Type-Options", "nosniff".to_string()),
         ("Cross-Origin-Resource-Policy", "same-origin".to_string()),
@@ -106,7 +139,7 @@ fn answer(status: u16, reason: &'static str, mime: &str, body: Vec<u8>) -> Local
 
 /// A refusal: the same headers, no body, no reason a page could tell apart.
 pub fn not_found() -> LocalAnswer {
-    answer(404, "Not Found", "text/plain; charset=utf-8", Vec::new())
+    answer(&[], 404, "Not Found", "text/plain; charset=utf-8", Vec::new())
 }
 
 impl LocalSite {
@@ -115,7 +148,34 @@ impl LocalSite {
         let mut raw = [0u8; 16];
         getrandom::fill(&mut raw).ok()?;
         let hex: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-        Some(LocalSite { host: format!("{hex}.{LOCAL_PAGE_DOMAIN}").into(), files })
+        Some(LocalSite { host: format!("{hex}.{LOCAL_PAGE_DOMAIN}").into(), files, web: Arc::default() })
+    }
+
+    /// The same site with the web hosts the user named ("Load from the web"); none: offline
+    /// again. `None` when one may not be named.
+    pub fn with_web(&self, policy: &UrlPolicy, hosts: &[String]) -> Result<LocalSite, BlockReason> {
+        let hosts: BTreeSet<&String> = hosts.iter().collect();
+        if hosts.len() > MAX_WEB {
+            return Err(BlockReason::Invalid);
+        }
+        for host in &hosts {
+            policy.allows_local_web(host)?;
+        }
+        Ok(LocalSite { web: hosts.into_iter().cloned().collect(), ..self.clone() })
+    }
+
+    /// The web hosts this site's pages may load from.
+    pub fn web(&self) -> &[String] {
+        &self.web
+    }
+
+    /// A report of a blocked load (the handler reads it and answers with nothing).
+    pub fn is_report(&self, method: &str, url: &Url) -> bool {
+        method == "POST" && url.path() == REPORT_PATH && self.owns(url)
+    }
+
+    fn owns(&self, url: &Url) -> bool {
+        url.host_str() == Some(&self.host) && url.scheme() == "https" && url.port().is_none()
     }
 
     pub fn host(&self) -> &str {
@@ -131,11 +191,15 @@ impl LocalSite {
 
     /// Answers one request (blocking: file IO).
     pub fn answer(&self, method: &str, url: &Url) -> LocalAnswer {
-        if url.host_str() != Some(&self.host) || url.scheme() != "https" || url.port().is_some() {
+        let web = &self.web;
+        if !self.owns(url) {
             return not_found();
         }
+        if self.is_report(method, url) {
+            return answer(web, 204, "No Content", "text/plain; charset=utf-8", Vec::new());
+        }
         if method != "GET" && method != "HEAD" {
-            let mut a = answer(405, "Method Not Allowed", "text/plain; charset=utf-8", Vec::new());
+            let mut a = answer(web, 405, "Method Not Allowed", "text/plain; charset=utf-8", Vec::new());
             a.headers.push(("Allow", "GET, HEAD".to_string()));
             return a;
         }
@@ -145,7 +209,7 @@ impl LocalSite {
             return not_found();
         }
         let body = if method == "HEAD" { Vec::new() } else { file.bytes };
-        answer(200, "OK", &file.mime, body)
+        answer(web, 200, "OK", &file.mime, body)
     }
 }
 
@@ -327,13 +391,67 @@ pub(crate) mod tests {
 
     #[test]
     fn the_csp_names_no_other_origin_and_no_eval() {
-        for source in CSP.split(['\u{20}', ';']) {
+        let offline = csp(&[]);
+        for source in offline.split(['\u{20}', ';']) {
             assert!(!source.contains("://") && source != "*" && source != "http:" && source != "https:", "{source}");
         }
-        assert!(!CSP.contains("'unsafe-eval'"));
+        assert!(!offline.contains("'unsafe-eval'"));
         for d in ["object-src 'none'", "base-uri 'none'", "form-action 'none'", "connect-src 'self'"] {
-            assert!(CSP.contains(d), "{d}");
+            assert!(offline.contains(d), "{d}");
         }
-        assert!(!CSP.contains('\n') && !PERMISSIONS_POLICY.contains('\n') && !START_SCRIPT.contains('\n'));
+        assert!(!offline.contains('\n') && !PERMISSIONS_POLICY.contains('\n') && !START_SCRIPT.contains('\n'));
+    }
+
+    #[test]
+    fn load_from_the_web_names_exactly_the_hosts() {
+        let s = site();
+        let policy = UrlPolicy::default();
+        let hosts = ["fonts.example".to_string(), "cdn.example".to_string(), "cdn.example".to_string()];
+        let web = s.with_web(&policy, &hosts).unwrap();
+        assert_eq!((web.host(), web.web()), (s.host(), &["cdn.example".to_string(), "fonts.example".to_string()][..]));
+        assert!(s.web().is_empty(), "the offline site stays offline");
+        let policy_of = |s: &LocalSite| {
+            let a = s.answer("GET", &s.url("index.html").unwrap());
+            a.headers.into_iter().find(|(k, _)| *k == "Content-Security-Policy").unwrap().1
+        };
+        let directives: Vec<String> = policy_of(&web).split("; ").map(str::to_string).collect();
+        let of = |name: &str| directives.iter().find(|d| d.starts_with(name)).unwrap().as_str();
+        for name in ["script-src", "style-src", "img-src", "media-src", "font-src", "connect-src"] {
+            assert!(of(name).contains(" https://cdn.example https://fonts.example"), "{name}: {}", of(name));
+        }
+        assert!(of("connect-src").ends_with(" wss://cdn.example wss://fonts.example"));
+        for name in ["default-src", "frame-src", "worker-src", "manifest-src", "object-src", "form-action", "base-uri"]
+        {
+            assert!(!of(name).contains("example"), "{}", of(name));
+        }
+        assert_eq!(policy_of(&s), csp(&[]));
+        assert_eq!(policy_of(&web.with_web(&policy, &[]).unwrap()), csp(&[]), "off again");
+        for bad in ["localhost", "127.0.0.1", "claude.ai", "x.example; script-src *", "nas.local", "X.example"] {
+            assert!(s.with_web(&policy, &[bad.to_string()]).is_err(), "{bad}");
+        }
+        let many: Vec<String> = (0..=MAX_WEB).map(|n| format!("h{n}.example")).collect();
+        assert!(s.with_web(&policy, &many).is_err());
+    }
+
+    #[test]
+    fn reports_name_a_host_and_nothing_else() {
+        let body = |uri: &str| format!(r#"{{"csp-report":{{"blocked-uri":"{uri}","document-uri":"x"}}}}"#);
+        let host = |uri: &str| reported_host(body(uri).as_bytes());
+        assert_eq!(host("https://cdn.example/a/b.js?x=1").as_deref(), Some("cdn.example"));
+        assert_eq!(host("wss://live.example/s").as_deref(), Some("live.example"));
+        for none in ["inline", "eval", "data", "blob", "about:blank", "file:///C:/x", ""] {
+            assert_eq!(host(none), None, "{none:?}");
+        }
+        for junk in ["", "{", "[]", r#"{"csp-report":1}"#] {
+            assert_eq!(reported_host(junk.as_bytes()), None);
+        }
+        assert_eq!(reported_host(body(&format!("https://cdn.example/{}", "a".repeat(MAX_REPORT))).as_bytes()), None);
+        let s = site();
+        let report = s.url(".dardanus-blocked").unwrap();
+        assert_eq!(report.path(), REPORT_PATH);
+        assert!(s.is_report("POST", &report) && !s.is_report("GET", &report));
+        assert_eq!(s.answer("POST", &report).status, 204);
+        assert_eq!(s.answer("GET", &report).status, 404, "and no file of that name");
+        assert!(!s.is_report("POST", &Url::parse("https://other.dardanus.test/.dardanus-blocked").unwrap()));
     }
 }

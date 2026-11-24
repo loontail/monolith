@@ -143,8 +143,9 @@ impl BlockReason {
 pub enum TabScope<'a> {
     /// An ordinary tab.
     Web,
-    /// A local page: its own host only.
-    Local { host: &'a str },
+    /// A local page: its own host, and for what it loads (never pages or frames) the web hosts
+    /// the user named for it.
+    Local { host: &'a str, web: &'a [String] },
 }
 
 /// The managed keys the pane mirrors (C8; docs/design/policy.md). Read by the adapter's
@@ -308,12 +309,13 @@ impl UrlPolicy {
         if url.port_or_known_default().is_some_and(|p| self.app_ports.contains(&p)) {
             return Err(BlockReason::AppPort);
         }
-        if let TabScope::Local { host: own } = scope {
+        if let TabScope::Local { host: own, web } = scope {
             let same = matches!(host, Host::Domain(d) if d == own) && url.scheme() == "https" && url.port().is_none();
             return match (same, kind) {
-                (false, _) => Err(BlockReason::Offline),
                 (true, RequestKind::NewWindow) => Err(BlockReason::NewWindow),
                 (true, _) => Ok(SiteClass::LocalPage),
+                (false, RequestKind::Resource) => self.check_local_web(url, &host, web),
+                (false, _) => Err(BlockReason::Offline),
             };
         }
         if let Host::Domain(d) = host
@@ -328,6 +330,37 @@ impl UrlPolicy {
         }
         Ok(class)
     }
+
+    /// What a local page loads from the web: an encrypted request, on the default port, to a
+    /// host the user named for this page.
+    fn check_local_web(&self, url: &Url, host: &Host<&str>, web: &[String]) -> Result<SiteClass, BlockReason> {
+        let Host::Domain(d) = host else { return Err(BlockReason::Offline) };
+        let encrypted = matches!(url.scheme(), "https" | "wss") && url.port().is_none();
+        if !encrypted || !web.iter().any(|w| w == d) || class_of(host) != SiteClass::External {
+            return Err(BlockReason::Offline);
+        }
+        if self.managed.block_external { Err(BlockReason::Managed) } else { Ok(SiteClass::External) }
+    }
+
+    /// Whether a local page may be given `host` ("Load from the web"): a public host name, as
+    /// the parser spells it, that no rule refuses.
+    pub fn allows_local_web(&self, host: &str) -> Result<(), BlockReason> {
+        let plain = !host.is_empty()
+            && host.len() <= MAX_HOST
+            && host.contains('.')
+            && !host.ends_with('.')
+            && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_'));
+        if !plain {
+            return Err(BlockReason::Invalid);
+        }
+        let url = Url::parse(&format!("https://{host}/")).map_err(|_| BlockReason::Invalid)?;
+        if url.host_str() != Some(host) || !matches!(url.host(), Some(Host::Domain(_))) {
+            return Err(BlockReason::Invalid);
+        }
+        let named = [host.to_string()];
+        self.check_url(&url, RequestKind::Resource, TabScope::Local { host: LOCAL_PAGE_DOMAIN, web: &named })?;
+        Ok(())
+    }
 }
 
 /// Bidi overrides, zero-width characters and soft hyphens (as in the desktop's links.rs): they
@@ -338,6 +371,56 @@ fn is_invisible(c: char) -> bool {
 
 /// The longest address the user may type.
 pub const MAX_ADDRESS: usize = 8 * 1024;
+/// The longest host name.
+const MAX_HOST: usize = 253;
+/// The longest search address.
+const MAX_SEARCH: usize = 512;
+
+/// Whether a search address may be used: an `https` address with one `%s` after the host, to a
+/// site the policy loads.
+pub fn check_search(template: &str) -> Result<(), BlockReason> {
+    if template.len() > MAX_SEARCH || template.matches("%s").count() != 1 {
+        return Err(BlockReason::Invalid);
+    }
+    let (before, _) = template.split_once("%s").ok_or(BlockReason::Invalid)?;
+    let url = parse_address(&template.replace("%s", "x"))?;
+    if url.scheme() != "https" || Url::parse(before).map_or(true, |u| u.host_str() != url.host_str()) {
+        return Err(BlockReason::Scheme);
+    }
+    UrlPolicy::default().check_url(&url, RequestKind::Page, TabScope::Web).map(|_| ())
+}
+
+/// What the user typed into the address bar: an address ([`parse_address`]), or, when they set
+/// a search address, a search for anything that does not look like one. Without it nothing is
+/// ever sent to a search engine (L14).
+pub fn parse_input(input: &str, search: Option<&str>) -> Result<Url, BlockReason> {
+    let text = input.trim();
+    let Some(template) = search.filter(|t| check_search(t).is_ok()) else { return parse_address(text) };
+    if text.is_empty() || text.len() > MAX_ADDRESS || text.chars().any(|c| c.is_control() || is_invisible(c)) {
+        return Err(BlockReason::Invalid);
+    }
+    if looks_like_address(text) {
+        return parse_address(text);
+    }
+    let words: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
+    Url::parse(&template.replace("%s", &words)).map_err(|_| BlockReason::Invalid)
+}
+
+/// One word with a scheme, a port, a path or a dot, or a name of this machine.
+fn looks_like_address(text: &str) -> bool {
+    if text.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if has_scheme(text) || text.starts_with('[') {
+        return true;
+    }
+    let host = text.split(['/', '?', '#']).next().unwrap_or(text);
+    let name = host.split(':').next().unwrap_or(host);
+    (text.contains('/') && !host.is_empty())
+        || host.contains(':')
+        || (name.contains('.') && !name.starts_with('.') && !name.ends_with('.'))
+        || is_or_under(&name.to_ascii_lowercase(), "localhost")
+}
 
 /// What the user typed into the address bar, as an address. `localhost:3000` and other hosts
 /// on this machine or the local network get `http`, every other host `https`; nothing is ever
@@ -583,7 +666,7 @@ mod tests {
     #[test]
     fn a_local_page_reaches_only_its_own_host() {
         let own = "0123456789abcdef.dardanus.test";
-        let scope = TabScope::Local { host: own };
+        let scope = TabScope::Local { host: own, web: &[] };
         let p = policy();
         for url in [format!("https://{own}/"), format!("https://{own}/a/b.js?x#y")] {
             assert_eq!(p.check(&url, RequestKind::Page, scope), Ok(SiteClass::LocalPage));
@@ -611,6 +694,112 @@ mod tests {
         }
         assert_eq!(p.check("https://claude.ai/", RequestKind::Page, scope), Err(BlockReason::Vendor));
         assert_eq!(p.check("file:///C:/x", RequestKind::Page, scope), Err(BlockReason::Scheme));
+    }
+
+    /// "Load from the web": the named hosts, encrypted, for what the page loads; nothing else.
+    #[test]
+    fn a_local_page_loads_only_from_the_hosts_the_user_named() {
+        let own = "0123456789abcdef.dardanus.test";
+        let web = ["cdn.example".to_string(), "fonts.example.org".to_string()];
+        let scope = TabScope::Local { host: own, web: &web };
+        let p = policy();
+        let load = |url: &str| p.check(url, RequestKind::Resource, scope);
+        for url in ["https://cdn.example/x.js", "wss://cdn.example/s", "https://FONTS.example.org/a"] {
+            assert_eq!(load(url), Ok(SiteClass::External), "{url}");
+        }
+        for url in [
+            "http://cdn.example/x.js",
+            "ws://cdn.example/s",
+            "https://cdn.example./x",
+            "https://cdn.example:8443/x",
+            "https://x.cdn.example/",
+            "https://other.example/",
+            "http://127.0.0.1:3000/",
+            "https://127.0.0.1/",
+            "https://localhost/",
+            "https://other.dardanus.test/",
+        ] {
+            assert_eq!(load(url), Err(BlockReason::Offline), "{url}");
+        }
+        assert_eq!(load("https://cdn.example:1420/x"), Err(BlockReason::AppPort));
+        // Never a page, a frame or a window.
+        for kind in [RequestKind::Page, RequestKind::Frame, RequestKind::NewWindow] {
+            assert_eq!(p.check("https://cdn.example/x", kind, scope), Err(BlockReason::Offline), "{kind:?}");
+        }
+        // A list that names what must never load changes nothing.
+        let bad: Vec<String> =
+            ["claude.ai", "localhost", "127.0.0.1", "10.0.0.1", "router", "nas.local", "tauri.localhost"]
+                .map(String::from)
+                .to_vec();
+        let scope = TabScope::Local { host: own, web: &bad };
+        for host in &bad {
+            assert!(p.check(&format!("https://{host}/"), RequestKind::Resource, scope).is_err(), "{host}");
+            assert!(p.allows_local_web(host).is_err(), "{host}");
+        }
+        for bad in [
+            "",
+            "cdn",
+            "CDN.example",
+            "cdn.example.",
+            "a b.example",
+            "cdn.example:443",
+            "*.example",
+            "x,y.example",
+            "1.2.3.4",
+            "[::1]",
+            "x/y.example",
+            "0x7f.1",
+        ] {
+            assert!(p.allows_local_web(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(p.allows_local_web("cdn.example"), Ok(()));
+        assert_eq!(p.allows_local_web("xn--80ak6aa92e.com"), Ok(()));
+        let managed = UrlPolicy {
+            managed: ManagedBrowser { block_external: true, external_tools_off: false },
+            ..UrlPolicy::default()
+        };
+        assert_eq!(managed.allows_local_web("cdn.example"), Err(BlockReason::Managed));
+    }
+
+    #[test]
+    fn searches_need_a_search_address_the_user_set() {
+        let engine = "https://search.example/?q=%s&x=1";
+        assert_eq!(check_search(engine), Ok(()));
+        for bad in [
+            "",
+            "https://search.example/",
+            "https://search.example/?a=%s&b=%s",
+            "http://search.example/?q=%s",
+            "https://%s.example/",
+            "https://claude.ai/?q=%s",
+            "https://user@search.example/?q=%s",
+            "javascript:%s",
+            "file:///%s",
+            "search.example/?q=two words%s",
+        ] {
+            assert!(check_search(bad).is_err(), "{bad:?}");
+        }
+        for (typed, url) in [
+            ("two words", "https://search.example/?q=two+words&x=1"),
+            ("rust", "https://search.example/?q=rust&x=1"),
+            ("a&b=c#d", "https://search.example/?q=a%26b%3Dc%23d&x=1"),
+            ("what is 1.5?", "https://search.example/?q=what+is+1.5%3F&x=1"),
+            ("example.com", "https://example.com/"),
+            ("localhost", "http://localhost/"),
+            ("localhost:3000", "http://localhost:3000/"),
+            ("router/", "http://router/"),
+            ("https://example.com/a b", "https://search.example/?q=https%3A%2F%2Fexample.com%2Fa+b&x=1"),
+        ] {
+            assert_eq!(parse_input(typed, Some(engine)).unwrap().as_str(), url, "{typed:?}");
+        }
+        // A scheme stays a scheme and the policy refuses it; nothing invisible is searched for.
+        assert_eq!(parse_input("javascript:alert(1)", Some(engine)).unwrap().scheme(), "javascript");
+        assert_eq!(parse_input("a\u{202e}b", Some(engine)), Err(BlockReason::Invalid));
+        // Without one, or with one that is not allowed: never a search.
+        for none in [None, Some(""), Some("http://search.example/?q=%s")] {
+            assert_eq!(parse_input("two words", none), Err(BlockReason::Invalid));
+            assert_eq!(parse_input("rust", none).unwrap().as_str(), "http://rust/");
+        }
     }
 
     #[test]

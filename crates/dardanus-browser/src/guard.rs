@@ -40,13 +40,18 @@ pub fn filter_patterns(policy: &UrlPolicy, scope: FilterScope) -> Vec<String> {
     out
 }
 
-/// Chromium's `--host-resolver-rules` value for an identity's environment: nothing resolves
-/// for local pages; for the others, not the vendor hosts, the app's hosts and the app's ports
-/// (a rule matches `host` or `host:port`).
-pub fn resolver_rules(policy: &UrlPolicy, identity: &Identity) -> String {
+/// Chromium's `--host-resolver-rules` value for an identity's environment (the first rule that
+/// matches `host` or `host:port` counts): nothing resolves for local pages, for one with web
+/// access only its named hosts (`web`) on the encrypted port; for the others, not the vendor
+/// hosts, the app's hosts and the app's ports.
+pub fn resolver_rules(policy: &UrlPolicy, identity: &Identity, web: &[String]) -> String {
     const NO: &str = "~NOTFOUND";
-    if *identity == Identity::LocalPages {
-        return format!("MAP * {NO}");
+    if identity.is_local() {
+        let named =
+            web.iter().filter(|h| matches!(identity, Identity::LocalWeb(_)) && policy.allows_local_web(h).is_ok());
+        let mut rules: Vec<String> = named.map(|h| format!("MAP {h}:443 {h}:443")).collect();
+        rules.push(format!("MAP * {NO}"));
+        return rules.join(", ");
     }
     let mut rules = Vec::new();
     for host in VENDOR_HOSTS.iter().chain(APP_HOSTS) {
@@ -147,7 +152,7 @@ mod tests {
 
     #[test]
     fn resolver_rules_cover_hosts_subdomains_and_ports() {
-        let rules = resolver_rules(&policy(), &Identity::Account(ProfileId::new("ab12cd34")));
+        let rules = resolver_rules(&policy(), &Identity::Account(ProfileId::new("ab12cd34")), &["x.example".into()]);
         for rule in [
             "MAP claude.ai ~NOTFOUND",
             "MAP *.claude.ai ~NOTFOUND",
@@ -165,7 +170,16 @@ mod tests {
         // One switch value: no quotes, no new switch, no way to name a replacement host.
         assert!(!rules.contains('"') && !rules.contains("--"));
         assert!(rules.split(", ").all(|r| r.starts_with("MAP ") && r.ends_with(" ~NOTFOUND")));
-        assert_eq!(resolver_rules(&policy(), &Identity::LocalPages), "MAP * ~NOTFOUND");
+        assert_eq!(resolver_rules(&policy(), &Identity::LocalPages, &["x.example".into()]), "MAP * ~NOTFOUND");
+        // With web access: the named hosts on the encrypted port, in front of "nothing".
+        let web: Vec<String> =
+            ["cdn.example", "claude.ai", "localhost", "127.0.0.1", "a b.example", "x.example, MAP * 127.0.0.1"]
+                .map(String::from)
+                .to_vec();
+        assert_eq!(
+            resolver_rules(&policy(), &Identity::LocalWeb(1), &web),
+            "MAP cdn.example:443 cdn.example:443, MAP * ~NOTFOUND"
+        );
     }
 
     #[test]

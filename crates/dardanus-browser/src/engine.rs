@@ -15,16 +15,20 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::grant::EnvironmentCleared;
+use crate::grant::{BrowserClick, EnvironmentCleared};
 use crate::identity::Identity;
 use crate::local::LocalSite;
 use crate::policy::{BlockReason, ManagedBrowser, UrlPolicy};
+use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
+use crate::sites::SiteBook;
 
 /// The most tabs an engine keeps, popups included (browser.md §2.3).
 pub const MAX_TABS: usize = 12;
 /// The longest address and title handed to the host.
 pub const MAX_SHOWN_URL: usize = 2048;
 pub const MAX_SHOWN_TITLE: usize = 256;
+/// The largest icon handed to the host (PNG bytes).
+pub const MAX_ICON: usize = 64 * 1024;
 
 /// A tab of this run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -50,6 +54,22 @@ pub struct EngineCapabilities {
     pub capture: bool,
     /// The engine's processes end with the app, whatever still runs in them.
     pub ends_with_app: bool,
+    /// Pages' questions (features, dialogs) reach the host, which answers them.
+    pub prompts: bool,
+    /// Downloads, each after the user's answer.
+    pub downloads: bool,
+    /// A local page may load from named web sites.
+    pub local_web: bool,
+    /// The sites' icons.
+    pub icons: bool,
+    /// The page's developer tools in a window of their own.
+    pub dev_tools: bool,
+    /// `DNT` on requests.
+    pub do_not_track: bool,
+    /// SmartScreen can be turned on.
+    pub smart_screen: bool,
+    /// The runtime's own downloads (certificate and filter lists) can be turned off.
+    pub runtime_services: bool,
     /// Agents (W5-01): trusted input, the accessibility tree, the network log, response bodies
     /// on session-local sites, an isolated script world.
     pub trusted_input: bool,
@@ -76,6 +96,12 @@ pub enum EngineError {
     Tampered(&'static str),
     #[error("there is no such tab")]
     NoTab,
+    #[error("the page no longer asks this")]
+    NoPrompt,
+    #[error("there is no such download")]
+    NoDownload,
+    #[error("the file cannot be saved: {0}")]
+    Download(&'static str),
     #[error("too many browser tabs are open")]
     TabLimit,
     #[error("the address is blocked: {}", .0.as_str())]
@@ -101,6 +127,9 @@ impl EngineError {
             EngineError::NotTied => "browserNotTied",
             EngineError::Tampered(_) => "browserTampered",
             EngineError::NoTab => "noTab",
+            EngineError::NoPrompt => "noPrompt",
+            EngineError::NoDownload => "noDownload",
+            EngineError::Download(_) => "browserDownload",
             EngineError::TabLimit => "tabLimit",
             EngineError::Blocked(reason) => reason.code(),
             EngineError::Deadline => "browserTimeout",
@@ -136,9 +165,10 @@ pub struct EngineConfig {
     pub language: String,
     /// Key chords the host keeps for itself ([`EngineEvent::Accelerator`]).
     pub chords: Vec<Chord>,
-    /// The runtime's own services (component downloads). On in the app (the lead's default
-    /// after spike-s8; the user may override it); tests turn them off, so they make no request.
-    pub runtime_services: bool,
+    /// The user's remembered answers to sites ("Always allow", "Never").
+    pub sites: SiteBook,
+    /// Where downloads go; without it every download is refused.
+    pub downloads: Option<PathBuf>,
 }
 
 /// The policy both sides read: the engine in its events, the host when it changes.
@@ -174,14 +204,32 @@ pub enum TabContent {
     Local(LocalSite, Url),
 }
 
+/// The user's choices for the engine (Settings › Browser). They apply when an identity's
+/// environment starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EngineChoices {
+    /// SmartScreen (D4: asked on first use, off by default).
+    pub smart_screen: bool,
+    /// The runtime's own services (component downloads). On by default (the lead's default
+    /// after spike-s8; the user may turn them off); tests turn them off, so they make no
+    /// request.
+    pub runtime_services: bool,
+    /// `DNT: 1` on every request. Off by default.
+    pub do_not_track: bool,
+}
+
+impl Default for EngineChoices {
+    fn default() -> EngineChoices {
+        EngineChoices { smart_screen: false, runtime_services: true, do_not_track: false }
+    }
+}
+
 /// A new tab.
 #[derive(Clone, Debug)]
 pub struct OpenTab {
     pub identity: Identity,
     pub content: TabContent,
-    /// SmartScreen for this identity (D4: asked on first use, off by default). Applies when
-    /// the identity's environment starts.
-    pub smart_screen: bool,
+    pub choices: EngineChoices,
 }
 
 /// Back, forward, reload, stop.
@@ -258,6 +306,8 @@ pub struct TabInfo {
     pub opener: Option<TabId>,
     /// A local page (offline).
     pub local: bool,
+    /// The web sites a local page may load from ("Load from the web").
+    pub web: Vec<String>,
     pub url: String,
     pub title: String,
     pub loading: bool,
@@ -303,7 +353,7 @@ pub enum Refused {
 }
 
 /// What the engine tells its host.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum EngineEvent {
@@ -337,16 +387,44 @@ pub enum EngineEvent {
     Focused {
         tab: TabId,
     },
+    /// A page asks the user ([`BrowserEngine::answer`]).
+    Prompt {
+        prompt: Prompt,
+    },
+    /// The question is gone: answered, or its page was left.
+    PromptGone {
+        tab: TabId,
+        prompt: PromptId,
+    },
+    /// The page's icon changed (PNG as base64); `None` for none.
+    Icon {
+        tab: TabId,
+        png: Option<String>,
+    },
+    /// A download the user accepted went on or ended.
+    Download {
+        download: DownloadInfo,
+    },
+    /// The user followed a link out of a local page. The host asks before it goes anywhere.
+    Link {
+        tab: TabId,
+        url: String,
+    },
 }
 
 impl EngineEvent {
     pub fn tab(&self) -> TabId {
         match self {
             EngineEvent::Tab { tab } => tab.id,
+            EngineEvent::Prompt { prompt } => prompt.tab,
+            EngineEvent::Download { download } => download.tab,
             EngineEvent::Closed { tab, .. }
             | EngineEvent::Refused { tab, .. }
             | EngineEvent::Accelerator { tab, .. }
             | EngineEvent::FocusLeaves { tab, .. }
+            | EngineEvent::PromptGone { tab, .. }
+            | EngineEvent::Icon { tab, .. }
+            | EngineEvent::Link { tab, .. }
             | EngineEvent::Focused { tab } => *tab,
         }
     }
@@ -370,8 +448,9 @@ pub trait BrowserEngine: Send + Sync {
 
     fn history(&self, tab: TabId, action: HistoryAction) -> EngineResult<()>;
 
-    /// Puts the pane at `rect` and shows `active` there; `None` for either hides the pane. A
-    /// hidden tab hides only its window, so it keeps rendering (spike-s8 5.2, 5.3).
+    /// Puts the pane at `rect` and shows `active` there (a suspended tab starts again); `None`
+    /// for either hides the pane. A hidden tab hides only its window, so it keeps rendering
+    /// (spike-s8 5.2, 5.3).
     fn place(&self, rect: Option<PixelRect>, active: Option<TabId>) -> EngineResult<()>;
 
     /// The main window moved.
@@ -384,8 +463,27 @@ pub trait BrowserEngine: Send + Sync {
     /// Moves the keyboard focus into a tab (a user action in the host's UI).
     fn focus(&self, tab: TabId) -> EngineResult<()>;
 
-    /// Frees a hidden tab's resources (its page is paused), and starts it again.
+    /// Frees a hidden tab's resources (its page is paused), and starts it again. The tab on
+    /// screen is never suspended.
     fn suspend(&self, tab: TabId, suspended: bool) -> EngineResult<()>;
+
+    /// Answers a page's question; only the user's click does.
+    fn answer(&self, click: &BrowserClick, tab: TabId, prompt: PromptId, answer: Answer) -> EngineResult<()>;
+
+    /// The questions that wait, oldest first.
+    fn prompts(&self) -> EngineResult<Vec<Prompt>>;
+
+    /// The downloads of this run, oldest first.
+    fn downloads(&self) -> EngineResult<Vec<DownloadInfo>>;
+
+    /// Stops a download that runs.
+    fn cancel_download(&self, download: PromptId) -> EngineResult<()>;
+
+    /// Where a finished download is (to show it in its folder; it is never opened).
+    fn download_path(&self, download: PromptId) -> EngineResult<PathBuf>;
+
+    /// Opens the page's developer tools in a window of their own (the user's action).
+    fn open_dev_tools(&self, tab: TabId) -> EngineResult<()>;
 
     /// A PNG of the tab as it is shown.
     fn capture(&self, tab: TabId) -> EngineResult<Vec<u8>>;
@@ -471,6 +569,7 @@ mod tests {
             identity: Identity::Clean,
             opener: None,
             local: false,
+            web: Vec::new(),
             url: "about:blank".into(),
             title: String::new(),
             loading: false,
@@ -499,5 +598,9 @@ mod tests {
         assert_eq!(EngineError::Blocked(BlockReason::Vendor).code(), "blockedVendor");
         assert_eq!(EngineError::Blocked(BlockReason::Vendor).to_string(), "the address is blocked: vendor");
         assert_eq!(EngineError::Unsupported.code(), "browserUnsupported");
+        assert_eq!(EngineError::NoPrompt.code(), "noPrompt");
+        // On by default (the lead's default after spike-s8); the rest is off (D4).
+        let choices = EngineChoices::default();
+        assert!(choices.runtime_services && !choices.smart_screen && !choices.do_not_track);
     }
 }

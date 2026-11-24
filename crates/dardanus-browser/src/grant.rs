@@ -1,8 +1,8 @@
 //! Proofs of what allows something (C11, C12; the pattern of `dardanus_lsp_manager::grant`).
 //!
 //! - [`BrowserClick`]: the user clicked in the window. Only the desktop's `#[tauri::command]`
-//!   handlers create one; it is never stored. Approving a site, revoking one and changing an
-//!   identity's choices need it, so nothing that arrives on another route (an MCP call, a
+//!   handlers create one; it is never stored. Approving a site, revoking one, answering a page's
+//!   question and changing an identity's choices need it, so nothing that arrives on another route (an MCP call, a
 //!   bridge event) can do any of these.
 //! - [`EnvironmentCleared`]: the host's start guard passed just now. Creating a browser
 //!   environment takes it by value, so it cannot happen unchecked.
@@ -21,6 +21,12 @@ impl BrowserClick {
 
     pub fn command(&self) -> &'static str {
         self.command
+    }
+
+    /// The same click on the engine's own thread (the engine only; a click is not cloned).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn forward(&self) -> BrowserClick {
+        BrowserClick { command: self.command }
     }
 }
 

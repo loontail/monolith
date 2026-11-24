@@ -39,6 +39,8 @@ use crate::engine::{Chord, LoadError, Refused, SharedPolicy, WindowHandle};
 use crate::grant::GuardProof;
 use crate::local::{LocalFile, LocalFiles};
 use crate::policy::{BlockReason, ManagedBrowser, UrlPolicy};
+use crate::prompts::{Ask, DialogKind, DownloadState};
+use crate::sites::{SiteBook, SiteFeature};
 
 /// One at a time: each starts browser processes.
 static ONE: Mutex<()> = Mutex::new(());
@@ -166,6 +168,7 @@ struct Hit {
     path: String,
     cookie: String,
     upgrade: bool,
+    dnt: bool,
 }
 
 struct Server {
@@ -234,6 +237,7 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
         path: target.clone(),
         cookie: headers.get("cookie").cloned().unwrap_or_default(),
         upgrade: headers.contains_key("upgrade"),
+        dnt: headers.get("dnt").is_some_and(|v| v == "1"),
     });
     let (path, query) = target.split_once('?').unwrap_or((&target, ""));
     let arg = |name: &str| {
@@ -251,14 +255,28 @@ fn serve(mut conn: TcpStream, log: &Mutex<Vec<Hit>>, pages: &Pages) -> std::io::
         "/file.zip" => {
             ("200 OK", "Content-Disposition: attachment; filename=\"file.zip\"\r\n".to_string(), "PK".to_string())
         }
+        "/setup.exe" => {
+            ("200 OK", "Content-Disposition: attachment; filename=\"set up.exe\"\r\n".to_string(), "MZ".to_string())
+        }
         "/favicon.ico" => ("404 Not Found", String::new(), String::new()),
+        "/icon.svg" => (
+            "200 OK",
+            String::new(),
+            "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='#0a0'/></svg>"
+                .to_string(),
+        ),
         p => match pages.get(p.trim_start_matches('/')) {
             Some(text) => ("200 OK", String::new(), text.clone()),
             None => ("200 OK", String::new(), "reached".to_string()),
         },
     };
     let mime = if path.ends_with(".js") { "text/javascript" } else { "text/html; charset=utf-8" };
-    let mime = if path == "/file.zip" { "application/zip" } else { mime };
+    let mime = match path {
+        "/file.zip" => "application/zip",
+        "/setup.exe" => "application/octet-stream",
+        "/icon.svg" => "image/svg+xml",
+        _ => mime,
+    };
     write!(
         conn,
         "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
@@ -274,6 +292,7 @@ struct Live {
     engine: WebView2Engine,
     events: Arc<Mutex<Vec<EngineEvent>>>,
     root: PathBuf,
+    sites: SiteBook,
     ui: UiThread,
 }
 
@@ -296,9 +315,23 @@ fn offline_args() -> String {
     format!("--proxy-server=http://127.0.0.1:{dead}")
 }
 
+/// The tests' choices: the runtime's own services make no request.
+fn choices() -> EngineChoices {
+    EngineChoices { runtime_services: false, ..EngineChoices::default() }
+}
+
+fn click() -> BrowserClick {
+    BrowserClick::clicked("test")
+}
+
 impl Live {
     fn start(root: &Path, policy: UrlPolicy) -> Live {
+        Live::start_with(root, policy, None)
+    }
+
+    fn start_with(root: &Path, policy: UrlPolicy, downloads: Option<PathBuf>) -> Live {
         let ui = UiThread::start();
+        let sites = SiteBook::default();
         let events: Arc<Mutex<Vec<EngineEvent>>> = Arc::default();
         let sink = Arc::clone(&events);
         let hwnd = ui.hwnd;
@@ -310,10 +343,11 @@ impl Live {
             policy: SharedPolicy::new(policy),
             language: "en-US".into(),
             chords: vec![CHORD],
-            runtime_services: false,
+            sites: sites.clone(),
+            downloads,
         });
         *lock(&engine.shared.test_args) = offline_args();
-        Live { engine, events, root: root.to_path_buf(), ui }
+        Live { engine, events, root: root.to_path_buf(), sites, ui }
     }
 
     fn open(&self, identity: Identity, url: &str) -> TabInfo {
@@ -322,7 +356,21 @@ impl Live {
 
     fn try_open(&self, identity: Identity, url: &str) -> EngineResult<TabInfo> {
         let content = TabContent::Page(Url::parse(url).unwrap());
-        self.engine.open_tab(cleared(), OpenTab { identity, content, smart_screen: false })
+        self.engine.open_tab(cleared(), OpenTab { identity, content, choices: choices() })
+    }
+
+    /// The next question of a tab.
+    fn asked(&self, tab: TabId) -> Prompt {
+        self.wait("a question", || self.engine.prompts().unwrap().into_iter().find(|p| p.tab == tab))
+    }
+
+    fn answer(&self, prompt: &Prompt, answer: Answer) {
+        self.engine.answer(&click(), prompt.tab, prompt.id, answer).unwrap();
+    }
+
+    /// Runs a script without waiting for it (one that blocks in a dialog).
+    fn start_script(&self, tab: TabId, script: &str) {
+        self.eval(tab, &format!("(setTimeout(() => {{ {script} }}, 0), 1)"));
     }
 
     fn on_ui<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> T {
@@ -764,29 +812,20 @@ fn hostile_pages_are_refused() {
     live.eval(tab, &format!("(location.href = '{hop}', 1)"));
     live.wait_refused(mark, Refused::Navigation, Some(BlockReason::Vendor));
 
-    // Permissions are denied and not remembered.
+    // Features nobody may have are refused without a question.
     let mark = live.mark();
     let got = live.eval(
         tab,
-        "(async () => { const geo = await new Promise((r) => navigator.geolocation.getCurrentPosition(() => r('allowed'), (e) => r(e.code))); \
-         const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }).then(() => 'allowed', (e) => e.name); \
-         const note = await Notification.requestPermission(); \
+        "(async () => { const note = await Notification.requestPermission(); \
          const midi = await navigator.requestMIDIAccess({ sysex: true }).then(() => 'allowed', (e) => e.name); \
-         return { geo, media, note, midi }; })()",
+         return { note, midi }; })()",
     );
-    assert_eq!(got["geo"], 1, "{got}");
-    assert_ne!(got["media"], "allowed", "{got}");
     assert_ne!(got["note"], "granted", "{got}");
     assert_ne!(got["midi"], "allowed", "{got}");
     live.wait_refused(mark, Refused::Permission, None);
+    assert_eq!(live.engine.prompts().unwrap(), []);
 
-    // Dialogs close by themselves.
-    let mark = live.mark();
-    let got = live.eval(tab, "[alert('x') === undefined, confirm('x'), prompt('x')]");
-    assert_eq!(got, json!([true, false, null]));
-    assert!(live.refusals(mark).iter().filter(|(w, ..)| *w == Refused::Dialog).count() >= 3);
-
-    // Downloads, external programs, sign-in prompts.
+    // Downloads (no folder is set here), external programs, sign-in prompts.
     let mark = live.mark();
     live.eval_with(
         tab,
@@ -1055,7 +1094,7 @@ fn a_local_page_is_offline() {
     let url = site.url("index.html").unwrap();
     let open = |identity: Identity, site: &LocalSite, url: &Url| {
         let content = TabContent::Local(site.clone(), url.clone());
-        live.engine.open_tab(cleared(), OpenTab { identity, content, smart_screen: false })
+        live.engine.open_tab(cleared(), OpenTab { identity, content, choices: choices() })
     };
     // Only as the local identity, only at its own host, and that identity opens no web page.
     assert!(open(Identity::Clean, &site, &url).is_err());
@@ -1103,7 +1142,7 @@ fn a_local_page_is_offline() {
     );
     live.eval(tab, &submit);
     let mark = live.mark();
-    live.eval_with(tab, "(window.open('sub/a.html'), 1)", true);
+    live.eval(tab, "(window.open('sub/a.html'), 1)");
     live.wait_refused(mark, Refused::NewWindow, Some(BlockReason::NewWindow));
     let file = live.eval(tab, "fetch('file:///C:/Windows/win.ini').then((r) => r.status, () => 'failed')");
     assert_eq!(file, "failed");
@@ -1301,8 +1340,547 @@ fn tabs_navigate_hide_and_stop() {
     live.stop();
 }
 
-/// A TLS server with a certificate nobody trusts.
-fn tls_server() -> u16 {
+/// What a page asks reaches the user, and only their answer counts: features per site and
+/// identity, dialogs, leaving (T39). Nothing is granted by waiting.
+#[test]
+fn pages_ask_and_the_user_answers() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut pages = probe_pages();
+    pages.insert(
+        "ask.html",
+        "<!doctype html><title>ask</title><link rel=icon type=image/svg+xml href=/icon.svg><p>ask</p>".into(),
+    );
+    let server = Server::start(pages);
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let url = server.url("localhost", "ask.html");
+    let me = account("ab12cd34");
+    let tab = live.open(me.clone(), &url).id;
+    live.wait_loaded(tab, &url);
+
+    // The site's icon, as the engine's own small PNG.
+    let icon = live.wait("the icon", || {
+        lock(&live.events).iter().find_map(|e| match e {
+            EngineEvent::Icon { tab: t, png: Some(png) } if *t == tab => Some(png.clone()),
+            _ => None,
+        })
+    });
+    assert!(icon.starts_with("iVBORw0KGgo"), "{icon}");
+
+    // A feature: asked with its origin, and nothing happens until the answer.
+    let geo = "navigator.geolocation.getCurrentPosition(() => { window.geo = 'allowed' }, (e) => { window.geo = e.code }, { timeout: 4000 })";
+    live.start_script(tab, geo);
+    let prompt = live.asked(tab);
+    let origin = format!("http://localhost:{}", server.port);
+    match &prompt.ask {
+        Ask::Feature { feature, origin: o } => assert_eq!((*feature, o.as_str()), (SiteFeature::Location, &*origin)),
+        other => panic!("{other:?}"),
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(live.eval(tab, "window.geo"), Value::Null, "still waiting");
+    // Not another tab's to answer, and not twice.
+    let answer = |t, p: &Prompt, a| live.engine.answer(&click(), t, p.id, a);
+    assert_eq!(answer(TabId(999), &prompt, Answer::Accept { text: None }), Err(EngineError::NoPrompt));
+    answer(tab, &prompt, Answer::Refuse).unwrap();
+    assert_eq!(answer(tab, &prompt, Answer::Accept { text: None }), Err(EngineError::NoPrompt));
+    live.wait("refused", || (live.eval(tab, "window.geo") == json!(1)).then_some(()));
+    assert!(
+        lock(&live.events).iter().any(|e| matches!(e, EngineEvent::PromptGone { prompt: p, .. } if *p == prompt.id))
+    );
+    // Refusing once is not remembered; "never" is, for this site and identity.
+    live.start_script(tab, &format!("window.geo = null; {geo}"));
+    let again = live.asked(tab);
+    live.answer(&again, Answer::Remember { allow: false });
+    live.wait("refused", || (live.eval(tab, "window.geo") == json!(1)).then_some(()));
+    let mark = live.mark();
+    live.eval(tab, &format!("(window.geo = null, {geo}, 1)"));
+    live.wait("refused at once", || (live.eval(tab, "window.geo") == json!(1)).then_some(()));
+    live.wait_refused(mark, Refused::Permission, None);
+    assert_eq!(live.engine.prompts().unwrap(), []);
+    assert_eq!(live.sites.list(&me).len(), 1);
+    // "Always" is too: the clipboard reads without a question after it.
+    let clip = "navigator.permissions.query({ name: 'clipboard-read' }).then((p) => { window.clip = p.state })";
+    live.sites.remember(
+        &click(),
+        &me,
+        crate::sites::SiteRule {
+            origin: crate::approvals::SiteOrigin::of(&Url::parse(&url).unwrap()).unwrap(),
+            feature: SiteFeature::Camera,
+            allow: true,
+        },
+    );
+    live.eval(tab, &format!("({clip}, 1)"));
+    let media = live.eval(
+        tab,
+        "navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'allowed'; }, (e) => e.name)",
+    );
+    // Allowed, with or without a camera on this machine.
+    assert!(
+        media == json!("allowed") || media == json!("NotFoundError") || media == json!("NotReadableError"),
+        "{media}"
+    );
+    assert_eq!(live.engine.prompts().unwrap(), []);
+    // Another identity is asked anew.
+    let other = live.open(Identity::Clean, &url).id;
+    live.wait_loaded(other, &url);
+    live.start_script(other, geo);
+    let theirs = live.asked(other);
+    // Leaving the page refuses what it asked.
+    live.engine.navigate(other, &Url::parse(&server.url("localhost", "second.html")).unwrap()).unwrap();
+    live.wait("gone", || live.engine.prompts().unwrap().is_empty().then_some(()));
+    assert_eq!(answer(other, &theirs, Answer::Accept { text: None }), Err(EngineError::NoPrompt));
+    live.engine.close_tab(other).unwrap();
+
+    // Dialogs: the page waits for the answer.
+    live.start_script(
+        tab,
+        "window.c = null; window.c = [confirm('go \u{202e}on?'), prompt('name?', 'me'), alert('done')]",
+    );
+    let confirm = live.asked(tab);
+    match &confirm.ask {
+        Ask::Dialog { dialog, message, host, .. } => {
+            assert_eq!((*dialog, &**message, host.as_deref()), (DialogKind::Confirm, "go on?", Some("localhost")));
+        }
+        other => panic!("{other:?}"),
+    }
+    live.answer(&confirm, Answer::Accept { text: None });
+    let prompt = live.wait("the prompt", || live.engine.prompts().unwrap().into_iter().find(|p| p.id != confirm.id));
+    assert!(
+        matches!(&prompt.ask, Ask::Dialog { dialog: DialogKind::Prompt, default_text, .. } if default_text == "me")
+    );
+    live.answer(&prompt, Answer::Accept { text: Some("typed".into()) });
+    let alert = live.wait("the alert", || {
+        live.engine
+            .prompts()
+            .unwrap()
+            .into_iter()
+            .find(|p| matches!(&p.ask, Ask::Dialog { dialog: DialogKind::Alert, .. }))
+    });
+    live.answer(&alert, Answer::Refuse);
+    live.wait("the answers", || (live.eval(tab, "window.c") == json!([true, "typed", null])).then_some(()));
+    // A page that keeps asking is told to be quiet, until it is left.
+    live.start_script(tab, "window.n = 0; for (let i = 0; i < 50; i++) { alert(i); window.n++; }");
+    let first = live.asked(tab);
+    live.answer(&first, Answer::RefuseAll);
+    live.wait("all fifty", || (live.eval(tab, "window.n") == json!(50)).then_some(()));
+    assert_eq!(live.engine.prompts().unwrap(), []);
+    // A dialog does not hold the tab against the user, and a closed tab leaves nothing behind.
+    let second = server.url("localhost", "second.html");
+    live.engine.history(tab, HistoryAction::Reload).unwrap();
+    live.wait("reloaded", || (live.eval(tab, "typeof window.n") == json!("undefined")).then_some(()));
+    live.start_script(tab, "alert('hold')");
+    live.asked(tab);
+    live.engine.navigate(tab, &Url::parse(&second).unwrap()).unwrap();
+    live.wait_loaded(tab, &second);
+    live.start_script(tab, "alert('hold')");
+    live.asked(tab);
+    live.engine.close_tab(tab).unwrap();
+    assert_eq!(live.engine.prompts().unwrap(), []);
+    live.stop();
+}
+
+/// Downloads: nothing is saved before the user's answer; then in the downloads folder, under a
+/// name of Dardanus's own, never over another file.
+#[test]
+fn downloads_wait_for_the_user() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let saved = tmp.path().join("saved");
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(saved.join("file.zip"), b"mine").unwrap();
+    let server = Server::start(probe_pages());
+    let live = Live::start_with(&tmp.path().join("data"), UrlPolicy::default(), Some(saved.clone()));
+    let url = server.url("localhost", "second.html");
+    let tab = live.open(Identity::Clean, &url).id;
+    live.wait_loaded(tab, &url);
+    let files = || {
+        let mut names: Vec<String> =
+            std::fs::read_dir(&saved).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    };
+    let fetch = |path: &str| {
+        live.eval_with(tab, &format!("(location.href = '{path}', 1)"), true);
+        live.asked(tab)
+    };
+    // Refused: nothing is there, and the page is still the page.
+    let prompt = fetch("/file.zip");
+    match &prompt.ask {
+        Ask::Download { file_name, host, size, runs } => {
+            assert_eq!(
+                (&**file_name, host.as_deref(), *size, *runs),
+                ("file.zip", Some("localhost"), Some(2.0), false)
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(files(), ["file.zip"]);
+    live.answer(&prompt, Answer::Refuse);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(files(), ["file.zip"]);
+    let info = live.wait("the page stays", || live.info(tab).filter(|t| !t.loading));
+    assert_eq!((info.url.as_str(), info.error), (url.as_str(), None));
+    assert!(live.engine.downloads().unwrap().is_empty());
+    // Accepted: beside the user's own file, whole.
+    let prompt = fetch("/file.zip");
+    live.answer(&prompt, Answer::Accept { text: None });
+    let done = live
+        .wait("the download", || live.engine.downloads().unwrap().into_iter().find(|d| d.state == DownloadState::Done));
+    assert_eq!((&*done.file_name, done.received, done.id), ("file (2).zip", 2.0, prompt.id));
+    assert_eq!(std::fs::read(saved.join("file (2).zip")).unwrap(), b"PK");
+    assert_eq!(std::fs::read(saved.join("file.zip")).unwrap(), b"mine");
+    assert_eq!(live.engine.download_path(done.id).unwrap(), saved.join("file (2).zip"));
+    assert!(
+        lock(&live.events)
+            .iter()
+            .any(|e| matches!(e, EngineEvent::Download { download } if download.state == DownloadState::Done))
+    );
+    // A program is said to be one, and saved like any other file once the user said so.
+    let is_program =
+        |p: &Prompt| matches!(&p.ask, Ask::Download { file_name, runs: true, .. } if file_name == "set up.exe");
+    let prompt = fetch("/setup.exe");
+    assert!(is_program(&prompt));
+    live.answer(&prompt, Answer::Accept { text: None });
+    live.wait("the program", || {
+        live.engine.downloads().unwrap().into_iter().find(|d| d.id == prompt.id && d.state != DownloadState::Running)
+    });
+    assert_eq!(std::fs::read(saved.join("set up.exe")).unwrap(), b"MZ");
+    let mark_of_the_web = std::fs::read_to_string(saved.join("set up.exe:Zone.Identifier")).unwrap();
+    assert!(mark_of_the_web.contains("ZoneId=3"), "{mark_of_the_web}");
+    let prompt = fetch("/setup.exe");
+    assert!(is_program(&prompt));
+    // It survives the page that started it, and goes with its tab.
+    live.engine.navigate(tab, &Url::parse(&url).unwrap()).unwrap();
+    live.wait_loaded(tab, &url);
+    assert_eq!(live.engine.prompts().unwrap().len(), 1);
+    live.engine.close_tab(tab).unwrap();
+    assert_eq!(live.engine.prompts().unwrap(), []);
+    assert_eq!(live.engine.cancel_download(PromptId(9999)), Err(EngineError::NoDownload));
+    assert_eq!(files(), ["file (2).zip", "file.zip", "set up.exe"]);
+    live.stop();
+}
+
+/// A web server for every host name at once: writes down `host path` of each encrypted request,
+/// and the first line of anything that is not encrypted.
+fn any_host_server() -> (u16, Arc<Mutex<Vec<String>>>) {
+    let config = tls_config();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let (config, log) = (Arc::clone(&config), Arc::clone(&log));
+            std::thread::spawn(move || {
+                let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut first = [0u8; 1];
+                if conn.peek(&mut first).unwrap_or(0) == 0 {
+                    return;
+                }
+                let head = |r: &mut dyn Read| -> Vec<String> {
+                    let mut lines = BufReader::new(r).lines().map_while(Result::ok);
+                    lines.by_ref().take_while(|l| !l.is_empty()).collect()
+                };
+                if first[0] != 0x16 {
+                    lock(&log).push(format!("plain {}", head(&mut &conn).first().cloned().unwrap_or_default()));
+                    return;
+                }
+                let Ok(session) = rustls::ServerConnection::new(config) else { return };
+                let mut stream = rustls::StreamOwned::new(session, conn);
+                let lines = head(&mut stream);
+                let Some(path) = lines.first().and_then(|l| l.split_whitespace().nth(1)) else { return };
+                let host = lines.iter().find_map(|l| l.to_ascii_lowercase().strip_prefix("host: ").map(str::to_string));
+                lock(&log).push(format!("{} {path}", host.unwrap_or_default()));
+                let body = "window.lib = 7";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: {}\r\n\
+                     Access-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.flush();
+            });
+        }
+    });
+    (port, seen)
+}
+
+/// "Load from the web": the hosts the user named, encrypted, and nothing else; never a service
+/// of this machine (T41). What the page asked for offline is reported by host.
+///
+/// Here every name and port leads to one server, so what arrives there is what the CSP and the
+/// request filter let through by themselves; the resolver rules are the next test.
+#[test]
+fn a_local_page_with_web_access_reaches_only_the_named_hosts() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let (port, seen) = any_host_server();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    *lock(&live.engine.shared.test_args) =
+        format!("--host-resolver-rules=\"MAP * 127.0.0.1:{port}\" --ignore-certificate-errors --no-proxy-server");
+    let page = Box::leak(
+        format!(
+            "<!doctype html><title>local</title><body><script>{TRY_HOST}</script>\
+             <script src='https://cdn.example/lib.js'></script><img src='https://img.example/a.png'>\
+             <script>window.ran = 42</script></body>"
+        )
+        .into_boxed_str(),
+    );
+    let folder = Arc::new(Folder(HashMap::from([("index.html", &*page)]), Mutex::default()));
+    let site = LocalSite::new(Arc::clone(&folder) as Arc<dyn LocalFiles>).unwrap();
+    let open = |identity: Identity, site: &LocalSite| {
+        let content = TabContent::Local(site.clone(), site.url("index.html").unwrap());
+        live.engine.open_tab(cleared(), OpenTab { identity, content, choices: choices() })
+    };
+    let others = |allowed: &str| -> Vec<String> {
+        lock(&seen).iter().filter(|r| !r.starts_with(&format!("{allowed} "))).cloned().collect()
+    };
+    // Offline: nothing arrives, the page runs, and the user can be told what it asked for.
+    let mark = live.mark();
+    let offline = open(Identity::LocalPages, &site).unwrap().id;
+    live.wait_loaded(offline, site.url("index.html").unwrap().as_str());
+    live.wait("it ran", || (live.eval(offline, "window.ran") == json!(42)).then_some(()));
+    for host in ["cdn.example", "img.example"] {
+        live.wait(host, || {
+            live.refusals(mark)
+                .iter()
+                .any(|(w, r, h)| {
+                    *w == Refused::Request && *r == Some(BlockReason::Offline) && h.as_deref() == Some(host)
+                })
+                .then_some(())
+        });
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(*lock(&seen), Vec::<String>::new(), "offline");
+    // A site with web access opens only in an environment of its own.
+    let web = site.with_web(&UrlPolicy::default(), &["cdn.example".to_string()]).unwrap();
+    assert!(open(Identity::LocalPages, &web).is_err());
+    assert!(open(Identity::LocalWeb(1), &site).is_err());
+    let info = open(Identity::LocalWeb(1), &web).unwrap();
+    assert!(info.local);
+    assert_eq!(info.web, ["cdn.example"]);
+    let tab = info.id;
+    live.wait_loaded(tab, site.url("index.html").unwrap().as_str());
+    live.wait("the named host's script", || (live.eval(tab, "window.lib") == json!(7)).then_some(()));
+    assert!(lock(&seen).contains(&"cdn.example /lib.js".to_string()), "{:?}", lock(&seen));
+    assert_eq!(live.eval(tab, "fetch('https://cdn.example/data').then((r) => r.status)"), 200);
+    // From the page: the named host only, only encrypted, only on its port; not this machine,
+    // the local network, the app or the vendors.
+    for base in [
+        "https://other.example/",
+        "http://cdn.example/",
+        "https://cdn.example:8443/",
+        "https://x.cdn.example/",
+        "http://127.0.0.1:8080/",
+        "http://localhost:3000/",
+        "https://localhost/",
+        "http://10.0.0.1/",
+        "http://tauri.localhost/",
+        "https://claude.ai/",
+    ] {
+        let got = live.eval(tab, &format!("tryHost('{base}', '{}', 1500)", base.replace("http", "ws")));
+        for (what, result) in got.as_object().unwrap() {
+            let text = result.to_string();
+            assert!(!["200", "open", "loaded"].iter().any(|r| text.contains(r)), "{base} {what}: {text}");
+        }
+        assert_eq!(others("cdn.example"), Vec::<String>::new(), "{base}: {got}");
+    }
+    // Pages, frames and forms stay off, the named host included.
+    let mark = live.mark();
+    live.eval(tab, "(location.href = 'https://cdn.example/', 1)");
+    live.wait_refused(mark, Refused::Navigation, Some(BlockReason::Offline));
+    let mark = live.mark();
+    live.eval(tab, "((() => { const f = document.createElement('iframe'); f.src = 'https://cdn.example/f'; document.body.append(f); })(), 1)");
+    live.wait("the frame was refused", || {
+        live.refusals(mark).iter().any(|(w, ..)| matches!(w, Refused::Frame | Refused::Request)).then_some(())
+    });
+    let rtc = live.eval(tab, "typeof RTCPeerConnection + typeof WebTransport");
+    assert_eq!(rtc, "undefinedundefined");
+    // Another page in the same slot would get other hosts: refused, not mixed.
+    let other = site.with_web(&UrlPolicy::default(), &["img.example".to_string()]).unwrap();
+    assert!(open(Identity::LocalWeb(1), &other).is_err());
+    assert!(open(Identity::LocalWeb(2), &other).is_ok());
+    live.wait("its own host", || lock(&seen).iter().any(|w| w == "img.example /a.png").then_some(()));
+    assert!(!lock(&seen).iter().any(|w| w.contains("/f") && !w.contains("/fetch")), "{:?}", lock(&seen));
+    live.stop();
+}
+
+/// The resolver rules of a page with web access really let its host through on the encrypted
+/// port, and nothing else: a connection to a name that resolves without any DNS request.
+#[test]
+fn web_access_resolves_one_host_and_port() {
+    need_runtime!();
+    let _turn = turn();
+    // The port is fixed by the rule under test; without it there is nothing to show.
+    let Ok(listener) = TcpListener::bind("127.0.0.1:443") else {
+        eprintln!("SKIPPED: port 443 is taken on this machine");
+        return;
+    };
+    listener.set_nonblocking(true).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let page = "<!doctype html><title>local</title><p>x</p>";
+    let folder = Arc::new(Folder(HashMap::from([("index.html", page)]), Mutex::default()));
+    let site = LocalSite::new(folder as Arc<dyn LocalFiles>).unwrap();
+    let connect = |rules: &str, identity: Identity| {
+        *lock(&live.engine.shared.test_args) = format!("{} --host-resolver-rules=\"{rules}\"", offline_args());
+        let web = site.with_web(&UrlPolicy::default(), &["cdn.example".to_string()]).unwrap();
+        let content = TabContent::Local(web, site.url("index.html").unwrap());
+        let open = OpenTab { identity: identity.clone(), content, choices: choices() };
+        let tab = live.engine.open_tab(cleared(), open).unwrap().id;
+        live.wait_loaded(tab, site.url("index.html").unwrap().as_str());
+        // Past the request filter on purpose: what is left is the resolver.
+        live.with_core(tab, |core| unsafe {
+            let _ = core.Settings().unwrap();
+            core.Navigate(&com::wide("about:blank")).unwrap();
+        });
+        live.wait("blank", || live.info(tab).filter(|t| t.url == "about:blank" && !t.loading));
+        live.eval(tab, "(window.s = new WebSocket('wss://web.localhost/'), 1)");
+        let start = Instant::now();
+        let mut reached = false;
+        while !reached && start.elapsed() < Duration::from_secs(3) {
+            reached = listener.accept().is_ok();
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        live.engine.stop_identity(&identity, Duration::ZERO).unwrap();
+        while listener.accept().is_ok() {}
+        reached
+    };
+    // As `guard::resolver_rules` writes them, for a name that means this machine.
+    let named = guard_rules("web.localhost");
+    assert!(named.starts_with("MAP web.localhost:443 web.localhost:443, MAP * ~NOTFOUND"));
+    let other = guard_rules("else.localhost");
+    let reached = connect(&named, Identity::LocalWeb(1));
+    let unnamed = connect(&other, Identity::LocalWeb(2));
+    live.stop();
+    assert!(reached, "the named host resolves");
+    assert!(!unnamed, "another host does not");
+}
+
+/// The rule text of `guard::resolver_rules` for a host the policy itself would refuse.
+fn guard_rules(host: &str) -> String {
+    crate::guard::resolver_rules(&UrlPolicy::default(), &Identity::LocalWeb(1), &["cdn.example".to_string()])
+        .replace("cdn.example", host)
+}
+
+/// Links out of a local page are the user's, and the host asks; a page's script has none.
+#[test]
+fn links_leave_a_local_page_only_by_the_user() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let page = "<!doctype html><title>one</title><a id=out href='https://example.com/a?b=c'>out</a>\
+        <a id=win target=_blank href='https://example.com/w'>win</a><a id=own target=_blank href='two.html'>own</a>\
+        <a id=bad href='https://claude.ai/x'>bad</a>";
+    let folder = Arc::new(Folder(
+        HashMap::from([("index.html", page), ("two.html", "<!doctype html><title>two</title>")]),
+        Mutex::default(),
+    ));
+    let site = LocalSite::new(folder as Arc<dyn LocalFiles>).unwrap();
+    let url = site.url("index.html").unwrap();
+    let content = TabContent::Local(site.clone(), url.clone());
+    let tab = live
+        .engine
+        .open_tab(cleared(), OpenTab { identity: Identity::LocalPages, content, choices: choices() })
+        .unwrap()
+        .id;
+    live.wait_loaded(tab, url.as_str());
+    let links = || -> Vec<String> {
+        lock(&live.events)
+            .iter()
+            .filter_map(|e| match e {
+                EngineEvent::Link { url, .. } => Some(url.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    let click_on = |id: &str| live.eval_with(tab, &format!("(document.getElementById('{id}').click(), 1)"), true);
+    // A script on its own reports nothing.
+    let mark = live.mark();
+    live.eval(tab, "(location.href = 'https://example.com/script', 1)");
+    live.wait_refused(mark, Refused::Navigation, Some(BlockReason::Offline));
+    assert_eq!(links(), Vec::<String>::new());
+    click_on("out");
+    live.wait("the link", || (links() == ["https://example.com/a?b=c"]).then_some(()));
+    click_on("win");
+    live.wait("the window's link", || {
+        (links().last().map(String::as_str) == Some("https://example.com/w")).then_some(())
+    });
+    // A vendor's address is refused without a question.
+    let mark = live.mark();
+    click_on("bad");
+    live.wait_refused(mark, Refused::Navigation, Some(BlockReason::Vendor));
+    assert_eq!(links().len(), 2);
+    assert_eq!(live.info(tab).unwrap().url, url.as_str());
+    // A window onto its own folder loads in the same tab.
+    click_on("own");
+    live.wait("its own page", || live.info(tab).filter(|t| t.title == "two"));
+    assert_eq!(live.engine.tabs().unwrap().len(), 1);
+    live.stop();
+}
+
+/// Do Not Track goes on every request when the user turned it on, and on none otherwise; a
+/// suspended tab goes on when it is shown; the developer tools are a window of their own.
+#[test]
+fn choices_and_suspended_tabs() {
+    need_runtime!();
+    let _turn = turn();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut pages = probe_pages();
+    pages.insert("dnt.html", "<!doctype html><title>dnt</title><script src='/a.js'></script><img src='/b.png'>".into());
+    let server = Server::start(pages);
+    let live = Live::start(tmp.path(), UrlPolicy::default());
+    let url = server.url("localhost", "dnt.html");
+    let open = |identity: Identity, do_not_track: bool| {
+        let content = TabContent::Page(Url::parse(&url).unwrap());
+        let choices = EngineChoices { do_not_track, ..choices() };
+        let tab = live.engine.open_tab(cleared(), OpenTab { identity, content, choices }).unwrap().id;
+        live.wait_loaded(tab, &url);
+        tab
+    };
+    let without = open(account("ab12cd34"), false);
+    live.wait("loaded", || server.at("localhost").contains(&"/favicon.ico".to_string()).then_some(()));
+    assert!(lock(&server.hits).iter().all(|h| !h.dnt));
+    live.engine.close_tab(without).unwrap();
+    lock(&server.hits).clear();
+    let tab = open(Identity::Clean, true);
+    live.wait("loaded", || server.at("localhost").contains(&"/b.png".to_string()).then_some(()));
+    live.eval(tab, "fetch('/fetched').then(() => 1)");
+    let hits = lock(&server.hits).clone();
+    assert!(hits.len() >= 4 && hits.iter().all(|h| h.dnt), "{hits:?}");
+    // The guard still stands with every request asked about.
+    let mark = live.mark();
+    assert_eq!(live.eval(tab, "fetch('https://claude.ai/').then((r) => r.status, () => 'failed')"), "failed");
+    live.wait_refused(mark, Refused::Request, Some(BlockReason::Vendor));
+
+    // Suspended while hidden; shown again, it goes on by itself. What is shown is not suspended.
+    let anim = server.url("localhost", "anim.html");
+    live.engine.navigate(tab, &Url::parse(&anim).unwrap()).unwrap();
+    live.wait_loaded(tab, &anim);
+    let rect = PixelRect { x: 0, y: 0, width: 400, height: 300 };
+    let is_suspended =
+        || live.with_core(tab, |core| com::flag(|b| unsafe { core.cast::<ICoreWebView2_3>().unwrap().IsSuspended(b) }));
+    live.engine.place(Some(rect), Some(tab)).unwrap();
+    live.engine.suspend(tab, true).unwrap();
+    assert!(!is_suspended(), "the tab on screen goes on");
+    live.engine.place(None, None).unwrap();
+    live.engine.suspend(tab, true).unwrap();
+    live.wait("suspended", || is_suspended().then_some(()));
+    live.engine.place(Some(rect), Some(tab)).unwrap();
+    live.wait("resumed", || (!is_suspended()).then_some(()));
+    let frames = || live.eval(tab, "window.frames_").as_u64().unwrap();
+    let before = frames();
+    live.wait("it renders again", || (frames() > before + 3).then_some(()));
+    assert_eq!(live.engine.open_dev_tools(TabId(999)), Err(EngineError::NoTab));
+    live.stop();
+}
+
+/// A certificate nobody trusts.
+fn tls_config() -> Arc<rustls::ServerConfig> {
     let key = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
@@ -1314,7 +1892,12 @@ fn tls_server() -> u16 {
             rustls::pki_types::PrivateKeyDer::Pkcs8(key.signing_key.serialize_der().into()),
         )
         .unwrap();
-    let config = Arc::new(config);
+    Arc::new(config)
+}
+
+/// A TLS server with a certificate nobody trusts.
+fn tls_server() -> u16 {
+    let config = tls_config();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
