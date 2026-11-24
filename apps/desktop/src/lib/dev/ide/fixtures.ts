@@ -125,6 +125,8 @@ export interface TreeNode {
   selected?: boolean;
   /** Dimmed: ignored by .gitignore. */
   ignored?: boolean;
+  /** The root of a nested repository (badged; its own entry in the Git view). */
+  repo?: boolean;
 }
 
 export const TREE: readonly TreeNode[] = [
@@ -147,6 +149,8 @@ export const TREE: readonly TreeNode[] = [
   { name: 'docs', depth: 0, dir: true },
   { name: 'scripts', depth: 0, dir: true },
   { name: 'target', depth: 0, dir: true, ignored: true },
+  { name: 'vendor', depth: 0, dir: true, open: true },
+  { name: 'conpty-sys', depth: 1, dir: true, repo: true },
   { name: '.gitignore', depth: 0 },
   { name: 'Cargo.toml', depth: 0 },
   { name: 'README.md', depth: 0 },
@@ -163,6 +167,45 @@ export const GIT_CHANGES: readonly GitChange[] = [
   { name: 'lib.rs', dir: 'crates/dardanus-pty/src', status: 'M', agent: true },
   { name: 'session.rs', dir: 'crates/dardanus-pty/src', status: 'M', agent: true },
   { name: 'resize.rs', dir: 'crates/dardanus-pty/tests', status: 'A', agent: true },
+];
+
+/** A repository found in the project's folder (W4-04 discovers them; no network). */
+export interface Repo {
+  name: string;
+  /** Relative to the project's folder ('' for the folder itself). */
+  path: string;
+  kind: 'root' | 'nested' | 'submodule';
+  branch: string;
+  ahead?: number;
+  behind?: number;
+  changes: readonly GitChange[];
+  /** Its worktrees: Dardanus's own name the chat that runs there. */
+  worktrees?: readonly { branch: string; chat?: string; changes: number }[];
+  /** Expanded in the Git view. */
+  open?: boolean;
+}
+
+export const REPOS: readonly Repo[] = [
+  {
+    name: 'dardanus',
+    path: '',
+    kind: 'root',
+    branch: 'main',
+    ahead: 2,
+    changes: GIT_CHANGES,
+    open: true,
+    worktrees: [
+      { branch: 'task/bridge-hooks', chat: "Review the bridge plugin's hook responses", changes: 1 },
+    ],
+  },
+  {
+    name: 'conpty-sys',
+    path: 'vendor/conpty-sys',
+    kind: 'nested',
+    branch: 'v0.4.2',
+    behind: 3,
+    changes: [{ name: 'build.rs', dir: '', status: 'M' }],
+  },
 ];
 
 export interface Commit {
