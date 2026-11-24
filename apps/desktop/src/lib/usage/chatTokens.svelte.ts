@@ -3,9 +3,10 @@
 // earlier processes included) plus the responses since then, so the number moves while a turn
 // or an agent works. Two things the totals alone do not say:
 //
-// - A process that resumes the conversation goes on from its totals or starts from nothing (the
-//   CLI keeps those of the last session of a folder only). The first report of a process is
-//   compared with the totals the chat's earlier processes ended with.
+// - A process that resumes the conversation goes on from its totals (V1, b2 and b4), but need
+//   not: what it does after a hard end, or after another session of the folder, is not
+//   recorded. So the first report of a process is compared with nothing and with the totals
+//   the chat's earlier processes ended with.
 // - A background agent's response may be under way when the turn that started it ends: it has
 //   been seen, but the totals do not have it yet.
 //

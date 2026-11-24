@@ -29,6 +29,7 @@
 // stored, so a reload keeps the tokens of a running agent). `agentsRunning` is the work that
 // makes a chat not finished: agents, not a dev server.
 
+import { SvelteMap } from 'svelte/reactivity';
 import {
   isAgentWork,
   type ChatEvent,
@@ -159,10 +160,8 @@ export class SessionActivity {
   live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
   /** The live set's rows (their kinds give the counts, brief §8.5). */
   liveTasks = $state.raw<readonly LiveTask[]>([]);
-  /** What the responses inside a call used, by the call (`agentUsage`). */
-  // A read-only map replaced as a whole, not mutated in place.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  agentUsage = $state.raw<ReadonlyMap<string, AgentUsage>>(new Map());
+  /** What the responses inside a call used, by the call (a row follows its own only). */
+  readonly agentUsage = new SvelteMap<string, AgentUsage>();
   /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
   perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
   /**
@@ -359,9 +358,7 @@ export class ActivityStore implements SessionPart {
           event.model,
           event.usage,
         );
-        // A copy published as state, not state itself.
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity
-        activity.agentUsage = new Map(activity.agentUsage).set(event.toolUseId, usage);
+        activity.agentUsage.set(event.toolUseId, usage);
         const task = activity.taskOf(event.agentId, event.toolUseId);
         if (task?.kind === 'agent' && event.model && task.model !== event.model)
           activity.put({ ...task, model: event.model });

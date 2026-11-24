@@ -298,7 +298,7 @@ describe("a chat's tokens across processes", () => {
     t.processStarted();
     said(t, 'm1', 40_000);
     t.turnCompleted([opus(40_000)]);
-    // Another chat of the folder ran in between: this one's CLI starts from nothing.
+    // This one's CLI starts from nothing.
     t.processStarted();
     said(t, 'm2', 3_000);
     expect(t.total).toBe(43_000);
