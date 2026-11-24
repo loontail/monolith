@@ -127,6 +127,7 @@ export const activity = area(['activity.'], {
   'activity.status.completed': 'Done',
   'activity.status.failed': 'Failed',
   'activity.status.stopped': 'Stopped',
+  'activity.status.ended': 'Ended',
   'activity.job.at': 'at {time}',
   'activity.job.next': 'next {time}',
   'activity.job.until': 'until {date}',

@@ -46,6 +46,9 @@ import type { LiveSession } from './sessions.svelte';
  */
 export const PER_TASK_STOP_AFFORDANCE = true;
 
+/** How long a Stop waits for its task's end before the row stops saying "Stopping…". */
+export const STOP_CONFIRM_MS = 10_000;
+
 /** One task of a chat's CLI. */
 export interface BackgroundTask {
   taskId: string;
@@ -64,8 +67,11 @@ export interface BackgroundTask {
   background: boolean;
   /** The CLI's own housekeeping or a watcher: not counted, not listed. */
   ambient: boolean;
-  /** `running` until its task ends, then how it ended. */
-  status: 'running' | TaskEndStatus;
+  /**
+   * `running` until its task ends, then how it ended; `ended` when the CLI's live set no longer
+   * lists it and no end of it came (`stopped` is said only by a task's end, V1 F10).
+   */
+  status: 'running' | TaskEndStatus | 'ended';
   /** The task's one-line summary from its end. */
   summary: string | null;
   usage: TaskUsage | null;
@@ -151,7 +157,10 @@ export class SessionActivity {
   held = $state.raw<{ message: string; ts: number } | null>(null);
   /** The open Esc or Stop confirm. */
   confirm = $state.raw<StopConfirm | null>(null);
-  /** Task ids whose Stop was clicked and has not answered yet. */
+  /**
+   * Task ids whose Stop was clicked and whose end has not come ("Stopping…"). The CLI answers
+   * `stop_task` with `{}` for anything (V1 F10): only the task's end says that it stopped.
+   */
   stopping = $state.raw<readonly string[]>([]);
   /** The Activity row whose Stop asks first (an agent's or workflow's), or null. */
   rowConfirm = $state<string | null>(null);
@@ -357,10 +366,11 @@ export class ActivityStore implements SessionPart {
         const ids = event.tasks.map((t) => t.taskId);
         activity.live = { ids, ambient: event.ambient };
         activity.liveTasks = event.tasks;
-        // A background task the set no longer lists has ended (its end may be lost).
+        // A background task the set no longer lists has ended (its end may be lost); one whose
+        // Stop was clicked waits for its end (or for STOP_CONFIRM_MS).
         for (const t of activity.running)
-          if (t.background && !t.ambient && !ids.includes(t.taskId))
-            activity.put({ ...t, status: 'stopped', endedAt: event.ts });
+          if (t.background && !t.ambient && !ids.includes(t.taskId) && !activity.stopping.includes(t.taskId))
+            activity.put({ ...t, status: 'ended', endedAt: event.ts });
         break;
       }
       case 'schedule':
@@ -457,13 +467,14 @@ export class ActivityStore implements SessionPart {
   /**
    * Stop on a task's Activity row (W3-01a): an agent's or workflow's asks on the row first
    * (`asked`; nothing is written), its "Stop" there is `confirmed`; a shell's or watcher's
-   * stops at once. `session_stop_task` only on that click.
+   * goes out at once (`sent`: the row says "Stopping…" until the task's end).
+   * `session_stop_task` only on that click.
    */
   async stopFromRow(
     session: LiveSession,
     taskId: string,
     confirmed = false,
-  ): Promise<'asked' | 'stopped' | 'refused'> {
+  ): Promise<'asked' | 'sent' | 'refused'> {
     const activity = session.parts.activity;
     const task = activity.tasks.get(taskId);
     if (!task || task.status !== 'running') return 'refused';
@@ -472,7 +483,7 @@ export class ActivityStore implements SessionPart {
       return 'asked';
     }
     activity.rowConfirm = null;
-    return (await this.stopTask(session, taskId)) ? 'stopped' : 'refused';
+    return (await this.stopTask(session, taskId)) ? 'sent' : 'refused';
   }
 
   /** Cancel on a row's question: nothing is written. */
@@ -480,7 +491,10 @@ export class ActivityStore implements SessionPart {
     session.parts.activity.rowConfirm = null;
   }
 
-  /** Stop on one task (a background agent's block): `session_stop_task` on the click. */
+  /**
+   * Stop on one task (a background agent's block): `session_stop_task` on the click. The
+   * CLI's answer says nothing (`{}` for anything): "Stopping…" until the task's end.
+   */
   async stopTask(session: LiveSession, taskId: string): Promise<boolean> {
     const ctx = this.#ctx;
     const activity = session.parts.activity;
@@ -493,7 +507,25 @@ export class ActivityStore implements SessionPart {
       activity.stopError = result.error;
       return false;
     }
+    setTimeout(() => this.#stopUnconfirmed(session, taskId), STOP_CONFIRM_MS);
     return true;
+  }
+
+  /** No end of a task came after its Stop: the live set says whether it still runs. */
+  #stopUnconfirmed(session: LiveSession, taskId: string): void {
+    const activity = session.parts.activity;
+    if (!activity.stopping.includes(taskId)) return;
+    activity.stopping = activity.stopping.filter((t) => t !== taskId);
+    const task = activity.tasks.get(taskId);
+    if (!task || task.status !== 'running') return;
+    if (task.background && !activity.live.ids.includes(taskId))
+      activity.put({ ...task, status: 'ended', endedAt: Date.now() });
+    else
+      activity.stopError = {
+        kind: 'refused',
+        code: 'stopUnconfirmed',
+        message: 'Claude Code has not confirmed that the task stopped.',
+      };
   }
 
   /**
@@ -518,7 +550,7 @@ export class ActivityStore implements SessionPart {
         return stopped;
       }
       if (confirm.action === 'interrupt')
-        for (const task of confirm.tasks) await ctx.rt().sessions.stopTask(session.id, task.taskId);
+        for (const task of confirm.tasks) await this.stopTask(session, task.taskId);
       return await finish(confirm.action);
     } finally {
       activity.confirm = null;

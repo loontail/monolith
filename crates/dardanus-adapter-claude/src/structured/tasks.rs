@@ -238,8 +238,10 @@ impl ChatShared {
 
 impl ChatSession {
     /// Stops one task (`stop_task`, the user's click): a task this chat knows runs (the
-    /// CLI's registry or its live set); anything else is `unknownTask`, without a write.
-    /// The task then ends `stopped` (`taskEnded`).
+    /// CLI's registry or its live set); anything else is `unknownTask`, without a write. The
+    /// CLI's answer says nothing: `{}` for anything, an ended or unknown task too (V1,
+    /// spike-v1.md F10). Only the task's own end (`taskEnded`, from its `task_notification`)
+    /// says that it stopped.
     pub async fn stop_task(&self, by: &UserAction, task_id: &str) -> Result<(), CoreError> {
         let proc = self.shared.live_proc()?;
         if !control::safe_id(task_id) || !lock(&self.shared.mapper).task_is_live(task_id) {

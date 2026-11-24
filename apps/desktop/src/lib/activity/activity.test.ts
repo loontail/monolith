@@ -13,7 +13,7 @@ import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent, TaskOutputView } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { ChatTimeline } from '$lib/chat/timeline.svelte';
-import type { BackgroundTask } from '$lib/stores/activity.svelte';
+import { STOP_CONFIRM_MS, type BackgroundTask } from '$lib/stores/activity.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import ActivityLine from '$lib/components/activity/ActivityLine.svelte';
 import ActivityTab from '$lib/components/activity/ActivityTab.svelte';
@@ -500,12 +500,56 @@ describe('Stop (W3-01a)', () => {
     expect(calls).toEqual([]);
     // A confirm without the question (a stale click) asks again instead of stopping.
     expect(await store.activity.stopFromRow(session, 'a5c2', true)).toBe('asked');
-    expect(await store.activity.stopFromRow(session, 'a5c2', true)).toBe('stopped');
+    expect(await store.activity.stopFromRow(session, 'a5c2', true)).toBe('sent');
     expect(calls).toEqual(['stopTask:a5c2']);
-    expect(await store.activity.stopFromRow(session, 'bash_1')).toBe('stopped');
+    expect(await store.activity.stopFromRow(session, 'bash_1')).toBe('sent');
     expect(calls).toEqual(['stopTask:a5c2', 'stopTask:bash_1']);
     expect(await store.activity.stopFromRow(session, 'nope')).toBe('refused');
     expect(calls).toHaveLength(2);
+  });
+
+  it('says "Stopping…" until the end of the task, never "Stopped" from the answer (F10)', async () => {
+    const { store, session, emit } = await opened();
+    const activity = session.parts.activity;
+    const tab = () => textOf(render(ActivityTab, { props: { session, cwd: null } }).body);
+    expect(await store.activity.stopFromRow(session, 'bash_1')).toBe('sent');
+    expect(activity.tasks.get('bash_1')?.status).toBe('running');
+    expect(tab()).toContain('Stopping…');
+    expect(tab()).not.toContain('Stopped');
+    // The live set loses it first (or a `killed` update comes): still not its end.
+    emit([
+      ev('taskUpdated', { taskId: 'bash_1', status: 'killed' }),
+      ev('backgroundTasksChanged', { tasks: [{ taskId: 'a5c2', kind: 'agent' }], ambient: 0 }),
+    ]);
+    expect(activity.tasks.get('bash_1')?.status).toBe('running');
+    expect(tab()).not.toContain('Stopped');
+    emit([ev('taskEnded', { taskId: 'bash_1', status: 'stopped', summary: 'npm run dev' })]);
+    expect(activity.stopping).toEqual([]);
+    expect(tab()).toContain('Stopped');
+  });
+
+  it('a Stop without an end gives up: "Ended" off the live set, else the Stop is offered again', async () => {
+    vi.useFakeTimers();
+    try {
+      const { store, session, emit } = await opened();
+      const activity = session.parts.activity;
+      await store.activity.stopTask(session, 'a5c2');
+      await store.activity.stopTask(session, 'bash_1');
+      emit([ev('backgroundTasksChanged', { tasks: [{ taskId: 'a5c2', kind: 'agent' }], ambient: 0 })]);
+      vi.advanceTimersByTime(STOP_CONFIRM_MS + 1);
+      expect(activity.stopping).toEqual([]);
+      expect(activity.tasks.get('bash_1')?.status).toBe('ended');
+      expect(activity.tasks.get('a5c2')?.status).toBe('running');
+      expect(activity.stopError?.code).toBe('stopUnconfirmed');
+      // A task the user did not stop, lost from the set without its end.
+      emit([ev('backgroundTasksChanged', { tasks: [], ambient: 0 })]);
+      expect(activity.tasks.get('a5c2')?.status).toBe('ended');
+      // Its end, when it comes after all, says how.
+      emit([ev('taskEnded', { taskId: 'a5c2', status: 'completed' })]);
+      expect(activity.tasks.get('a5c2')?.status).toBe('completed');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Esc leaves background agents running and shows the note; its Stop all asks with the list', async () => {
