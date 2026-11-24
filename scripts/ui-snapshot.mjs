@@ -126,6 +126,11 @@ const openChatMenu = async (page) => {
   await page.getByRole('button', { name: 'Chat actions' }).click();
   await pause(page);
 };
+const openModeMenu = async (page) => {
+  await pause(page, 500);
+  await page.getByRole('button', { name: /^Permission mode:/ }).click();
+  await pause(page);
+};
 const signInStep = async (page) => {
   await openAddAccount(page);
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -793,6 +798,24 @@ const SCENARIOS = {
     await pause(page, 1200);
   }),
   'worktree-chat': mock('worktree,open:mw1', (page) => pause(page, 800)),
+  // W3-03: Bypass permissions in worktree chats (behind Dardanus's dialog, where policy allows)
+  'bypass-menu': mock('worktree,open:mw1', (page) => openModeMenu(page)),
+  'bypass-dialog': mock('worktree,open:mw1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 500);
+  }),
+  'bypass-turned-on': mock('worktree,open:mw1', async (page) => {
+    await openModeMenu(page);
+    await page.locator('[data-bypass="setup"]').click();
+    await pause(page, 400);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 900);
+  }),
+  'bypass-menu-not-worktree': mock('demo,open:m1', (page) => openModeMenu(page)),
+  'bypass-menu-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
+  'bypass-chat': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),
+  'bypass-chat-menu': mock('worktree,bypass,open:mw1', (page) => openModeMenu(page)),
   'worktree-remove-refused': mock('worktree,worktree-dirty,open:mw1', async (page) => {
     await pause(page, 500);
     await openChatMenu(page);
