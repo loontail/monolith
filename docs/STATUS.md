@@ -4,11 +4,17 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 3b92d45 (W4-05 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ab1742d (W4-06 merge).
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), not started** (as of b86cd08).
+
+Merged: W4-06 (ab1742d), the extension library for plugins and marketplaces (report: [reports/w4-06.md](reports/w4-06.md); contract: extensions.md "Library (W4-06)"; ADR 0021, accepted). Gate green (12/12). `bindings.ts` was regenerated at the merge.
+- **Settings › Accounts › Extensions:** Library, Plugins, Marketplaces, MCP servers, Skills, Agents, Commands, Styles and Hooks, for the account alone or with a project.
+- **The CLI's own commands, one per click** (ten `library_*` commands, in the ACL list): never `-y`; secrets on stdin only; one command per account at a time; a command a marketplace declares runs only after a second click with its hash.
+- **No network before opt-in (D5):** opening any tab starts no process. The MCP probe runs on a click, behind the folder's trust. The account's own default login asks once more.
+- **Managed policy:** the lock is all or nothing for now, because a `PolicyView` has no plugin ids (accepted by the lead).
 
 Merged: W4-05 (3b92d45), quick open, project search and replace (report: [reports/w4-05.md](reports/w4-05.md); ADR 0012 "Quick open and find in files"). Gate green (12/12).
 - **Quick open (Ctrl+P):** fuzzy files, `name:line`, `:line`, and `@name` for a definition or heading of the file on screen.
@@ -291,6 +297,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Portability (2026-11-24):**
   - The first port is macOS (the user said "на мак и другие платформы"; the order stays open to the user), then Linux.
   - The browser pane on macOS and Linux starts as option E of [design/portability.md](design/portability.md) §9: the native webview for viewing, with agent tools there limited to navigate, screenshot and read text. Windows keeps the L13 plan. The user may override.
+- **Extension library (W4-06):** ADR 0021 is accepted; it records D5, which the lead adopted under the user's delegation. The all-or-nothing policy lock is acceptable for now.
 - **`@` picker (W4-05, V1 F7):** the picker moves to the W4-05 index for file suggestions. The CLI's `file_suggestions` is empty for about 2 s and then lists synced-skill paths that contain account and organization ids.
 - **Language servers in the editor (W4-10):** ADR 0020 is accepted. `happy-dom` is accepted as a test-only dependency. No further live server downloads for now.
 - **Browser pane (S8):**
@@ -502,7 +509,6 @@ Gate green (12/12) at c778747.
 
 Running (wave 3, plus early wave 4):
 - **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
-- **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -566,6 +572,7 @@ Open follow-ups:
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
 - **`@` picker (F7 of [spike-v1.md](research/discovery-2026-11-22/spike-v1.md)):** the V1 fix-forward package moves it to the W4-05 index. Until then a running chat's CLI answers first.
+- **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
