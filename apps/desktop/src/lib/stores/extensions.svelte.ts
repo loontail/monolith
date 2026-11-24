@@ -4,11 +4,35 @@
 // latest `mcp_status` reported them. Shown only; nothing here runs on its own (C4):
 // `viewRead` is called only by an open, visible Extensions view (`McpReads`), the MCP
 // actions only from their buttons.
+//
+// W3-02b: the chat's own extension choices (from `extensionChoicesChanged`, which the chat's
+// history replays), the plugins its account has installed (read once when the tab opens),
+// and the two dialogs a choice may open: a plugin reload Claude Code held ("Apply now" or "At
+// the next start") and the restart for choices only a launch applies. Every change is a click.
 
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import type { ChatEvent, LoadedInit, McpServerView, SessionCatalog } from '$lib/chat/events';
+import {
+  EMPTY_CHOICES,
+  type ChatEvent,
+  type ExtensionChoices,
+  type LoadedInit,
+  type McpServerView,
+  type SessionCatalog,
+} from '$lib/chat/events';
+import { loadedNames, type LoadedNames } from '$lib/extensions/model';
 import { call } from '$lib/runtime';
-import type { CommandError, McpRead, McpSignInEvent, Result, SessionId } from '$lib/runtime';
+import type {
+  CacheImpact,
+  ChoiceAnswer,
+  CommandError,
+  ExtensionChange,
+  InstalledPlugin,
+  McpRead,
+  McpSignInEvent,
+  ReloadWhat,
+  Result,
+  SessionId,
+} from '$lib/runtime';
 import { emptyInit, type SessionPart, type SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
@@ -39,6 +63,39 @@ export class SessionExtensions {
   readonly errors = new SvelteMap<string, CommandError>();
   /** The MCP sign-in of this chat, while its dialog is open. */
   signIn = $state.raw<McpSignIn | null>(null);
+  /** W3-02b: the chat's own extension choices (what its next start writes). */
+  choices = $state.raw<ExtensionChoices>(EMPTY_CHOICES);
+  /** The running process lacks some choices ("Apply now" restarts it). */
+  pending = $state(false);
+  /** The plugins the account has installed (`plugin list --json`), once read; null before. */
+  installed = $state.raw<InstalledPlugin[] | null>(null);
+  installedError = $state.raw<CommandError | null>(null);
+  /** A plugin reload Claude Code held: the dialog asks "Apply now" or "At the next start". */
+  held = $state.raw<CacheImpact | null>(null);
+  /** The restart dialog ("Apply now" for choices only a launch applies) is open. */
+  restartAsk = $state(false);
+  /** Choices with a click on its way (`plugin:<id>`, `skill:<name>`, …). */
+  readonly choosing = new SvelteSet<string>();
+  /** Why the last click of a choice, a reload or the restart failed. */
+  choiceError = $state.raw<CommandError | null>(null);
+  /** A reload or the restart is on its way. */
+  working = $state<ReloadWhat | 'restart' | null>(null);
+  /** What the chat's first init in this window listed (rule 11's "new in this chat" marks). */
+  baseline = $state.raw<LoadedNames | null>(null);
+}
+
+/** The key of a choice in `choosing`. */
+export function choiceKey(change: ExtensionChange): string {
+  switch (change.kind) {
+    case 'plugin':
+      return `plugin:${change.id}`;
+    case 'connectors':
+      return 'connectors';
+    case 'outputStyle':
+      return 'outputStyle';
+    default:
+      return `${change.kind}:${change.name}`;
+  }
 }
 
 export class ExtensionsStore implements SessionPart {
@@ -60,9 +117,113 @@ export class ExtensionsStore implements SessionPart {
     return result.status === 'ok' ? result.data : null;
   }
 
-  /** Turn off / Turn on (`mcp_toggle`), the user's click. Returns the answer, or null. */
+  /**
+   * Turn off / Turn on, the user's click: the server off or on for this chat (W3-02b), and in
+   * the running CLI while `MCP_TOGGLE_LIVE` (`mcp_toggle`). Returns the open view's next read.
+   */
   async toggle(session: LiveSession, server: string, enabled: boolean): Promise<McpRead | null> {
-    return this.#click(session, server, () => this.#ctx.rt().extensions.toggle(session.id, server, enabled));
+    let answer: ChoiceAnswer | null = null;
+    await this.#click(session, server, async () => {
+      const r = await this.#ctx.rt().extensions.toggle(session.id, server, enabled);
+      if (r.status === 'ok') {
+        answer = r.data;
+        this.#took(session, r.data);
+      }
+      return r.status === 'ok' ? { status: 'ok', data: r.data.mcp ?? { asked: false, nextInMs: null } } : r;
+    });
+    return (answer as ChoiceAnswer | null)?.mcp ?? null;
+  }
+
+  /** The chat's choices after an answer (the event that follows says the same). */
+  #took(session: LiveSession, answer: ChoiceAnswer): void {
+    const part = session.parts.extensions;
+    part.choices = answer.choices;
+    part.pending = answer.pending;
+    if (answer.applied === 'held')
+      part.held = answer.cacheImpact ?? { serversAdded: [], serversRemoved: [], lspToolChange: null };
+  }
+
+  /**
+   * One per-chat choice, the user's click (W3-02b). A plugin reload Claude Code holds opens
+   * the held dialog (`part.held`); nothing else happens until the user picks there.
+   */
+  async choose(session: LiveSession, change: ExtensionChange): Promise<ChoiceAnswer | null> {
+    const part = session.parts.extensions;
+    const key = choiceKey(change);
+    if (part.choosing.has(key)) return null;
+    part.choosing.add(key);
+    part.choiceError = null;
+    const result = await call(() => this.#ctx.rt().extensions.choose(session.id, change));
+    part.choosing.delete(key);
+    if (result.status === 'error') {
+      part.choiceError = result.error;
+      return null;
+    }
+    this.#took(session, result.data);
+    return result.data;
+  }
+
+  /** The installed plugins, read when an Extensions view opens (once per open). */
+  async loadInstalled(session: LiveSession): Promise<void> {
+    const part = session.parts.extensions;
+    const result = await call(() => this.#ctx.rt().extensions.plugins(session.id));
+    if (result.status === 'error') {
+      part.installedError = result.error;
+      return;
+    }
+    part.installedError = null;
+    part.installed = result.data;
+  }
+
+  /** Reload, the user's click (plugins hold: a reload that costs the cache asks first). */
+  async reload(session: LiveSession, what: ReloadWhat): Promise<boolean> {
+    return this.#reload(session, what, what === 'plugins');
+  }
+
+  async #reload(session: LiveSession, what: ReloadWhat, hold: boolean): Promise<boolean> {
+    const part = session.parts.extensions;
+    if (part.working) return false;
+    part.working = what;
+    part.choiceError = null;
+    const result = await call(() => this.#ctx.rt().extensions.reload(session.id, what, hold));
+    part.working = null;
+    if (result.status === 'error') {
+      part.choiceError = result.error;
+      return false;
+    }
+    if (result.data.held)
+      part.held = result.data.cacheImpact ?? { serversAdded: [], serversRemoved: [], lspToolChange: null };
+    return true;
+  }
+
+  /**
+   * The held dialog's answer, the user's click: "Apply now" reloads without the hold (the next
+   * message re-reads the conversation without its cache); "At the next start" leaves it there.
+   */
+  async answerHeld(session: LiveSession, now: boolean): Promise<void> {
+    const part = session.parts.extensions;
+    if (!now) {
+      part.held = null;
+      return;
+    }
+    if (await this.#reload(session, 'plugins', false)) part.held = null;
+  }
+
+  /** "Apply now" for choices only a launch applies: the restart dialog's click. */
+  async restart(session: LiveSession): Promise<boolean> {
+    const part = session.parts.extensions;
+    if (part.working) return false;
+    part.working = 'restart';
+    part.choiceError = null;
+    const result = await call(() => this.#ctx.rt().extensions.restart(session.id));
+    part.working = null;
+    if (result.status === 'error') {
+      part.choiceError = result.error;
+      return false;
+    }
+    part.restartAsk = false;
+    part.pending = false;
+    return true;
   }
 
   /** Reconnect (`mcp_reconnect`), the user's click. */
@@ -141,9 +302,27 @@ export class ExtensionsStore implements SessionPart {
       case 'init':
         part.loaded = event.loaded;
         part.initAt = event.ts;
+        part.baseline ??= loadedNames(event.loaded, event.mcpServers);
         break;
       case 'catalog':
         part.catalog = event.catalog;
+        break;
+      case 'extensionChoices':
+        part.choices = event.choices;
+        part.pending = event.pending;
+        break;
+      case 'processStarted':
+        // A launch writes every choice: nothing is pending for the new process.
+        part.pending = false;
+        break;
+      case 'extensionsReloaded':
+        if (event.what === 'plugins' && !event.held) part.pending = false;
+        if (event.what === 'outputStyles' && part.catalog && event.outputStyles)
+          part.catalog = {
+            ...part.catalog,
+            outputStyle: event.outputStyle,
+            outputStyles: event.outputStyles,
+          };
         break;
       case 'mcpStatus':
         part.servers = event.servers;

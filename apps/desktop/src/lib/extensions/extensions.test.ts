@@ -400,7 +400,7 @@ describe('the rows and their actions', () => {
       mayApplyUnknown: false,
     };
     const marks = marksOf(view);
-    expect(marks).toEqual({ mcpRestricted: true, extensionsReadOnly: true });
+    expect(marks).toEqual({ mcpRestricted: true, extensionsReadOnly: true, rulesOnly: false });
     expect(rowActions(row('org-search'), marks, true).turnOff).toBe(false);
     expect(rowActions(row('plugin:issue-kit:tracker'), marks, true).turnOff).toBe(false);
     expect(rowActions(row('issues'), marks, true).turnOff).toBe(true);

@@ -8,6 +8,7 @@ pub mod adapter;
 pub mod capabilities;
 pub mod error;
 pub mod events;
+pub mod extensions;
 pub mod ids;
 pub mod interaction;
 pub mod model;
@@ -27,6 +28,7 @@ pub use capabilities::{
 };
 pub use error::{CoreError, Result};
 pub use events::{Event, EventKind, EventSource, Persistence};
+pub use extensions::{ExtensionChange, ExtensionChoices, SkillState};
 pub use ids::{
     ItemId, ProfileId, ProjectId, ProviderId, RequestId, RootId, SessionId, TaskId, Timestamp, TurnId, WorktreeId,
 };

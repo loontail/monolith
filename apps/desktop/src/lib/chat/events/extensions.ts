@@ -95,10 +95,80 @@ export interface SessionCatalog {
   fastModeState: string | null;
 }
 
+/** How a skill is offered in one chat (the CLI's `skillOverrides` states; W3-02b). */
+export type SkillState = 'on' | 'name-only' | 'user-invocable-only' | 'off';
+
+export const SKILL_STATES: readonly SkillState[] = ['on', 'name-only', 'user-invocable-only', 'off'];
+
+/**
+ * A chat's own extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"):
+ * restrictions and selections of what the account has, written into each launch's settings.
+ */
+export interface ExtensionChoices {
+  /** Plugins off (false) or on (true) for this chat, by id (`name@marketplace`). */
+  plugins: Readonly<Record<string, boolean>>;
+  skills: Readonly<Record<string, SkillState>>;
+  /** MCP servers off for this chat (true: a project `.mcp.json` server). */
+  serversOff: Readonly<Record<string, boolean>>;
+  connectorsOff: boolean;
+  agentsOff: readonly string[];
+  outputStyle: string | null;
+}
+
+export const EMPTY_CHOICES: Readonly<ExtensionChoices> = Object.freeze({
+  plugins: {},
+  skills: {},
+  serversOff: {},
+  connectorsOff: false,
+  agentsOff: [],
+  outputStyle: null,
+});
+
+/** A chat's choices from an event or an answer (unknown entries dropped). */
+export function choicesOf(v: Value | undefined): ExtensionChoices {
+  const o = obj(v);
+  if (!o) return EMPTY_CHOICES;
+  const record = <T>(raw: Value | undefined, keep: (x: Value) => T | null): Record<string, T> => {
+    const r = obj(raw);
+    const out: Record<string, T> = {};
+    if (r)
+      for (const [k, x] of Object.entries(r)) {
+        const kept = keep(x);
+        if (kept !== null) out[k] = kept;
+      }
+    return out;
+  };
+  return {
+    plugins: record(o.plugins, (x) => (typeof x === 'boolean' ? x : null)),
+    skills: record(o.skills, (x) => (SKILL_STATES.includes(x as SkillState) ? (x as SkillState) : null)),
+    serversOff: record(o.serversOff, (x) => (typeof x === 'boolean' ? x : null)),
+    connectorsOff: o.connectorsOff === true,
+    agentsOff: strings(o.agentsOff),
+    outputStyle: str(o.outputStyle),
+  };
+}
+
 export type ExtensionsEvent =
   | { type: 'commands'; commands: SlashCommand[] }
   | { type: 'mcpStatus'; servers: McpServerView[]; trigger: string | null }
-  | { type: 'catalog'; catalog: SessionCatalog };
+  | { type: 'catalog'; catalog: SessionCatalog }
+  /** W3-02b: the chat's choices after a click; `applied`: `now`, `nextStart` or `held`. */
+  | {
+      type: 'extensionChoices';
+      choices: ExtensionChoices;
+      applied: string;
+      pending: boolean;
+      kind: string | null;
+      name: string | null;
+    }
+  /** W3-02b: a Reload, or the held dialog's "Apply now"; output styles bring their list. */
+  | {
+      type: 'extensionsReloaded';
+      what: string;
+      held: boolean;
+      outputStyle: string | null;
+      outputStyles: string[] | null;
+    };
 
 const bool = (v: Obj | null, key: string): boolean | null =>
   typeof v?.[key] === 'boolean' ? (v[key] as boolean) : null;
@@ -215,5 +285,22 @@ export const extensionParsers: EventParsers<ExtensionsEvent> = {
       outputStyles: strings(p.availableOutputStyles),
       fastModeState: str(p.fastModeState),
     },
+  }),
+  extensionChoicesChanged: ({ p, base }) => ({
+    ...base,
+    type: 'extensionChoices',
+    choices: choicesOf(p.choices),
+    applied: text(p.applied) || 'nextStart',
+    pending: p.pending === true,
+    kind: str(p.kind),
+    name: str(p.name),
+  }),
+  extensionsReloaded: ({ p, base }) => ({
+    ...base,
+    type: 'extensionsReloaded',
+    what: text(p.what),
+    held: p.held === true,
+    outputStyle: str(p.outputStyle),
+    outputStyles: Array.isArray(p.availableOutputStyles) ? strings(p.availableOutputStyles) : null,
   }),
 };
