@@ -6,6 +6,7 @@ import type { Value } from '$lib/ipc/client';
 import { imageRef, type ImageRef } from './attachments';
 import { list, num, obj, str, text } from './read';
 import type { EventParser, EventParsers } from './registry';
+import { answerReportOf, type AnswerReport } from './usage';
 
 export interface MessageAttachment {
   kind: 'image' | 'file';
@@ -47,6 +48,8 @@ export type ConversationEvent =
       parent: string | null;
       /** An interrupt cut the block: this is the text so far (`aborted`). */
       interrupted: boolean;
+      /** The structured copy of a typed `/context` or `/usage` answer (shown as a table). */
+      report: AnswerReport | null;
     }
   | {
       type: 'thinking';
@@ -69,6 +72,8 @@ export type ConversationEvent =
       totalCostUsd: number | null;
       usage: TokenUsage;
       contextTokens: number | null;
+      /** The context window of the main model (its `modelUsage` row), when known. */
+      contextWindow: number | null;
       /** Messages that wait for turns of their own (BT-09): the chat goes on working. */
       queuedTurns: number;
     }
@@ -93,8 +98,11 @@ export type ConversationEvent =
       fallbackModel: string | null;
       message: string;
     }
-  /** Stop dropped these queued messages (their `userPrompt` item ids, BT-09). */
-  | { type: 'cancelled'; itemIds: string[] }
+  /**
+   * These queued messages were dropped (their `userPrompt` item ids): by Stop (BT-09, no
+   * `reason`), or withdrawn by the user's Take back or Send now (W3-08: the bubble goes).
+   */
+  | { type: 'cancelled'; itemIds: string[]; reason: 'takenBack' | 'sendNow' | null }
   /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
@@ -158,6 +166,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     text: text(p.text),
     parent,
     interrupted: p.interrupted === true,
+    report: parent === null ? answerReportOf(p) : null,
   }),
   agentThinking: ({ p, base, event, parent }) => ({
     ...base,
@@ -187,6 +196,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
         thinking: num(u.thinking) ?? 0,
       },
       contextTokens: num(p.contextTokens),
+      contextWindow: num(p.contextWindow),
       queuedTurns: num(p.queuedTurns) ?? 0,
     };
   },
@@ -225,6 +235,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     ...base,
     type: 'cancelled',
     itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
+    reason: p.reason === 'takenBack' || p.reason === 'sendNow' ? p.reason : null,
   }),
   messagesRetracted: ({ p, base }) => ({
     ...base,

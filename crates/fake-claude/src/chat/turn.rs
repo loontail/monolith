@@ -20,7 +20,10 @@ pub(super) const KNOBS: &[Knob] = &[
 
 const INPUT_PRICE: f64 = 3.0 / 1_000_000.0;
 const OUTPUT_PRICE: f64 = 15.0 / 1_000_000.0;
-const CACHE_READ: u64 = 40;
+/// What every model call reads from the prompt cache before the conversation: the system
+/// prompt, the tools, MCP, memory files, skills and agents (W3-05: the categories
+/// `get_context_usage` reports). The conversation's own tokens add to it turn by turn.
+pub(super) const CACHE_START: u64 = 16_842;
 /// `ModelUsage.contextWindow` and `maxOutputTokens` of the fake's models.
 const CONTEXT_WINDOW: u64 = 200_000;
 const MAX_OUTPUT_TOKENS: u64 = 64_000;
@@ -110,13 +113,18 @@ impl Chat {
     }
 
     /// Adds a model call's tokens to the process totals of the current model.
-    fn charge(&mut self, input: u64, output: u64, thinking: u64, cost: f64) {
+    fn charge(&mut self, input: u64, output: u64, thinking: u64, cache_read: u64, cost: f64) {
         let t = self.model_usage.entry(self.s.model.clone()).or_default();
         t.input += input;
         t.output += output;
         t.thinking += thinking;
-        t.cache_read += if input > 0 { CACHE_READ } else { 0 };
+        t.cache_read += cache_read;
         t.cost += cost;
+    }
+
+    /// The input tokens of the process so far, all models (`/compact`'s `pre_tokens`).
+    pub(super) fn input_total(&self) -> u64 {
+        self.model_usage.values().map(|t| t.input).sum()
     }
 
     /// `result.modelUsage`: the process totals per model (cumulative, TS:5355-5382).
@@ -194,7 +202,7 @@ impl Chat {
                     let delta = 40 + 7 * n as u64;
                     estimate += delta;
                     acc.thinking += delta;
-                    self.charge(0, delta, delta, 0.0);
+                    self.charge(0, delta, delta, 0, 0.0);
                     let mut frame = json!({ "type": "system", "subtype": "thinking_tokens", "estimated_tokens": estimate, "estimated_tokens_delta": delta, "uuid": self.s.uuid(), "session_id": self.s.session_id });
                     if let Some(u) = &self.answering {
                         frame["user_message_uuid"] = json!(u);
@@ -280,9 +288,12 @@ impl Chat {
         acc.output += output_tokens;
         let cost = input_tokens as f64 * INPUT_PRICE + output_tokens as f64 * OUTPUT_PRICE;
         self.cost_total += cost;
-        self.charge(input_tokens, output_tokens, 0, cost);
+        // The conversation so far is read from the cache (it grows turn by turn).
+        let cache_read = self.conversation;
+        acc.cache_read += cache_read;
+        self.charge(input_tokens, output_tokens, 0, cache_read, cost);
         let message = self.s.assistant_message(json!([]), stop_reason, text_len);
-        let usage = json!({ "input_tokens": input_tokens, "output_tokens": output_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ });
+        let usage = json!({ "input_tokens": input_tokens, "output_tokens": output_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cache_read });
         let mut start_usage = usage.clone();
         start_usage["output_tokens"] = json!(placeholder(output_tokens));
         let mut start = message.clone();
@@ -323,12 +334,13 @@ impl Chat {
             }
         }
         let call_output = output_tokens + (acc.thinking - thinking_before);
+        self.last_context = input_tokens + cache_read + call_output;
         // shape: the API's `message_delta.usage` (protocol.md §1.5): the real output count of
         // the call, with the input and cache counts beside it.
         let delta_usage = if legacy {
             json!({ "output_tokens": call_output })
         } else {
-            json!({ "input_tokens": input_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ, "output_tokens": call_output })
+            json!({ "input_tokens": input_tokens, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cache_read, "output_tokens": call_output })
         };
         self.stream(json!({ "type": "message_delta", "delta": { "stop_reason": stop_reason, "stop_sequence": null }, "usage": delta_usage }));
         self.stream(json!({ "type": "message_stop" }));
@@ -410,7 +422,7 @@ impl Chat {
             "num_turns": acc.calls,
             "stop_reason": if subtype == "success" && !is_error { json!("end_turn") } else { Value::Null },
             "total_cost_usd": (self.cost_total * 1_000_000.0).round() / 1_000_000.0,
-            "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": CACHE_READ * u64::from(acc.calls), "output_tokens_details": { "thinking_tokens": acc.thinking } },
+            "usage": { "input_tokens": acc.input, "output_tokens": acc.output + acc.thinking, "cache_creation_input_tokens": 0, "cache_read_input_tokens": acc.cache_read, "output_tokens_details": { "thinking_tokens": acc.thinking } },
             "modelUsage": model_usage,
             "permission_denials": acc.denials,
         });
@@ -447,13 +459,35 @@ impl Chat {
         let mut acc = Acc::default();
         self.s.prompt_id = Some(self.s.uuid());
         self.s.record_user(&prompt);
+        if self.prompts.len() >= 50 {
+            self.prompts.remove(0);
+        }
+        self.prompts.push(prompt.clone());
         if prompt.trim() == "/clear" {
+            self.goal = None;
             self.clear_conversation(&acc, started);
+            return None;
+        }
+        if let Some(focus) = super::scenarios::command(&prompt, "compact") {
+            self.compact(focus, &acc, started);
+            return None;
+        }
+        if let Some(text) = self.local_report(&prompt) {
+            self.in_turn = false;
+            let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
+            emit(&r);
+            self.answering = None;
+            (self.echo_stream, self.echo_assistant) = (false, false);
+            if self.queue.is_empty() {
+                self.session_state("idle");
+            }
             return None;
         }
         self.s.fire("UserPromptSubmit", json!({ "prompt": prompt }));
         let lower = prompt.to_lowercase();
         let outcome = self.script(&lower, &prompt, &mut acc);
+        // What the turn added to the conversation is read from the cache from now on.
+        self.conversation += acc.input + acc.output + acc.thinking;
         self.in_turn = false;
         self.running = None;
         let code = lower.contains("bye").then_some(0);
@@ -517,6 +551,7 @@ impl Chat {
         let next = if self.clear_id_other { self.s.rng.uuid() } else { reset_id.clone() };
         log("conversation_reset", json!({ "new_conversation_id": reset_id, "next_session_id": next }));
         self.s.reset_with(next);
+        self.conversation = CACHE_START;
         self.in_turn = false;
         let r = self.result(acc, "success", false, "", vec![], started, "completed");
         emit(&r);
@@ -528,6 +563,11 @@ impl Chat {
     }
 
     fn script(&mut self, lower: &str, prompt: &str, acc: &mut Acc) -> Result<Ending, Stop> {
+        // `/recap` and `/goal`: the command's own reply, one model call.
+        if let Some(text) = self.command_reply(prompt) {
+            self.model_call(acc, vec![json!({ "type": "text", "text": text })], "end_turn", 4)?;
+            return Ok(Ending::Done(text));
+        }
         if lower.contains("apierror") {
             return Ok(Ending::ApiError);
         }
@@ -583,6 +623,8 @@ pub(super) struct Acc {
     output: u64,
     /// Thinking tokens of the turn (estimated as the frames said).
     thinking: u64,
+    /// Cache reads of the turn's model calls.
+    cache_read: u64,
     /// An interrupt cut a model call's stream (`terminal_reason` `aborted_streaming`; else
     /// `aborted_tools`).
     aborted_streaming: bool,

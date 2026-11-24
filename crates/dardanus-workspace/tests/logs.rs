@@ -1,0 +1,121 @@
+//! No paths or file contents in logs (brief §9.2, §9.4, §9.5; ide I15): every operation of
+//! the service runs, allowed and denied, with a capturing subscriber at TRACE for every
+//! target, and the capture may not hold a path, a file name, a byte of content or a token.
+//! Its own test binary, so the global subscriber sees the watcher threads too.
+
+#![cfg(windows)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use common::{SECRET, corpus, mklink_j, write};
+use dardanus_core::workspace::RootKind;
+use dardanus_workspace::RootSpec;
+
+#[derive(Clone, Default)]
+struct Capture(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Capture {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn no_path_name_content_or_token_is_logged() {
+    let capture = Capture::default();
+    let writer = capture.clone();
+    // TRACE for everything, with the directives the shell adds (as logging.rs does).
+    let mut filter = tracing_subscriber::EnvFilter::new("trace");
+    for d in dardanus_workspace::LOG_DIRECTIVES {
+        filter = filter.add_directive(d.parse().unwrap());
+    }
+    tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(move || writer.clone()).init();
+    tracing::info!("capture works");
+
+    let c = corpus();
+    let r = &c.root.id;
+    let name = "zq-secret-name-91c2";
+    write(&c.proj.join(format!("{name}.txt")), &format!("{SECRET}\nline two\n"));
+    write(&c.proj.join(format!("{name}.csv")), &format!("a,b\n{SECRET},2\n"));
+    write(
+        &c.proj.join(format!("{name}.svg")),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#,
+    );
+    mklink_j(&c.proj.join(format!("{name}-out")), &c.outside);
+    let file = format!("{name}.txt");
+
+    let seen = Arc::new(Mutex::new(0usize));
+    let counter = Arc::clone(&seen);
+    let watch = c.ws.watch(r, Arc::new(move |_| *counter.lock().unwrap() += 1)).unwrap();
+    let _ = c.ws.list(r, "");
+    let _ = c.ws.list(r, &format!("{name}-out"));
+    let _ = c
+        .ws
+        .stat(r, &[file.clone(), ".credentials.json".into(), "missing.txt".into(), format!("{name}-out/secret.txt")]);
+    let _ = c.ws.read_text(r, &file, None);
+    let _ = c.ws.read_text(r, &file, Some("windows-1251"));
+    let _ = c.ws.read_text(r, &file, Some("no-such-label"));
+    let _ = c.ws.read_text(r, ".credentials.json", None);
+    let _ = c.ws.read_text(r, "CON.txt", None);
+    let _ = c.ws.read_range(r, &file, 0, 8);
+    let _ = c.ws.line_index(r, &file);
+    let _ = c.ws.read_lines(r, &file, 0, 2);
+    let _ = c.ws.table_page(r, &format!("{name}.csv"), 0, 5);
+    let _ =
+        c.ws.resolve_paths(&c.scope, &[c.proj.join(&file).to_string_lossy().into_owned(), r"\\host\share\x".into()]);
+    let cap = c.ws.capability(r, &file).unwrap();
+    let mut served = c.ws.open_capability(&cap).unwrap();
+    let _ = std::io::Read::read_to_end(&mut served.file, &mut Vec::new());
+    c.ws.revoke_capability(&cap);
+    let token = c.root.file_base.split('/').nth(4).unwrap().to_string();
+    let mut svg = c.ws.open_token(&token, &format!("{name}.svg")).unwrap();
+    let _ = dardanus_workspace::thumb::render(&svg.name.clone(), &mut svg.file, svg.size, 64);
+    let _ = c.ws.open_token(&token, ".credentials.json");
+    let _ =
+        c.ws.add_root(RootSpec { kind: RootKind::Project, path: c.home.clone(), scope: "x".into(), read_only: false });
+    let _ = c.ws.add_root(RootSpec {
+        kind: RootKind::Project,
+        path: c.base.join("missing"),
+        scope: "x".into(),
+        read_only: false,
+    });
+    write(&c.proj.join(format!("{name}-2.txt")), SECRET);
+    write(&c.proj.join(".git").join("HEAD"), "ref: x\n");
+    std::thread::sleep(Duration::from_millis(400));
+    c.ws.unwatch(watch);
+    c.ws.forget_scope(&c.scope);
+    std::thread::sleep(Duration::from_millis(100));
+
+    let text = String::from_utf8_lossy(&capture.0.lock().unwrap()).into_owned();
+    assert!(text.contains("capture works"), "the capture is not wired: {text}");
+    assert!(*seen.lock().unwrap() > 0, "the watcher ran");
+    let base = c.base.to_string_lossy().into_owned();
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    for needle in [
+        base.as_str(),
+        &base.replace('\\', "/"),
+        name,
+        SECRET,
+        "line two",
+        &token,
+        &cap,
+        ".credentials.json",
+        "proj",
+        "outside",
+    ] {
+        assert!(!text.contains(needle), "the log holds {needle:?}:\n{text}");
+    }
+    if user.len() > 3 {
+        assert!(!text.to_lowercase().contains(&user.to_lowercase()), "the log holds the user name:\n{text}");
+    }
+    eprintln!("captured log ({} lines):\n{text}", text.lines().count());
+}

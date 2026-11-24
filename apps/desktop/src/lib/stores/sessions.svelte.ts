@@ -45,6 +45,7 @@ import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
 import { HomeStore, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
+import { UsageStore } from './usage.svelte';
 import type { InitInfo, SessionAction, SessionPart, SessionsContext } from './sessionParts';
 
 export type { CardEntry } from './cards.svelte';
@@ -189,7 +190,13 @@ export interface SessionHooks {
    */
   patchSession(
     id: SessionId,
-    patch: { status?: SessionStatus; title?: string; openInteractions?: number; ts?: number },
+    patch: {
+      status?: SessionStatus;
+      title?: string;
+      openInteractions?: number;
+      ts?: number;
+      archived?: boolean;
+    },
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
   projectOf(id: SessionId): ProjectId | null;
@@ -218,6 +225,7 @@ export class SessionsStore {
   readonly extensions: ExtensionsStore;
   readonly alerts: AlertsStore;
   readonly bypass: BypassStore;
+  readonly usage: UsageStore;
 
   readonly #rt: () => Runtime;
   readonly #hooks: SessionHooks;
@@ -251,7 +259,16 @@ export class SessionsStore {
     this.extensions = new ExtensionsStore();
     this.alerts = new AlertsStore();
     this.bypass = new BypassStore(ctx, (id, mode) => this.options.setPermissionMode(id, mode));
-    this.#parts = [this.cards, this.bypass, this.options, this.activity, this.extensions, this.alerts];
+    this.usage = new UsageStore(ctx);
+    this.#parts = [
+      this.cards,
+      this.bypass,
+      this.options,
+      this.activity,
+      this.extensions,
+      this.alerts,
+      this.usage,
+    ];
   }
 
   get available(): boolean {
@@ -494,6 +511,17 @@ export class SessionsStore {
     } finally {
       session.sending = false;
     }
+  }
+
+  /**
+   * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
+   * Clear), sent on that click as the user's visible message. The draft stays as it is; a
+   * refusal shows like a send's, and the trust gate continues this same text.
+   */
+  async sendText(id: SessionId, text: string): Promise<boolean> {
+    const session = this.#ensure(id);
+    if (session.pending || session.sending || text.trim() === '') return false;
+    return this.#send(session, text, [], 'retry');
   }
 
   editDraft(id: SessionId, text: string): void {

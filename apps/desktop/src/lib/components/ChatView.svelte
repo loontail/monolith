@@ -22,6 +22,7 @@
   import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
+  import QueuedActions from './chat/lifecycle/QueuedActions.svelte';
   import TodoCard from './chat/TodoCard.svelte';
   import VirtualList from './chat/VirtualList.svelte';
 
@@ -141,7 +142,11 @@
                   <Clock class="size-3" />{t('chat.queued')}
                 </p>
               {/if}
-              <UserBubble item={r.item} />
+              <UserBubble item={r.item}>
+                {#snippet actions()}
+                  {#if live}<QueuedActions item={r.item} session={live} />{/if}
+                {/snippet}
+              </UserBubble>
             </div>
           {:else if r.kind === 'tail'}
             {#if live}

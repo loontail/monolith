@@ -4,7 +4,9 @@
 import type { ProfileId, ProjectId } from '$lib/runtime/types';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
+import ContextRing from '../usage/ContextRing.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
+import GoalChip from '../chat/lifecycle/GoalChip.svelte';
 import AccountChip from './AccountChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
@@ -21,8 +23,16 @@ export interface HomeChipProps {
   profileId: ProfileId | null;
 }
 
-/** The chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…"). */
-export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [{ id: 'account', component: AccountChip }];
+/**
+ * The context ring right after the option chips (W3-05: the last turn's usage, no request);
+ * the chat's own account, read-only (W2-07a; W3-04 adds "Continue in another account…").
+ */
+export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
+  { id: 'context', component: ContextRing },
+  { id: 'account', component: AccountChip },
+  // W3-08: the goal a typed `/goal` set, with Clear.
+  { id: 'goal', component: GoalChip },
+];
 
 export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [
   // W2-11: new chat in a worktree, with its base branch (brief 8.3).

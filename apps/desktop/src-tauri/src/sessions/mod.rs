@@ -36,11 +36,14 @@ use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
 pub(crate) mod bypass;
+mod export;
 pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
+pub(crate) mod manage;
 pub(crate) mod options;
 pub(crate) mod tasks;
+pub(crate) mod usage;
 
 use lifecycle::{open_or_reopen, title_from};
 use options::{ChatOptions, ModelCatalog, ModelInfo, load_options, models_key, save_options};
@@ -156,6 +159,13 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
             tracing::warn!(error = %err, "cannot keep the model catalog");
         }
     }
+    if e.kind == EventKind::Other("accountPlan".into())
+        && let Some(plan) = e.payload["plan"].as_str()
+    {
+        // The plan the CLI reported for this account: a hint for the kind the user
+        // confirms in Settings › Accounts (W3-04). Nothing else of `account` arrives.
+        crate::accounts::note_plan(rt, live.chat.profile_id(), plan, e.ts);
+    }
     if e.kind == EventKind::Other("foldersChanged".into())
         && let Ok(folders) = serde_json::from_value::<Vec<String>>(e.payload["folders"].clone())
     {
@@ -164,6 +174,10 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         let mut o = load_options(rt, &live.id);
         o.add_dirs = (!folders.is_empty()).then_some(folders);
         save_options(rt, &live.id, &o);
+    }
+    if e.kind == EventKind::RateLimitUpdated || e.kind == EventKind::Other("planUsageReported".into()) {
+        // The profile's plan limits (W3-05): they inform only, nothing picks an account.
+        usage::remember_limits(rt, live.chat.profile_id(), &e);
     }
     if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
         // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
@@ -295,7 +309,11 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
     live
 }
 
-/// Renames a chat (1-200 printable characters).
+/// Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
+/// stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+/// an open chat publishes it through its pipeline after its running CLI got the title as
+/// its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
+/// this run gets it in its event log (and on a view's waiting channel).
 #[tauri::command]
 #[specta::specta]
 pub async fn chat_rename(
@@ -308,14 +326,43 @@ pub async fn chat_rename(
     if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
         return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = rt.db()?;
-        db.get_session(&session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-        db.set_session_title(&session_id, &title)?;
-        Ok(())
-    })
-    .await
-    .map_err(CommandError::join)?
+    let title = dardanus_adapter_claude::stream::clean_text(&title);
+    if title.is_empty() {
+        return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
+    }
+    {
+        let rt = Arc::clone(&rt);
+        let (id, title) = (session_id.clone(), title.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+            let db = rt.db()?;
+            db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            db.set_session_title(&id, &title)?;
+            Ok(())
+        })
+        .await
+        .map_err(CommandError::join)??;
+    }
+    if let Some(live) = rt.sessions.find(&session_id) {
+        live.chat.rename(&title).await.map_err(CommandError::from_core)?;
+        return Ok(());
+    }
+    let payload = serde_json::json!({ "title": title, "source": "user", "cli": false });
+    tauri::async_runtime::spawn_blocking(move || record_closed(&rt, &session_id, "chatRenamed", payload))
+        .await
+        .map_err(CommandError::join)?
+}
+
+/// An app event of a chat that is not open in this run: stored in its log, and sent to a
+/// view whose channel waits for the chat (BT-01).
+fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::Value) -> Result<(), CommandError> {
+    let mut e = Event::new(id.clone(), now(), EventKind::Other(kind.into()), dardanus_core::EventSource::App, payload);
+    rt.db()?.append_event(&mut e)?;
+    if let Some(channel) = lock(&rt.sessions.waiting).get(id)
+        && channel.send(vec![e]).is_err()
+    {
+        tracing::debug!(session = %id, "the waiting view is gone");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -355,6 +402,11 @@ mod tests {
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",
             ".chat.read(",
+            ".chat.rename(",
+            ".chat.send_now(",
+            ".chat.check_plan_usage(",
+            ".chat.view_reads(",
+            "ViewOpen::visible(",
             ".handle.send_input(",
             ".handle.interrupt(",
             ".handle.stop(",
@@ -365,7 +417,6 @@ mod tests {
             ".chat.background(",
             ".chat.task_output(",
             ".chat.cancel_queued(",
-            "ViewOpen::visible(",
             ".chat.set_bypass_opt_in(",
         ];
         let sources = production_sources();

@@ -51,7 +51,13 @@ describe('slots (W2-00b)', () => {
       'stop',
       'worktreeOpenFolder',
       'worktreeRemove',
+      'continueAccount',
+      'terminal',
+      // W3-08: the lifecycle part of the chat menu.
+      'lifecycle',
     ]);
+    // W3-04: the account avatar leads each chat row.
+    expect(CHAT_ROW_SLOTS.leading.map((e) => e.id)).toEqual(['account']);
     // W2-11 registers its parts through the slots only.
     expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);
     expect(HEADER_BADGES.map((e) => e.id)).toEqual(['worktreeBranch', 'bypass']);

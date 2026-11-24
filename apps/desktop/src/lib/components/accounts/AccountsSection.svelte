@@ -2,7 +2,10 @@
   // Settings › Accounts (docs/design/ui-sessions.md 1, brief 5.4): each account with its
   // sign-in state and its actions. Accounts are identities: nothing here is offered because
   // of a limit or an error (hard constraint 5). No e-mail is shown. Badges after the label
-  // come from the account-row slot (./slots.ts).
+  // come from the account-row slot (./slots.ts). W3-04: each account's kind, confirmed by
+  // the user with the plan as a hint (and the ZDR and HIPAA answers of an organization),
+  // and the folder rules.
+  import Building from '@lucide/svelte/icons/building-2';
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import LogOut from '@lucide/svelte/icons/log-out';
@@ -22,6 +25,7 @@
     expiresSoon,
     labelProblem,
     MAX_LABEL,
+    planLabel,
   } from '$lib/accounts/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -30,6 +34,8 @@
   import { cn } from '$lib/utils';
   import IconButton from '../IconButton.svelte';
   import ProfileAvatar from '../ProfileAvatar.svelte';
+  import AccountKindDialog from './AccountKindDialog.svelte';
+  import FolderRules from './FolderRules.svelte';
   import { ACCOUNT_ROW_BADGES, type AccountRowProps } from './slots';
 
   let { badges = ACCOUNT_ROW_BADGES }: { badges?: Slot<AccountRowProps> } = $props();
@@ -43,6 +49,28 @@
   let editColor = $state('');
   let signingOut = $state<ProfileView | null>(null);
   let removing = $state<ProfileView | null>(null);
+  let kindFor = $state<ProfileView | null>(null);
+
+  // The plans the CLI reported since the app started reach the list when it opens (a read).
+  $effect(() => {
+    void accounts.loadViews();
+  });
+
+  /** "Organization · Team · zero data retention", or "Kind not confirmed · Detected: Max". */
+  function kindLine(view: ProfileView): string {
+    const plan = planLabel(view.account.plan);
+    const kind = view.account.kind;
+    if (!kind) {
+      const parts = [t('account.kind.unknown')];
+      if (plan) parts.push(t('account.kind.detected', { plan }));
+      return parts.join(' · ');
+    }
+    const parts = [t(kind === 'organization' ? 'account.kind.organization' : 'account.kind.personal')];
+    if (plan) parts.push(plan);
+    if (kind === 'organization' && view.account.zdr) parts.push(t('account.kind.zdrShort'));
+    if (kind === 'organization' && view.account.hipaa) parts.push(t('account.kind.hipaaShort'));
+    return parts.join(' · ');
+  }
 
   /** A date with its year only when that is not this year. */
   const date = (ms: number) => {
@@ -135,6 +163,18 @@
               {view.message}
             </p>
           {/if}
+          {#if !view.removed}
+            <p
+              class={cn(
+                'mt-0.5 flex items-center gap-1 truncate text-[11.5px]',
+                view.account.kind ? 'text-muted-foreground' : 'text-faint',
+              )}
+              data-account-kind={view.account.kind ?? 'unknown'}
+            >
+              {#if view.account.kind === 'organization'}<Building class="size-3 shrink-0" />{/if}
+              <span class="truncate">{kindLine(view)}</span>
+            </p>
+          {/if}
           {#if view.sameAccountAs.length > 0}
             <p class="mt-0.5 truncate text-[11.5px] text-state-attention">
               {t('account.sameAs', {
@@ -145,6 +185,11 @@
         </div>
 
         {#if live && !view.removed}
+          {#if !view.account.kind && state === 'signedIn'}
+            <Button size="sm" variant="outline" onclick={() => (kindFor = view)}>
+              {t('account.kind.confirm')}
+            </Button>
+          {/if}
           {#if state !== 'signedIn'}
             <Button
               size="sm"
@@ -169,6 +214,9 @@
               </DropdownMenu.Item>
               <DropdownMenu.Item onSelect={() => startEdit(view)}>
                 <Palette />{t('account.edit')}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item onSelect={() => (kindFor = view)}>
+                <Building />{t('account.kind.menu')}
               </DropdownMenu.Item>
               <DropdownMenu.Separator />
               <DropdownMenu.Item
@@ -225,6 +273,12 @@
     <p class="text-[12.5px] text-faint">{t('settings.accounts.addNote')}</p>
   {/if}
 </div>
+
+{#if live}
+  <FolderRules />
+{/if}
+
+<AccountKindDialog view={kindFor} onClose={() => (kindFor = null)} />
 
 <Dialog.Root
   open={editing !== null}

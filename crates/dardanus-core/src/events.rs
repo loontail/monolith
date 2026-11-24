@@ -84,8 +84,9 @@ pub enum EventKind {
     SessionStateChanged,
     /// The MCP servers' status (`mcp_status`; W3-02a, docs/design/extensions.md).
     McpStatusChanged,
-    /// The context window's use (`get_context_usage`; W3-05).
-    ContextUsageUpdated,
+    /// The context window's use and where it goes, the latest kept (`get_context_usage
+    /// {detail:"summary"}` of an open Usage view; W3-05, docs/design/chat-structured.md §14).
+    ContextUsageReported,
     /// What the chat loaded: agents, output styles, skills (`initialize`; W3-02a).
     SessionCatalogChanged,
     /// Scheduled work: wakeups and crons (W2-10, docs/design/activity.md).
@@ -163,7 +164,7 @@ impl EventKind {
             EventKind::ToolInputProgress => Transient,
             EventKind::SessionStateChanged => Stored,
             EventKind::McpStatusChanged => Stored,
-            EventKind::ContextUsageUpdated => Stored,
+            EventKind::ContextUsageReported => Stored,
             EventKind::SessionCatalogChanged => Stored,
             EventKind::ScheduleChanged => Stored,
             EventKind::PermissionDenied => Stored,
@@ -239,7 +240,7 @@ mod tests {
             (EventKind::ToolInputProgress, "toolInputProgress", Persistence::Transient),
             (EventKind::SessionStateChanged, "sessionStateChanged", Persistence::Stored),
             (EventKind::McpStatusChanged, "mcpStatusChanged", Persistence::Stored),
-            (EventKind::ContextUsageUpdated, "contextUsageUpdated", Persistence::Stored),
+            (EventKind::ContextUsageReported, "contextUsageReported", Persistence::Stored),
             (EventKind::SessionCatalogChanged, "sessionCatalogChanged", Persistence::Stored),
             (EventKind::ScheduleChanged, "scheduleChanged", Persistence::Stored),
             (EventKind::PermissionDenied, "permissionDenied", Persistence::Stored),

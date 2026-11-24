@@ -16,9 +16,11 @@
 //! the observe-only plugin's `Elicitation` hook and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
-//! answer, interrupt, model, mode, effort or Ultracode change, Stop) and the launch the
-//! user started (its `initialize` request and one read-only `get_settings` for the effort
-//! the CLI applies). A model, mode or effort change made while a launch runs waits inside
+//! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
+//! the launch the user started (its `initialize` request and one read-only `get_settings`
+//! for the effort the CLI applies) and a view the user opened (decision D1:
+//! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
+//! finished turn, [`ChatSession::view_reads`]). A model, mode or effort change made while a launch runs waits inside
 //! the same call until the process is ready and then goes out (BT-04); the launch also
 //! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
@@ -55,6 +57,7 @@ use crate::session::{EventBus, FILES_CHECK_MS, SessionOptions, now, remove_runti
 use crate::stream::{self, ControlIn, Signal, StreamMapper};
 use crate::{trust, vendor};
 
+mod actions;
 mod bypass;
 mod control;
 mod init;
@@ -65,7 +68,7 @@ mod tasks;
 pub use bypass::BypassOptIn;
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
-    PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, ViewOpen,
+    PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
 use interactions::{Card, Route};
 use lifecycle::Tail;
@@ -418,6 +421,9 @@ struct Proc {
     initialize_id: String,
     /// The launch's one read-only readback was used ([`ReadGrant::launch`]).
     launch_readback: AtomicBool,
+    /// The turn rate of a Usage view's reads: what was read since which finished turn
+    /// ([`ChatSession::view_reads`], D1).
+    view_reads: Mutex<control::ViewLedger>,
     /// The `capabilities` of this process's latest `system/init` (`None` before the first);
     /// the control client gates subtypes on them.
     capabilities: Mutex<Option<Vec<String>>>,
@@ -473,9 +479,9 @@ struct ChatState {
     cli_busy: bool,
     /// The idle-ceiling note went out for the current hold (once per hold).
     held_noted: bool,
-    /// Uuids of the messages sent while a turn ran that no turn answered yet
-    /// (`session_cancel_queued`).
-    queued: Vec<String>,
+    /// The messages sent while a turn ran that no turn answered yet, oldest first
+    /// (`session_cancel_queued`, W3-08's Send now; [`actions::QueuedMessage`]).
+    queued: Vec<actions::QueuedMessage>,
     last_total_cost: Option<f64>,
     last_activity: Timestamp,
     closed: bool,
@@ -485,6 +491,8 @@ struct ChatState {
     hold_error: bool,
     /// The conversation started in this app run: its first result's total is its cost.
     cost_known: bool,
+    /// Take back and Send now (W3-08, [`actions`]).
+    queue: actions::QueueState,
 }
 
 pub(crate) struct ChatShared {

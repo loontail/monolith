@@ -9,6 +9,7 @@ mod ask;
 mod background;
 mod bash;
 mod big;
+mod commands;
 mod denials;
 mod elicit;
 mod notices;
@@ -20,22 +21,27 @@ mod settings;
 mod skill;
 mod thinking;
 mod todo;
+mod usage;
 mod vanish;
 mod work;
 
 pub(super) use thinking::thinking_omitted;
+pub(super) use usage::capped;
 
 use super::turn::Acc;
 use super::{Chat, Stop};
 use crate::knobs::Knob;
 
 pub(super) use background::Background;
+pub(super) use commands::command;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS].into_iter().flatten()
+    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS, usage::KNOBS, commands::KNOBS]
+        .into_iter()
+        .flatten()
 }
 
 impl Chat {
@@ -121,6 +127,9 @@ impl Chat {
         }
         if lower.contains("classifier") {
             self.classifier_notice();
+        }
+        if lower.contains("limits") {
+            self.plan_limits(notes);
         }
         Ok(())
     }

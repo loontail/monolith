@@ -8,6 +8,7 @@ import { app } from './app';
 import { attachments } from './attachments';
 import { bypass } from './bypass';
 import { cards } from './cards';
+import { lifecycle } from './lifecycle';
 import { chat } from './chat';
 import { composer } from './composer';
 import { notices } from './notices';
@@ -20,6 +21,7 @@ import { sidebar } from './sidebar';
 import { states } from './states';
 import { terminal } from './terminal';
 import { trust } from './trust';
+import { usage } from './usage';
 import { worktrees } from './worktrees';
 
 export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
@@ -42,6 +44,10 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   worktrees,
   // After worktrees: its seeded bypass chat is the worktree chat.
   bypass,
+  // After chat: it adds to m1's seeded history.
+  usage,
+  // W3-08: archived chats, a goal, a queued message; Take back and Send now.
+  lifecycle,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

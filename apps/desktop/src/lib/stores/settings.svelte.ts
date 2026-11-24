@@ -41,6 +41,8 @@ export class SettingsStore {
   defaultProfile = $state<string | null>(null);
   /** "Show thinking summaries" (E1; default on): chats ask for them from their next start. */
   thinkingSummaries = $state(true);
+  /** "Show cost estimates" (W3-05, ux-audit P2-3; default off): the turn footer's estimate. */
+  showCostEstimate = $state(false);
   /** The shell new terminals start (W3-15; 'auto': PowerShell 7, Windows PowerShell, cmd). */
   defaultShell = $state<ShellSetting>('auto');
   /** The last failed save, shown among the title bar warnings until a save succeeds. */
@@ -56,16 +58,18 @@ export class SettingsStore {
   /** Reads the stored values; anything missing, invalid or unreachable keeps the default. */
   async load(): Promise<void> {
     try {
-      const [theme, profile, thinking, shell] = await Promise.all([
+      const [theme, profile, thinking, cost, shell] = await Promise.all([
         this.#api.settingsGet('ui.theme'),
         this.#api.settingsGet('ui.defaultProfile'),
         this.#api.settingsGet('chat.thinkingSummaries'),
+        this.#api.settingsGet('chat.showCostEstimate'),
         this.#api.settingsGet('terminal.defaultShell'),
       ]);
       if (theme.status === 'ok') this.theme = parseTheme(theme.data) ?? DEFAULT_THEME;
       if (profile.status === 'ok' && typeof profile.data === 'string') this.defaultProfile = profile.data;
       if (thinking.status === 'ok' && typeof thinking.data === 'boolean')
         this.thinkingSummaries = thinking.data;
+      if (cost.status === 'ok' && typeof cost.data === 'boolean') this.showCostEstimate = cost.data;
       if (shell.status === 'ok') this.defaultShell = parseShell(shell.data) ?? 'auto';
     } finally {
       this.loaded = true;
@@ -85,6 +89,11 @@ export class SettingsStore {
   setThinkingSummaries(on: boolean): Promise<boolean> {
     this.thinkingSummaries = on;
     return this.#save('chat.thinkingSummaries', on);
+  }
+
+  setShowCostEstimate(on: boolean): Promise<boolean> {
+    this.showCostEstimate = on;
+    return this.#save('chat.showCostEstimate', on);
   }
 
   setDefaultShell(value: ShellSetting): Promise<boolean> {

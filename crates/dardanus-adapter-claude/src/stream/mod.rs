@@ -35,10 +35,11 @@ mod schedule;
 mod system;
 mod tasks;
 mod tools;
+pub mod usage;
 mod user;
 
 pub use checklist::ChecklistItem;
-pub use init::{EFFORT_LEVELS, commands, models};
+pub use init::{EFFORT_LEVELS, account_plan, commands, models};
 pub use schedule::{CRON_MAX_AGE_MS, ScheduledJob, WAKEUP_GRACE_MS};
 pub use tasks::{PROGRESS_FRAME_MS, ProgressFrames, TaskEntry, task_kind};
 pub use tools::tool_kind;
@@ -65,13 +66,39 @@ pub const MAX_INPUT_BYTES: usize = 256 << 10;
 /// stated explicitly: `next`, the CLI's default, reads a message sent during a turn into
 /// that turn after its current tool calls (TS:1809-1813; BT-09, P10).
 pub fn user_message(uuid: &str, content: Vec<Value>) -> Value {
+    user_message_with(uuid, content, Priority::Next)
+}
+
+/// When a user message sent during a running turn reaches Claude (`priority`,
+/// protocol.md §1.3; TS:1809-1813).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Priority {
+    /// The CLI's default: read in the running turn after its current tool calls.
+    Next,
+    /// "Send now" (W3-08): with `origin: human`, the work that can move goes to the
+    /// background and Claude reads the message in the same turn; otherwise the turn is
+    /// interrupted and Claude reads it next (2.1.286+, `interrupt_send_now_v1`).
+    Now,
+}
+
+impl Priority {
+    pub fn wire(self) -> &'static str {
+        match self {
+            Priority::Next => "next",
+            Priority::Now => "now",
+        }
+    }
+}
+
+/// [`user_message`] with an explicit [`Priority`].
+pub fn user_message_with(uuid: &str, content: Vec<Value>, priority: Priority) -> Value {
     json!({
         "type": "user",
         "message": { "role": "user", "content": content },
         "parent_tool_use_id": null,
         "uuid": uuid,
         "origin": { "kind": "human" },
-        "priority": "next"
+        "priority": priority.wire()
     })
 }
 
@@ -333,6 +360,9 @@ pub struct StreamMapper {
     compacting: bool,
     last_usage: Option<Value>,
     context_tokens: Option<u64>,
+    /// The model of the main conversation's latest API response (its `usageUpdated`): the
+    /// `modelUsage` row whose window the turn's `contextWindow` names (W3-05).
+    context_model: Option<String>,
     /// Agent calls launched in the background (`async_launched`, `remote_launched`) whose
     /// task has not ended: task id (the agent id) to the call's tool use id. Kept across
     /// processes, so a notification without `tool_use_id` still finds its call.
@@ -384,6 +414,7 @@ impl StreamMapper {
             compacting: false,
             last_usage: None,
             context_tokens: None,
+            context_model: None,
             background: HashMap::new(),
             last_init: None,
             reported_mode: None,
@@ -616,6 +647,13 @@ mod tests {
         assert_eq!(v["priority"], "next", "stated, not left to the default");
         assert_eq!(v["parent_tool_use_id"], Value::Null);
         assert_eq!(v["message"]["content"][0]["text"], "a\nb");
+        // W3-08: "Send now" states `now`; everything else is the same line.
+        let now = user_message_with("u1", vec![json!({ "type": "text", "text": "a\nb" })], Priority::Now);
+        assert_eq!(now["priority"], "now");
+        assert_eq!(now["origin"], json!({ "kind": "human" }), "send now needs the human origin");
+        let mut same = now.clone();
+        same["priority"] = json!("next");
+        assert_eq!(same, v);
         let r = control_success("r1", json!({ "behavior": "deny", "message": "no" }));
         assert_eq!(r["response"]["request_id"], "r1");
         assert_eq!(control_request("x", json!({ "subtype": "interrupt" }))["request"]["subtype"], "interrupt");

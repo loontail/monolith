@@ -14,6 +14,7 @@ import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
 import { home } from './home';
+import { lifecycle } from './lifecycle';
 import { panel } from './panel';
 import { policy } from './policy';
 import { session } from './session';
@@ -42,6 +43,7 @@ export const EN_AREAS = {
   worktrees,
   activity,
   bypass,
+  lifecycle,
   terminal,
 };
 

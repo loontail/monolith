@@ -1,6 +1,6 @@
 //! Win32 glue: the protected DACL of brief 9.4, the LocalAppData known folder, opening
-//! an http(s) URL with the user's default handler, the native folder picker, opening
-//! a folder in Explorer, and the read-only registry and AppUserModelID lookups of the
+//! an http(s) URL with the user's default handler, the native folder picker and save
+//! dialog, opening a folder in Explorer, and the read-only registry and AppUserModelID lookups of the
 //! WebView2 guard (webview_env.rs).
 
 use std::ffi::{OsString, c_void};
@@ -30,10 +30,12 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_NOEXPAND, RRF_RT_ANY, RegGetValueW};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::{
-    FOLDERID_LocalAppData, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS, FileOpenDialog,
-    GetCurrentProcessExplicitAppUserModelID, IFileOpenDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI,
-    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
+    FOLDERID_LocalAppData, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST,
+    FOS_PICKFOLDERS, FileOpenDialog, FileSaveDialog, GetCurrentProcessExplicitAppUserModelID, IFileOpenDialog,
+    IFileSaveDialog, KF_FLAG_DEFAULT, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+    SHGetKnownFolderPath, SIGDN_FILESYSPATH, ShellExecuteExW, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
@@ -293,6 +295,45 @@ pub fn pick_folder(owner: isize, title: &str) -> io::Result<Option<PathBuf>> {
         let options = dialog.GetOptions()?;
         dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR)?;
         dialog.SetTitle(&HSTRING::from(title))?;
+        let owner = (owner != 0).then_some(HWND(owner as *mut c_void));
+        if let Err(e) = dialog.Show(owner) {
+            return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };
+        }
+        let item = dialog.GetResult()?;
+        let raw = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+        // Frees the string GetDisplayName allocated, exactly once.
+        CoTaskMemFree(Some(raw.0.cast_const().cast()));
+        Ok(Some(path))
+    }
+}
+
+/// Shows the system save dialog (IFileSaveDialog), modal to `owner` (an HWND as an
+/// integer, 0 for none): `default_name` in the dialog's own default folder, one file type
+/// (`types`: a name and a pattern such as `*.md`), `extension` added when the user types
+/// none, and the overwrite prompt on. Returns the chosen file-system path, or None when the
+/// user cancels. Blocking (the dialog runs its own message loop): a thread of its own.
+pub fn pick_save_file(
+    owner: isize,
+    title: &str,
+    default_name: &str,
+    types: (&str, &str),
+    extension: &str,
+) -> io::Result<Option<PathBuf>> {
+    let _com = ComApartment::enter()?;
+    let (type_name, type_spec) = (HSTRING::from(types.0), HSTRING::from(types.1));
+    // SAFETY: COM is initialized on this thread for the guard's lifetime; every interface
+    // below is released (dropped) before the guard, and the filter strings outlive the call
+    // that reads them.
+    unsafe {
+        let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+        let options = dialog.GetOptions()?;
+        dialog.SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_OVERWRITEPROMPT | FOS_NOCHANGEDIR)?;
+        dialog.SetTitle(&HSTRING::from(title))?;
+        let filter = [COMDLG_FILTERSPEC { pszName: PCWSTR(type_name.as_ptr()), pszSpec: PCWSTR(type_spec.as_ptr()) }];
+        dialog.SetFileTypes(&filter)?;
+        dialog.SetDefaultExtension(&HSTRING::from(extension))?;
+        dialog.SetFileName(&HSTRING::from(default_name))?;
         let owner = (owner != 0).then_some(HWND(owner as *mut c_void));
         if let Err(e) = dialog.Show(owner) {
             return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };

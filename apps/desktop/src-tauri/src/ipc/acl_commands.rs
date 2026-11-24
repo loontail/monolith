@@ -66,6 +66,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_task_output",
     "session_cancel_queued",
     "session_set_bypass_opt_in",
+    "session_archive",
+    "session_delete",
+    "session_export_markdown",
+    "session_send_now",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----
@@ -75,6 +79,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "app_quit",
     // ---- Policy (policy.rs) ----
     "policy_view",
+    // ---- Usage (sessions/usage.rs; W3-05) ----
+    "session_usage_view",
+    "session_check_plan_usage",
+    "profile_plan_limits",
     // ---- Worktrees (worktrees.rs) ----
     "worktree_plan",
     "worktree_create",
@@ -82,6 +90,28 @@ pub const APP_COMMANDS: &[&str] = &[
     "worktree_removal_check",
     "worktree_remove",
     "worktree_open_folder",
+    // ---- Accounts (accounts.rs) ----
+    "account_settings_get",
+    "project_set_default_profile",
+    "account_rules_set",
+    "profile_set_kind",
+    "session_terminal_command",
+    // ---- Workspace (workspace.rs) ----
+    "ws_roots",
+    "ws_pick_file",
+    "ws_watch",
+    "ws_unwatch",
+    "fs_list",
+    "fs_stat",
+    "fs_resolve",
+    "fs_read_text",
+    "fs_read_range",
+    "fs_line_index",
+    "fs_read_lines",
+    "fs_table_page",
+    "fs_capability_url",
+    "fs_capability_revoke",
+    "open_external",
     // ---- Shells (shells/) ----
     "shells_detect",
     "shell_open",
