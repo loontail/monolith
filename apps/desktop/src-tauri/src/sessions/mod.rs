@@ -36,9 +36,11 @@ use dardanus_core::Timestamp;
 
 pub(crate) mod attach;
 pub(crate) mod bypass;
+mod export;
 pub(crate) mod identity;
 pub(crate) mod interactions;
 pub(crate) mod lifecycle;
+pub(crate) mod manage;
 pub(crate) mod options;
 pub(crate) mod tasks;
 pub(crate) mod usage;
@@ -307,7 +309,11 @@ fn register(rt: &Arc<Runtime>, chat: ChatSession, on_events: Option<Channel<Vec<
     live
 }
 
-/// Renames a chat (1-200 printable characters).
+/// Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
+/// stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+/// an open chat publishes it through its pipeline after its running CLI got the title as
+/// its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
+/// this run gets it in its event log (and on a view's waiting channel).
 #[tauri::command]
 #[specta::specta]
 pub async fn chat_rename(
@@ -320,14 +326,43 @@ pub async fn chat_rename(
     if title.is_empty() || title.chars().count() > MAX_TITLE || title.chars().any(char::is_control) {
         return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let db = rt.db()?;
-        db.get_session(&session_id)?.ok_or_else(|| CommandError::not_found(format!("no session {session_id}")))?;
-        db.set_session_title(&session_id, &title)?;
-        Ok(())
-    })
-    .await
-    .map_err(CommandError::join)?
+    let title = dardanus_adapter_claude::stream::clean_text(&title);
+    if title.is_empty() {
+        return Err(CommandError::invalid(format!("the title must be 1-{MAX_TITLE} printable characters")));
+    }
+    {
+        let rt = Arc::clone(&rt);
+        let (id, title) = (session_id.clone(), title.clone());
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), CommandError> {
+            let db = rt.db()?;
+            db.get_session(&id)?.ok_or_else(|| CommandError::not_found(format!("no session {id}")))?;
+            db.set_session_title(&id, &title)?;
+            Ok(())
+        })
+        .await
+        .map_err(CommandError::join)??;
+    }
+    if let Some(live) = rt.sessions.find(&session_id) {
+        live.chat.rename(&title).await.map_err(CommandError::from_core)?;
+        return Ok(());
+    }
+    let payload = serde_json::json!({ "title": title, "source": "user", "cli": false });
+    tauri::async_runtime::spawn_blocking(move || record_closed(&rt, &session_id, "chatRenamed", payload))
+        .await
+        .map_err(CommandError::join)?
+}
+
+/// An app event of a chat that is not open in this run: stored in its log, and sent to a
+/// view whose channel waits for the chat (BT-01).
+fn record_closed(rt: &Runtime, id: &SessionId, kind: &str, payload: serde_json::Value) -> Result<(), CommandError> {
+    let mut e = Event::new(id.clone(), now(), EventKind::Other(kind.into()), dardanus_core::EventSource::App, payload);
+    rt.db()?.append_event(&mut e)?;
+    if let Some(channel) = lock(&rt.sessions.waiting).get(id)
+        && channel.send(vec![e]).is_err()
+    {
+        tracing::debug!(session = %id, "the waiting view is gone");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -367,6 +402,8 @@ mod tests {
             ".chat.set_permission_mode(",
             ".chat.apply_settings(",
             ".chat.read(",
+            ".chat.rename(",
+            ".chat.send_now(",
             ".chat.check_plan_usage(",
             ".chat.view_reads(",
             "ViewOpen::visible(",

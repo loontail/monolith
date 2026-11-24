@@ -6,6 +6,7 @@ import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import ContextRing from '../usage/ContextRing.svelte';
 import WorktreeChip from '../worktrees/WorktreeChip.svelte';
+import GoalChip from '../chat/lifecycle/GoalChip.svelte';
 import AccountChip from './AccountChip.svelte';
 
 /** An open chat's composer (components/chat/ChatComposer.svelte). */
@@ -29,6 +30,8 @@ export interface HomeChipProps {
 export const CHAT_COMPOSER_CHIPS: Slot<ChatChipProps> = [
   { id: 'context', component: ContextRing },
   { id: 'account', component: AccountChip },
+  // W3-08: the goal a typed `/goal` set, with Clear.
+  { id: 'goal', component: GoalChip },
 ];
 
 export const HOME_COMPOSER_CHIPS: Slot<HomeChipProps> = [

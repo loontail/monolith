@@ -252,7 +252,6 @@ export const activity: MockArea = {
               cached: false,
             })
           : fail('unknownTask', 'no task has that id'),
-      cancelQueued: async () => fail('notQueued', 'that message is not waiting any more'),
     },
   }),
 };

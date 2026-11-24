@@ -66,6 +66,10 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_task_output",
     "session_cancel_queued",
     "session_set_bypass_opt_in",
+    "session_archive",
+    "session_delete",
+    "session_export_markdown",
+    "session_send_now",
     // ---- Attachments (attachments.rs) ----
     "attachment_thumbnail",
     // ---- Trust (trust.rs) ----

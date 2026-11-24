@@ -8,6 +8,7 @@ import { app } from './app';
 import { attachments } from './attachments';
 import { bypass } from './bypass';
 import { cards } from './cards';
+import { lifecycle } from './lifecycle';
 import { chat } from './chat';
 import { composer } from './composer';
 import { notices } from './notices';
@@ -43,6 +44,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   bypass,
   // After chat: it adds to m1's seeded history.
   usage,
+  // W3-08: archived chats, a goal, a queued message; Take back and Send now.
+  lifecycle,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };

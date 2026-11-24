@@ -6,8 +6,8 @@ mod windows;
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir,
-    registry_value_exists,
+    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, pick_save_file,
+    protect_dir, registry_value_exists,
 };
 
 #[cfg(not(windows))]
@@ -39,6 +39,16 @@ mod fallback {
         Err(io::Error::new(io::ErrorKind::Unsupported, "the folder picker is not ported to this platform yet"))
     }
 
+    pub fn pick_save_file(
+        _owner: isize,
+        _title: &str,
+        _default_name: &str,
+        _types: (&str, &str),
+        _extension: &str,
+    ) -> io::Result<Option<PathBuf>> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "the save dialog is not ported to this platform yet"))
+    }
+
     pub fn open_folder(_dir: &Path) -> io::Result<()> {
         Err(io::Error::new(io::ErrorKind::Unsupported, "opening folders is not ported to this platform yet"))
     }
@@ -61,6 +71,6 @@ mod fallback {
 
 #[cfg(not(windows))]
 pub use fallback::{
-    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, protect_dir,
-    registry_value_exists,
+    Hive, explicit_app_user_model_id, is_protected, local_app_data, open_folder, open_url, pick_folder, pick_save_file,
+    protect_dir, registry_value_exists,
 };

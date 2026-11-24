@@ -98,8 +98,11 @@ export type ConversationEvent =
       fallbackModel: string | null;
       message: string;
     }
-  /** Stop dropped these queued messages (their `userPrompt` item ids, BT-09). */
-  | { type: 'cancelled'; itemIds: string[] }
+  /**
+   * These queued messages were dropped (their `userPrompt` item ids): by Stop (BT-09, no
+   * `reason`), or withdrawn by the user's Take back or Send now (W3-08: the bubble goes).
+   */
+  | { type: 'cancelled'; itemIds: string[]; reason: 'takenBack' | 'sendNow' | null }
   /** The CLI withdrew these assistant blocks (`messageId:blockIndex` item ids, P13). */
   | { type: 'retracted'; itemIds: string[]; reason: 'refusalFallback' | 'superseded' }
   | { type: 'compaction'; phase: 'started' | 'finished'; trigger: string | null }
@@ -232,6 +235,7 @@ export const conversationParsers: EventParsers<ConversationEvent> = {
     ...base,
     type: 'cancelled',
     itemIds: list(p.itemIds).flatMap((v) => (typeof v === 'string' ? [v] : [])),
+    reason: p.reason === 'takenBack' || p.reason === 'sendNow' ? p.reason : null,
   }),
   messagesRetracted: ({ p, base }) => ({
     ...base,

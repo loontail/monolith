@@ -199,7 +199,13 @@ export const commands = {
 	 *  replay ends and after an app restart. A read; nothing reaches a CLI.
 	 */
 	sessionOptions: (sessionId: SessionId, options?: InvokeOptions) => typedError<ChatOptions_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_options", { sessionId }, options)),
-	/**  Renames a chat (1-200 printable characters). */
+	/**
+	 *  Renames a chat (1-200 printable characters; bidirectional controls are dropped). The
+	 *  stored title changes, and a `chatRenamed {title, source, cli}` event carries it (W3-08):
+	 *  an open chat publishes it through its pipeline after its running CLI got the title as
+	 *  its own (`rename_session`, so `claude --resume <title>` finds it); a chat not open in
+	 *  this run gets it in its event log (and on a view's waiting channel).
+	 */
 	chatRename: (sessionId: SessionId, title: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("chat_rename", { sessionId, title }, options)),
 	/**  Open interaction cards of one chat, or of all chats (the Inbox). */
 	interactionsOpen: (sessionId: SessionId | null, options?: InvokeOptions) => typedError<InteractionRequest_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("interactions_open", { sessionId }, options)),
@@ -258,6 +264,30 @@ export const commands = {
 	 *  the other setting restarts at the next message.
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
+	/**
+	 *  Archive (`true`) or unarchive a chat: it leaves the project lists for the sidebar's
+	 *  Archived section, or comes back. Its process, if one runs, is not touched.
+	 */
+	sessionArchive: (sessionId: SessionId, archived: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_archive", { sessionId, archived }, options)),
+	/**
+	 *  Delete…: the chat leaves Dardanus (module docs). A running process is stopped first,
+	 *  with Stop's graceful end (open cards are denied), then closed through the job.
+	 */
+	sessionDelete: (sessionId: SessionId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("session_delete", { sessionId }, options)),
+	/**
+	 *  Export as Markdown: the system save dialog picks the file (the chat's title as the
+	 *  name), then the conversation is written there ([`export`]). Returns the path, or null
+	 *  when the user cancelled (or another picker is open). Nothing reaches a CLI.
+	 */
+	sessionExportMarkdown: (sessionId: SessionId, options?: InvokeOptions) => typedError<string | null, CommandError_Serialize>(__TAURI_INVOKE("session_export_markdown", { sessionId }, options)),
+	/**
+	 *  Send now on a queued message (`itemId` of its `userPrompt`; one click): taken back as
+	 *  Take back does (`cancel_async_message`, the receipt), then the same message again with
+	 *  `priority: "now"`; the result names the new message (`itemId`). `notQueued` when it no
+	 *  longer waits or Claude Code has read it already (nothing is written again),
+	 *  `notRunning` without a process.
+	 */
+	sessionSendNow: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_now", { sessionId, itemId }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the

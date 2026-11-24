@@ -21,6 +21,7 @@ import type {
   ToolResult,
 } from './events';
 import { todosOf } from './events';
+import { goalAfter } from './lifecycle';
 import { MarkdownStream } from './markdownStream';
 import { groupKind, toolDiffs, totalCounts, type ToolPhase } from './tools';
 
@@ -49,6 +50,8 @@ export class UserItem {
   notSent = $state(false);
   /** Stop dropped it before its turn (`messagesCancelled`, BT-09). */
   cancelled = $state(false);
+  /** Take back or Send now is on its way for it (W3-08): its buttons wait. */
+  withdrawing = $state<'takeBack' | 'sendNow' | null>(null);
   itemId: string | null = null;
 
   constructor(key: string, ts: number, text: string, attachments: AttachmentView[], pending: boolean) {
@@ -374,6 +377,11 @@ export class ChatTimeline {
    * the turn's own text keeps streaming above them (CU-06).
    */
   queued = $state.raw<UserItem[]>([]);
+  /**
+   * The session goal the user set with a typed `/goal <condition>` (W3-08's goal chip),
+   * until `/goal clear` (or an alias) or `/clear`; null without one.
+   */
+  goal = $state<string | null>(null);
 
   readonly #schedule: Schedule;
   // Indexes and buffers, not state: views read the published lists and the items' fields.
@@ -477,6 +485,22 @@ export class ChatTimeline {
     this.#publish();
   }
 
+  /** A message the user took back (or sent now): its bubble goes, the turn stays. */
+  #withdraw(item: UserItem): void {
+    if (item.itemId) this.#byItemId.delete(item.itemId);
+    const q = this.#queued.indexOf(item);
+    if (q >= 0) {
+      this.#queued.splice(q, 1);
+      this.#queuedDirty = true;
+      return;
+    }
+    const i = this.#root.indexOf(item);
+    if (i < 0) return;
+    this.#root.splice(i, 1);
+    this.#byKey.delete(item.key);
+    this.#dirty.add(null);
+  }
+
   /** A message that could not be sent goes away again (its text returns to the draft). */
   removeLocal(item: UserItem): void {
     const q = this.#queued.indexOf(item);
@@ -566,6 +590,8 @@ export class ChatTimeline {
   }
 
   #userPrompt(e: Extract<ChatEvent, { type: 'userPrompt' }>): void {
+    const goal = goalAfter(e.text);
+    if (goal !== undefined) this.goal = goal;
     // By its id first; a bubble whose send has not returned yet (no id) by its text. A bubble
     // bound to another id is never taken by text (two sends of the same words, W2-07a).
     const pendingText = (x: ChatItem) =>
@@ -706,7 +732,10 @@ export class ChatTimeline {
       case 'cancelled':
         for (const id of e.itemIds) {
           const item = this.#byItemId.get(id);
-          if (item) item.cancelled = true;
+          if (!item) continue;
+          // Taken back after the CLI's receipt (W3-08): the bubble goes, also in a replay.
+          if (e.reason !== null) this.#withdraw(item);
+          else item.cancelled = true;
         }
         break;
       case 'retracted':

@@ -53,6 +53,8 @@ describe('slots (W2-00b)', () => {
       'worktreeRemove',
       'continueAccount',
       'terminal',
+      // W3-08: the lifecycle part of the chat menu.
+      'lifecycle',
     ]);
     // W3-04: the account avatar leads each chat row.
     expect(CHAT_ROW_SLOTS.leading.map((e) => e.id)).toEqual(['account']);

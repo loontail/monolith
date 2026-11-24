@@ -9,6 +9,7 @@ mod ask;
 mod background;
 mod bash;
 mod big;
+mod commands;
 mod denials;
 mod elicit;
 mod notices;
@@ -32,12 +33,13 @@ use super::{Chat, Stop};
 use crate::knobs::Knob;
 
 pub(super) use background::Background;
+pub(super) use commands::command;
 pub(super) use results::shaped;
 pub(super) use work::{Wakeup, eof_linger};
 
 /// The scenarios' knobs (`crate::knobs`).
 pub(super) fn knobs() -> impl Iterator<Item = &'static Knob> {
-    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS, usage::KNOBS]
+    [thinking::KNOBS, background::KNOBS, work::KNOBS, results::KNOBS, settings::KNOBS, usage::KNOBS, commands::KNOBS]
         .into_iter()
         .flatten()
 }

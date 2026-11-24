@@ -19,6 +19,8 @@
   import Sidebar from './Sidebar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
+  import CompactDialog from './chat/CompactDialog.svelte';
+  import DeleteChatDialog from './chat/lifecycle/DeleteChatDialog.svelte';
   import CreateWorktreeDialog from './worktrees/CreateWorktreeDialog.svelte';
   import RemoveWorktreeDialog from './worktrees/RemoveWorktreeDialog.svelte';
 
@@ -125,6 +127,8 @@
   <CreateWorktreeDialog />
   <RemoveWorktreeDialog />
   <TrustDialog />
+  <DeleteChatDialog />
+  <CompactDialog />
   <TerminalDialog />
   <Notices />
 </Tooltip.Provider>
