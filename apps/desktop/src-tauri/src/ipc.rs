@@ -316,6 +316,18 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_send,
             crate::lsp_manager::lsp_stop,
             crate::lsp_manager::lsp_output,
+            // ---- Git view (git.rs; W4-04): reads, then the click-only writes ----
+            crate::git::git_repos,
+            crate::git::git_status,
+            crate::git::git_log,
+            crate::git::git_commit_details,
+            crate::git::git_diff,
+            crate::git::git_hooks,
+            crate::git::git_stage,
+            crate::git::git_unstage,
+            crate::git::git_commit,
+            crate::git::git_switch,
+            crate::git::git_branch_create,
         ])
         .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
         .error_handling(ErrorHandlingMode::Result)
@@ -475,6 +487,17 @@ mod tests {
             "lspPrompt",
             "lspStart",
             "lspSend",
+            "gitRepos",
+            "gitStatus",
+            "gitLog",
+            "gitCommitDetails",
+            "gitDiff",
+            "gitHooks",
+            "gitStage",
+            "gitUnstage",
+            "gitCommit",
+            "gitSwitch",
+            "gitBranchCreate",
         ] {
             assert!(fresh.contains(command), "{command} missing from the bindings");
         }
