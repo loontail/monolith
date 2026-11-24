@@ -409,7 +409,12 @@ export class SessionsStore {
           if (!retry) session.attachments = [...attachments, ...session.attachments];
           const project = this.#hooks.projectOf(session.id);
           if (project)
-            this.#askTrust(project, via, () => (retry ? this.#retry(session, text) : this.send(session.id)), session.id);
+            this.#askTrust(
+              project,
+              via,
+              () => (retry ? this.#retry(session, text) : this.send(session.id)),
+              session.id,
+            );
           return false;
         }
         if (session.draft === '') session.draft = text;
