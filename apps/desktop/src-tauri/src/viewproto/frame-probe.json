@@ -145,11 +145,11 @@
       "pass": true,
       "observed": {
         "size": 104857600,
-        "postMs": 0,
+        "postMs": 0.1,
         "detached": true,
         "receivedBytes": 104857600,
-        "receivedMs": 86,
-        "parsedMs": 146
+        "receivedMs": 80,
+        "parsedMs": 142
       }
     },
     {
@@ -163,7 +163,7 @@
         "handlersInSrcdoc": 0,
         "remoteInSrcdoc": 0,
         "hasText": true,
-        "nestedTitle": "hostile | about:srcdoc",
+        "nestedTitle": "not reachable",
         "windowTitle": "Dardanus",
         "outbound": []
       }

@@ -21,7 +21,7 @@ export type ViewerKind =
   | 'pdf'
   /** A static HTML page in a viewer frame, without scripts or network (W4-01). */
   | 'html'
-  /** Known but not shown here (PDF, office, archives, fonts, 3D, other images): facts and Open with. */
+  /** Known but not shown here (office, archives, fonts, 3D, other images): facts and Open with. */
   | 'external';
 
 /** Images Chromium shows itself through `<img>`. */
