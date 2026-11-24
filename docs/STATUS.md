@@ -4,13 +4,36 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 1ad4db3 (W4-07 merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 831afb9 (W4-08b merge).
 
-**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The package in flight finishes and merges as it reports: W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+**Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. All packages that were in flight have merged (W5-04, W4-07, W5-05 and W4-08b). After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
+
+**Handoff for the redesign (2026-11-24).** The design chat starts here.
+- **Last gated commit:** 831afb9 (full gate, 12/12). Everything after it on `main` is documentation only.
+- **UI changed since `stable` (14375e9):** 291 files under `apps/desktop/src` (from git; `components/` = `apps/desktop/src/lib/components/`). By area:
+  - *Title bar tabs:* `layout/TabStrip.svelte` and `tab-kinds.ts` (kinds `chat`, `file`, `preview`, `diff`, `review`, `gitRepo`, `browser`), `layout/CenterArea.svelte`, `lib/layout/tabs.ts`, `stores/layout.svelte.ts`. `TitleBar.svelte`, `ChatTab.svelte` and `Sidebar.svelte` did not change.
+  - *Right panel:* `layout/project-views.ts` and `bottom-panels.ts`; chat section: `chat/panel/ChangesTab.svelte`, `UsageTab.svelte`, the Extensions and Permissions views. `ContextPanel.svelte` and `PanelTabs.svelte` did not change.
+  - *Files, Git, Search:* `workspace/FileTree.svelte`, `SearchPanel.svelte`, `QuickOpen.svelte`, `git/GitPanel.svelte`, `git/RepoTab.svelte`, `RefusedFolder.svelte` (new).
+  - *Editor:* `workspace/EditorPane.svelte`, `ReviewTab.svelte`, `ReviewHunk.svelte`, `ProblemsPanel.svelte`, `workspace/lsp/`, `lib/workspace/{editor,lsp}/`. `EditorTab.svelte` and `CodeEditor.svelte` did not change.
+  - *Previews and viewer frames:* `workspace/viewers/`, `ViewerFrame.svelte`, `ViewerFrames.svelte`, `PreviewTabView.svelte`; pages in `apps/desktop/src-viewers/` (PDF, HTML, 3D).
+  - *Browser tab (W4-08b):* `components/browser/` and `lib/browser/`, all new. Only `BrowserTabView` and `lib/browser/pane.svelte.ts` know where the engine's window goes: a redesign keeps the `[data-browser-slot]` element, and the engine covers whatever is drawn there. W4-08b also changed `LinkDialog.svelte`, `CommandPalette.svelte`, `Notices.svelte`, `settings/sections.ts`, `keys.ts` and `terminal/keys.ts`.
+  - *Cards and chat:* `cards/{InteractionCard,PermissionBody,SchemaForm,WorkflowBody}.svelte`, `chat/ChatComposer.svelte`, `PathMenu.svelte`, `SessionDetails.svelte`, `chat/rows/`, `composer/AtPicker.svelte` and `OptionChips.svelte`. `ChatView.svelte` did not change.
+  - *Extensions and MCP library:* `extensions/` (library, MCP servers, sign-in dialogs); the confirm buttons wait 700 ms (`lib/gate.svelte.ts`).
+  - *Settings:* `settings/sections.ts`, `stores/ui.svelte.ts`; new section `browser`. *Status bar:* `statusbar/slots.ts`, `LspItem.svelte`; `StatusBar.svelte` did not change.
+  - *Registries later work fills:* `CENTER_TAB_VIEWS`, `PROJECT_VIEW_VIEWS`, `SETTINGS_SECTIONS`, `STATUSBAR_*`, `PANEL_TABS`, `EDITOR_EXTENSIONS`.
+- **Restart edge case (W4-07):** WebView2 refuses different options on a data folder that an old browser process still holds, so the first start after this update can fail once. Start the app again.
+- **Open user questions:** see "Waiting for the user" (clear the older `Web Data`? component downloads? `run.ps1`?) and the paused packages below.
 
 Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. The installed CLI is now 2.1.331.
 
 **Wave 3 is merged except W3-09 (V2 real-CLI spike), the next real-CLI run** (as of dbda4d1).
+
+Merged: W4-08b (831afb9), the browser pane's tabs, identities and UI (report: [reports/w4-08b.md](reports/w4-08b.md); design: [design/browser.md](design/browser.md); ADR 0023 and ADR 0003 T37, T39, T41, T42 and T44 updated). Gate green (12/12). The last package before the pause.
+- **The `browser` tab kind** with an address bar, identity chip, blocked list, "Offline" and "Web: n" states, strips for questions and downloads, Settings › Browser, "Open in browser" for HTML files, and Ctrl+Shift+B.
+- **Identities** keep separate cookies, can be suspended, and are deleted with their folder. Local HTML pages run offline; "Load from the web" opens them again with named hosts only.
+- **Nothing is answered without the user's click:** seven commands make a `BrowserClick`, and a strip takes no "yes" in its first 500 ms.
+- **The isolation failure of W5-04's gate run (second engine on a used folder):** explained and fixed. Inside one process the folder lock does not keep a second environment out; the app now claims the folder itself (`windows/claims.rs`), and the test asserts that the first browser is alive. The app has one engine, so a user could not have met it.
+- **W4-07's environment test is kept and extended:** exactly one environment in the app, the main window's, and the crash switch on it and on every identity.
 
 Merged: W4-07 (1ad4db3), the MCP server library (report: [reports/w4-07.md](reports/w4-07.md); contract: extensions.md "MCP servers and registries"; policy.md "MCP servers, one at a time"; ADR 0024, accepted). Gate green (12/12).
 - **Library:** add, sign in to and remove MCP servers by hand or from registries. A registry is asked only after opt-in and a click; packages are mapped to pinned commands; secrets go on stdin only. The managed policy is judged per server.
@@ -353,6 +376,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **MCP library (W4-07):** ADR 0024 is accepted. The library has no live run against the default login, a project scope or a managed policy.
 - **Previews (W5-05):** OpenEXR stays; its 7 crates are on the allow list. No 7z, JPEG XL, HEIC, RAW or RAR for now: they need a newer `rust-version`, `jxl-oxide` or LGPL decoders.
 - **3D viewer (W5-04):** "Open in FreeCAD" stays as built (it opens the file); the §2.8 wording "converts" changed to match U5. The rest becomes W5-04b.
+- **Browser pane (W4-08b):** a click on an HTML file keeps the scriptless preview, and "Open in browser" runs it; "Load from the web" takes named hosts only; a new browser tab uses the chat's account identity, else the clean one; "Keep cookies?" is asked once after the account identity's first page.
 - **Browser pane engine (W4-08a):**
   - One WebView2 environment per browser identity, as built and per brief §9.6, not a shared `wv2` folder with profiles. Cost per identity: about 180 MB private and 21 MB on disk.
   - Vendor hosts (Anthropic, OpenAI) are blocked as subresources in the pane too, so a user's page cannot call them from there (C12, D4).
@@ -563,8 +587,7 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running:
-- **W4-08b (browser pane tabs, identities, UI, HTML files in the pane).**
+Running: none (paused).
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -610,8 +633,7 @@ Waiting for the user:
 - **Typed text in older WebView2 files:** before dbdcd57, WebView2's autofill stored text typed in plain fields (it may include tokens) in `webview\EBWebView\Default\Web Data` of each data root. Nothing was deleted; say whether to clear it.
 - **A crash-report upload:** the W4-07 crash check made one attempted upload to Microsoft, recorded by Crashpad (see the report); whether it arrived is not known. Uploads are off now for the main window.
 - **WebView2 component downloads:** they stay on as the lead's default. S8 suggests the opposite and names C12; the user has not answered.
-- **`E:\workspace
-un.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
+- **`E:\workspace\run.ps1`:** a 0-byte file outside the repository that the W4-08a agent wrote by mistake and was blocked from removing.
 
 Open follow-ups:
 - **Bridge:**
@@ -639,7 +661,6 @@ Open follow-ups:
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
 - **Extension library (W4-06), for V2 (W3-09):** the CLI's JSON shapes, above all `shownCommand` and the `sensitive` flag in `configure --json` (a wrong name would show a secret field unmasked). Until then lists stay click-only (`LISTS_OFFLINE_VERIFIED = false`). The report lists all eleven points.
-- **Browser pane (W4-08a), for W4-08b:** why two of four first starts took about 5 s; registry overrides are covered by a fake reader only.
 - **Viewer frames (W4-01), for the user:** wry injects Tauri's frame bridge into cross-origin frames on WebView2 158. Reporting that to Tauri privately is the user's call; nothing is sent.
 - **Viewer frames (W4-01), for W4-08a:** add `dardanus-fs.localhost` and `dardanus-view.localhost` to the browser navigation block list (T19).
 - **Docs (SEC-01):** brief §9.2 still says to use `devCsp` for the dev server; it is now the shipped `csp`, sent by Vite.
@@ -647,10 +668,8 @@ Open follow-ups:
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
 - **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
-- **WebView2 environments (W4-07, W4-08b):** when W4-08b merges, keep the W4-07 assertion in `browser/tests.rs` (exactly one environment call in the app, the main window's) and reconcile it with the pane's own environments.
 - **Previews (W5-05), after the redesign:** 7z, JPEG XL, HEIC, RAW and RAR.
 - **Threat model (W5-05):** ADR 0003 rows for the new parsers (office files and archives read in the core, and LibreOffice on a click) are still to be written.
-- **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. W4-08b investigates it (lead), including an assertion that the first browser is alive before the second opens.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
