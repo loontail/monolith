@@ -9,6 +9,7 @@
 
 mod accounts;
 mod attachments;
+mod autostart;
 mod browser;
 mod extensions;
 mod external;
@@ -17,6 +18,7 @@ mod git;
 mod instance;
 mod ipc;
 mod library;
+mod limits;
 mod links;
 mod logging;
 mod lsp_manager;
@@ -39,6 +41,7 @@ mod shells;
 mod store;
 mod terminals;
 mod termio;
+mod tray;
 mod trust;
 mod viewproto;
 mod webview_env;
@@ -76,15 +79,22 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let instance = match instance::acquire(&paths.root).context("cannot take the single-instance lock")? {
         instance::Acquired::First(lock) => lock,
         instance::Acquired::Running { pid } => {
-            let focused = pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE));
-            eprintln!(
-                "monolith: already running for {}; {}",
-                paths.root.display(),
-                if focused { "brought its window to the front" } else { "its window was not found" }
-            );
+            let shown = match instance::ask_to_show(&paths.root, pid) {
+                Ok(true) => "asked it to show its window",
+                Ok(false) | Err(_) => {
+                    if pid.is_some_and(|pid| instance::focus_main_window(pid, window::MAIN_TITLE)) {
+                        "brought its window to the front"
+                    } else {
+                        "its window was not found"
+                    }
+                }
+            };
+            eprintln!("monolith: already running for {}; {shown}", paths.root.display());
             return Ok(0);
         }
     };
+    // Before anything else takes time: a second start while this one loads is heard (instance.rs).
+    let show_event = instance::ShowEvent::create(&paths.root);
     paths::create_all(&paths)?;
     let (log_guard, log_problem) = logging::init(&paths.logs());
     let mut warnings = Vec::new();
@@ -169,6 +179,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let viewers = Arc::new(viewproto::ViewerHost::default());
     let viewer_host = Arc::clone(&viewers);
 
+    let limit_watch = Arc::clone(&runtime);
     let app = protocols(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(viewers)
@@ -181,28 +192,40 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::new(registry::Registries::default()))
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
+        .manage(tray::TrayState::default())
+        .manage(quit::Pending::default())
         .manage(git_view)
         .invoke_handler(specta.invoke_handler())
+        .on_menu_event(tray::on_menu)
         .setup(move |app| {
             specta.mount_events(app);
             // An error returned from setup panics inside Tauri; end the app cleanly instead.
             if let Err(e) = window::create_main(app, webview_dir.clone(), &viewer_host) {
                 tracing::error!("{e:#}");
                 app.handle().exit(1);
+                return Ok(());
             }
+            let handle = app.handle().clone();
+            if let Err(e) = show_event.and_then(|event| event.listen(move || tray::bring_forward(&handle))) {
+                tracing::warn!(error = %e, "a second start cannot show this window");
+            }
+            tray::follow_setting(app.handle(), &limit_watch);
+            limits::start(app.handle(), &limit_watch);
             Ok(())
         })
         .build(context())
         .context("cannot build the Tauri app")?;
     let code = app.run_return(move |app, event| match event {
-        // Closing the window or quitting while sessions run asks the user first (quit.rs).
+        // The window never closes by itself: it goes to the tray (tray.rs), or the quit flow asks
+        // and ends the app (quit.rs). So nothing here stops an exit: one without the user's quit
+        // (the window is gone, the system shuts down) has nobody left to ask.
         tauri::RunEvent::WindowEvent { label, event, .. } if label == window::MAIN_LABEL => match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                if quit::intercept(app, &runtime) {
-                    api.prevent_close();
+                api.prevent_close();
+                if tray::keeps(app, &runtime) {
+                    tray::hide_main(app, &runtime);
                 } else {
-                    // The pane's tabs close before the window they live in.
-                    browser.shutdown();
+                    quit::request(app);
                 }
             }
             // The pane's own windows follow the main window.
@@ -210,13 +233,11 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             tauri::WindowEvent::Resized(_) => browser.window_resized(app),
             _ => {}
         },
-        tauri::RunEvent::ExitRequested { code: None, api, .. } if quit::intercept(app, &runtime) => {
-            api.prevent_exit();
-        }
         tauri::RunEvent::Exit => {
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
             exit_office.close();
+            tray::remove_on_exit(app);
             notifications::clear_on_exit(app);
             // The browser processes end before the app does; what is not kept is deleted.
             browser.shutdown();

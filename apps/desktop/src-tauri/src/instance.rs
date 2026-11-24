@@ -4,14 +4,23 @@
 //! The guard is `<MONOLITH_HOME>\instance.lock`, opened for writing with read-only sharing
 //! and held for the life of the process; Windows releases it when the process ends, crash
 //! included. A second instance's open fails with a sharing violation before it sweeps,
-//! migrates or starts anything: it reads the first one's process id from the file, brings
-//! that process's main window to the front and exits. The data root is per user
+//! migrates or starts anything: it reads the first one's process id from the file, asks
+//! that process to show its window and exits. The data root is per user
 //! (`%LOCALAPPDATA%`), so this also separates Windows users and covers several logon
 //! sessions of one user, which a `Local\` named mutex would not.
+//!
+//! **Showing the window** is the first process's own work: hidden in the tray, the window would
+//! not be found by its title, and showing it from outside would leave tao's own visible flag wrong.
+//! So the first instance waits on a named event ([`ShowEvent`], one per data root) and the second
+//! signals it ([`ask_to_show`]). The event carries nothing: whoever signals it can only bring the
+//! window forward (hard constraint 11). Where it does not exist (another logon session, an older
+//! build) the window is still looked for by its title ([`focus_main_window`]).
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
 
 /// The lock file name inside the data root.
 pub const LOCK_FILE: &str = "instance.lock";
@@ -76,6 +85,114 @@ fn read_pid(path: &Path) -> Option<u32> {
 #[allow(dead_code)]
 fn read_pid(_path: &Path) -> Option<u32> {
     None
+}
+
+/// The name of a data root's event (a kernel object of the logon session, not a file). The root is
+/// hashed: names are public to every process of the session, and one spelling is one name.
+pub fn show_event_name(root: &Path) -> String {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let digest = Sha256::digest(root.to_string_lossy().to_lowercase().as_bytes());
+    let hash: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!(r"Local\monolith-show-{hash}")
+}
+
+/// The event that asks this process, the first instance, to show its window.
+#[cfg(windows)]
+#[derive(Debug)]
+pub struct ShowEvent(std::os::windows::io::OwnedHandle);
+
+#[cfg(windows)]
+impl ShowEvent {
+    /// Makes the event of `root` (auto-reset). A request that comes before anyone waits is kept.
+    pub fn create(root: &Path) -> io::Result<ShowEvent> {
+        use std::os::windows::io::FromRawHandle;
+        use windows::Win32::System::Threading::CreateEventW;
+        use windows::core::HSTRING;
+        // SAFETY: the name outlives the call; the handle is new and owned from here on.
+        unsafe {
+            let handle = CreateEventW(None, false, false, &HSTRING::from(show_event_name(root)))?;
+            Ok(ShowEvent(std::os::windows::io::OwnedHandle::from_raw_handle(handle.0)))
+        }
+    }
+
+    /// Waits for the next request, at most `for_ms` (`u32::MAX`: for ever). Returns whether one came.
+    fn wait(&self, for_ms: u32) -> io::Result<bool> {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+        use windows::Win32::System::Threading::WaitForSingleObject;
+        // SAFETY: the handle lives as long as `self`.
+        match unsafe { WaitForSingleObject(HANDLE(self.0.as_raw_handle()), for_ms) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(io::Error::last_os_error()),
+        }
+    }
+
+    /// Calls `show` for every request, on a thread of its own that ends with the process.
+    pub fn listen(self, show: impl Fn() + Send + 'static) -> io::Result<()> {
+        std::thread::Builder::new()
+            .name("show-event".into())
+            .spawn(move || {
+                loop {
+                    match self.wait(u32::MAX) {
+                        Ok(true) => show(),
+                        Ok(false) => {}
+                        Err(e) => {
+                            tracing::warn!(error = %e, "a second start cannot show the window any more");
+                            return;
+                        }
+                    }
+                }
+            })
+            .map(drop)
+    }
+}
+
+/// Asks the instance that holds `root` (process `pid`) to show its window, and lets it take the
+/// foreground: the user just started this process. `false` when that instance has no event.
+#[cfg(windows)]
+pub fn ask_to_show(root: &Path, pid: Option<u32>) -> io::Result<bool> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, HANDLE};
+    use windows::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
+    use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+    use windows::core::HSTRING;
+    // SAFETY: the name outlives the call; the handle is new and owned from here on.
+    let event = unsafe {
+        match OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(show_event_name(root))) {
+            Ok(handle) => OwnedHandle::from_raw_handle(handle.0),
+            Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => return Ok(false),
+            Err(e) => return Err(e.into()),
+        }
+    };
+    if let Some(pid) = pid {
+        // SAFETY: a plain call; without the right the other window only flashes on the taskbar.
+        let _ = unsafe { AllowSetForegroundWindow(pid) };
+    }
+    // SAFETY: the handle is open for changing the state.
+    unsafe { SetEvent(HANDLE(event.as_raw_handle())) }?;
+    Ok(true)
+}
+
+/// Not ported yet (ADR 0019).
+#[cfg(not(windows))]
+#[derive(Debug)]
+pub struct ShowEvent(());
+
+#[cfg(not(windows))]
+impl ShowEvent {
+    pub fn create(_root: &Path) -> io::Result<ShowEvent> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
+    }
+
+    pub fn listen(self, _show: impl Fn() + Send + 'static) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
+    }
+}
+
+#[cfg(not(windows))]
+pub fn ask_to_show(_root: &Path, _pid: Option<u32>) -> io::Result<bool> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
 }
 
 /// Brings the main window of process `pid` to the front (restoring it when minimized).
@@ -154,6 +271,49 @@ mod tests {
         assert!(matches!(acquire(&tmp.path().join("other")).unwrap(), Acquired::First(_)));
         drop(first);
         assert!(matches!(acquire(&root).unwrap(), Acquired::First(_)), "released with the process (here: the handle)");
+    }
+
+    #[test]
+    fn the_show_event_has_a_name_per_data_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("a"), tmp.path().join("b"));
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let name = show_event_name(&a);
+        assert!(name.starts_with(r"Local\monolith-show-"), "{name}");
+        assert_eq!(name.len(), r"Local\monolith-show-".len() + 16);
+        assert_ne!(name, show_event_name(&b), "another data root is another instance");
+        // One root has one name, however it is spelled; no path is in it.
+        assert_eq!(name, show_event_name(&a.join(".").join("..").join("a")));
+        assert!(!name.contains(&*tmp.path().file_name().unwrap().to_string_lossy()));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_second_start_signals_the_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("home");
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(!ask_to_show(&root, None).unwrap(), "no first instance, no event");
+        let event = ShowEvent::create(&root).unwrap();
+        assert!(!event.wait(0).unwrap(), "nobody asked");
+        // A request before anyone waits is kept, and taken once.
+        assert!(ask_to_show(&root, Some(std::process::id())).unwrap());
+        assert!(event.wait(5_000).unwrap());
+        assert!(!event.wait(0).unwrap());
+        // The listener hears every request; another root's event is not this one's.
+        assert!(!ask_to_show(&tmp.path().join("other"), None).unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        event
+            .listen(move || {
+                let _ = tx.send(());
+            })
+            .unwrap();
+        for _ in 0..2 {
+            assert!(ask_to_show(&root, None).unwrap());
+            rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        }
+        assert!(rx.try_recv().is_err());
     }
 
     #[cfg(windows)]

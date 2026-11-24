@@ -179,6 +179,8 @@ pub struct Runtime {
     pub policy: crate::policy::PolicyWatch,
     /// The user's git and the worktree operations in flight (worktrees.rs).
     pub worktrees: crate::worktrees::WorktreeState,
+    /// When an account's limit resets (limits.rs).
+    pub limits: Arc<crate::limits::LimitWatch>,
 }
 
 fn warn(list: &mut Vec<RuntimeWarning>, code: &str, detail: Option<String>) {
@@ -311,6 +313,7 @@ impl Runtime {
             quit_confirmed: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
+            limits: Arc::default(),
         })
     }
 
@@ -330,6 +333,7 @@ impl Runtime {
             quit_confirmed: AtomicBool::new(false),
             policy: crate::policy::PolicyWatch::default(),
             worktrees: crate::worktrees::WorktreeState::default(),
+            limits: Arc::default(),
         })
     }
 

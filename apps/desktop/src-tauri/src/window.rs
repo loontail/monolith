@@ -5,14 +5,16 @@
 //! reach the page and the terminal; devtools exist in debug builds only. Its form autofill is
 //! off, so nothing typed is written to the webview's own files. Its WebView2 environment is made
 //! here, so that crash reports stay on this computer (`main_environment`). The viewer frames'
-//! handler goes on the same webview (viewproto.rs, ADR 0022).
+//! handler goes on the same webview (viewproto.rs, ADR 0022). While the window is hidden in the tray
+//! the webview is invisible too (`set_webview_visible`, tray.rs), and every new taskbar button gets
+//! its overlay again (`taskbar_button`).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
 use tauri::webview::NewWindowResponse;
-use tauri::{App, WebviewWindowBuilder};
+use tauri::{App, WebviewWindow, WebviewWindowBuilder};
 
 use crate::{fsproto, navigation, viewproto};
 
@@ -38,7 +40,7 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
     #[cfg(windows)]
     let builder = builder.with_environment(main_environment::create(&data_dir)?);
-    builder
+    let window = builder
         .on_navigation(move |url| {
             let allowed = navigation::is_allowed(url, dev_url.as_ref());
             if !allowed {
@@ -61,14 +63,120 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         .general_autofill_enabled(false)
         .data_directory(data_dir)
         .build()
-        .context("cannot create the main window")?
+        .context("cannot create the main window")?;
+    window
         .with_webview(move |webview| {
             disable_browser_keys(&webview);
             // W4-01: the viewer frames' origin, answered by our own handler (viewproto.rs).
             viewproto::install(&webview, pages, &viewers);
         })
         .context("cannot reach the main webview")?;
+    #[cfg(windows)]
+    taskbar_button::follow(&window);
     Ok(())
+}
+
+/// Shows or hides the page of the main window: hidden, its `visibilityState` says so, so what
+/// polls for a view on screen stops, and WebView2 paints nothing. The window itself is tray.rs's.
+pub fn set_webview_visible(window: &WebviewWindow, visible: bool) {
+    let asked = window.with_webview(move |webview| page_visible(&webview, visible));
+    if let Err(e) = asked {
+        tracing::warn!(error = %e, "cannot reach the main webview");
+    }
+}
+
+#[cfg(windows)]
+fn page_visible(webview: &tauri::webview::PlatformWebview, visible: bool) {
+    // SAFETY: a COM call on the controller tauri hands us, on the thread that owns it.
+    if let Err(e) = unsafe { webview.controller().SetIsVisible(visible) } {
+        tracing::warn!(error = %e, visible, "cannot show or hide the page");
+    }
+}
+
+/// Not ported yet (ADR 0019): the page goes on as if it were on screen, and the log says so.
+#[cfg(not(windows))]
+fn page_visible(_webview: &tauri::webview::PlatformWebview, visible: bool) {
+    tracing::warn!(visible, "showing and hiding the page is not ported to this platform yet");
+}
+
+/// What Explorer says to the main window. Windows drops the taskbar button's overlay with the button
+/// (a hidden window has none) and says when a new one is there (`TaskbarButtonCreated`); only from
+/// then on it takes an overlay. When Explorer starts (again), the tray icon comes back as it was
+/// drawn last (`TaskbarCreated`), and may have changed since.
+#[cfg(windows)]
+mod taskbar_button {
+    use std::sync::LazyLock;
+    use std::time::Duration;
+
+    use tauri::{AppHandle, Manager, WebviewWindow};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{RegisterWindowMessageW, WM_NCDESTROY};
+    use windows::core::w;
+
+    /// Any number that is ours ("MTbB").
+    const SUBCLASS: usize = 0x4d54_6242;
+
+    /// How long the tray icon takes to come back after Explorer says it is there: the icon's own
+    /// window hears the same message, before or after this one.
+    const ICON_IS_BACK: Duration = Duration::from_secs(1);
+
+    /// The message Explorer sends for a new button.
+    // SAFETY: registers (or finds) a message by name.
+    static BUTTON: LazyLock<u32> = LazyLock::new(|| unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) });
+    /// The message Explorer sends to every window when its taskbar is there.
+    // SAFETY: as above.
+    static TASKBAR: LazyLock<u32> = LazyLock::new(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
+
+    /// Draws the overlay again whenever the window has a new taskbar button, and the tray icon
+    /// whenever there is a new taskbar. On the UI thread.
+    pub fn follow(window: &WebviewWindow) {
+        let hwnd = HWND(crate::ipc::folders::window_handle(window) as *mut std::ffi::c_void);
+        if hwnd.is_invalid() {
+            tracing::warn!("the main window has no handle; its taskbar count is not drawn again");
+            return;
+        }
+        let app = Box::into_raw(Box::new(window.app_handle().clone()));
+        // SAFETY: the window belongs to this thread; the handle is freed with WM_NCDESTROY.
+        if !unsafe { SetWindowSubclass(hwnd, Some(watch), SUBCLASS, app as usize) }.as_bool() {
+            // SAFETY: the subclass was not installed, so the box is still ours.
+            drop(unsafe { Box::from_raw(app) });
+            tracing::warn!("cannot follow the taskbar button; its count is not drawn again");
+        }
+    }
+
+    unsafe extern "system" fn watch(
+        hwnd: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _id: usize,
+        data: usize,
+    ) -> LRESULT {
+        // A message that could not be registered is 0 (WM_NULL), which is nobody's.
+        if message != 0 && (message == *BUTTON || message == *TASKBAR) {
+            // SAFETY: `data` is the box of `follow`, freed only below.
+            let app = unsafe { &*(data as *const AppHandle) }.clone();
+            let button = message == *BUTTON;
+            // Not from inside this message: the window may be in the middle of another call.
+            drop(tauri::async_runtime::spawn(async move {
+                if button {
+                    crate::notifications::redraw_overlay(&app);
+                } else {
+                    tokio::time::sleep(ICON_IS_BACK).await;
+                    crate::tray::redraw(&app);
+                }
+            }));
+        } else if message == WM_NCDESTROY {
+            // SAFETY: the last message of the window; the box is freed once, after the subclass.
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(watch), SUBCLASS);
+                drop(Box::from_raw(data as *mut AppHandle));
+            }
+        }
+        // SAFETY: the message goes on as it came.
+        unsafe { DefSubclassProc(hwnd, message, wparam, lparam) }
+    }
 }
 
 /// The main window's WebView2 environment (C12): WebView2 sends crash data to Microsoft by itself

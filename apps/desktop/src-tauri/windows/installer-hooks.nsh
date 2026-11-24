@@ -15,6 +15,11 @@
 ;     root folder that SetOutPath may have created is left alone: the app uses it.
 ; Any other folder (from the directory page or /D=) is kept as it is.
 ;
+; NSIS_HOOK_PREUNINSTALL takes back what "Open when Windows starts" left in the registry
+; (src/autostart.rs, ADR 0027): the Run entry, and Windows' own on/off mark for it, which
+; would otherwise switch a later installation off. Not while updating: the new version
+; keeps both. (Tauri's template deletes the Run entry too; the mark is only ours.)
+;
 ; The template includes this file at global scope near the top, after x64.nsh,
 ; WordFunc.nsh and StrFunc.nsh and before !define PRODUCTNAME, so the product name is
 ; spelled out here. Keep this file ASCII-only.
@@ -38,5 +43,12 @@ FunctionEnd
     StrCpy $INSTDIR "${MONOLITH_PROGRAM_DIR}"
     SetOutPath $INSTDIR
     DetailPrint "${MONOLITH_DATA_ROOT} holds the Monolith data; installing to $INSTDIR instead."
+  ${EndIf}
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Monolith"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Monolith"
   ${EndIf}
 !macroend

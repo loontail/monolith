@@ -81,6 +81,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_trust_accept",
     // ---- Quit (quit.rs) ----
     "app_quit",
+    "app_quit_request",
     // ---- Policy (policy.rs) ----
     "policy_view",
     // ---- Usage (sessions/usage.rs; W3-05) ----
@@ -213,7 +214,12 @@ pub const APP_COMMANDS: &[&str] = &[
     "lsp_output",
     // ---- Attention (notifications.rs) ----
     "attention_notify",
-    "attention_badge",
+    "attention_state",
+    "attention_status",
+    "open_windows_settings",
+    // ---- Start with Windows (autostart.rs) ----
+    "autostart_get",
+    "autostart_set",
     // ---- Git view (git.rs; W4-04) ----
     "git_repos",
     "git_status",

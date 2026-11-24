@@ -129,7 +129,7 @@ pub(super) fn merged(mut limits: PlanLimits, fresh: Vec<PlanWindow>) -> PlanLimi
     limits
 }
 
-pub(super) fn load_limits(rt: &Runtime, profile: &ProfileId) -> PlanLimits {
+pub(crate) fn load_limits(rt: &Runtime, profile: &ProfileId) -> PlanLimits {
     rt.store
         .setting_get(&limits_key(profile))
         .ok()
@@ -138,14 +138,15 @@ pub(super) fn load_limits(rt: &Runtime, profile: &ProfileId) -> PlanLimits {
         .unwrap_or_default()
 }
 
-/// Keeps what a stored event says about the profile's plan windows.
+/// Keeps what a stored event says about the profile's plan windows, and tells the limit watch.
 pub(super) fn remember_limits(rt: &Runtime, profile: &ProfileId, e: &Event) {
     let fresh = windows_of(e);
     if fresh.is_empty() {
         return;
     }
     let before = load_limits(rt, profile);
-    let after = merged(before.clone(), fresh);
+    let after = merged(before.clone(), fresh.clone());
+    rt.limits.note(profile, &after, &fresh, &e.session_id, now());
     if after == before {
         return;
     }

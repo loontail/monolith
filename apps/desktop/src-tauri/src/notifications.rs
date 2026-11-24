@@ -1,25 +1,30 @@
-//! Attention (W3-11; brief §8.4, §8.8; docs/design/attention.md): Windows notifications when
-//! a chat needs the user or finished while the window is not focused, and the taskbar
-//! overlay with the number of cards that wait.
+//! Attention (W3-11, AI-4; brief §8.4, §8.8; docs/design/attention.md): Windows notifications
+//! when a chat needs the user or finished while the window is not focused, and when a limit has
+//! reset; the taskbar overlay with the number of chats that wait.
 //!
-//! - **When.** The UI decides (it sees the cards, the background work and the window
-//!   focus) and asks with ids only: [`attention_notify`] takes a kind, a chat and, for a
-//!   card, its request. A notification is shown only with its switch on (Settings ›
-//!   Notifications) and only while the main window is not focused (checked here again).
-//! - **What it says** ([`toast_text`]), built here from the store, never from text the UI
-//!   sends: the chat's name and, for a card, its kind and tool name (the card's title).
-//!   Nothing of the tool input, a command, a path or a prompt is read. A chat's stored
-//!   title counts as its name only after a rename: a title taken from the first prompt is
-//!   prompt text, so such a chat is "Chat in <project>".
-//! - **A click** only brings the window forward and emits [`AttentionActivated`] with the
-//!   chat and the card; the UI opens them. Nothing here answers a card, writes to a CLI or
-//!   changes a setting (brief §8.4: no approve from a toast; hard constraints 4 and 11).
-//! - **The badge** ([`attention_badge`]): the count as an overlay icon on the taskbar
-//!   button, drawn here ([`badge_icon`]); 0, or its switch off, clears it.
+//! - **When.** For a chat the UI decides (it sees the cards, the agents and the window focus) and
+//!   asks with ids only: [`attention_notify`] takes a kind, a chat and, for a card, its request. A
+//!   limit's reset comes from the watch (limits.rs). A notification is shown only with its switch on
+//!   (Settings, "Notify when") and only while the main window is not focused (checked here again).
+//! - **What it says** ([`toast_text`], [`limit_text`]), built here from the store, never from text
+//!   the UI sends: the chat's name and, for a card, its kind and tool name (the card's title); for a
+//!   limit, its own account and, for a model's limit, the model. Nothing of the tool input, a
+//!   command, a path or a prompt is read, and no other account is named. A chat's stored title
+//!   counts as its name only after a rename: a title taken from the first prompt is prompt text, so
+//!   such a chat is "Chat in <project>".
+//! - **A click** only brings the window forward and emits [`AttentionActivated`] with the chat and
+//!   the card (or without a chat: the Inbox); the UI opens them. Nothing here answers a card, writes
+//!   to a CLI or changes a setting (brief §8.4: no approve from a toast; hard constraints 4 and 11).
+//! - **What the UI sees** ([`attention_state`]): how many chats wait, whether something works and
+//!   how many files are not saved. It drives the overlay ([`badge_icon`]; 0, or "A chat needs you"
+//!   off, clears it), the tray icon (tray.rs) and what a quit asks about (quit.rs). Windows drops
+//!   the overlay with the taskbar button, so it is drawn again when a new button comes
+//!   ([`redraw_overlay`]).
 //! - **AppUserModelID.** Release builds use the bundle identifier, which the installer's
 //!   Start menu shortcut carries. Debug builds use Windows PowerShell's, as Tauri's own
 //!   notification plugin does in development: an unpackaged build has no registered id,
-//!   and registering one would write the registry. Monolith's notifications leave the Action
+//!   and registering one would write the registry. A release build that was not installed shows
+//!   nothing, and [`attention_status`] says so. Monolith's notifications leave the Action
 //!   Center when the app exits ([`clear_on_exit`]): a click on one then would start the app
 //!   behind the id (PowerShell, in a debug build) instead of opening anything.
 
@@ -33,8 +38,11 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event as _;
 
-use crate::runtime::{CommandError, Runtime};
+use crate::limits::LimitReset;
+use crate::platform::{self, SettingsPage};
+use crate::runtime::{CommandError, CommandErrorKind, Runtime};
 use crate::settings::{SettingKey, flag};
+use crate::tray;
 use crate::window::MAIN_LABEL;
 
 /// Toasts whose click is still known (older ones open nothing).
@@ -45,6 +53,9 @@ const MAX_NAME: usize = 60;
 const MAX_TOOL: usize = 48;
 /// The size of the taskbar overlay icon (Windows scales it to the small-icon size).
 const BADGE: u32 = 32;
+/// `attentionFill` and `onAttention` (docs/design/redesign, tokens): the overlay and the tray's dot.
+pub(crate) const ATTENTION_FILL: [u8; 3] = [0xf0, 0xb0, 0x3f];
+const ON_ATTENTION: [u8; 3] = [0x1c, 0x13, 0x03];
 /// Windows PowerShell's AppUserModelID (debug builds; see the module docs).
 #[cfg(all(windows, debug_assertions))]
 const DEV_AUMID: &str = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
@@ -53,13 +64,13 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// What a notification is about.
+/// What a chat's notification is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum NotifyKind {
     /// A card opened (a permission, a question, a plan, an elicitation).
     NeedsYou,
-    /// A turn ended and no background task is left.
+    /// A turn ended and no agent is left.
     Finished,
 }
 
@@ -71,11 +82,32 @@ impl NotifyKind {
         }
     }
 
-    /// The Action Center group (Monolith's own name: debug builds share PowerShell's id).
-    fn group(self) -> &'static str {
+    fn group(self) -> Group {
         match self {
-            NotifyKind::NeedsYou => "monolith.needsYou",
-            NotifyKind::Finished => "monolith.finished",
+            NotifyKind::NeedsYou => Group::NeedsYou,
+            NotifyKind::Finished => Group::Finished,
+        }
+    }
+}
+
+/// The Action Center groups (Monolith's own names: debug builds share PowerShell's id).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Group {
+    NeedsYou,
+    Finished,
+    Limit,
+    Tray,
+}
+
+impl Group {
+    const ALL: [Group; 4] = [Group::NeedsYou, Group::Finished, Group::Limit, Group::Tray];
+
+    fn name(self) -> &'static str {
+        match self {
+            Group::NeedsYou => "monolith.needsYou",
+            Group::Finished => "monolith.finished",
+            Group::Limit => "monolith.limit",
+            Group::Tray => "monolith.tray",
         }
     }
 }
@@ -99,12 +131,50 @@ pub enum NotifyOutcome {
 }
 
 /// Emitted (event name `attention-activated`) when the user clicks a notification: the UI
-/// opens the chat and, with `requestId`, scrolls to the card. It carries no decision.
+/// opens the chat and, with `requestId`, scrolls to the card; without a chat it opens the Inbox.
+/// It carries no decision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(rename_all = "camelCase")]
 pub struct AttentionActivated {
-    pub session_id: SessionId,
+    pub session_id: Option<SessionId>,
     pub request_id: Option<RequestId>,
+}
+
+/// What a click does besides bringing the window forward.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Target {
+    Open(AttentionActivated),
+    /// Nothing (the note about the tray).
+    Window,
+}
+
+/// What the UI says the user should know of ([`attention_state`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AttentionFacts {
+    /// Chats that wait for the user (the Inbox's number).
+    pub needs_you: u32,
+    /// A turn or an agent runs in some chat.
+    pub working: bool,
+    /// Files with edits that are not saved.
+    pub unsaved: u32,
+}
+
+/// Whether Windows shows this app's notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum NotificationsState {
+    On,
+    /// Windows' own switch (or a policy) keeps them back.
+    OffInWindows,
+    /// No registered app id: a build that was not installed.
+    Unsupported,
+}
+
+/// Answer of [`attention_status`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AttentionStatus {
+    pub notifications: NotificationsState,
 }
 
 /// A notification's two lines.
@@ -205,8 +275,21 @@ pub(crate) fn toast_text(kind: NotifyKind, chat: &ChatName<'_>, card: Option<(&I
     ToastText { title: chat_label(chat), body }
 }
 
-/// The taskbar overlay for `count` cards: an amber disc with the count in black ("9+"
-/// above 9), RGBA, [`BADGE`] pixels square; `None` at 0 (no overlay).
+/// The text of a limit's reset: its own account, and the model for a model's limit.
+pub(crate) fn limit_text(account: &str, model: Option<&str>) -> ToastText {
+    let title = clean(account, MAX_NAME);
+    let model = model.map(|m| clean(m, MAX_TOOL)).filter(|m| !m.is_empty());
+    ToastText {
+        title: if title.is_empty() { "Monolith".to_string() } else { title },
+        body: match model {
+            Some(model) => format!("The {model} limit has reset"),
+            None => "The limit has reset".to_string(),
+        },
+    }
+}
+
+/// The taskbar overlay for `count` chats: a disc in `attentionFill` with the count in
+/// `onAttention` ("9+" above 9), RGBA, [`BADGE`] pixels square; `None` at 0 (no overlay).
 pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -225,7 +308,6 @@ pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
         [0x0e, 0x11, 0x11, 0x0f, 0x01, 0x02, 0x0c],
         [0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00],
     ];
-    const AMBER: [u8; 3] = [0xf5, 0xa5, 0x24];
     let size = BADGE as usize;
     let mut rgba = vec![0u8; size * size * 4];
     // The disc, with a one-pixel soft edge.
@@ -236,7 +318,7 @@ pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
             let d = ((x as f32 - c).powi(2) + (y as f32 - c).powi(2)).sqrt();
             let a = (r - d + 0.5).clamp(0.0, 1.0);
             let i = (y * size + x) * 4;
-            rgba[i..i + 3].copy_from_slice(&AMBER);
+            rgba[i..i + 3].copy_from_slice(&ATTENTION_FILL);
             rgba[i + 3] = (a * 255.0).round() as u8;
         }
     }
@@ -257,7 +339,8 @@ pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
                     for dx in 0..scale {
                         let (x, y) = (left + col * scale + dx, y0 + row * scale + dy);
                         let i = (y * size + x) * 4;
-                        rgba[i..i + 4].copy_from_slice(&[0, 0, 0, 0xff]);
+                        rgba[i..i + 3].copy_from_slice(&ON_ATTENTION);
+                        rgba[i + 3] = 0xff;
                     }
                 }
             }
@@ -266,27 +349,29 @@ pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
     Some(rgba)
 }
 
-/// The tag that keeps one notification per chat and kind in the Action Center (Windows
-/// takes 64 characters; a hash keeps the chat id out of it).
-fn tag_of(session: &SessionId) -> String {
-    let digest = Sha256::digest(session.as_str().as_bytes());
+/// The tag that keeps one notification per chat (or account) and kind in the Action Center
+/// (Windows takes 64 characters; a hash keeps the id out of it).
+fn tag_of(id: &str) -> String {
+    let digest = Sha256::digest(id.as_bytes());
     digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The notifications shown in this run whose click is still known, and the badge shown.
+/// The notifications shown in this run whose click is still known, what the UI said last, and the
+/// overlay shown.
 #[derive(Default)]
 pub struct Attention {
     next: AtomicU64,
-    targets: Mutex<VecDeque<(u64, AttentionActivated)>>,
-    /// The badge on the taskbar now (None: never set in this run).
-    badge: Mutex<Option<u32>>,
+    targets: Mutex<VecDeque<(u64, Target)>>,
+    facts: Mutex<AttentionFacts>,
+    /// The overlay on the taskbar now (None: not known; draw it).
+    overlay: Mutex<Option<u32>>,
     /// The shown notifications, kept so their click handlers stay registered.
     #[cfg(windows)]
     shown: Mutex<VecDeque<windows::UI::Notifications::ToastNotification>>,
 }
 
 impl Attention {
-    fn remember(&self, target: AttentionActivated) -> u64 {
+    fn remember(&self, target: Target) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let mut targets = lock(&self.targets);
         targets.push_back((id, target));
@@ -296,32 +381,36 @@ impl Attention {
         id
     }
 
-    fn target(&self, id: u64) -> Option<AttentionActivated> {
+    fn target(&self, id: u64) -> Option<Target> {
         lock(&self.targets).iter().find(|(n, _)| *n == id).map(|(_, t)| t.clone())
+    }
+
+    /// What the UI said last.
+    pub fn facts(&self) -> AttentionFacts {
+        *lock(&self.facts)
     }
 }
 
-/// The user clicked notification `id`: the window comes forward and the UI opens the chat
-/// (and the card). This is the only thing a click does.
+/// The user clicked notification `id`: the window comes forward and the UI opens the chat, the
+/// card or the Inbox. This is the only thing a click does.
 fn activated(app: &AppHandle, attention: &Attention, id: u64) {
     let Some(target) = attention.target(id) else {
         tracing::debug!(id, "a notification from earlier was clicked; it opens nothing");
         return;
     };
-    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    if let Err(e) = target.emit(app) {
+    tray::bring_forward(app);
+    if let Target::Open(target) = target
+        && let Err(e) = target.emit(app)
+    {
         tracing::warn!(error = %e, "cannot send a notification click");
     }
 }
 
-/// The main window has the focus (and is not minimized).
-fn window_focused(app: &AppHandle) -> bool {
-    app.get_webview_window(MAIN_LABEL)
-        .is_some_and(|w| w.is_focused().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+/// The main window has the focus (and is neither hidden nor minimized).
+pub(crate) fn window_focused(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN_LABEL).is_some_and(|w| {
+        w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false)
+    })
 }
 
 /// The text for a chat (and a card), from the store; `Ok(None)` when the card is not open.
@@ -364,9 +453,27 @@ fn aumid(app: &AppHandle) -> String {
     }
 }
 
-/// Shows one notification (Windows); its click calls [`activated`].
+/// Why a notification did not show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NotShown {
+    /// No notifications on this platform.
+    #[cfg_attr(windows, allow(dead_code))]
+    Unsupported,
+    /// Windows refused it (logged).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Failed,
+}
+
+/// Shows one notification; its click calls [`activated`].
 #[cfg(windows)]
-fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str, group: &str, id: u64) -> bool {
+fn show(
+    app: &AppHandle,
+    attention: &Arc<Attention>,
+    text: &ToastText,
+    tag: &str,
+    group: Group,
+    target: Target,
+) -> Result<(), NotShown> {
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
@@ -374,6 +481,7 @@ fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str
 
     // The template holds no text of ours: the two lines go in as text nodes, never as XML.
     const TEMPLATE: &str = r#"<toast activationType="foreground" launch="monolith"><visual><binding template="ToastGeneric"><text hint-maxLines="1"></text><text></text></binding></visual></toast>"#;
+    let id = attention.remember(target);
     let handle = app.clone();
     let state = Arc::clone(attention);
     let result = (|| -> windows::core::Result<ToastNotification> {
@@ -386,7 +494,7 @@ fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str
         }
         let toast = ToastNotification::CreateToastNotification(&doc)?;
         toast.SetTag(&HSTRING::from(tag))?;
-        toast.SetGroup(&HSTRING::from(group))?;
+        toast.SetGroup(&HSTRING::from(group.name()))?;
         toast.Activated(&TypedEventHandler::new(move |_, _| {
             activated(&handle, &state, id);
             Ok(())
@@ -396,18 +504,65 @@ fn show(app: &AppHandle, attention: &Arc<Attention>, text: &ToastText, tag: &str
     })();
     match result {
         Ok(toast) => {
+            tracing::info!(kind = group.name(), "notification shown");
             let mut shown = lock(&attention.shown);
             shown.push_back(toast);
             while shown.len() > MAX_TARGETS {
                 shown.pop_front();
             }
-            true
+            Ok(())
         }
         Err(e) => {
-            tracing::warn!(error = %e, "Windows did not show the notification");
-            false
+            tracing::warn!(error = %e, kind = group.name(), "Windows did not show the notification");
+            Err(NotShown::Failed)
         }
     }
+}
+
+#[cfg(not(windows))]
+fn show(
+    _app: &AppHandle,
+    _attention: &Arc<Attention>,
+    _text: &ToastText,
+    _tag: &str,
+    _group: Group,
+    _target: Target,
+) -> Result<(), NotShown> {
+    Err(NotShown::Unsupported)
+}
+
+/// Whether Windows shows this app's notifications.
+#[cfg(windows)]
+fn notifications_state(app: &AppHandle) -> Result<NotificationsState, CommandError> {
+    use windows::UI::Notifications::ToastNotificationManager;
+    use windows::core::HSTRING;
+    let setting = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(aumid(app)))
+        .and_then(|notifier| notifier.Setting());
+    state_of(setting).map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e.message()))
+}
+
+/// The state of a notifier's setting; an app id nobody registered has none (ERROR_NOT_FOUND).
+#[cfg(windows)]
+fn state_of(
+    setting: windows::core::Result<windows::UI::Notifications::NotificationSetting>,
+) -> windows::core::Result<NotificationsState> {
+    use windows::UI::Notifications::NotificationSetting;
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    match setting {
+        Ok(NotificationSetting::Enabled) => Ok(NotificationsState::On),
+        Ok(_) => Ok(NotificationsState::OffInWindows),
+        Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => Ok(NotificationsState::Unsupported),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(not(windows))]
+fn notifications_state(_app: &AppHandle) -> Result<NotificationsState, CommandError> {
+    Err(CommandError::new(
+        CommandErrorKind::Unavailable,
+        Some("unsupported"),
+        "notifications are not ported to this platform yet",
+    ))
 }
 
 /// Removes this app's notifications from the Action Center (at exit; Windows only).
@@ -418,8 +573,8 @@ pub fn clear_on_exit(app: &AppHandle) {
         use windows::core::HSTRING;
         let id = HSTRING::from(aumid(app));
         let result = ToastNotificationManager::History().and_then(|history| {
-            for kind in [NotifyKind::NeedsYou, NotifyKind::Finished] {
-                history.RemoveGroupWithId(&HSTRING::from(kind.group()), &id)?;
+            for group in Group::ALL {
+                history.RemoveGroupWithId(&HSTRING::from(group.name()), &id)?;
             }
             Ok(())
         });
@@ -429,6 +584,34 @@ pub fn clear_on_exit(app: &AppHandle) {
     }
     #[cfg(not(windows))]
     let _ = app;
+}
+
+/// A limit of an account has reset (limits.rs; its switch is on): shown while the window is not
+/// focused; the UI shows its own notice while it is. A click opens the chat that met it last, or
+/// the Inbox.
+pub(crate) fn limit_reset(app: &AppHandle, event: &LimitReset) {
+    if window_focused(app) {
+        return;
+    }
+    let attention = Arc::clone(&app.state::<Arc<Attention>>());
+    let text = limit_text(&event.label, event.window.as_deref());
+    let tag = tag_of(&format!("{}\n{}", event.profile_id, event.window.as_deref().unwrap_or("")));
+    let target = Target::Open(AttentionActivated { session_id: event.session_id.clone(), request_id: None });
+    if let Err(why) = show(app, &attention, &text, &tag, Group::Limit, target) {
+        tracing::debug!(?why, "the limit's reset was not shown by Windows");
+    }
+}
+
+/// Says where the app is when its window went to the tray. Returns whether Windows showed it: while
+/// its notifications are off, nobody saw it.
+pub(crate) fn tray_note(app: &AppHandle) -> bool {
+    if notifications_state(app) != Ok(NotificationsState::On) {
+        return false;
+    }
+    let attention = Arc::clone(&app.state::<Arc<Attention>>());
+    let text =
+        ToastText { title: "Monolith keeps working".to_string(), body: "Open or quit it from the tray.".to_string() };
+    show(app, &attention, &text, &tag_of("tray"), Group::Tray, Target::Window).is_ok()
 }
 
 /// A notification that a chat needs the user (`requestId`: its open card) or finished.
@@ -445,7 +628,7 @@ pub async fn attention_notify(
     session_id: SessionId,
     request_id: Option<RequestId>,
 ) -> Result<NotifyOutcome, CommandError> {
-    if !flag(&rt.store, kind.setting(), true) {
+    if !flag(&rt.store, kind.setting()) {
         return Ok(NotifyOutcome::Off);
     }
     if window_focused(&app) {
@@ -457,55 +640,91 @@ pub async fn attention_notify(
         let Some(text) = text_for(&rt, kind, &session_id, request_id.as_ref())? else {
             return Ok(NotifyOutcome::NotOpen);
         };
-        let tag = tag_of(&session_id);
-        let id = attention.remember(AttentionActivated { session_id, request_id });
-        #[cfg(windows)]
-        {
-            if show(&app, &attention, &text, &tag, kind.group(), id) {
-                tracing::info!(kind = kind.group(), "notification shown");
-                Ok(NotifyOutcome::Shown)
-            } else {
-                Ok(NotifyOutcome::Failed)
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = (app, text, tag, id);
-            Ok(NotifyOutcome::Unsupported)
-        }
+        let tag = tag_of(session_id.as_str());
+        let target = Target::Open(AttentionActivated { session_id: Some(session_id), request_id });
+        Ok(match show(&app, &attention, &text, &tag, kind.group(), target) {
+            Ok(()) => NotifyOutcome::Shown,
+            Err(NotShown::Failed) => NotifyOutcome::Failed,
+            Err(NotShown::Unsupported) => NotifyOutcome::Unsupported,
+        })
     })
     .await
     .map_err(CommandError::join)?
 }
 
-/// The taskbar button's count of cards that wait: an overlay icon, cleared at 0 or while
-/// "Count on the taskbar button" is off. Nothing else changes.
+/// What the UI sees: how many chats wait for the user, whether something works, how many files
+/// are not saved. It draws the taskbar count and the tray icon, and a quit asks about it.
 #[tauri::command]
 #[specta::specta]
-pub async fn attention_badge(
-    rt: State<'_, Arc<Runtime>>,
+pub async fn attention_state(
     attention: State<'_, Arc<Attention>>,
     app: AppHandle,
-    count: u32,
+    needs_you: u32,
+    working: bool,
+    unsaved: u32,
 ) -> Result<(), CommandError> {
-    let count = if flag(&rt.store, SettingKey::NotificationsBadge, true) { count } else { 0 };
-    {
-        let mut shown = lock(&attention.badge);
-        if *shown == Some(count) {
-            return Ok(());
-        }
-        *shown = Some(count);
+    *lock(&attention.facts) = AttentionFacts { needs_you, working, unsaved };
+    draw(&app);
+    Ok(())
+}
+
+/// Draws what follows the facts and the switches: the taskbar count and the tray icon.
+pub fn draw(app: &AppHandle) {
+    draw_overlay(app);
+    tray::refresh(app);
+}
+
+/// A new taskbar button came (the window was shown again, Explorer started again): it has no
+/// overlay yet.
+pub fn redraw_overlay(app: &AppHandle) {
+    let Some(attention) = app.try_state::<Arc<Attention>>() else { return };
+    *lock(&attention.overlay) = None;
+    draw_overlay(app);
+}
+
+/// The number on the taskbar button: the chats that wait, none while "A chat needs you" is off.
+fn draw_overlay(app: &AppHandle) {
+    let (Some(attention), Some(rt)) = (app.try_state::<Arc<Attention>>(), app.try_state::<Arc<Runtime>>()) else {
+        return;
+    };
+    let on = flag(&rt.store, SettingKey::NotificationsNeedsYou);
+    let count = if on { attention.facts().needs_you } else { 0 };
+    if lock(&attention.overlay).replace(count) == Some(count) {
+        return;
     }
-    let Some(window) = app.get_webview_window(MAIN_LABEL) else { return Ok(()) };
+    let Some(window) = app.get_webview_window(MAIN_LABEL) else { return };
     let icon = badge_icon(count).map(|rgba| tauri::image::Image::new_owned(rgba, BADGE, BADGE));
     match window.set_overlay_icon(icon) {
         Ok(()) => tracing::debug!(count, "taskbar count"),
         Err(e) => {
             tracing::warn!(error = %e, "cannot set the taskbar count");
-            *lock(&attention.badge) = None;
+            *lock(&attention.overlay) = None;
         }
     }
-    Ok(())
+}
+
+/// Whether Windows shows this app's notifications (Settings says why none come).
+#[tauri::command]
+#[specta::specta]
+pub async fn attention_status(app: AppHandle) -> Result<AttentionStatus, CommandError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        notifications_state(&app).map(|notifications| AttentionStatus { notifications })
+    })
+    .await
+    .map_err(CommandError::join)?
+}
+
+/// Opens a page of Windows' Settings app (a fixed address), on the user's click.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_windows_settings(page: SettingsPage) -> Result<(), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || platform::open_settings_page(page))
+        .await
+        .map_err(CommandError::join)?
+        .map_err(|e| {
+            tracing::warn!(error = %e, "cannot open the system's settings");
+            CommandError::new(CommandErrorKind::Platform, None, e.to_string())
+        })
 }
 
 #[cfg(test)]
@@ -599,7 +818,71 @@ mod tests {
         }
         // What the click does: the window forward, then the event with the ids.
         let click = code.split("fn activated(").nth(1).unwrap().split("\n}\n").next().unwrap();
-        assert!(click.contains("set_focus") && click.contains("target.emit(app)"));
+        assert!(click.contains("tray::bring_forward(app)") && click.contains("target.emit(app)"));
+    }
+
+    /// Hard constraint 5: a limit's notification names its own account and the limit, nothing else.
+    #[test]
+    fn a_limits_text_is_its_account_and_the_window() {
+        let t = limit_text("Claude Work", None);
+        assert_eq!(t, ToastText { title: "Claude Work".into(), body: "The limit has reset".into() });
+        let t = limit_text("Claude Work", Some("Opus"));
+        assert_eq!(t.body, "The Opus limit has reset");
+        let t = limit_text("Wo\u{202e}rk\n\tbig ", Some(" \u{200b} "));
+        assert_eq!(t, ToastText { title: "Work big".into(), body: "The limit has reset".into() });
+        assert_eq!(limit_text(" ", None).title, "Monolith");
+        let long = limit_text(&"a".repeat(200), Some(&"b".repeat(200)));
+        assert_eq!(long.title.chars().count(), MAX_NAME);
+        assert!(long.body.chars().count() <= MAX_TOOL + "The  limit has reset".len());
+        for text in [limit_text("Claude Work", None), limit_text("Claude Work", Some("Opus"))] {
+            let all = format!("{} {}", text.title, text.body).to_lowercase();
+            for offer in ["account", "switch", "continue", "another", "move", "use "] {
+                assert!(!all.contains(offer), "{all:?} offers {offer:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_group_is_cleared_at_exit() {
+        let names: Vec<&str> = Group::ALL.iter().map(|g| g.name()).collect();
+        assert_eq!(names, ["monolith.needsYou", "monolith.finished", "monolith.limit", "monolith.tray"]);
+        for kind in [NotifyKind::NeedsYou, NotifyKind::Finished] {
+            assert!(Group::ALL.contains(&kind.group()));
+        }
+        assert_eq!(NotifyKind::NeedsYou.setting(), SettingKey::NotificationsNeedsYou);
+        assert_eq!(NotifyKind::Finished.setting(), SettingKey::NotificationsFinished);
+    }
+
+    #[test]
+    fn the_events_shape_is_the_documented_one() {
+        assert_eq!(AttentionActivated::NAME, "attention-activated");
+        let inbox = AttentionActivated { session_id: None, request_id: None };
+        assert_eq!(serde_json::to_value(&inbox).unwrap(), serde_json::json!({ "sessionId": null, "requestId": null }));
+        let status = AttentionStatus { notifications: NotificationsState::OffInWindows };
+        assert_eq!(serde_json::to_value(status).unwrap(), serde_json::json!({ "notifications": "offInWindows" }));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_own_switch_and_an_unknown_app_id_are_told_apart() {
+        use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+        use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_NOT_FOUND};
+        assert_eq!(state_of(Ok(NotificationSetting::Enabled)), Ok(NotificationsState::On));
+        for off in [
+            NotificationSetting::DisabledForApplication,
+            NotificationSetting::DisabledForUser,
+            NotificationSetting::DisabledByGroupPolicy,
+            NotificationSetting::DisabledByManifest,
+        ] {
+            assert_eq!(state_of(Ok(off)), Ok(NotificationsState::OffInWindows));
+        }
+        let unknown = windows::core::Error::from(ERROR_NOT_FOUND);
+        assert_eq!(state_of(Err(unknown)), Ok(NotificationsState::Unsupported));
+        assert!(state_of(Err(windows::core::Error::from(E_ACCESSDENIED))).is_err());
+        // What this Windows really answers for an id nobody registered.
+        let id = windows::core::HSTRING::from("dev.monolith.test.not.registered");
+        let setting = ToastNotificationManager::CreateToastNotifierWithId(&id).and_then(|n| n.Setting());
+        assert_eq!(state_of(setting), Ok(NotificationsState::Unsupported));
     }
 
     #[test]
@@ -614,8 +897,8 @@ mod tests {
             let rgba = badge_icon(count).unwrap();
             assert_eq!(rgba.len(), size * size * 4);
             assert_eq!(px(&rgba, 0, 0)[3], 0, "the corners stay clear");
-            assert_eq!(px(&rgba, 3, 16), [0xf5, 0xa5, 0x24, 0xff], "an amber disc");
-            let ink = (0..size * size).filter(|i| rgba[i * 4..i * 4 + 4] == [0, 0, 0, 0xff]).count();
+            assert_eq!(px(&rgba, 3, 16), [0xf0, 0xb0, 0x3f, 0xff], "a disc in attentionFill");
+            let ink = (0..size * size).filter(|i| rgba[i * 4..i * 4 + 4] == [0x1c, 0x13, 0x03, 0xff]).count();
             assert!(ink > 20, "{count}: the count is drawn");
         }
         // "1" and "7" differ; every count above 9 reads "9+".
@@ -625,22 +908,29 @@ mod tests {
 
     #[test]
     fn one_notification_per_chat_and_clicks_are_bounded() {
-        let a = tag_of(&SessionId::new("s-1"));
+        let a = tag_of("s-1");
         assert_eq!(a.len(), 16);
-        assert_eq!(a, tag_of(&SessionId::new("s-1")));
-        assert_ne!(a, tag_of(&SessionId::new("s-2")));
+        assert_eq!(a, tag_of("s-1"));
+        assert_ne!(a, tag_of("s-2"));
         assert!(!a.contains("s-1"));
         let attention = Attention::default();
-        let first = attention.remember(AttentionActivated { session_id: SessionId::new("s-1"), request_id: None });
+        let open = |session: Option<&str>, request: Option<&str>| {
+            Target::Open(AttentionActivated {
+                session_id: session.map(SessionId::new),
+                request_id: request.map(RequestId::new),
+            })
+        };
+        let first = attention.remember(open(Some("s-1"), None));
         for i in 0..MAX_TARGETS {
-            attention.remember(AttentionActivated {
-                session_id: SessionId::new(format!("s-{i}")),
-                request_id: Some(RequestId::new("r")),
-            });
+            attention.remember(open(Some(&format!("s-{i}")), Some("r")));
         }
         assert!(attention.target(first).is_none(), "the oldest click is forgotten");
         let last = attention.next.load(Ordering::Relaxed);
-        assert_eq!(attention.target(last).map(|t| t.request_id), Some(Some(RequestId::new("r"))));
+        assert_eq!(attention.target(last), Some(open(Some(&format!("s-{}", MAX_TARGETS - 1)), Some("r"))));
+        let inbox = attention.remember(open(None, None));
+        assert_eq!(attention.target(inbox), Some(open(None, None)));
+        let note = attention.remember(Target::Window);
+        assert_eq!(attention.target(note), Some(Target::Window));
     }
 
     #[test]
