@@ -31,7 +31,7 @@ Chosen option: **A**.
 * **One HTTP stack.** The language-server manager's fetcher (ADR 0014), with a mode that also takes plain http to this computer. Redirects stay on the registry's host; Anthropic and OpenAI hosts are refused everywhere.
 * **The core maps entries.** Only pinned packages and https URLs; anything that would change what runs (program options, another package registry, a range, a tag) makes an entry not installable. The webview names the entry and the values.
 * **Values on stdin,** a client secret in one child's environment; shown masked; scrubbed from messages; never stored.
-* **Only the plan that was shown runs,** once (a salted digest). A button takes no click in its first 400 ms.
+* **Only the plan that was shown runs,** once (a salted digest). A button takes one single click, none in its first 700 ms, and the focus starts on Cancel.
 * **Policy per server,** read the strict way where a list has variables. The CLI checks again.
 
 ### Consequences

@@ -88,15 +88,17 @@ The answer to `mcp_status`: `{servers[McpServerView], trigger: "view" | "action"
 // The click's request (UserAction), then one mcp_status; `nextInMs` for an open view.
 // Refused without a write: notRunning, unknownServer, policyLocked; a CLI error is
 // controlRequestRefused.
-#[tauri::command] async fn session_mcp_sign_in(session_id, server, mode: LoginMode, cols, rows,
+#[tauri::command] async fn session_mcp_sign_in(session_id, server, own_setup_confirmed: bool,
+    mode: LoginMode, cols, rows,
     on_output: Channel<TerminalBytes>, on_events: Channel<TerminalEvent>) -> String  // terminal id
 ```
 
-The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, profileId, server, mode}`): `terminal_close` cancels it, one runs per profile (`mcpSignInRunning`), and none while the profile's own sign-in runs (`signInRunning`). After an exit with 0, `TerminalEvent::McpReconnected {status}` carries the server's status after the reconnect (`null` when it failed). Refusals: `unknownServer` (no `mcp_status` row of that name yet), `accountConnector`, `signInNotNeeded`, `trustRequired`, `projectApiKeyHelper`.
+The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, profileId, server, mode}`): `terminal_close` cancels it, one runs per profile (`mcpSignInRunning`), and none while the profile's own sign-in runs (`signInRunning`). After an exit with 0, `TerminalEvent::McpReconnected {status}` carries the server's status after the reconnect (`null` when it failed). Refusals: `unknownServer` (no `mcp_status` row of that name yet), `accountConnector`, `signInNotNeeded`, `trustRequired`, `projectApiKeyHelper`, `ownSetupConfirm`.
 
 ### MCP sign-in
 
 - Only for a server the chat's latest `mcp_status` reports `needs-auth`, on the user's click (`UserAction::clicked("session_mcp_sign_in")`).
+- **On the adopted default login** (D5, W4-07) the core refuses with `ownSetupConfirm` until the call says the user confirmed it. The dialog then shows "This changes your own Claude Code setup outside Dardanus" and the command, with "Change it"; the console fallback carries the same answer, and the next sign-in asks again.
 - `claude mcp login <name>` with the profile's environment (the CLI resolved as for chats, no bridge, no plugin, no `--settings`), never `--no-browser`.
 - **Where it runs:** a server of the `project` or `local` scope needs the project's configuration, so it runs in the chat's folder (the project, or the worktree), and only once Dardanus's trust for that folder matches what it runs now (the folder's `.mcp.json` `headersHelper` can run; `trustRequired` otherwise; the adapter checks the fingerprint again). Every other server runs in the profile's Dardanus-owned `login` folder, which holds no project files.
 - **Browser mode** (the default): on pipes, no console, stdin closed, stdout and stderr drained and dropped (never parsed, stored or logged). The CLI opens the system browser and waits for its own localhost callback.
@@ -318,7 +320,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 1. **Form.** By hand (a program with arguments and variables, or a URL with headers and an optional pre-registered OAuth client), or the values an entry asks for. Secrets are masked while typed. Who gets it: local ("only you, in <project>"), user ("only you, in every project"), project ("everyone who uses <project>"), each with where it is kept.
 2. **Review.** From the core: the exact command line, the JSON it reads on stdin with every secret as `•••`, what Claude Code will start or connect to, the names of the values (secret, reference, shown), what is written, and notes (`downloads`, `unpinned`, `secretInArgs`, `mounts`, `plainHttp`, `sse`, `oauthClient`, `trustAgain`, `managedName`). Name clashes across scopes are warned about.
 3. **Checks, before anything runs:** `mcpName`, `reservedName` (the CLI's own names, and names whose tools would read as a connector's, a plugin's or Dardanus's), `mcpUrl`, `mcpField`, `mcpValue`, `mcpInput`, `mcpInputMissing`; `literalSecret` in project scope (only `${VAR}` references, plus OAuth); `policyLocked`; `shareRequired`; `ownSetupConfirm`; `needsProject`; `trustRequired`.
-4. **Run.** Only what was shown: the plan leaves a salted digest of its arguments, its whole stdin, its client secret and its folder, and the run is refused unless it is exactly that, once (`planNotShown`). A button that runs something takes no click sooner than 400 ms after it appeared (`READ_MS`), so a double-click on the button before it runs nothing.
+4. **Run.** Only what was shown: the plan leaves a salted digest of its arguments, its whole stdin, its client secret and its folder, and the run is refused unless it is exactly that, once (`planNotShown`). Each button that runs something or asks once more takes one trusted, single click, at least 700 ms after it appeared (`lib/gate.svelte.ts`, `READ_MS`; also W4-06's dialogs and the chat's sign-in). Until then it is disabled, and the keyboard's focus is on Cancel, so a double-click on the button before it, or Enter, runs nothing.
 5. **Result.** `Added …` with exit code 0 is a success; "was not saved" and "may not have been saved" are failures whatever the code (pages/errors.md). Then Sign in (remote servers) and "Reconnect in open chats"; a chat that does not know the server gets it at its next start.
 
 **Secrets.** Values exist in the form, the call and the child's stdin only; a client secret in one child's environment (`MCP_CLIENT_SECRET`). `Debug` of every type that carries one shows none. CLI messages are cleaned and scrubbed of every value, also as JSON text. The UI drops the form whatever the answer. Dardanus stores nothing of a server; the rows "Added here" are names in memory. The main webview's form autofill is off (`window.rs`): WebView2 kept text typed into plain fields in its own database on disk, `autocomplete="off"` or not.
@@ -334,7 +336,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ### Tests, mocks and fake-claude
 
-`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`; snapshot scenarios `mcp-*`.
+`crates/runtime-tests/tests/library_mcp.rs` (9), core `mcp_library`, adapter `extmcp`, `mcp_registry`, `policy`, desktop `registry`, `lib/library/mcp.test.ts`. The fixture registry is `fixtures/registry/v0.1/servers.json` (hostile entries included). fake-claude's `mcp_servers.rs` simulates `mcp add-json|remove|logout` (README "MCP servers (W4-07)"; knobs `FAKE_CLAUDE_MCP_ADD`, `FAKE_CLAUDE_MCP_REMOVE`, `FAKE_CLAUDE_MCP_LOGOUT_EXIT`); its state holds names only. Dev mocks `mcplib`, `mcplib-blocked`, `mcplib-signout`, `ext-own-setup`; snapshot scenarios `mcp-*`. The scenarios `library-own-setup-double-click`, `library-own-setup-focus`, `library-options-double-click`, `mcp-own-setup-double-click`, `mcp-own-setup-focus`, `mcp-sign-in-double-click` and `ext-signin-own-setup` click and press Enter in a real browser; when the question does not stay they end as "skipped" with the reason (ui-snapshot has no failing exit, and the gate does not run it).
 
 ## Decisions taken here
 
@@ -371,7 +373,7 @@ The library's "MCP servers" tab also adds, signs in to and removes servers, by h
 
 ## Open questions
 
-- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route.
+- Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route. If it stays, a chat on the adopted default login needs D5's question for it: today the switch sends it without one.
 - `mcp_status` shapes for raw clients, `liveReply`, the name normalization of qualified tool names, and `claude mcp login` in browser mode (V2).
 - W3-02b (V2): `enabledPlugins` through `apply_flag_settings` plus `reload_plugins` (the `held` and `cache_impact` shapes, the wire field names), the label and start behaviour of a `deniedMcpServers` entry from `--settings`, `skillOverrides` timing, the `reload_skills` and `reload_output_styles` responses, and the `settings_not_in_effect` text for a refused key.
 - W4-06 (V2): see the list in [reports/w4-06.md](../reports/w4-06.md) "V2 must confirm".
