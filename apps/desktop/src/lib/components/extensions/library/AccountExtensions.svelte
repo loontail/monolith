@@ -105,7 +105,7 @@
       {#each LIBRARY_TABS as tab (tab.id)}
         <Tabs.Content value={tab.id}>
           <!-- Only the open tab exists: a hidden one would still be in the page. -->
-          {#if library.tab !== tab.id}{''}
+          {#if library.tab !== tab.id}
           {:else if tab.id === 'library'}<CatalogTab {locked} />
           {:else if tab.id === 'plugins'}<PluginsTab {locked} />
           {:else if tab.id === 'marketplaces'}<MarketplacesTab {locked} />
