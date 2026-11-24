@@ -279,6 +279,21 @@ fn check_change(change: &ExtensionChange) -> Result<(), CoreError> {
 }
 
 impl ChatSession {
+    /// An applied plugin reload adds or drops plugin MCP servers: one `mcp_status` as part of
+    /// the same click (D1: like Turn off or Reconnect), and an open view's schedule starts over.
+    async fn status_after_reload(&self, by: &UserAction, proc: &Arc<Proc>) {
+        lock(&proc.mcp_watch).open(now());
+        let timeout = self.shared.options.chat_control_timeout;
+        match self.shared.client(proc).read(ReadGrant::from(by), ReadRequest::McpStatus, timeout).await {
+            Ok(reply) => self.shared.mcp_answered(proc, &reply, "action"),
+            Err(ControlError::NotOffered(_)) => {}
+            Err(e) => {
+                let e = self.refusal(ControlSubtype::McpStatus, e);
+                tracing::debug!(session = %self.id, error = %e, "mcp status after the plugin reload failed");
+            }
+        }
+    }
+
     /// The chat's extension choices (what its next launch writes).
     pub fn extension_choices(&self) -> ExtensionChoices {
         lock(&self.shared.state).extensions.clone()
@@ -336,6 +351,7 @@ impl ChatSession {
                                     result.cache_impact = r.cache_impact;
                                 } else {
                                     self.shared.reload_applied(&p, &reply, &next);
+                                    self.status_after_reload(by, &p).await;
                                     result.applied = ChoiceApplied::Now;
                                 }
                             }
@@ -409,6 +425,7 @@ impl ChatSession {
         let reply = client.user(by, request, timeout).await.map_err(|e| self.refusal(subtype, e))?;
         let mut payload = json!({ "what": kind.as_str() });
         let mut out = Vec::new();
+        let mut servers_changed = false;
         let answer = match kind {
             ReloadKind::Plugins => {
                 let r = plugin_reload(&reply);
@@ -420,6 +437,7 @@ impl ChatSession {
                 if !r.held {
                     let choices = lock(&self.shared.state).extensions.clone();
                     self.shared.reload_applied(&proc, &reply, &choices);
+                    servers_changed = true;
                 }
                 Some(r)
             }
@@ -445,6 +463,9 @@ impl ChatSession {
         };
         out.push(app_event(&self.id, EventKind::Other("extensionsReloaded".into()), payload));
         self.shared.publish(out);
+        if servers_changed {
+            self.status_after_reload(by, &proc).await;
+        }
         Ok(answer)
     }
 

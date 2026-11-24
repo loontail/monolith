@@ -132,6 +132,11 @@ async fn a_held_plugin_reload_waits_for_the_users_second_click() {
     assert!(!r.unwrap().held);
     let reloaded = rec.wait_from(from, "reloaded", |e| other(e, "extensionsReloaded")).await;
     assert_eq!(reloaded.payload["what"], "plugins");
+    // The same click reads the servers once: the plugin's server is gone.
+    assert_eq!(control_subtypes(&h).last().map(String::as_str), Some("mcp_status"));
+    let status = rec.wait_from(from, "status", |e| e.kind == EventKind::McpStatusChanged).await;
+    let servers = names(&status.payload["servers"]);
+    assert!(!servers.contains(&"plugin:issue-kit:tracker".to_string()), "{servers:?}");
     assert!(!chat.extension_choices_pending());
     let after = turn(&chat, &mut rec, "after the reload").await;
     let plugins = names(&after.payload["loadedPlugins"]);
