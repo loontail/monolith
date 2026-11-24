@@ -21,7 +21,7 @@ This ADR records how the panel works, its environment, its input rule, and where
 ## Decision Drivers
 
 * U3, and ADR 0008: chats keep no terminal view.
-* C4, with ADR 0003 T7's carve-out for automatic terminal replies.
+* C4, with ADR 0003 T7's carve-out for automatic terminal replies. The panel's threat rows are ADR 0003 T25-T28.
 * C3: the shell gets the user's own environment, never Dardanus's or a profile's.
 * C2: scrollback is never recorded; OSC 52 may write the clipboard and never reads it.
 * C12: no network.
@@ -142,7 +142,7 @@ Only a key, a paste or a pointer event in the focused terminal, or the emulator'
 
 * U3 and W3-15: docs/design/ide-program.md (§2.3 W3-15, §3.3 threat row "Shell PTYs", §5).
 * The layout: docs/design/ide-layout.md §7 and §10. W3-13 phase B owns the bottom panel region. W3-15 adds a minimal region (`BOTTOM_PANELS`, `components/layout/`) that phase B moves.
-* The threat-model rows for ADR 0003 take the next free numbers at merge (ide-program §3.3): input the user did not cause, secrets in the environment, scrollback on disk, a link to a chat. The mitigations are the ones above.
+* The threat-model rows are ADR 0003 T25-T28 (proposed; ide-program §3.3): T25 input the user did not cause, T26 secrets in the environment, T27 scrollback on disk, T28 a link to a chat. The mitigations are the ones above.
 * **Revisit when:**
   * WSL path mapping for links lands (Ctrl+click on a path opens the editor once W3-14 is in);
   * W4-11 adds task terminals.
