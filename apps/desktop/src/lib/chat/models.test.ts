@@ -14,6 +14,7 @@ import {
   modelName,
   modelsOf,
   modelTitle,
+  plansOnSonnet,
   reportedLabel,
   ultracodeBlock,
 } from './models';
@@ -139,6 +140,16 @@ describe('effort, Ultracode and Auto follow the model', () => {
     expect(ultracodeBlock(fable, ['Read', 'Workflow'])).toBeNull();
     expect(ultracodeBlock(fable, ['Read', 'Bash'])).toBe('workflows');
     expect(ultracodeBlock(findModel(catalog, 'haiku'), ['Workflow'])).toBe('model');
+    // F8: what the running CLI says about its model decides.
+    expect(ultracodeBlock(findModel(catalog, 'opus'), ['Workflow'], false)).toBe('unavailable');
+    expect(ultracodeBlock(findModel(catalog, 'haiku'), ['Workflow'], true)).toBeNull();
+    expect(ultracodeBlock(null, null, null)).toBe('unknownModel');
+    expect(effectiveOf({ effort: null, ultracode: false, ultracodeAvailable: false })).toEqual({
+      effort: null,
+      ultracode: false,
+      ultracodeAvailable: false,
+    });
+    expect(effectiveOf({ effort: 'high', ultracode: true })).toEqual({ effort: 'high', ultracode: true });
     expect(ultracodeBlock(null, null)).toBe('unknownModel');
   });
 
@@ -146,6 +157,15 @@ describe('effort, Ultracode and Auto follow the model', () => {
     expect(autoAvailable(findModel(catalog, null))).toBe(true);
     expect(autoAvailable(findModel(catalog, 'haiku'))).toBe(false);
     expect(autoAvailable(null)).toBe(false);
+  });
+
+  it('notes the model plan mode plans with on Haiku (F9)', () => {
+    expect(plansOnSonnet(findModel(catalog, 'haiku'))).toBe(true);
+    expect(plansOnSonnet(findModel(catalog, 'claude-haiku-5-5'))).toBe(true);
+    expect(plansOnSonnet(null, 'claude-haiku-5-5')).toBe(true);
+    expect(plansOnSonnet(findModel(catalog, 'opus'), 'claude-haiku-5-5')).toBe(false);
+    expect(plansOnSonnet(findModel(catalog, 'opus'))).toBe(false);
+    expect(plansOnSonnet(null)).toBe(false);
   });
 
   it('reads what the CLI applies', () => {

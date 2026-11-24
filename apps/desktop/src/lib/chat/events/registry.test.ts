@@ -38,6 +38,8 @@ describe('event parser registry (W2-00b)', () => {
         'notification',
         'modelRefusal',
         'messagesCancelled',
+        // W2-02f: a queued message Claude reads now (E5).
+        'messagesStarted',
         'messagesRetracted',
         'agentThinkingProgress',
         'outputProgress',

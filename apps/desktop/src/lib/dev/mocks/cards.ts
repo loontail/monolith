@@ -198,6 +198,8 @@ export function questionCard(sessionId: string, now: number): InteractionRequest
       ],
     },
   ];
+  // The form of a question on the stdio host: a label or the user's own words (V1).
+  const ownWords = { type: 'string', minLength: 1, maxLength: 4000 };
   return request(
     'mr-question',
     sessionId,
@@ -209,15 +211,14 @@ export function questionCard(sessionId: string, now: number): InteractionRequest
       type: 'object',
       properties: {
         q0: {
-          type: 'string',
-          enum: ['WebGL', 'DOM'],
+          anyOf: [{ type: 'string', enum: ['WebGL', 'DOM'] }, ownWords],
           title: questions[0]?.question ?? '',
           description: 'Renderer',
           'x-optionDescriptions': questions[0]?.options.map((o) => o.description) ?? [],
         },
         q1: {
           type: 'array',
-          items: { type: 'string', enum: ['cargo test', 'svelte-check', 'vitest'] },
+          items: { anyOf: [{ type: 'string', enum: ['cargo test', 'svelte-check', 'vitest'] }, ownWords] },
           uniqueItems: true,
           minItems: 1,
           title: questions[1]?.question ?? '',

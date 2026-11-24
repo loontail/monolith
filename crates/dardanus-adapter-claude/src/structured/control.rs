@@ -60,7 +60,6 @@ pub enum ControlSubtype {
     McpReadResource,
     GetContextUsage,
     GetUsage,
-    FileSuggestions,
     ReloadPlugins,
     ReloadSkills,
     ReloadOutputStyles,
@@ -89,7 +88,6 @@ impl ControlSubtype {
         ControlSubtype::McpReadResource,
         ControlSubtype::GetContextUsage,
         ControlSubtype::GetUsage,
-        ControlSubtype::FileSuggestions,
         ControlSubtype::ReloadPlugins,
         ControlSubtype::ReloadSkills,
         ControlSubtype::ReloadOutputStyles,
@@ -118,7 +116,6 @@ impl ControlSubtype {
             ControlSubtype::McpReadResource => "mcp_read_resource",
             ControlSubtype::GetContextUsage => "get_context_usage",
             ControlSubtype::GetUsage => "get_usage",
-            ControlSubtype::FileSuggestions => "file_suggestions",
             ControlSubtype::ReloadPlugins => "reload_plugins",
             ControlSubtype::ReloadSkills => "reload_skills",
             ControlSubtype::ReloadOutputStyles => "reload_output_styles",
@@ -152,7 +149,6 @@ impl ControlSubtype {
             ControlSubtype::McpReadResource => ReadOnly,
             ControlSubtype::GetContextUsage => ReadOnly,
             ControlSubtype::GetUsage => UserAction,
-            ControlSubtype::FileSuggestions => ReadOnly,
             ControlSubtype::ReloadPlugins => UserAction,
             ControlSubtype::ReloadSkills => UserAction,
             ControlSubtype::ReloadOutputStyles => UserAction,
@@ -194,7 +190,6 @@ impl ControlSubtype {
             | ControlSubtype::McpReconnect
             | ControlSubtype::GetContextUsage
             | ControlSubtype::GetUsage
-            | ControlSubtype::FileSuggestions
             | ControlSubtype::ReloadPlugins
             | ControlSubtype::ReloadSkills
             | ControlSubtype::ReloadOutputStyles
@@ -563,11 +558,6 @@ pub enum ReadRequest {
     /// The rules the session applies, with their sources, its workspace folders, managed-only
     /// and the settings files it skipped (W3-07): an open Permissions view, on open only.
     ListPermissionRules,
-    /// The CLI's own `@` matches for what the user types in the composer's `@` picker
-    /// (W3-06b; D1: while the picker is open, debounced, at most every 100 ms).
-    FileSuggestions {
-        query: String,
-    },
 }
 
 impl ReadRequest {
@@ -579,7 +569,6 @@ impl ReadRequest {
             ReadRequest::GetTaskOutput { .. } => ControlSubtype::GetTaskOutput,
             ReadRequest::McpStatus => ControlSubtype::McpStatus,
             ReadRequest::ListPermissionRules => ControlSubtype::ListPermissionRules,
-            ReadRequest::FileSuggestions { .. } => ControlSubtype::FileSuggestions,
         }
     }
 
@@ -605,8 +594,6 @@ impl ReadRequest {
             ReadRequest::McpStatus => json!({ "subtype": "mcp_status" }),
             // shape: sdk.d.ts:5125-5127, no fields.
             ReadRequest::ListPermissionRules => json!({ "subtype": "list_permission_rules" }),
-            // shape: sdk.d.ts:4247 (`file_suggestions {query}`); V2 checks the reply.
-            ReadRequest::FileSuggestions { query } => json!({ "subtype": "file_suggestions", "query": query }),
         }
     }
 }
@@ -622,8 +609,6 @@ impl ControlSubtype {
                 Some(Duration::from_secs(1))
             }
             ControlSubtype::McpStatus => Some(Duration::from_secs(2)),
-            // The `@` picker sends one per pause in the typing (150 ms in the UI).
-            ControlSubtype::FileSuggestions => Some(Duration::from_millis(100)),
             _ => None,
         }
     }
@@ -652,8 +637,8 @@ pub enum ControlError {
     Ended,
     /// No response in time.
     NoResponse,
-    /// The CLI answered with an error (its text).
-    Refused(String),
+    /// The CLI answered with an error (its text, and its code where it sends one).
+    Refused(stream::Refusal),
     /// The running CLI does not offer the subtype (the missing requirement); nothing was
     /// written.
     NotOffered(String),
@@ -664,12 +649,30 @@ pub enum ControlError {
 impl std::fmt::Display for ControlError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ControlError::NotSent(e) | ControlError::Refused(e) => f.write_str(e),
+            ControlError::NotSent(e) => f.write_str(e),
+            ControlError::Refused(e) => f.write_str(&e.message),
             ControlError::Ended => f.write_str("the process ended"),
             ControlError::NoResponse => f.write_str("no response"),
             ControlError::NotOffered(r) => write!(f, "this Claude Code does not offer it ({r})"),
             ControlError::TooSoon => f.write_str("asked again too soon"),
         }
+    }
+}
+
+/// A mode the running CLI refuses, as the caller's error: by the CLI's code where it sends
+/// one (V1 F15: the text is the CLI's to change), else `modeRefused` with its text.
+fn mode_refusal(e: &ControlError) -> CoreError {
+    let code = match e {
+        ControlError::Refused(r) => r.code.as_deref(),
+        _ => None,
+    };
+    match code {
+        Some("auto_mode_model") => policy("autoNotForModel", "Auto mode is not available for this model"),
+        Some("bypass_not_launched") => policy(
+            "bypassNotLaunched",
+            "this chat's Claude Code was not started with Bypass allowed; it applies when the chat starts again",
+        ),
+        _ => policy("modeRefused", stream::clean_text(stream::truncate(&e.to_string(), 500).0)),
     }
 }
 
@@ -969,11 +972,21 @@ impl ChatSession {
             }
             None => Applied::NextStart,
         };
-        self.shared.publish(vec![app_event(
+        let mut out = vec![app_event(
             &self.id,
             EventKind::Other("modelChanged".into()),
             json!({ "model": model, "applied": applied.as_str() }),
-        )]);
+        )];
+        // Ultracode depends on the model (V1 F8): with it picked, what the CLI applies now is
+        // read back as part of the same click (read-only).
+        if applied == Applied::Now
+            && lock(&self.shared.state).ultracode
+            && let Some(p) = self.shared.current()
+            && let Some(e) = self.shared.read_settings(&p, ReadGrant::from(&by)).await
+        {
+            out.push(app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload()));
+        }
+        self.shared.publish(out);
         Ok(applied)
     }
 
@@ -1025,8 +1038,7 @@ impl ChatSession {
                             st.mode = before;
                         }
                         drop(st);
-                        let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
-                        return Err(policy("modeRefused", message));
+                        return Err(mode_refusal(&e));
                     }
                 }
             }
@@ -1090,7 +1102,7 @@ impl ChatSession {
         };
         let mut payload = json!({ "effort": effort, "ultracode": ultracode, "applied": applied.as_str() });
         if let Some(e) = &effective {
-            payload["effective"] = json!({ "effort": e.effort, "ultracode": e.ultracode });
+            payload["effective"] = e.payload();
         }
         self.shared.publish(vec![app_event(&self.id, EventKind::Other("effortChanged".into()), payload)]);
         Ok(SettingsApplied { applied, effective })
@@ -1128,7 +1140,7 @@ impl ChatSession {
     pub(super) fn refusal(&self, subtype: ControlSubtype, e: ControlError) -> CoreError {
         match e {
             ControlError::Refused(e) => {
-                let message = stream::clean_text(stream::truncate(&e, 500).0);
+                let message = stream::clean_text(stream::truncate(&e.message, 500).0);
                 self.shared.publish(vec![app_event(
                     &self.id,
                     EventKind::Other("controlRequestRefused".into()),
@@ -1183,11 +1195,7 @@ impl ChatSession {
                         app_event(&self.id, EventKind::ContextUsageReported, stream::usage::context_usage(&v))
                     } else {
                         let e = effective_settings(&v);
-                        app_event(
-                            &self.id,
-                            EventKind::Other("settingsReported".into()),
-                            json!({ "effort": e.effort, "ultracode": e.ultracode }),
-                        )
+                        app_event(&self.id, EventKind::Other("settingsReported".into()), e.payload())
                     });
                 }
                 // Refused by the floor before a write: this turn's read may go out later.
@@ -1251,6 +1259,33 @@ mod tests {
 
     use super::*;
 
+    /// F15 (spike-v1.md, a1-control:35, a2-haiku45-modes:4): the CLI's code decides, not its
+    /// text; a refusal without one keeps its text.
+    #[test]
+    fn a_refused_mode_is_mapped_by_the_clis_code() {
+        let reply = |file: &str, line: usize| {
+            let r: Value = serde_json::from_str(file.lines().nth(line - 1).unwrap()).unwrap();
+            let mut m = stream::StreamMapper::new(SessionId::new("s1"));
+            match m.map(&r["line"], Timestamp(1)).control {
+                Some(stream::ControlIn::Response { result: Err(e), .. }) => ControlError::Refused(e),
+                other => panic!("{other:?}"),
+            }
+        };
+        let code = |e: &ControlError| crate::adapter::error_code(&mode_refusal(e)).unwrap_or_default().to_string();
+        let auto = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a2-haiku45-modes.ndjson"), 4);
+        assert_eq!(code(&auto), "autoNotForModel");
+        let bypass = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson"), 35);
+        assert_eq!(code(&bypass), "bypassNotLaunched");
+        assert!(!mode_refusal(&bypass).to_string().contains("--dangerously"), "not the CLI's text");
+        // The same text without a code, and a code Dardanus does not know.
+        let text = "Cannot set permission mode to auto: auto mode unavailable for this model";
+        for code_sent in [None, Some("something_new".to_string())] {
+            let e = ControlError::Refused(stream::Refusal { message: text.into(), code: code_sent });
+            assert_eq!(code(&e), "modeRefused");
+            assert!(mode_refusal(&e).to_string().contains(text));
+        }
+    }
+
     #[test]
     fn every_control_subtype_has_a_class() {
         use ControlClass::{Launch, ReadOnly, UserAction as User};
@@ -1269,7 +1304,6 @@ mod tests {
             (ControlSubtype::McpReadResource, "mcp_read_resource", ReadOnly),
             (ControlSubtype::GetContextUsage, "get_context_usage", ReadOnly),
             (ControlSubtype::GetUsage, "get_usage", User),
-            (ControlSubtype::FileSuggestions, "file_suggestions", ReadOnly),
             (ControlSubtype::ReloadPlugins, "reload_plugins", User),
             (ControlSubtype::ReloadSkills, "reload_skills", User),
             (ControlSubtype::ReloadOutputStyles, "reload_output_styles", User),
@@ -1327,7 +1361,6 @@ mod tests {
             ReadRequest::GetTaskOutput { task_id: "bash_1".into() },
             ReadRequest::McpStatus,
             ReadRequest::ListPermissionRules,
-            ReadRequest::FileSuggestions { query: "src/ma".into() },
         ];
         for r in &read {
             assert_eq!(r.subtype().class(), ControlClass::ReadOnly, "{r:?}");
@@ -1593,7 +1626,6 @@ mod tests {
             ReadRequest::GetTaskOutput { task_id: "b".into() },
             ReadRequest::McpStatus,
             ReadRequest::ListPermissionRules,
-            ReadRequest::FileSuggestions { query: "q".into() },
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [

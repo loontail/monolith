@@ -201,7 +201,7 @@ fn f1_init_follows_every_user_message() {
     assert!(reply < inits[0], "nothing before the first message but the initialize reply");
     let first_result = position(&frames, "result", |v| v["type"] == "result");
     assert!(inits[0] < first_result && first_result < inits[1]);
-    assert_eq!(frames[inits[0]]["capabilities"].as_array().unwrap().len(), 22);
+    assert_eq!(frames[inits[0]]["capabilities"].as_array().unwrap().len(), 23);
     assert!(frames[inits[0]].get("effort").is_none(), "no effort in -p init (S2)");
 
     // FAKE_CLAUDE_STREAM_INIT=start: the earlier fake, one init at start.
@@ -288,16 +288,23 @@ fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests(
     assert_eq!(wrapper["pending_user_dialog_requests"], json!([]));
     let r = &wrapper["response"];
     let models = r["models"].as_array().unwrap();
-    assert!(models.iter().all(|m| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"].is_boolean()));
+    // V1 (a1-control:2): every model has effort levels and Auto but Haiku 4.5, which has neither.
+    let full = |m: &&Value| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"] == true;
+    assert_eq!(models.iter().filter(full).count(), models.len() - 1);
+    assert!(models.iter().any(|m| m["displayName"] == "Haiku 4.5" && m.get("supportsEffort").is_none()));
     assert!(models.iter().any(|m| m["value"] == "fable"));
     let agents = r["agents"].as_array().unwrap();
     assert!(agents.iter().any(|a| a["name"] == "Explore" && a["description"].is_string()), "{agents:?}");
     assert!(r["available_output_styles"].as_array().unwrap().len() > 1);
     assert_eq!(r["output_style"], "default");
     assert_eq!(r["fast_mode_state"], "off");
-    assert_eq!(r["account"]["subscriptionType"], "pro");
-    assert_eq!(r["account"]["apiKeySource"], "none");
-    assert_eq!(r["claude_code_version"], "2.1.330");
+    // V1: the plan's display name.
+    assert_eq!(r["account"]["subscriptionType"], "Claude Pro");
+    // F17 (V1, a1-control:2): no `apiKeySource` here, and 8 capabilities.
+    assert!(r["account"].get("apiKeySource").is_none());
+    assert_eq!(r["account"]["apiProvider"], "firstParty");
+    assert_eq!(r["capabilities"].as_array().unwrap().len(), 8);
+    assert_eq!(r["claude_code_version"], "2.1.331");
 
     // A repeated initialize while a card is open lists it again.
     chat.user("perm", Some(UUID_A));
@@ -335,9 +342,11 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     let ask = chat.wait("Bash ask", |v| v["type"] == "control_request");
     let r = &ask["request"];
     assert_eq!(r["tool_name"], "Bash");
-    assert_eq!(r["title"], "Claude wants to run echo fake-claude");
-    assert_eq!(r["display_name"], "Bash command");
+    // V1: never a `title`; `display_name` is the tool's name.
+    assert!(r.get("title").is_none());
+    assert_eq!(r["display_name"], "Bash");
     assert_eq!(r["description"], "Print a test line");
+    assert_eq!(r["permission_suggestions"].as_array().unwrap().len(), 1, "its rule, saved for the project");
     assert_eq!(r["decision_reason"], "This command requires approval");
     assert_eq!(r["decision_reason_type"], "other");
     assert!(r["tool_use_id"].as_str().unwrap().starts_with("toolu_"));
@@ -351,8 +360,8 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     assert_eq!(r["tool_name"], "Read");
     assert_eq!(r["decision_reason_type"], "rule");
     assert_eq!(r["matched_ask_rule"], json!({ "source": "flagSettings", "tool_name": "Read" }));
-    assert_eq!(r["display_name"], "Read file");
-    assert_eq!(r["title"], "Claude wants to read README.md");
+    assert_eq!(r["display_name"], "Read");
+    assert!(r["description"].as_str().unwrap().ends_with("README.md"), "the path");
     assert!(r["agent_id"].as_str().unwrap().starts_with('a'), "the subagent's id");
     deny(&mut chat, &ask);
     chat.result();
@@ -361,6 +370,29 @@ fn f6_can_use_tool_carries_display_copy_reason_ask_rule_and_agent() {
     let ask = chat.wait("question", |v| v["type"] == "control_request");
     assert_eq!(ask["request"]["tool_name"], "AskUserQuestion");
     assert_eq!(ask["request"]["requires_user_interaction"], true);
+    assert!(ask["request"].get("permission_suggestions").is_none() && ask["request"].get("decision_reason").is_none());
+    deny(&mut chat, &ask);
+    chat.result();
+
+    // F16 (V1, b1-main:96): a command that changes a file: the exact rule, the folder, accept
+    // edits, the path, and no reason.
+    chat.user("touchfile", None);
+    let ask = chat.wait("touch", |v| v["type"] == "control_request");
+    let r = &ask["request"];
+    let kinds: Vec<&str> =
+        r["permission_suggestions"].as_array().unwrap().iter().map(|s| s["type"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["addRules", "addDirectories", "setMode"]);
+    assert!(r["blocked_path"].as_str().unwrap().ends_with("local.txt"));
+    assert!(r.get("decision_reason").is_none());
+    deny(&mut chat, &ask);
+    chat.result();
+    // F17 (V1, b2-resume:21): a Read outside the folders: one session rule, no folder.
+    chat.user("outside", None);
+    let ask = chat.wait("outside", |v| v["type"] == "control_request");
+    let r = &ask["request"];
+    assert_eq!(r["permission_suggestions"].as_array().unwrap().len(), 1);
+    assert_eq!(r["permission_suggestions"][0]["type"], "addRules");
+    assert_eq!((&r["decision_reason_type"], r.get("blocked_path")), (&json!("workingDir"), None));
     deny(&mut chat, &ask);
     chat.result();
     chat.finish();
@@ -816,14 +848,9 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     let req = ask["request"].clone();
     assert_eq!((req["subtype"].as_str(), req["tool_name"].as_str()), (Some("can_use_tool"), Some("Workflow")));
     assert!(req["input"]["script"].as_str().unwrap().starts_with("export const meta = {\n  name: 'audit-routes',"));
-    assert_eq!(req["title"], "Claude wants to run the workflow audit-routes");
-    let suggestions = req["permission_suggestions"].as_array().unwrap();
-    assert_eq!(suggestions.len(), 2);
-    assert_eq!(suggestions[0]["rules"], json!([{ "toolName": "Workflow", "ruleContent": "audit-routes" }]));
-    assert_eq!(
-        (suggestions[0]["destination"].as_str(), suggestions[1]["destination"].as_str()),
-        (Some("localSettings"), Some("session"))
-    );
+    // V1 (o2-ultracode:43): its description, and neither a title nor suggestions.
+    assert!(req.get("title").is_none() && req.get("permission_suggestions").is_none());
+    assert!(req["description"].as_str().is_some_and(|d| !d.is_empty()));
     let call = req["tool_use_id"].as_str().unwrap().to_string();
     let id = ask["request_id"].as_str().unwrap().to_string();
     chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "allow", "updatedInput": req["input"] } } }));
@@ -915,8 +942,8 @@ fn w3_14_editfile_changes_the_file_only_after_its_edit_is_in_flight() {
     chat.user("editcard", None);
     let ask = chat.wait("the Edit card", |v| v["type"] == "control_request");
     assert_eq!(ask["request"]["tool_name"], "Edit");
-    assert_eq!(ask["request"]["title"], "Claude wants to edit README.md");
-    assert_eq!(ask["request"]["display_name"], "Edit file");
+    assert!(ask["request"].get("title").is_none());
+    assert_eq!(ask["request"]["display_name"], "Edit");
     let id = ask["request_id"].as_str().unwrap().to_string();
     chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "deny", "message": "no" } } }));
     chat.result();

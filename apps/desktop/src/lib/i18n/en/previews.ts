@@ -104,7 +104,6 @@ export const previews = area(['preview.', 'paths.', 'toolCard.', 'mention.', 'at
   'mention.searching': 'Looking…',
   'mention.hint': 'Inserts @path: Claude Code reads the file when it gets the message.',
   'mention.folder': 'folder',
-  'mention.fromCli': 'from Claude Code',
 
   'attachDoc.pdf': 'PDF, sent as a document',
   'attachDoc.text': 'Text, sent as a document',

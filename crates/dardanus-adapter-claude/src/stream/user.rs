@@ -25,6 +25,12 @@ use super::tools::is_subagent_tool;
 use super::{MAX_RESULT_BYTES, Mapped, StreamMapper, clean_text, results, s, truncate};
 use crate::attachments::{MAX_IMAGES_PER_RESULT, NewAttachment, Origin};
 
+/// The note the CLI writes into the conversation when the user interrupts (V1, spike-v1.md
+/// F11, b1-main:157): its own text, not a message. The turn's end says it was interrupted.
+fn is_interrupt_note(text: &str) -> bool {
+    matches!(text.trim(), "[Request interrupted by user]" | "[Request interrupted by user for tool use]")
+}
+
 /// How a background Agent launch reports itself: `(status, task id)`, where the task id is
 /// `agentId` (`async_launched`) or `taskId` (`remote_launched`), or None for any other
 /// result (a `completed` report, no structured result).
@@ -235,6 +241,7 @@ impl StreamMapper {
             }
             _ => {}
         }
+        texts.retain(|t| !is_interrupt_note(t));
         if texts.is_empty() {
             return;
         }
@@ -287,6 +294,32 @@ mod tests {
             &json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": id, "content": content }] }, "tool_use_result": structured }),
             Timestamp(5),
         )
+    }
+
+    /// F11 (spike-v1.md): the interruption note is no message of the user's.
+    #[test]
+    fn the_interrupt_note_is_dropped() {
+        for text in [
+            include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"),
+            include_str!("../../../../fixtures/claude/2.1.331/stream/b3-background.ndjson"),
+        ] {
+            assert!(text.contains("[Request interrupted by user for tool use]"));
+            let mut m = mapper();
+            for l in text.lines() {
+                let r: Value = serde_json::from_str(l).unwrap();
+                if r["dir"] != "out" || !r["line"].is_object() {
+                    continue;
+                }
+                for e in m.map(&r["line"], Timestamp(1)).events {
+                    assert_ne!(e.kind, EventKind::Other("userMessage".into()), "{}", e.payload);
+                }
+            }
+        }
+        let mut m = mapper();
+        let said = json!({ "type": "user", "message": { "content": [
+            { "type": "text", "text": "[Request interrupted by user]" }, { "type": "text", "text": "Use [brackets] instead" }] } });
+        let out = m.map(&said, Timestamp(1));
+        assert_eq!(out.events[0].payload["text"], "Use [brackets] instead", "only the note goes");
     }
 
     #[test]

@@ -32,7 +32,10 @@
     return f !== null && typeof f === 'object' && !Array.isArray(f) && f.args !== undefined ? f.args : null;
   });
   let live = $derived(sessions.get(entry.request.sessionId));
-  let ultracode = $derived(live ? chipView(live, false).ultracode : false);
+  let ultracode = $derived.by(() => {
+    const view = live ? chipView(live, false) : null;
+    return view !== null && view.ultracode && !view.ultracodeOff;
+  });
   let scriptOpen = $state(false);
 </script>
 

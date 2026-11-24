@@ -1,8 +1,8 @@
 <script lang="ts">
   // The `@` file picker (W3-06b; cli-features D3): above the box, like the `/` menu, while
-  // the word at the caret starts with `@`. It lists what the source found (the chat's CLI,
-  // or the folder); picking inserts `@path` into the draft, a folder keeps the picker open
-  // on its contents. Nothing is sent: the text in the box is what goes out with Send.
+  // the word at the caret starts with `@`. It lists what the source found (the folder's
+  // index, or one folder); picking inserts `@path` into the draft, a folder keeps the picker
+  // open on its contents. Nothing is sent: the text in the box is what goes out with Send.
   import FileIcon from '@lucide/svelte/icons/file';
   import Folder from '@lucide/svelte/icons/folder';
   import type { MentionItem } from '$lib/chat/mentionSource';
@@ -26,15 +26,10 @@
     onPick: (item: MentionItem) => void;
   } = $props();
   const t = i18n.t;
-  let fromCli = $derived(items.some((i) => i.from === 'cli'));
 </script>
 
 <div class="mb-2 overflow-hidden rounded-xl border border-border bg-popover shadow-popover" data-at-picker>
-  <p class="eyebrow flex items-center gap-2 px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">
-    {t('mention.title')}{#if fromCli}<span class="font-normal normal-case">
-        · {t('mention.fromCli')}
-      </span>{/if}
-  </p>
+  <p class="eyebrow px-3 pt-2.5 pb-1 text-faint" aria-hidden="true">{t('mention.title')}</p>
   {#if items.length === 0}
     <p class="px-3 pt-1 pb-3 text-[13px] text-muted-foreground" role="status">
       {loading ? t('mention.searching') : t('mention.empty')}

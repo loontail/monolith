@@ -231,7 +231,7 @@ pub async fn session_start(
         && let Some(victim) = eviction_candidate(&rt, &profile_id, &id)
         && victim.chat.evict(&by, &id, None).await
     {
-        victim.wait_exited(rt.adapter.config().session.stop_grace).await;
+        victim.wait_exited(rt.adapter.config().session.close_wait()).await;
         launched = live.chat.launch().await;
     }
     if let Err(e) = launched {
@@ -355,7 +355,7 @@ pub async fn session_send(
     {
         let title = rt.db().ok().and_then(|db| db.get_session(&session_id).ok().flatten()).map(|s| s.title);
         if victim.chat.evict(&by, &session_id, title.as_deref()).await {
-            victim.wait_exited(rt.adapter.config().session.stop_grace).await;
+            victim.wait_exited(rt.adapter.config().session.close_wait()).await;
             sent = live.chat.send_message(msg).await;
         }
     }
@@ -450,9 +450,10 @@ pub struct StopIdleResult {
 
 /// "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
 /// the stdin of each checked chat of `profile_id` that still passes the close predicate
-/// (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
-/// them to end. The UI then retries its launch once, on the same click. Approvals given
-/// in those chats are asked again when they resume (the dialog says so, L21).
+/// (an end of input; nothing is written), all at once, and waits for them to end (the job
+/// ends what outlives the grace, F19). The UI then retries its launch once, on the same
+/// click. Approvals given in those chats are asked again when they resume (the dialog says
+/// so, L21).
 #[tauri::command]
 #[specta::specta]
 pub async fn profile_stop_idle_chats(
@@ -472,7 +473,7 @@ pub async fn profile_stop_idle_chats(
         }
     }
     // Their inputs are closed already: they end together, so one deadline bounds them all.
-    let deadline = tokio::time::Instant::now() + rt.adapter.config().session.stop_grace;
+    let deadline = tokio::time::Instant::now() + rt.adapter.config().session.close_wait();
     for live in &closed {
         live.wait_exited(deadline.saturating_duration_since(tokio::time::Instant::now())).await;
     }

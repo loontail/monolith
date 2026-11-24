@@ -61,6 +61,7 @@ Only on a click. The checks (BG-56), each `ok`, `blocks`, `warns` or `unknown`:
 | `untracked` | untracked, not ignored files | blocks, files listed |
 | `submodules` | submodules with their own changes or untracked files | blocks |
 | `liveChats` | Dardanus chats in the worktree with a running process | blocks, titles listed |
+| `cliWorktrees` | the CLI's own worktrees inside this one (`.claude\worktrees\*`; a chat here used EnterWorktree, and they may be in an ignored folder) | blocks, folders listed |
 | `locked` | `git worktree lock` (with its reason) | blocks |
 | `commitsPastBase` | `rev-list --count <base commit>..HEAD` | warns: the branch keeps them |
 | `unpushed` | past the upstream, else past the base and not on any remote | warns |
@@ -89,7 +90,7 @@ project_trust_accept(project_id, fingerprint, session_id, worktree_id: Option<Wo
 ```
 
 - `WorktreePlan {problem, problemDetail, git, gitVersion, checkout, bases[{name, current, upstream}], defaultBase, name, branch, path, location, hooksDir, hooksPathSetting, hooks[{name, path}], trusted, includes, includesTotal, ports, cliWorktrees[{path, branch, locked}]}`. `problem` is one of `projectMissing`, `notARepository`, `noCommits`, `gitMissing`, `gitTooOld`, `gitUnusable`, `gitFailed`.
-- `WorktreeCreated {worktree, copied, skipped, warning}`, `RemovalCheck {worktree, checks[{id, state, count, items, detail}], canRemove, needsConfirm}`, `RemovalDone {linksRemoved}`.
+- `WorktreeCreated {worktree, copied, skipped, warning}`, `RemovalCheck {worktree, checks[{id, state, count, items, detail}], canRemove, needsConfirm, cliWorktrees[{path, branch, locked}]}`, `RemovalDone {linksRemoved}`.
 - Refusal codes: `trustRequired`, `worktreeExists`, `worktreeBusy` (one create per project, one removal per worktree), `worktreeRemoved`, `worktreeMissing`, `worktreeNotClean`, `confirmationNeeded`, `linksUnremovable`, and the git codes above.
 
 ## Events
@@ -107,7 +108,7 @@ Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → proje
   - Untrusted project: "Trust the project folder first …" with "Review folder…" (the trust dialog with `then: 'worktree'`), and Create disabled.
   - "Create and start" runs `worktree_create`, then `session_start` with the worktree, as one click. A refused start for the worktree's own trust opens the trust dialog on the worktree folder, which notes it is trusted on its own, and continues the start.
 - **Header.** `BranchBadge.svelte` (`HEADER_BADGES`) shows the branch, and marks a removed worktree. The menu items "Open folder" and "Remove worktree…" (`HEADER_MENU_ITEMS`) appear only on worktree chats.
-- **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
+- **Removal dialog** (`RemoveWorktreeDialog.svelte`). Every check with its state, the files of blocking ones, a tick for each `unknown` one, the CLI's own worktrees of the repository with their branch and lock (V1, F18: EnterWorktree leaves `.claude\worktrees\<name>` on `worktree-<name>`, locked; `CliWorktrees.svelte`, shared with the create dialog; Dardanus never unlocks or removes one), the notes, and "The branch … stays". Remove is enabled only when `canRemove` and every `needsConfirm` id is ticked.
 - **Sidebar.** `WorktreeGlyph.svelte` (`CHAT_ROW_SLOTS.glyphs`) is a branch glyph whose title is the branch, on chats under their project (ux-patterns §1.6).
 - Store `stores/worktrees.svelte.ts`, pure rules in `lib/worktrees/model.ts`, labels in `lib/i18n/en/worktrees.ts`.
 
@@ -128,6 +129,7 @@ Migration `0004_w2-11_worktrees.sql`: table `worktrees (id, project_id → proje
   - the branch and the copied includes, with the protected name skipped;
   - the worktree folder's own trust;
   - removal refused with the changed files listed, a lock that blocks, a commit past the base that warns;
+  - the CLI's locked worktrees named, and one inside the worktree that blocks even when ignored;
   - a junction's target untouched after removal.
 - `crates/dardanus-git` tests: porcelain parsers, `locate`, add and remove, hooks through `core.hooksPath`, includes, links, ports, the location function and the in-repo exclude line.
 

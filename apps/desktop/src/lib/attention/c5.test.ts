@@ -71,8 +71,8 @@ beforeAll(() => {
     problem: null,
     candidates: [],
     overrideActive: false,
-    thinkingDisplay: false,
-    verifiedVersion: '2.1.330',
+    thinkingDisplay: true,
+    verifiedVersion: '2.1.331',
   };
 });
 

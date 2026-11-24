@@ -228,9 +228,10 @@ export const commands = {
 	/**
 	 *  "Stop idle chats of <account>" on the cap refusal (BT-10, the user's click): closes
 	 *  the stdin of each checked chat of `profile_id` that still passes the close predicate
-	 *  (an end of input; nothing is written), all at once, and waits up to `stop_grace` for
-	 *  them to end. The UI then retries its launch once, on the same click. Approvals given
-	 *  in those chats are asked again when they resume (the dialog says so, L21).
+	 *  (an end of input; nothing is written), all at once, and waits for them to end (the job
+	 *  ends what outlives the grace, F19). The UI then retries its launch once, on the same
+	 *  click. Approvals given in those chats are asked again when they resume (the dialog says
+	 *  so, L21).
 	 */
 	profileStopIdleChats: (profileId: ProfileId, sessionIds: SessionId[], options?: InvokeOptions) => typedError<StopIdleResult, CommandError_Serialize>(__TAURI_INVOKE("profile_stop_idle_chats", { profileId, sessionIds }, options)),
 	/**
@@ -306,8 +307,6 @@ export const commands = {
 	sessionLineage: (sessionId: SessionId, options?: InvokeOptions) => typedError<LineageLink[], CommandError_Serialize>(__TAURI_INVOKE("session_lineage", { sessionId }, options)),
 	/**  The parent's history above a branch's divider, a page at a time (module docs). */
 	sessionLineageEvents: (sessionId: SessionId, parentId: SessionId, afterSeq: number, options?: InvokeOptions) => typedError<LineagePage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_lineage_events", { sessionId, parentId, afterSeq }, options)),
-	/**  The CLI's `@` matches for `query`, while the picker shows. */
-	sessionFileSuggestions: (sessionId: SessionId, query: string, options?: InvokeOptions) => typedError<FileSuggestionView[], CommandError_Serialize>(__TAURI_INVOKE("session_file_suggestions", { sessionId, query }, options)),
 	/**
 	 *  The thumbnail of an image a chat stored (its thumbnail file, else the original), as
 	 *  raw bytes. Refused for a hash that is not 64 lowercase hex digits; `notFound` when the
@@ -847,7 +846,7 @@ export type AccountMeta = AccountMeta_Serialize | AccountMeta_Deserialize;
  */
 export type AccountMeta_Deserialize = {
 	/**
-	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
 	 *  `team`); `None` before any chat of the account ran.
 	 */
 	plan?: string | null,
@@ -873,7 +872,7 @@ export type AccountMeta_Deserialize = {
  */
 export type AccountMeta_Serialize = {
 	/**
-	 *  The plan the CLI last reported (`subscriptionType`, `[a-z_]{1,32}`, e.g. `max`,
+	 *  The plan the CLI last reported (`subscriptionType` as a plain word, e.g. `max`,
 	 *  `team`); `None` before any chat of the account ran.
 	 */
 	plan: string | null,
@@ -1580,13 +1579,19 @@ export type EffectiveView = EffectiveView_Serialize | EffectiveView_Deserialize;
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Deserialize = {
 	effort?: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode?: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable?: boolean | null,
 };
 
 /**  What the CLI reports it applies (`get_settings`). */
 export type EffectiveView_Serialize = {
 	effort: string | null,
+	/**  Ultracode is on (asked for and available). */
 	ultracode: boolean | null,
+	/**  The running model has Ultracode; `Some(false)`: a request for it stays off (V1 F8). */
+	ultracodeAvailable: boolean | null,
 };
 
 /**  How the encoding was found. */
@@ -1935,13 +1940,6 @@ export type FileDiff = {
  *  the first bytes of names it does not know.
  */
 export type FileKind = "code" | "text" | "image" | "video" | "audio" | "pdf" | "markdown" | "table" | "notebook" | "archive" | "font" | "model3d" | "document" | "binary";
-
-/**  One match of the `@` picker. */
-export type FileSuggestionView = {
-	/**  As the CLI wrote it (relative to the chat's folder). */
-	path: string,
-	isDir: boolean,
-};
 
 /**  The version of a file a read saw; a later write compares it (W4-02). */
 export type FileVersion = FileVersion_Serialize | FileVersion_Deserialize;
@@ -4101,6 +4099,11 @@ export type RemovalCheck_Deserialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Deserialize[],
 };
 
 export type RemovalCheck_Serialize = {
@@ -4110,6 +4113,11 @@ export type RemovalCheck_Serialize = {
 	canRemove: boolean,
 	/**  The ids of the checks the user must confirm. */
 	needsConfirm: string[],
+	/**
+	 *  The CLI's own worktrees of this repository (EnterWorktree leaves them locked), named
+	 *  in the dialog. Dardanus never unlocks or removes one.
+	 */
+	cliWorktrees: ForeignWorktree_Serialize[],
 };
 
 export type RemovalDone = {
@@ -4124,7 +4132,7 @@ export type RemovalItem = RemovalItem_Serialize | RemovalItem_Deserialize;
 export type RemovalItem_Deserialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,
@@ -4139,7 +4147,7 @@ export type RemovalItem_Deserialize = {
 export type RemovalItem_Serialize = {
 	/**
 	 *  `changes`, `untracked`, `submodules`, `commitsPastBase`, `unpushed`, `liveChats`,
-	 *  `outsideSessions`, `locked`, `savedApprovals`, `chats`.
+	 *  `cliWorktrees`, `outsideSessions`, `locked`, `savedApprovals`, `chats`.
 	 */
 	id: string,
 	state: CheckState,

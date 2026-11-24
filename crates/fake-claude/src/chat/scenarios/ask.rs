@@ -27,11 +27,7 @@ impl Chat {
                 1,
             )?;
             // The card is where the user answers: no mode answers it (`requires_user_interaction`).
-            let ask = Ask {
-                display_name: Some("Answer questions".into()),
-                requires_user_interaction: true,
-                ..Ask::default()
-            };
+            let ask = Ask { requires_user_interaction: true, ..Ask::default() };
             match self.permission("AskUserQuestion", &input, json!([]), &id, ask)? {
                 Decision::Allow { input: answered, .. } => {
                     let answers = answered.get("answers").cloned().unwrap_or(Value::Null);

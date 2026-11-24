@@ -77,7 +77,10 @@ export interface ChipView {
   /** The permission mode the chip shows: the pick on its way, the reported one, the stored one. */
   mode: string;
   effort: Effort | null;
+  /** The Ultracode switch. */
   ultracode: boolean;
+  /** Ultracode is picked, and the running model does not have it: it stays off (V1 F8). */
+  ultracodeOff: boolean;
   /** The chip whose pick is on its way. */
   pending: OptionKind | null;
 }
@@ -90,7 +93,9 @@ export function chipView(
   session: {
     running: boolean;
     init: InitInfo | null;
-    parts: { options: Pick<SessionOptions, 'options' | 'pending'> };
+    parts: {
+      options: Pick<SessionOptions, 'options' | 'pending'> & { effective?: EffectiveSettings | null };
+    };
   },
   withPending = true,
 ): ChipView {
@@ -107,6 +112,11 @@ export function chipView(
         : (reportedMode ?? stored.permissionMode ?? session.init?.permissionMode ?? 'default'),
     effort: picked.effort ?? session.init?.effort ?? null,
     ultracode: picked.ultracode === true,
+    ultracodeOff:
+      picked.ultracode === true &&
+      session.running &&
+      pending === null &&
+      session.parts.options.effective?.ultracodeAvailable === false,
     pending: pending?.kind ?? null,
   };
 }
@@ -340,8 +350,11 @@ export class OptionsStore implements SessionPart {
         break;
       case 'modelChanged':
         // What the running CLI runs now; a change for the next start is not what it runs.
-        if (event.applied !== 'nextStart')
+        if (event.applied !== 'nextStart') {
           session.init = { ...(session.init ?? emptyInit()), model: event.model };
+          // Ultracode depends on the model: not known for this one until the CLI says it.
+          if (session.effective) session.effective = { ...session.effective, ultracodeAvailable: null };
+        }
         break;
       case 'modeChanged':
         if (event.applied === 'nextStart') break;

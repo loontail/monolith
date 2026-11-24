@@ -64,7 +64,8 @@ async fn no_token_shaped_value_in_argv_events_files_or_logs() {
     rec.wait_kind(EventKind::ProcessExited).await;
 
     // A structured chat: fake-claude's `initialize` answers with an `account` that carries
-    // an e-mail and an organization name beside `subscriptionType` (FAKE_CLAUDE_PLAN, "max").
+    // an e-mail and an organization name beside `subscriptionType` (FAKE_CLAUDE_PLAN: "Claude
+    // Max", the display name the real CLI sends, F3).
     let (chat, mut chat_rec) = h.started_chat(&profile).await;
     let started = chat_rec.wait_kind(EventKind::ProcessStarted).await;
     assert_eq!(started.payload["profileId"], profile.id.as_str(), "the chat's process names its account");

@@ -102,7 +102,9 @@ async fn ask_user_question_answers_reach_the_cli() {
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
     assert_eq!(req["kind"]["type"], "question");
-    assert_eq!(req["form"]["properties"]["q0"]["enum"], json!(["Blue", "Red"]));
+    // V1: a label, or the user's own words (the stdio host took an answer that was no label).
+    assert_eq!(req["form"]["properties"]["q0"]["anyOf"][0]["enum"], json!(["Blue", "Red"]));
+    assert_eq!(req["form"]["properties"]["q0"]["anyOf"][1]["type"], "string");
     let answer = InteractionAnswer {
         option_id: Some("submit".into()),
         form_values: Some(json!({ "q0": "Red" })),
@@ -116,12 +118,32 @@ async fn ask_user_question_answers_reach_the_cli() {
     let a = &h.log_events("permission_answer")[0];
     assert_eq!(a["tool"], "AskUserQuestion");
     assert_eq!(a["answers"], json!({ "Which color should the button be?": "Red" }));
+
+    // F1 (spike-v1.md Constants): the user's own words go as the answer.
+    let from = rec.mark();
+    chat.send(text("ask me again")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let answer = InteractionAnswer {
+        option_id: Some("submit".into()),
+        form_values: Some(json!({ "q0": "Green" })),
+        message: None,
+        destination: None,
+        interrupt: false,
+    };
+    chat.answer(request_id(&opened), answer).await.unwrap();
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("You chose Green"));
+    assert_eq!(
+        h.log_events("permission_answer")[1]["answers"],
+        json!({ "Which color should the button be?": "Green" })
+    );
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
-    let h = Harness::new(Options::default()).await;
+    // A CLI that suggests the mode on the card (2.1.331 does not, V1; the next test).
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_LEGACY", "permission")).await;
     let profile = h.signed_in_profile().await;
     let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("plan"), Some(h.trusted()));
     chat.launch().await.unwrap();
@@ -162,6 +184,28 @@ async fn exit_plan_mode_approves_with_accept_edits_or_keeps_planning() {
     assert_eq!(chat.permission_mode(), "acceptEdits");
     let a = h.log_events("permission_answer");
     assert_eq!(a[1]["updated_permissions"], 1);
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
+/// F16 (V1, b1-main:217): the plan's card has no suggestions. Approve continues in the mode
+/// before the plan; the picked mode is the same click's own `set_permission_mode`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plan_card_without_suggestions_is_approved_and_the_mode_follows_on_the_click() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.open_chat(&h.adapter, &profile, Some("plan"), Some(h.trusted()));
+    chat.launch().await.unwrap();
+    chat_idle(&mut rec).await;
+    let from = rec.mark();
+    chat.send(text("plan it")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    assert_eq!(option_ids(&opened), vec!["approve", "keep-planning"]);
+    let p = &opened.payload["request"]["payload"];
+    assert_eq!((&p["displayName"], &p["displayTitle"]), (&json!("ExitPlanMode"), &json!(null)));
+    chat.answer(request_id(&opened), pick("approve")).await.unwrap();
+    chat.set_permission_mode("acceptEdits").await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert_eq!(chat.permission_mode(), "acceptEdits");
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
@@ -278,8 +322,9 @@ async fn cards_say_why_they_ask_and_honour_the_cli_flags() {
     chat.send(text("perm please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let p = &opened.payload["request"]["payload"];
-    assert_eq!(p["displayTitle"], "Claude wants to run echo fake-claude");
-    assert_eq!(p["displayName"], "Bash command");
+    // F16 (V1): never a title; the display name is the tool's.
+    assert!(p.get("displayTitle").is_none_or(serde_json::Value::is_null), "{p}");
+    assert_eq!(p["displayName"], "Bash");
     assert_eq!(p["description"], "Print a test line");
     assert_eq!(p["decisionReason"], "This command requires approval");
     assert_eq!(p["decisionReasonType"], "other");
@@ -354,12 +399,22 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     assert!(argv_after(&h.chat_starts()[0], "--add-dir").is_none(), "no folders yet");
 
     let from = rec.mark();
+    // F17 (V1, b2-resume:21): a Read outside suggests a session rule only, no folder.
     chat.send(text("outside notes")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
     assert_eq!(req["payload"]["decisionReasonType"], "workingDir");
-    assert!(req["payload"]["blockedPath"].as_str().unwrap().ends_with("outside-notes\\notes.md"));
-    assert_eq!(option_ids(&opened), vec!["allow-once", "always-0", "always-1", "deny"]);
+    assert_eq!(option_ids(&opened), vec!["allow-once", "always-0", "deny"]);
+    chat.answer(request_id(&opened), pick("deny")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+
+    // A command that changes a file there suggests the folder too (V1, b1-main:96).
+    let from = rec.mark();
+    chat.send(text("touchbeside please")).await.unwrap();
+    let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
+    let req = &opened.payload["request"];
+    assert!(req["payload"]["blockedPath"].as_str().unwrap().ends_with("outside-notes\\local.txt"));
+    assert_eq!(option_ids(&opened), vec!["allow-once", "always-0", "always-1", "always-2", "deny"]);
     let folder = &req["options"][2];
     assert_eq!(folder["label"], "Allow, and add this folder to the chat");
     assert_eq!(folder["kind"], "allowSession");
@@ -369,7 +424,7 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     assert_eq!(dirs.len(), 1);
     assert!(dirs[0].eq_ignore_ascii_case(&outside.display().to_string()), "{dirs:?}");
     rec.next_kind(from, EventKind::TurnCompleted).await;
-    let a = &h.log_events("permission_answer")[0];
+    let a = &h.log_events("permission_answer")[1];
     assert_eq!(a["update_types"], json!(["addDirectories"]));
     assert_eq!(a["directories"], json!([dirs[0]]));
     assert_eq!(chat.folders(), dirs);

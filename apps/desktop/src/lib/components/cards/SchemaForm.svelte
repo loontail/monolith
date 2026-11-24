@@ -1,6 +1,8 @@
 <script lang="ts">
   // A form from the JSON Schema subset of $lib/cards/schemaForm. Labels, descriptions and
-  // choices come from the request and are shown as text.
+  // choices come from the request and are shown as text. With `other` (a question card), a
+  // choice that takes the user's own words gets an "Other…" field: its text replaces a single
+  // choice and joins several.
   import Check from '@lucide/svelte/icons/check';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { FieldError, FormField, FormValues } from '$lib/cards/schemaForm';
@@ -9,6 +11,7 @@
   let {
     fields,
     values = $bindable(),
+    other = null,
     errors = {},
     showErrors = false,
     disabled = false,
@@ -16,6 +19,8 @@
   }: {
     fields: FormField[];
     values: FormValues;
+    /** The user's own words per field (the card's draft, changed in place). */
+    other?: Record<string, string> | null;
     errors?: Record<string, FieldError>;
     showErrors?: boolean;
     disabled?: boolean;
@@ -41,6 +46,15 @@
   function toggle(key: string, value: string): void {
     const list = Array.isArray(values[key]) ? (values[key] as string[]) : [];
     values[key] = list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+  }
+
+  /** The user's own words of a field, when it takes them. */
+  const ownText = (field: FormField): string => (other && field.freeText ? (other[field.key] ?? '') : '');
+
+  /** A single choice and the user's own words exclude each other. */
+  function pick(field: FormField, value: string): void {
+    values[field.key] = value;
+    if (other && field.freeText) other[field.key] = '';
   }
 
   function params(field: FormField) {
@@ -75,7 +89,7 @@
           {#each field.choices as choice (choice.value)}
             {@const checked = multi
               ? Array.isArray(values[field.key]) && (values[field.key] as string[]).includes(choice.value)
-              : values[field.key] === choice.value}
+              : values[field.key] === choice.value && ownText(field).trim() === ''}
             <label
               class={cn(
                 'flex cursor-default items-start gap-2.5 rounded-lg border px-3 py-2 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring',
@@ -92,8 +106,7 @@
                 value={choice.value}
                 {checked}
                 {disabled}
-                onchange={() =>
-                  multi ? toggle(field.key, choice.value) : (values[field.key] = choice.value)}
+                onchange={() => (multi ? toggle(field.key, choice.value) : pick(field, choice.value))}
               />
               <span
                 class={cn(
@@ -120,6 +133,19 @@
             </label>
           {/each}
         </div>
+        {#if other && field.freeText}
+          <label class="flex flex-col gap-1">
+            <span class="text-[12px] text-muted-foreground">{t('card.question.other')}</span>
+            <input
+              class={input}
+              aria-label={t('card.question.otherLabel', { question: field.title })}
+              maxlength={field.freeText.maxLength ?? undefined}
+              {disabled}
+              data-question-other={field.key}
+              bind:value={other[field.key]}
+            />
+          </label>
+        {/if}
       {:else if field.kind === 'text'}
         {#if field.multiline}
           <textarea

@@ -266,11 +266,6 @@ export const activity: MockArea = {
       3_200,
     );
     end.add('backgroundTasksChanged', liveSet(false), 20);
-    end.add(
-      'userMessage',
-      { text: '<task-notification>…</task-notification>', origin: 'task-notification' },
-      40,
-    );
     end.status('working', 20);
     end.text(
       'The agent finished: the session runtime lives in `structured/` (the process and its lifecycle) and `stream/` (the protocol mapping).',

@@ -69,7 +69,6 @@ export type {
   StopIdleResult,
   StopResult,
   TaskOutputView,
-  FileSuggestionView,
   TerminalInfo,
   TerminalKind,
   Timestamp,
@@ -213,7 +212,10 @@ export interface ModelInfo {
 export interface EffectiveSettings {
   /** A level, `ultracode` (xhigh plus Ultracode), or null when the CLI did not say. */
   effort: Effort | 'ultracode' | null;
+  /** Ultracode is on (asked for and available). */
   ultracode: boolean | null;
+  /** The running model has Ultracode; false: a request for it stays off (V1 F8). Unknown without it. */
+  ultracodeAvailable?: boolean | null;
 }
 
 /**

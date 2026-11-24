@@ -583,7 +583,13 @@ pub struct DecisionContext<'a> {
     /// chats, docs/design/chat-structured.md §3): such options list the other rule
     /// destinations in `scopes`, and an answer may name one of them.
     pub choose_scope: bool,
+    /// A question may be answered in the user's own words ("Other…"). V1 saw it on the stdio
+    /// permission host (spike-v1.md, b1-main:67); the hook route keeps the offered labels.
+    pub question_free_text: bool,
 }
+
+/// The longest answer in the user's own words (characters).
+pub const MAX_FREE_TEXT: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq)]
 struct QuestionSpec {
@@ -595,7 +601,7 @@ struct QuestionSpec {
 #[derive(Clone, Debug, PartialEq)]
 enum Origin {
     Permission { suggestions: Vec<(String, Value)> },
-    Question { questions_raw: Value, questions: Vec<QuestionSpec> },
+    Question { questions_raw: Value, questions: Vec<QuestionSpec>, free_text: bool },
     Plan { tool_input: Value, mode_options: Vec<(String, Value)> },
     Elicitation { url: Option<String>, keys: Option<Vec<String>> },
 }
@@ -769,8 +775,9 @@ fn parse_questions(input: &Value) -> Option<Vec<QuestionSpec>> {
 }
 
 /// The JSON Schema form of an AskUserQuestion card: one property `q<i>` per question,
-/// restricted to the offered labels.
-fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
+/// restricted to the offered labels, or, with `free_text`, one of them or the user's own
+/// words (`anyOf` of the label enum and a bounded string).
+fn question_form(input: &Value, questions: &[QuestionSpec], free_text: bool) -> Value {
     let raw = input.get("questions").and_then(Value::as_array);
     let mut props = Map::new();
     let mut required = Vec::new();
@@ -783,7 +790,12 @@ fn question_form(input: &Value, questions: &[QuestionSpec]) -> Value {
             .flatten()
             .map(|o| Value::String(s(o, "description").unwrap_or("").to_string()))
             .collect();
-        let choice = json!({ "type": "string", "enum": q.labels });
+        let labels = json!({ "type": "string", "enum": q.labels });
+        let choice = if free_text {
+            json!({ "anyOf": [labels, { "type": "string", "minLength": 1, "maxLength": MAX_FREE_TEXT }] })
+        } else {
+            labels
+        };
         let mut prop = if q.multi {
             json!({ "type": "array", "items": choice, "uniqueItems": true, "minItems": 1 })
         } else {
@@ -840,7 +852,7 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
             let questions = parse_questions(&input);
             let mut req = request(ctx, InteractionKind::Question, tool, Value::Object(payload));
             if let Some(q) = &questions {
-                req.form = Some(question_form(&input, q));
+                req.form = Some(question_form(&input, q, ctx.question_free_text));
                 req.options.push(option("submit", "Submit answers".into(), OptionKind::AllowOnce, None, None));
             }
             req.options.push(option("decline", "Decline".into(), OptionKind::Deny, None, None));
@@ -849,6 +861,7 @@ fn map_permission(body: &Value, ctx: &DecisionContext<'_>) -> Option<PendingInte
                 origin: Origin::Question {
                     questions_raw: input.get("questions").cloned().unwrap_or(Value::Null),
                     questions: questions.unwrap_or_default(),
+                    free_text: ctx.question_free_text,
                 },
             })
         }
@@ -1020,7 +1033,7 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                 permission_output(json!({ "behavior": "allow", "updatedPermissions": [sugg] }))
             }
         },
-        Origin::Question { questions_raw, questions } => match option_id {
+        Origin::Question { questions_raw, questions, free_text } => match option_id {
             "submit" => {
                 let values =
                     answer.form_values.as_ref().and_then(Value::as_object).ok_or(AnswerError::MissingFormValues)?;
@@ -1036,8 +1049,13 @@ pub fn answer_body(pending: &PendingInteraction, answer: &InteractionAnswer) -> 
                     if chosen.is_empty() {
                         return Err(AnswerError::Invalid(format!("q{i} has no answer")));
                     }
-                    if let Some(bad) = chosen.iter().find(|c| !q.labels.iter().any(|l| l == *c)) {
-                        return Err(AnswerError::Invalid(format!("{bad:?} is not an offered option of q{i}")));
+                    for c in chosen.iter().filter(|c| !q.labels.iter().any(|l| l == **c)) {
+                        if !*free_text {
+                            return Err(AnswerError::Invalid(format!("{c:?} is not an offered option of q{i}")));
+                        }
+                        if c.trim().is_empty() || c.chars().count() > MAX_FREE_TEXT {
+                            return Err(AnswerError::Invalid(format!("the answer to q{i} is empty or too long")));
+                        }
                     }
                     // Multi-select answers join labels with commas (hooks.md AskUserQuestion).
                     answers.insert(q.question.clone(), Value::String(chosen.join(", ")));
@@ -1231,6 +1249,7 @@ mod tests {
             managed_rules_only: false,
             bypass_available: false,
             choose_scope: false,
+            question_free_text: false,
         };
         let p =
             map_decision("PermissionRequest", &json!({ "tool_name": "Bash", "tool_input": { "command": "ls" } }), &d)

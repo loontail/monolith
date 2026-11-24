@@ -17,12 +17,12 @@ export const notices: MockArea = {
     s.user('Summarise what changed in the session runtime this week.');
     s.status('working');
     s.add('notification', {
-      message: 'Claude Code updated to 2.1.400; Dardanus was verified with 2.1.330',
+      message: 'Claude Code updated to 2.1.400; Dardanus was verified with 2.1.331',
       level: 'notice',
       source: 'dardanus',
       code: 'cliVersionChanged',
     });
-    s.add('cliVersionChanged', { version: '2.1.400', previous: '2.1.330', verifiedVersion: '2.1.330' }, 0);
+    s.add('cliVersionChanged', { version: '2.1.400', previous: '2.1.331', verifiedVersion: '2.1.331' }, 0);
     s.add('notification', {
       message: 'Background indexing finished',
       level: 'notice',
@@ -60,7 +60,7 @@ export const notices: MockArea = {
     s.add('messagesCancelled', { itemIds: ['m1-notices-queued'] }, 500);
     s.add('turnFailed', {
       subtype: 'error_during_execution',
-      message: 'Request was aborted.',
+      message: '',
       interrupted: true,
       terminalReason: 'aborted_streaming',
       queuedTurns: 0,
