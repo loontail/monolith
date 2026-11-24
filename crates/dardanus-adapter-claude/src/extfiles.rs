@@ -47,18 +47,11 @@ struct Reader {
     out: LibraryFiles,
 }
 
-/// What an entry is, without following a link.
+/// What an entry is, without following a link: a folder, and a link (a symbolic link, or a
+/// Windows junction or other mount point, which the standard library reports the same way).
 fn kind_of(path: &Path) -> Option<(bool, bool)> {
     let meta = std::fs::symlink_metadata(path).ok()?;
-    #[cfg(windows)]
-    let link = {
-        use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT: symbolic links, junctions and other mount points.
-        meta.file_attributes() & 0x400 != 0
-    };
-    #[cfg(not(windows))]
-    let link = meta.file_type().is_symlink();
-    Some((meta.is_dir(), link))
+    Some((meta.is_dir(), meta.file_type().is_symlink()))
 }
 
 /// Sorted entries of a folder, without protected names; `None` when it is not a plain folder.

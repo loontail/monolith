@@ -147,6 +147,12 @@ impl HookConsent {
     pub fn after_trust_and_click() -> HookConsent {
         HookConsent(())
     }
+
+    /// The caller looked for every hook the command may run and found none: nothing from
+    /// the repository runs (W4-04's writes; the command itself is still the user's click).
+    pub fn none_present() -> HookConsent {
+        HookConsent(())
+    }
 }
 
 /// What a command may do.

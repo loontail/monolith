@@ -37,6 +37,7 @@ import { languageFor, loadLanguage } from './languages';
 import { planReload } from '../reload';
 import type { BufferHandle, FileDoc, FilesStore, SaveOutcome } from '../store.svelte';
 import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';
+import { BUFFER_SERVICES } from './services';
 import {
   type Band,
   bandFor,
@@ -160,6 +161,7 @@ export class Buffer implements BufferHandle {
     doc.isDirty = false;
     this.#footer(true);
     void this.#language(text);
+    for (const service of BUFFER_SERVICES) service.attach(this);
   }
 
   #canWrite(meta: TextMeta): boolean {
@@ -260,13 +262,16 @@ export class Buffer implements BufferHandle {
 
   // ---- Saving ----
 
-  async save(options: { overwriteReadOnly?: boolean } = {}): Promise<SaveOutcome> {
+  async save(options: { overwriteReadOnly?: boolean; explicit?: boolean } = {}): Promise<SaveOutcome> {
     const doc = this.doc;
     if (this.#disposed || !doc.root || !this.#canWrite(this.disk.meta)) return 'skipped';
     if (doc.saving) {
       this.#saveAgain = true;
       return 'skipped';
     }
+    // A save the user asked for (not autosave): format on save, where it is on (W4-10).
+    if (options.explicit) for (const service of BUFFER_SERVICES) await service.beforeSave?.(this);
+    if (this.#disposed || doc.saving) return 'skipped';
     const state = this.state;
     const text = serialize(state);
     const savedDoc = state.doc;
@@ -487,8 +492,10 @@ export class Buffer implements BufferHandle {
   }
 
   dispose(): void {
+    if (this.#disposed) return;
     this.#disposed = true;
     this.store.autosave.cancel(this.doc.key);
+    for (const service of BUFFER_SERVICES) service.detach(this);
     this.view = null;
   }
 }

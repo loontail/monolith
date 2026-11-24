@@ -3,7 +3,7 @@
 // with a line opens the source; images, media, data and large texts open their viewer.
 // Opening is a tab only: nothing is written to a chat (C4).
 
-import type { FsStat } from '$lib/ipc/bindings';
+import type { FsStat, WsScope } from '$lib/ipc/bindings';
 import { targetId, type TabTarget } from '$lib/layout/tabs';
 import { layout } from '$lib/stores';
 import type { Resolved } from './links';
@@ -54,4 +54,27 @@ export function openResolved(
 ): void {
   if (resolved.isDir) return;
   openTarget(resolved.target, resolved.stat, { ...options, line });
+}
+
+/** Where a review tab opens (W4-03): at a turn, or at a file (`normPath`). */
+export interface ReviewFocus {
+  turn?: number;
+  file?: string;
+}
+
+/** A chat's review queue as a tab (W4-03). Opening it changes nothing on disk. */
+export function openReview(chatId: string, title: string, focus: ReviewFocus = {}): void {
+  const target: TabTarget = { scope: { kind: 'chat', id: chatId } as WsScope, base: '', path: '' };
+  layout.open(
+    {
+      id: `review:${chatId}`,
+      kind: 'review',
+      title,
+      chatId,
+      target,
+      line: focus.turn ?? null,
+      find: focus.file ?? null,
+    },
+    { keep: true },
+  );
 }

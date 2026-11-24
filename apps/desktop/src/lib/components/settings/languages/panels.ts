@@ -3,6 +3,11 @@
 // which server) with one line here.
 
 import type { Slot } from '$lib/slots';
+import FeaturesPanel from './FeaturesPanel.svelte';
 import ServersPanel from './ServersPanel.svelte';
 
-export const LANGUAGE_PANELS: Slot = [{ id: 'servers', component: ServersPanel }];
+export const LANGUAGE_PANELS: Slot = [
+  { id: 'servers', component: ServersPanel },
+  // W4-10: per language, on or off, format on save, which server.
+  { id: 'features', component: FeaturesPanel },
+];

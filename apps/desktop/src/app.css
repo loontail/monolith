@@ -68,6 +68,8 @@
   --editor-find: rgb(245 165 36 / 24%);
   --editor-find-current: rgb(245 165 36 / 50%);
   --editor-flash: rgb(245 165 36 / 18%);
+  --editor-review-added: rgb(26 127 55 / 9%);
+  --editor-review-removed: rgb(207 34 46 / 7%);
 
   --state-working: #0a0a0a;
   --state-attention: #b76e00;
@@ -142,6 +144,8 @@
   --editor-find: rgb(245 165 36 / 22%);
   --editor-find-current: rgb(245 165 36 / 45%);
   --editor-flash: rgb(245 165 36 / 16%);
+  --editor-review-added: rgb(63 185 80 / 11%);
+  --editor-review-removed: rgb(248 81 73 / 9%);
 
   --state-working: #fafafa;
   --state-attention: #f5a524;

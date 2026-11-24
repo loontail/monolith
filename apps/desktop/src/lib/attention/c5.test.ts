@@ -83,7 +83,7 @@ describe('C5: the status bar and notifications offer no account (W3-11)', () => 
     expect(bar).toContain('data-status-account="mockwork"');
     expect(bar).toContain('data-status-cli="updated"');
     expect(STATUSBAR_START.map((e) => e.id)).toEqual(['accounts', 'running']);
-    expect(STATUSBAR_CONTEXT.map((e) => e.id)).toEqual(['editor']);
+    expect(STATUSBAR_CONTEXT.map((e) => e.id)).toEqual(['lsp', 'editor']);
     expect(STATUSBAR_END.map((e) => e.id)).toEqual(['policy', 'cli']);
   });
 

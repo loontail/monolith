@@ -9,7 +9,6 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  completeAnyWord,
   completionKeymap,
 } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
@@ -47,6 +46,8 @@ import {
 import { tags } from '@lezer/highlight';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import type { Indentation } from '../indent';
+import { editorCompletion, lspSlot } from '../lsp/features';
+import { reviewMarks } from './review';
 
 export type Band = 'full' | 'plain';
 
@@ -95,12 +96,17 @@ export interface EditorExtension {
 }
 
 export const EDITOR_EXTENSIONS: readonly EditorExtension[] = [
-  // W3-14: words of the file as completions (no language server).
+  // W3-14: words of the file as completions; W4-10: the language server's, when one serves
+  // the file (one source, so the two never mix).
   {
     id: 'words',
     build: (ctx) =>
-      ctx.readOnly ? [] : autocompletion({ override: [completeAnyWord], activateOnTyping: true }),
+      ctx.readOnly ? [] : autocompletion({ override: [editorCompletion], activateOnTyping: true }),
   },
+  // W4-10: the language server's features, filled in once its server runs (lsp/clients).
+  { id: 'lsp', build: () => lspSlot.of([]) },
+  // W4-03: Claude's changes that wait for review, with Keep and Revert (not in the plain band).
+  { id: 'review', build: (ctx) => (ctx.band === 'plain' ? [] : reviewMarks()) },
 ];
 
 /** The app's syntax colours (the chat's `syn-*` classes, so the theme follows the app's). */

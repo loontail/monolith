@@ -12,6 +12,7 @@ mod attachments;
 mod extensions;
 mod external;
 mod fsproto;
+mod git;
 mod instance;
 mod ipc;
 mod library;
@@ -154,6 +155,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(shells)
         .manage(Arc::clone(&lsp))
         .manage(Arc::new(notifications::Attention::default()))
+        // The Git view (W4-04): the repositories listed this run.
+        .manage(Arc::new(git::GitView::default()))
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);

@@ -60,6 +60,8 @@ export type PanelTab = (typeof PANEL_TABS)[number]['id'];
  */
 export const BOTTOM_PANELS = [
   { id: 'terminal', label: 'terminal.panel' },
+  // W4-10: the language servers' problems (components/workspace/ProblemsPanel).
+  { id: 'problems', label: 'problems.panel' },
 ] as const satisfies readonly ViewEntry[];
 export type BottomPanel = (typeof BOTTOM_PANELS)[number]['id'];
 
@@ -86,6 +88,7 @@ export const CENTER_TAB_KINDS = [
   { id: 'file', label: 'layout.kind.file' },
   { id: 'preview', label: 'layout.kind.preview' },
   { id: 'diff', label: 'layout.kind.diff' },
+  { id: 'review', label: 'layout.kind.review' },
   { id: 'gitRepo', label: 'layout.kind.gitRepo' },
   { id: 'browser', label: 'layout.kind.browser' },
 ] as const satisfies readonly ViewEntry<TabKind>[];
