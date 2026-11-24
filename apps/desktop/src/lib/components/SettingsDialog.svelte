@@ -7,7 +7,7 @@
   import { Dialog as DialogPrimitive } from 'bits-ui';
   import * as Dialog from '$lib/components/ui/dialog/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ui } from '$lib/stores';
+  import { library, ui } from '$lib/stores';
   import { SETTINGS_SECTIONS } from '$lib/stores/ui.svelte';
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
@@ -66,7 +66,8 @@
         </DialogPrimitive.Close>
 
         {#key ui.section}
-          {#if view.heading}
+          <!-- An account's Extensions (W4-06) have a heading of their own. -->
+          {#if view.heading && !(ui.section === 'accounts' && library.profileId)}
             <SectionHeading
               title={t(view.heading.title)}
               body={view.heading.body ? t(view.heading.body) : undefined}

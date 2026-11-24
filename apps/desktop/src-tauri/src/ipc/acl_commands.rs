@@ -98,6 +98,17 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_extensions_plugins",
     "session_extensions_reload",
     "session_extensions_restart",
+    // ---- Extension library (library.rs; W4-06) ----
+    "library_open",
+    "library_lists",
+    "library_preview",
+    "library_run",
+    "library_options",
+    "library_options_save",
+    "library_official_dismiss",
+    "library_reload_chats",
+    "library_mcp_list",
+    "library_mcp_probe",
     // ---- Permissions (sessions/permissions.rs; W3-07) ----
     "session_permission_rules",
     // ---- Worktrees (worktrees.rs) ----

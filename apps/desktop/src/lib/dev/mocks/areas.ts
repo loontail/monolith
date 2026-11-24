@@ -14,6 +14,7 @@ import { lifecycle } from './lifecycle';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
+import { library } from './library';
 import { lsp } from './lsp';
 import { notices } from './notices';
 import { permissions } from './permissions';
@@ -68,6 +69,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   branch,
   // W4-12: the language-server manager (its own port, $lib/lsp/port).
   lsp,
+  // W4-06: the extension library of an account (its own port, $lib/library/port).
+  library,
   // W3-01b: background work in a chat of the second project (its Stop goes through activity).
   running,
   // W3-11: notifications and the taskbar count (no Windows here).

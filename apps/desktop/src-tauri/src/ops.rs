@@ -3,12 +3,13 @@
 //! Launches, sign-in checks, the sign-in terminal, logout and removal of one profile take
 //! an [`OpGuard`] for as long as they run:
 //!
-//! | running \ wanted | Launch | Check | SignIn | Logout / Remove |
-//! |---|---|---|---|---|
-//! | Launch | yes | yes | no | no |
-//! | Check | yes | yes | yes | no |
-//! | SignIn (terminal open, until its sign-in check is applied) | no | yes | no | no |
-//! | Logout / Remove | no | no | no | no |
+//! | running \ wanted | Launch | Check | Library | SignIn | Logout / Remove |
+//! |---|---|---|---|---|---|
+//! | Launch | yes | yes | yes | no | no |
+//! | Check | yes | yes | yes | yes | no |
+//! | Library (a CLI command of the extension library, W4-06) | yes | yes | yes | no | no |
+//! | SignIn (terminal open, until its sign-in check is applied) | no | yes | no | no | no |
+//! | Logout / Remove | no | no | no | no | no |
 //!
 //! So a removal never overlaps a launch, a check or a sign-in, and the check that follows a
 //! sign-in terminal cannot store a profile that was removed meanwhile.
@@ -24,6 +25,7 @@ use crate::runtime::CommandError;
 pub enum ProfileOp {
     Launch,
     Check,
+    Library,
     SignIn,
     Logout,
     Remove,
@@ -34,6 +36,7 @@ impl ProfileOp {
         match self {
             ProfileOp::Launch => "a session start",
             ProfileOp::Check => "a sign-in check",
+            ProfileOp::Library => "an extension change",
             ProfileOp::SignIn => "the sign-in terminal",
             ProfileOp::Logout => "a logout",
             ProfileOp::Remove => "the removal",
@@ -45,13 +48,14 @@ impl ProfileOp {
 struct Counts {
     launch: u32,
     check: u32,
+    library: u32,
     sign_in: bool,
     exclusive: Option<ProfileOp>,
 }
 
 impl Counts {
     fn idle(&self) -> bool {
-        self.launch == 0 && self.check == 0 && !self.sign_in && self.exclusive.is_none()
+        self.launch == 0 && self.check == 0 && self.library == 0 && !self.sign_in && self.exclusive.is_none()
     }
 }
 
@@ -76,13 +80,18 @@ impl ProfileOps {
             return busy("profileOperationRunning", running.name());
         }
         match op {
-            ProfileOp::Launch | ProfileOp::SignIn if c.sign_in => return busy("signInRunning", "the sign-in terminal"),
+            ProfileOp::Launch | ProfileOp::Library | ProfileOp::SignIn if c.sign_in => {
+                return busy("signInRunning", "the sign-in terminal");
+            }
             ProfileOp::SignIn if c.launch > 0 => return busy("sessionsStarting", "a session start"),
+            ProfileOp::SignIn if c.library > 0 => return busy("libraryRunning", "an extension change"),
             ProfileOp::Logout | ProfileOp::Remove if !c.idle() => {
                 let what = if c.sign_in {
                     return busy("signInRunning", "the sign-in terminal");
                 } else if c.launch > 0 {
                     "a session start"
+                } else if c.library > 0 {
+                    "an extension change"
                 } else {
                     "a sign-in check"
                 };
@@ -93,6 +102,7 @@ impl ProfileOps {
         match op {
             ProfileOp::Launch => c.launch += 1,
             ProfileOp::Check => c.check += 1,
+            ProfileOp::Library => c.library += 1,
             ProfileOp::SignIn => c.sign_in = true,
             ProfileOp::Logout | ProfileOp::Remove => c.exclusive = Some(op),
         }
@@ -120,6 +130,7 @@ impl Drop for OpGuard {
             match self.op {
                 ProfileOp::Launch => c.launch = c.launch.saturating_sub(1),
                 ProfileOp::Check => c.check = c.check.saturating_sub(1),
+                ProfileOp::Library => c.library = c.library.saturating_sub(1),
                 ProfileOp::SignIn => c.sign_in = false,
                 ProfileOp::Logout | ProfileOp::Remove => c.exclusive = None,
             }
@@ -160,6 +171,19 @@ mod tests {
         for op in [ProfileOp::Launch, ProfileOp::Check, ProfileOp::SignIn, ProfileOp::Logout] {
             assert_eq!(code(ops.begin(&p, op)).as_deref(), Some("profileOperationRunning"), "{op:?}");
         }
+        // W4-06: a library command runs beside launches and checks, never beside a sign-in
+        // (both can rewrite the account's login), a logout or a removal.
+        drop(remove);
+        let library = ops.begin(&p, ProfileOp::Library).unwrap();
+        assert!(ops.begin(&p, ProfileOp::Launch).is_ok() && ops.begin(&p, ProfileOp::Check).is_ok());
+        assert_eq!(code(ops.begin(&p, ProfileOp::SignIn)).as_deref(), Some("libraryRunning"));
+        assert_eq!(code(ops.begin(&p, ProfileOp::Remove)).as_deref(), Some("profileOperationRunning"));
+        drop(library);
+        let sign_in = ops.begin(&p, ProfileOp::SignIn).unwrap();
+        assert_eq!(code(ops.begin(&p, ProfileOp::Library)).as_deref(), Some("signInRunning"));
+        drop(sign_in);
+        let remove = ops.begin(&p, ProfileOp::Remove).unwrap();
+        assert_eq!(code(ops.begin(&p, ProfileOp::Library)).as_deref(), Some("profileOperationRunning"));
         // Another profile is independent.
         assert!(ops.begin(&ProfileId::new("zz99yy88"), ProfileOp::Launch).is_ok());
         drop(remove);

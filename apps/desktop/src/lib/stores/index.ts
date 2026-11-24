@@ -2,6 +2,8 @@
 
 import { i18n } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
+import { libraryPort } from '$lib/library/port';
+import { LibraryStore } from '$lib/library/store.svelte';
 import { lspPort } from '$lib/lsp/port';
 import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
@@ -81,6 +83,12 @@ export const permissions = new PermissionsStore({
 /** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
 export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
 export const lspPrompts = new LspPromptStore(lspPort, lsp);
+/** The extension library of one account (W4-06): Settings › Accounts › <account> › Extensions. */
+export const library = new LibraryStore({
+  port: libraryPort,
+  chatRuns: (profileId) =>
+    [...sessions.live].some(([id, live]) => live.running && app.chat(id)?.session.profileId === profileId),
+});
 export const worktrees = new WorktreesStore(runtime, {
   start: (request) => sessions.start(request),
   askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),

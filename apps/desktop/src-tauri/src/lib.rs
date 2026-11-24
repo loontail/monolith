@@ -14,6 +14,7 @@ mod external;
 mod fsproto;
 mod instance;
 mod ipc;
+mod library;
 mod links;
 mod logging;
 mod lsp_manager;
