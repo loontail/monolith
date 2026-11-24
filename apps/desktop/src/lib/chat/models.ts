@@ -81,6 +81,15 @@ function rowOf(catalog: readonly ModelInfo[], model: string): ModelInfo | null {
   );
 }
 
+/**
+ * Whether an account's catalog offers a model (T13: a new chat's account is checked against
+ * the draft's model). The default (null) always is; an empty catalog (no chat of the
+ * account ran yet) is not known to refuse anything.
+ */
+export function modelOffered(catalog: readonly ModelInfo[], model: string | null): boolean {
+  return model === null || catalog.length === 0 || findModel(catalog, model) !== null;
+}
+
 /** The row the model menu checks: exactly one, the chosen model's (null: the default row). */
 export function isChosen(catalog: readonly ModelInfo[], row: ModelInfo, model: string | null): boolean {
   const chosen = findModel(catalog, model);

@@ -3,20 +3,23 @@
   // amendments CLM-17, SET-58/59). It opens each time the user turns the opt-in on, from the
   // mode menu's "Set up…", and says what changes; Cancel has the focus. "Turn on bypass" is
   // the user's click: the chat's opt-in, then its pick of Bypass. `claude -p` shows no
-  // warning of its own, so this dialog is the only per-chat confirmation (C4).
+  // warning of its own, so this dialog is the only per-chat confirmation (C4). Any folder
+  // may opt in (the user's decision of 2026-11-24); a chat outside a worktree also reads one
+  // line that recommends a worktree chat, which works on a copy (W3-03b).
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import ShieldOff from '@lucide/svelte/icons/shield-off';
   import * as AlertDialog from '$lib/components/ui/alert-dialog/index.js';
   import { Button } from '$lib/components/ui/button/index.js';
-  import { DIALOG_POINTS, DIALOG_RESTART } from '$lib/bypass/model';
+  import { DIALOG_POINTS, DIALOG_RESTART, DIALOG_WORKTREE } from '$lib/bypass/model';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { sessions } from '$lib/stores';
+  import { app, sessions } from '$lib/stores';
   import type { SessionId } from '$lib/runtime/types';
 
   let { sessionId }: { sessionId: SessionId } = $props();
   const t = i18n.t;
   let prompt = $derived(sessions.bypass.prompt?.sessionId === sessionId ? sessions.bypass.prompt : null);
   let cancel = $state<HTMLButtonElement | null>(null);
+  let inWorktree = $derived(Boolean(app.chat(sessionId)?.session.worktreeId));
 </script>
 
 <AlertDialog.Root
@@ -56,6 +59,11 @@
         {/each}
       </ul>
 
+      {#if !inWorktree}
+        <p class="mx-6 mt-3 text-[12.5px] leading-[18px] text-muted-foreground" data-bypass-worktree>
+          {t(DIALOG_WORKTREE)}
+        </p>
+      {/if}
       <p class="mx-6 mt-3.5 text-[12.5px] leading-[18px] text-foreground" data-bypass-restart>
         {t(DIALOG_RESTART)}
       </p>

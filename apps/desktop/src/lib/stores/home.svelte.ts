@@ -5,6 +5,9 @@
 // The draft (text, images and the chips' options) lives here, not in the component, so it
 // survives opening a chat and coming back (CU-16). The first Fable pick of a draft asks
 // once (L18); a chat started from a confirmed draft counts as confirmed.
+//
+// The account chip's pick belongs to the draft too (W3-04, profiles.md T1): it chooses the
+// account of this one chat, never the global default, and it ends with the draft.
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
@@ -52,6 +55,12 @@ export class HomeStore {
   fableConfirmed = $state(false);
   /** A Fable pick that waits for the user's confirmation: its model value. */
   fableAsk = $state.raw<{ model: string | null } | null>(null);
+  /** The account chip's pick for this draft (null: `resolveAccount` decides). */
+  accountPick = $state<ProfileId | null>(null);
+  /** "Keep <account>" on the line that says the pick goes against the project's account. */
+  keptPick = $state<string | null>(null);
+  /** The draft's model is not offered for the chosen account: it fell back to the default. */
+  modelDropped = $state<{ account: string } | null>(null);
 
   readonly #ctx: SessionsContext;
   readonly #markFable: (id: SessionId) => void;
@@ -91,6 +100,7 @@ export class HomeStore {
       return true;
     }
     this.fableAsk = null;
+    this.modelDropped = null;
     this.setOptions({ model });
     return false;
   }
@@ -107,6 +117,30 @@ export class HomeStore {
   /** "Keep": nothing changes. */
   cancelFable(): void {
     this.fableAsk = null;
+  }
+
+  /**
+   * The account chip's pick: this draft's account only. It never writes `ui.defaultProfile`
+   * (the footer's "New chats use" does that).
+   */
+  pickAccount(id: ProfileId): void {
+    if (this.accountPick !== id) this.keptPick = null;
+    this.accountPick = id;
+    this.modelDropped = null;
+  }
+
+  /** "Keep <account>": the line about the project's account goes away for this pick. */
+  keepPick(key: string): void {
+    this.keptPick = key;
+  }
+
+  /**
+   * The chosen account does not offer the draft's model (its CLI's catalog, T13): the draft
+   * starts on the account's default model, and a note says so.
+   */
+  dropModel(account: string): void {
+    this.setOptions({ model: null });
+    this.modelDropped = { account };
   }
 
   /**
@@ -138,6 +172,10 @@ export class HomeStore {
         if (confirmed) this.#markFable(id);
         this.fableConfirmed = false;
         this.fableAsk = null;
+        // The pick was this draft's; the next draft resolves its account again.
+        this.accountPick = null;
+        this.keptPick = null;
+        this.modelDropped = null;
         onStarted?.(id);
       },
     };

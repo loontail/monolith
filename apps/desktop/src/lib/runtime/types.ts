@@ -3,6 +3,10 @@
 // local additions are marked and disappear when the generator emits them.
 
 import type {
+  AccountMeta_Serialize,
+  AccountSettings_Serialize,
+  FolderRule_Serialize,
+  TerminalCommand_Serialize,
   CliInfo_Serialize,
   CommandError_Serialize,
   DefaultLoginView_Serialize,
@@ -26,6 +30,10 @@ import type {
 } from '$lib/ipc/bindings';
 
 export type {
+  AccountKind,
+  ProjectDefault,
+  Shell,
+  ShellCommand,
   BackgroundResult,
   BypassResult,
   CommandErrorKind,
@@ -93,6 +101,21 @@ export type WorktreeCreated = WorktreeCreated_Serialize;
 export type RemovalCheck = RemovalCheck_Serialize;
 export type RemovalItem = RemovalItem_Serialize;
 
+/**
+ * Per-chat accounts (docs/design/accounts.md, W3-04). What Dardanus knows about an account
+ * besides its sign-in: the plan its CLI reported and the kind the user confirmed. Never an
+ * e-mail, an organization name or usage.
+ */
+export type AccountMeta = AccountMeta_Serialize;
+export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
+/** A folder rule: new chats in a matching folder start with its account. */
+export type FolderRule = FolderRule_Serialize;
+/** The folder rules and the project defaults the user set. */
+export type AccountSettings = AccountSettings_Serialize;
+export const NO_ACCOUNT_SETTINGS: AccountSettings = { rules: [], projectDefaults: [] };
+/** "Continue in a terminal…": the command lines and whether Dardanus holds the chat. */
+export type TerminalCommand = TerminalCommand_Serialize;
+
 // ---------------------------------------------------------------------------------------
 // The structured transport (docs/design/chat-structured.md 4), as the UI uses it.
 // $lib/runtime/ipc maps the generated bindings onto these, one place each.
@@ -106,11 +129,11 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export const PERMISSION_MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 
 /**
- * Bypass permissions (brief 3.7, ADR 0011): only for a Dardanus worktree chat the user
- * opted in through Dardanus's dialog, where policy allows; the runtime checks all of it.
+ * Bypass permissions (brief 3.7, ADR 0011): only for a chat the user opted in through
+ * Dardanus's dialog, in any folder, where policy allows; the runtime checks all of it.
  */
 export const BYPASS_MODE = 'bypassPermissions';
-/** A chat's pick: one of the permission modes, or Bypass for an opted-in worktree chat. */
+/** A chat's pick: one of the permission modes, or Bypass for an opted-in chat. */
 export type ChatMode = PermissionMode | typeof BYPASS_MODE;
 export const CHAT_MODES: readonly ChatMode[] = [...PERMISSION_MODES, BYPASS_MODE];
 

@@ -55,6 +55,9 @@ export const session = area(['session.', 'refusal.'], {
   'refusal.chatIdentity.title': 'This chat started under a different sign-in',
   'refusal.chatIdentity.body':
     'This account is signed in as someone else now than when the chat started, so it cannot continue here. The chat stays readable.',
+  'refusal.chatIdentity.titleNamed': 'This chat started under another sign-in of {account}',
+  'refusal.chatIdentity.bodyNamed':
+    '{account} is signed in to a different account now than when this chat started, so the chat cannot continue under it. The chat stays readable.',
   'refusal.other.title': 'The chat could not start',
   'refusal.other.body': 'Claude Code reported:',
   'refusal.terminalSession.title': 'This chat ran in a terminal',

@@ -1,5 +1,5 @@
-// DEV ONLY. Bypass permissions in a worktree chat in the dev mocks (W3-03, ADR 0011): the
-// opt-in command with the runtime's refusals (not a worktree chat, policy), the pick of
+// DEV ONLY. Bypass permissions in a chat, in any folder, in the dev mocks (W3-03, W3-03b,
+// ADR 0011): the opt-in command with the runtime's refusal (policy), the pick of
 // Bypass (refused before the opt-in, waiting for the restart while the process lacks the
 // flag), and a seeded bypass chat. The texts follow the adapter's.
 
@@ -8,7 +8,6 @@ import { fail, ok, wait, type MockArea } from './registry';
 import { Script } from './script';
 import type { MockSession, MockWorld } from './world';
 
-const NOT_WORKTREE = 'Bypass permissions is only available in a Dardanus worktree chat';
 const POLICY = 'Bypass permissions is turned off by policy (permissions.disableBypassPermissionsMode)';
 const APPROVALS = 'Approvals you gave in this chat will be asked again.';
 // shape: the CLI's refusal text is unverified (V2); fake-claude uses one like it.
@@ -26,7 +25,6 @@ export function bypassRefusal(world: MockWorld, s: MockSession, what: 'optIn' | 
       'bypassNotOptedIn',
       'turn on Bypass permissions for this chat first (its confirmation dialog)',
     );
-  if (!s.chat.worktreeId) return fail('bypassUnavailable', NOT_WORKTREE);
   if (policyOff(world, s)) return fail('bypassUnavailable', POLICY);
   if (what === 'pick' && s.running && s.bypassFlag && world.flags.has('bypass-cli-refusal'))
     return fail('modeRefused', CLI_REFUSAL);

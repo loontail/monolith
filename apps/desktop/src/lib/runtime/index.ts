@@ -34,6 +34,10 @@ export const notConnected: Runtime = {
     logout: refuse,
     remove: refuse,
     models: refuse,
+    accountSettings: refuse,
+    setProjectDefault: refuse,
+    setRules: refuse,
+    setKind: refuse,
   },
   sessions: {
     start: refuse,
@@ -59,6 +63,7 @@ export const notConnected: Runtime = {
     remove: refuse,
     exportMarkdown: refuse,
     thumbnail: refuse,
+    terminalCommand: refuse,
   },
   trust: { status: refuse, accept: refuse },
   interactions: { open: refuse, answer: refuse },
