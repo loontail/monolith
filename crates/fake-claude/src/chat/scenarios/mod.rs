@@ -148,6 +148,9 @@ impl Chat {
         if lower.contains("limits") {
             self.plan_limits(notes);
         }
+        if lower.contains("loginsoon") {
+            self.login_soon(acc, notes);
+        }
         Ok(())
     }
 }

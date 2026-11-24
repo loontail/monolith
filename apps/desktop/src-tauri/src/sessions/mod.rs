@@ -181,6 +181,12 @@ fn persist(rt: &Runtime, live: &LiveSession, mut e: Event) -> Event {
         // The profile's plan limits (W3-05): they inform only, nothing picks an account.
         usage::remember_limits(rt, live.chat.profile_id(), &e);
     }
+    if matches!(e.kind, EventKind::TurnCompleted | EventKind::TurnFailed)
+        && let Some(at) = e.payload["credentialExpiresAt"].as_i64().filter(|t| *t > 0)
+    {
+        // The login's latest expected end, from the result (W3-11, B2 CLN-13).
+        crate::profiles::note_credential_expiry(rt, live.chat.profile_id(), Timestamp(at));
+    }
     if e.kind == EventKind::Other("permissionModeChanged".into()) && e.payload["reason"] == "bypassUnavailable" {
         // A launch could not use Bypass (W3-03): the chat runs in Manual, and so do its
         // later launches until the user picks Bypass again.
