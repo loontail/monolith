@@ -447,10 +447,10 @@ impl Chat {
     pub(super) fn turn(&mut self, msg: &Value) -> Option<i32> {
         self.turns_run += 1;
         self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
+        self.session_state("running");
         if let Some(uuid) = self.answering.clone() {
             self.lifecycle(&uuid, "started");
         }
-        self.session_state("running");
         if self.init_mode == InitMode::PerMessage || !self.init_sent {
             self.emit_init();
             self.settings_not_in_effect();
@@ -481,6 +481,7 @@ impl Chat {
             self.in_turn = false;
             let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
             emit(&r);
+            self.end_lifecycle("completed");
             self.answering = None;
             (self.echo_stream, self.echo_assistant) = (false, false);
             if self.queue.is_empty() {
@@ -502,11 +503,13 @@ impl Chat {
                 self.s.fire("Stop", json!({ "stop_hook_active": false, "last_assistant_message": text }));
                 let r = self.result(&acc, "success", false, &text, vec![], started, "completed");
                 emit(&r);
+                self.end_lifecycle("completed");
             }
             Ok(Ending::ApiError) => {
                 let mut r = self.result(&acc, "success", true, turn::API_ERROR_TEXT, vec![], started, "api_error");
                 r["api_error_status"] = json!(500);
                 emit(&r);
+                self.end_lifecycle("completed");
             }
             Ok(Ending::Crash) => {
                 log("crash", json!({}));
@@ -516,11 +519,13 @@ impl Chat {
                 let errors = vec!["Request was aborted.".into()];
                 let r = self.result(&acc, "error_during_execution", true, "", errors, started, aborted);
                 emit(&r);
+                self.end_lifecycle("cancelled");
             }
             Err(Stop::Eof) => {
                 let errors = vec!["Input ended.".into()];
                 let r = self.result(&acc, "error_during_execution", true, "", errors, started, aborted);
                 emit(&r);
+                self.end_lifecycle("cancelled");
             }
         }
         self.interrupted = false;
@@ -535,8 +540,9 @@ impl Chat {
     }
 
     /// `/clear` sent as a message: a `conversation_reset` with a new conversation id, then
-    /// the command's result (no model call). Later messages carry that id, or another one
-    /// with `FAKE_CLAUDE_CLEAR_ID=other`; its transcript appears with the next message.
+    /// the command's result (no model call). Later messages carry another id, as on 2.1.331
+    /// (V1), or that one with `FAKE_CLAUDE_CLEAR_ID=same`; its transcript appears with the
+    /// next message.
     // shape: protocol.md §1.10 (`new_conversation_id`, `trigger`, `user_message_uuid`,
     // `timestamp`); PY:1843-1859 says later messages may carry another id.
     fn clear_conversation(&mut self, acc: &Acc, started: Instant) {
@@ -558,8 +564,11 @@ impl Chat {
         self.s.reset_with(next);
         self.conversation = CACHE_START;
         self.in_turn = false;
-        let r = self.result(acc, "success", false, "", vec![], started, "completed");
+        let mut r = self.result(acc, "success", false, "", vec![], started, "completed");
+        // V1: the local command's result names it.
+        r["local_command"] = json!("clear");
         emit(&r);
+        self.end_lifecycle("completed");
         self.answering = None;
         (self.echo_stream, self.echo_assistant) = (false, false);
         if self.queue.is_empty() {

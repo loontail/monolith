@@ -263,9 +263,9 @@ fn f3_command_lifecycle_per_uuid_stamped_message() {
     chat.result();
     let frames = chat.finish();
     let lifecycle: Vec<&Value> = frames.iter().filter(|v| v["type"] == "command_lifecycle").collect();
-    assert_eq!(lifecycle.len(), 1, "only the uuid-stamped message: {lifecycle:?}");
-    assert_eq!(lifecycle[0]["user_message_uuid"], UUID_A);
-    assert_eq!(lifecycle[0]["state"], "started");
+    let states: Vec<&Value> = lifecycle.iter().map(|v| &v["state"]).collect();
+    assert_eq!(states, ["queued", "started", "completed"], "only the uuid-stamped message: {lifecycle:?}");
+    assert!(lifecycle.iter().all(|v| v["command_uuid"] == UUID_A && v["user_message_uuid"].is_null()));
     let at = position(&frames, "lifecycle", |v| v["type"] == "command_lifecycle");
     assert!(at < position(&frames, "init", |v| is(v, "system", Some("init"))), "before init, as in REAL");
 
@@ -395,7 +395,7 @@ fn f7_interrupt_cancels_queued_messages_and_sends_the_cut_block_as_aborted() {
     assert!(
         frames
             .iter()
-            .any(|v| v["type"] == "command_lifecycle" && v["state"] == "cancelled" && v["user_message_uuid"] == UUID_B)
+            .any(|v| v["type"] == "command_lifecycle" && v["state"] == "cancelled" && v["command_uuid"] == UUID_B)
     );
     let streamed: String = frames
         .iter()

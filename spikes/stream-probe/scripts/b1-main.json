@@ -1,0 +1,296 @@
+{
+ "name": "b1-main",
+ "purpose": "Part B: read turn with a mid-turn message, AskUserQuestion free text, Bash rule scopes and interrupt with an open card, /clear, plan mode. As run on 2026-11-24: without the expect fields, and the await after /clear took its result for the plan turn, so stdin closed while that turn ran (chat-structured 7 item 9)",
+ "cwd": "v1-a",
+ "files": {
+  "notes.txt": "alpha\nbeta\ngamma\n"
+ },
+ "args": [
+  "--session-id",
+  "{{uuid:s1}}",
+  "--model",
+  "haiku",
+  "--permission-mode",
+  "default"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
+  "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1"
+ },
+ "settings_env": {},
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "transcript_of": "{{uuid:s1}}"
+  },
+  {
+   "user": "Read the file notes.txt with the Read tool, then reply with only its second line.",
+   "uuid": "{{uuid:m1}}"
+  },
+  {
+   "await": {
+    "type": "stream_event",
+    "event": {
+     "type": "message_start"
+    }
+   },
+   "timeout": 60
+  },
+  {
+   "user": "Also end your reply with the word DONE.",
+   "uuid": "{{uuid:m2}}"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 120
+  },
+  {
+   "transcript_of": "{{uuid:s1}}"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 8,
+   "optional": true
+  },
+  {
+   "control": {
+    "subtype": "get_context_usage",
+    "detail": "summary"
+   },
+   "id": "cu1"
+  },
+  {
+   "await_response": "cu1",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "user": "Use the AskUserQuestion tool to ask me to pick a color, with header Color and options Red and Blue. After I answer, reply with only my answer.",
+   "uuid": "{{uuid:m3}}"
+  },
+  {
+   "await_permission": "AskUserQuestion",
+   "timeout": 60,
+   "answer": {
+    "behavior": "allow",
+    "answer_questions": "Green",
+    "decisionClassification": "user_temporary"
+   },
+   "expect": "color"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 120
+  },
+  {
+   "user": "Run these four Bash commands one at a time, each as its own Bash call, in this order: touch local.txt ; mkdir userdir ; cp notes.txt sess.txt ; mv local.txt moved.txt",
+   "uuid": "{{uuid:m4}}"
+  },
+  {
+   "await_permission": "Bash",
+   "timeout": 60,
+   "answer": {
+    "behavior": "allow",
+    "use_suggestion": "localSettings",
+    "decisionClassification": "user_permanent"
+   },
+   "expect": "touch local.txt"
+  },
+  {
+   "await_permission": "Bash",
+   "timeout": 60,
+   "answer": {
+    "behavior": "allow",
+    "use_suggestion": "userSettings",
+    "decisionClassification": "user_permanent"
+   },
+   "expect": "mkdir userdir"
+  },
+  {
+   "await_permission": "Bash",
+   "timeout": 60,
+   "answer": {
+    "behavior": "allow",
+    "use_suggestion": "session",
+    "decisionClassification": "user_temporary"
+   },
+   "expect": "cp notes.txt"
+  },
+  {
+   "await_permission": "Bash",
+   "timeout": 60
+  },
+  {
+   "sleep": 1
+  },
+  {
+   "control": {
+    "subtype": "list_permission_rules"
+   },
+   "id": "lr1"
+  },
+  {
+   "await_response": "lr1",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "user": "Also say QUEUED.",
+   "uuid": "{{uuid:m5}}"
+  },
+  {
+   "sleep": 1
+  },
+  {
+   "control": {
+    "subtype": "interrupt",
+    "cancel_queued": true
+   },
+   "id": "ir"
+  },
+  {
+   "await_response": "ir",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 60
+  },
+  {
+   "sleep": 2
+  },
+  {
+   "show_settings": true
+  },
+  {
+   "control": {
+    "subtype": "list_permission_rules"
+   },
+   "id": "lr2"
+  },
+  {
+   "await_response": "lr2",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "user": "/clear",
+   "uuid": "{{uuid:m6}}"
+  },
+  {
+   "await": [
+    {
+     "type": "conversation_reset"
+    },
+    {
+     "type": "result"
+    }
+   ],
+   "timeout": 40
+  },
+  {
+   "sleep": 2
+  },
+  {
+   "note": "after clear"
+  },
+  {
+   "control": {
+    "subtype": "set_permission_mode",
+    "mode": "plan"
+   },
+   "id": "pm"
+  },
+  {
+   "await_response": "pm",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "auto_answer": {
+    "Edit": {
+     "behavior": "deny",
+     "message": "no"
+    },
+    "Write": {
+     "behavior": "deny",
+     "message": "no"
+    },
+    "Bash": {
+     "behavior": "deny",
+     "message": "no"
+    }
+   }
+  },
+  {
+   "user": "Plan how to add the line delta to notes.txt. Present the plan with ExitPlanMode in one short sentence and do nothing else.",
+   "uuid": "{{uuid:m7}}"
+  },
+  {
+   "await_permission": "ExitPlanMode",
+   "timeout": 90,
+   "answer": {
+    "behavior": "deny",
+    "message": "Make the plan exactly three words."
+   }
+  },
+  {
+   "await_permission": "ExitPlanMode",
+   "timeout": 60,
+   "optional": true,
+   "answer": {
+    "behavior": "allow"
+   },
+   "expect": "plan"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 120
+  },
+  {
+   "control": {
+    "subtype": "list_permission_rules"
+   },
+   "id": "lr3"
+  },
+  {
+   "await_response": "lr3",
+   "optional": true,
+   "timeout": 30
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 30
+  },
+  {
+   "transcript_of": "{{uuid:s1}}"
+  },
+  {
+   "transcript_of": "{{state:last_init_session.b1-main}}"
+  }
+ ]
+}

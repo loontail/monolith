@@ -1,0 +1,54 @@
+{
+ "name": "o1-thinking-summarized",
+ "purpose": "Opus turn 1 of 2: thinking text with --thinking-display summarized",
+ "cwd": "v1-c",
+ "files": {
+  "notes.txt": "alpha\nbeta\n"
+ },
+ "args": [
+  "--session-id",
+  "{{uuid:o1}}",
+  "--model",
+  "opus",
+  "--permission-mode",
+  "default",
+  "--thinking-display",
+  "summarized",
+  "--max-turns",
+  "1"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
+  "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1"
+ },
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "user": "A farmer has 17 boxes of 23 apples and eats 4. Work out how many apples remain, checking your arithmetic, then reply with only the number.",
+   "uuid": "{{uuid:om1}}"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 180
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 30
+  }
+ ]
+}

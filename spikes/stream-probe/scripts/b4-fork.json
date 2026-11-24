@@ -1,0 +1,77 @@
+{
+ "name": "b4-fork",
+ "purpose": "Part B: same-account fork (--resume --fork-session --session-id), --add-dir, --thinking-display summarized on haiku",
+ "cwd": "v1-b",
+ "files": {},
+ "args": [
+  "--resume",
+  "{{uuid:s3}}",
+  "--fork-session",
+  "--session-id",
+  "{{uuid:fork1}}",
+  "--model",
+  "haiku",
+  "--permission-mode",
+  "default",
+  "--thinking-display",
+  "summarized",
+  "--add-dir",
+  "{{scratch}}\\v1-extra",
+  "--max-turns",
+  "4"
+ ],
+ "env": {
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS": "1",
+  "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1"
+ },
+ "steps": [
+  {
+   "control": {
+    "subtype": "initialize",
+    "forwardSubagentText": true,
+    "perTaskStopAffordance": true
+   },
+   "id": "init"
+  },
+  {
+   "await_response": "init",
+   "timeout": 60
+  },
+  {
+   "transcript_of": "{{uuid:s3}}"
+  },
+  {
+   "transcript_of": "{{uuid:fork1}}"
+  },
+  {
+   "auto_answer": {
+    "*": {
+     "behavior": "deny",
+     "message": "Not part of this test."
+    }
+   }
+  },
+  {
+   "user": "Read the file {{scratch}}\\v1-extra\\extra.txt with the Read tool. Then think step by step about this: three friends split a bill of 187.35 so that Ann pays twice what Bob pays and Cid pays 10 more than Bob. Reply with one line: the first word of the file, then what Bob pays.",
+   "uuid": "{{uuid:f1}}"
+  },
+  {
+   "await": {
+    "type": "result"
+   },
+   "timeout": 180
+  },
+  {
+   "transcript_of": "{{uuid:s3}}"
+  },
+  {
+   "transcript_of": "{{uuid:fork1}}"
+  },
+  {
+   "close_stdin": true
+  },
+  {
+   "await_exit": 30
+  }
+ ]
+}

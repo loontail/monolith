@@ -1,0 +1,515 @@
+//! W2-02: the real CLI's frames (fixtures/claude/2.1.331/stream, captured in spike V1) and
+//! fake-claude's equivalents go through Dardanus's own mapper
+//! (`dardanus_adapter_claude::stream::StreamMapper`). Both must give the same event kinds
+//! per frame key, except where [`EXPECTED_DIFFERENCES`] says otherwise; a frame only the
+//! real CLI sends must be listed in [`REAL_ONLY`]. Every entry names the work package that
+//! removes it, and an entry that is no longer true fails the test.
+//!
+//! A frame key is `type`, `system/<subtype>`, `stream_event/<event type>` or
+//! `control_request/<subtype>`; control responses go to the session, not to the mapper's
+//! events, so they are left out. `CONFORMANCE_PRINT=1` prints both tables, `=events` every
+//! mapped event too.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use dardanus_adapter_claude::stream::{ControlIn, StreamMapper};
+use dardanus_core::{SessionId, Timestamp};
+use serde_json::{Value, json};
+
+/// Event kinds, and top-level fields, per frame key.
+type Sets = BTreeMap<String, BTreeSet<String>>;
+
+#[derive(Default)]
+struct Seen {
+    kinds: Sets,
+    fields: Sets,
+}
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/claude/2.1.331/stream")
+}
+
+fn frame_key(v: &Value) -> String {
+    let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("?").to_string();
+    match v.get("type").and_then(Value::as_str) {
+        Some("system") => format!("system/{}", text("subtype")),
+        Some("stream_event") => {
+            format!("stream_event/{}", v.pointer("/event/type").and_then(Value::as_str).unwrap_or("?"))
+        }
+        Some("control_request") => {
+            format!("control_request/{}", v.pointer("/request/subtype").and_then(Value::as_str).unwrap_or("?"))
+        }
+        Some(t) => t.to_string(),
+        None => "(no type)".into(),
+    }
+}
+
+/// Maps `frames` in order with one mapper and collects the kinds each key produces: event
+/// kinds (`warning:<code>` for warnings), `signal:<name>` and `control:<direction>`.
+fn map_frames(frames: &[Value], into: &mut Seen) {
+    let mut mapper = StreamMapper::new(SessionId::new("conformance"));
+    for f in frames {
+        let key = frame_key(f);
+        if key == "control_response" {
+            continue;
+        }
+        // Fields of the frame, and of the part that carries its content.
+        let fields = into.fields.entry(key.clone()).or_default();
+        fields.extend(f.as_object().into_iter().flatten().map(|(k, _)| k.clone()));
+        for inner in ["request", "rate_limit_info"] {
+            fields.extend(
+                f.get(inner).and_then(Value::as_object).into_iter().flatten().map(|(k, _)| format!("{inner}.{k}")),
+            );
+        }
+        let mapped = mapper.map(f, Timestamp(0));
+        if std::env::var("CONFORMANCE_PRINT").is_ok_and(|v| v == "events") {
+            for e in &mapped.events {
+                eprintln!("{key} -> {:?} {}", e.kind, e.payload.to_string().chars().take(600).collect::<String>());
+            }
+            for sig in &mapped.signals {
+                eprintln!("{key} -> {sig:?}");
+            }
+        }
+        let set = into.kinds.entry(key).or_default();
+        for e in &mapped.events {
+            let v = serde_json::to_value(&e.kind).unwrap_or_default();
+            let kind = v.get("type").and_then(Value::as_str).unwrap_or("?").to_string();
+            let name = match kind.as_str() {
+                "warning" => format!("warning:{}", e.payload.get("code").and_then(Value::as_str).unwrap_or("?")),
+                "other" => format!("other:{}", v.get("value").and_then(Value::as_str).unwrap_or("?")),
+                _ => kind,
+            };
+            set.insert(name);
+        }
+        for s in &mapped.signals {
+            let text = format!("{s:?}");
+            let name: String = text.chars().take_while(char::is_ascii_alphanumeric).collect();
+            set.insert(format!("signal:{name}"));
+        }
+        match &mapped.control {
+            Some(ControlIn::Request { .. }) => {
+                set.insert("control:request".into());
+            }
+            Some(ControlIn::Cancel { .. }) => {
+                set.insert("control:cancel".into());
+            }
+            Some(ControlIn::Response { .. }) | None => {}
+        }
+    }
+}
+
+/// The real frames of every fixture file, one mapper per file.
+fn real() -> Seen {
+    let mut out = Seen::default();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(fixtures())
+        .expect("fixtures/claude/2.1.331/stream")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "ndjson"))
+        .collect();
+    files.sort();
+    assert!(files.len() >= 10, "only {} fixture files", files.len());
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        let frames: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter(|r| r["dir"] == "out")
+            .map(|r| r["line"].clone())
+            .filter(Value::is_object)
+            .collect();
+        map_frames(&frames, &mut out);
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------
+// fake-claude runs
+// ---------------------------------------------------------------------------------------
+
+const BIN: &str = env!("CARGO_BIN_EXE_fake-claude");
+const WAIT: Duration = Duration::from_secs(20);
+const PASS_ENV: &[&str] =
+    &["SystemRoot", "windir", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOME", "SystemDrive", "ComSpec"];
+const ARGS: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--permission-prompt-tool",
+    "stdio",
+    "--forward-subagent-text",
+];
+
+struct Fake {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    rx: Receiver<Value>,
+    seen: Vec<Value>,
+    _tmp: tempfile::TempDir,
+}
+
+impl Fake {
+    fn start(extra: &[&str], env: &[(&str, &str)]) -> Fake {
+        let tmp = tempfile::tempdir().unwrap();
+        let cwd = tmp.path().join("project");
+        std::fs::create_dir_all(&cwd).unwrap();
+        std::fs::write(cwd.join("README.md"), "one\ntwo\n").unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        let mut c = Command::new(BIN);
+        c.env_clear();
+        for k in PASS_ENV {
+            if let Some(v) = std::env::var_os(k) {
+                c.env(k, v);
+            }
+        }
+        c.env("CLAUDE_CONFIG_DIR", tmp.path().join("config"))
+            .env("CLAUDE_CODE_TMPDIR", tmp.path().join("tmp"))
+            .env("FAKE_CLAUDE_STEP_MS", "0")
+            .env("FAKE_CLAUDE_STREAM_DELAY_MS", "0")
+            .env("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS", "1")
+            .env("CLAUDE_CODE_STARTUP_FAILURE_RESULTS", "1")
+            .envs(env.iter().copied())
+            .current_dir(&cwd)
+            .args(ARGS)
+            .args(["--session-id", &session, "--model", "haiku"])
+            .args(extra)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = c.spawn().unwrap();
+        let stdin = child.stdin.take();
+        let out = child.stdout.take().unwrap();
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if let Ok(v) = serde_json::from_str::<Value>(&line)
+                    && tx.send(v).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Fake { child, stdin, rx, seen: Vec::new(), _tmp: tmp }
+    }
+
+    fn send(&mut self, v: Value) {
+        let stdin = self.stdin.as_mut().unwrap();
+        writeln!(stdin, "{v}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    fn user(&mut self, text: &str) {
+        self.send(json!({
+            "type": "user", "uuid": uuid::Uuid::new_v4().to_string(),
+            "message": { "role": "user", "content": [{ "type": "text", "text": text }] },
+            "parent_tool_use_id": null, "origin": { "kind": "human" }, "priority": "next",
+        }));
+    }
+
+    fn control(&mut self, request: Value) -> String {
+        let id = uuid::Uuid::new_v4().to_string();
+        self.send(json!({ "type": "control_request", "request_id": id, "request": request }));
+        id
+    }
+
+    fn initialize(&mut self) {
+        let id = self
+            .control(json!({ "subtype": "initialize", "forwardSubagentText": true, "perTaskStopAffordance": true }));
+        self.wait("initialize reply", false, |v| v["type"] == "control_response" && v["response"]["request_id"] == id);
+    }
+
+    /// Waits for a frame matching `pred`; answers open `can_use_tool` requests meanwhile
+    /// with an allow (AskUserQuestion with a free-text answer), unless `leave_open`.
+    fn wait(&mut self, what: &str, leave_open: bool, pred: impl Fn(&Value) -> bool) -> Value {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(left) {
+                Ok(v) => {
+                    self.seen.push(v.clone());
+                    if !leave_open && v["type"] == "control_request" && v["request"]["subtype"] == "can_use_tool" {
+                        let input = v["request"]["input"].clone();
+                        let mut answer = json!({ "behavior": "allow", "updatedInput": input });
+                        if v["request"]["tool_name"] == "AskUserQuestion" {
+                            let mut answers = serde_json::Map::new();
+                            for q in v["request"]["input"]["questions"].as_array().into_iter().flatten() {
+                                answers.insert(q["question"].as_str().unwrap_or("").to_string(), json!("Other"));
+                            }
+                            answer["updatedInput"] =
+                                json!({ "questions": v["request"]["input"]["questions"], "answers": answers });
+                        }
+                        let id = v["request_id"].clone();
+                        self.send(json!({
+                            "type": "control_response",
+                            "response": { "subtype": "success", "request_id": id, "response": answer }
+                        }));
+                    }
+                    if pred(&v) {
+                        return v;
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => panic!("timed out waiting for {what}"),
+                Err(RecvTimeoutError::Disconnected) => panic!("stdout closed before {what}"),
+            }
+        }
+    }
+
+    fn result(&mut self) -> Value {
+        self.wait("result", false, |v| v["type"] == "result")
+    }
+
+    /// Closes stdin, drains stdout and returns every frame.
+    fn finish(mut self) -> Vec<Value> {
+        self.stdin = None;
+        let deadline = Instant::now() + WAIT;
+        while self.child.try_wait().unwrap().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        while let Ok(v) = self.rx.recv_timeout(Duration::from_millis(200)) {
+            self.seen.push(v);
+        }
+        std::mem::take(&mut self.seen)
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+    }
+}
+
+/// fake-claude's equivalents of what V1 captured.
+fn fake() -> Seen {
+    let mut out = Seen::default();
+
+    // Control requests without a turn (a1, a2).
+    let mut c = Fake::start(&[], &[]);
+
+    c.initialize();
+    c.control(json!({ "subtype": "set_permission_mode", "mode": "auto" }));
+    c.control(json!({ "subtype": "set_permission_mode", "mode": "default" }));
+    c.control(json!({ "subtype": "interrupt" }));
+    map_frames(&c.finish(), &mut out);
+
+    // Thinking, a read, AskUserQuestion, a Bash card, /clear and a plan (b1); the flag shows
+    // the thinking text (b4).
+    let mut c = Fake::start(&["--thinking-display", "summarized"], &[]);
+    c.initialize();
+    for text in ["think then read README", "ask me a question", "perm please"] {
+        c.user(text);
+        c.result();
+    }
+    c.user("/clear");
+    c.wait("conversation_reset", false, |v| v["type"] == "conversation_reset");
+    c.user("plan it");
+    c.result();
+    map_frames(&c.finish(), &mut out);
+
+    // An interrupt with an open card and a queued message (b1).
+    let mut c = Fake::start(&[], &[]);
+    c.initialize();
+    c.user("perm please");
+    c.wait("card", true, |v| v["type"] == "control_request" && v["request"]["subtype"] == "can_use_tool");
+    c.user("queued message");
+    c.control(json!({ "subtype": "interrupt", "cancel_queued": true }));
+    c.result();
+    map_frames(&c.finish(), &mut out);
+
+    // A background shell and a background agent (b3).
+    let mut c = Fake::start(&[], &[("FAKE_CLAUDE_BACKGROUND_MS", "200")]);
+    c.initialize();
+    c.user("bgshell please");
+    c.result();
+    c.user("background please");
+    c.result();
+    c.wait("the agent's end", false, |v| v["subtype"] == "task_notification");
+    std::thread::sleep(Duration::from_millis(600));
+    map_frames(&c.finish(), &mut out);
+
+    // The workflow card (o2), a wakeup and a cron (d1).
+    let mut c = Fake::start(&[], &[("FAKE_CLAUDE_WAKEUP_S", "1")]);
+    c.initialize();
+    c.user("workflow please");
+    c.result();
+    c.user("wakeup soon");
+    c.result();
+    c.user("cron please");
+    c.result();
+    c.wait("the wakeup turn", false, |v| v["type"] == "result");
+    map_frames(&c.finish(), &mut out);
+
+    // The task tools of the checklist (b2).
+    let mut c = Fake::start(&["--settings", r#"{"env":{"CLAUDE_CODE_ENABLE_TODO_TOOLS":"1"}}"#], &[]);
+    c.initialize();
+    c.user("todo please");
+    c.result();
+    map_frames(&c.finish(), &mut out);
+    out
+}
+
+/// Frame keys whose event kinds differ between the real CLI and the fake, with the reason
+/// and the work package that removes the entry.
+const EXPECTED_DIFFERENCES: &[(&str, &str)] = &[];
+
+/// Frame keys only the real CLI sends in these fixtures, and what becomes of them.
+const REAL_ONLY: &[(&str, &str)] = &[(
+    "system/commands_changed",
+    "sent up to three times after initialize while the account's skills load; the fake never sends it (fix-forward F12)",
+)];
+
+/// Top-level fields (and fields of `request` and `rate_limit_info`) the real CLI sends and
+/// the fake does not. Dardanus reads none of them today unless spike-v1.md's fix-forward
+/// list says so; a new real field, or one the fake gained, fails the test.
+const FIELDS_ONLY_REAL: &[(&str, &[&str])] = &[
+    (
+        "assistant",
+        &[
+            "request_id",
+            "subagent_type",
+            "task_description",
+            "thinking_display",
+            "thinking_duration_ms",
+            "timestamp",
+            "wire_tool_inputs",
+        ],
+    ),
+    ("command_lifecycle", &["scheduled_for", "wakeup_source"]),
+    ("control_request/can_use_tool", &["request.blocked_path"]),
+    ("conversation_reset", &["user_message_from_human"]),
+    (
+        "rate_limit_event",
+        &[
+            "rate_limit_info.isUsingOverage",
+            "rate_limit_info.overageDisabledReason",
+            "rate_limit_info.overageStatus",
+            "rate_limit_info.unifiedWindows",
+        ],
+    ),
+    (
+        "result",
+        &[
+            "api_error_status",
+            "begun_message_ids",
+            "credential_expires_at",
+            "fast_mode_disabled_reason",
+            "fast_mode_state",
+            "first_content_frame_ms",
+            "first_request_cache_read_input_tokens",
+            "first_request_input_tokens",
+            "model_usage_since_last_result",
+            "request_sent_wall_ms",
+            "result_index",
+            "safety_stops",
+            "subagent_stats",
+            "time_to_request_ms",
+            "ttft_ms",
+            "ttft_stream_ms",
+        ],
+    ),
+    ("stream_event/content_block_delta", &["api_message_id", "thinking_display"]),
+    ("stream_event/content_block_start", &["api_message_id", "thinking_display"]),
+    ("stream_event/content_block_stop", &["api_message_id"]),
+    ("stream_event/message_delta", &["api_message_id"]),
+    ("stream_event/message_start", &["api_message_id", "owed_rows", "thinking_display", "ttft_ms"]),
+    ("stream_event/message_stop", &["api_message_id"]),
+    (
+        "system/init",
+        &[
+            "additional_directories",
+            "analytics_disabled",
+            "memory_paths",
+            "original_cwd",
+            "per_turn_effort_active",
+            "powershell_path",
+            "product_feedback_disabled",
+            "sandbox_enabled",
+            "served_by_anthropic",
+            "ultrathink_available",
+            "ultrathink_typed_raises",
+            "user_message_uuids",
+            "view_mode",
+        ],
+    ),
+    ("system/status", &["user_message_uuids"]),
+    ("system/task_notification", &["summary_is_report"]),
+    ("user", &["timestamp", "tool_result_meta"]),
+];
+
+/// Real frames the mapper does not know (one warning per type): allowed only here.
+const UNKNOWN_TO_MAPPER: &[&str] = &[];
+
+fn print_table(name: &str, kinds: &Sets) {
+    for (k, set) in kinds {
+        eprintln!("{name} {k}: {}", set.iter().cloned().collect::<Vec<_>>().join(","));
+    }
+}
+
+/// The real-only fields that [`FIELDS_ONLY_REAL`] does not list, and the listed ones that
+/// are not real-only any more.
+fn field_problems(real: &Sets, fake: &Sets) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (key, r) in real {
+        let Some(f) = fake.get(key) else { continue };
+        let only: BTreeSet<&str> = r.difference(f).map(String::as_str).collect();
+        let listed: BTreeSet<&str> =
+            FIELDS_ONLY_REAL.iter().filter(|(k, _)| k == key).flat_map(|(_, l)| l.iter().copied()).collect();
+        if only != listed {
+            problems.push(format!("{key}: fields only the real CLI sends are {only:?}, listed {listed:?}"));
+        }
+    }
+    problems
+}
+
+#[test]
+fn real_and_fake_frames_give_the_same_event_kinds() {
+    let (real, fake) = (real(), fake());
+    if std::env::var_os("CONFORMANCE_PRINT").is_some() {
+        print_table("real", &real.kinds);
+        print_table("fake", &fake.kinds);
+    }
+    let fields = field_problems(&real.fields, &fake.fields);
+    let (real, fake) = (real.kinds, fake.kinds);
+    let mut problems = fields;
+    for (key, kinds) in &real {
+        if kinds.contains("warning:unknownMessage") && !UNKNOWN_TO_MAPPER.contains(&key.as_str()) {
+            problems.push(format!("{key}: the mapper does not know this frame"));
+        }
+        let listed = EXPECTED_DIFFERENCES.iter().any(|(k, _)| k == key);
+        match fake.get(key) {
+            Some(f) if f != kinds && !listed => {
+                problems.push(format!("{key}: real {kinds:?}, fake {f:?}"));
+            }
+            Some(f) if f == kinds && listed => {
+                problems.push(format!("{key}: listed as different, but the kinds match now"));
+            }
+            Some(_) => {}
+            None => {
+                if !REAL_ONLY.iter().any(|(k, _)| k == key) {
+                    problems.push(format!("{key}: only the real CLI sends it (kinds {kinds:?})"));
+                }
+            }
+        }
+    }
+    for (key, _) in REAL_ONLY {
+        if !real.contains_key(*key) || fake.contains_key(*key) {
+            problems.push(format!("{key}: in REAL_ONLY, but it is not real-only any more"));
+        }
+    }
+    for key in UNKNOWN_TO_MAPPER {
+        if !real.get(*key).is_some_and(|k| k.contains("warning:unknownMessage")) {
+            problems.push(format!("{key}: in UNKNOWN_TO_MAPPER, but the mapper knows it now"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
