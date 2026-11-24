@@ -79,7 +79,7 @@ async function map<T, U>(call: () => Promise<Result<T>>, f: (data: T) => U): Pro
  * The login console fed by two channels. Writes and resizes made before the runtime
  * returned the terminal id wait for it; output that arrives before `ready()` is replay.
  */
-class ChannelTerminal {
+export class ChannelTerminal {
   readonly source: BufferedTerminal;
   readonly output = new Channel<ArrayBuffer>();
   readonly events = new Channel<TerminalEvent_Deserialize>();

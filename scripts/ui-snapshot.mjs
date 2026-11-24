@@ -84,6 +84,33 @@ const loadLibrary = async (page, account) => {
   await page.locator('[data-library-load]').click();
   await pause(page, 600);
 };
+/** MCP servers of an account's library, its registries, a search, an entry (W4-07). */
+const openServers = async (page, account) => {
+  await openLibrary(page, account);
+  await page.locator('[data-library-tab="servers"]').click();
+  await pause(page, 300);
+};
+const openRegistries = async (page, account) => {
+  await openServers(page, account);
+  await page.locator('[data-mcp-browse-open]').click();
+  await pause(page, 300);
+};
+const searchRegistry = async (page, account) => {
+  await openRegistries(page, account);
+  await page.locator('[data-mcp-search]').click();
+  await pause(page, 600);
+};
+const fillEntry = async (page, account) => {
+  await searchRegistry(page, account);
+  await page.locator('[data-mcp-entry-add="io.example/weather"]').click();
+  await page.locator('[data-mcp-input="env:WEATHER_API_KEY"] input').fill('not-a-real-value');
+  await pause(page, 300);
+};
+const reviewEntry = async (page, account) => {
+  await fillEntry(page, account);
+  await page.locator('[data-mcp-review]').click();
+  await pause(page, 500);
+};
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
   await page.keyboard.press('Enter');
@@ -1658,6 +1685,86 @@ const SCENARIOS = {
     await pause(page, 500);
     await page.locator('[data-library-tab="plugins"]').click();
     await pause(page, 300);
+  }),
+  // W4-07 (docs/design/extensions.md "MCP servers and registries"): the registries off and on;
+  // a search; an entry's values; what would run; done; by hand; a removal whose sign-out failed.
+  'mcp-registries-off': mock('demo,library', (page) => openRegistries(page)),
+  'mcp-registries': mock('demo,library,mcplib', (page) => searchRegistry(page)),
+  'mcp-entry': mock('demo,library,mcplib', (page) => fillEntry(page)),
+  'mcp-review': mock('demo,library,mcplib', (page) => reviewEntry(page)),
+  'mcp-review-container': mock('demo,library,mcplib', async (page) => {
+    await searchRegistry(page);
+    await page.locator('[data-mcp-entry-add="io.example/database"]').click();
+    await page.locator('[data-mcp-input="run:0:host_path"] input').fill('C:/data');
+    await page.locator('[data-mcp-input="run:1:dsn"] input').fill('not-a-real-value');
+    await page.locator('[data-mcp-review]').click();
+    await pause(page, 500);
+  }),
+  'mcp-done': mock('demo,library,mcplib', async (page) => {
+    await reviewEntry(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 700);
+    await page.locator('[data-mcp-reconnect]').click();
+    await pause(page, 400);
+  }),
+  'mcp-added': mock('demo,library,mcplib', async (page) => {
+    await reviewEntry(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 700);
+    await page.locator('[data-mcp-cancel]').click();
+    await page.locator('[data-mcp-back]').click();
+    await pause(page, 300);
+  }),
+  'mcp-by-hand': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-add-by-hand]').click();
+    await page.locator('[data-mcp-name]').fill('tracker');
+    await page.locator('[data-mcp-command]').fill('npx');
+    await page.locator('[data-mcp-args]').fill('-y\n@example/tracker@2.0.1');
+    await page.locator('[data-mcp-add-row="env"]').click();
+    await page.locator('[data-mcp-row-name]').fill('TRACKER_TOKEN');
+    await page.locator('[data-mcp-row-value]').fill('not-a-real-value');
+    await pause(page, 300);
+  }),
+  'mcp-literal-secret': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-library-project]').selectOption({ index: 1 });
+    await pause(page, 400);
+    await page.locator('[data-mcp-add-by-hand]').click();
+    await page.locator('[data-mcp-kind="remote"]').check();
+    await page.locator('[data-mcp-name]').fill('team-docs');
+    await page.locator('[data-mcp-url]').fill('https://mcp.docs.example.invalid/mcp');
+    await page.locator('[data-mcp-add-row="headers"]').click();
+    await page.locator('[data-mcp-row-name]').fill('Authorization');
+    await page.locator('[data-mcp-row-value]').fill('Bearer not-a-real-value');
+    await page.locator('[data-scope="project"]').check();
+    await page.locator('[data-mcp-review]').click();
+    await pause(page, 500);
+  }),
+  'mcp-blocked': mock('demo,library,mcplib,mcplib-blocked', (page) => reviewEntry(page)),
+  'mcp-own-setup': mock('demo,accounts,library,mcplib', async (page) => {
+    await reviewEntry(page, 'Claude Code (existing)');
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 400);
+  }),
+  'mcp-sign-in': mock('demo,library,mcplib', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-sign-in="docs"]').click();
+    await pause(page, 400);
+  }),
+  'mcp-remove': mock('demo,library,mcplib,mcplib-signout', async (page) => {
+    await openServers(page);
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-server-remove="docs"]').click();
+    await pause(page, 400);
+  }),
+  'mcp-remove-sign-out-failed': mock('demo,library,mcplib,mcplib-signout', async (page) => {
+    await SCENARIOS['mcp-remove'].run(page);
+    await page.locator('[data-mcp-run]').click();
+    await pause(page, 600);
   }),
   'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
   'settings-lsp-download': mock('demo,lsp', async (page) => {

@@ -12,6 +12,8 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { CommandError, ProfileId, ProjectId, Result } from '$lib/runtime/types';
 import { ActionFlow, clicked, OptionsFlow, type UserEvent } from './flows.svelte';
+import { McpLibrary } from './mcp.svelte';
+import { mcpPort, type McpPort } from './mcpPort';
 import { applyOutcome, outsideChanges, ownIds, type Change, type LibraryTab } from './model';
 import type {
   LibraryAction,
@@ -33,6 +35,8 @@ export interface LibraryDeps {
   port: () => LibraryPort;
   /** A chat of the account runs now. */
   chatRuns: (profileId: ProfileId) => boolean;
+  /** MCP servers and registries (W4-07); the app's port unless a test passes its own. */
+  mcp?: () => McpPort;
 }
 
 export class LibraryStore {
@@ -64,6 +68,9 @@ export class LibraryStore {
   mcpBusy = $state<'list' | 'probe' | null>(null);
   mcpError = $state.raw<CommandError | null>(null);
 
+  /** MCP servers and registries (W4-07). */
+  readonly mcp: McpLibrary;
+
   readonly #deps: LibraryDeps;
   // Not shown, so not reactive.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -74,6 +81,14 @@ export class LibraryStore {
 
   constructor(deps: LibraryDeps) {
     this.#deps = deps;
+    this.mcp = new McpLibrary({
+      port: deps.mcp ?? mcpPort,
+      at: () => ({
+        profileId: this.profileId,
+        projectId: this.projectId,
+        ownSetup: this.opened?.ownSetup ?? true,
+      }),
+    });
   }
 
   get available(): boolean {
@@ -128,6 +143,7 @@ export class LibraryStore {
     this.probe = null;
     this.mcpError = null;
     this.query = '';
+    this.mcp.reset();
   }
 
   /** "Load" and "Refresh" (a click): the CLI's lists, read one after the other. */
