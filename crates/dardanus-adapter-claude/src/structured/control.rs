@@ -764,7 +764,7 @@ impl ChatShared {
                 let id = st
                     .pending
                     .iter()
-                    .find(|(_, c)| matches!(&c.route, Route::Control { control_id, .. } if *control_id == request_id))
+                    .find(|(_, c)| c.route.control_id() == Some(request_id.as_str()))
                     .map(|(k, _)| k.clone());
                 if let Some(id) = id {
                     st.pending.remove(&id);
@@ -781,6 +781,9 @@ impl ChatShared {
             ControlIn::Request { request_id, subtype, request } => {
                 if subtype == "can_use_tool" {
                     self.on_permission(proc, &request_id, &request).await;
+                } else if subtype == "elicitation" {
+                    // W3-07: an MCP elicitation on the chat's own channel (ADR "Elicitation route").
+                    self.on_elicitation(proc, &request_id, &request).await;
                 } else {
                     let msg = format!("Dardanus does not serve {subtype:?} requests");
                     let _ = self.write(proc, &stream::control_error(&request_id, &msg)).await;

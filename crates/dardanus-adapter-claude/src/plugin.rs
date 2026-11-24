@@ -71,9 +71,20 @@ pub const DECISION_EVENTS: &[&str] = &["PermissionRequest", "Elicitation"];
 /// subagents, todos, compaction and the result, and the stdio permission host answers
 /// permissions, AskUserQuestion and ExitPlanMode. A `PermissionRequest` hook would race
 /// that host (hooks and a host run side by side and the first decision wins, B2 HOOK-99,
-/// SDK-53), so it is left out: one approval route per session. MCP elicitations still
-/// reach Dardanus only through this hook.
+/// SDK-53), so it is left out: one approval route per session. MCP elicitations also come
+/// as `elicitation` control requests on the chat's own stdin when no hook settled them
+/// (W3-07); the hook stays only while [`STRUCTURED_ELICITATION_HOOK`] is on.
 pub const STRUCTURED_HOOK_EVENTS: &[&str] = &["Elicitation"];
+
+/// Whether structured chats still register the plugin's `Elicitation` HTTP hook (ADR
+/// "Elicitation route", W3-07; the default of `SessionOptions::chat_elicitation_hook`). On
+/// until V2 (W3-09, protocol.md Q17) shows that the real CLI sends `elicitation` control
+/// requests to a stdio host without the hook (roadmap W3-07 Risks: otherwise the hook and
+/// `--plugin-dir` stay). Off, a structured chat registers no HTTP hook and loads no plugin
+/// at all (`--plugin-dir` is not passed; roadmap L20): one route, no network endpoint. A
+/// managed `allowManagedHooksOnly` or `disableAllHooks` (`noHookRoute`) turns it off per
+/// launch already, since the plugin's hook would not run.
+pub const STRUCTURED_ELICITATION_HOOK: bool = true;
 
 /// Never registered: they can block, replace git behaviour or never fire interactively
 /// (B2 HOOK-67, HOOK-105, HOOK-106).
@@ -1127,6 +1138,40 @@ mod tests {
         assert_eq!(settings["enabledPlugins"][PLUGIN_ID], true);
         assert_eq!(check_settings(&settings), Vec::<String>::new());
         assert!(g.changed_files().is_empty());
+    }
+
+    /// W3-07 (ADR "Elicitation route", L20): a structured chat without the Elicitation hook
+    /// (no bridge port) loads no plugin: no `--plugin-dir`, no plugin entry or hook switch
+    /// in its settings, no plugin-folder watch flag; the deny rules and the guards stay.
+    #[test]
+    fn a_structured_session_without_the_hook_loads_no_plugin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("chat2");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = tmp.path().join("bin").join("dardanus-relay.exe");
+        std::fs::create_dir_all(relay.parent().unwrap()).unwrap();
+        std::fs::write(&relay, b"MZ").unwrap();
+        let mut p = plan(&paths, &session, &own, &config, &[], &relay);
+        p.structured = true;
+        p.bridge_port = None;
+        p.otel_port = None;
+        let g = generate_session(&p).unwrap();
+        assert!(g.plugin_dir.is_none());
+        assert!(!g.args.iter().any(|a| a == "--plugin-dir"), "{:?}", g.args);
+        assert_eq!(g.args.first().map(String::as_str), Some("--settings"));
+        assert!(!g.runtime_dir.join("plugin").exists());
+        assert!(g.env.is_empty(), "no CLAUDE_CODE_PLUGIN_DIR_WATCH without a plugin");
+        let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        for key in ["enabledPlugins", "disableAllHooks", "statusLine", "hooks"] {
+            assert!(settings.get(key).is_none(), "{key}");
+        }
+        assert!(!settings["permissions"]["deny"].as_array().unwrap().is_empty(), "the deny rules stay");
+        assert_eq!(check_settings(&settings), Vec::<String>::new());
+        // The hook stays the default until V2 Q17 (roadmap W3-07 Risks).
+        const { assert!(STRUCTURED_ELICITATION_HOOK) };
+        assert_eq!(STRUCTURED_HOOK_EVENTS, ["Elicitation"]);
     }
 
     #[test]

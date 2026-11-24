@@ -512,6 +512,7 @@ impl ChatShared {
             child_env,
             undo,
             policy,
+            hook_route,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -561,6 +562,7 @@ impl ChatShared {
             capabilities: Mutex::new(None),
             capture: Capture::open(&self.adapter.config.paths, &self.id),
             bypass,
+            hook_route,
         });
         let (line_tx, line_rx) = mpsc::channel::<Line>(1024);
         let (code_tx, code_rx) = oneshot::channel::<Option<u32>>();
@@ -609,6 +611,8 @@ impl ChatShared {
                 "forwardSubagentText": FORWARD_SUBAGENT_TEXT,
                 "perTaskStopAffordance": PER_TASK_STOP_AFFORDANCE,
                 "bypass": bypass.payload(),
+                // W3-07: the plugin's Elicitation hook was registered (else no plugin).
+                "elicitationHook": hook_route,
             }),
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
@@ -760,6 +764,7 @@ impl ChatShared {
                             settings_lost = Some(text.clone());
                         }
                     }
+                    Signal::ElicitationComplete { .. } => {}
                 }
             }
             // A new hold gets its own note once the last one ended.
@@ -767,6 +772,12 @@ impl ChatShared {
                 st.held_noted = false;
             }
             self.refresh(&mut st, &mut out_after);
+        }
+        // W3-07: a confirmed URL-mode elicitation closes its open card (no answer goes back).
+        for sig in &mapped.signals {
+            if let Signal::ElicitationComplete { server, elicitation_id } = sig {
+                self.on_elicitation_complete(proc, server, elicitation_id, &mut out_after);
+            }
         }
         events.extend(out_after);
         self.publish(events);

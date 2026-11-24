@@ -13,7 +13,8 @@
 //! only from [`ChatSession::answer`], the user's click on the full card (hard constraints
 //! 4, 9 and 11). A card that expires, or that is open when the process ends, is closed
 //! and the call denied; nothing is ever approved by the app. MCP elicitations arrive as
-//! the observe-only plugin's `Elicitation` hook and are answered the same way.
+//! `elicitation` control requests (W3-07), or, while the plugin still registers it, as its
+//! `Elicitation` hook, and are answered the same way.
 //!
 //! Everything written to stdin comes from a user action through the methods here (send,
 //! answer, interrupt, model, mode, effort or Ultracode change, Stop, "Check plan usage"),
@@ -75,7 +76,7 @@ pub use control::{
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
 pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
-use interactions::{Card, Route};
+use interactions::Card;
 use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
 pub use tasks::{MAX_OUTPUT_BYTES, OutputTrigger, TaskOutput, strip_terminal};
@@ -440,6 +441,9 @@ struct Proc {
     /// the flag. A process whose opt-in differs from the chat's is restarted at the next
     /// message sent while it may close (ADR 0011).
     bypass: crate::bypass::BypassLaunch,
+    /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
+    /// the bridge becomes a card.
+    hook_route: bool,
 }
 
 struct ChatState {

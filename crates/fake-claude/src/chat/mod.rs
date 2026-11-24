@@ -68,7 +68,8 @@
 //! launched in the background: `async_launched`, later `task_notification` and a
 //! task-notification turn), `todo` (TodoWrite, only with
 //! `FAKE_CLAUDE_LEGACY=tools`), `ask` (AskUserQuestion), `plan` (ExitPlanMode), `elicit`
-//! (an MCP elicitation through the Elicitation hook), `big` (a 100 KB tool result),
+//! (an MCP elicitation: the Elicitation hook, else an `elicitation` control request;
+//! with `link`, URL mode and its `elicitation_complete`), `big` (a 100 KB tool result),
 //! `hidden` (a tool input with a bidi control), `interact` (the `perm` call with
 //! `requires_user_interaction`), `outside` (a Read beside the project folder that suggests
 //! adding that folder), `bgshell` (a background Bash task in the

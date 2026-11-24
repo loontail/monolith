@@ -280,6 +280,9 @@ pub enum Signal {
     /// session stops the chat when the text names Dardanus's own `--settings` file
     /// (extensions.md G13).
     SettingsNotInEffect(String),
+    /// `system/elicitation_complete` (W3-07): an MCP server confirmed a URL-mode
+    /// elicitation; an open card for it closes.
+    ElicitationComplete { server: String, elicitation_id: String },
 }
 
 #[derive(Debug, Default)]
@@ -341,7 +344,6 @@ const KNOWN_QUIET: &[&str] = &[
     "system/local_command_output",
     "system/worker_shutting_down",
     "system/memory_recall",
-    "system/elicitation_complete",
     "system/mirror_error",
 ];
 

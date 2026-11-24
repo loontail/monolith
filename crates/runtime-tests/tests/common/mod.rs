@@ -54,6 +54,8 @@ pub struct Options {
     pub chat_decision_timeout: Option<Duration>,
     /// Chats: the idle ceiling (off unless set).
     pub chat_idle_exit: Option<Duration>,
+    /// Chats: register the plugin's Elicitation hook (the app's default unless set; W3-07).
+    pub chat_elicitation_hook: Option<bool>,
 }
 
 impl Default for Options {
@@ -68,6 +70,7 @@ impl Default for Options {
             auth_timeout: None,
             chat_decision_timeout: None,
             chat_idle_exit: None,
+            chat_elicitation_hook: None,
         }
     }
 }
@@ -157,6 +160,9 @@ impl Harness {
         };
         if let Some(t) = options.chat_decision_timeout {
             config.session.chat_decision_timeout = t;
+        }
+        if let Some(hook) = options.chat_elicitation_hook {
+            config.session.chat_elicitation_hook = hook;
         }
         ClaudeAdapter::new(config, Ok(Arc::clone(hub)))
     }
