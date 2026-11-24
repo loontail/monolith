@@ -698,6 +698,7 @@ dependencies = [
  "dardanus-git",
  "dardanus-pty",
  "dardanus-store",
+ "dardanus-workspace",
  "futures-util",
  "serde",
  "serde_json",

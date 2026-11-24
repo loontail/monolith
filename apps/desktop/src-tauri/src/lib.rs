@@ -8,6 +8,8 @@
 //! later problem lands in the (redacted) log.
 
 mod attachments;
+mod external;
+mod fsproto;
 mod instance;
 mod ipc;
 mod links;
@@ -28,6 +30,7 @@ mod terminals;
 mod trust;
 mod webview_env;
 mod window;
+mod workspace;
 mod worktrees;
 
 use std::sync::Arc;
@@ -118,14 +121,17 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     export_dev_bindings(&specta);
 
     let webview_dir = paths::ui_webview_dir(&paths);
+    // The workspace service (W3-06a): its deny rules know the stored profiles.
+    let workspace = workspace::create(&paths, &store.list_profiles().unwrap_or_default());
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
     let state = AppState { paths, store, warnings };
 
-    let app = tauri::Builder::default()
+    let app = fsproto::register(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(Arc::clone(&runtime))
+        .manage(workspace)
         .invoke_handler(specta.invoke_handler())
         .setup(move |app| {
             specta.mount_events(app);
