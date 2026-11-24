@@ -3,8 +3,9 @@
 //! its own data folder (brief 9.2, 9.5). WebView2's browser accelerator keys are off
 //! (Ctrl+F find, Ctrl+P print, Ctrl+R / F5 reload, Ctrl+G, zoom, F12 ...), so these keys
 //! reach the page and the terminal; devtools exist in debug builds only. Its form autofill is
-//! off, so nothing typed is written to the webview's own files. The viewer frames' handler goes
-//! on the same webview (viewproto.rs, ADR 0022).
+//! off, so nothing typed is written to the webview's own files. Its WebView2 environment is made
+//! here, so that crash reports stay on this computer (`main_environment`). The viewer frames'
+//! handler goes on the same webview (viewproto.rs, ADR 0022).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,7 +35,10 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     let pages = Arc::new(viewproto::Pages::embedded(&fsproto::origins(app.config().build.dev_url.as_ref())));
     let viewers = Arc::clone(viewers);
 
-    WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    #[cfg(windows)]
+    let builder = builder.with_environment(main_environment::create(&data_dir)?);
+    builder
         .on_navigation(move |url| {
             let allowed = navigation::is_allowed(url, dev_url.as_ref());
             if !allowed {
@@ -65,6 +69,108 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         })
         .context("cannot reach the main webview")?;
     Ok(())
+}
+
+/// The main window's WebView2 environment (C12): WebView2 sends crash data to Microsoft by itself
+/// unless the environment's `IsCustomCrashReportingEnabled` is TRUE, and neither wry nor Tauri can
+/// set it. So it is made here, with wry's own defaults otherwise, and handed over
+/// (`with_environment`). Crash dumps stay in the data folder; nothing sends them.
+#[cfg(windows)]
+mod main_environment {
+    use std::path::Path;
+    use std::sync::mpsc;
+
+    use anyhow::Context;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2Environment, ICoreWebView2Environment11,
+        ICoreWebView2EnvironmentOptions,
+    };
+    use webview2_com::{
+        CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler, take_pwstr, wait_with_pump,
+    };
+    use windows::Win32::Globalization::{
+        GetUserDefaultUILanguage, LCIDToLocaleName, LOCALE_ALLOW_NEUTRAL_NAMES, MAX_LOCALE_NAME,
+    };
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    use windows::core::{HSTRING, Interface, PCWSTR, PWSTR};
+
+    use crate::webview_env;
+
+    /// wry's defaults (`InnerWebView::create_environment`; webview_env.rs pins the version), and
+    /// no crash uploads.
+    pub(super) fn options() -> ICoreWebView2EnvironmentOptions {
+        let options = CoreWebView2EnvironmentOptions::default();
+        // SAFETY: plain setters on an object no one else has yet.
+        unsafe {
+            options.set_additional_browser_arguments(webview_env::main_arguments());
+            options.set_are_browser_extensions_enabled(false);
+            options.set_language(ui_language());
+            // Crash dumps stay in the data folder; nothing is uploaded.
+            options.set_is_custom_crash_reporting_enabled(true);
+        }
+        options.into()
+    }
+
+    /// The user's UI language, as wry asks for it.
+    fn ui_language() -> String {
+        let mut name = [0u16; MAX_LOCALE_NAME as usize];
+        // SAFETY: the buffer outlives the call, which writes at most its length.
+        unsafe { LCIDToLocaleName(u32::from(GetUserDefaultUILanguage()), Some(&mut name), LOCALE_ALLOW_NEUTRAL_NAMES) };
+        let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
+        String::from_utf16_lossy(&name[..end])
+    }
+
+    /// Makes the environment on `data_dir`. Runs on the UI thread and pumps its messages until it
+    /// is there, like wry does.
+    pub(super) fn create(data_dir: &Path) -> anyhow::Result<ICoreWebView2Environment> {
+        let (tx, rx) = mpsc::channel();
+        let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
+            // The receiver waits below.
+            let _ = tx.send(hr.map(|()| env));
+            Ok(())
+        }));
+        // SAFETY: the UI thread's apartment (already there when S_FALSE); the folder, the options
+        // and the handler outlive the call.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            CreateCoreWebView2EnvironmentWithOptions(
+                PCWSTR::null(),
+                &HSTRING::from(data_dir.as_os_str()),
+                &options(),
+                &handler,
+            )
+        }
+        .context("cannot create the main webview's environment")?;
+        let env = wait_with_pump(rx)
+            .context("the main webview's environment did not come")?
+            .context("cannot create the main webview's environment")?
+            .context("WebView2 gave no environment")?;
+        check_reports(&env, data_dir);
+        Ok(env)
+    }
+
+    /// Says when the crash dumps would not be in the data folder (an administrator's policy can
+    /// move it).
+    fn check_reports(env: &ICoreWebView2Environment, data_dir: &Path) {
+        let folder = env.cast::<ICoreWebView2Environment11>().and_then(|env| {
+            let mut path = PWSTR::null();
+            // SAFETY: writes a string that `take_pwstr` frees.
+            unsafe { env.FailureReportFolderPath(&mut path) }.map(|()| take_pwstr(path))
+        });
+        match folder {
+            Ok(folder) if inside(&folder, data_dir) => {
+                tracing::debug!("the main webview keeps its crash reports in the data folder");
+            }
+            Ok(_) => tracing::warn!("the main webview's crash reports are outside the data folder"),
+            Err(e) => tracing::warn!(error = %e, "cannot tell where the main webview's crash reports are"),
+        }
+    }
+
+    /// `folder` is `dir` or below it (Windows paths: case does not matter).
+    pub(super) fn inside(folder: &str, dir: &Path) -> bool {
+        let lower = |p: &Path| Path::new(&p.to_string_lossy().to_lowercase()).to_path_buf();
+        lower(Path::new(folder)).starts_with(lower(dir))
+    }
 }
 
 /// Turns WebView2's browser accelerator keys off (runs on the UI thread).
@@ -259,5 +365,56 @@ mod viewer_frames {
             )?;
             args.SetResponse(&response)
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::path::Path;
+
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2EnvironmentOptions3, ICoreWebView2EnvironmentOptions6,
+    };
+    use webview2_com::take_pwstr;
+    use windows::core::{BOOL, Interface, PWSTR};
+
+    use super::main_environment::{inside, options};
+
+    /// C12: what WebView2 reads from the main window's options: no crash uploads, and otherwise
+    /// wry's defaults.
+    #[test]
+    fn the_main_environment_uploads_no_crash_reports() {
+        let options = options();
+        let text = |read: &dyn Fn(*mut PWSTR) -> windows::core::Result<()>| {
+            let mut p = PWSTR::null();
+            read(&mut p).unwrap();
+            take_pwstr(p)
+        };
+        // SAFETY: reads properties of an object of this test.
+        unsafe {
+            let mut custom = BOOL(0);
+            let options3 = options.cast::<ICoreWebView2EnvironmentOptions3>().unwrap();
+            options3.IsCustomCrashReportingEnabled(&mut custom).unwrap();
+            assert!(custom.as_bool(), "crash data would go to Microsoft");
+            let mut extensions = BOOL(1);
+            let options6 = options.cast::<ICoreWebView2EnvironmentOptions6>().unwrap();
+            options6.AreBrowserExtensionsEnabled(&mut extensions).unwrap();
+            assert!(!extensions.as_bool());
+            assert_eq!(text(&|p| options.AdditionalBrowserArguments(p)), crate::webview_env::main_arguments());
+            let language = text(&|p| options.Language(p));
+            assert!(language.len() >= 2 && !language.contains('\0'), "{language:?}");
+        }
+    }
+
+    #[test]
+    fn crash_reports_are_looked_for_inside_the_data_folder() {
+        let dir = Path::new(r"C:\Data\webview");
+        assert!(inside(r"c:\data\WebView\EBWebView\Crashpad\reports", dir));
+        assert!(inside(r"C:\Data\webview", dir));
+        assert!(!inside(r"C:\Data\webview2\EBWebView\Crashpad", dir));
+        assert!(!inside(r"C:\Users\x\AppData\Local\CrashDumps", dir));
+        assert!(!inside("", dir));
     }
 }

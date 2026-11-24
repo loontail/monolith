@@ -50,11 +50,13 @@ webview2-com.workspace = true
 # dialog) and the known-folder lookup for %LOCALAPPDATA% (UI_Shell), COM (Com),
 # SHELLEXECUTEINFOW's class key field (Registry), SW_SHOWNORMAL (UI_WindowsAndMessaging);
 # item id lists for Show in Explorer and the save dialog's file types (UI_Shell_Common);
-# Windows notifications and their click (UI_Notifications, Data_Xml_Dom, Foundation; W3-11).
+# Windows notifications and their click (UI_Notifications, Data_Xml_Dom, Foundation; W3-11);
+# the main webview's language (Globalization; window.rs).
 windows = { workspace = true, features = [
     "Data_Xml_Dom",
     "Foundation",
     "UI_Notifications",
+    "Win32_Globalization",
     "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_UI_Shell",

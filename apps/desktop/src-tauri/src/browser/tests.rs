@@ -476,7 +476,8 @@ fn every_environment_goes_through_the_guard() {
     assert_eq!(uses("EnvironmentCleared::new("), once);
     assert_eq!(uses(".open_tab("), once);
     assert_eq!(uses("create_engine("), once);
-    assert!(uses("CreateCoreWebView2EnvironmentWithOptions(").is_empty(), "the engine crate makes environments");
+    // The main window's own (window.rs; not guarded); the engine crate makes every other.
+    assert_eq!(uses("CreateCoreWebView2EnvironmentWithOptions("), [("src".to_string(), 1)]);
     // No command grants a site approval or changes an identity yet: no click is made.
     assert!(uses("BrowserClick::clicked(").is_empty());
     let (_, module) = all.iter().find(|(p, _)| p.ends_with("browser/mod.rs")).unwrap();
