@@ -4,7 +4,8 @@
 //! - **One typed command per click** ([`ExtCommand`]): `plugin list --json [--available]`,
 //!   `plugin marketplace list --json`, `plugin install|uninstall|enable|disable … --json`,
 //!   `plugin configure <id> --json [--values-stdin]`, `plugin marketplace add|remove|update
-//!   … --json` and `mcp list`. Arguments are built here only, checked against
+//!   … --json`, `mcp list`, and (W4-07, [`crate::extmcp`]) `mcp add-json <name> -`, `mcp
+//!   remove` and `mcp logout`. Arguments are built here only, checked against
 //!   [`FORBIDDEN_ARGS`]: never `-y`, `--yes`, `--prune`, `--all`, `--config` or
 //!   `--marketplace` (a marketplace-declared command is accepted only with
 //!   `--accept-command <sha256>` after the user's second click on exactly what the CLI
@@ -52,11 +53,13 @@ use dardanus_core::library::{
     self, CatalogEntry, LibraryAction, LibraryMarketplace, LibraryOutcome, LibraryPlugin, LibraryPreview, LibraryScope,
     OptionsSaved, PluginOption, PluginOptions, ShownCommand,
 };
+use dardanus_core::mcp_library::check_new_name;
 use dardanus_core::{PolicyEffect, PolicyView, Profile, Timestamp};
 use serde_json::{Map, Value};
 
 use crate::adapter::{AdapterError, ClaudeAdapter, normalize_cwd};
 use crate::auth::AuthError;
+use crate::mcp_login::check_server_name;
 use crate::runner::{RunError, RunOutput, RunRequest, Stdin};
 use crate::stream;
 
@@ -114,6 +117,13 @@ pub enum ExtCommand {
     SaveOptions { id: String },
     /// `mcp list` (text; health-checks, so stdio servers start: a click only).
     McpList,
+    /// `mcp add-json <name> - --scope <s> [--client-secret]`: the configuration on stdin, the
+    /// client secret in the child's environment (W4-07).
+    McpAdd { name: String, scope: LibraryScope, client_secret: bool },
+    /// `mcp remove <name> --scope <s>` (W4-07).
+    McpRemove { name: String, scope: LibraryScope },
+    /// `mcp logout <name>` (W4-07): it revokes tokens where the server supports it.
+    McpLogout { name: String },
 }
 
 fn invalid(what: &str) -> AdapterError {
@@ -134,6 +144,22 @@ impl ExtCommand {
             ExtCommand::PluginList { available: true } => s(&["plugin", "list", "--json", "--available"]),
             ExtCommand::MarketplaceList => s(&["plugin", "marketplace", "list", "--json"]),
             ExtCommand::McpList => s(&["mcp", "list"]),
+            ExtCommand::McpAdd { name, scope, client_secret } => {
+                check_new_name(name).map_err(|e| AdapterError::Library { code: e.code, message: e.message })?;
+                let mut a = s(&["mcp", "add-json", name, "-", "--scope", scope.as_str()]);
+                if *client_secret {
+                    a.push("--client-secret".into());
+                }
+                a
+            }
+            ExtCommand::McpRemove { name, scope } => {
+                check_server_name(name)?;
+                s(&["mcp", "remove", name, "--scope", scope.as_str()])
+            }
+            ExtCommand::McpLogout { name } => {
+                check_server_name(name)?;
+                s(&["mcp", "logout", name])
+            }
             ExtCommand::ShowOptions { id } => {
                 check_plugin_id(id)?;
                 s(&["plugin", "configure", id, "--json"])
@@ -199,7 +225,14 @@ impl ExtCommand {
 
     /// The command changes the account's (or the project's) setup.
     pub fn is_change(&self) -> bool {
-        matches!(self, ExtCommand::Change(_) | ExtCommand::SaveOptions { .. })
+        matches!(
+            self,
+            ExtCommand::Change(_)
+                | ExtCommand::SaveOptions { .. }
+                | ExtCommand::McpAdd { .. }
+                | ExtCommand::McpRemove { .. }
+                | ExtCommand::McpLogout { .. }
+        )
     }
 
     /// The kind (logs: never an id, a source or a value).
@@ -212,6 +245,9 @@ impl ExtCommand {
             ExtCommand::ShowOptions { .. } => "showOptions",
             ExtCommand::SaveOptions { .. } => "saveOptions",
             ExtCommand::McpList => "mcpList",
+            ExtCommand::McpAdd { .. } => "mcpAdd",
+            ExtCommand::McpRemove { .. } => "mcpRemove",
+            ExtCommand::McpLogout { .. } => "mcpLogout",
         }
     }
 }
@@ -789,6 +825,19 @@ impl ClaudeAdapter {
         command: &ExtCommand,
         stdin: Option<Stdin>,
     ) -> Result<RunOutput, AdapterError> {
+        self.ext_run_env(profile, folder, command, stdin, &[]).await
+    }
+
+    /// [`Self::ext_run`] with variables only this one child gets (an MCP client secret,
+    /// W4-07). Their values are never logged (`RunRequest` shows names only).
+    pub(crate) async fn ext_run_env(
+        self: &Arc<Self>,
+        profile: &Profile,
+        folder: &ExtFolder,
+        command: &ExtCommand,
+        stdin: Option<Stdin>,
+        extra_env: &[(&str, &str)],
+    ) -> Result<RunOutput, AdapterError> {
         let args = command.args()?;
         let cli = self.resolve_cli().await?;
         let cwd = {
@@ -800,10 +849,12 @@ impl ClaudeAdapter {
         let env = self.profile_env(profile)?;
         let hold = self.cli_lock(&profile.id).await?;
         let timeout = if command.is_change() { CHANGE_TIMEOUT } else { self.config.auth_timeout };
+        let mut env = env.pairs().to_vec();
+        env.extend(extra_env.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
         let request = RunRequest {
             program: cli.exe.clone(),
             args,
-            env: env.pairs().to_vec(),
+            env,
             cwd,
             timeout,
             kill_on_timeout: false,
@@ -1048,8 +1099,12 @@ mod tests {
             ExtCommand::McpList,
             ExtCommand::ShowOptions { id: id.clone() },
             ExtCommand::SaveOptions { id: id.clone() },
+            ExtCommand::McpLogout { name: "docs".into() },
         ];
         for scope in [LibraryScope::User, LibraryScope::Project, LibraryScope::Local] {
+            out.push(ExtCommand::McpAdd { name: "docs".into(), scope, client_secret: false });
+            out.push(ExtCommand::McpAdd { name: "docs".into(), scope, client_secret: true });
+            out.push(ExtCommand::McpRemove { name: "docs".into(), scope });
             for action in [
                 LibraryAction::Install { id: id.clone(), scope, accept_sha256: None },
                 LibraryAction::Install { id: id.clone(), scope, accept_sha256: Some(sha.clone()) },
@@ -1077,12 +1132,14 @@ mod tests {
             for bad in FORBIDDEN_ARGS {
                 assert!(!args.iter().any(|a| a == bad || a.starts_with(&format!("{bad}="))), "{cmd:?}: {args:?}");
             }
-            if cmd.is_change()
-                || matches!(
-                    cmd,
-                    ExtCommand::PluginList { .. } | ExtCommand::MarketplaceList | ExtCommand::ShowOptions { .. }
-                )
-            {
+            if matches!(
+                cmd,
+                ExtCommand::Change(_)
+                    | ExtCommand::SaveOptions { .. }
+                    | ExtCommand::PluginList { .. }
+                    | ExtCommand::MarketplaceList
+                    | ExtCommand::ShowOptions { .. }
+            ) {
                 assert!(args.iter().any(|a| a == "--json"), "{cmd:?}");
             }
         }
@@ -1109,6 +1166,10 @@ mod tests {
                 accept_sha256: None,
             }),
             ExtCommand::ShowOptions { id: "bare".into() },
+            ExtCommand::McpAdd { name: "--scope".into(), scope: LibraryScope::User, client_secret: false },
+            ExtCommand::McpAdd { name: "workspace".into(), scope: LibraryScope::User, client_secret: false },
+            ExtCommand::McpRemove { name: "-y".into(), scope: LibraryScope::User },
+            ExtCommand::McpLogout { name: "--help".into() },
         ] {
             assert!(bad.args().is_err(), "{bad:?}");
         }
