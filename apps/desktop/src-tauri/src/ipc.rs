@@ -302,6 +302,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::workspace::ops::fs_rename,
             crate::workspace::ops::fs_copy,
             crate::workspace::ops::fs_trash,
+            // ---- Review (workspace/review.rs; W4-03) ----
+            crate::workspace::review::review_write,
+            crate::workspace::review::review_trash,
             // ---- Shells (shells/) ----
             crate::shells::shells_detect,
             crate::shells::shell_open,

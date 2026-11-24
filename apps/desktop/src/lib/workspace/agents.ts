@@ -1,7 +1,7 @@
 // What the chats do to files (W3-14, L11; ide §4.5-§4.6): the paths an agent is writing
 // right now (autosave waits for them) and the files a chat has edited (the "edited by
 // Claude" marks on tabs and tree rows). Read from the sessions store; nothing here writes
-// or sends anything. Attribution labels and the review queue are W4-03's.
+// or sends anything. The review queue is `review.ts` (W4-03).
 
 /** The tools that write a file (ide §4.5). */
 export const EDIT_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -90,14 +90,21 @@ export interface EditedBy {
   at: number;
 }
 
-/** The files the chats edited (normalized absolute path → the chat that edited it last). */
-export function editedFiles(chats: Iterable<ChatLike>): Map<string, EditedBy> {
+/**
+ * The files the chats edited (normalized absolute path → the chat that edited it last).
+ * `waits` leaves out a chat's edits the user reviewed (W4-03: reviewing clears the marks).
+ */
+export function editedFiles(
+  chats: Iterable<ChatLike>,
+  waits: (chatId: string, key: string) => boolean = () => true,
+): Map<string, EditedBy> {
   const out = new Map<string, EditedBy>();
   for (const chat of chats) {
     for (const edit of chat.edits) {
       const path = editTarget(edit.input);
       if (!path) continue;
       const key = normPath(path);
+      if (!waits(chat.id, key)) continue;
       const at = edit.startedAt ?? 0;
       const known = out.get(key);
       if (!known || known.at <= at) out.set(key, { chatId: chat.id, title: chat.title, at });

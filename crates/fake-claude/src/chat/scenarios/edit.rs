@@ -55,19 +55,18 @@ pub(super) fn target_of(prompt: &str) -> String {
             let w = w.to_lowercase();
             w.contains("editfile") || w.contains("editcard")
         })
-        .and_then(|i| words.get(i + 1))
-        .map(|w| w.trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | ',' | ';')));
-    match after {
-        Some(p)
-            if !p.is_empty()
-                && !p.contains(':')
-                && !p.starts_with(['/', '\\'])
-                && p.split(['/', '\\']).all(|c| !c.is_empty() && c != "." && c != "..") =>
-        {
-            p.replace('/', "\\")
-        }
-        _ => "README.md".into(),
-    }
+        .and_then(|i| words.get(i + 1));
+    after.and_then(|w| plain_relative(w)).unwrap_or_else(|| "README.md".into())
+}
+
+/// A prompt word as a plain relative path (no `..`, no drive, no leading slash), with `\`.
+pub(super) fn plain_relative(word: &str) -> Option<String> {
+    let p = word.trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | ',' | ';'));
+    (!p.is_empty()
+        && !p.contains(':')
+        && !p.starts_with(['/', '\\'])
+        && p.split(['/', '\\']).all(|c| !c.is_empty() && c != "." && c != ".."))
+    .then(|| p.replace('/', "\\"))
 }
 
 /// The marker line's comment for a file name.

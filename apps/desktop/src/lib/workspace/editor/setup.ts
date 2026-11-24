@@ -47,6 +47,7 @@ import {
 import { tags } from '@lezer/highlight';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import type { Indentation } from '../indent';
+import { reviewMarks } from './review';
 
 export type Band = 'full' | 'plain';
 
@@ -101,6 +102,8 @@ export const EDITOR_EXTENSIONS: readonly EditorExtension[] = [
     build: (ctx) =>
       ctx.readOnly ? [] : autocompletion({ override: [completeAnyWord], activateOnTyping: true }),
   },
+  // W4-03: Claude's changes that wait for review, with Keep and Revert (not in the plain band).
+  { id: 'review', build: (ctx) => (ctx.band === 'plain' ? [] : reviewMarks()) },
 ];
 
 /** The app's syntax colours (the chat's `syn-*` classes, so the theme follows the app's). */

@@ -11,6 +11,8 @@
   import { targetId } from '$lib/layout/tabs';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
+  import { review } from '$lib/workspace/files';
+  import { openReview } from '$lib/workspace/open';
   import PanelEmpty from './PanelEmpty.svelte';
   import type { PanelTabProps } from './tabs';
 
@@ -58,13 +60,28 @@
     return [...byPath.values()].reverse();
   });
   let openFile = $state<string | null>(null);
+  let waiting = $derived(session ? review.count(session.id) : 0);
 </script>
 
 {#if files.length === 0}
   <PanelEmpty icon={FileDiff} text={t('panel.changes.empty')} />
 {:else}
-  <p class="px-4 pt-3 pb-1.5 text-[12px] text-muted-foreground">
-    {t(files.length === 1 ? 'changes.files.one' : 'changes.files', { count: files.length })}
+  <p class="flex items-center gap-2 px-4 pt-3 pb-1.5 text-[12px] text-muted-foreground">
+    <span class="flex-1">
+      {t(files.length === 1 ? 'changes.files.one' : 'changes.files', { count: files.length })}
+    </span>
+    {#if session}
+      {@const id = session.id}
+      <button
+        type="button"
+        class="h-6 rounded border border-border-strong px-2 text-foreground hover:bg-hover"
+        title={t('review.openTitle')}
+        data-changes-review={waiting}
+        onclick={() => openReview(id, t('review.title'))}
+      >
+        {waiting > 0 ? t('review.open', { count: waiting }) : t('review.title')}
+      </button>
+    {/if}
   </p>
   <ul class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
     {#each files as file (file.path)}

@@ -923,3 +923,38 @@ fn w3_14_editfile_changes_the_file_only_after_its_edit_is_in_flight() {
     assert_eq!(std::fs::read_to_string(dirs.cwd.join("README.md")).unwrap(), "<!-- fake-claude file -->\n");
     chat.finish();
 }
+
+#[test]
+fn w4_03_editpair_edits_two_files_twice_each_with_one_hunk_per_edit() {
+    let dirs = Dirs::new();
+    std::fs::create_dir_all(dirs.cwd.join("src")).unwrap();
+    std::fs::write(dirs.cwd.join("src").join("b.rs"), (1..=8).map(|n| format!("b{n}\r\n")).collect::<String>())
+        .unwrap();
+    let mut chat = Chat::start(&dirs, &[], &[]);
+    chat.user("editpair src/a.txt src/b.rs", None);
+    let result = chat.result();
+    assert_eq!(result["subtype"], "success");
+    let frames = chat.finish();
+    let patches: Vec<&Value> = frames
+        .iter()
+        .filter(|v| v["type"] == "user")
+        .filter_map(|v| v.get("tool_use_result"))
+        .filter(|r| r.get("structuredPatch").is_some())
+        .collect();
+    assert_eq!(patches.len(), 4);
+    // The missing file was created with twelve lines; its two hunks do not overlap.
+    let a = std::fs::read_to_string(dirs.cwd.join("src").join("a.txt")).unwrap();
+    assert!(a.starts_with("a line 1\na line 2\na line 3 (changed by fake-claude)\na line 4\n"));
+    assert!(a.ends_with("a line 11\nadded by fake-claude\na line 12\n"));
+    assert_eq!(patches[0]["structuredPatch"][0]["lines"][2], "-a line 3");
+    assert_eq!(patches[0]["structuredPatch"][0]["lines"][3], "+a line 3 (changed by fake-claude)");
+    assert_eq!(patches[1]["structuredPatch"][0]["newStart"], 9);
+    assert_eq!(
+        patches[1]["structuredPatch"][0]["lines"],
+        json!([" a line 9", " a line 10", " a line 11", "+added by fake-claude", " a line 12"])
+    );
+    // The CRLF file keeps its own breaks.
+    let b = std::fs::read_to_string(dirs.cwd.join("src").join("b.rs")).unwrap();
+    assert_eq!(b, "b1\r\nb2\r\nb3 (changed by fake-claude)\r\nb4\r\nb5\r\nb6\r\nb7\r\nadded by fake-claude\r\nb8\r\n");
+    assert_eq!(patches[3]["originalFile"], "b1\r\nb2\r\nb3 (changed by fake-claude)\r\nb4\r\nb5\r\nb6\r\nb7\r\nb8\r\n");
+}
