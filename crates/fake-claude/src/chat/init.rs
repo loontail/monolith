@@ -214,7 +214,8 @@ impl Chat {
             "agents": agents,
             "output_style": "default",
             "available_output_styles": styles,
-            "models": catalog(&self.s.model),
+            // The default row is the account's default model, whatever `--model` chose.
+            "models": catalog(&crate::session::default_model()),
             "account": account,
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
