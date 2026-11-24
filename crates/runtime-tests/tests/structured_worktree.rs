@@ -55,6 +55,7 @@ fn open(h: &Harness, profile: &Profile, w: &Worktree, trusted: Option<String>) -
             ultracode: false,
             add_dirs: Vec::new(),
             bypass_opt_in: false,
+            extensions: Default::default(),
         })
         .unwrap();
     let rec = Recorder::of(&chat);

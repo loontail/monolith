@@ -8,7 +8,7 @@ decision-makers: lead agent (roadmap L9 and the W3-06a scope, under the user's s
 
 ## Context and Problem Statement
 
-Chat previews (W3-06b) and the IDE (W3-14, W4-01 … W4-05) read project files in the privileged UI webview, which renders hostile content (brief §9.2). Project folders hold what Dardanus must never read: credential and account files (hard constraint 2, brief §3.2), Dardanus's own data, other profiles' config folders. They also hold links that lead elsewhere, including to shares, where an open sends the user's NTLM credentials. This ADR records how every file read for previews and the IDE goes through one Rust service, and how the webview gets bytes. The research is `docs/research/discovery-2026-11-22/ide.md` §4.1, §4.4, §5 and §9, the measurements in `spike-ide.md` (S-IDE-1, S-IDE-2) and roadmap W3-06a and L9. Threat model rows: ADR 0003 T17, T18.
+Chat previews (W3-06b) and the IDE (W3-14, W4-01 … W4-05) read project files in the privileged UI webview, which renders hostile content (brief §9.2). Project folders hold what Dardanus must never read: credential and account files (hard constraint 2, brief §3.2), Dardanus's own data, other profiles' config folders. They also hold links that lead elsewhere, including to shares, where an open sends the user's NTLM credentials. This ADR records how every file read for previews and the IDE goes through one Rust service, how the webview gets bytes, and (since W3-14) how the editor's saves and the Files view's operations write. The research is `docs/research/discovery-2026-11-22/ide.md` §4.1, §4.4, §5 and §9, the measurements in `spike-ide.md` (S-IDE-1, S-IDE-2) and roadmap W3-06a and L9. Threat model rows: ADR 0003 T17, T18.
 
 ## Decision Drivers
 
@@ -35,10 +35,10 @@ A root is a folder (or one picked file) that Dardanus may serve and watch. Roots
 
 | Kind | Source | Access |
 |---|---|---|
-| `project` | the stored project | read (writes come with W3-14) |
-| `worktree` | the chat's Dardanus worktree, or a project's live worktrees | read |
-| `chatCwd` | a worktree chat's folder when it is deeper than the worktree root | read |
-| `addedDir` | the chat's `--add-dir` folders | read |
+| `project` | the stored project | read and write (writes through W3-14's write path, below) |
+| `worktree` | the chat's Dardanus worktree, or a project's live worktrees | read and write |
+| `chatCwd` | a worktree chat's folder when it is deeper than the worktree root | read and write |
+| `addedDir` | the chat's `--add-dir` folders | read and write |
 | `attachments` | the chat's `attachments\<profile>\<session>\` | read-only |
 | `pick` | one file from the open dialog | read-only |
 
@@ -59,6 +59,21 @@ Every operation, IPC or protocol, runs these steps:
 9. **Read from the checked handle**: files through `ReOpenFile` on it; folders, which `ReOpenFile` refuses, by their final path without following, checked to be the same file (volume and index).
 
 Listings never open their entries: protected names and denied paths are left out, junctions and symbolic links are badged and never followed, `.gitignore` matches (the folder chain plus `.git/info/exclude`, read through the guard) are marked. Errors are codes (`denied`, `notFound`, `tooLarge`, `binary`, `inUse`, `invalid`, `unavailable`), never a path or an OS message.
+
+### Writes (W3-14)
+
+The editor's save (`fs_write_text`) and the Files view's New File, New Folder, Rename and move, Duplicate and Delete (`fs_create`, `fs_rename`, `fs_copy`, `fs_trash`) go through `dardanus-workspace`'s write path (`write.rs`, `ops.rs`). `fs_access` reports what a save would decide (`writable`, `readOnlyAttribute`, `readOnlyRoot`, `viewOnly`, `linked`), so the editor can open such files read-only.
+
+1. **Input**: the guard's step 1 and the credential names; never the root itself; never in a read-only root (attachments, a picked file).
+2. **The chain. Writes never follow a link.** The root's own folders and the target's parent folders are opened from the volume root (a drive that passes the step 3 drive check, or the root's own share), one component at a time by path with `FILE_FLAG_OPEN_REPARSE_POINT`, and **held without delete sharing** until the write is done. A held folder cannot be renamed, deleted or swapped for a link meanwhile, so each next prefix opened by path passes only folders that are held and checked. A symbolic link or junction in the root's own chain is refused before anything follows it (a mount point of a local volume, `\??\Volume{…}\`, is the one exception: it is how a root under a mounted folder got its final path); a link below the root refuses the write too, even where the read guard lets reads through (`linked`). The last folder's final path must name exactly the requested components (no 8.3 alias). A sharing violation on a chain open is retried for about 250 ms, then `inUse`.
+3. **The target**: the deny list (step 7) on its path; it is opened without following: a link is refused, a folder is `invalid`, a hard-linked file with a denied name is refused (step 8).
+4. **View-only files** are refused in Rust for every write, create, rename (from or to), copy (to) and delete: `.mcp.json` at any depth, `.claude/settings.json` and `.claude/settings.local.json` at any depth, `managed-settings.json`, `managed-mcp.json`, anything in a `managed-settings.d` folder, and the machine's managed-settings folder (`C:\Program Files\ClaudeCode`, the new `view_only_trees` rule). Skill, agent, command and hook files stay editable.
+5. **The version check**: the save names the version it was edited from (`expected`: size and SHA-256; the exact tag when there is no hash). Another size or hash is `conflict` and nothing is written; `expected: null` means the file must not exist. A read-only file is `readOnly` until the user agrees; then the attribute is cleared (the file stays writable, as in VS Code).
+6. **The write**: the text is encoded first with the file's encoding and BOM (UTF-16 by hand; a character the encoding cannot store is `lossy` and nothing is written). Line breaks are written exactly as the text carries them. A temp file `.<name>.<hex>.dardanus-tmp` in the same folder is written and flushed, then `ReplaceFileW` swaps it in (keeping the ACL, attributes, creation time and streams) or, for a new file, `MoveFileExW` without replacing. A sharing violation on the replace is retried about 5 times over 250 ms, then `inUse`; any failure removes the temp file. The returned version is read from the file now at the target.
+7. **File operations**: moves stay in one root (the call names one root, and a target through a junction into a sibling root is refused, as every link is) and never replace (`exists`); a folder never moves into itself. A folder neither moves nor goes to the Recycle Bin when it is named `.claude`, holds `.mcp.json` or a `.claude` folder right inside it, is or holds a protected place (the data root, a config folder, a denied or view-only tree), or holds a protected name anywhere (a scan without following links, at most 20 000 entries, `tooLarge` beyond). A link entry may be renamed but is not deleted from here. Duplicate reads the source from the guard's checked handle after the target's chain is held.
+8. **Delete** goes to the Recycle Bin in one `IFileOperation` (`FOF_ALLOWUNDO`, `FOFX_RECYCLEONDELETE`, `FOF_WANTNUKEWARNING`, the main window as owner), so Explorer's Undo brings the items back. A volume without a Recycle Bin (`SHQueryRecycleBinW`) refuses it with `unavailable`, so nothing is deleted for good from here without the shell's own warning.
+
+The new codes are `readOnly`, `lossy` and `exists`. Logs carry the root id and counts only.
 
 ### Reads and watching
 
@@ -101,14 +116,17 @@ The service logs root ids and counts only. notify, ignore and globset log event 
 * Good, because no request goes to a share through a link, and no document from the file origin runs script.
 * Good, because the watcher costs nothing idle (0 ms of CPU in 5 s with three roots) and filters storms before they queue.
 * Bad, because each path component costs one extra open for the walk (tens of microseconds); stat batches of 512 deep paths take milliseconds.
-* Bad, because a swap between the walk and the open (microseconds) is not caught, and the root's own folders are not walked again: if the root or a parent folder is later replaced by a symbolic link to a share, the next request follows it. Both need a same-user process (symbolic links also need Developer Mode or elevation), which can read the files itself. Opening each component relative to its parent handle (`NtCreateFile` with `RootDirectory`) would close both; it is left for the write path (W3-14).
+* Good, because writes close both gaps the reads leave (W3-14). The write path opens the root's own folders from the volume root without following them and holds every folder of the chain without delete sharing until the write is done. A root or parent folder replaced by a link (to a share or anywhere) is refused before anything follows it, and nothing on the way can be swapped while the write runs. Writes never pass a link at all.
+* Bad, because reads keep two windows: a swap between the guard's walk and its open (microseconds) is not caught, and the root's own folders are not walked again, so a read after the root or a parent folder was replaced by a symbolic link to a share follows it. Both need a same-user process (symbolic links also need Developer Mode or elevation), which can read the files itself. Holding the chain on every read would cost an open per path component for each path of a 512-path stat batch; the write path's chain is the fix to reuse if a later package needs it for reads.
+* Bad, because a write holds the chain's folders without delete sharing for its few milliseconds: renaming or deleting one of those folders in that moment fails for the other program.
 * Bad, because hard-linked credential copies are listed under their innocent name (listings do not open entries); they cannot be read.
 * Neutral: the crate's file operations are Windows-only, like the toolchain's targets.
 
 ### Confirmation
 
 * `crates/dardanus-workspace/tests/hostile.rs`: junctions out of the root and into the data root, a mount point whose stored target is a share and a chain to one, symbolic links (where the account may create them), hard links to a credential and to the database, 8.3 aliases (where the volume has short names), alternate data streams, device names, traversal, UNC paths from tool output, long and overlong paths, mixed case, config folders, picked files, capabilities.
-* `tests/logs.rs` captures TRACE output of every operation and finds no path, name, content or token; `tests/watch.rs` and `tests/idle_cpu.rs` the watcher; `tests/big_log.rs` (ignored by default) the 1 GiB index.
+* `crates/dardanus-workspace/tests/write.rs` (W3-14): byte-exact round trips in CP1251, CP866, UTF-16LE and UTF-16BE with a BOM, and UTF-8 with and without one; mixed CRLF, LF and CR written as given, one edited line changing only its bytes; a lossy save refused; conflicts (an outside change, the same size with other bytes, a file that appeared or went away) and Keep mine; the read-only attribute; view-only files and the managed tree refused for every operation; protected names never created, renamed or copied to, and folders holding them kept; junctions out of the root, inside it and into a sibling root; the root and its parent replaced after registration by a mount point with a share target, refused with `denied` by every write and by `fs_access`; Delete found in the Recycle Bin.
+* `tests/logs.rs` captures TRACE output of every operation (W3-14's writes included) and finds no path, name, content or token; `tests/watch.rs` and `tests/idle_cpu.rs` the watcher; `tests/big_log.rs` (ignored by default) the 1 GiB index.
 * `apps/desktop/src-tauri/src/fsproto/tests.rs`: label check on the app built with its real config on the mock runtime, headers, CSP on SVG and HTML, Range seeking, caps, refusals.
 * The `src/ipc/acl.rs` tests cover the new commands through `acl_commands.rs`.
 

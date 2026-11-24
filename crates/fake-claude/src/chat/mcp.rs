@@ -21,6 +21,13 @@
 //!   OAuth server (http, sse, claudeai-proxy) is connected when that marker existed at the
 //!   start or at its last `mcp_reconnect`, else `needs-auth`.
 //!
+//! - **Left out** (W3-02b, `extensions.rs`): `--settings` `deniedMcpServers`,
+//!   `disabledMcpjsonServers` (project servers) and `disableClaudeAiConnectors` keep
+//!   servers out of the set for the whole process, and a plugin that is not loaded takes
+//!   its `plugin:<plugin>:<server>` servers with it until a `reload_plugins` loads it.
+//!   A server out of the set is absent from init, `mcp_status`, `mcp_toggle` and
+//!   `mcp_reconnect` ("Server not found").
+//!
 //! The log records server names and counts, never a `config` value or an error text.
 
 use std::path::{Path, PathBuf};
@@ -109,8 +116,9 @@ fn connect_ms(v: Option<&str>) -> Option<u64> {
     }
 }
 
-/// `FAKE_CLAUDE_EXTENSIONS=rich`: the richer init and `initialize` lists (`init.rs`).
-pub(super) fn rich_extensions() -> bool {
+/// `FAKE_CLAUDE_EXTENSIONS=rich`: the richer init and `initialize` lists (`init.rs`) and
+/// the plugin installs (`crate::plugins`).
+pub(crate) fn rich_extensions() -> bool {
     match std::env::var("FAKE_CLAUDE_EXTENSIONS").ok().as_deref().map(str::trim) {
         Some("rich") => true,
         None | Some("" | "plain") => false,
@@ -153,6 +161,12 @@ pub(crate) struct Server {
     reconnected: bool,
     /// The sign-in marker existed at the start or at the last `mcp_reconnect`.
     signed_in: bool,
+    /// Left out by `--settings` (`deniedMcpServers`, `disabledMcpjsonServers`,
+    /// `disableClaudeAiConnectors`): never started, for the whole process.
+    left_out: bool,
+    /// Its plugin is not loaded (`plugin:<plugin>:<server>`); a `reload_plugins` that
+    /// loads the plugin brings it back.
+    plugin_off: bool,
 }
 
 fn server(name: &str, source: &'static str, scope: &'static str, config: Value, link: Link) -> Server {
@@ -168,6 +182,8 @@ fn server(name: &str, source: &'static str, scope: &'static str, config: Value, 
         disabled: false,
         reconnected: false,
         signed_in: false,
+        left_out: false,
+        plugin_off: false,
     }
 }
 
@@ -183,6 +199,39 @@ impl Server {
     fn pending(mut self, pending: bool) -> Server {
         self.pending_first = pending;
         self
+    }
+
+    /// In the set the chat started: neither left out by settings nor of an unloaded plugin.
+    fn active(&self) -> bool {
+        !self.left_out && !self.plugin_off
+    }
+
+    /// The plugin of a `plugin:<plugin>:<server>` name.
+    fn plugin(&self) -> Option<&str> {
+        self.name.strip_prefix("plugin:").and_then(|rest| rest.split_once(':')).map(|(p, _)| p)
+    }
+}
+
+/// What `--settings` leaves out of the MCP set (W3-02b, `chat/extensions.rs`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct LeftOut {
+    /// `deniedMcpServers[].serverName`: any source.
+    pub denied: Vec<String>,
+    /// `disabledMcpjsonServers`: project (`.mcp.json`) servers of these names.
+    pub mcpjson: Vec<String>,
+    /// `disableClaudeAiConnectors: true`: every `claudeai` server.
+    pub connectors: bool,
+}
+
+impl LeftOut {
+    /// Whether `s` is left out.
+    // shape: the fake leaves a denied server out of the set (absent from init and
+    // `mcp_status`); the real CLI may instead list it `failed` with a "Blocked by ..."
+    // text (V2 checks).
+    fn leaves_out(&self, s: &Server) -> bool {
+        self.denied.contains(&s.name)
+            || (s.source == "project" && self.mcpjson.contains(&s.name))
+            || (self.connectors && s.source == "claudeai")
     }
 }
 
@@ -392,17 +441,53 @@ impl Mcp {
         m
     }
 
-    /// The server names, in order (for the log).
+    /// The server names of the set, in order (for the log).
     pub(super) fn names(&self) -> Vec<&str> {
-        self.servers.iter().map(|s| s.name.as_str()).collect()
+        self.servers.iter().filter(|s| s.active()).map(|s| s.name.as_str()).collect()
+    }
+
+    /// Leaves out what `--settings` names (once, at start); returns how many servers left.
+    pub(super) fn leave_out(&mut self, l: &LeftOut) -> usize {
+        let mut n = 0;
+        for s in &mut self.servers {
+            if l.leaves_out(s) {
+                s.left_out = true;
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// The servers of the plugins in `off` (`plugin:<p>:<s>`) leave the set; the others of
+    /// a plugin come back.
+    pub(super) fn hide_plugins(&mut self, off: &[&str]) {
+        for s in &mut self.servers {
+            s.plugin_off = s.plugin().is_some_and(|p| off.contains(&p));
+        }
+    }
+
+    /// The names of the servers of `plugins` (`plugin:<p>:<s>`) that settings did not
+    /// leave out, whether their plugin is loaded or not (`reload_plugins`' cache impact).
+    pub(super) fn plugin_servers(&self, plugins: &[&str]) -> Vec<String> {
+        self.servers
+            .iter()
+            .filter(|s| !s.left_out && s.plugin().is_some_and(|p| plugins.contains(&p)))
+            .map(|s| s.name.clone())
+            .collect()
+    }
+
+    /// The `mcp_status` rows now (`reload_plugins`' `mcpServers`; not logged).
+    pub(super) fn rows(&self) -> Value {
+        self.status_reply_at(self.elapsed_ms())["mcpServers"].clone()
     }
 
     fn elapsed_ms(&self) -> u64 {
         self.started.elapsed().as_millis() as u64
     }
 
+    /// A server of the set (one left out or of an unloaded plugin is not found).
     fn find(&self, name: &str) -> Option<usize> {
-        self.servers.iter().position(|s| s.name == name)
+        self.servers.iter().position(|s| s.active() && s.name == name)
     }
 
     /// Whether `mcp login` left a marker for `name`.
@@ -442,6 +527,7 @@ impl Mcp {
     fn init_list_at(&self, elapsed_ms: u64) -> Vec<Value> {
         self.servers
             .iter()
+            .filter(|s| s.active())
             .map(|s| json!({ "name": s.name, "status": self.status_at(s, elapsed_ms).0, "source": s.source }))
             .collect()
     }
@@ -467,11 +553,11 @@ impl Mcp {
     }
 
     fn status_reply_at(&self, elapsed_ms: u64) -> Value {
-        json!({ "mcpServers": self.servers.iter().map(|s| self.row(s, elapsed_ms)).collect::<Vec<_>>() })
+        json!({ "mcpServers": self.servers.iter().filter(|s| s.active()).map(|s| self.row(s, elapsed_ms)).collect::<Vec<_>>() })
     }
 
     fn pending_at(&self, elapsed_ms: u64) -> usize {
-        self.servers.iter().filter(|s| self.status_at(s, elapsed_ms).0 == "pending").count()
+        self.servers.iter().filter(|s| s.active() && self.status_at(s, elapsed_ms).0 == "pending").count()
     }
 
     /// `mcp_status` (logged as counts): the rows, or an error under `FAKE_CLAUDE_MCP_STATUS=refuse`.
@@ -479,7 +565,7 @@ impl Mcp {
         let elapsed = self.elapsed_ms();
         log(
             "mcp_status",
-            json!({ "servers": self.servers.len(), "pending": self.pending_at(elapsed), "refused": self.refuse_status }),
+            json!({ "servers": self.names().len(), "pending": self.pending_at(elapsed), "refused": self.refuse_status }),
         );
         if self.refuse_status {
             // shape: the fake's text; the CLI's own refusals are V2's.
@@ -552,7 +638,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{Mcp, Preset, Settle, connect_ms, marker_dir, marker_name, parse_project};
+    use super::{LeftOut, Mcp, Preset, Settle, connect_ms, marker_dir, marker_name, parse_project};
 
     fn statuses(m: &Mcp, elapsed: u64) -> Vec<(String, String)> {
         m.init_list_at(elapsed)
@@ -768,6 +854,54 @@ mod tests {
         assert_eq!(marker_name("ÿ_A-9"), "__A-9");
         let dir = marker_dir(std::path::Path::new("cfg"));
         assert_eq!(dir, std::path::Path::new("cfg").join("fake-mcp-auth"));
+    }
+
+    /// W3-02b: `deniedMcpServers` (any source), `disabledMcpjsonServers` (project servers
+    /// only) and `disableClaudeAiConnectors` leave servers out of every list.
+    #[test]
+    fn settings_leave_servers_out_of_the_set() {
+        let project = parse_project(r#"{"mcpServers":{"local-db":{"command":"x"},"docs2":{"command":"y"}}}"#);
+        let mut m = Mcp::with(Preset::Mixed, project, None);
+        let names = |m: &Mcp| statuses(m, u64::MAX).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
+        assert_eq!(names(&m).len(), 7);
+        let l = LeftOut {
+            denied: vec!["docs".into(), "nope".into()],
+            // `broken` is local, not a project server: it stays.
+            mcpjson: vec!["local-db".into(), "broken".into()],
+            connectors: true,
+        };
+        assert_eq!(m.leave_out(&l), 3);
+        assert_eq!(names(&m), ["issues", "plugin:issue-kit:tracker", "broken", "docs2"]);
+        let r = m.status_reply_at(0);
+        assert_eq!(r["mcpServers"].as_array().unwrap().len(), 4);
+        assert_eq!(m.names(), ["issues", "plugin:issue-kit:tracker", "broken", "docs2"]);
+        assert_eq!(m.toggle("docs", false), Err("Server not found: docs".into()));
+        assert_eq!(m.reconnect_at("claude.ai Calendar", 0), Err("Server not found: claude.ai Calendar".into()));
+        assert!(!m.connected("docs"));
+        // The `mixed` project server `issues` is a project server too.
+        let mut m = Mcp::with(Preset::Mixed, vec![], None);
+        m.leave_out(&LeftOut { mcpjson: vec!["issues".into()], ..LeftOut::default() });
+        assert!(!m.names().contains(&"issues"));
+        assert_eq!(Mcp::with(Preset::Mixed, vec![], None).leave_out(&LeftOut::default()), 0);
+    }
+
+    /// W3-02b: an unloaded plugin's servers leave the set and come back with it; the
+    /// cache-impact names ignore whether the plugin is loaded, not the settings.
+    #[test]
+    fn plugin_servers_follow_their_plugin() {
+        let mut m = Mcp::with(Preset::Mixed, vec![], None);
+        assert_eq!(m.plugin_servers(&["issue-kit"]), ["plugin:issue-kit:tracker"]);
+        assert!(m.plugin_servers(&["ship"]).is_empty());
+        m.hide_plugins(&["issue-kit"]);
+        assert!(!m.names().contains(&"plugin:issue-kit:tracker"));
+        assert!(!m.connected("plugin:issue-kit:tracker"));
+        assert_eq!(m.pending_at(0), 0);
+        assert_eq!(m.plugin_servers(&["issue-kit"]), ["plugin:issue-kit:tracker"], "still its server");
+        m.hide_plugins(&[]);
+        assert!(m.connected("plugin:issue-kit:tracker"));
+        m.leave_out(&LeftOut { denied: vec!["plugin:issue-kit:tracker".into()], ..LeftOut::default() });
+        assert!(m.plugin_servers(&["issue-kit"]).is_empty(), "denied by settings: never registered");
+        assert_eq!(m.rows().as_array().unwrap().len(), 4);
     }
 
     #[test]

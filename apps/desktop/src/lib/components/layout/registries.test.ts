@@ -37,11 +37,11 @@ describe('the layout registries (W3-13 phase B)', () => {
 
   it('lists Git while the project folder holds a repository, with its changed files (W4-04)', () => {
     const repo = (id: string, total: number) =>
-      ({ id, path: `C:\p\${id}`, status: { total } }) as unknown as Repo;
+      ({ id, path: `C:/p/${id}`, status: { total } }) as unknown as Repo;
     layout.use('p-registry-git');
     git.projects['p-registry-git'] = {
       list: {
-        folder: 'C:\p',
+        folder: 'C:/p',
         repos: [repo('a', 2), repo('b', 1)],
         more: 0,
         partial: false,

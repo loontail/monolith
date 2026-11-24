@@ -41,6 +41,8 @@ pub struct DenyRulesSpec {
     pub names_anywhere: Vec<String>,
     /// The skip list for paths inside `config_dirs`.
     pub config_entry_protected: ConfigEntryProtected,
+    /// Trees that are read but never written (W3-14): the machine's managed-settings folder.
+    pub view_only_trees: Vec<PathBuf>,
 }
 
 /// One place, in its given and (when it exists) final forms.
@@ -96,6 +98,7 @@ pub struct DenyRules {
     user_home: Option<Place>,
     names_anywhere: Vec<String>,
     config_entry_protected: ConfigEntryProtected,
+    view_only_trees: Vec<Place>,
 }
 
 impl std::fmt::Debug for DenyRules {
@@ -124,6 +127,7 @@ impl DenyRules {
             user_home: spec.user_home.as_deref().map(Place::new),
             names_anywhere: spec.names_anywhere.iter().map(|n| paths::fold(n)).filter(|n| !n.is_empty()).collect(),
             config_entry_protected: Arc::clone(&spec.config_entry_protected),
+            view_only_trees: spec.view_only_trees.iter().map(|p| Place::new(p)).collect(),
         }
     }
 
@@ -169,6 +173,21 @@ impl DenyRules {
         false
     }
 
+    /// `path` lies in a view-only tree (the managed-settings folder): never written.
+    pub fn in_view_only_tree(&self, path: &[String]) -> bool {
+        self.view_only_trees.iter().any(|t| t.prefix_in(path).is_some())
+    }
+
+    /// A protected place (the data root, a denied or view-only tree, a config folder) lies
+    /// inside the folder `path`, or is it: moving or deleting the folder would take it along.
+    pub fn holds_protected_place(&self, path: &[String]) -> bool {
+        std::iter::once(&self.data_root)
+            .chain(&self.denied_trees)
+            .chain(&self.config_dirs)
+            .chain(&self.view_only_trees)
+            .any(|place| place.forms.iter().any(|f| paths::within(f, path)))
+    }
+
     /// The data root contains `path` (roots other than attachments may not live there).
     pub fn in_data_root(&self, path: &[String]) -> bool {
         self.data_root.prefix_in(path).is_some() && !self.data_root_allowed.iter().any(|a| a.prefix_in(path).is_some())
@@ -202,7 +221,21 @@ mod tests {
             user_home: Some(PathBuf::from(r"Q:\u")),
             names_anywhere: vec![".credentials.json".into(), ".claude.json".into(), ".oauth_refresh.lock".into()],
             config_entry_protected: skip_list(),
+            view_only_trees: vec![PathBuf::from(r"Q:\Program Files\Vendor")],
         })
+    }
+
+    #[test]
+    fn view_only_trees_and_folders_that_hold_protected_places() {
+        let r = rules();
+        assert!(r.in_view_only_tree(&paths::comps(r"Q:\Program Files\Vendor\managed-settings.json")));
+        assert!(!r.in_view_only_tree(&paths::comps(r"Q:\Program Files\Other\x.json")));
+        for folder in [r"Q:\u", r"Q:\", r"Q:\dh", r"Q:\u\AppData", r"Q:\Program Files"] {
+            assert!(r.holds_protected_place(&paths::comps(folder)), "{folder}");
+        }
+        for folder in [r"Q:\proj", r"Q:\dh\worktrees\w1\src", r"Q:\u\Documents"] {
+            assert!(!r.holds_protected_place(&paths::comps(folder)), "{folder}");
+        }
     }
 
     fn denied(r: &DenyRules, p: &str) -> bool {

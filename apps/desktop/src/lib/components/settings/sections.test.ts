@@ -8,6 +8,8 @@ describe('settings section registry (W2-00b)', () => {
     expect(SETTINGS_SECTIONS.map((s) => s.id)).toEqual([
       'general',
       'chats',
+      // W3-11: Windows notifications and the taskbar count.
+      'notifications',
       'accounts',
       'projects',
       'terminal',

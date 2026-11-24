@@ -1,7 +1,8 @@
 //! Extensions at the process boundary (W3-02a): the MCP server presets and their control
 //! requests (`mcp_status`, `mcp_toggle`, `mcp_reconnect`), `claude mcp login` and its
 //! marker, the launch folder's `.mcp.json` and skills, `FAKE_CLAUDE_EXTENSIONS=rich`, and
-//! the `mcpcall` scenario. Each test runs the built binary with a hermetic environment and
+//! the `mcpcall` scenario; W3-02b: `claude plugin list --json`, the `--settings`
+//! extension keys, the flag layer and the reload requests. Each test runs the built binary with a hermetic environment and
 //! a temporary `CLAUDE_CONFIG_DIR` and cwd.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -68,6 +69,20 @@ impl Dirs {
         c.output().unwrap()
     }
 
+    /// `fake-claude <args>` on piped stdio.
+    fn run(&self, args: &[&str], env: &[(&str, &str)]) -> Output {
+        let mut c = self.cmd(env);
+        c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.output().unwrap()
+    }
+
+    /// Writes `settings` as a `--settings` file and returns its path.
+    fn settings(&self, settings: &Value) -> String {
+        let path = self.cwd.parent().unwrap().join("chat-settings.json");
+        std::fs::write(&path, serde_json::to_string_pretty(settings).unwrap()).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
     fn marker(&self, name: &str) -> PathBuf {
         self.config.join("fake-mcp-auth").join(name)
     }
@@ -96,8 +111,13 @@ struct Chat {
 
 impl Chat {
     fn start(dirs: &Dirs, env: &[(&str, &str)]) -> Chat {
+        Chat::start_args(dirs, env, &[])
+    }
+
+    /// `start` with more command-line arguments after the structured-mode ones.
+    fn start_args(dirs: &Dirs, env: &[(&str, &str)], extra: &[&str]) -> Chat {
         let mut c = dirs.cmd(env);
-        c.args(ARGS).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        c.args(ARGS).args(extra).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = c.spawn().unwrap();
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().unwrap();
@@ -530,5 +550,280 @@ fn mcpcall_uses_the_tracker_only_when_it_is_connected() {
     let mut chat = Chat::start(&dirs, &[]);
     let (_, result) = call(&chat.turn("mcpcall"));
     assert_eq!(result["message"]["content"][0]["is_error"], true);
+    chat.finish();
+}
+
+/// The fake secret of `issue-kit`'s MCP server in `plugin list --json`.
+const PLUGIN_SECRET: &str = "fake-plugin-secret-7f3a";
+
+/// The `tool_use` block of the turn's first call of `tool`.
+fn tool_use<'a>(frames: &'a [Value], tool: &str) -> &'a Value {
+    frames
+        .iter()
+        .filter(|v| v["type"] == "assistant")
+        .map(|v| &v["message"]["content"][0])
+        .find(|b| b["type"] == "tool_use" && b["name"] == tool)
+        .unwrap_or_else(|| panic!("no {tool} call in {frames:#?}"))
+}
+
+fn sorted(v: &Value) -> Vec<String> {
+    let mut out: Vec<String> = names(v).into_iter().map(str::to_string).collect();
+    out.sort();
+    out
+}
+
+#[test]
+fn plugin_list_prints_the_installs_and_never_logs_the_secret() {
+    let dirs = Dirs::new();
+    let rich = [("FAKE_CLAUDE_EXTENSIONS", "rich")];
+    let out = dirs.run(&["plugin", "list", "--json"], &rich);
+    assert_eq!(out.status.code(), Some(0));
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.lines().count() > 4, "pretty-printed: {text}");
+    let list: Value = serde_json::from_str(&text).unwrap();
+    let rows = list.as_array().unwrap();
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["issue-kit@market", "ship@market", "lint-kit@market", "broken-kit@market"]);
+    let market = dirs.config.join("plugins").join("cache").join("market");
+    assert_eq!(rows[0]["installPath"], json!(market.join("issue-kit").join("1.2.0").to_string_lossy()));
+    assert_eq!(rows[0]["mcpServers"]["tracker"]["env"]["ISSUE_KIT_TOKEN"], PLUGIN_SECRET);
+    assert_eq!((rows[1]["version"].as_str(), rows[1]["enabled"].as_bool()), (Some("0.9.0"), Some(true)));
+    assert_eq!((rows[2]["scope"].as_str(), rows[2]["enabled"].as_bool()), (Some("user"), Some(false)));
+    assert_eq!(rows[3]["scope"], "project");
+    assert!(rows[3]["projectPath"].as_str().unwrap().ends_with("project"));
+    assert_eq!(rows[3]["errors"], json!(["hooks/hooks.json: Unexpected token } in JSON at position 41"]));
+
+    let plain = dirs.run(&["plugins", "list", "--json"], &[]);
+    assert_eq!((plain.status.code(), serde_json::from_slice::<Value>(&plain.stdout).unwrap()), (Some(0), json!([])));
+    let human = dirs.run(&["plugin", "list"], &rich);
+    let text = String::from_utf8(human.stdout).unwrap();
+    assert_eq!(text.lines().collect::<Vec<_>>(), ids);
+
+    let refused = dirs.run(&["plugin", "list", "--json"], &[rich[0], ("FAKE_CLAUDE_PLUGIN_LIST", "refuse")]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(refused.stdout.is_empty() && !refused.stderr.is_empty());
+    let garbage = dirs.run(&["plugin", "list", "--json"], &[rich[0], ("FAKE_CLAUDE_PLUGIN_LIST", "garbage")]);
+    assert_eq!(garbage.status.code(), Some(0));
+    assert!(serde_json::from_slice::<Value>(&garbage.stdout).is_err());
+
+    let lists = dirs.log_events("plugin_list");
+    assert_eq!(lists.len(), 5);
+    assert_eq!((lists[0]["count"].as_u64(), lists[0]["json"].as_bool()), (Some(4), Some(true)));
+    assert_eq!((lists[1]["count"].as_u64(), lists[2]["json"].as_bool()), (Some(0), Some(false)));
+    assert!(!dirs.log_text().contains(PLUGIN_SECRET), "the secret never reaches the log");
+}
+
+#[test]
+fn settings_choices_shape_init_initialize_and_the_mcp_set() {
+    let dirs = Dirs::new();
+    let settings = dirs.settings(&json!({
+        "enabledPlugins": {
+            "issue-kit@market": false, "lint-kit@market": true, "dardanus-bridge@inline": true, "elsewhere@other": true
+        },
+        "skillOverrides": { "triage": "off", "release-notes": "off", "pr-summary": "name-only", "lint-kit:lint": "sometimes" },
+        "outputStyle": "Explanatory",
+        "deniedMcpServers": [{ "serverName": "docs" }],
+        "disabledMcpjsonServers": ["issues"],
+        "disableClaudeAiConnectors": true,
+        "permissions": { "deny": ["Agent(reviewer)"] }
+    }));
+    let env = [("FAKE_CLAUDE_EXTENSIONS", "rich"), ("FAKE_CLAUDE_MCP", "mixed")];
+    let mut chat = Chat::start_args(&dirs, &env, &["--settings", &settings]);
+    let r = chat.control(json!({ "subtype": "initialize" }));
+    let resp = &r["response"];
+    // issue-kit:triage goes with its plugin, release-notes with its skill.
+    assert_eq!(
+        names(&resp["commands"]),
+        ["clear", "compact", "review", "mcp__issues__summarize", "anthropic-skills:pdf"]
+    );
+    assert_eq!(names(&resp["agents"]), ["general-purpose", "Explore", "Plan"]);
+    assert_eq!(resp["output_style"], "Explanatory");
+    assert_eq!(names(&resp["available_output_styles"]), ["default", "Explanatory", "Learning"]);
+    // issues (a project server), the plugin's tracker, docs (denied) and the connector are out.
+    assert_eq!(names(&json!(chat.status())), ["broken"]);
+    let off = chat.control(json!({ "subtype": "mcp_toggle", "serverName": "docs", "enabled": true }));
+    assert_eq!(off["error"], "Server not found: docs");
+
+    let frames = chat.turn("hello");
+    let i = init(&frames);
+    assert_eq!(names(&i["skills"]), ["pr-summary", "lint-kit:lint"]);
+    let market = dirs.config.join("plugins").join("cache").join("market");
+    assert_eq!(
+        i["plugins"],
+        json!([
+            { "name": "ship", "path": market.join("ship").join("0.9.0").to_string_lossy() },
+            { "name": "lint-kit", "path": market.join("lint-kit").join("2.0.1").to_string_lossy() }
+        ])
+    );
+    assert_eq!(names(&i["agents"]), ["general-purpose", "Explore", "Plan"]);
+    assert_eq!(
+        names(&i["slash_commands"]),
+        ["clear", "compact", "context", "cost", "mcp__issues__summarize", "anthropic-skills:pdf"]
+    );
+    assert_eq!(i["output_style"], "Explanatory");
+    assert_eq!(names(&i["mcp_servers"]), ["broken"]);
+    assert_eq!(i["plugin_errors"][0]["plugin"], "broken-kit", "still enabled, still failing");
+    // The plugin's agent and skill are gone: the scenarios use the built-in ones.
+    let frames = chat.turn("agent skill");
+    assert_eq!(tool_use(&frames, "Agent")["input"]["subagent_type"], "Explore");
+    assert_eq!(tool_use(&frames, "Skill")["input"]["skill"], "review");
+    chat.finish();
+
+    let ext = dirs.log_events("extension_settings");
+    assert_eq!(ext.len(), 1);
+    assert_eq!(ext[0]["plugins_off"], json!(["issue-kit@market"]));
+    assert_eq!(sorted(&ext[0]["plugins_on"]), ["dardanus-bridge@inline", "elsewhere@other", "lint-kit@market"]);
+    let counts = ["skills_off", "denied_servers", "disabled_mcpjson", "agents_denied"].map(|k| ext[0][k].as_u64());
+    assert_eq!(counts, [Some(2), Some(1), Some(1), Some(1)]);
+    assert_eq!((ext[0]["output_style"].as_bool(), ext[0]["connectors_off"].as_bool()), (Some(true), Some(true)));
+    let fetch = dirs.log_events("plugin_fetch");
+    assert_eq!(fetch.len(), 1, "only the id that is not installed and not inline");
+    assert_eq!(fetch[0]["id"], "elsewhere@other");
+    assert_eq!(dirs.log_events("skill_override_ignored")[0]["name"], "lint-kit:lint");
+    assert_eq!(dirs.log_events("mcp_servers")[0]["names"], json!(["broken"]));
+
+    // Without settings: lint-kit stays off, and no plugin is fetched.
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &env);
+    let i = chat.turn("hello");
+    let i = init(&i);
+    assert_eq!(names(&i["plugins"]), ["issue-kit", "ship"]);
+    assert!(!names(&i["skills"]).contains(&"lint-kit:lint"));
+    assert!(names(&i["mcp_servers"]).contains(&"plugin:issue-kit:tracker"));
+    chat.finish();
+    assert!(dirs.log_events("plugin_fetch").is_empty());
+    assert_eq!(dirs.log_events("extension_settings")[0]["plugins_on"], json!([]));
+}
+
+#[test]
+fn reload_plugins_holds_a_changed_set_after_a_turn_and_applies_it_otherwise() {
+    let dirs = Dirs::new();
+    let env = [("FAKE_CLAUDE_EXTENSIONS", "rich"), ("FAKE_CLAUDE_MCP", "mixed")];
+    let mut chat = Chat::start(&dirs, &env);
+    let flags = |chat: &mut Chat, settings: Value| {
+        let r = chat.control(json!({ "subtype": "apply_flag_settings", "settings": settings }));
+        assert_eq!((r["subtype"].as_str(), r["response"].clone()), (Some("success"), json!({})));
+    };
+    let reload = |chat: &mut Chat, request: Value| {
+        let r = chat.control(request);
+        assert_eq!(r["subtype"], "success", "{r}");
+        r["response"].clone()
+    };
+    // The flag layer alone changes nothing until a reload.
+    flags(&mut chat, json!({ "enabledPlugins": { "issue-kit@market": false } }));
+    assert!(names(&json!(chat.status())).contains(&"plugin:issue-kit:tracker"));
+    // Before the first turn the hold does not hold (auto): applied.
+    let resp =
+        reload(&mut chat, json!({ "subtype": "reload_plugins", "hold_on_cache_impact": true, "refuse_if_busy": true }));
+    assert_eq!(resp["held"], false);
+    assert!(resp.get("cache_impact").is_none());
+    let market = dirs.config.join("plugins").join("cache").join("market");
+    assert_eq!(
+        resp["plugins"],
+        json!([{ "name": "ship", "path": market.join("ship").join("0.9.0").to_string_lossy(), "version": "0.9.0" }])
+    );
+    assert_eq!(resp["error_count"], 1);
+    assert!(!names(&resp["commands"]).contains(&"issue-kit:triage"));
+    assert!(!names(&resp["agents"]).contains(&"issue-kit:triager"));
+    assert!(!names(&resp["mcpServers"]).contains(&"plugin:issue-kit:tracker"));
+    let frames = chat.turn("hello");
+    let i = init(&frames);
+    assert_eq!(names(&i["plugins"]), ["ship"]);
+    assert!(!names(&i["skills"]).contains(&"issue-kit:triage-plus"));
+    assert!(!names(&i["mcp_servers"]).contains(&"plugin:issue-kit:tracker"));
+
+    // After a turn a changed set is held: nothing changes, the answer names the impact.
+    flags(&mut chat, json!({ "enabledPlugins": { "issue-kit@market": true, "lint-kit@market": true } }));
+    let resp = reload(&mut chat, json!({ "subtype": "reload_plugins", "hold_on_cache_impact": true }));
+    assert_eq!(resp["held"], true);
+    assert_eq!(
+        resp["cache_impact"],
+        json!({ "mcp_servers_added": ["plugin:issue-kit:tracker"], "mcp_servers_removed": [], "lsp_tool_change": null })
+    );
+    assert_eq!(names(&resp["plugins"]), ["ship"], "the loaded set");
+    assert_eq!(names(&init(&chat.turn("hello"))["plugins"]), ["ship"]);
+    // Without the hold it applies (no `held`).
+    let resp = reload(&mut chat, json!({ "subtype": "reload_plugins" }));
+    assert!(resp.get("held").is_none() && resp.get("cache_impact").is_none(), "{resp}");
+    assert_eq!(names(&resp["plugins"]), ["issue-kit", "ship", "lint-kit"]);
+    assert!(names(&resp["mcpServers"]).contains(&"plugin:issue-kit:tracker"));
+    let frames = chat.turn("hello");
+    let i = init(&frames);
+    assert_eq!(names(&i["plugins"]), ["issue-kit", "ship", "lint-kit"]);
+    assert!(names(&i["skills"]).contains(&"lint-kit:lint") && names(&i["skills"]).contains(&"issue-kit:triage-plus"));
+    assert!(names(&i["mcp_servers"]).contains(&"plugin:issue-kit:tracker"));
+    // The same set with the hold: nothing to hold.
+    let resp = reload(&mut chat, json!({ "subtype": "reload_plugins", "hold_on_cache_impact": true }));
+    assert_eq!(resp["held"], false);
+
+    // skillOverrides apply from the next turn; the skill and style reloads answer.
+    flags(
+        &mut chat,
+        json!({ "skillOverrides": { "release-notes": "off", "triage": "user-invocable-only" }, "outputStyle": "Learning" }),
+    );
+    let resp = reload(&mut chat, json!({ "subtype": "reload_skills" }));
+    let commands = names(&resp["commands"]);
+    assert!(!commands.contains(&"release-notes") && commands.contains(&"issue-kit:triage"), "{commands:?}");
+    let resp = reload(&mut chat, json!({ "subtype": "reload_output_styles" }));
+    assert_eq!(resp["output_style"], "Learning");
+    assert_eq!(names(&resp["available_output_styles"]), ["default", "Explanatory", "Learning", "issue-kit:Terse"]);
+    let frames = chat.turn("hello");
+    let i = init(&frames);
+    assert!(!names(&i["skills"]).contains(&"release-notes") && names(&i["skills"]).contains(&"triage"));
+    assert!(!names(&i["slash_commands"]).contains(&"release-notes"));
+    assert_eq!(i["output_style"], "Learning");
+    chat.finish();
+
+    let reloads = dirs.log_events("reload_plugins");
+    assert_eq!(reloads.len(), 4);
+    let row = |r: &Value| (r["hold"].as_bool(), r["held"].as_bool(), r["plugins"].as_u64());
+    assert_eq!(row(&reloads[0]), (Some(true), Some(false), Some(1)));
+    assert_eq!(row(&reloads[1]), (Some(true), Some(true), Some(1)));
+    assert_eq!(row(&reloads[2]), (Some(false), Some(false), Some(3)));
+    assert!(dirs.log_events("plugin_fetch").is_empty());
+    assert_eq!(dirs.log_events("reload_skills").len(), 1);
+    assert_eq!(dirs.log_events("reload_output_styles").len(), 1);
+
+    // FAKE_CLAUDE_RELOAD_HOLD=always holds before the first turn too.
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[env[0], ("FAKE_CLAUDE_RELOAD_HOLD", "always")]);
+    flags(&mut chat, json!({ "enabledPlugins": { "ship@market": false } }));
+    let resp = reload(&mut chat, json!({ "subtype": "reload_plugins", "hold_on_cache_impact": true }));
+    assert_eq!(resp["held"], true);
+    assert_eq!(resp["cache_impact"]["mcp_servers_removed"], json!([]), "ship has no MCP server");
+    chat.finish();
+
+    // never: always applied; `refuse_if_busy` during a turn is refused.
+    let dirs = Dirs::new();
+    let mut chat = Chat::start(&dirs, &[env[0], ("FAKE_CLAUDE_RELOAD_HOLD", "never")]);
+    chat.turn("hello");
+    flags(&mut chat, json!({ "enabledPlugins": { "ship@market": false } }));
+    let resp = reload(&mut chat, json!({ "subtype": "reload_plugins", "hold_on_cache_impact": true }));
+    assert_eq!((resp["held"].as_bool(), names(&resp["plugins"])), (Some(false), vec!["issue-kit"]));
+    chat.user("slow");
+    chat.wait("requesting", |v| v["type"] == "system" && v["subtype"] == "status" && v["status"] == "requesting");
+    let busy = chat.control(json!({ "subtype": "reload_plugins", "refuse_if_busy": true }));
+    assert_eq!(busy["subtype"], "error");
+    chat.wait("result", |v| v["type"] == "result");
+    chat.finish();
+    assert_eq!(dirs.log_events("reload_plugins")[1]["refused"], true);
+}
+
+#[test]
+fn settings_not_in_effect_names_the_file_only_for_a_present_key() {
+    let notice = |frames: &[Value]| {
+        frames.iter().find(|v| v["subtype"] == "informational" && v["tag"] == "settings_not_in_effect").cloned()
+    };
+    let dirs = Dirs::new();
+    let settings = dirs.settings(&json!({ "skillOverrides": { "triage": "off" } }));
+    let env = [("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "key:skillOverrides")];
+    let mut chat = Chat::start_args(&dirs, &env, &["--settings", &settings]);
+    let n = notice(&chat.turn("hello")).expect("the notice");
+    assert!(n["content"].as_str().unwrap().contains(&settings), "{n}");
+    assert!(notice(&chat.turn("hello")).is_none(), "once per process");
+    chat.finish();
+    let env = [("FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT", "key:enabledPlugins")];
+    let mut chat = Chat::start_args(&dirs, &env, &["--settings", &settings]);
+    assert!(notice(&chat.turn("hello")).is_none(), "the key is absent");
     chat.finish();
 }

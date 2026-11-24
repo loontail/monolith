@@ -19,6 +19,7 @@ mod links;
 mod logging;
 mod lsp_manager;
 mod navigation;
+mod notifications;
 mod ops;
 mod paths;
 mod platform;
@@ -152,6 +153,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(workspace)
         .manage(shells)
         .manage(Arc::clone(&lsp))
+        .manage(Arc::new(notifications::Attention::default()))
         // The Git view (W4-04): the repositories listed this run.
         .manage(Arc::new(git::GitView::default()))
         .invoke_handler(specta.invoke_handler())
@@ -179,6 +181,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         tauri::RunEvent::Exit => {
             // Shells first: their jobs end them and everything they started at once.
             exit_shells.close_all();
+            notifications::clear_on_exit(app);
             lsp.shutdown();
             runtime.shutdown_blocking();
         }

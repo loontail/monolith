@@ -244,6 +244,13 @@ const scrollToTop = async (page, selector) => {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await pause(page, 300);
 };
+/** Folds the context panel's project section, so the chat section has its height (W3-02b). */
+const foldProject = async (page) => {
+  await pause(page, 1400);
+  const fold = page.locator('[data-panel-section="project"] button[aria-expanded="true"]').first();
+  if ((await fold.count()) > 0) await fold.click();
+  await pause(page, 300);
+};
 const startFromHome = async (page, text, wait) => {
   await page.getByRole('textbox', { name: 'Task description' }).click();
   await page.keyboard.type(text);
@@ -990,6 +997,36 @@ const SCENARIOS = {
     await pause(page, 3000);
   }),
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  // W3-02b: per-chat choices (dev mocks): the switches with the installed list, choices that
+  // wait for the next start (the pending bar), the restart dialog, a held plugin reload, the
+  // organization's policy (no switches). The project section is folded so the Extensions
+  // tab has the panel's height.
+  'ext-choices': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-choices-pending': mock('demo,ext,ext-choices,open:m1,panel:extensions', (page) => foldProject(page)),
+  'ext-choices-lists': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="agents"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-restart': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 500);
+  }),
+  'ext-held': mock('demo,ext,ext-held,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 800);
+  }),
+  'ext-choices-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
   'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
     await pause(page, 900);
     await page.locator('[data-session-trigger]').click();
@@ -1337,11 +1374,12 @@ const SCENARIOS = {
     await pause(page, 500);
   }),
 
-  // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
-  // policy, a card without the options that save rules, and the version block.
+  // Managed policy (docs/design/policy.md): the status-bar (W3-11; the title bar's before) and
+  // account-row badges, Auto off by policy, a card without the options that save rules, and
+  // the version block.
   'policy-badge': mock('policy,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-mode-menu': mock('policy,open:m1', async (page) => {
@@ -1363,10 +1401,29 @@ const SCENARIOS = {
   }),
   'policy-unknown': mock('policy-unknown,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
+
+  // Attention (W3-11, docs/design/attention.md): the status bar with the accounts' limits and
+  // sign-in expiry, running work, the policy badge and "CLI updated · re-verify"; an account's
+  // popover; the CLI note; Settings › Notifications.
+  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy,cli-updated', (page) => pause(page, 900)),
+  'status-bar-account': mock('demo,open:m1,login-urgent', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-account="mockhome"]').click();
+    await pause(page);
+  }),
+  'status-bar-cli': mock('demo,open:m1,cli-updated', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-cli]').click();
+    await pause(page);
+  }),
+  'settings-notifications': mock('demo', async (page) => {
+    await openSettings(page, 'Notifications');
+    await pause(page, 400);
+  }),
 
   // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
   // its base branch, the create dialog naming the hook it will run (and refusing before the
@@ -1667,6 +1724,38 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W3-11 live (fake-claude, after live-start): a turn that reports the plan's limits and a
+  // sign-in that ends in two days (`limits`, `loginsoon`): the status bar shows the account's
+  // fullest window and "Sign-in may end any time"; then the account's popover. The Windows
+  // notification of a card while the window is minimized is checked beside the app, from the
+  // Action Center's history of Dardanus's own groups (docs/reports/w3-11.md).
+  'live-attention-status': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'limits loginsoon: report them');
+    await pause(page, 3000);
+  },
+  'live-attention-account': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('footer [data-status-account]').first().click();
+    await pause(page);
+  },
+  // W3-14 live (after live-start, in a project with src/main.rs): the Files tree opens
+  // src/main.rs in the editor (README.md would open W3-06b's Markdown preview), a line is
+  // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
+  'live-editor': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
+    await pause(page, 800);
+    if (!(await page.locator('[data-file-row="src/main.rs"]').count()))
+      await page.locator('[data-file-row="src"]').click();
+    await pause(page, 500);
+    await page.locator('[data-file-row="src/main.rs"]').dblclick();
+    await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+    await page.locator('[data-editor-pane] .cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('// Edited in Dardanus.');
+    await pause(page, 200);
+  },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
@@ -1693,6 +1782,75 @@ const SCENARIOS = {
     await pause(page, 2500);
     await page.locator('[data-server-action="turnOff"]').first().click();
     await pause(page, 1500);
+  },
+  // W3-02b live (fake-claude with FAKE_CLAUDE_EXTENSIONS=rich and FAKE_CLAUDE_MCP=mixed, passed
+  // through clean-env.ps1). Run once each, in this order, after live-start: each step starts
+  // from the chat's stored state (the choices replay from `extensionChoicesChanged`). The
+  // switches after a turn; a plugin turned off (Claude Code holds the reload); Reload, held
+  // again, then "Apply now"; a skill off and an agent off (the pending bar); the restart
+  // dialog; the restart and a turn after it.
+  'live-choices': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'hello');
+    await pause(page, 2500);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+  },
+  'live-choices-held': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 2500);
+  },
+  'live-choices-applied': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-reload="plugins"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-held-now]').click();
+    await pause(page, 2000);
+    await page.locator('[data-skill-select="triage"]').selectOption('off');
+    await pause(page, 1500);
+    await page.locator('[data-choice-switch="agent:reviewer"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  // After an app restart: a message starts the chat with its stored choices (issue-kit,
+  // triage and reviewer stay off), then an output style waits for the next start.
+  'live-choices-style': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'started again with my choices');
+    await pause(page, 3000);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-style-select]').selectOption('Explanatory');
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  'live-choices-restart': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 600);
+  },
+  'live-choices-restarted': async (page) => {
+    await SCENARIOS['live-choices-restart'](page);
+    await page.locator('[data-restart-now]').click();
+    await pause(page, 4000);
+    await typeInComposer(page, 'after the restart');
+    await pause(page, 3000);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
   },
   'live-ext-signin': async (page) => {
     await SCENARIOS['live-chat'](page);
@@ -2823,6 +2981,20 @@ try {
     const aria = await page.locator('body').ariaSnapshot();
     writeFileSync(join(outDir, `${prefix}aria.txt`), `${aria}\n`);
     const csp = await page.evaluate(() => window.__dardanusCsp ?? []);
+    // W3-14 (spike-ide rec 19): CodeMirror's styles must apply under the CSP. When an editor
+    // is on screen its scroller computes `overflow-x: auto`; anything else means style-mod's
+    // <style> was blocked (Tauri adds a nonce once the page has an inline style).
+    const editorStyles = await page.evaluate(() =>
+      [...document.querySelectorAll('.cm-scroller')].map((el) => getComputedStyle(el).overflowX),
+    );
+    const broken = editorStyles.filter((v) => v !== 'auto');
+    if (broken.length) {
+      csp.push(`editor styles did not apply: .cm-scroller overflow-x is ${broken.join(', ')}`);
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${prefix.slice(0, -1)}: CodeMirror's styles did not apply (CSP)`);
+    } else if (editorStyles.length) {
+      console.log(`ui-snapshot: ${prefix.slice(0, -1)}: editor styles apply (.cm-scroller overflow-x: auto)`);
+    }
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),

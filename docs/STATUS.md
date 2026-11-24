@@ -4,9 +4,41 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 67435d4 (W3-06b merge).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 119f20a (W3-02b merge).
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` at b5a8d23 (lead, 2026-11-24).
+
+**Wave 3 is merged except W3-09 (V2 real-CLI spike), which waits for the user's sign-in, and W3-10 (spike S8), which is running** (as of 119f20a).
+
+Merged: W3-02b (119f20a), per-chat extension choices, plus the three follow-ups (report: [reports/w3-02b.md](reports/w3-02b.md); extensions.md; ADR 0009 updated). Gate green (12/12).
+- **Choices:** a chat turns plugins, skills, MCP servers, account connectors and agents off or on for itself, and picks the output style, without touching the user's or the project's files. They are stored as `ChatOptions.extensions` (`ExtensionChoices`). They are restrictions and selections only: never allow rules, never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config`.
+- **At every launch:** the generated `--settings` carries `enabledPlugins` (`true` only for plugins `claude plugin list --json` lists as installed), `skillOverrides`, `deniedMcpServers`, `disabledMcpjsonServers`, `disableClaudeAiConnectors`, `Agent(<name>)` deny rules and `outputStyle`. `ALLOWED_SETTINGS_KEYS` grew with per-value checks, and a test ties it to the psm1's `ForbiddenSettingsKeys`.
+- **Live, on the click:** plugins go through `apply_flag_settings`, then `reload_plugins` with a hold on cache impact, so a held reload needs a second click. Skills apply live; MCP servers use the live `mcp_toggle`. Agents, the output style and connectors take effect at the next start, or with "Apply now", which restarts the chat (with the approvals sentence). Managed values are read-only (C8, `policyLocked`).
+- **IPC and UI:** `session_extensions_choose`, `session_extensions_plugins`, `session_extensions_reload` and `session_extensions_restart` (in the ACL list), plus switches, a held-reload dialog, a pending bar and a restart dialog in the Extensions tab.
+- **Follow-ups closed:**
+  - the account sign-in now refuses `mcpSignInRunning` while an MCP sign-in of the same account runs, even after its chat stopped;
+  - the `mcp_toggle` route sits behind `MCP_TOGGLE_LIVE`, mirrored in the UI and pinned by a test;
+  - `clean-env.ps1` passes `FAKE_CLAUDE_*` only next to the workspace-built fake-claude (`scripts/clean-env-fake.test.mjs`). CLAUDE.md says so (f3e184c).
+
+Merged: W3-11 (ef422fa), attention: notifications, the status bar, login expiry, and attaching running chats at load (report: [reports/w3-11.md](reports/w3-11.md)). Gate green (12/12).
+- **Windows notifications** (`notifications.rs`, WinRT; three new `windows` features): "needs you" once per card, and "finished" once the chat is idle with no card, background task or running CLI state. Both are sent only while the window is unfocused or minimized. The text comes from the store, never from the UI: the chat's name after a rename, else "Chat in <project>", plus the card's kind and tool name. A click only brings the window forward and opens the chat and card. Dardanus's notifications are cleared at exit.
+- **Taskbar count:** an amber overlay with the Inbox's own number.
+- **Settings › Notifications:** three switches, all on by default.
+- **Status bar** (22 px, with slots):
+  - left: each signed-in account with its fullest plan window and its sign-in warning (from `auth status` and the new `result.credential_expires_at`, B2 CLN-13);
+  - right: the active tab's items, W2-12's policy badge (moved from the title bar) and the CLI item ("CLI 2.1.330" or "CLI updated · re-verify").
+- **Limits source:** W3-05's `profile.limits.<id>` and the chats' live reports, as W3-05 asked (the `rate_limits` table is not read).
+- **Follow-ups closed:**
+  - at app load `sessions.attachRunning` attaches live chats with reads only, which closes W3-01b's W3-11 item;
+  - the editor's footer items now sit in the status bar (`STATUSBAR_CONTEXT`), so the file tab has no footer of its own, which closes W3-14's item.
+
+Merged: W3-14 (515ae50), the editor MVP (report: [reports/w3-14.md](reports/w3-14.md); ADR 0017 editor engine and ADR 0018 autosave and agent edits, both accepted; ADR 0012 updated; perf: `docs/perf/editor-w3-14-2026-11-24.md`). Gate green (12/12).
+- **Editor:** file tabs edit in CodeMirror 6 (11 pinned `@codemirror/*` and related packages, in a lazy chunk; the startup bundle shrank by 66.8 KB). It has highlighting, multi-cursor, find and replace, folding and comments. A 24 px footer inside the file tab shows position, indentation, encoding, mixed line breaks and language.
+- **Saving:** Ctrl+S, Save All, and autosave after 1 s idle and on focus changes. Autosave waits while Claude has an Edit in flight on the file or a card for it. A clean tab reloads on disk change with the cursor kept; a dirty one gets a conflict choice. Mixed CRLF, LF and CR save byte-identical.
+- **Read-only cases:** Claude's config files, files reached through a link, files that did not decode cleanly (with Reopen with encoding…) and read-only roots.
+- **Size bands:** up to 5 MB everything; then the plain editor up to 20 MiB; above that a placeholder that hands off to W3-06b's large-text viewer (`LARGE_TEXT` raised to 20 MiB at the merge).
+- **Write path (`dardanus-workspace`) and the Files tree:** the workspace write commands and `fs_open_text`, and Files with New, Rename, Duplicate, Delete (to the Recycle Bin), move and Copy path. Writes refuse a project folder that was later replaced by a link to a share (ADR 0012); reads still follow it (follow-up below).
+- **Merge:** clean. The branch had already resolved W3-06b's `FilesView.svelte` change at 4aa68ba and renumbered its ADRs to 0017 and 0018 (5b2a2b7). `pnpm install --frozen-lockfile` ran in main for the new packages.
 
 Merged: W3-06b (67435d4), chat previews, the `preview` tab kind, links and rich tool cards (report: [reports/w3-06b.md](reports/w3-06b.md)). Gate green (12/12).
 - **Preview tabs** (`CENTER_TAB_VIEWS.preview`, one lazy chunk per viewer):
@@ -211,6 +243,12 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **Language servers (W4-12):**
   - "Check for language-server updates when Dardanus starts" stays, off by default. It is opt-in, which is consistent with C12.
   - bash-language-server stays in the catalog with a licence warning, because one dependency is BlueOak-1.0.0, as TexLab and Eclipse JDT LS carry theirs.
+- **Attention (W3-11):**
+  - Notifications for a chat that was never renamed say "Chat in <project>", not the prompt's first line. This is a privacy default, because Windows can show toasts on the lock screen.
+  - Debug builds make no registry write for the notification name, so dev toasts show "Windows PowerShell". The release installer registers the app's AppUserModelID (follow-up for W6-05).
+  - The policy badge moves from the title bar to the status bar.
+  - The status-bar wording "CLI updated · re-verify" is accepted.
+- **Editor (W3-14):** the editor opens text files up to 20 MiB (`LARGE_TEXT` raised from 4 MiB). This matches the W2-14 measurement that the plain editor holds at least 21 MB.
 - **Previews (W3-06b):**
   - Markdown, JSON and CSV open rendered; with a line number they open as source.
   - `file_suggestions` is a D1 read, floored at 100 ms per process and debounced 150 ms in the UI.
@@ -218,7 +256,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
 - **`/` menu and chips (W3-02c):**
   - Agents get a source chip only after a Usage view was read, as the D1 rule implies; accepted.
   - The 96-command `/` fixture is synthetic until V1 captures a real list.
-- **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. The missing half is an Open follow-up for W3-02b.
+- **MCP sign-in (W3-02a):** `claude mcp login` does not hold the account's general CLI lock, so the browser wait does not block launches. Instead, a sign-in never runs at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02b built the missing half: the account sign-in waits for a running MCP sign-in.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -403,8 +441,14 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3):
-- **W3-14 (editor MVP: CodeMirror, file tree, save, reload on external change):** also closes the ADR 0012 symlink-to-share gap. At its merge, expect a line-level conflict in `FilesView.svelte`, where W3-06b changed one function: resolve it if mechanical, otherwise send it back to the lead.
+Running (wave 3, plus early wave 4):
+- **W4-01 (viewer frames for PDF and static HTML):** behind Dardanus's own WebView2 handler.
+- **W4-04 (Git panel plus a per-repo Git tab with a commit graph):** the user's request.
+- **W4-10 (LSP in the editor):** over W4-12's host channel.
+- **W4-05 (quick open, Ctrl+P, and project search and replace).**
+- **W3-10 (spike S8: the browser pane and the in-band MCP route):** a standalone spike; parts that need the real CLI are listed, not run.
+- **W4-03 (agent-aware editing and the review queue).**
+- **W4-06 (the extension library: plugins and marketplaces):** the CLI's own commands, run on clicks; no catalog is contacted before opt-in (D5).
 
 Rules each resumed agent must get:
 - never use `git stash`;
@@ -471,19 +515,16 @@ Open follow-ups:
   - black first frame for Light-theme users;
   - resize from the top/left edges and corners, multi-monitor DPI, high contrast;
   - a release build and an NSIS compile (NSIS not installed here).
-- **MCP sign-in (W3-02a → W3-02b):**
-  - Lead decision: an account's sign-ins never overlap. A sign-in must never run at the same time as another sign-in of the same account, whether `mcp login` or `auth login`. W3-02a refuses an MCP sign-in while one of either kind runs (`mcpSignInRunning`, `signInRunning`). But the account sign-in (`profiles.rs`) does not check for a running MCP sign-in, and its `sessionsRunning` check misses one whose chat has stopped. W3-02b adds that check.
-  - After V2 (W3-09): if `mcp_toggle` writes `.claude.json`, move it to W3-02b's next-start route (one line in `rowActions`).
+- **MCP toggle (W3-02b, after V2/W3-09):** if `mcp_toggle` writes `.claude.json`, set `MCP_TOGGLE_LIVE = false` in both Rust (`structured/choices.rs`) and the UI (`lib/extensions/model.ts`). The switch then becomes next-start only.
 - **Previews (W3-06b), for V2:** record the `file_suggestions` reply shape.
-- **Activity counts (W3-01b):**
-  - For W3-11 (lead decision): after a webview reload, attach running chats at app load so their counts show without opening them. Frontend only: a read, with no stdin write.
-  - For W6-02: point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts.
+- **Activity counts (W3-01b), for W6-02:** point the sidebar's "Background" item (and the palette's `is:background`) at the W3-01b counts. The attach-at-load item is closed by W3-11.
 - **Elicitation route (W3-07, after V2 Q17):** set `STRUCTURED_ELICITATION_HOOK = false` and accept ADR 0016. V2 also confirms the `list_permission_rules` shape and what `elicitation_complete` does to an open request.
-- **Dev tooling:** `FAKE_CLAUDE_*` knobs cannot be passed through `clean-env.ps1` to the dev app. Allow `FAKE_CLAUDE_*` names only while `DARDANUS_DEV_CLAUDE_EXE` points at the workspace-built fake-claude, with a script test. Small; it goes to the next package that touches `DardanusDev.psm1`.
 - **Layout (W3-13 phase B):** the user checks by hand, on the next stable build, that the window drags by the free gap in the title-bar tab strip and not by a tab. CDP cannot drive the native drag region.
 - **Language servers (W4-12):** the servers' archive layouts have never been checked against a real download. W4-10 checks them by hand, or runs the opt-in test `DARDANUS_LSP_LIVE=1` with the user's consent, because it downloads.
 - **Terminal (W3-15, lead decision):** the "Quit Dardanus?" dialog should also list running terminal shells and ask before closing them, as it does for chats. Small; goes with the next quit or terminal touch.
-- **Workspace (W3-06a):** a project folder later replaced by a symlink to a share is followed. Fix with W3-14's write path (ADR 0012).
+- **Workspace (ADR 0012):** since W3-14, writes refuse a project folder that was later replaced by a link to a share, but reads still follow such a link. Close the read side in a later workspace touch.
+- **Notifications (W3-11):** the user checks one physical click on a Windows notification by hand on the next stable build.
+- **Packaging (W6-05):** the release installer registers the app's AppUserModelID, so notifications carry Dardanus's name. Debug builds write nothing to the registry, so dev notifications show "Windows PowerShell".
 - **Store:**
   - profile remove vs delete-data semantics (§5.4); `top_level_only` session filter;
   - `RateWindow::Other(String)`; `PRAGMA secure_delete` for org retention.

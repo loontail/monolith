@@ -19,16 +19,19 @@ function cliInfo(world: MockWorld): CliInfo {
       candidates: [],
       overrideActive: false,
       thinkingDisplay: false,
+      verifiedVersion: '2.1.330',
     };
   const old = world.flags.has('cli-old') || world.flags.has('refusal-gate');
+  // W3-11: a newer CLI than Dardanus was verified with ("CLI updated · re-verify").
+  const current = world.flags.has('cli-updated') ? '2.1.400' : '2.1.330';
   return {
     selected: old ? null : path,
-    version: old ? '2.1.200' : '2.1.330',
+    version: old ? '2.1.200' : current,
     gate: '2.1.330',
     meetsGate: !old,
     problem: old ? 'The installed version is below the gate.' : null,
     candidates: [
-      { path, version: old ? '2.1.200' : '2.1.330', source: 'PATH', meetsGate: !old },
+      { path, version: old ? '2.1.200' : current, source: 'PATH', meetsGate: !old },
       {
         path: 'C:\\Users\\<user>\\AppData\\Roaming\\npm\\claude.cmd',
         version: '2.0.14',
@@ -39,6 +42,7 @@ function cliInfo(world: MockWorld): CliInfo {
     overrideActive: false,
     // E1: verified only with the `thinking-display` flag (W2-02 sets the constant).
     thinkingDisplay: world.flags.has('thinking-display'),
+    verifiedVersion: '2.1.330',
   };
 }
 
@@ -46,6 +50,7 @@ export const settings: MockArea = {
   flags: {
     'cli-old': 'the installed CLI is below the gate',
     'cli-missing': 'no CLI is installed',
+    'cli-updated': 'the installed CLI is 2.1.400, newer than Dardanus was verified with (W3-11)',
     'thinking-display': 'the installed CLI takes --thinking-display (Settings › Chats offers summaries)',
   },
   api: () => {

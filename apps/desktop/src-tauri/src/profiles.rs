@@ -18,6 +18,12 @@
 //! The sign-in state lives next to the profile in the settings table
 //! (`profile.state.<id>`); the store has no column for it yet.
 //!
+//! Login expiry (W3-11; B2 CLN-13): `loginExpiresAt` of each `auth status` check replaces
+//! the stored value (null clears it), so a re-login re-reads it; a chat's result that
+//! carries `credential_expires_at` updates it too ([`note_credential_expiry`]). Only these
+//! output fields are read, never a credential file (C2). The UI shows the range from the
+//! value minus 3 days to the value, and warns from 10 days before it.
+//!
 //! Feature switches per profile (`profile.features.<id>`): only the user turns one on, in
 //! Settings › Accounts. "Show Claude's checklist" (W3-01c; decision D7 (3), L17) starts the
 //! profile's chats with Claude's task tools: `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in each
@@ -274,6 +280,27 @@ fn apply_check(rt: &Runtime, id: &ProfileId, check: &SignInCheck, accept: Option
     Ok(accepted)
 }
 
+/// A chat's result reported the login's latest expected end (`credential_expires_at`,
+/// B2 CLN-13): the stored expiry follows it while the profile is signed in. Nothing else
+/// of the profile changes. Returns whether the stored value changed.
+pub(crate) fn note_credential_expiry(rt: &Runtime, id: &ProfileId, at: Timestamp) -> bool {
+    let mut st = load_state(rt, id);
+    if st.removed_at.is_some() || st.sign_in != Some(SignInState::SignedIn) || st.login_expires_at == Some(at) {
+        return false;
+    }
+    st.login_expires_at = Some(at);
+    match save_state(rt, id, &st) {
+        Ok(()) => {
+            tracing::info!(profile = %id, "login expiry from a chat's result");
+            true
+        }
+        Err(e) => {
+            tracing::warn!(profile = %id, error = %e.message, "cannot keep the login expiry");
+            false
+        }
+    }
+}
+
 /// Every profile with its sign-in state (removed ones included, marked).
 #[tauri::command]
 #[specta::specta]
@@ -344,12 +371,7 @@ pub async fn profile_login_start(
     if is_removed(&rt, &profile_id) {
         return Err(CommandError::refused("profileRemoved", "the profile was removed"));
     }
-    if rt.terminals.login_of(&profile_id).is_some() {
-        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
-    }
-    if rt.adapter.locks().running(&profile_id) > 0 {
-        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
-    }
+    sign_in_may_start(&rt, &profile_id)?;
     // Held until the sign-in check after the process is applied (ops.rs).
     let op = Arc::new(std::sync::Mutex::new(Some(rt.profile_ops.begin(&profile_id, ProfileOp::SignIn)?)));
     match mode {
@@ -359,6 +381,28 @@ pub async fn profile_login_start(
 }
 
 type HeldOp = Arc<std::sync::Mutex<Option<crate::ops::OpGuard>>>;
+
+/// Whether an account sign-in may start now. An account's sign-ins never overlap (the lead's
+/// decision on W3-02a): not while another sign-in of the account runs, whether its own
+/// (`signInRunning`) or an MCP server's `claude mcp login` (`mcpSignInRunning`; that one runs
+/// after its chat stopped too, so the running-chats check alone misses it), and not while
+/// the account's chats run (`sessionsRunning`). `session_mcp_sign_in` checks the other
+/// direction.
+fn sign_in_may_start(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
+    if rt.terminals.login_of(id).is_some() {
+        return Err(CommandError::refused("signInRunning", "a sign-in is already running for this profile"));
+    }
+    if rt.terminals.mcp_sign_in_of(id).is_some() {
+        return Err(CommandError::refused(
+            "mcpSignInRunning",
+            "an MCP server's sign-in of this account is running; finish or cancel it first",
+        ));
+    }
+    if rt.adapter.locks().running(id) > 0 {
+        return Err(CommandError::refused("sessionsRunning", "stop this profile's chats before signing in again"));
+    }
+    Ok(())
+}
 
 /// After a sign-in process ended: the generated folder goes, "Check sign-in" runs, the
 /// terminal entry goes, then the sign-in operation ends.
@@ -685,6 +729,10 @@ fn busy_check(rt: &Runtime, id: &ProfileId) -> Result<(), CommandError> {
     if rt.terminals.login_of(id).is_some() {
         return Err(CommandError::refused("signInRunning", "close the sign-in terminal first"));
     }
+    // A logout also deletes the account's MCP sign-ins (amendments 5.4): not while one runs.
+    if rt.terminals.mcp_sign_in_of(id).is_some() {
+        return Err(CommandError::refused("mcpSignInRunning", "finish or cancel the MCP server's sign-in first"));
+    }
     Ok(())
 }
 
@@ -747,6 +795,8 @@ mod tests {
 
     use super::*;
     use crate::store::StoreHandle;
+    use crate::terminals::LoginMode;
+    use dardanus_core::SessionId;
 
     fn runtime() -> (tempfile::TempDir, Arc<Runtime>) {
         let tmp = tempfile::tempdir().unwrap();
@@ -794,6 +844,51 @@ mod tests {
             verdict: SignInVerdict::Changed(PinMismatch::Account { reported: true }),
             pin: Some(to),
         }
+    }
+
+    fn signed_in(expires: Option<Timestamp>) -> SignInCheck {
+        SignInCheck {
+            status: AuthStatus {
+                logged_in: true,
+                method: Some("claude.ai".into()),
+                config_directory: None,
+                expires_at: expires,
+                organization: Some("o1".into()),
+            },
+            verdict: SignInVerdict::SignedIn,
+            pin: Some(pin("o1", "h1")),
+        }
+    }
+
+    /// W3-11 (B2 CLN-13): each check re-reads `loginExpiresAt` (a re-login replaces it, a
+    /// null clears it), and a chat's `credential_expires_at` updates it only while signed in.
+    #[test]
+    fn the_login_expiry_is_re_read_and_follows_results() {
+        let (_tmp, rt) = runtime();
+        let id = ProfileId::new("ab12cd34");
+        rt.db().unwrap().upsert_profile(&profile("ab12cd34", None)).unwrap();
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(5)), "never signed in: nothing kept");
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+
+        apply_check(&rt, &id, &signed_in(Some(Timestamp(1_000))), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(1_000)));
+        // A re-login: the new value replaces the old one.
+        apply_check(&rt, &id, &signed_in(Some(Timestamp(9_000))), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(9_000)));
+        // A chat's result says more: kept; the same value again changes nothing.
+        assert!(note_credential_expiry(&rt, &id, Timestamp(8_000)));
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(8_000)));
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, Some(Timestamp(8_000)));
+        // A check without the field: unknown again.
+        apply_check(&rt, &id, &signed_in(None), None).unwrap();
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
+
+        // Signed out: a late result does not bring an expiry back.
+        let mut out = signed_in(None);
+        out.verdict = SignInVerdict::NotSignedIn;
+        apply_check(&rt, &id, &out, None).unwrap();
+        assert!(!note_credential_expiry(&rt, &id, Timestamp(7_000)));
+        assert_eq!(view_of(&rt, &id).unwrap().login_expires_at, None);
     }
 
     /// Review finding 9: accepting a changed identity needs the fingerprint of the account
@@ -870,6 +965,34 @@ mod tests {
         });
         assert!(rt.db().unwrap().get_profile(&default).unwrap().is_none());
         assert!(!rt.adapter.config().paths.profile_root(&default).exists());
+    }
+
+    /// W3-02b (the open follow-up of W3-02a): an account's sign-ins never overlap. The
+    /// account sign-in is refused while an MCP server's sign-in of the same account runs,
+    /// also when no chat of it runs; another account's MCP sign-in does not block it, and an
+    /// ended one does not either. Logout and removal wait for it too.
+    #[test]
+    fn the_account_sign_in_waits_for_a_running_mcp_sign_in() {
+        let (_tmp, rt) = runtime();
+        let a = ProfileId::new("ab12cd34");
+        let b = ProfileId::new("cd34ef56");
+        assert!(sign_in_may_start(&rt, &a).is_ok());
+        let mcp = rt.terminals.add_mcp_sign_in(&SessionId::new("s1"), &a, "docs", LoginMode::Browser);
+        assert_eq!(rt.adapter.locks().running(&a), 0, "the chat stopped; only the MCP sign-in runs");
+        let err = sign_in_may_start(&rt, &a).unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("mcpSignInRunning"));
+        assert_eq!(err.kind, crate::runtime::CommandErrorKind::Refused);
+        assert_eq!(busy_check(&rt, &a).unwrap_err().code.as_deref(), Some("mcpSignInRunning"));
+        assert!(sign_in_may_start(&rt, &b).is_ok(), "another account's MCP sign-in does not block");
+        // It ended: the account sign-in may start.
+        mcp.mark_ended(Some(0));
+        assert!(sign_in_may_start(&rt, &a).is_ok());
+        rt.terminals.remove(&mcp.id);
+        // Its own sign-in still blocks a second one.
+        let login = rt.terminals.add_login(&a, LoginMode::Browser);
+        assert_eq!(sign_in_may_start(&rt, &a).unwrap_err().code.as_deref(), Some("signInRunning"));
+        rt.terminals.remove(&login.id);
+        assert!(sign_in_may_start(&rt, &a).is_ok());
     }
 
     /// W3-01c, D7 (3): "Show Claude's checklist" is off by default, kept per profile, handed

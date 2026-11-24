@@ -1,7 +1,9 @@
 //! The `system/init` frame and the `initialize` control response, with what the chat
 //! loaded: MCP servers (`mcp.rs`), plugins, skills (the launch folder's
-//! `.claude/skills/<name>/SKILL.md` names), agents and commands;
-//! `FAKE_CLAUDE_EXTENSIONS=rich` (`mcp.rs`) lists more of them.
+//! `.claude/skills/<name>/SKILL.md` names), agents, commands and output styles;
+//! `FAKE_CLAUDE_EXTENSIONS=rich` (`mcp.rs`) lists more of them. The per-chat choices of
+//! `extensions.rs` filter every list: an unloaded plugin's items, skills turned `off`,
+//! denied agents; the output style is the chosen one.
 
 use std::path::Path;
 
@@ -137,10 +139,10 @@ const AGENTS: &[(&str, &str, Option<&str>)] = &[
 /// At most this many project skills are listed.
 const PROJECT_SKILLS_CAP: usize = 50;
 
-/// `FAKE_CLAUDE_EXTENSIONS=rich`: skills of the user, a plugin and the account.
-const RICH_SKILLS: &[&str] = &["release-notes", "triage", "issue-kit:triage-plus", "pr-summary"];
-/// Rich: installed plugins (name, version) under `<config>\plugins\cache\market\`.
-const RICH_PLUGINS: &[(&str, &str)] = &[("issue-kit", "1.2.0"), ("ship", "0.9.0")];
+/// `FAKE_CLAUDE_EXTENSIONS=rich`: skills of the user, the plugins and the account (a
+/// plugin's skill is listed while its plugin is loaded: `lint-kit:lint` only when the
+/// chat turns lint-kit on).
+const RICH_SKILLS: &[&str] = &["release-notes", "triage", "issue-kit:triage-plus", "pr-summary", "lint-kit:lint"];
 /// Rich: a plugin's agent and a user agent (`initialize` rows: name, description, model).
 const RICH_AGENTS: &[(&str, &str, Option<&str>)] =
     &[("issue-kit:triager", "Triages issues", Some("sonnet")), ("reviewer", "Reviews diffs", None)];
@@ -236,27 +238,145 @@ impl Chat {
         tools.into_iter().filter(|t| !self.s.disallowed_tools.contains(t)).collect()
     }
 
-    pub(super) fn emit_init(&mut self) {
-        self.init_sent = true;
-        let mut plugins: Vec<Value> =
-            self.s.plugins.iter().map(|p| json!({ "name": p.name, "path": p.root.to_string_lossy() })).collect();
+    /// The loaded installs, in install order.
+    fn loaded_installs(&self) -> impl Iterator<Item = &'static crate::plugins::Install> + '_ {
+        self.ext.installs.iter().filter(|i| self.ext.plugins.loaded.contains(&i.name))
+    }
+
+    /// init `plugins`: the `--plugin-dir` ones, then the loaded installs (installed plugins
+    /// load after inline ones).
+    fn init_plugins(&self) -> Vec<Value> {
+        let inline = self.s.plugins.iter().map(|p| json!({ "name": p.name, "path": p.root.to_string_lossy() }));
+        let installed = self
+            .loaded_installs()
+            .map(|i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy() }));
+        inline.chain(installed).collect()
+    }
+
+    /// `reload_plugins`' `plugins`: init's rows with `version` (an inline plugin's from its
+    /// manifest, when it names one).
+    pub(super) fn plugin_rows(&self) -> Vec<Value> {
+        let inline = self.s.plugins.iter().map(|p| {
+            let mut r = json!({ "name": p.name, "path": p.root.to_string_lossy() });
+            if let Some(v) = &p.version {
+                r["version"] = json!(v);
+            }
+            r
+        });
+        let installed = self.loaded_installs().map(
+            |i| json!({ "name": i.name, "path": i.path(&self.s.config_dir).to_string_lossy(), "version": i.version }),
+        );
+        inline.chain(installed).collect()
+    }
+
+    /// init `plugin_errors`: one entry per load error of an enabled plugin that failed.
+    // shape: `plugin_errors[{plugin, type, message, path?}]` (protocol.md §1.2; the type and
+    // message are the fake's, and the fake's only failing plugin fails on its hooks file).
+    pub(super) fn plugin_errors(&self) -> Vec<Value> {
+        let failed = self.ext.installs.iter().filter(|i| self.ext.plugins.failed.contains(&i.name));
+        failed
+            .flat_map(|i| {
+                let path = i.path(&self.s.config_dir).join("hooks").join("hooks.json");
+                i.errors.iter().map(move |e| {
+                    json!({ "plugin": i.name, "type": "hooks-invalid", "message": e, "path": path.to_string_lossy() })
+                })
+            })
+            .collect()
+    }
+
+    /// init `skills`: the launch folder's, then (rich) the user's, the loaded plugins' and
+    /// the account's; none that `skillOverrides` turns off.
+    pub(super) fn init_skills(&self) -> Vec<String> {
         let mut skills = project_skills(&self.s.cwd);
-        let mut agents: Vec<&str> = AGENTS.iter().map(|a| a.0).collect();
-        let mut slash_commands = vec!["clear", "compact", "context", "cost"];
-        let market = self.s.config_dir.join("plugins").join("cache").join("market");
         if self.rich {
-            // After the `--plugin-dir` ones, as installed plugins load after inline ones.
-            plugins.extend(RICH_PLUGINS.iter().map(
-                |(name, version)| json!({ "name": name, "path": market.join(name).join(version).to_string_lossy() }),
-            ));
             for skill in RICH_SKILLS {
                 if !skills.iter().any(|s| s == skill) {
                     skills.push((*skill).to_string());
                 }
             }
-            agents.extend(RICH_AGENTS.iter().map(|a| a.0));
-            slash_commands.extend(RICH_SLASH_COMMANDS);
         }
+        skills.retain(|s| !self.ext.hides(s) && !self.ext.skill_off(s));
+        skills
+    }
+
+    /// init `agents`: the built-in ones, then (rich) the loaded plugins' and the user's;
+    /// none that an `Agent(<name>)` deny rule names.
+    pub(super) fn init_agents(&self) -> Vec<&'static str> {
+        self.agent_list().map(|a| a.0).collect()
+    }
+
+    fn agent_list(&self) -> impl Iterator<Item = &'static (&'static str, &'static str, Option<&'static str>)> + '_ {
+        let rich: &'static [(&str, &str, Option<&str>)] = if self.rich { RICH_AGENTS } else { &[] };
+        AGENTS.iter().chain(rich).filter(|a| !self.ext.hides(a.0) && !self.ext.agent_denied(a.0))
+    }
+
+    /// init `slash_commands`, without unloaded plugins' commands and skills turned off.
+    fn init_slash_commands(&self) -> Vec<&'static str> {
+        let mut commands = vec!["clear", "compact", "context", "cost"];
+        if self.rich {
+            commands.extend(RICH_SLASH_COMMANDS);
+        }
+        commands.retain(|c| !self.ext.hides(c) && !self.ext.skill_off(c));
+        commands
+    }
+
+    /// `initialize` `commands` (also `reload_plugins` and `reload_skills`), filtered as init's.
+    pub(super) fn command_rows(&self) -> Vec<Value> {
+        let mut commands = vec![
+            json!({ "name": "clear", "description": "Clear the conversation", "argumentHint": "", "aliases": ["reset", "new"], "builtin": true }),
+            json!({ "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]", "builtin": true }),
+            json!({ "name": "review", "description": "Review a pull request", "argumentHint": "<pr>" }),
+        ];
+        if self.rich {
+            // A custom command, a plugin's, an MCP prompt and an account skill.
+            commands.extend([
+                json!({ "name": "release-notes", "description": "Draft release notes", "argumentHint": "[version]" }),
+                json!({ "name": "issue-kit:triage", "description": "Triage open issues", "argumentHint": "" }),
+                json!({ "name": "mcp__issues__summarize", "description": "Summarize an issue (MCP)", "argumentHint": "<id>" }),
+                json!({ "name": "anthropic-skills:pdf", "description": "Work with PDF files" }),
+            ]);
+        }
+        commands.retain(|c| {
+            let name = c["name"].as_str().unwrap_or("");
+            !self.ext.hides(name) && !self.ext.skill_off(name)
+        });
+        commands
+    }
+
+    /// `initialize` `agents` (`AgentInfo` rows; also `reload_plugins`'): `[]` with
+    /// `FAKE_CLAUDE_LEGACY=initialize`.
+    pub(super) fn agent_rows(&self) -> Vec<Value> {
+        if self.legacy.initialize {
+            return vec![];
+        }
+        self.agent_list()
+            .map(|(name, description, model)| {
+                let mut a = json!({ "name": name, "description": description });
+                if let Some(m) = model {
+                    a["model"] = json!(m);
+                }
+                a
+            })
+            .collect()
+    }
+
+    /// `available_output_styles` (`initialize`, `reload_output_styles`): one with
+    /// `FAKE_CLAUDE_LEGACY=initialize`; rich adds the plugin's while it is loaded.
+    pub(super) fn output_styles(&self) -> Vec<&'static str> {
+        if self.legacy.initialize {
+            return vec!["default"];
+        }
+        let mut styles = vec!["default", "Explanatory", "Learning"];
+        if self.rich {
+            styles.push("issue-kit:Terse");
+        }
+        styles.retain(|s| !self.ext.hides(s));
+        styles
+    }
+
+    pub(super) fn emit_init(&mut self) {
+        self.init_sent = true;
+        let plugin_errors = self.plugin_errors();
         let mut init = json!({
             "type": "system",
             "subtype": "init",
@@ -269,27 +389,20 @@ impl Chat {
             "mcp_servers": self.mcp.init_list(),
             "model": self.s.model,
             "permissionMode": self.s.permission_mode,
-            "slash_commands": slash_commands,
+            "slash_commands": self.init_slash_commands(),
             "terminal_slash_commands": TERMINAL_SLASH_COMMANDS,
-            "output_style": "default",
-            "agents": agents,
-            "skills": skills,
-            "plugins": plugins,
+            "output_style": self.ext.output_style(),
+            "agents": self.init_agents(),
+            "skills": self.init_skills(),
+            "plugins": self.init_plugins(),
             "fast_mode_state": "off",
             "fast_mode_disabled_reason": "sdk_opt_in_required",
             "capabilities": self.capabilities
         });
-        if self.rich {
-            // shape: `plugin_errors[{plugin, type, message, path?}]` (protocol.md §1.2; the
-            // type and message are the fake's). Without a failed plugin the key is absent:
-            // whether 2.1.330 then sends `[]` is unverified.
-            let path = market.join("broken-kit").join("0.3.0").join("hooks").join("hooks.json");
-            init["plugin_errors"] = json!([{
-                "plugin": "broken-kit",
-                "type": "hooks-invalid",
-                "message": "hooks/hooks.json: Unexpected token } in JSON at position 41",
-                "path": path.to_string_lossy()
-            }]);
+        // shape: without a failed plugin the key is absent: whether 2.1.330 then sends `[]`
+        // is unverified.
+        if !plugin_errors.is_empty() {
+            init["plugin_errors"] = json!(plugin_errors);
         }
         emit(&init);
     }
@@ -297,42 +410,6 @@ impl Chat {
     /// The `response` of a successful `initialize` control request (`SDKControlInitializeResponse`, TS:884-927).
     pub(super) fn initialize_response(&self) -> Value {
         let legacy = self.legacy.initialize;
-        let rich_agents: &[(&str, &str, Option<&str>)] = if self.rich { RICH_AGENTS } else { &[] };
-        let agents: Vec<Value> = if legacy {
-            vec![]
-        } else {
-            AGENTS
-                .iter()
-                .chain(rich_agents)
-                .map(|(name, description, model)| {
-                    let mut a = json!({ "name": name, "description": description });
-                    if let Some(m) = model {
-                        a["model"] = json!(m);
-                    }
-                    a
-                })
-                .collect()
-        };
-        let mut styles = if legacy { json!(["default"]) } else { json!(["default", "Explanatory", "Learning"]) };
-        let mut commands = json!([
-            { "name": "clear", "description": "Clear the conversation", "argumentHint": "", "aliases": ["reset", "new"], "builtin": true },
-            { "name": "compact", "description": "Compact the conversation", "argumentHint": "[instructions]", "builtin": true },
-            { "name": "review", "description": "Review a pull request", "argumentHint": "<pr>" }
-        ]);
-        if self.rich {
-            if !legacy && let Some(s) = styles.as_array_mut() {
-                s.push(json!("issue-kit:Terse"));
-            }
-            if let Some(c) = commands.as_array_mut() {
-                // A custom command, a plugin's, an MCP prompt and an account skill.
-                c.extend([
-                    json!({ "name": "release-notes", "description": "Draft release notes", "argumentHint": "[version]" }),
-                    json!({ "name": "issue-kit:triage", "description": "Triage open issues", "argumentHint": "" }),
-                    json!({ "name": "mcp__issues__summarize", "description": "Summarize an issue (MCP)", "argumentHint": "<id>" }),
-                    json!({ "name": "anthropic-skills:pdf", "description": "Work with PDF files" }),
-                ]);
-            }
-        }
         // The e-mail and the organization's name, as the real CLI may send them: Dardanus
         // must never keep either (profiles.md T12; runtime-tests `secrets.rs`).
         let mut account = json!({
@@ -345,10 +422,10 @@ impl Chat {
             account["subscriptionType"] = json!(plan);
         }
         json!({
-            "commands": commands,
-            "agents": agents,
-            "output_style": "default",
-            "available_output_styles": styles,
+            "commands": self.command_rows(),
+            "agents": self.agent_rows(),
+            "output_style": self.ext.output_style(),
+            "available_output_styles": self.output_styles(),
             // The default row is the account's default model, whatever `--model` chose.
             "models": catalog(&crate::session::default_model()),
             "account": account,

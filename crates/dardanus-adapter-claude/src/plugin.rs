@@ -18,9 +18,10 @@
 //! The settings never contain allow rules, credential or login helpers, or keys that
 //! answer, skip or expire CLI dialogs (hard constraints 2-4, B2 SET-13).
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use dardanus_core::{Paths, ProfileId, SessionId};
+use dardanus_core::{ExtensionChoices, Paths, ProfileId, SessionId};
 use serde_json::{Map, Value, json};
 
 use crate::env::{ENV_BRIDGE_TOKEN, ENV_OTLP_HEADERS, OTEL_CONTENT_FLAGS, otel_vars};
@@ -132,6 +133,14 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
     // The chat's Ultracode switch at launch when it also has an effort level (a level of
     // its own would be replaced by `--effort ultracode`'s xhigh).
     "ultracode",
+    // W3-02b: the chat's extension choices (`crate::choices::CHOICE_SETTINGS_KEYS`), each
+    // value checked by `choices::check_choice_value`. `enabledPlugins` also carries the
+    // bridge entry while `--plugin-dir` is passed.
+    "skillOverrides",
+    "deniedMcpServers",
+    "disabledMcpjsonServers",
+    "disableClaudeAiConnectors",
+    "outputStyle",
 ];
 
 /// Keys that must never appear in the generated settings (brief §3.2-§3.4, §3.7; B2
@@ -269,6 +278,12 @@ pub struct SessionPlan<'a> {
     pub checklist: bool,
     /// A worktree chat: Edit and Write are denied for the main checkout.
     pub main_checkout: Option<MainCheckout<'a>>,
+    /// The chat's extension choices (W3-02b; structured chats), written as their settings
+    /// keys ([`crate::choices::settings_entries`]); `None` for none.
+    pub choices: Option<&'a ExtensionChoices>,
+    /// The plugin ids the CLI listed as installed for this launch (`plugin list --json`);
+    /// a plugin the chat turned on is written `true` only when it is here (`None`: none).
+    pub installed_plugins: Option<&'a BTreeSet<String>>,
 }
 
 /// What the launcher needs from the generated folder.
@@ -288,8 +303,11 @@ pub struct GeneratedSession {
     /// command line, in the settings file unless policy ignores settings rules.
     pub main_checkout_rules: Vec<String>,
     /// Problems that turned a feature off without refusing the session (warning codes):
-    /// `statuslineOff` when the relay path cannot be written safely for a shell.
+    /// `statuslineOff` when the relay path cannot be written safely for a shell,
+    /// `pluginChoiceSkipped` when a plugin the chat turned on is not installed.
     pub warnings: Vec<String>,
+    /// The plugins the chat turned on that this launch left out (not installed).
+    pub skipped_plugins: Vec<String>,
     fingerprint: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -340,7 +358,18 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
         in_settings.extend(main_checkout.iter().cloned());
     }
     let mut warnings = Vec::new();
-    let settings = settings_json_with(plan, &in_settings, &mut warnings)?;
+    let empty = ExtensionChoices::default();
+    let choice = crate::choices::settings_entries(
+        plan.choices.unwrap_or(&empty),
+        plan.bridge_port.is_some(),
+        plan.installed_plugins,
+    );
+    in_settings.extend(choice.agent_rules.iter().cloned());
+    if !choice.skipped.is_empty() {
+        tracing::info!(skipped = choice.skipped.len(), "plugins the chat turned on are not installed; left out");
+        warnings.push("pluginChoiceSkipped".to_string());
+    }
+    let settings = settings_json_with(plan, &in_settings, &choice.keys, &mut warnings)?;
     let problems = check_settings(&settings);
     if !problems.is_empty() {
         return Err(PluginError::Settings(problems));
@@ -404,6 +433,7 @@ pub fn generate_session(plan: &SessionPlan<'_>) -> Result<GeneratedSession, Plug
         deny_rules: deny,
         main_checkout_rules: main_checkout,
         warnings,
+        skipped_plugins: choice.skipped,
         fingerprint,
     })
 }
@@ -645,7 +675,15 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
 /// take safely is an error here; [`generate_session`] leaves the statusline out instead.
 pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Result<Value, PluginError> {
     let mut warnings = Vec::new();
-    let v = settings_json_with(plan, deny, &mut warnings)?;
+    let empty = ExtensionChoices::default();
+    let choice = crate::choices::settings_entries(
+        plan.choices.unwrap_or(&empty),
+        plan.bridge_port.is_some(),
+        plan.installed_plugins,
+    );
+    let mut deny = deny.to_vec();
+    deny.extend(choice.agent_rules);
+    let v = settings_json_with(plan, &deny, &choice.keys, &mut warnings)?;
     match warnings.is_empty() {
         true => Ok(v),
         false => Err(PluginError::RelayPathWhitespace(plan.relay_exe.display().to_string())),
@@ -655,6 +693,7 @@ pub fn settings_json(plan: &SessionPlan<'_>, deny: &[String]) -> Result<Value, P
 fn settings_json_with(
     plan: &SessionPlan<'_>,
     deny: &[String],
+    choices: &Map<String, Value>,
     warnings: &mut Vec<String>,
 ) -> Result<Value, PluginError> {
     let mut s = Map::new();
@@ -676,8 +715,14 @@ fn settings_json_with(
         // still win (brief A.1).
         s.insert("disableAllHooks".into(), Value::Bool(false));
         // A `"<name>@inline": false` in a repository's settings would otherwise turn the
-        // bridge off before trust (B2 SET-12, MOD-60).
+        // bridge off before trust (B2 SET-12, MOD-60). The chat's own plugin choices join
+        // it below (`choices` carries this entry too while `--plugin-dir` is passed).
         s.insert("enabledPlugins".into(), json!({ PLUGIN_ID: true }));
+    }
+    // W3-02b: the chat's extension choices; only restrictions and selections of installed
+    // items (crate::choices).
+    for (key, value) in choices {
+        s.insert(key.clone(), value.clone());
     }
     if !plan.managed_cleanup {
         s.insert("cleanupPeriodDays".into(), json!(3650));
@@ -726,8 +771,9 @@ pub fn check_settings(settings: &Value) -> Vec<String> {
                 }
                 for rule in p.get("deny").and_then(Value::as_array).into_iter().flatten() {
                     let ok = rule.as_str().is_some_and(|r| {
-                        (r.starts_with("Read(//") || r.starts_with("Edit(//") || r.starts_with("Write(//"))
-                            && r.ends_with(')')
+                        ((r.starts_with("Read(//") || r.starts_with("Edit(//") || r.starts_with("Write(//"))
+                            && r.ends_with(')'))
+                            || crate::choices::is_agent_rule(r)
                     });
                     if !ok {
                         problems.push(format!("unexpected deny rule {rule}"));
@@ -735,6 +781,11 @@ pub fn check_settings(settings: &Value) -> Vec<String> {
                 }
             }
             None => problems.push("permissions is not an object".into()),
+        }
+    }
+    for key in crate::choices::CHOICE_SETTINGS_KEYS {
+        if let Some(value) = s.get(*key) {
+            problems.extend(crate::choices::check_choice_value(key, value));
         }
     }
     match s.get("env").and_then(Value::as_object) {
@@ -849,6 +900,8 @@ mod tests {
             ultracode: false,
             checklist: false,
             main_checkout: None,
+            choices: None,
+            installed_plugins: None,
         }
     }
 
@@ -1383,6 +1436,157 @@ mod tests {
         assert!(g.main_checkout_rules.is_empty());
         assert!(!g.disallowed_tools_args().iter().any(|a| a.starts_with("Write(")));
         assert_eq!(disallowed_tools_args(&[], &[]), Vec::<String>::new());
+    }
+
+    /// W3-02b: a chat's choices as they reach a structured chat's settings.
+    fn chosen() -> ExtensionChoices {
+        use dardanus_core::{ExtensionChange as C, SkillState};
+        ExtensionChoices::default()
+            .with(&C::Plugin { id: "ship@market".into(), on: Some(false) }, false)
+            .with(&C::Plugin { id: "lint-kit@market".into(), on: Some(true) }, false)
+            .with(&C::Plugin { id: "gone@market".into(), on: Some(true) }, false)
+            .with(&C::Skill { name: "triage".into(), state: Some(SkillState::NameOnly) }, false)
+            .with(&C::Server { name: "issues".into(), off: true }, true)
+            .with(&C::Connectors { off: true }, false)
+            .with(&C::Agent { name: "reviewer".into(), off: true }, false)
+            .with(&C::OutputStyle { style: Some("Explanatory".into()) }, false)
+    }
+
+    /// W3-02b Accept: the generator emits only allowlisted keys, never `true` for a plugin
+    /// that is not installed, and the bridge entry only while `--plugin-dir` is passed.
+    #[test]
+    fn chat_choices_reach_the_settings_as_allowlisted_restrictions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("chat3");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = tmp.path().join("bin").join("dardanus-relay.exe");
+        std::fs::create_dir_all(relay.parent().unwrap()).unwrap();
+        std::fs::write(&relay, b"MZ").unwrap();
+        let choices = chosen();
+        let installed: BTreeSet<String> = ["lint-kit@market".to_string(), "ship@market".to_string()].into();
+        let mut p = plan(&paths, &session, &own, &config, &[], &relay);
+        p.structured = true;
+        p.otel_port = None;
+        p.choices = Some(&choices);
+        p.installed_plugins = Some(&installed);
+
+        let g = generate_session(&p).unwrap();
+        let s: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        assert_eq!(check_settings(&s), Vec::<String>::new());
+        for key in s.as_object().unwrap().keys() {
+            assert!(ALLOWED_SETTINGS_KEYS.contains(&key.as_str()), "{key} is not allowlisted");
+        }
+        assert_eq!(
+            s["enabledPlugins"],
+            json!({ "dardanus-bridge@inline": true, "lint-kit@market": true, "ship@market": false })
+        );
+        assert!(s["enabledPlugins"].get("gone@market").is_none(), "never true for a plugin that is not installed");
+        assert_eq!(g.skipped_plugins, ["gone@market"]);
+        assert!(g.warnings.contains(&"pluginChoiceSkipped".to_string()));
+        assert_eq!(s["skillOverrides"], json!({ "triage": "name-only" }));
+        assert_eq!(s["deniedMcpServers"], json!([{ "serverName": "issues" }]));
+        assert_eq!(s["disabledMcpjsonServers"], json!(["issues"]));
+        assert_eq!(s["disableClaudeAiConnectors"], true);
+        assert_eq!(s["outputStyle"], "Explanatory");
+        let deny: Vec<&str> = s["permissions"]["deny"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert!(deny.contains(&"Agent(reviewer)"));
+        assert!(s["permissions"].get("allow").is_none(), "restrictions only");
+        assert!(!g.args.iter().any(|a| a == "--mcp-config" || a == "--strict-mcp-config"));
+        assert_eq!(g.args.iter().filter(|a| *a == "--plugin-dir").count(), 1, "only the bridge's own folder");
+        // Agent rules stay in the settings file, not on the command line.
+        assert!(!g.disallowed_tools_args().iter().any(|a| a.starts_with("Agent(")));
+
+        // No `--plugin-dir` (the stdio elicitation route, or `noHookRoute`): no bridge entry.
+        let mut no_bridge = p.clone();
+        no_bridge.bridge_port = None;
+        let g = generate_session(&no_bridge).unwrap();
+        assert!(!g.args.iter().any(|a| a == "--plugin-dir"));
+        let s: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
+        assert_eq!(s["enabledPlugins"], json!({ "lint-kit@market": true, "ship@market": false }));
+        assert_eq!(check_settings(&s), Vec::<String>::new());
+        // Without an installed list nothing is turned on.
+        let mut unknown = no_bridge.clone();
+        unknown.installed_plugins = None;
+        let s = settings_json(&unknown, &[]).unwrap();
+        assert_eq!(s["enabledPlugins"], json!({ "ship@market": false }));
+        // No choices: nothing of W3-02b's keys.
+        let mut none = no_bridge.clone();
+        none.choices = None;
+        let s = settings_json(&none, &[]).unwrap();
+        for key in crate::choices::CHOICE_SETTINGS_KEYS {
+            assert!(s.get(*key).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn check_settings_refuses_choice_values_a_choice_never_writes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path()), tmp.path(), true);
+        let session = SessionId::new("chat4");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let relay = tmp.path().join("dardanus-relay.exe");
+        let p = plan(&paths, &session, &own, &config, &[], &relay);
+        let mut p = p;
+        p.structured = true;
+        let good = settings_json(&p, &[]).unwrap();
+        assert_eq!(check_settings(&good), Vec::<String>::new());
+        let bad: &[(&str, Value)] = &[
+            ("enabledPlugins", json!({ "dardanus-bridge@inline": false })),
+            ("enabledPlugins", json!({ "evil": true })),
+            ("skillOverrides", json!({ "triage": "hidden" })),
+            ("deniedMcpServers", json!([{ "serverCommand": "npx" }])),
+            ("disabledMcpjsonServers", json!(["a\"b"])),
+            ("disableClaudeAiConnectors", json!(false)),
+            ("outputStyle", json!(7)),
+            ("enableAllProjectMcpServers", json!(true)),
+            ("enabledMcpjsonServers", json!(["x"])),
+            ("strictKnownMarketplaces", json!([])),
+        ];
+        for (key, value) in bad {
+            let mut s = good.clone();
+            s[*key] = value.clone();
+            assert!(!check_settings(&s).is_empty(), "{key}: {value}");
+        }
+        let mut s = good.clone();
+        s["permissions"]["deny"].as_array_mut().unwrap().push(json!("Agent(*)"));
+        assert!(!check_settings(&s).is_empty(), "only a named agent");
+        let mut s = good.clone();
+        s["permissions"]["deny"].as_array_mut().unwrap().push(json!("Agent(reviewer)"));
+        assert_eq!(check_settings(&s), Vec::<String>::new());
+        let mut s = good;
+        s["permissions"]["allow"] = json!(["Agent(reviewer)"]);
+        assert!(!check_settings(&s).is_empty(), "never allow rules");
+    }
+
+    /// The generator's allowlist, the choices' keys and the dev scripts' guard stay together:
+    /// every key the psm1 refuses in a caller's `--settings` is forbidden here too, and none
+    /// of them is allowlisted.
+    #[test]
+    fn the_allowlist_and_the_dev_scripts_guard_agree() {
+        for key in crate::choices::CHOICE_SETTINGS_KEYS {
+            assert!(ALLOWED_SETTINGS_KEYS.contains(key), "{key}");
+            assert!(!FORBIDDEN_SETTINGS_KEYS.contains(key), "{key}");
+        }
+        let psm1 =
+            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/DardanusDev.psm1"))
+                .unwrap();
+        let block = psm1.split("$script:ForbiddenSettingsKeys = @(").nth(1).unwrap();
+        let block = &block[..block.find("\n)").unwrap()];
+        let names: Vec<String> = block
+            .lines()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .flat_map(|l| l.split(','))
+            .map(|n| n.trim().trim_matches('\'').to_string())
+            .filter(|n| !n.is_empty())
+            .collect();
+        assert!(names.len() >= 10, "{names:?}");
+        for name in &names {
+            assert!(FORBIDDEN_SETTINGS_KEYS.contains(&name.as_str()), "{name} is refused by the psm1 only");
+            assert!(!ALLOWED_SETTINGS_KEYS.contains(&name.as_str()), "{name}");
+        }
     }
 
     fn walk(dir: &Path) -> Vec<PathBuf> {

@@ -9,6 +9,8 @@
 //! - [`auth`]: `claude auth status --json` and the identity check before every launch.
 //! - [`identity`]: identity pins (salted e-mail hash, organization) and their comparison.
 //! - [`plugin`]: the per-session runtime folder (bridge plugin, mod, `--settings` file).
+//! - [`choices`]: a chat's extension choices as settings keys and live maps, and the
+//!   profile's installed plugins (`claude plugin list --json`).
 //! - [`mapper`]: hook and statusline payloads to normalized events and interaction cards.
 //! - [`gate`]: the input gate state machine and the text writer rules.
 //! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
@@ -41,6 +43,7 @@ pub mod attachments;
 pub mod auth;
 pub mod bypass;
 pub mod capture;
+pub mod choices;
 pub mod console;
 pub mod detect;
 pub mod env;

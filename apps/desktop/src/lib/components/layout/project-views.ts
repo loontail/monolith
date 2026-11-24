@@ -10,7 +10,7 @@ import { git } from '$lib/git';
 import { layout } from '$lib/stores';
 import type { ProjectView } from '$lib/stores/ui.svelte';
 import GitPanel from '../git/GitPanel.svelte';
-import FilesView from './FilesView.svelte';
+import FileTree from '../workspace/FileTree.svelte';
 import ProjectPlaceholder from './ProjectPlaceholder.svelte';
 
 export interface ProjectViewProps {
@@ -20,7 +20,9 @@ export interface ProjectViewProps {
 }
 
 export const PROJECT_VIEW_VIEWS: Readonly<Record<ProjectView, Component<ProjectViewProps>>> = {
-  files: FilesView,
+  // W3-14: the tree with file operations.
+  files: FileTree,
+  // W4-04: the project's repositories.
   git: GitPanel,
   search: ProjectPlaceholder,
 };

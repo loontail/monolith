@@ -3,12 +3,15 @@
   // bar with the project's tabs, then the sidebar (projects and their chats), the centre with
   // the active tab and the bottom panel under it (the user's terminals, W3-15), and the
   // context panel beside it (this chat above its project). Under 1100 px the context panel
-  // floats over the centre. No status bar (R6).
+  // floats over the centre. The slim status bar runs along the bottom (W3-11; ui-v2 R6 removed
+  // the old one). After a reload the chats that still run are attached (reads only), and the
+  // taskbar count follows the cards that wait (W3-11).
   import { onMount, untrack } from 'svelte';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { shortcutFor, tabNumber } from '$lib/keys';
   import { CHAT_TAB, closable } from '$lib/layout/tabs';
-  import { accounts, app, cli, layout, sessions, settings, ui, win } from '$lib/stores';
+  import { needsYouCount } from '$lib/attention/model';
+  import { accounts, app, attention, cli, layout, sessions, settings, ui, win } from '$lib/stores';
   import { effectiveTheme } from '$lib/stores/settings.svelte';
   import type { ProjectView } from '$lib/stores/ui.svelte';
   import { PROJECT_VIEWS } from '$lib/stores/ui.svelte';
@@ -19,8 +22,10 @@
   import Notices from './Notices.svelte';
   import QuitDialog from './QuitDialog.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
+  import UnsavedDialog from './workspace/UnsavedDialog.svelte';
   import SettingsDialog from './SettingsDialog.svelte';
   import Sidebar from './Sidebar.svelte';
+  import StatusBar from './StatusBar.svelte';
   import TitleBar from './TitleBar.svelte';
   import TrustDialog from './chat/TrustDialog.svelte';
   import GitHookDialog from './git/HookDialog.svelte';
@@ -66,6 +71,7 @@
       small.removeEventListener('change', onWidth);
       medium.removeEventListener('change', onWidth);
       stopWindow();
+      attention.stop();
     };
   });
 
@@ -81,8 +87,19 @@
       }
     }
     await app.load();
+    // Notification clicks open their chat (or card) from now on (W3-11).
+    attention.listen();
     await Promise.all([accounts.load(), cli.load(), cli.loadRuntime(), sessions.refreshCards(null)]);
+    // After a webview reload the chats that still run are attached, so their cards, counts
+    // and finished turns are known without opening them (reads only; W3-01b follow-up).
+    await sessions.attachRunning(app.sessions, ui.chatId);
   }
+
+  // The taskbar count: the cards that wait, as the Inbox counts them (W3-11).
+  $effect(() => {
+    if (!app.loaded || !settings.loaded) return;
+    attention.syncBadge(needsYouCount(sessions.inbox, app.sessions), settings.notifyBadge);
+  });
 
   // The theme lives in the settings store; no inline script (CSP script-src 'self').
   $effect(() => {
@@ -195,11 +212,14 @@
         </div>
       {/if}
     </div>
+    <StatusBar />
   </div>
 
   <CommandPalette />
   <SettingsDialog />
   <RemoveProjectDialog />
+  <!-- W3-14: closing a file tab with unsaved edits. -->
+  <UnsavedDialog />
   <AddAccountDialog />
   <LinkDialog />
   <QuitDialog />

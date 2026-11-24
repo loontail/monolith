@@ -884,3 +884,42 @@ fn w3_01c_a_workflow_asks_then_runs_in_the_background_and_ends_with_its_task() {
     assert_eq!(failed["message"]["content"][0]["content"], "not now");
     assert_eq!(result["permission_denials"][0]["tool_name"], "Workflow");
 }
+
+#[test]
+fn w3_14_editfile_changes_the_file_only_after_its_edit_is_in_flight() {
+    let dirs = Dirs::new();
+    std::fs::create_dir_all(dirs.cwd.join("src")).unwrap();
+    std::fs::write(dirs.cwd.join("src").join("main.rs"), "fn main() {}\r\nfn x() {}\r\n").unwrap();
+    let mut chat = Chat::start(&dirs, &[], &[("FAKE_CLAUDE_EDIT_MS", "400")]);
+    chat.user("editfile src/main.rs", None);
+    let call = chat.wait("the Edit call", |v| {
+        v["type"] == "assistant"
+            && v["message"]["content"].as_array().is_some_and(|c| c.iter().any(|b| b["name"] == "Edit"))
+    });
+    let edit = call["message"]["content"].as_array().unwrap().iter().find(|b| b["name"] == "Edit").unwrap().clone();
+    let path = dirs.cwd.join("src").join("main.rs");
+    assert_eq!(edit["input"]["file_path"], path.to_string_lossy().as_ref());
+    assert_eq!(edit["input"]["old_string"], "fn main() {}");
+    assert_eq!(edit["input"]["new_string"], "fn main() {}\r\n// fake-claude edit 1");
+    // In flight: the file is still the old one.
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "fn main() {}\r\nfn x() {}\r\n");
+    let done = chat.wait("the Edit result", |v| v["type"] == "user" && v.get("tool_use_result").is_some());
+    let r = &done["tool_use_result"];
+    assert_eq!(r["filePath"], path.to_string_lossy().as_ref());
+    assert_eq!(r["originalFile"], "fn main() {}\r\nfn x() {}\r\n");
+    assert_eq!(r["structuredPatch"][0]["lines"], json!([" fn main() {}", "+// fake-claude edit 1"]));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "fn main() {}\r\n// fake-claude edit 1\r\nfn x() {}\r\n");
+    chat.result();
+
+    // `editcard` asks first; a denial leaves the file (created with one line) alone.
+    chat.user("editcard", None);
+    let ask = chat.wait("the Edit card", |v| v["type"] == "control_request");
+    assert_eq!(ask["request"]["tool_name"], "Edit");
+    assert_eq!(ask["request"]["title"], "Claude wants to edit README.md");
+    assert_eq!(ask["request"]["display_name"], "Edit file");
+    let id = ask["request_id"].as_str().unwrap().to_string();
+    chat.send(json!({ "type": "control_response", "response": { "subtype": "success", "request_id": id, "response": { "behavior": "deny", "message": "no" } } }));
+    chat.result();
+    assert_eq!(std::fs::read_to_string(dirs.cwd.join("README.md")).unwrap(), "<!-- fake-claude file -->\n");
+    chat.finish();
+}

@@ -1,0 +1,140 @@
+// Attention (W3-11; docs/design/attention.md): when a chat needs the user or finished while
+// the window is not focused, a Windows notification; the taskbar count of the cards that
+// wait; what a notification click opens. It reads every chat's live events after the session
+// store's sub-stores (`sessions.observe`); a replay is history, never news.
+//
+// - Needs you: a card opened (once per card).
+// - Finished: a turn completed, the chat is not working any more (a queued message keeps it
+//   working), no card waits and none of its background tasks runs (amendments CLM-52); while
+//   one runs it waits for the last one to end. It also waits while the CLI says its session
+//   is `running` (`session_state_changed`): after a background agent ends, the CLI runs a
+//   turn of its own to deliver the result, and only then is the chat done. Scheduled wakeups
+//   and crons are not tasks that run, so they do not hold it back.
+// - Both only with their switch on and while the window is not focused; the core checks both
+//   again and builds the text from the store (the chat's name and the tool only).
+// - A click (`activate`) only opens the chat and shows the card: nothing here can answer a
+//   card or write to a CLI (brief 8.4, C4). Nothing here names or offers an account (C5).
+
+import type { ToastTarget } from '$lib/attention/model';
+import type { ChatEvent } from '$lib/chat/events';
+import { call } from '$lib/runtime';
+import type { Runtime } from '$lib/runtime/ports';
+import type { InteractionRequest, NotifyKind, SessionId } from '$lib/runtime/types';
+import type { SessionPart } from './sessionParts';
+import type { LiveSession } from './sessions.svelte';
+
+export interface AttentionDeps {
+  readonly rt: () => Runtime;
+  /** The window has the focus and is on screen. */
+  focused(): boolean;
+  /** The kind's switch (Settings › Notifications; on by default). */
+  enabled(kind: NotifyKind): boolean;
+  /** The chat's background tasks that run now (the CLI's live set, W3-01b). */
+  running(id: SessionId): number;
+  /** A click: the chat opens. */
+  openChat(id: SessionId): void;
+  /** A click on a card's notification: the card scrolls into view in its chat. */
+  showCard(requestId: string): void;
+  /** A chat's result said when its login ends (its account is read again when it differs). */
+  expiryReported?(id: SessionId, at: number): void;
+  /** A chat's CLI reported another version (the CLI facts are read again). */
+  cliChanged?(): void;
+}
+
+/** Cards remembered as notified (older ones may notify again; they never reopen). */
+const MAX_NOTIFIED = 500;
+
+export class AttentionStore implements SessionPart {
+  /** Cards already notified (not shown, so not reactive). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #notified = new Set<string>();
+  /** Chats whose finished turn waits for their work to end. */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #pending = new Set<SessionId>();
+  /** The count last sent to the taskbar (null: none yet). */
+  #badge: number | null = null;
+  #stop: (() => void) | null = null;
+  readonly #deps: AttentionDeps;
+
+  constructor(deps: AttentionDeps) {
+    this.#deps = deps;
+  }
+
+  onEvent(session: LiveSession, event: ChatEvent): void {
+    if (session.replaying) return;
+    switch (event.type) {
+      case 'cardOpened':
+        this.#needsYou(session, event.request);
+        break;
+      case 'turnCompleted':
+        if (event.credentialExpiresAt !== null)
+          this.#deps.expiryReported?.(session.id, event.credentialExpiresAt);
+        this.#pending.add(session.id);
+        break;
+      case 'turnFailed':
+        // A failed or interrupted turn is not "finished" (the chat shows why).
+        if (event.credentialExpiresAt !== null)
+          this.#deps.expiryReported?.(session.id, event.credentialExpiresAt);
+        this.#pending.delete(session.id);
+        break;
+      case 'cliVersionChanged':
+        this.#deps.cliChanged?.();
+        break;
+      default:
+        break;
+    }
+    if (this.#pending.has(session.id)) this.#finishIfDone(session);
+  }
+
+  #needsYou(session: LiveSession, request: InteractionRequest): void {
+    if (this.#notified.has(request.id)) return;
+    if (this.#notified.size >= MAX_NOTIFIED) this.#notified.clear();
+    this.#notified.add(request.id);
+    // The card is the news; the turn's end that may follow is not.
+    this.#pending.delete(session.id);
+    this.#notify('needsYou', session.id, request.id);
+  }
+
+  #finishIfDone(session: LiveSession): void {
+    if (session.working) return;
+    if (session.openCards.length > 0) {
+      this.#pending.delete(session.id);
+      return;
+    }
+    if (this.#deps.running(session.id) > 0) return;
+    // The CLI goes on by itself (a task notification's turn follows); its `idle` says done.
+    if (session.parts.activity.cliState === 'running') return;
+    this.#pending.delete(session.id);
+    this.#notify('finished', session.id, null);
+  }
+
+  #notify(kind: NotifyKind, sessionId: SessionId, requestId: string | null): void {
+    if (!this.#deps.enabled(kind) || this.#deps.focused()) return;
+    void call(() => this.#deps.rt().attention.notify(kind, sessionId, requestId));
+  }
+
+  /** The taskbar count follows the waiting cards (0 while its switch is off). */
+  syncBadge(count: number, on: boolean): void {
+    const value = on ? Math.max(0, Math.floor(count)) : 0;
+    if (value === this.#badge) return;
+    this.#badge = value;
+    void call(() => this.#deps.rt().attention.badge(value));
+  }
+
+  /** A notification click: the chat opens and, for a card, the card shows. Nothing else. */
+  activate(target: ToastTarget): void {
+    this.#deps.openChat(target.sessionId);
+    if (target.requestId) this.#deps.showCard(target.requestId);
+  }
+
+  /** Follows notification clicks (once; after the runtime is chosen). */
+  listen(): void {
+    if (this.#stop) return;
+    this.#stop = this.#deps.rt().attention.onActivated((target) => this.activate(target));
+  }
+
+  stop(): void {
+    this.#stop?.();
+    this.#stop = null;
+  }
+}

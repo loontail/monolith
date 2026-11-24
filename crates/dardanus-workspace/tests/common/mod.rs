@@ -60,6 +60,7 @@ pub fn spec(base: &Path) -> DenyRulesSpec {
         user_home: Some(base.join("user")),
         names_anywhere: vec![".credentials.json".into(), ".claude.json".into(), ".oauth_refresh.lock".into()],
         config_entry_protected: Arc::new(skip_list),
+        view_only_trees: vec![base.join("managed")],
     }
 }
 

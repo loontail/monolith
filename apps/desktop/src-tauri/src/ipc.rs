@@ -259,6 +259,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_mcp_toggle,
             crate::extensions::session_mcp_reconnect,
             crate::extensions::session_mcp_sign_in,
+            // ---- Extensions: per-chat choices (extensions.rs; W3-02b) ----
+            crate::extensions::session_extensions_choose,
+            crate::extensions::session_extensions_plugins,
+            crate::extensions::session_extensions_reload,
+            crate::extensions::session_extensions_restart,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
@@ -274,22 +279,29 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::account_rules_set,
             crate::accounts::profile_set_kind,
             crate::accounts::session_terminal_command,
-            // ---- Workspace (workspace.rs) ----
+            // ---- Workspace (workspace/: mod.rs roots and watching, fs.rs reads, ops.rs writes) ----
             crate::workspace::ws_roots,
             crate::workspace::ws_pick_file,
             crate::workspace::ws_watch,
             crate::workspace::ws_unwatch,
-            crate::workspace::fs_list,
-            crate::workspace::fs_stat,
-            crate::workspace::fs_resolve,
-            crate::workspace::fs_read_text,
-            crate::workspace::fs_read_range,
-            crate::workspace::fs_line_index,
-            crate::workspace::fs_read_lines,
-            crate::workspace::fs_table_page,
-            crate::workspace::fs_capability_url,
-            crate::workspace::fs_capability_revoke,
-            crate::workspace::open_external,
+            crate::workspace::fs::fs_list,
+            crate::workspace::fs::fs_stat,
+            crate::workspace::fs::fs_resolve,
+            crate::workspace::fs::fs_read_text,
+            crate::workspace::fs::fs_open_text,
+            crate::workspace::fs::fs_read_range,
+            crate::workspace::fs::fs_line_index,
+            crate::workspace::fs::fs_read_lines,
+            crate::workspace::fs::fs_table_page,
+            crate::workspace::fs::fs_capability_url,
+            crate::workspace::fs::fs_capability_revoke,
+            crate::workspace::fs::open_external,
+            crate::workspace::ops::fs_access,
+            crate::workspace::ops::fs_write_text,
+            crate::workspace::ops::fs_create,
+            crate::workspace::ops::fs_rename,
+            crate::workspace::ops::fs_copy,
+            crate::workspace::ops::fs_trash,
             // ---- Shells (shells/) ----
             crate::shells::shells_detect,
             crate::shells::shell_open,
@@ -316,6 +328,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::lsp_manager::lsp_send,
             crate::lsp_manager::lsp_stop,
             crate::lsp_manager::lsp_output,
+            // ---- Attention (notifications.rs) ----
+            crate::notifications::attention_notify,
+            crate::notifications::attention_badge,
             // ---- Git view (git.rs; W4-04): reads, then the click-only writes ----
             crate::git::git_repos,
             crate::git::git_status,
@@ -329,7 +344,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::git_switch,
             crate::git::git_branch_create,
         ])
-        .events(collect_events![crate::quit::QuitRequested, crate::policy::PolicyChanged])
+        .events(collect_events![
+            crate::quit::QuitRequested,
+            crate::policy::PolicyChanged,
+            crate::notifications::AttentionActivated
+        ])
         .error_handling(ErrorHandlingMode::Result)
         // Timestamps (ms since 1970) and counters stay far below 2^53.
         .dangerously_cast_bigints_to_number()
@@ -487,6 +506,9 @@ mod tests {
             "lspPrompt",
             "lspStart",
             "lspSend",
+            "attentionNotify",
+            "attentionBadge",
+            "attentionActivated",
             "gitRepos",
             "gitStatus",
             "gitLog",
