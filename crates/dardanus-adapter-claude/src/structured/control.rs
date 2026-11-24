@@ -327,10 +327,11 @@ pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
 pub const FORWARD_SUBAGENT_TEXT: bool = true;
 
 /// `initialize.perTaskStopAffordance` (L4): with it an interrupt spares background agents
-/// and workflows. Off until W3-01a ships the visible per-task Stop: until then Esc and Stop
-/// confirm what ends (W2-10), and the interrupt ends background agents as the CLI does
-/// without the flag ("fails closed", sdk.d.ts:4982-4984).
-pub const PER_TASK_STOP_AFFORDANCE: bool = false;
+/// and workflows. On since W3-01a ships the visible per-task Stop (the Activity tab, each
+/// row's Stop, Stop all): Esc then interrupts the turn only, and the UI says what keeps
+/// running. Without it the CLI "fails closed" and an interrupt ends background agents too
+/// (sdk.d.ts:4982-4984), which W2-10's Esc confirm warned about.
+pub const PER_TASK_STOP_AFFORDANCE: bool = true;
 
 /// The task id and message uuid shapes the task controls accept (what the CLI reports:
 /// agent ids, `bash_1`, uuids).
@@ -471,8 +472,8 @@ impl ControlSubtype {
 }
 
 /// The `request` object of the launch's `initialize` (class [`ControlClass::Launch`]):
-/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and, once W3-01a turns it
-/// on, `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`]).
+/// subagent text forwarded ([`FORWARD_SUBAGENT_TEXT`], W2-10 G10) and
+/// `perTaskStopAffordance` ([`PER_TASK_STOP_AFFORDANCE`], W3-01a, L4).
 pub fn initialize_body() -> Value {
     let mut body = json!({ "subtype": "initialize" });
     if FORWARD_SUBAGENT_TEXT {
@@ -1184,11 +1185,11 @@ mod tests {
             assert_eq!(wire("r1", old), bytes);
         }
         // W2-10 changes `initialize` on purpose: subagent text is forwarded (G10, L5);
-        // `perTaskStopAffordance` stays out until W3-01a (L4).
-        const { assert!(!PER_TASK_STOP_AFFORDANCE) };
+        // W3-01a adds `perTaskStopAffordance` with its visible Stop (L4).
+        const { assert!(PER_TASK_STOP_AFFORDANCE) };
         assert_eq!(
             wire("r1", initialize_body()),
-            "{\"request\":{\"forwardSubagentText\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+            "{\"request\":{\"forwardSubagentText\":true,\"perTaskStopAffordance\":true,\"subtype\":\"initialize\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
         // The task controls (sdk.d.ts:5657, 4185-4199, 4570-4600).
         assert_eq!(
