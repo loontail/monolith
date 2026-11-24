@@ -164,6 +164,14 @@ pub struct ChatMessage {
     pub attachments: Vec<ChatAttachment>,
 }
 
+/// What [`ChatSession::send_message`] did with one message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentMessage {
+    pub outcome: SendOutcome,
+    /// The item id of the message's `userPrompt` event; `None` when nothing was written.
+    pub item_id: Option<dardanus_core::ItemId>,
+}
+
 /// Where a model or permission-mode change took effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Applied {

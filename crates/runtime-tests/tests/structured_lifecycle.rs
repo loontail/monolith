@@ -19,6 +19,35 @@ use dardanus_adapter_claude::vendor;
 use dardanus_core::{EventKind, SendOutcome, SessionHandle};
 use serde_json::json;
 
+/// `session_send` returns the item id of the message's `userPrompt` (W2-07a): the composer
+/// confirms its bubble by that id, also for a queued message with the same text.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sent_message_returns_the_item_id_of_its_prompt() {
+    let h = Harness::new(Options::default()).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    let first = chat.send_message(text("slow story")).await.unwrap();
+    assert_eq!(first.outcome, SendOutcome::Sent);
+    let prompt = rec.next_kind(from, EventKind::UserPrompt).await;
+    assert_eq!(prompt.item_id, first.item_id);
+    assert!(first.item_id.is_some());
+    rec.next_kind(from, EventKind::AgentTextDelta).await;
+    // The same text twice while the turn runs: each send names its own prompt.
+    let a = chat.send_message(text("yes")).await.unwrap();
+    let b = chat.send_message(text("yes")).await.unwrap();
+    assert_eq!((a.outcome.clone(), b.outcome.clone()), (SendOutcome::Queued, SendOutcome::Queued));
+    assert_ne!(a.item_id, b.item_id);
+    let second = b.item_id.clone();
+    rec.wait_from(from, "the second prompt", |e| e.kind == EventKind::UserPrompt && e.item_id == second).await;
+    let ids: Vec<_> = rec.seen[from..]
+        .iter()
+        .filter(|e| e.kind == EventKind::UserPrompt && e.payload["text"] == "yes")
+        .map(|e| e.item_id.clone())
+        .collect();
+    assert_eq!(ids, vec![a.item_id, b.item_id]);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_chat_starts_streams_a_reply_and_completes_the_turn() {
     // Summarized thinking: this test checks that streamed thinking text is mapped (2.1.330
