@@ -274,7 +274,7 @@ impl ChatShared {
         proc.ready.send_replace(true);
     }
 
-    pub(super) async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, String>) {
+    pub(super) async fn on_initialized(self: &Arc<Self>, proc: &Arc<Proc>, result: Result<Value, stream::Refusal>) {
         let mut out = Vec::new();
         match &result {
             Ok(r) => {
@@ -352,7 +352,7 @@ impl ChatShared {
             }
             Err(e) => {
                 proc.ready.send_replace(true);
-                tracing::debug!(session = %self.id, error = %e, "initialize was refused; continuing without it");
+                tracing::debug!(session = %self.id, error = %e.message, "initialize was refused; continuing without it");
             }
         }
         let mut st = lock(&self.state);

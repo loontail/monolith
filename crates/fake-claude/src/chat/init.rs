@@ -193,25 +193,30 @@ fn plan(var: Option<&str>) -> Option<String> {
     Some(format!("Claude {}", words.collect::<Vec<_>>().join(" ")))
 }
 
-/// The model catalog `initialize` reports (shapes of `ModelInfo`, sdk.d.ts 0.3.330).
+/// The model catalog `initialize` reports: the rows of V1 (a1-control:2) the fake needs, with
+/// their values, levels and flags. `supportsFastMode` and the effort fields are absent where
+/// the model has none.
 fn catalog(default_model: &str) -> Value {
     let all = json!(["low", "medium", "high", "xhigh", "max"]);
+    let row = |value: &str, resolved: &str, name: &str, description: &str, fast: bool| {
+        let mut m = json!({
+            "value": value, "resolvedModel": resolved, "displayName": name, "description": description,
+            "supportsEffort": true, "supportedEffortLevels": all, "supportsAdaptiveThinking": true,
+            "supportsAutoMode": true, "supportsThinkingOff": false
+        });
+        if fast {
+            m["supportsFastMode"] = json!(true);
+        }
+        m
+    };
     json!([
-        { "value": "default", "resolvedModel": default_model, "displayName": "Default (recommended)",
-          "description": "Your account's default model", "supportsEffort": true, "supportedEffortLevels": all,
-          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": true },
-        { "value": "fable", "resolvedModel": "claude-fable-5-2", "displayName": "Fable 5.2",
-          "description": "For the hardest, longest-running tasks · may use usage credits", "supportsEffort": true,
-          "supportedEffortLevels": all, "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true },
-        { "value": "opus", "resolvedModel": "claude-opus-5-5", "displayName": "Opus 5.5",
-          "description": "Complex reasoning and coding", "supportsEffort": true, "supportedEffortLevels": all,
-          "supportsAdaptiveThinking": true, "supportsFastMode": true, "supportsAutoMode": true },
-        { "value": "sonnet", "resolvedModel": "claude-sonnet-5-5", "displayName": "Sonnet 5.5",
-          "description": "Everyday coding", "supportsEffort": true, "supportedEffortLevels": all,
-          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": true },
-        { "value": "haiku", "resolvedModel": "claude-haiku-5-5", "displayName": "Haiku 5.5",
-          "description": "Quick, simple tasks", "supportsEffort": true, "supportedEffortLevels": ["low", "medium", "high"],
-          "supportsAdaptiveThinking": true, "supportsFastMode": false, "supportsAutoMode": false }
+        row("default", default_model, "Default (recommended)", "Opus 5.5 · Best for everyday, complex tasks", true),
+        row("opus", "claude-opus-5-5", "Opus 5.5", "For complex work and everyday tasks", true),
+        row("fable", "claude-fable-5-2", "Fable 5.2", "For your toughest challenges", true),
+        row("sonnet", "claude-sonnet-5-5", "Sonnet 5.5", "Most efficient for simpler tasks", false),
+        row("haiku", "claude-haiku-5-5", "Haiku 5.5", "Fastest for quick answers", false),
+        { "value": "claude-haiku-4-5-20251001", "resolvedModel": "claude-haiku-4-5-20251001", "displayName": "Haiku 4.5",
+          "description": "Fastest for quick answers", "supportsThinkingOff": true }
     ])
 }
 

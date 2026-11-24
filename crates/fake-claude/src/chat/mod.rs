@@ -30,7 +30,7 @@
 //!   `aborted` assistant message; the turn ends with `error_during_execution`; an open
 //!   permission request gets a `control_cancel_request`), `set_model`,
 //!   `set_permission_mode` (`auto` only on a model with Auto: "Cannot set permission mode to
-//!   auto: auto mode unavailable for this model"; `bypassPermissions` only in a session
+//!   auto: auto mode unavailable for this model", `error_code: "auto_mode_model"`; `bypassPermissions` only in a session
 //!   started with `--allow-dangerously-skip-permissions` or in bypass, and never under
 //!   `FAKE_CLAUDE_BYPASS_DISABLED`), `apply_flag_settings` (`effortLevel`,
 //!   `ultracode`; the keys sent are logged), `get_settings` (`applied.effort` /

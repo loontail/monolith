@@ -147,9 +147,9 @@ fn knob_value(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Auto mode needs a model that supports it (here: every model but Haiku).
-fn supports_auto(model: &str) -> bool {
-    !model.to_ascii_lowercase().contains("haiku")
+/// Auto mode needs a model that supports it (V1: every one but Haiku 4.5).
+pub(super) fn supports_auto(model: &str) -> bool {
+    !model.to_ascii_lowercase().contains("haiku-4")
 }
 
 /// Effort levels and Ultracode need a model that has them (V1: every one but Haiku 4.5).
@@ -284,23 +284,33 @@ impl Chat {
                 if req.get("mode").and_then(Value::as_str) == Some("bypassPermissions")
                     && (crate::session::bypass_disabled() || !self.s.bypass_allowed) =>
             {
-                let (reason, text) = if crate::session::bypass_disabled() {
-                    ("disabled", crate::session::BYPASS_DISABLED_SET)
-                } else {
-                    ("notEnabled", crate::session::BYPASS_NOT_ENABLED)
-                };
+                let disabled = crate::session::bypass_disabled();
+                let reason = if disabled { "disabled" } else { "notEnabled" };
                 log("set_permission_mode_refused", json!({ "mode": "bypassPermissions", "reason": reason }));
-                emit(
-                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": text } }),
-                );
+                let mut refusal = json!({ "subtype": "error", "request_id": id });
+                if disabled {
+                    // shape: the text of a policy's refusal, without a recorded code.
+                    refusal["error"] = json!(crate::session::BYPASS_DISABLED_SET);
+                } else {
+                    // V1 (a1-control:35).
+                    refusal["error"] = json!(crate::session::BYPASS_NOT_LAUNCHED);
+                    refusal["error_code"] = json!("bypass_not_launched");
+                }
+                emit(&json!({ "type": "control_response", "response": refusal }));
             }
             Some("set_permission_mode")
                 if req.get("mode").and_then(Value::as_str) == Some("auto") && !supports_auto(&self.s.model) =>
             {
                 log("set_permission_mode_refused", json!({ "mode": "auto" }));
+                // V1 (a2-haiku45-modes:4-6): the code, then the mode it falls back to.
                 emit(
-                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model" } }),
+                    &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Cannot set permission mode to auto: auto mode unavailable for this model", "error_code": "auto_mode_model" } }),
                 );
+                if self.s.permission_mode == "auto" {
+                    self.s.permission_mode = "default".into();
+                }
+                let mode = self.s.permission_mode.clone();
+                self.system(json!({ "subtype": "status", "status": null, "permissionMode": mode }));
             }
             Some("apply_flag_settings") => {
                 let settings = req.get("settings").cloned().unwrap_or(Value::Null);

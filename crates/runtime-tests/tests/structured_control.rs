@@ -95,7 +95,10 @@ async fn the_model_catalog_effort_and_ultracode_come_from_the_cli() {
     let fable = list.iter().find(|m| m["value"] == "fable").expect("Fable is listed");
     assert_eq!(fable["displayName"], "Fable 5.2");
     assert!(fable["supportedEffortLevels"].as_array().unwrap().iter().any(|l| l == "xhigh"));
-    assert_eq!(list.iter().find(|m| m["value"] == "haiku").unwrap()["supportsAutoMode"], false);
+    let row = |value: &str| list.iter().find(|m| m["value"] == value).unwrap().clone();
+    assert_eq!(row("haiku")["supportsAutoMode"], true, "V1: every model but Haiku 4.5");
+    let haiku45 = row("claude-haiku-4-5-20251001");
+    assert_eq!((&haiku45["supportsAutoMode"], &haiku45["supportsEffort"]), (&json!(false), &json!(false)));
     assert!(!models.payload.to_string().contains("example.invalid"), "nothing of the account is kept");
     // The launch read the applied effort back (get_settings), and only that.
     let reported = rec.wait("settings", |e| is_other(e, "settingsReported")).await;
@@ -146,7 +149,7 @@ async fn ultracode_on_a_model_without_it_is_reported_unavailable() {
     rec.wait("settings", |e| is_other(e, "settingsReported")).await;
     let reads = |h: &Harness| h.log_events("get_settings").len();
     let before = reads(&h);
-    assert_eq!(chat.set_model(Some("claude-haiku-4-5".into())).await.unwrap(), Applied::Now);
+    assert_eq!(chat.set_model(Some("claude-haiku-4-5-20251001".into())).await.unwrap(), Applied::Now);
     assert_eq!(reads(&h), before, "without Ultracode picked a model change reads nothing");
     let from = rec.mark();
     let r = chat.apply_settings(None, true).await.unwrap();
@@ -207,12 +210,12 @@ async fn auto_mode_runs_where_the_model_has_it_and_is_refused_elsewhere() {
     rec.next_kind(from, EventKind::TurnCompleted).await;
     assert!(rec.seen[from..].iter().all(|e| e.kind != EventKind::InteractionOpened));
     assert_eq!(h.log_events("auto_approved").len(), 1);
-    // A model without Auto: the CLI drops to Manual, and Auto is refused with its reason.
-    chat.set_model(Some("haiku".into())).await.unwrap();
+    // A model without Auto: the CLI drops to Manual, and Auto is refused by its code (F15).
+    chat.set_model(Some("claude-haiku-4-5-20251001".into())).await.unwrap();
     rec.wait("manual", |e| is_other(e, "permissionModeChanged") && e.payload["permissionMode"] == "default").await;
     let err = chat.set_permission_mode("auto").await.unwrap_err();
-    assert_eq!(error_code(&err), Some("modeRefused"));
-    assert!(err.to_string().contains("auto mode unavailable"), "{err}");
+    assert_eq!(error_code(&err), Some("autoNotForModel"));
+    assert!(err.to_string().contains("Auto mode is not available for this model"), "{err}");
     assert_eq!(chat.permission_mode(), "default", "a refused mode is not kept");
     for mode in ["bypassPermissions", "dontAsk"] {
         assert!(chat.set_permission_mode(mode).await.is_err(), "{mode}");

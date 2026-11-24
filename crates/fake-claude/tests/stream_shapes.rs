@@ -288,7 +288,10 @@ fn f5_initialize_reports_the_catalog_agents_styles_account_and_pending_requests(
     assert_eq!(wrapper["pending_user_dialog_requests"], json!([]));
     let r = &wrapper["response"];
     let models = r["models"].as_array().unwrap();
-    assert!(models.iter().all(|m| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"].is_boolean()));
+    // V1 (a1-control:2): every model has effort levels and Auto but Haiku 4.5, which has neither.
+    let full = |m: &&Value| m["supportedEffortLevels"].is_array() && m["supportsAutoMode"] == true;
+    assert_eq!(models.iter().filter(full).count(), models.len() - 1);
+    assert!(models.iter().any(|m| m["displayName"] == "Haiku 4.5" && m.get("supportsEffort").is_none()));
     assert!(models.iter().any(|m| m["value"] == "fable"));
     let agents = r["agents"].as_array().unwrap();
     assert!(agents.iter().any(|a| a["name"] == "Explore" && a["description"].is_string()), "{agents:?}");

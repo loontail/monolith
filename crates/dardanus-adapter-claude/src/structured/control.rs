@@ -637,8 +637,8 @@ pub enum ControlError {
     Ended,
     /// No response in time.
     NoResponse,
-    /// The CLI answered with an error (its text).
-    Refused(String),
+    /// The CLI answered with an error (its text, and its code where it sends one).
+    Refused(stream::Refusal),
     /// The running CLI does not offer the subtype (the missing requirement); nothing was
     /// written.
     NotOffered(String),
@@ -649,12 +649,30 @@ pub enum ControlError {
 impl std::fmt::Display for ControlError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ControlError::NotSent(e) | ControlError::Refused(e) => f.write_str(e),
+            ControlError::NotSent(e) => f.write_str(e),
+            ControlError::Refused(e) => f.write_str(&e.message),
             ControlError::Ended => f.write_str("the process ended"),
             ControlError::NoResponse => f.write_str("no response"),
             ControlError::NotOffered(r) => write!(f, "this Claude Code does not offer it ({r})"),
             ControlError::TooSoon => f.write_str("asked again too soon"),
         }
+    }
+}
+
+/// A mode the running CLI refuses, as the caller's error: by the CLI's code where it sends
+/// one (V1 F15: the text is the CLI's to change), else `modeRefused` with its text.
+fn mode_refusal(e: &ControlError) -> CoreError {
+    let code = match e {
+        ControlError::Refused(r) => r.code.as_deref(),
+        _ => None,
+    };
+    match code {
+        Some("auto_mode_model") => policy("autoNotForModel", "Auto mode is not available for this model"),
+        Some("bypass_not_launched") => policy(
+            "bypassNotLaunched",
+            "this chat's Claude Code was not started with Bypass allowed; it applies when the chat starts again",
+        ),
+        _ => policy("modeRefused", stream::clean_text(stream::truncate(&e.to_string(), 500).0)),
     }
 }
 
@@ -1020,8 +1038,7 @@ impl ChatSession {
                             st.mode = before;
                         }
                         drop(st);
-                        let message = stream::clean_text(stream::truncate(&e.to_string(), 500).0);
-                        return Err(policy("modeRefused", message));
+                        return Err(mode_refusal(&e));
                     }
                 }
             }
@@ -1123,7 +1140,7 @@ impl ChatSession {
     pub(super) fn refusal(&self, subtype: ControlSubtype, e: ControlError) -> CoreError {
         match e {
             ControlError::Refused(e) => {
-                let message = stream::clean_text(stream::truncate(&e, 500).0);
+                let message = stream::clean_text(stream::truncate(&e.message, 500).0);
                 self.shared.publish(vec![app_event(
                     &self.id,
                     EventKind::Other("controlRequestRefused".into()),
@@ -1241,6 +1258,33 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    /// F15 (spike-v1.md, a1-control:35, a2-haiku45-modes:4): the CLI's code decides, not its
+    /// text; a refusal without one keeps its text.
+    #[test]
+    fn a_refused_mode_is_mapped_by_the_clis_code() {
+        let reply = |file: &str, line: usize| {
+            let r: Value = serde_json::from_str(file.lines().nth(line - 1).unwrap()).unwrap();
+            let mut m = stream::StreamMapper::new(SessionId::new("s1"));
+            match m.map(&r["line"], Timestamp(1)).control {
+                Some(stream::ControlIn::Response { result: Err(e), .. }) => ControlError::Refused(e),
+                other => panic!("{other:?}"),
+            }
+        };
+        let code = |e: &ControlError| crate::adapter::error_code(&mode_refusal(e)).unwrap_or_default().to_string();
+        let auto = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a2-haiku45-modes.ndjson"), 4);
+        assert_eq!(code(&auto), "autoNotForModel");
+        let bypass = reply(include_str!("../../../../fixtures/claude/2.1.331/stream/a1-control.ndjson"), 35);
+        assert_eq!(code(&bypass), "bypassNotLaunched");
+        assert!(!mode_refusal(&bypass).to_string().contains("--dangerously"), "not the CLI's text");
+        // The same text without a code, and a code Dardanus does not know.
+        let text = "Cannot set permission mode to auto: auto mode unavailable for this model";
+        for code_sent in [None, Some("something_new".to_string())] {
+            let e = ControlError::Refused(stream::Refusal { message: text.into(), code: code_sent });
+            assert_eq!(code(&e), "modeRefused");
+            assert!(mode_refusal(&e).to_string().contains(text));
+        }
+    }
 
     #[test]
     fn every_control_subtype_has_a_class() {

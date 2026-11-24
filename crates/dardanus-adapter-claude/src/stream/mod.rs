@@ -236,9 +236,17 @@ pub enum ControlIn {
     /// A request from the CLI (`can_use_tool`, or a subtype Dardanus does not serve).
     Request { request_id: String, subtype: String, request: Value },
     /// The answer to a request Dardanus sent.
-    Response { request_id: String, result: Result<Value, String> },
+    Response { request_id: String, result: Result<Value, Refusal> },
     /// The CLI withdrew one of its requests (for example after an interrupt).
     Cancel { request_id: String },
+}
+
+/// The CLI's error reply to a control request: its text, and the code 2.1.331 sends beside
+/// some (`error_code`: `auto_mode_model`, `bypass_not_launched`; V1, spike-v1.md F15).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub message: String,
+    pub code: Option<String>,
 }
 
 /// State changes the session needs besides the events.
@@ -563,7 +571,10 @@ impl StreamMapper {
                 let request_id = s(&r, "request_id").unwrap_or("").to_string();
                 let result = match s(&r, "subtype") {
                     Some("success") => Ok(r.get("response").cloned().unwrap_or(Value::Null)),
-                    _ => Err(s(&r, "error").unwrap_or("error").to_string()),
+                    _ => Err(Refusal {
+                        message: s(&r, "error").unwrap_or("error").to_string(),
+                        code: s(&r, "error_code").filter(|c| !c.is_empty() && c.len() <= 64).map(clean_text),
+                    }),
                 };
                 out.control = Some(ControlIn::Response { request_id, result });
             }
@@ -760,7 +771,9 @@ mod tests {
         let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "success", "request_id": "d1", "response": { "commands": [] } } }), Timestamp(1));
         assert!(matches!(r.control, Some(ControlIn::Response { ref request_id, result: Ok(_) }) if request_id == "d1"));
         let r = m.map(&json!({ "type": "control_response", "response": { "subtype": "error", "request_id": "d2", "error": "nope" } }), Timestamp(1));
-        assert!(matches!(r.control, Some(ControlIn::Response { result: Err(ref e), .. }) if e == "nope"));
+        assert!(
+            matches!(r.control, Some(ControlIn::Response { result: Err(ref e), .. }) if e.message == "nope" && e.code.is_none())
+        );
         let r = m.map(&json!({ "type": "control_cancel_request", "request_id": "r1" }), Timestamp(1));
         assert_eq!(r.control, Some(ControlIn::Cancel { request_id: "r1".into() }));
         let w = m.map(&json!({ "type": "future_thing" }), Timestamp(1));
