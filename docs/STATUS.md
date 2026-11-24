@@ -4,7 +4,7 @@ Last updated: 2026-11-24
 
 ## Current
 
-**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at 1f19cf2 (W5-04 merge; code as at 632d477).
+**Post-discovery program, wave 2 merged** (2026-11-24). Plan: [roadmap.md](research/discovery-2026-11-22/roadmap.md) (waves 2-6, work packages W2-00 … W6-05). Gate green (12/12) at ebf4d30 (W5-04 and the gate fix), from a deleted `dist/`.
 
 **Dispatch is paused (user decision, 2026-11-24, relayed by the lead).** After the browser work is finished, no new package starts: the user is implementing a new design in another chat, and a redesign of the UI follows. The packages in flight finish and merge as they report: W4-07, W5-05 and W4-08b. After W4-08b merges, nothing new is dispatched until the user says so. The rest of the queue is under "Paused" below. Another session may work in this checkout.
 
@@ -15,7 +15,7 @@ Wave 2 is merged; W2-02 (V1) was the last item (d1cfdd2). `stable` at 14375e9. T
 Merged: W5-04 (632d477), the 3D and CAD viewer (report: [reports/w5-04.md](reports/w5-04.md); ADR 0022 "3D models"). Gate green (12/12) at 1f19cf2, on the third run.
 - **Formats:** glTF, GLB and VRM, OBJ, STL, PLY, FBX and 3MF, drawn in one worker per file (three 0.187.0, fflate 0.8.3). STEP, IGES and BREP say they need a CAD program; "Open in FreeCAD" opens the file.
 - **Guards:** caps on file size, triangles, textures and inflation; remote and unused files are listed, not loaded; no network request from the frame.
-- **Gate runs:** the first failed because `cargo-test` read a `dist/` built before the new page existed; the svelte-check step, later in the gate, builds it. The second failed once in W4-08a's `windows::live::identities_are_apart_and_wiped_at_exit`: a second engine on a folder in use opened instead of being refused. That test passed 33 of 33 runs afterwards, alone, under load and with its whole suite, so the cause is unknown and nothing was relaxed. The third run passed.
+- **Gate runs:** the first failed because `cargo-test` read a `dist/` built before the new page existed. Fixed in ebf4d30: `cargo-test` builds the viewer pages first, proven by a full gate from a deleted `dist/`. The second failed once in W4-08a's `windows::live::identities_are_apart_and_wiped_at_exit`: a second engine on a folder in use opened instead of being refused. That test passed 33 of 33 runs afterwards, alone, under load and with its whole suite, so the cause is unknown and nothing was relaxed. The third run passed.
 - **Not verified, per the report:** FreeCAD was never started (not installed here); other graphics cards and memory were not measured; the page was not opened under `tauri dev` since SEC-01.
 
 Merged: W2-02F (dbda4d1), the V1 fix-forward (report: [reports/w2-02f.md](reports/w2-02f.md); ADR 0009 and ADR 0015 updated; a note in ADR 0008). Gate green (12/12). All 19 rows F1-F19 are done; no real `claude` was run.
@@ -632,8 +632,7 @@ Open follow-ups:
 - **Frame probe (SEC-01):** `hostile-pdf-runs-no-code` fails in the dev app on its `hostile.listening` control, with the page CSP on and off. The report saw no marker, message, dialog or outbound request, but without the control that run's empty violations list proves nothing.
 - **Cards (W2-02F):** real Bash cards suggest adding the chat's own folder. Drop that option when the folder is the chat's own cwd or inside it. Small, with the next cards touch.
 - **W2-02F, for V2:** that `apiKeySource` is refused in time on the real CLI, and the scale of `unifiedWindows.utilization` (the fixture is scrubbed, so the code assumes that at most 2 is a fraction).
-- **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. Worth an assertion that the first browser is alive before the second opens.
-- **Gate order (W5-04):** `cargo-test` runs before the viewer pages are built, so a stale `dist/` makes `the_embedded_build_holds_only_reviewed_files` fail or check old pages. Build the pages first.
+- **Browser pane (W4-08a, for W4-08b):** `identities_are_apart_and_wiped_at_exit` failed once in the gate (a second engine on a folder in use opened). It may mean the folder lock was not held, or that the first browser had ended; the test does not say which. W4-08b investigates it (lead), including an assertion that the first browser is alive before the second opens.
 - **After V1 (W2-02):**
   - The user: trust carry-over (S3). Trust the main checkout once in the TUI, then open an in-repository and an outside worktree and see whether the dialog comes back. Only then flip `LOCATION`.
   - V2 (W3-09): the leftovers in the report's "Left for V2", including a deny with `interrupt: true`, an interrupt while text streams, `permission_denied`, a running Workflow, image and PDF size limits, and a refused start in a signed-out profile.
