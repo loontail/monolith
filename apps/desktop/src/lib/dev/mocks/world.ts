@@ -146,7 +146,12 @@ export class MockSession {
   boot(): void {
     this.running = true;
     this.bypassFlag = this.bypassOptIn && !!this.chat.worktreeId;
-    this.emit('processStarted', { pid: 4242, bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag } });
+    this.emit('processStarted', {
+      pid: 4242,
+      bypass: { optIn: this.bypassOptIn, flag: this.bypassFlag },
+      // As the runtime declares it since W3-01a (L4).
+      perTaskStopAffordance: true,
+    });
     this.emit('statusChanged', { state: 'starting' });
   }
 

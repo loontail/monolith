@@ -10,17 +10,24 @@
 // only update what is shown. The controls run only on the user's click: Stop on a task,
 // and the confirm that Esc and Stop open while background work runs, which writes nothing
 // until "Stop all" (orchestration P0 gap 3; L4).
+//
+// W3-01a: the Activity view reads this store (lib/activity/model.ts). With
+// `perTaskStopAffordance` on, Esc's interrupt spares the background tasks; the note "N
+// background tasks keep running · Stop all" follows it instead of W2-10's confirm. "Stop
+// all" (the note's, the Activity tab's) confirms with the list, then stops each task.
 
-import type { ChatEvent, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
-import type { CommandError, Result, SessionId } from '$lib/runtime/types';
+import type { ChatEvent, LiveTask, ScheduledJob, TaskEndStatus, TaskKind, TaskUsage } from '$lib/chat/events';
+import type { CommandError, Result, SessionId, TaskOutputView } from '$lib/runtime/types';
+import { stopConfirms } from '$lib/activity/model';
 import type { SessionPart, SessionsContext } from './sessionParts';
 import type { LiveSession } from './sessions.svelte';
 
 /**
- * `initialize.perTaskStopAffordance` (the runtime's `PER_TASK_STOP_AFFORDANCE`): off until
- * W3-01a's visible Stop, so an interrupt ends background agents and Esc confirms first.
+ * `initialize.perTaskStopAffordance` (the runtime's `PER_TASK_STOP_AFFORDANCE`, L4): on
+ * since W3-01a's visible Stop, so an interrupt spares background agents and workflows. The
+ * chat follows what its process's `processStarted` says; this is the value until it did.
  */
-export const PER_TASK_STOP_AFFORDANCE = false;
+export const PER_TASK_STOP_AFFORDANCE = true;
 
 /** One task of a chat's CLI. */
 export interface BackgroundTask {
@@ -30,6 +37,9 @@ export interface BackgroundTask {
   kind: TaskKind;
   /** The CLI's description of it, cleaned ('' when it sent none). */
   title: string;
+  /** An agent's type ("Explore") and a workflow's name, when the CLI named them. */
+  subagentType: string | null;
+  workflowName: string | null;
   runId: string | null;
   parentTaskId: string | null;
   depth: number;
@@ -47,19 +57,32 @@ export interface BackgroundTask {
   endedAt: number | null;
 }
 
-/** What a Stop stands for: the turn's interrupt, the process Stop, or ending a process
- * that finishes background work (the `backgroundWork` refusal). */
-export type StopAction = 'interrupt' | 'stop' | 'end';
+/** What a Stop stands for: the turn's interrupt, the process Stop, ending a process that
+ * finishes background work (the `backgroundWork` refusal), or "Stop all" of the background
+ * tasks (W3-01a: the Activity tab's, and the note's after an interrupt). */
+export type StopAction = 'interrupt' | 'stop' | 'end' | 'tasks';
 
 /** The open confirm of Esc or Stop (it lists what ends; nothing is written meanwhile). */
 export interface StopConfirm {
   action: StopAction;
+  /** Where it shows: above the composer, or in the Activity tab (its "Stop all"). */
+  place: 'chat' | 'panel';
   tasks: BackgroundTask[];
   /** Pending wakeups and crons (they end with the process). */
   jobs: ScheduledJob[];
   /** Ambient watchers that end with the process. */
   watchers: number;
   busy: boolean;
+}
+
+/** A task's output expander (W3-01a): the last read, or why it failed. */
+export interface TaskOutputState {
+  view: TaskOutputView | null;
+  error: CommandError | null;
+  loading: boolean;
+  /** When it was read last, and whether the task had ended then (no newer output comes). */
+  at: number;
+  final: boolean;
 }
 
 /** What the chat's polite live region says (CU-22); `n` makes a repeat a new message. */
@@ -74,8 +97,10 @@ export interface Announcement {
 export class SessionActivity {
   /** The latest live announcement, or null. */
   announcement = $state.raw<Announcement | null>(null);
-  /** The CLI retries an API call (attempt, of how many): shown on the Working row. */
-  retrying = $state.raw<{ attempt: number | null; maxRetries: number | null } | null>(null);
+  /** The CLI retries an API call (attempt, of how many, when): shown on the activity line. */
+  retrying = $state.raw<{ attempt: number | null; maxRetries: number | null; at?: number | null } | null>(
+    null,
+  );
   /** Runtime warning codes of this run. */
   warnings = $state.raw<string[]>([]);
   /** Tasks by task id (a new map on every change). */
@@ -84,6 +109,23 @@ export class SessionActivity {
   tasks = $state.raw<ReadonlyMap<string, BackgroundTask>>(new Map());
   /** The CLI's live set: the listed task ids and how many ambient tasks it has. */
   live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
+  /** The live set's rows (their kinds give the counts, brief §8.5). */
+  liveTasks = $state.raw<readonly LiveTask[]>([]);
+  /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
+  perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
+  /**
+   * An interrupt left background tasks running (W3-01a): the note "N background tasks keep
+   * running · Stop all" shows until they end, the user dismisses it or sends again.
+   */
+  kept = $state.raw<{ ts: number } | null>(null);
+  /** "Show in chat" asked for this row (`n` makes a repeat a new request). */
+  reveal = $state.raw<{ key: string; n: number } | null>(null);
+  /** Tasks whose output the user opened (they stay open while the row moves to Finished). */
+  outputOpen = $state.raw<readonly string[]>([]);
+  /** The last output read per task. */
+  // A read-only map replaced as a whole, not mutated in place.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  outputs = $state.raw<ReadonlyMap<string, TaskOutputState>>(new Map());
   /** Pending wakeups and crons. */
   schedule = $state.raw<readonly ScheduledJob[]>([]);
   /** The CLI's own session state (`session_state_changed`), when it reported one. */
@@ -94,6 +136,8 @@ export class SessionActivity {
   confirm = $state.raw<StopConfirm | null>(null);
   /** Task ids whose Stop was clicked and has not answered yet. */
   stopping = $state.raw<readonly string[]>([]);
+  /** The Activity row whose Stop asks first (an agent's or workflow's), or null. */
+  rowConfirm = $state<string | null>(null);
   /** Why the last task Stop failed. */
   stopError = $state.raw<CommandError | null>(null);
 
@@ -105,6 +149,11 @@ export class SessionActivity {
   /** What a Stop would end besides the turn: the running background tasks, not ambient. */
   get backgroundRunning(): BackgroundTask[] {
     return this.running.filter((t) => t.background && !t.ambient);
+  }
+
+  /** The running tasks a Stop can name (not ambient), foreground ones included. */
+  get stoppable(): BackgroundTask[] {
+    return this.running.filter((t) => !t.ambient);
   }
 
   /** Changes one task (a new map, so views follow). */
@@ -130,6 +179,8 @@ const newTask = (taskId: string, ts: number, over: Partial<BackgroundTask>): Bac
   toolUseId: null,
   kind: 'other',
   title: '',
+  subagentType: null,
+  workflowName: null,
   runId: null,
   parentTaskId: null,
   depth: 0,
@@ -161,11 +212,22 @@ export class ActivityStore implements SessionPart {
         tool: event.type === 'cardOpened' ? event.request.title : '',
       };
     switch (event.type) {
+      case 'processStarted':
+        activity.perTaskStop = event.perTaskStop ?? PER_TASK_STOP_AFFORDANCE;
+        break;
+      case 'userPrompt':
+        activity.kept = null;
+        break;
       case 'status':
         if (event.state !== 'working') session.retrying = null;
         break;
       case 'apiRetry':
-        session.retrying = { attempt: event.attempt, maxRetries: event.maxRetries };
+        session.retrying = {
+          attempt: event.attempt,
+          maxRetries: event.maxRetries,
+          // When the next attempt goes out, if the CLI said ("Retrying 2/10 in 8s").
+          ...(event.retryDelayMs !== null ? { at: event.ts + event.retryDelayMs } : {}),
+        };
         break;
       case 'text':
       case 'textDelta':
@@ -193,6 +255,8 @@ export class ActivityStore implements SessionPart {
           toolUseId: known?.toolUseId ?? event.rootToolUseId,
           kind: event.kind,
           title: event.description || known?.title || '',
+          subagentType: event.subagentType ?? known?.subagentType ?? null,
+          workflowName: event.workflowName ?? known?.workflowName ?? null,
           runId: event.runId,
           parentTaskId: event.parentTaskId,
           depth: event.depth,
@@ -248,6 +312,7 @@ export class ActivityStore implements SessionPart {
       case 'backgroundTasks': {
         const ids = event.tasks.map((t) => t.taskId);
         activity.live = { ids, ambient: event.ambient };
+        activity.liveTasks = event.tasks;
         // A background task the set no longer lists has ended (its end may be lost).
         for (const t of activity.running)
           if (t.background && !t.ambient && !ids.includes(t.taskId))
@@ -278,6 +343,8 @@ export class ActivityStore implements SessionPart {
   #endAll(session: LiveSession, ts: number): void {
     const activity = session.parts.activity;
     activity.live = { ids: [], ambient: 0 };
+    activity.liveTasks = [];
+    activity.kept = null;
     activity.schedule = [];
     activity.cliState = null;
     activity.confirm = null;
@@ -301,14 +368,72 @@ export class ActivityStore implements SessionPart {
   confirmFor(session: LiveSession, action: StopAction): StopConfirm | null {
     const activity = session.parts.activity;
     const tasks = activity.backgroundRunning;
+    const place = 'chat';
     if (action === 'interrupt') {
-      if (PER_TASK_STOP_AFFORDANCE || tasks.length === 0) return null;
-      return { action, tasks, jobs: [], watchers: 0, busy: false };
+      // With `perTaskStopAffordance` the interrupt spares them: nothing to confirm (L4).
+      if (activity.perTaskStop || tasks.length === 0) return null;
+      return { action, place, tasks, jobs: [], watchers: 0, busy: false };
     }
+    if (action === 'tasks')
+      return tasks.length === 0 ? null : { action, place, tasks, jobs: [], watchers: 0, busy: false };
     const jobs = [...activity.schedule];
     const watchers = activity.live.ambient;
     if (action === 'stop' && tasks.length === 0 && jobs.length === 0 && watchers === 0) return null;
-    return { action, tasks, jobs, watchers, busy: false };
+    return { action, place, tasks, jobs, watchers, busy: false };
+  }
+
+  /**
+   * "Stop all" of the background tasks (the Activity tab's, the note's): the confirm that
+   * lists them, where it was clicked. False when nothing runs that it could stop.
+   */
+  askStopAll(session: LiveSession, place: StopConfirm['place']): boolean {
+    const confirm = this.confirmFor(session, 'tasks');
+    if (!confirm) return false;
+    session.parts.activity.confirm = { ...confirm, place };
+    return true;
+  }
+
+  /** The interrupt went out: background tasks it spared get the "keep running" note. */
+  afterInterrupt(session: LiveSession): void {
+    const activity = session.parts.activity;
+    if (activity.perTaskStop && activity.backgroundRunning.length > 0) activity.kept = { ts: Date.now() };
+  }
+
+  /** The note's ×: it goes, the tasks run on. */
+  dismissKept(session: LiveSession): void {
+    session.parts.activity.kept = null;
+  }
+
+  /** "Show in chat" on a row: the chat scrolls to the call's row (a view change only). */
+  reveal(session: LiveSession, key: string): void {
+    const activity = session.parts.activity;
+    activity.reveal = { key, n: (activity.reveal?.n ?? 0) + 1 };
+  }
+
+  /**
+   * Stop on a task's Activity row (W3-01a): an agent's or workflow's asks on the row first
+   * (`asked`; nothing is written), its "Stop" there is `confirmed`; a shell's or watcher's
+   * stops at once. `session_stop_task` only on that click.
+   */
+  async stopFromRow(
+    session: LiveSession,
+    taskId: string,
+    confirmed = false,
+  ): Promise<'asked' | 'stopped' | 'refused'> {
+    const activity = session.parts.activity;
+    const task = activity.tasks.get(taskId);
+    if (!task || task.status !== 'running') return 'refused';
+    if (stopConfirms(task.kind) && !(confirmed && activity.rowConfirm === taskId)) {
+      activity.rowConfirm = taskId;
+      return 'asked';
+    }
+    activity.rowConfirm = null;
+    return (await this.stopTask(session, taskId)) ? 'stopped' : 'refused';
+  }
+
+  /** Cancel on a row's question: nothing is written. */
+  cancelRowStop(session: LiveSession): void {
+    session.parts.activity.rowConfirm = null;
   }
 
   /** Stop on one task (a background agent's block): `session_stop_task` on the click. */
@@ -341,6 +466,13 @@ export class ActivityStore implements SessionPart {
     if (!ctx || !confirm || confirm.busy) return false;
     activity.confirm = { ...confirm, busy: true };
     try {
+      if (confirm.action === 'tasks') {
+        // Each listed task's own Stop; a task that ended meanwhile refuses, which is fine.
+        let stopped = false;
+        for (const task of confirm.tasks) if (await this.stopTask(session, task.taskId)) stopped = true;
+        activity.kept = null;
+        return stopped;
+      }
       if (confirm.action === 'interrupt')
         for (const task of confirm.tasks) await ctx.rt().sessions.stopTask(session.id, task.taskId);
       return await finish(confirm.action);
@@ -359,9 +491,72 @@ export class ActivityStore implements SessionPart {
     return this.#rt('taskOutput', (rt) => rt.sessions.taskOutput(id, taskId, visible));
   }
 
+  /**
+   * "Output" on a shell's or watcher's row (the user's click): the expander opens and the
+   * output is read once for the click (`visible: false`; the passive tail where it can be).
+   */
+  async openOutput(session: LiveSession, taskId: string): Promise<void> {
+    const activity = session.parts.activity;
+    if (!activity.outputOpen.includes(taskId)) activity.outputOpen = [...activity.outputOpen, taskId];
+    await this.#readOutput(session, taskId, false);
+  }
+
+  /** "Hide output": the expander closes; nothing is read for it any more. */
+  closeOutput(session: LiveSession, taskId: string): void {
+    const activity = session.parts.activity;
+    activity.outputOpen = activity.outputOpen.filter((t) => t !== taskId);
+  }
+
+  /**
+   * The refresh of an output expander the user opened, while it shows (ADR 0009's
+   * `ViewOpen` grant, `visible: true`; the runtime keeps the rate). Not while it is closed.
+   */
+  async refreshOutput(session: LiveSession, taskId: string): Promise<void> {
+    if (!session.parts.activity.outputOpen.includes(taskId)) return;
+    await this.#readOutput(session, taskId, true);
+  }
+
+  async #readOutput(session: LiveSession, taskId: string, visible: boolean): Promise<void> {
+    const activity = session.parts.activity;
+    const set = (patch: Partial<TaskOutputState>) => {
+      const known = activity.outputs.get(taskId) ?? {
+        view: null,
+        error: null,
+        loading: false,
+        at: 0,
+        final: false,
+      };
+      // A copy published as state, not state itself.
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const next = new Map(activity.outputs);
+      next.set(taskId, { ...known, ...patch });
+      activity.outputs = next;
+    };
+    set({ loading: true, at: Date.now(), final: activity.tasks.get(taskId)?.status !== 'running' });
+    const result = await this.taskOutput(session.id, taskId, visible);
+    if (result.status === 'ok') set({ view: result.data, error: null, loading: false });
+    // Asked again too soon: the last read stays.
+    else if (result.error.code === 'tooSoon') set({ loading: false });
+    else set({ error: result.error, loading: false });
+  }
+
   /** Run in background (Ctrl+B parity) on the click. */
   background(id: SessionId, toolUseId: string | null) {
     return this.#rt('background', (rt) => rt.sessions.background(id, toolUseId));
+  }
+
+  /**
+   * "Run in background" on a running foreground call (the user's click). A refusal shows
+   * as the chat's action error ("That did not work: …").
+   */
+  async moveToBackground(session: LiveSession, toolUseId: string): Promise<boolean> {
+    session.actionError = null;
+    const result = await this.background(session.id, toolUseId);
+    if (result.status === 'error') {
+      session.actionError = result.error;
+      return false;
+    }
+    return true;
   }
 
   /** Take back a queued message on the click (W3-08's control). */

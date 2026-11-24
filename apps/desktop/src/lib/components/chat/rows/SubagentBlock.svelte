@@ -3,7 +3,8 @@
   // own rows, with a live count of its tool calls while it runs, and its report at the end.
   // One launched in the background reads "Running in background" until its task ends, then
   // its task's status and summary (CU-05; docs/design/activity.md), and has a small Stop
-  // (`session_stop_task`, only on the click; W2-10's minimum until W3-01a's Activity).
+  // (`session_stop_task`, only on the click). W3-01a: its header adds the task's tokens and
+  // time ("Running in background · 14 tool calls · 31k · 1:42"); the Activity tab lists it.
   import Bot from '@lucide/svelte/icons/bot';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import CircleX from '@lucide/svelte/icons/circle-x';
@@ -11,6 +12,8 @@
   import Square from '@lucide/svelte/icons/square';
   import { untrack } from 'svelte';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
+  import { formatElapsed, taskFacts } from '$lib/activity/model';
+  import { formatTokens } from '$lib/chat/format';
   import { chatRows, type SubagentItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
@@ -25,7 +28,7 @@
 
   let rows = $derived(open ? chatRows(item.children) : []);
   // The chat that runs this background agent, and its task (the Stop needs both).
-  let owner = $derived(item.backgrounded ? sessions.taskOwner(item.taskId, item.key) : null);
+  let owner = $derived(item.background ? sessions.taskOwner(item.taskId, item.key) : null);
   let task = $derived(owner?.parts.activity.taskOf(item.taskId, item.key) ?? null);
   let canStop = $derived(!!owner && !!task && task.status === 'running' && owner.running);
   let stopping = $derived(!!task && !!owner?.parts.activity.stopping.includes(task.taskId));
@@ -34,6 +37,17 @@
     if (owner && task) void sessions.stopTask(owner.id, task.taskId);
   }
   let report = $derived(item.result?.text.trim() ?? '');
+
+  // A background agent's tokens and time from its task (display only; the clock ticks
+  // while it runs).
+  let now = $state(Date.now());
+  $effect(() => {
+    if (!item.backgrounded) return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+  let facts = $derived(task ? taskFacts(task, now) : null);
 </script>
 
 <div
@@ -97,6 +111,16 @@
     >
       {t(item.toolCount === 1 ? 'agent.tools.one' : 'agent.tools', { count: item.toolCount })}
     </span>
+    {#if facts && (facts.tokens !== null || facts.elapsedMs >= 1000)}
+      <span class="shrink-0 text-[11.5px] text-faint tabular-nums" data-agent-usage>
+        · {[
+          facts.tokens !== null ? formatTokens(facts.tokens) : '',
+          facts.elapsedMs >= 1000 ? formatElapsed(facts.elapsedMs) : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </span>
+    {/if}
     <ChevronRight
       class={cn('size-3.5 shrink-0 text-faint transition-transform duration-150', open && 'rotate-90')}
     />
