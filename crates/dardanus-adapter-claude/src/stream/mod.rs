@@ -266,6 +266,8 @@ pub enum Signal {
     /// for turns of their own, so the chat keeps working (BT-09). `answered` are the uuids
     /// of the messages it answered (`user_message_uuid(s)`).
     TurnEnded { failed: bool, total_cost_usd: Option<f64>, queued: u64, answered: Vec<String> },
+    /// A result that is no turn (F6): what it says about the queue and the running cost.
+    EmptyResult { total_cost_usd: Option<f64>, queued: u64 },
     /// The CLI reported a permission mode (init or `system/status`).
     PermissionMode(String),
     /// The live background-task set (`system/background_tasks_changed`): its size with

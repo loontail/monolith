@@ -799,6 +799,15 @@ impl ChatShared {
                             }
                         }
                     }
+                    Signal::EmptyResult { total_cost_usd, queued } => {
+                        // No turn ended (F6); the running cost it names is where the next
+                        // turn's counts from, and what waits keeps the chat working.
+                        st.turn_running = *queued > 0;
+                        st.queue.waiting = *queued;
+                        if let Some(t) = total_cost_usd {
+                            st.last_total_cost = Some(*t);
+                        }
+                    }
                     Signal::PermissionMode(m) => {
                         // Not while the user's own change is on its way (BT-04). Bypass only
                         // while the chat is opted in (ADR 0011).

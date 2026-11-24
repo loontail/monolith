@@ -410,6 +410,36 @@ async fn a_chat_whose_first_process_ended_before_a_message_continues_under_its_i
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
+/// F6 (V1, b4-fork): a conversation resumed after background work sends an empty result
+/// before its first turn. It is no turn: no `turnCompleted` (so no footer and no "finished"),
+/// and the chat stays working until the user's own turn ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_empty_result_before_a_resumed_chats_first_turn_is_no_turn() {
+    let h = Harness::new(Options::default().knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1")).await;
+    let profile = h.signed_in_profile().await;
+    let (chat, mut rec) = h.started_chat(&profile).await;
+    let from = rec.mark();
+    chat.send(text("hello")).await.unwrap();
+    rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(h.log_events("empty_result").is_empty(), "a new conversation has none");
+    chat.stop().await.unwrap();
+
+    let from = rec.mark();
+    chat.send(text("and again")).await.unwrap();
+    let done = rec.next_kind(from, EventKind::TurnCompleted).await;
+    assert!(done.payload["lastAssistantMessage"].as_str().unwrap().contains("and again"), "{}", done.payload);
+    assert_eq!(done.payload["userMessageIds"].as_array().unwrap().len(), 1);
+    rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    assert_eq!(h.log_events("empty_result").len(), 1);
+    let turns = rec.seen[from..].iter().filter(|e| e.kind == EventKind::TurnCompleted).count();
+    assert_eq!(turns, 1, "the empty result is no turn");
+    let seen = &rec.seen[from..];
+    let prompt = seen.iter().position(|e| e.kind == EventKind::UserPrompt).unwrap();
+    let end = seen.iter().position(|e| e.kind == EventKind::TurnCompleted).unwrap();
+    assert!(!seen[prompt..end].iter().any(|e| state(e, "idle")), "working until the user's turn ends");
+    stop_and_check(&h, &chat, &mut rec).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn after_clear_and_an_idle_exit_the_resume_names_the_next_inits_id() {
     // P20: `new_conversation_id` need not be the id of the messages after it (the fake

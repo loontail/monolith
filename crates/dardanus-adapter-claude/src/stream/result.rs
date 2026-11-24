@@ -5,6 +5,11 @@
 //! (`windows`, from `unifiedWindows`; V1, spike-v1.md F4: `utilization` is only there).
 //! The overage fields are dropped.
 //!
+//! An empty result (a success without a model call, an answered message, a local command or
+//! text) is no turn: the real CLI sends one before the first turn of a conversation resumed
+//! after background work (V1, spike-v1.md F6). It gives no event, only
+//! [`Signal::EmptyResult`].
+//!
 //! Both turn events carry what the result says about the turn beyond its outcome:
 //! `terminalReason` (`completed`, `aborted_streaming`, `aborted_tools`, …; an `aborted_*`
 //! turn was interrupted: `turnFailed` says `interrupted` and has no error text, V1 F5),
@@ -140,6 +145,17 @@ impl StreamMapper {
         let answered_ids: Vec<String> = answered.iter().filter_map(Value::as_str).map(str::to_string).collect();
         // shape: seconds, milliseconds or RFC 3339, as `loginExpiresAt` (V1 records it).
         let credential_expires = v.get("credential_expires_at").and_then(crate::auth::parse_timestamp);
+        let empty = !failed
+            && v.get("num_turns").and_then(Value::as_u64) == Some(0)
+            && answered.is_empty()
+            && v.get("local_command").is_none_or(Value::is_null)
+            && s(v, "result").is_none_or(str::is_empty);
+        if empty {
+            self.blocks.clear();
+            self.end_stream_message();
+            out.signals.push(Signal::EmptyResult { total_cost_usd: total, queued });
+            return;
+        }
         if failed {
             // `terminal_reason` says whether it was interrupted, never the text.
             let aborted = terminal.as_deref().is_some_and(|r| r.starts_with("aborted_"));
@@ -365,6 +381,47 @@ mod tests {
         }
         let none = m.map(&json!({ "type": "result", "subtype": "success", "result": "x" }), Timestamp(4));
         assert!(none.events[0].payload.get("credentialExpiresAt").is_none());
+    }
+
+    /// F6 (spike-v1.md, b4-fork:8): the empty result of a resumed conversation is no turn; the
+    /// real turn after it is. `/clear`'s result (b1-main:170) names its local command.
+    #[test]
+    fn an_empty_result_is_no_turn() {
+        let turns = |text: &str| {
+            let mut m = mapper();
+            let mut ended = Vec::new();
+            let mut empty = Vec::new();
+            for l in text.lines() {
+                let r: Value = serde_json::from_str(l).unwrap();
+                if r["dir"] != "out" || !r["line"].is_object() {
+                    continue;
+                }
+                let out = m.map(&r["line"], Timestamp(1));
+                ended.extend(out.events.into_iter().filter(|e| e.kind == EventKind::TurnCompleted));
+                empty.extend(out.signals.into_iter().filter(|s| matches!(s, Signal::EmptyResult { .. })));
+            }
+            (ended, empty)
+        };
+        let (ended, empty) = turns(include_str!("../../../../fixtures/claude/2.1.331/stream/b4-fork.ndjson"));
+        assert!(
+            matches!(&empty[..], [Signal::EmptyResult { total_cost_usd: Some(c), queued: 1 }] if *c > 0.0077),
+            "{empty:?}"
+        );
+        assert_eq!(ended.len(), 1, "the user's turn");
+        assert_eq!(ended[0].payload["numTurns"], 2);
+        let (ended, empty) = turns(include_str!("../../../../fixtures/claude/2.1.331/stream/b1-main.ndjson"));
+        assert!(empty.is_empty(), "/clear is a local command");
+        assert!(ended.iter().any(|e| e.payload["numTurns"] == 0));
+        // A result with an answered message, or with text, is a turn (`/context`).
+        let mut m = mapper();
+        for frame in [
+            json!({ "type": "result", "subtype": "success", "num_turns": 0, "result": "", "user_message_uuids": ["u1"] }),
+            json!({ "type": "result", "subtype": "success", "num_turns": 0, "result": "## Context Usage" }),
+        ] {
+            assert_eq!(kinds(&m.map(&frame, Timestamp(1))), vec![EventKind::TurnCompleted], "{frame}");
+        }
+        let failed = json!({ "type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0, "errors": ["x"] });
+        assert_eq!(kinds(&m.map(&failed, Timestamp(1))), vec![EventKind::TurnFailed]);
     }
 
     /// F5 (spike-v1.md, b1-main:158, b3-background:110): an interrupted turn's `errors` hold an

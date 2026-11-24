@@ -451,8 +451,11 @@ impl Chat {
     /// Runs one turn; `Some(code)` ends the process.
     pub(super) fn turn(&mut self, msg: &Value) -> Option<i32> {
         self.turns_run += 1;
-        self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
         self.session_state("running");
+        if std::mem::take(&mut self.empty_result) {
+            self.emit_empty_result();
+        }
+        self.answering = msg.get("uuid").and_then(Value::as_str).filter(|u| !u.is_empty()).map(str::to_string);
         if let Some(uuid) = self.answering.clone() {
             self.lifecycle(&uuid, "started");
         }
@@ -542,6 +545,21 @@ impl Chat {
             self.session_state("idle");
         }
         code
+    }
+
+    /// What 2.1.331 sends before the first turn of a conversation resumed after background
+    /// work (V1, b4-fork:7-8): an init and a result without a model call, whose count says the
+    /// user's message still waits.
+    fn emit_empty_result(&mut self) {
+        self.emit_init();
+        let mut r = self.result(&Acc::default(), "success", false, "", vec![], Instant::now(), "completed");
+        r["origin"] = json!({ "kind": "task-notification" });
+        r["queued_turn_count"] = json!(1);
+        if let Some(o) = r.as_object_mut() {
+            o.remove("terminal_reason");
+        }
+        emit(&r);
+        log("empty_result", json!({}));
     }
 
     /// `/clear` sent as a message: a `conversation_reset` with a new conversation id, then

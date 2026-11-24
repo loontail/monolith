@@ -156,16 +156,28 @@ struct Fake {
     stdin: Option<ChildStdin>,
     rx: Receiver<Value>,
     seen: Vec<Value>,
-    _tmp: tempfile::TempDir,
+    session: String,
+    tmp: tempfile::TempDir,
 }
 
 impl Fake {
     fn start(extra: &[&str], env: &[(&str, &str)]) -> Fake {
-        let tmp = tempfile::tempdir().unwrap();
+        let session = uuid::Uuid::new_v4().to_string();
+        Fake::spawn(tempfile::tempdir().unwrap(), session, "--session-id", extra, env)
+    }
+
+    /// Ends the process and resumes its conversation; returns the frames so far too.
+    fn resume(mut self, env: &[(&str, &str)]) -> (Vec<Value>, Fake) {
+        self.stdin = None;
+        let seen = self.drain();
+        let (tmp, session) = (std::mem::replace(&mut self.tmp, tempfile::tempdir().unwrap()), self.session.clone());
+        (seen, Fake::spawn(tmp, session, "--resume", &[], env))
+    }
+
+    fn spawn(tmp: tempfile::TempDir, session: String, how: &str, extra: &[&str], env: &[(&str, &str)]) -> Fake {
         let cwd = tmp.path().join("project");
         std::fs::create_dir_all(&cwd).unwrap();
         std::fs::write(cwd.join("README.md"), "one\ntwo\n").unwrap();
-        let session = uuid::Uuid::new_v4().to_string();
         let mut c = Command::new(BIN);
         c.env_clear();
         for k in PASS_ENV {
@@ -182,7 +194,7 @@ impl Fake {
             .envs(env.iter().copied())
             .current_dir(&cwd)
             .args(ARGS)
-            .args(["--session-id", &session, "--model", "haiku"])
+            .args([how, &session, "--model", "haiku"])
             .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -200,7 +212,7 @@ impl Fake {
                 }
             }
         });
-        Fake { child, stdin, rx, seen: Vec::new(), _tmp: tmp }
+        Fake { child, stdin, rx, seen: Vec::new(), session, tmp }
     }
 
     fn send(&mut self, v: Value) {
@@ -272,6 +284,10 @@ impl Fake {
     /// Closes stdin, drains stdout and returns every frame.
     fn finish(mut self) -> Vec<Value> {
         self.stdin = None;
+        self.drain()
+    }
+
+    fn drain(&mut self) -> Vec<Value> {
         let deadline = Instant::now() + WAIT;
         while self.child.try_wait().unwrap().is_none() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
@@ -335,6 +351,19 @@ fn fake() -> Seen {
     c.result();
     c.wait("the agent's end", false, |v| v["subtype"] == "task_notification");
     std::thread::sleep(Duration::from_millis(600));
+    map_frames(&c.finish(), &mut out);
+
+    // A conversation resumed after background work (b4): the empty result before its turn.
+    let mut c = Fake::start(&[], &[]);
+    c.initialize();
+    c.user("hello");
+    c.result();
+    let (seen, mut c) = c.resume(&[("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1")]);
+    map_frames(&seen, &mut out);
+    c.initialize();
+    c.user("again");
+    c.result();
+    c.result();
     map_frames(&c.finish(), &mut out);
 
     // The workflow card (o2), a wakeup and a cron (d1).

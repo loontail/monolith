@@ -154,6 +154,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_CONTROL_DELAY_MS", "<ms>", "0", "structured mode: wait this long before answering set_model, set_permission_mode and apply_flag_settings (a control request stays pending)"),
     knob("FAKE_CLAUDE_CLEAR_ID", "same|other", "other", "structured mode: after `/clear`, later messages carry an id other than conversation_reset's new_conversation_id (other, as 2.1.331) or that one (same)"),
     knob("FAKE_CLAUDE_RENAME", "ok|error", "ok", "structured mode: rename_session is answered {} and a custom-title transcript entry (ok), or with an error response (error)"),
+    knob("FAKE_CLAUDE_RESUME_EMPTY_RESULT", "1", "off", "structured mode: a resumed process reports a background task that did not finish, and an empty result before its first turn (2.1.331 after background work)"),
     knob("FAKE_CLAUDE_CANCEL_ASYNC", "receipt|missed|error", "receipt", "structured mode: cancel_async_message withdraws a queued message ({cancelled: true}, else false), answers false always (missed), or errors (error)"),
 ];
 
@@ -346,6 +347,8 @@ struct Chat {
     live_tasks: Vec<Value>,
     /// Pending wakeups (`wakeup`): they fire while the chat is idle (`work.rs`).
     wakeups: Vec<scenarios::Wakeup>,
+    /// `FAKE_CLAUDE_RESUME_EMPTY_RESULT`: the first turn still owes the empty result.
+    empty_result: bool,
     /// `initialize` declared `perTaskStopAffordance: true`: an interrupt spares background
     /// agents. Without it the interrupt ends them ("fails closed", sdk.d.ts:4982-4984).
     per_task_stop: bool,
@@ -480,6 +483,7 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
         live_tasks: Vec::new(),
         wakeups: Vec::new(),
         per_task_stop: false,
+        empty_result: false,
         clear_id_other: match var("FAKE_CLAUDE_CLEAR_ID").as_deref().map(str::trim) {
             Some("" | "other") | None => true,
             Some("same") => false,
@@ -508,6 +512,13 @@ pub fn run(p: &Parsed, s: Session) -> i32 {
     c.s.fire("SessionStart", extra);
     if c.init_mode == InitMode::Start {
         c.emit_init();
+    }
+    c.empty_result =
+        c.s.source == "resume" && var("FAKE_CLAUDE_RESUME_EMPTY_RESULT").as_deref().map(str::trim) == Some("1");
+    if c.empty_result {
+        // V1 (b4-fork:2): the task the last process left, before the `initialize` reply.
+        c.system(json!({ "subtype": "task_notification", "task_id": "bash_old", "tool_use_id": "toolu_old", "status": "stopped",
+            "output_file": "", "summary": "Background shell command didn't finish before the previous session ended" }));
     }
     loop {
         if let Some(msg) = c.queue.pop_front() {
