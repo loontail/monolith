@@ -2,7 +2,10 @@
   // The confirm Esc and Stop open while background work runs (W2-10; orchestration P0 gap
   // 3): it lists what ends ("Stop also ends 2 background agents") and writes nothing until
   // the user picks Stop all (each listed task's Stop, then the Stop it stood for) or Cancel.
-  // W3-01a replaces the Esc case once `perTaskStopAffordance` lets the interrupt spare them.
+  // W3-01a: with `perTaskStopAffordance` the interrupt spares them, so Esc asks only a
+  // process without it. The Activity tab's and the note's "Stop all" ask here too (`tasks`:
+  // each listed task's Stop, nothing else), and the chat Stop also offers "End process".
+  // `place` is where it renders: above the composer or in the Activity tab.
   import Activity from '@lucide/svelte/icons/activity';
   import AlarmClock from '@lucide/svelte/icons/alarm-clock';
   import Bot from '@lucide/svelte/icons/bot';
@@ -17,19 +20,25 @@
   import type { TaskKind } from '$lib/chat/events';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
+  import type { StopAction } from '$lib/stores/activity.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
-  let { session }: { session: LiveSession } = $props();
+  let { session, place = 'chat' }: { session: LiveSession; place?: 'chat' | 'panel' } = $props();
   const t = i18n.t;
 
   /** Rows shown before "and N more". */
   const SHOWN = 5;
 
-  let confirm = $derived(session.parts.activity.confirm);
+  let open = $derived(session.parts.activity.confirm);
+  let confirm = $derived(open?.place === place ? open : null);
   let agents = $derived(confirm?.tasks.filter((x) => x.kind === 'agent').length ?? 0);
   let count = $derived(confirm?.tasks.length ?? 0);
   let title = $derived.by(() => {
     if (!confirm) return '';
+    if (confirm.action === 'tasks')
+      return count === 1
+        ? t('activity.confirm.title.tasks.one')
+        : t('activity.confirm.title.tasks', { count });
     // "background agents" when every task is one, else "background tasks".
     const total = count + confirm.jobs.length + (confirm.watchers > 0 ? 1 : 0);
     if (total === 0) return t('activity.confirm.title.end');
@@ -39,10 +48,11 @@
         : t('activity.confirm.title.agents', { count: agents });
     return total === 1 ? t('activity.confirm.title.one') : t('activity.confirm.title', { count: total });
   });
-  const BODY: Record<'interrupt' | 'stop' | 'end', MessageKey> = {
+  const BODY: Record<StopAction, MessageKey> = {
     interrupt: 'activity.confirm.body.interrupt',
     stop: 'activity.confirm.body.stop',
     end: 'activity.confirm.body.end',
+    tasks: 'activity.confirm.body.tasks',
   };
   const KIND: Record<TaskKind, MessageKey> = {
     agent: 'activity.kind.agent',
@@ -108,14 +118,14 @@
     class="mb-2 rounded-xl border border-state-error/35 bg-card px-4 py-3"
     role="alertdialog"
     aria-modal="false"
-    aria-labelledby="stop-confirm-title"
-    aria-describedby="stop-confirm-body"
+    aria-labelledby="stop-confirm-title-{place}"
+    aria-describedby="stop-confirm-body-{place}"
     tabindex="-1"
     data-stop-confirm={confirm.action}
     {onkeydown}
   >
-    <p id="stop-confirm-title" class="text-[13.5px] leading-5 font-medium text-foreground">{title}</p>
-    <p id="stop-confirm-body" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
+    <p id="stop-confirm-title-{place}" class="text-[13.5px] leading-5 font-medium text-foreground">{title}</p>
+    <p id="stop-confirm-body-{place}" class="mt-0.5 text-[12.5px] leading-5 text-muted-foreground">
       {t(BODY[confirm.action])}
     </p>
     <ul class="mt-2 flex flex-col gap-1">
@@ -131,7 +141,7 @@
         <li class="text-[12px] text-faint">+{rows.length - SHOWN}</li>
       {/if}
     </ul>
-    {#if confirm.action !== 'interrupt'}
+    {#if confirm.action === 'stop' || confirm.action === 'end'}
       <p class="mt-2 text-[12px] text-faint">{t('activity.confirm.approvals')}</p>
     {/if}
     <div class="mt-3 flex justify-end gap-2">
@@ -144,6 +154,19 @@
       >
         {t('activity.confirm.cancel')}
       </Button>
+      {#if confirm.action === 'stop'}
+        <!-- The process at once instead of after its input closed (STATUS follow-up). -->
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={confirm.busy}
+          title={t('activity.confirm.endNow.hint')}
+          data-end-now
+          onclick={() => void sessions.confirmStop(session.id, true)}
+        >
+          {t('activity.confirm.endNow')}
+        </Button>
+      {/if}
       <Button
         size="sm"
         variant="destructive"

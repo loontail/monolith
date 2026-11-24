@@ -152,7 +152,9 @@ describe('states, refusals and tails (chat-structured.md 5)', () => {
     expect(tailRow(base)).toBeNull();
     expect(tailRow({ ...base, empty: true })).toMatchObject({ tail: 'empty', space: 'none' });
     expect(tailRow({ ...base, state: 'starting' })).toMatchObject({ tail: 'starting' });
-    expect(tailRow({ ...base, state: 'working' })).toMatchObject({ tail: 'working' });
+    // A running turn shows on the activity line above the composer (W3-01a), not as a row.
+    expect(tailRow({ ...base, state: 'working' })).toBeNull();
+    expect(tailRow({ ...base, state: 'idle', turnOpen: true })).toBeNull();
     expect(tailRow({ ...base, state: 'error', running: false })).toMatchObject({ tail: 'error' });
     expect(tailRow({ ...base, running: false, state: 'exited' })).toMatchObject({ tail: 'exited' });
     expect(tailRow({ ...base, refused: true, state: 'error' })).toMatchObject({ tail: 'refusal' });
