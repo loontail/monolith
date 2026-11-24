@@ -1,6 +1,6 @@
 # Extensions: what a chat loaded, per-chat choices and the library
 
-Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b, W4-06 and W4-07 add their parts.
+Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 and W4-07 add their parts.
 
 Owned by W3-02a, W3-02b and W3-02c (`docs/research/discovery-2026-11-22/roadmap.md` §4) and by W4-06 and W4-07 (roadmap §5); W3-02a and W4-06 name this file. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/extensions.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -114,6 +114,76 @@ The sign-in is a terminal of the registry (`TerminalKind::McpSignIn {sessionId, 
 - **Composer chip** (`components/extensions/ExtensionsChip.svelte`, slot `extensions`): shown only when a server failed or needs sign-in, or a plugin failed to load, from data already received (init and earlier answers); it sends nothing and opens the tab.
 - **Policy marks** (C8, read-only): with `mcpRestricted`, the MCP section says "Your organization restricts MCP servers" and servers of the `managed` or `enterprise` source have no Turn off; with `extensionsReadOnly`, plugins and skills say "Managed by your organization", and plugin servers have no Turn off.
 
+## Per-chat choices (W3-02b)
+
+A chat turns extensions off or on for itself only, without editing the user's or the project's files (extensions research §4.1, G7, G14). The choices are restrictions and selections of what the account already has, never allow rules (§4.6 rule 7), and never `--mcp-config`, `--plugin-dir` or `--strict-mcp-config` tricks: a managed value still wins (C8).
+
+### Data
+
+`ExtensionChoices` (`crates/dardanus-core/src/extensions.rs`, specta): `{plugins: {id: bool}, skills: {name: SkillState}, serversOff: {name: project?}, connectorsOff, agentsOff[], outputStyle?}`, kept with the chat's options (`ChatOptions.extensions`, the store's `chat.options.<id>`) and in the chat (`ChatRequest.extensions`, `ChatState.extensions`). `SkillState` is `on | name-only | user-invocable-only | off`. Names are checked to what a settings value or a rule carries (`is_plugin_id`: `name@origin`, not `@inline`; `is_skill_name`: no namespace, since `skillOverrides` does not reach plugin or account skills; `is_server_name`; `is_agent_name`; `is_output_style`), at most 200 per kind. One change is an `ExtensionChange` (`plugin {id, on?}`, `skill {name, state?}`, `server {name, off}`, `connectors {off}`, `agent {name, off}`, `outputStyle {style?}`); `None` drops the chat's entry.
+
+### At every launch (`crate::choices`, `plugin.rs`)
+
+| Choice | Generated `--settings` | Notes |
+|---|---|---|
+| Plugin off / on | `enabledPlugins {"<id>": false \| true}` | `true` only for an id that `claude plugin list --json` (the profile's environment, the chat's folder, under the CLI lock this launch holds) lists as installed now, so nothing is fetched; a skipped one is `pluginChoiceSkipped`. A failed list leaves every `true` out; one that outlives the wait refuses the launch like a slow `auth status` |
+| Bridge entry | `"dardanus-bridge@inline": true` | exactly while the launch passes `--plugin-dir` (ADR 0016, L20) |
+| Skill state | `skillOverrides {name: state}` | |
+| MCP server off | `deniedMcpServers [{serverName}]`; a project server also `disabledMcpjsonServers [name]` | project: the CLI reported source `project` |
+| Account connectors off | `disableClaudeAiConnectors: true` | |
+| Agent off | `permissions.deny += "Agent(<name>)"` | settings only, not `--disallowedTools`; under `allowManagedPermissionRulesOnly` the CLI ignores it, so the UI offers no agent switch there |
+| Output style | `outputStyle` | |
+
+`ALLOWED_SETTINGS_KEYS` lists the new keys; `check_settings` checks each value (`choices::check_choice_value`: Booleans for ids, the bridge entry only `true`, the four skill states, `deniedMcpServers` entries with `serverName` only, `disableClaudeAiConnectors` only `true`) and accepts `Agent(<name>)` deny rules besides the path rules. A test ties the allowlist to the dev scripts' `ForbiddenSettingsKeys` (psm1). A key the CLI does not take makes it say `settings_not_in_effect` for Dardanus's file: the W2-04 watch stops the chat (G13).
+
+### On a click while the chat runs (`structured/choices.rs`, `ChatSession::choose`)
+
+- **Plugins:** `apply_flag_settings {enabledPlugins: <full map>}` (the flag layer is replaced per top-level key; the bridge entry while the process loaded it, `true` only for ids the click's own `plugin list --json` lists), then `reload_plugins {hold_on_cache_impact: true, refuse_if_busy: true}` (`refuse_if_busy` only where `reload_plugins_refuse_if_busy_v1` is offered). An answer with `held: true` is not applied: the result is `applied: "held"` with `cacheImpact {serversAdded, serversRemoved, lspToolChange}` (plugin-authored names, checked, at most 50), and the UI asks "Apply now: the next message re-reads the conversation without cache" (`session_extensions_reload(plugins, hold: false)`, a second click) or "At the next start" (nothing is sent).
+- **Skills:** `apply_flag_settings {skillOverrides: <full map>}`; from the next turn.
+- **MCP servers:** while `MCP_TOGGLE_LIVE` (adapter `structured::MCP_TOGGLE_LIVE`, mirrored by `lib/extensions/model.ts`, a desktop test pins it) the same click also sends W3-02a's `mcp_toggle` and one `mcp_status`. If V2 shows that `mcp_toggle` writes `.claude.json`, the constant goes `false`: the switch then only records the choice for the next start, offered for any row (`rowActions`' `next`), with "Apply now" restarting the chat.
+- **Account connectors, agents, the output style:** next start only. `permissions` is never sent live (it would replace the generated deny rules; `FlagSettings` has typed builders only, a test scans production code).
+- **Policy (C8), refused without a write (`policyLocked`):** plugins and skills under `extensionsReadOnly`; a `managed`/`enterprise` server under `mcpRestricted`, a plugin server under `extensionsReadOnly`; agents under `noRememberRules`.
+- **"Apply now"** (`ChatSession::restart_for_choices`, the restart dialog's click): refused while the chat may not close (`chatBusy`: a turn, a card, background work, W2-03's predicate); otherwise a notice `extensionsRestart` ("Restarting this chat to apply your extension choices. Approvals you gave in this chat will be asked again.", L21), stdin closes, the job ends the process after the grace, and a new launch resumes the conversation (BT-07) with the choices.
+- **Reload** (`reload_extensions`): `reload_plugins` (with the hold from the Reload button), `reload_skills` and `reload_output_styles` on a click. An applied plugin reload and `reload_skills` publish the reply's commands as `commandsChanged`.
+- The process keeps the choices it runs with (`Proc.choices`: the launch's, then what a click applied); `pending` says the chat's choices differ.
+
+### Events
+
+| Kind | Payload | Stored |
+|---|---|---|
+| `extensionChoicesChanged` | `{kind, name?, applied: "now" \| "nextStart" \| "held", choices, pending}` | yes (the UI's choices come from its replay) |
+| `extensionsReloaded` | `{what: "plugins" \| "skills" \| "outputStyles", held?, errorCount?, cacheImpact?, outputStyle?, availableOutputStyles?}` | yes |
+| `warning` `pluginChoiceSkipped` | a plugin turned on is not installed | yes |
+| `notification` `extensionsRestart` | the restart's notice | yes |
+| `processStarted.extensionChoices` | how many choices the launch wrote | (field) |
+
+### IPC (`apps/desktop/src-tauri/src/extensions.rs`; all in `ipc/acl_commands.rs`)
+
+```rust
+#[tauri::command] async fn session_extensions_choose(session_id, change: ExtensionChange) -> ChoiceView
+// {applied, choices, pending, cacheImpact?, skipped[], mcp?}; kept in ChatOptions.extensions.
+#[tauri::command] async fn session_mcp_toggle(session_id, server, enabled) -> ChoiceView
+// The server's per-chat switch (a `server` change); live mcp_toggle behind MCP_TOGGLE_LIVE.
+#[tauri::command] async fn session_extensions_plugins(session_id) -> Vec<InstalledPluginView>
+// {id, name, scope?, version?, enabled, errors}: an open Extensions view's read, once per open;
+// the chat's trusted folder; refused: trustRequired, authStillRunning.
+#[tauri::command] async fn session_extensions_reload(session_id, what: ExtensionReload, hold: bool) -> ReloadView
+#[tauri::command] async fn session_extensions_restart(session_id) -> ()
+```
+
+`plugin list --json` keeps ids, scopes, versions, the enabled flag and an error count; the plugins' `mcpServers` definitions (with env and header values), install paths and notes are dropped unread (C2).
+
+### UI
+
+- **Extensions tab:** a switch per plugin (an id only from the installed list or an earlier choice; the bridge and the organization's plugins have none; a plugin the chat turned off stays listed; installed plugins off in the settings are listed to turn on); "Off in this chat" for a server the chat turned off, also when the CLI no longer reports it, and a switch for the account connectors; a state menu per skill (not plugin or account skills; an off skill stays listed); a switch per agent (none under a rules-only policy, with a note); the output style picker; Reload on plugins, skills and output styles.
+- **Pending bar:** "Some choices apply when this chat starts next. Apply now…" while the running process lacks some choices; Apply now opens the restart dialog (`ChoiceDialogs.svelte`), which carries the approvals sentence; a held reload opens the held dialog.
+- **"new" marks (rule 11):** items the chat's first init in this window did not list, unless a plugin the chat turned on explains them.
+- **Composer chip:** also shown, muted, with the number of the chat's choices.
+
+### fake-claude and dev mocks
+
+fake-claude (`crates/fake-claude/src/chat/extensions.rs`, `src/plugins.rs`; README "Extension choices (W3-02b)"): `plugin list --json` (rich: issue-kit, ship, lint-kit off, broken-kit; an MCP env value it must never see kept), the `--settings` keys above (an unloaded plugin takes its skills, agents, commands, styles and server; a `true` for an id not installed logs `plugin_fetch`), `apply_flag_settings` with the plugin and skill maps, `reload_plugins` (held after the first turn; `FAKE_CLAUDE_RELOAD_HOLD`), `reload_skills`, `reload_output_styles`, `FAKE_CLAUDE_PLUGIN_LIST=refuse|garbage`, `FAKE_CLAUDE_SETTINGS_NOT_IN_EFFECT=key:<name>`. Runtime tests: `crates/runtime-tests/tests/structured_choices.rs`. Dev mocks: `ext-choices`, `ext-held` (with `ext`); snapshot scenarios `ext-choices`, `ext-choices-pending`, `ext-choices-lists`, `ext-restart`, `ext-held`, `ext-choices-policy`, `ext-chip-choices`; live `live-choices`, `live-choices-held`, `live-choices-applied`, `live-choices-restart`, `live-choices-restarted`.
+
 ## The `/` menu (W3-02c)
 
 On W2-07a's ARIA 1.2 combobox (`components/composer/PromptBox.svelte` keeps the keys, the active row and the pick; `components/composer/SlashMenu.svelte` renders; the model is `slashMenu` in `lib/chat/composer.ts`). Nothing new from the runtime: it reads `commandsChanged` (or init's names until that came), init's `terminalSlashCommands` and `skills`.
@@ -156,11 +226,15 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 
 ## Decisions taken here
 
-- **`mcp_toggle` is built before V2.** The live check asks for it, so the row offers "Turn off" with the note "Claude Code may remember this for the project" instead of "Off for this chat". If V2 shows that it persists into `.claude.json`, the action moves to W3-02b's next-start route (a one-line change in `rowActions`).
+- **`mcp_toggle` is built before V2.** The live check asks for it, so the row offers "Turn off" with the note "Claude Code may remember this for the project" instead of "Off for this chat". W3-02b: the switch now also records the chat's choice (`deniedMcpServers` at the next start); the live part stays behind `MCP_TOGGLE_LIVE` (Rust and `model.ts`). If V2 shows that `mcp_toggle` persists into `.claude.json`, set both to `false` (`rowActions`' `next` then offers the switch as the next-start route).
 - **A click restarts the open view's schedule.** After Turn off, Reconnect or a sign-in, servers often report `pending` again; the open view reads at 2, 5 and 15 s after the click, bounded like an open.
 - **`mcpStatusChanged` is stored only when the rows change.** The event time is the "as of"; an unchanged answer publishes nothing.
 - **The reserved kind keeps its name** `sessionCatalogChanged` (the roadmap says `sessionCatalog`).
-- **Hooks read from files** (roadmap "In") are not built: the trust gate already lists a folder's hooks before a launch; the tab can list them with W3-02b.
+- **Hooks read from files** (roadmap "In") are not built: the trust gate already lists a folder's hooks before a launch. W3-02b did not add them either (not in its "In").
+- **W3-02b: the installed list is read when the tab opens, once per open** (`plugin list --json` is a CLI subcommand, not a control request, run under the profile's CLI lock): the switches need the ids, and a plugin is turned on only when the CLI lists it.
+- **W3-02b: agents' deny rules go in the settings file only**, not on the `--disallowedTools` command line: under `allowManagedPermissionRulesOnly` the organization keeps permission rules to itself (C8), so the UI offers no agent switch there instead of working around it.
+- **W3-02b: "Apply now" restarts at once** (the roadmap's "restarts on a click through the transparent resume"), not at the next message like the bypass opt-in; it is refused while the chat is busy.
+- **W3-02b: a held reload's "At the next start" sends nothing more.** The flag layer already has the new map; the running process keeps its plugins until a reload or its next start.
 - **Instructions** (memory files) stay in the Usage tab (W3-05), which has them with tokens.
 - **W3-02c: recents are per window, recorded on send.** `localStorage`, not the settings store: a convenience like the sidebar's expansions; a pick that is not sent does not count.
 - **W3-02c: the 200-row cap stands in for a virtual list** (the roadmap's risk "virtualize above 200 rows"): the menu never renders more than 200 rows.
@@ -171,3 +245,4 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 
 - Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route.
 - `mcp_status` shapes for raw clients, `liveReply`, the name normalization of qualified tool names, and `claude mcp login` in browser mode (V2).
+- W3-02b (V2): `enabledPlugins` through `apply_flag_settings` plus `reload_plugins` (the `held` and `cache_impact` shapes, the wire field names), the label and start behaviour of a `deniedMcpServers` entry from `--settings`, `skillOverrides` timing, the `reload_skills` and `reload_output_styles` responses, and the `settings_not_in_effect` text for a refused key.
