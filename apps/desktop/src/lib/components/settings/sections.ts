@@ -3,6 +3,7 @@
 // and its id and label there.
 
 import FolderOpen from '@lucide/svelte/icons/folder-open';
+import Braces from '@lucide/svelte/icons/braces';
 import Info from '@lucide/svelte/icons/info';
 import MessageSquare from '@lucide/svelte/icons/message-square';
 import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -17,6 +18,7 @@ import AboutSection from './AboutSection.svelte';
 import ChatsSection from './ChatsSection.svelte';
 import CliSection from './CliSection.svelte';
 import GeneralSection from './GeneralSection.svelte';
+import LanguagesSection from './languages/LanguagesSection.svelte';
 import ProjectsSection from './ProjectsSection.svelte';
 import TerminalSection from './TerminalSection.svelte';
 
@@ -53,6 +55,11 @@ export const SETTINGS_SECTION_VIEWS: Readonly<Record<SettingsSection, SettingsSe
     icon: SquareTerminal,
     heading: { title: 'settings.commandLine', body: 'settings.cli.body' },
     component: CliSection,
+  },
+  languageServers: {
+    icon: Braces,
+    heading: { title: 'lsp.section', body: 'lsp.section.body' },
+    component: LanguagesSection,
   },
   about: { icon: Info, component: AboutSection },
 };

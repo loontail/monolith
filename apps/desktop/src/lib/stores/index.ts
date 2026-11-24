@@ -2,6 +2,8 @@
 
 import { i18n } from '$lib/i18n/index.svelte';
 import { api } from '$lib/ipc/client';
+import { lspPort } from '$lib/lsp/port';
+import { LspPromptStore, LspStore } from '$lib/lsp/store.svelte';
 import { runtime } from '$lib/runtime';
 import { AccountsStore, CliStore } from './accounts.svelte';
 import { AppStore } from './app.svelte';
@@ -34,6 +36,9 @@ export const sessions = new SessionsStore(runtime, {
 export const accounts = new AccountsStore(runtime, app, notices, i18n.t);
 export const cli = new CliStore(runtime);
 export const policy = new PolicyStore(runtime);
+/** Language servers (W4-12): Settings › Language servers and the first-open prompt. */
+export const lsp = new LspStore(lspPort, (kind, text) => notices.push(kind, text), i18n.t);
+export const lspPrompts = new LspPromptStore(lspPort, lsp);
 export const worktrees = new WorktreesStore(runtime, {
   start: (request) => sessions.start(request),
   askTrust: (projectId, then, resume) => sessions.askTrust(projectId, then, resume),

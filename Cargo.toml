@@ -20,6 +20,7 @@ dardanus-bridge = { path = "crates/dardanus-bridge" }
 dardanus-adapter-claude = { path = "crates/dardanus-adapter-claude" }
 dardanus-git = { path = "crates/dardanus-git" }
 dardanus-workspace = { path = "crates/dardanus-workspace" }
+dardanus-lsp-manager = { path = "crates/dardanus-lsp-manager" }
 
 # Shell (brief 7, 12.4: exact pins; keep tauri, @tauri-apps/api and @tauri-apps/cli on 2.12)
 tauri = { version = "=2.12.7", features = [] }
@@ -73,6 +74,23 @@ csv = "1.4.0"
 memchr = "2.8.3"
 infer = { version = "0.22.0", default-features = false, features = ["alloc"] }
 resvg = { version = "0.50.0", default-features = false }
+# The language-server manager (W4-12, ADR 0014): HTTPS over the OS TLS stack (SChannel through
+# native-tls; no webpki root bundle, no C build), no cookies, no gzip, redirects handled by the
+# manager itself; zip and tar.gz extraction with deflate only; the embedded TOML catalog; zls's
+# minisign signatures.
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no-default"] }
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2"] }
+tar = { version = "0.4.46", default-features = false }
+flate2 = "1.1.11"
+toml = { version = "1.2.2", default-features = false, features = ["std", "serde", "parse"] }
+minisign-verify = "0.3.0"
+base64 = "0.23.1"
+# Test-only TLS for the manager's fixture HTTPS server (dev-dependencies; never shipped).
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
+# Test-only minisign signatures (Ed25519 over BLAKE2b-512) for the manager's fixture releases.
+ring = "0.17.14"
+blake2 = "0.11.0"
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses (brief 7).
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [

@@ -28,20 +28,27 @@ pub fn ui_webview_dir(paths: &Paths) -> PathBuf {
     paths.root.join("webview")
 }
 
+/// The language-server store (W4-12, ADR 0014): downloaded servers, their install records
+/// and the user's choices. Proposed for `dardanus_core::Paths`.
+pub fn lsp_dir(paths: &Paths) -> PathBuf {
+    paths.root.join("lsp")
+}
+
 /// Every folder the app uses.
 pub fn all_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = vec![paths.root.clone()];
     dirs.extend(paths.protected_dirs());
-    dirs.extend([paths.shadow(), paths.bin(), paths.logs(), ui_webview_dir(paths)]);
+    dirs.extend([paths.shadow(), paths.bin(), paths.logs(), ui_webview_dir(paths), lsp_dir(paths)]);
     dirs
 }
 
 /// Folders that get the protected DACL: the brief 9.4 list plus the UI webview data and
-/// the logs, which 9.5 also treats as sensitive, and `bin\`, which holds the relay every
-/// session runs. (Proposed for `Paths::protected_dirs`.)
+/// the logs, which 9.5 also treats as sensitive, `bin\`, which holds the relay every
+/// session runs, and `lsp\`, which holds the language servers Dardanus starts (ADR 0014).
+/// (Proposed for `Paths::protected_dirs`.)
 pub fn protected_dirs(paths: &Paths) -> Vec<PathBuf> {
     let mut dirs = paths.protected_dirs();
-    dirs.extend([ui_webview_dir(paths), paths.logs(), paths.bin()]);
+    dirs.extend([ui_webview_dir(paths), paths.logs(), paths.bin(), lsp_dir(paths)]);
     dirs
 }
 
@@ -113,8 +120,10 @@ mod tests {
         {
             assert!(dirs.contains(&dir), "{} missing", dir.display());
         }
-        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 3);
+        assert_eq!(protected_dirs(&paths).len(), paths.protected_dirs().len() + 4);
         assert!(protected_dirs(&paths).contains(&paths.logs()));
+        assert!(protected_dirs(&paths).contains(&lsp_dir(&paths)), "the language-server store (ADR 0014)");
+        assert!(dirs.contains(&lsp_dir(&paths)));
         assert!(protected_dirs(&paths).contains(&ui_webview_dir(&paths)), "the webview data folder");
         assert!(protected_dirs(&paths).contains(&paths.bin()));
     }
