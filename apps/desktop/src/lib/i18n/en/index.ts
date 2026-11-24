@@ -14,6 +14,7 @@ import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
+import { editor } from './editor';
 import { extensions } from './extensions';
 import { home } from './home';
 import { layout } from './layout';
@@ -54,6 +55,7 @@ export const EN_AREAS = {
   branch,
   terminal,
   layout,
+  editor,
   lsp,
   previews,
   permissions,

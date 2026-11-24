@@ -61,6 +61,14 @@
   --syn-meta: #6b6b6b;
   --syn-comment: #8a8a8a;
 
+  /* The editor (W3-14): selection, the active line, matches and the line a link opened. */
+  --editor-selection: rgb(29 99 201 / 18%);
+  --editor-line: rgb(0 0 0 / 3%);
+  --editor-match: rgb(0 0 0 / 7%);
+  --editor-find: rgb(245 165 36 / 24%);
+  --editor-find-current: rgb(245 165 36 / 50%);
+  --editor-flash: rgb(245 165 36 / 18%);
+
   --state-working: #0a0a0a;
   --state-attention: #b76e00;
   --state-error: #d92d20;
@@ -125,6 +133,13 @@
   --syn-variable: #e8b7d8;
   --syn-meta: #9a9a9a;
   --syn-comment: #6e6e6e;
+
+  --editor-selection: rgb(140 194 255 / 20%);
+  --editor-line: rgb(255 255 255 / 3%);
+  --editor-match: rgb(255 255 255 / 8%);
+  --editor-find: rgb(245 165 36 / 22%);
+  --editor-find-current: rgb(245 165 36 / 45%);
+  --editor-flash: rgb(245 165 36 / 16%);
 
   --state-working: #fafafa;
   --state-attention: #f5a524;

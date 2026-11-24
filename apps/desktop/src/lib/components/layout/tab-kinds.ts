@@ -5,9 +5,9 @@
 
 import type { Component } from 'svelte';
 import type { TabKind, TabRef } from '$lib/layout/tabs';
+import EditorTab from '../workspace/EditorTab.svelte';
 import ChatTabView from './ChatTabView.svelte';
 import DiffTabView from './DiffTabView.svelte';
-import FileTabView from './FileTabView.svelte';
 import PlaceholderTabView from './PlaceholderTabView.svelte';
 import PreviewTab from '../workspace/PreviewTab.svelte';
 
@@ -19,7 +19,8 @@ export interface TabViewProps {
 
 export const CENTER_TAB_VIEWS: Readonly<Record<TabKind, Component<TabViewProps>>> = {
   chat: ChatTabView,
-  file: FileTabView,
+  // W3-14: the editor (CodeMirror, in its own chunk).
+  file: EditorTab,
   // W3-06b: images, media, Markdown, JSON, CSV, large texts and hex (lazy viewers).
   preview: PreviewTab,
   diff: DiffTabView,

@@ -110,8 +110,12 @@ const EXTERNAL = new Set([
   'midi',
 ]);
 
-/** A text above this opens in the large-text viewer instead of the file tab. */
-export const LARGE_TEXT = 4 * 1024 * 1024;
+/**
+ * A text above this opens in the large-text viewer instead of the file tab. W3-14's editor
+ * takes text up to 20 MiB (its plain band above 5 MB; ide-program W3-14 "Size bands"), so
+ * the two meet at its limit (`EDIT_MAX_BYTES` in lib/workspace/editor/setup.ts).
+ */
+export const LARGE_TEXT = 20 * 1024 * 1024;
 
 export function extensionOf(name: string): string {
   const base = name.split(/[\\/]/u).pop() ?? '';

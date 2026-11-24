@@ -476,6 +476,14 @@ export const commands = {
 	fsResolve: (scope: WsScope, paths: string[], options?: InvokeOptions) => typedError<(RootPath | null)[], CommandError_Serialize>(__TAURI_INVOKE("fs_resolve", { scope, paths }, options)),
 	/**  A text file (up to 64 MiB), decoded; `encoding` (a WHATWG label) forces one. */
 	fsReadText: (root: RootId, path: string, encoding: string | null, options?: InvokeOptions) => typedError<TextFile_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_read_text", { root, path, encoding }, options)),
+	/**
+	 *  A text file for the editor (W3-14) in one raw body: a little-endian `u32` length, that
+	 *  many bytes of JSON (`{ meta, version, access }`), then the text as UTF-8. The text never
+	 *  goes through JSON, so a 5 MB file opens as fast in a debug build as in a release (the
+	 *  JSON path costs about 30 ms per MB there). `max_bytes` refuses larger files with
+	 *  `tooLarge` before reading them.
+	 */
+	fsOpenText: (root: RootId, path: string, encoding: string | null, maxBytes: number | null, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_open_text", { root, path, encoding, maxBytes }, options)),
 	/**  Up to 4 MiB from `offset` (fewer at the end of the file), raw. */
 	fsReadRange: (root: RootId, path: string, offset: number, len: number, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("fs_read_range", { root, path, offset, len }, options)),
 	/**  Indexes a large text's lines (a 1 GB log in well under a second). */
@@ -496,6 +504,30 @@ export const commands = {
 	 *  `executable`: offer Explorer). Called only from the user's click.
 	 */
 	openExternal: (root: RootId, path: string, target: ExternalTarget, line: number | null, column: number | null, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_external", { root, path, target, line, column }, options)),
+	/**
+	 *  Whether the editor may save the file: writable, read-only by its attribute (a save asks
+	 *  first), in a read-only root, view-only (it changes what Claude runs), or reached through
+	 *  a link (writes never pass links).
+	 */
+	fsAccess: (root: RootId, path: string, options?: InvokeOptions) => typedError<FileAccess, CommandError_Serialize>(__TAURI_INVOKE("fs_access", { root, path }, options)),
+	/**
+	 *  Saves `text` with the file's encoding and BOM, line breaks exactly as the text carries
+	 *  them. `expected` is the version the text was edited from (null: the file must not exist);
+	 *  another version on disk is `conflict` and nothing is written. `overwriteReadOnly` only
+	 *  after the user agreed to overwrite a read-only file. Returns the version now on disk.
+	 */
+	fsWriteText: (root: RootId, path: string, text: string, encoding: SaveEncoding, expected: FileVersion_Deserialize | null, overwriteReadOnly: boolean, options?: InvokeOptions) => typedError<FileVersion_Serialize, CommandError_Serialize>(__TAURI_INVOKE("fs_write_text", { root, path, text, encoding, expected, overwriteReadOnly }, options)),
+	/**  New File or New Folder (`exists` when the name is taken). */
+	fsCreate: (root: RootId, path: string, isDir: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_create", { root, path, isDir }, options)),
+	/**  Rename, or move inside the root (`exists` when the target is taken). */
+	fsRename: (root: RootId, from: string, to: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_rename", { root, from, to }, options)),
+	/**  Duplicate a file (`exists` when the target is taken). */
+	fsCopy: (root: RootId, from: string, to: string, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_copy", { root, from, to }, options)),
+	/**
+	 *  Moves files and folders to the Recycle Bin in one operation (Explorer's Undo brings them
+	 *  back); refused on a volume without one. The UI confirms first.
+	 */
+	fsTrash: (root: RootId, paths: string[], options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("fs_trash", { root, paths }, options)),
 	/**  The shells installed for the user, and the default one (reads only). */
 	shellsDetect: (options?: InvokeOptions) => typedError<ShellsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("shells_detect", undefined, options)),
 	/**
@@ -1138,6 +1170,25 @@ export type Event_Serialize = {
 /**  Where to open a file. */
 export type ExternalTarget = "vscode" | "cursor" | "zed" | "explorer" | "default";
 
+/**  Whether the editor may save a file (W3-14), as the write path would decide it. */
+export type FileAccess = 
+/**  Saves go through. */
+"writable" | 
+/**  The read-only attribute is set: a save asks first. */
+"readOnlyAttribute" | 
+/**  The root is read-only (attachments, a picked file). */
+"readOnlyRoot" | 
+/**
+ *  The file changes what Claude runs (`.mcp.json`, `.claude/settings*.json`, managed
+ *  settings): it is never written here.
+ */
+"viewOnly" | 
+/**
+ *  The file is reached through a symbolic link or a junction. Writes never pass through
+ *  links, so it opens read-only.
+ */
+"linked";
+
 /**
  *  What a file looks like to the viewers (ide §9). Decided from the name; `fs_stat` sniffs
  *  the first bytes of names it does not know.
@@ -1369,12 +1420,18 @@ export type FsErrorCode =
  *  The UI does not say which.
  */
 "denied" | "notFound" | 
-/**  The file changed since the version the caller holds (W4-02). */
+/**  The file changed since the version the caller holds (W3-14's version-checked write). */
 "conflict" | "tooLarge" | 
 /**  Not text. */
 "binary" | 
 /**  Another program holds the file without sharing it. */
 "inUse" | 
+/**  The read-only attribute is set: a save asks first, then passes `overwriteReadOnly`. */
+"readOnly" | 
+/**  The text has characters the file's encoding cannot store; nothing was written. */
+"lossy" | 
+/**  The target of a create, rename or copy exists already. */
+"exists" | 
 /**  The request itself is malformed (an unknown root, a bad range, an unknown encoding). */
 "invalid" | 
 /**  The system call failed for another reason. */
@@ -2745,6 +2802,17 @@ export type RuntimeWarning_Serialize = {
 	code: string,
 	/**  Names or paths only, never values. */
 	detail: string | null,
+};
+
+/**
+ *  How a save encodes the text (W3-14): the encoding and BOM a read reported in its
+ *  [`TextMeta`]. Line breaks are not part of it: a save writes them exactly as the text
+ *  carries them.
+ */
+export type SaveEncoding = {
+	/**  A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …). */
+	encoding: string,
+	bom: boolean,
 };
 
 /**  One attachment as the UI sends it. */
