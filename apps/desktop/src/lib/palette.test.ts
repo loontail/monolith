@@ -15,6 +15,7 @@ import {
   parseHex,
   readable,
   REFS,
+  terminalFindTheme,
   terminalSearch,
   terminalTheme,
   toHex,
@@ -106,6 +107,46 @@ describe('the copy of the tokens', () => {
 
   it('leaves no token of one theme out of the other', () => {
     expect(Object.keys(THEMES.light).sort()).toEqual(Object.keys(THEMES.dark).sort());
+  });
+});
+
+// The PDF and model pages have their own origin (src-viewers/): they hold copies.
+describe('the viewer pages', () => {
+  const page = (path: string) => readFileSync(new URL(`../../src-viewers/${path}`, import.meta.url), 'utf8');
+  const COPIES: Readonly<Record<string, string>> = {
+    bg: 'ground',
+    panel: 'card',
+    line: 'line',
+    text: 'fg-muted',
+    accent: 'fg',
+    strong: 'fg',
+    thumb: 'thumb',
+    'thumb-hover': 'thumb-hover',
+  };
+
+  it.each(['pdf/viewer.css', 'model/style.css'])('%s has the app’s colours', (path) => {
+    const sheet = page(path).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [theme, selector] of [
+      ['dark', ':root'],
+      ['light', ":root[data-theme='light']"],
+    ] as const) {
+      const copies = block(selector, sheet);
+      expect(Object.keys(copies)).toHaveLength(7);
+      for (const [name, value] of Object.entries(copies))
+        expect(value, `--${name} (${theme})`).toBe(THEMES[theme][COPIES[name] as string]);
+    }
+  });
+
+  it('paint a model’s ground and grid in them', () => {
+    const source = page('model/viewer.ts');
+    for (const theme of themes) {
+      const [, ...values] =
+        new RegExp(String.raw`${theme}: \{ back: 0x(\w+), grid: 0x(\w+), main: 0x(\w+) \}`).exec(source) ??
+        [];
+      expect(values.map((v) => `#${v}`)).toEqual(
+        ['ground', 'line', 'line-strong'].map((name) => THEMES[theme][name]),
+      );
+    }
   });
 });
 
@@ -237,6 +278,22 @@ describe('the terminal', () => {
       for (const value of Object.values(t))
         expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\(\d+, \d+, \d+, [0-9.]+\))$/);
       for (const value of Object.values(terminalSearch(theme))) expect(value).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it('draws find’s current match, its selection, in that match’s colour', () => {
+    for (const theme of themes) {
+      const { matchBackground, activeMatchBackground } = terminalSearch(theme);
+      const current = {
+        selectionBackground: activeMatchBackground,
+        selectionInactiveBackground: activeMatchBackground,
+        selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
+      };
+      expect(terminalFindTheme(theme)).toEqual({ ...terminalTheme(theme), ...current });
+      const on = rgb(activeMatchBackground);
+      expect(contrast(rgb(current.selectionForeground), on)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(TOKENS[theme].fg), rgb(matchBackground as string))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(on, rgb(TOKENS[theme].side))).toBeGreaterThan(1.3);
     }
   });
 

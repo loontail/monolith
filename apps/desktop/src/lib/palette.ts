@@ -215,6 +215,20 @@ export function terminalSearch(theme: Theme): ISearchDecorationOptions {
       };
 }
 
+/**
+ * The terminal's colours while find is open. The current match is the terminal's selection, which
+ * xterm draws over every match: it gets the current match's ground, and text that reads on it.
+ */
+export function terminalFindTheme(theme: Theme): ITheme {
+  const current = terminalSearch(theme).activeMatchBackground;
+  return {
+    ...terminalTheme(theme),
+    selectionBackground: current,
+    selectionInactiveBackground: current,
+    selectionForeground: theme === 'dark' ? '#000000' : TOKENS.light.fg,
+  };
+}
+
 /** The size and line of code by text size, in CSS pixels (tokens `--fs-code`, `--lh-code`). */
 export function codeMetrics(size: TextSize): { fontSize: number; lineHeight: number } {
   if (size === 'small') return { fontSize: 12, lineHeight: 20 };

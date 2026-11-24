@@ -1,6 +1,6 @@
 /* The PDF viewer page (W4-01). A file, not an inline <style>: the page's CSP allows inline
    styles, but nothing here needs them. Colours follow the app's themes, Black and Fog
-   (src/styles/tokens.css: ground, card, line, muted text, text). */
+   (src/styles/tokens.css: ground, card, line, muted text, text, thumb; palette.test.ts). */
 
 :root {
   --bg: #000000;
@@ -8,6 +8,8 @@
   --line: #232323;
   --text: #b0b0b0;
   --accent: #f5f5f5;
+  --thumb: rgb(255 255 255 / 18%);
+  --thumb-hover: rgb(255 255 255 / 30%);
   color-scheme: dark;
 }
 
@@ -17,6 +19,8 @@
   --line: #d0d6db;
   --text: #48515a;
   --accent: #14181c;
+  --thumb: rgb(0 0 0 / 20%);
+  --thumb-hover: rgb(0 0 0 / 34%);
   color-scheme: light;
 }
 
@@ -30,6 +34,29 @@ body {
     12px/1.4 system-ui,
     sans-serif;
   color: var(--text);
+}
+
+/* The app's scroll bars (src/styles/theme.css). */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--thumb-hover);
+  background-clip: padding-box;
 }
 
 #viewerContainer {

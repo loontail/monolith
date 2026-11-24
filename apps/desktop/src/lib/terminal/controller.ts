@@ -51,7 +51,7 @@ export class TerminalController {
   #unlisten: (() => void) | null = null;
   #unlook: () => void;
   #search: SearchAddon | null = null;
-  /** What the find bar looks for now; its matches are drawn in the theme's colours. */
+  /** What find looks for now, empty when it is closed. */
   #query = '';
   #fit = new FitAddon();
   #opened = false;
@@ -142,13 +142,22 @@ export class TerminalController {
   /** The app's theme, text size or code font changed: the open terminal follows. */
   #relook(): void {
     if (this.#disposed) return;
-    const next = terminalLook();
+    const next = terminalLook(this.#query !== '');
     const { fontFamily, fontSize } = this.term.options;
     Object.assign(this.term.options, next);
     if (next.fontFamily !== fontFamily || next.fontSize !== fontSize) this.#measureAgain();
-    // Drawn again in the new colours, without moving to the next match.
-    if (this.#query) this.#search?.findNext(this.#query, { ...findOptions(), incremental: true });
+    if (this.#query) {
+      // The matches' marks carry their colours: they are made again, at the match find is at.
+      this.#search?.clearDecorations();
+      this.#search?.findNext(this.#query, findOptions());
+    }
     this.fit();
+  }
+
+  #setQuery(query: string): void {
+    const toggled = (query !== '') !== (this.#query !== '');
+    this.#query = query;
+    if (toggled) this.term.options.theme = terminalLook(query !== '').theme;
   }
 
   /**
@@ -242,14 +251,15 @@ export class TerminalController {
   /** Finds `query` in the scrollback, forwards or backwards; false when it is not there. */
   find(query: string, backwards = false): boolean {
     if (!this.#search || this.#disposed || query === '') return false;
-    this.#query = query;
+    this.#setQuery(query);
     return backwards
       ? this.#search.findPrevious(query, findOptions())
       : this.#search.findNext(query, findOptions());
   }
 
   clearFind(): void {
-    this.#query = '';
+    if (this.#disposed) return;
+    this.#setQuery('');
     this.#search?.clearDecorations();
     this.term.clearSelection();
   }

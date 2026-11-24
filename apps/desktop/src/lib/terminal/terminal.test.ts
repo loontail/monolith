@@ -7,7 +7,7 @@ import {
   MAX_WRITE_BYTES,
   PENDING_LIMIT,
 } from '$lib/runtime/terminal';
-import { terminalSearch, terminalTheme } from '$lib/palette';
+import { terminalFindTheme, terminalSearch, terminalTheme } from '$lib/palette';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { MAX_FRAME_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
@@ -230,6 +230,7 @@ describe('the look', () => {
       fontSize: 13.5,
     });
     expect(findOptions()).toEqual({ decorations: terminalSearch('light') });
+    expect(terminalLook(true).theme).toEqual(terminalFindTheme('light'));
     // A bigger text fits fewer cells.
     expect(sizeFor(900, 400)).toEqual({ cols: 108, rows: 16 });
     apply(NORMAL);

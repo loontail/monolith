@@ -4,17 +4,17 @@
 
 import type { ISearchOptions } from '@xterm/addon-search';
 import type { ITerminalOptions } from '@xterm/xterm';
-import { codeMetrics, terminalSearch, terminalTheme } from '$lib/palette';
+import { codeMetrics, terminalFindTheme, terminalSearch, terminalTheme } from '$lib/palette';
 import { codeFamily, lookNow } from '$lib/theme.svelte';
 
 /** Lines kept above the screen (memory is bounded by this, brief 11). */
 export const SCROLLBACK = 10_000;
 
-/** What follows the app's look. */
-export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
+/** What follows the app's look; `finding` while find is open. */
+export function terminalLook(finding = false): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
   const { theme, textSize, codeFont } = lookNow();
   return {
-    theme: terminalTheme(theme),
+    theme: finding ? terminalFindTheme(theme) : terminalTheme(theme),
     fontFamily: codeFamily(codeFont),
     fontSize: codeMetrics(textSize).fontSize,
   };
@@ -36,6 +36,8 @@ export const TERMINAL_OPTIONS: ITerminalOptions = {
   macOptionIsMeta: false,
   rightClickSelectsWord: false,
   drawBoldTextInBrightColors: false,
+  // The app's scroll bar is 8 px wide (styles/editor.css); find's matches are marked on it.
+  overviewRuler: { width: 8 },
   // Text a program draws in a colour too close to its ground is moved until it reads.
   minimumContrastRatio: 4.5,
 };

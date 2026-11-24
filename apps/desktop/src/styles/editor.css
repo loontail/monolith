@@ -23,6 +23,16 @@
 .monolith-terminal .xterm:focus-within {
   outline: none;
 }
+/* xterm.js draws its own scroll bar: the app's (theme.css), with find's matches under it. */
+.monolith-terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box !important;
+}
+.monolith-terminal .xterm .xterm-decoration-overview-ruler {
+  top: 12px;
+  right: 12px;
+}
 
 /* Compare: the arrows that take a change from the disk stand between the two editors. */
 .cm-merge-revert button {
