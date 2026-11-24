@@ -57,6 +57,9 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
     expect(shortcutFor(ctrl('PageDown'))).toBe('nextTab');
     expect(shortcutFor(ctrl('PageUp'))).toBe('prevTab');
     expect(shortcutFor(ctrl('KeyW'))).toBe('closeTab');
+    // W3-14: Ctrl+S saves the file tab on screen; a focused shell keeps it.
+    expect(shortcutFor(ctrl('KeyS'))).toBe('save');
+    expect(shortcutFor(ctrl('KeyS'), true)).toBeNull();
     expect(shortcutFor(ctrl('F4'))).toBe('closeTab');
     expect(shortcutFor(ctrl('KeyT', { shiftKey: true }))).toBe('reopenTab');
     expect(shortcutFor(ctrl('Digit1'))).toBe('chatTab');
@@ -89,7 +92,6 @@ describe('the layout chords (W3-13 phase B, ide-layout.md §11)', () => {
       'KeyH',
       'KeyD',
       'Slash',
-      'KeyS',
       'KeyP',
     ])
       expect(shortcutFor(ctrl(code)), code).toBeNull();

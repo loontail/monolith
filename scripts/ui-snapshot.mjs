@@ -147,6 +147,38 @@ const openLiveChat = async (page, worktree) => {
   await (worktree ? rows.filter({ has: glyph }) : rows.filter({ hasNot: glyph })).first().click();
   await pause(page, 2500);
 };
+/**
+ * W4-04: the home composer of UI_SNAPSHOT_PROJECT's project (its name is the folder's), then
+ * the context panel's Git view (Ctrl+Shift+G). Nothing is typed or sent.
+ */
+const openGitPanel = async (page) => {
+  const folder = process.env.UI_SNAPSHOT_PROJECT;
+  if (!folder) throw new Error('set UI_SNAPSHOT_PROJECT to a scratch folder with repositories');
+  const name = folder.split('\\').pop();
+  const row = page.getByRole('button', { name, exact: true });
+  await row.hover();
+  await page.getByRole('button', { name: `New chat in ${name}` }).click();
+  await pause(page, 1200);
+  // Git is listed once the project's repositories are known (the first ask lists them).
+  const panel = page.locator('[data-git-panel] [data-git-repo]').first();
+  for (let i = 0; i < 20 && !(await panel.isVisible().catch(() => false)); i++) {
+    await page.keyboard.press('Control+Shift+KeyG');
+    await pause(page, 1000);
+  }
+  await panel.waitFor({ timeout: 30_000 });
+  await pause(page, 800);
+};
+/** Shows the Windows user name as `user` in the page's text and tooltips (committed pictures). */
+const redactUser = async (page) => {
+  const name = process.env.USERNAME;
+  if (!name) return;
+  await page.evaluate((user) => {
+    const swap = (s) => s.split(user).join('user');
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue?.includes(user)) n.nodeValue = swap(n.nodeValue);
+    for (const el of document.querySelectorAll('[title]')) el.setAttribute('title', swap(el.getAttribute('title') ?? ''));
+  }, name);
+};
 const openModeMenu = async (page) => {
   await pause(page, 500);
   await page.getByRole('button', { name: /^Permission mode:/ }).click();
@@ -210,6 +242,13 @@ const attachImage = async (page) => {
 /** Scrolls the first element matching `selector` to the top of its scroll box. */
 const scrollToTop = async (page, selector) => {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await pause(page, 300);
+};
+/** Folds the context panel's project section, so the chat section has its height (W3-02b). */
+const foldProject = async (page) => {
+  await pause(page, 1400);
+  const fold = page.locator('[data-panel-section="project"] button[aria-expanded="true"]').first();
+  if ((await fold.count()) > 0) await fold.click();
   await pause(page, 300);
 };
 const startFromHome = async (page, text, wait) => {
@@ -958,6 +997,36 @@ const SCENARIOS = {
     await pause(page, 3000);
   }),
   'ext-chip': mock('demo,ext,open:m1', (page) => pause(page, 900)),
+  // W3-02b: per-chat choices (dev mocks): the switches with the installed list, choices that
+  // wait for the next start (the pending bar), the restart dialog, a held plugin reload, the
+  // organization's policy (no switches). The project section is folded so the Extensions
+  // tab has the panel's height.
+  'ext-choices': mock('demo,ext,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-choices-pending': mock('demo,ext,ext-choices,open:m1,panel:extensions', (page) => foldProject(page)),
+  'ext-choices-lists': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="agents"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
+  'ext-restart': mock('demo,ext,ext-choices,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 500);
+  }),
+  'ext-held': mock('demo,ext,ext-held,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 800);
+  }),
+  'ext-choices-policy': mock('demo,ext,ext-policy,open:m1,panel:extensions', async (page) => {
+    await foldProject(page);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
+  }),
   'ext-popover': mock('demo,ext,ext-status,open:m1', async (page) => {
     await pause(page, 900);
     await page.locator('[data-session-trigger]').click();
@@ -1305,11 +1374,12 @@ const SCENARIOS = {
     await pause(page, 500);
   }),
 
-  // Managed policy (docs/design/policy.md): the title-bar and account-row badges, Auto off by
-  // policy, a card without the options that save rules, and the version block.
+  // Managed policy (docs/design/policy.md): the status-bar (W3-11; the title bar's before) and
+  // account-row badges, Auto off by policy, a card without the options that save rules, and
+  // the version block.
   'policy-badge': mock('policy,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-mode-menu': mock('policy,open:m1', async (page) => {
@@ -1331,10 +1401,29 @@ const SCENARIOS = {
   }),
   'policy-unknown': mock('policy-unknown,open:m1', async (page) => {
     await pause(page, 400);
-    await page.locator('header [data-policy-badge]').click();
+    await page.locator('footer [data-policy-badge]').click();
     await pause(page);
   }),
   'policy-blocked': mock('policy-blocked,open:m3', (page) => typeInComposer(page, 'Continue')),
+
+  // Attention (W3-11, docs/design/attention.md): the status bar with the accounts' limits and
+  // sign-in expiry, running work, the policy badge and "CLI updated · re-verify"; an account's
+  // popover; the CLI note; Settings › Notifications.
+  'status-bar': mock('demo,act,run,attach:mr1,open:m1,policy,cli-updated', (page) => pause(page, 900)),
+  'status-bar-account': mock('demo,open:m1,login-urgent', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-account="mockhome"]').click();
+    await pause(page);
+  }),
+  'status-bar-cli': mock('demo,open:m1,cli-updated', async (page) => {
+    await pause(page, 700);
+    await page.locator('footer [data-status-cli]').click();
+    await pause(page);
+  }),
+  'settings-notifications': mock('demo', async (page) => {
+    await openSettings(page, 'Notifications');
+    await pause(page, 400);
+  }),
 
   // Worktree chats (W2-11, docs/design/worktrees.md): the home composer's Worktree chip with
   // its base branch, the create dialog naming the hook it will run (and refusing before the
@@ -1635,6 +1724,38 @@ const SCENARIOS = {
     await typeInComposer(page, 'perm: run the tool');
     await pause(page, 3000);
   },
+  // W3-11 live (fake-claude, after live-start): a turn that reports the plan's limits and a
+  // sign-in that ends in two days (`limits`, `loginsoon`): the status bar shows the account's
+  // fullest window and "Sign-in may end any time"; then the account's popover. The Windows
+  // notification of a card while the window is minimized is checked beside the app, from the
+  // Action Center's history of Dardanus's own groups (docs/reports/w3-11.md).
+  'live-attention-status': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'limits loginsoon: report them');
+    await pause(page, 3000);
+  },
+  'live-attention-account': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await page.locator('footer [data-status-account]').first().click();
+    await pause(page);
+  },
+  // W3-14 live (after live-start, in a project with src/main.rs): the Files tree opens
+  // src/main.rs in the editor (README.md would open W3-06b's Markdown preview), a line is
+  // typed (the dirty dot) and saved by autosave; the capture checks the editor's styles.
+  'live-editor': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    if (!(await page.locator('[data-file-tree]').count())) await page.keyboard.press('Control+Alt+KeyB');
+    await pause(page, 800);
+    if (!(await page.locator('[data-file-row="src/main.rs"]').count()))
+      await page.locator('[data-file-row="src"]').click();
+    await pause(page, 500);
+    await page.locator('[data-file-row="src/main.rs"]').dblclick();
+    await page.locator('[data-editor-pane] .cm-content').waitFor({ timeout: 10_000 });
+    await page.locator('[data-editor-pane] .cm-content').click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.type('// Edited in Dardanus.');
+    await pause(page, 200);
+  },
   // W3-05 live (fake-claude, after live-start; DARDANUS_DEV_CAPTURE=1 records stdin): four
   // more turns with only the composer on screen fill the ring and write no read; opening
   // the Usage tab writes one get_context_usage and one get_settings.
@@ -1661,6 +1782,75 @@ const SCENARIOS = {
     await pause(page, 2500);
     await page.locator('[data-server-action="turnOff"]').first().click();
     await pause(page, 1500);
+  },
+  // W3-02b live (fake-claude with FAKE_CLAUDE_EXTENSIONS=rich and FAKE_CLAUDE_MCP=mixed, passed
+  // through clean-env.ps1). Run once each, in this order, after live-start: each step starts
+  // from the chat's stored state (the choices replay from `extensionChoicesChanged`). The
+  // switches after a turn; a plugin turned off (Claude Code holds the reload); Reload, held
+  // again, then "Apply now"; a skill off and an agent off (the pending bar); the restart
+  // dialog; the restart and a turn after it.
+  'live-choices': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'hello');
+    await pause(page, 2500);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+  },
+  'live-choices-held': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-choice-switch="issue-kit@market"]').click();
+    await pause(page, 2500);
+  },
+  'live-choices-applied': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-reload="plugins"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-held-now]').click();
+    await pause(page, 2000);
+    await page.locator('[data-skill-select="triage"]').selectOption('off');
+    await pause(page, 1500);
+    await page.locator('[data-choice-switch="agent:reviewer"]').click();
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  // After an app restart: a message starts the chat with its stored choices (issue-kit,
+  // triage and reviewer stay off), then an output style waits for the next start.
+  'live-choices-style': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await typeInComposer(page, 'started again with my choices');
+    await pause(page, 3000);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-style-select]').selectOption('Explanatory');
+    await pause(page, 1500);
+    await page.locator('[data-extensions-tab]').evaluate((el) => el.scrollTo(0, 0));
+    await pause(page, 300);
+  },
+  'live-choices-restart': async (page) => {
+    await SCENARIOS['live-chat'](page);
+    await openPanelTab(page, 'Extensions');
+    await foldProject(page);
+    await pause(page, 1600);
+    await page.locator('[data-apply-now]').click();
+    await pause(page, 600);
+  },
+  'live-choices-restarted': async (page) => {
+    await SCENARIOS['live-choices-restart'](page);
+    await page.locator('[data-restart-now]').click();
+    await pause(page, 4000);
+    await typeInComposer(page, 'after the restart');
+    await pause(page, 3000);
+    await page.locator('[data-extensions-group="plugins"]').scrollIntoViewIfNeeded();
+    await pause(page, 300);
   },
   'live-ext-signin': async (page) => {
     await SCENARIOS['live-chat'](page);
@@ -2442,6 +2632,136 @@ const SCENARIOS = {
       }),
     ]),
   ),
+  // W4-04 live (after live-project with UI_SNAPSHOT_PROJECT a scratch folder holding git
+  // repositories): the project's home composer, then the context panel on Git (Ctrl+Shift+G).
+  'live-git-panel': async (page) => {
+    await openGitPanel(page);
+    await page.locator('[data-git-repo] button[aria-expanded="false"]').first().click();
+    await pause(page, 800);
+    await redactUser(page);
+  },
+  // The root repository's full view as a tab, with a commit picked: graph, details, diff.
+  'live-git-tab': async (page) => {
+    await openGitPanel(page);
+    await page.locator('[data-git-open-tab]').first().click();
+    await page.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await page.locator('[data-git-row]').nth(2).click();
+    await pause(page, 1200);
+    await redactUser(page);
+  },
+  // The uncommitted changes' row with a change's diff (the panel's click on a file).
+  'live-git-change': async (page) => {
+    await openGitPanel(page);
+    const collapsed = page.locator('[data-git-panel] [data-git-repo] button[aria-expanded="false"]').first();
+    if (await collapsed.isVisible().catch(() => false)) await collapsed.click();
+    await page.locator('[data-git-panel] [data-git-change] button').first().click();
+    await page.locator('[data-git-diff-rows]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 800);
+    await redactUser(page);
+  },
+  // The writes on clicks in the repository tab (a change in UI_SNAPSHOT_STAGE, default
+  // src/render.rs): stage it, commit it, create a branch and switch to it, then switch back
+  // (the confirm while changes remain). Each step writes a picture.
+  'live-git-writes': async (page) => {
+    const file = process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs';
+    await openGitPanel(page);
+    await page.locator('[data-git-panel] [data-git-open-tab]').first().click();
+    const tab = page.locator('[data-git-tab]:visible');
+    await tab.locator('[data-git-row]').nth(2).waitFor({ timeout: 20_000 });
+    const change = tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="unstaged"]`);
+    await change.hover();
+    await change.locator('[data-git-toggle]').click();
+    await tab.locator(`[data-git-side] [data-git-change="${file}"][data-git-group="staged"]`).waitFor();
+    await tab.locator('[data-git-side] textarea').fill('feat(render): clear the frame');
+    await tab.locator('[data-git-side] [data-git-commit]').click();
+    // A scratch repository with a hook: its dialog names it; Run is the user's click here.
+    const hooks = page.locator('[data-git-hooks]');
+    await hooks.waitFor({ timeout: 3000 }).catch(() => {});
+    if (await hooks.isVisible().catch(() => false)) {
+      await redactUser(page);
+      await page.screenshot({ path: join(outDir, 'live-git-writes-0-hooks.png') });
+      await page.locator('[data-git-hooks-run]').click();
+    }
+    await tab.locator('[data-git-row]').filter({ hasText: 'clear the frame' }).waitFor({ timeout: 20_000 });
+    await pause(page, 800);
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-1-committed.png') });
+    await tab.locator('[data-git-branch-menu]').click();
+    await page.getByRole('menuitem', { name: 'New branch…' }).click();
+    await page.locator('[data-git-new-branch] input[aria-label="Branch name"]').fill('feature/live-check');
+    await page.locator('[data-git-branch-create]').click();
+    await tab.locator('[data-git-ref="feature/live-check"]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-2-branch.png') });
+    const main = tab.locator('[data-git-refs] [data-git-branch="main"]').locator('..');
+    await main.hover();
+    await main.locator('[data-git-switch="main"]').click();
+    await page.locator('[data-git-switch-confirm]').waitFor();
+    await redactUser(page);
+    await page.screenshot({ path: join(outDir, 'live-git-writes-3-confirm.png') });
+    await page.locator('[data-git-switch-confirm]').getByRole('button', { name: 'Switch' }).click();
+    await pause(page, 1500);
+    await redactUser(page);
+  },
+  // Frame times while the graph of a big repository scrolls (UI_SNAPSHOT_PROJECT: a folder
+  // with a 10k-commit repository). Writes live-git-perf.json next to the screenshot.
+  'live-git-perf': async (page) => {
+    await openGitPanel(page);
+    const opened = Date.now();
+    await page.locator('[data-git-open-tab]').first().click();
+    await page.locator('[data-git-row]').nth(5).waitFor({ timeout: 60_000 });
+    const firstRows = Date.now() - opened;
+    await pause(page, 1500);
+    const stats = await page.evaluate(async () => {
+      const box = document.querySelector('[data-git-graph]');
+      const tab = document.querySelector('[data-git-tab]');
+      if (!box || !tab) return null;
+      const run = (stepPx, frames) =>
+        new Promise((resolve) => {
+          const times = [];
+          let last = performance.now();
+          let n = 0;
+          const tick = (now) => {
+            times.push(now - last);
+            last = now;
+            box.scrollTop += stepPx;
+            if (++n < frames) requestAnimationFrame(tick);
+            else resolve(times.slice(2));
+          };
+          requestAnimationFrame(tick);
+        });
+      const sum = (t) => {
+        const s = [...t].sort((a, b) => a - b);
+        const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+        return {
+          frames: t.length,
+          meanMs: +(t.reduce((a, b) => a + b, 0) / t.length).toFixed(2),
+          p50Ms: +q(0.5).toFixed(2),
+          p95Ms: +q(0.95).toFixed(2),
+          maxMs: +s[s.length - 1].toFixed(2),
+          over20Ms: t.filter((x) => x > 20).length,
+        };
+      };
+      box.scrollTop = 0;
+      const wheel = await run(72, 300);
+      box.scrollTop = 0;
+      const fling = await run(2400, 120);
+      return {
+        rows: Number(box.getAttribute('data-git-graph')),
+        rowsInDom: document.querySelectorAll('[data-git-row]').length,
+        logMs: Number(tab.getAttribute('data-git-log-ms')),
+        layoutMs: Number(tab.getAttribute('data-git-layout-ms')),
+        wheel: sum(wheel),
+        fling: sum(fling),
+      };
+    });
+    const result = { firstRowsMs: firstRows, ...stats };
+    console.log(`live-git-perf: ${JSON.stringify(result)}`);
+    await redactUser(page);
+    writeFileSync(join(outDir, 'live-git-perf.json'), JSON.stringify(result, null, 2));
+  },
   // W3-06b live (fake-claude; after live-signin-done, live-project with a scratch folder that
   // holds the preview files, and live-start): the `previews` and `screenshot` prompt words.
   'live-previews': async (page) => {
@@ -2661,6 +2981,20 @@ try {
     const aria = await page.locator('body').ariaSnapshot();
     writeFileSync(join(outDir, `${prefix}aria.txt`), `${aria}\n`);
     const csp = await page.evaluate(() => window.__dardanusCsp ?? []);
+    // W3-14 (spike-ide rec 19): CodeMirror's styles must apply under the CSP. When an editor
+    // is on screen its scroller computes `overflow-x: auto`; anything else means style-mod's
+    // <style> was blocked (Tauri adds a nonce once the page has an inline style).
+    const editorStyles = await page.evaluate(() =>
+      [...document.querySelectorAll('.cm-scroller')].map((el) => getComputedStyle(el).overflowX),
+    );
+    const broken = editorStyles.filter((v) => v !== 'auto');
+    if (broken.length) {
+      csp.push(`editor styles did not apply: .cm-scroller overflow-x is ${broken.join(', ')}`);
+      process.exitCode = 1;
+      console.log(`ui-snapshot: FAIL ${prefix.slice(0, -1)}: CodeMirror's styles did not apply (CSP)`);
+    } else if (editorStyles.length) {
+      console.log(`ui-snapshot: ${prefix.slice(0, -1)}: editor styles apply (.cm-scroller overflow-x: auto)`);
+    }
     const lines = [...log, ...csp.map((c) => `[csp] ${c}`)];
     writeFileSync(
       join(outDir, `${prefix}console.txt`),

@@ -9,6 +9,7 @@
 
 use serde_json::{Value, json};
 
+use crate::chat::turn::Acc;
 use crate::chat::{Chat, emit};
 use crate::knobs::{Knob, knob};
 use crate::log::log;
@@ -150,6 +151,16 @@ impl Chat {
         }
         log("rate_limits", json!({ "windows": 2 }));
         notes.push("The plan's limits were reported.".into());
+    }
+
+    /// `loginsoon`: the turn's result says the login ends in two days
+    /// (`credential_expires_at`, 2.1.318+; W3-11's sign-in expiry warning).
+    pub(in crate::chat) fn login_soon(&mut self, acc: &mut Acc, notes: &mut Vec<String>) {
+        let hour = 3_600_000;
+        let at = (crate::time::unix_ms() + 2 * 24 * hour) / hour * hour;
+        acc.credential_expires_ms = Some(at);
+        log("login_soon", json!({ "at": at }));
+        notes.push("The sign-in ends soon.".into());
     }
 
     /// The answer to a typed `/context` or `/usage`: one assistant message (the report as

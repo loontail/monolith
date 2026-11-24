@@ -142,6 +142,7 @@ fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
         data_root: tmp.path().join("home"),
         data_root_allowed: vec![],
         denied_trees: vec![],
+        view_only_trees: vec![],
         config_dirs: vec![],
         user_home: None,
         names_anywhere: vec![],

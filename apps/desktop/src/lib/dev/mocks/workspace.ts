@@ -1,14 +1,17 @@
-// DEV ONLY. W3-06a's workspace commands in the dev mocks (W3-13 phase B): the projects'
+// DEV ONLY. The workspace commands in the dev mocks (W3-13 phase B): the projects'
 // folders as roots, a small fake tree for the Files view, file texts for file tabs, and
 // path resolution inside the roots for the chat's path links. Nothing here touches a disk;
 // paths use the mocks' placeholder folders.
 //
 // W3-06b: the preview viewers' reads (byte ranges, line indexes, table pages) over the
 // files of previewFiles.ts, the chat's `@` matches, and data addresses for mock images.
+//
+// W3-14: the editor's read (`fs_open_text`), writes and file operations on the in-memory
+// tree, with change batches for the watcher (`watchRoot`).
 
-import type { FsEntry, RootInfo, RootPath, TextFile, WsScope } from '$lib/ipc/bindings';
+import type { FsChangeBatch, FsEntry, RootInfo, RootPath, TextFile, WsScope } from '$lib/ipc/bindings';
 import { extensionOf, viewerOf } from '$lib/workspace/preview';
-import type { WorkspaceApi } from '$lib/workspace';
+import { openedTextBody, type WorkspaceApi } from '$lib/workspace';
 import { mockImageUrl, PREVIEW_FILES } from './previewFiles';
 import { ok, okData, type MockArea } from './registry';
 import { PROJECTS } from './sidebar';
@@ -83,7 +86,7 @@ windows = { version = "0.61", features = ["Win32_System_Console"] }
 `;
 
 /** The fake folders, by project: relative path → text (a file) or null (a folder). */
-const TREES: Readonly<Record<string, Readonly<Record<string, string | null>>>> = {
+const TREES: Record<string, Record<string, string | null>> = {
   mockp1: {
     '.github': null,
     apps: null,
@@ -144,7 +147,48 @@ function projectOfScope(world: MockWorld, scope: WsScope): string | null {
   return world.chats.find((c) => c.id === scope.id)?.projectId ?? null;
 }
 
-const treeOf = (rootId: string) => TREES[rootId.replace(/^root-/u, '')] ?? {};
+const treeOf = (rootId: string): Record<string, string | null> => {
+  const key = rootId.replace(/^root-/u, '');
+  TREES[key] ??= {};
+  return TREES[key];
+};
+
+const LF = String.fromCharCode(10);
+const CRLF = String.fromCharCode(13, 10);
+
+/** Each file's version (a counter per write) and the root watchers. */
+const versions = new Map<string, number>();
+const watchers = new Map<number, { root: string; on: (batch: FsChangeBatch) => void }>();
+let nextWatch = 1;
+
+function hash(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return `${(h >>> 0).toString(16)}-${text.length}`;
+}
+
+function versionOf(root: string, path: string, text: string) {
+  const n = versions.get(`${root}|${path}`) ?? 0;
+  return { size: text.length, mtimeMs: n, tag: `v${n}-${text.length}`, sha256: hash(text) };
+}
+
+function changed(root: string, path: string, kind: 'created' | 'removed' | 'changed'): void {
+  for (const w of watchers.values())
+    if (w.root === root) w.on({ root, changes: [{ path, kind }], folders: [], rescan: false, git: false });
+}
+
+const fail = (code: string) =>
+  ({ status: 'error' as const, error: { kind: 'refused', code, message: code } }) as never;
+
+/** Writes a file as another program would (the dev mocks' "agent" edits, for scenarios). */
+export function mockDiskWrite(projectId: string, path: string, text: string): void {
+  const root = `root-${projectId}`;
+  const tree = treeOf(root);
+  const created = !(path in tree);
+  tree[path] = text;
+  versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+  changed(root, path, created ? 'created' : 'changed');
+}
 
 function entriesOf(rootId: string, folder: string): FsEntry[] {
   const tree = treeOf(rootId);
@@ -241,7 +285,13 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       okData(
         paths.map((p) =>
           p in treeOf(root)
-            ? { stat: statOf(p, treeOf(root)[p] ?? null) as never, error: null }
+            ? {
+                stat: {
+                  ...statOf(p, treeOf(root)[p] ?? null),
+                  version: versionOf(root, p, treeOf(root)[p] ?? ''),
+                } as never,
+                error: null,
+              }
             : { stat: null, error: 'notFound' as const },
         ),
       ) as never,
@@ -281,30 +331,117 @@ function workspaceApi(world: MockWorld): Partial<WorkspaceApi> {
       }) as never;
     },
     wsWatch: async () => okData(1) as never,
-    wsUnwatch: async () => okData(null) as never,
     wsPickFile: async () => okData(null) as never,
-    openExternal: async () => okData(null) as never,
     fsReadText: async (root: string, path: string) => {
       const text = treeOf(root)[path];
-      if (typeof text !== 'string')
-        return {
-          status: 'error' as const,
-          error: { kind: 'notFound', code: 'notFound', message: 'no such file' },
-        } as never;
+      if (typeof text !== 'string') return fail('notFound');
       const file = {
         text,
         meta: {
           encoding: 'UTF-8',
-          source: 'detected',
+          source: 'utf8',
           bom: false,
-          eol: 'lf',
-          finalNewline: true,
+          eol: text.includes(CRLF) ? 'crlf' : text.includes(LF) ? 'lf' : 'none',
+          finalNewline: text.endsWith(LF),
           lossy: false,
         },
-        version: { size: text.length, mtimeNs: 0, sha256: '' },
+        version: versionOf(root, path, text),
       } as unknown as TextFile;
       return okData(file) as never;
     },
+    fsOpenText: async (root: string, path: string) => {
+      const text = treeOf(root)[path];
+      if (typeof text !== 'string') return fail('notFound');
+      return okData(
+        openedTextBody({
+          text,
+          meta: {
+            encoding: 'UTF-8',
+            source: 'utf8',
+            bom: false,
+            eol: text.includes(CRLF) ? 'crlf' : text.includes(LF) ? 'lf' : 'none',
+            finalNewline: text.endsWith(LF),
+            lossy: false,
+          },
+          version: versionOf(root, path, text),
+          access: path.endsWith('.mcp.json') ? 'viewOnly' : 'writable',
+        }),
+      ) as never;
+    },
+    fsAccess: async (root: string, path: string) =>
+      path in treeOf(root)
+        ? (okData(path.endsWith('.mcp.json') ? 'viewOnly' : 'writable') as never)
+        : fail('notFound'),
+    fsWriteText: async (
+      root: string,
+      path: string,
+      text: string,
+      _encoding: unknown,
+      expected: { tag: string } | null,
+    ) => {
+      const tree = treeOf(root);
+      const now = tree[path];
+      if (
+        expected === null
+          ? typeof now === 'string'
+          : typeof now !== 'string' || versionOf(root, path, now).tag !== expected.tag
+      )
+        return fail('conflict');
+      tree[path] = text;
+      versions.set(`${root}|${path}`, (versions.get(`${root}|${path}`) ?? 0) + 1);
+      queueMicrotask(() => changed(root, path, 'changed'));
+      return okData(versionOf(root, path, text)) as never;
+    },
+    fsCreate: async (root: string, path: string, isDir: boolean) => {
+      const tree = treeOf(root);
+      if (path in tree) return fail('exists');
+      tree[path] = isDir ? null : '';
+      queueMicrotask(() => changed(root, path, 'created'));
+      return okData(null) as never;
+    },
+    fsRename: async (root: string, from: string, to: string) => {
+      const tree = treeOf(root);
+      if (!(from in tree)) return fail('notFound');
+      if (to in tree && to.toLowerCase() !== from.toLowerCase()) return fail('exists');
+      for (const key of Object.keys(tree)) {
+        if (key === from || key.startsWith(`${from}/`)) {
+          tree[to + key.slice(from.length)] = tree[key] ?? null;
+          Reflect.deleteProperty(tree, key);
+        }
+      }
+      queueMicrotask(() => {
+        changed(root, from, 'removed');
+        changed(root, to, 'created');
+      });
+      return okData(null) as never;
+    },
+    fsCopy: async (root: string, from: string, to: string) => {
+      const tree = treeOf(root);
+      const text = tree[from];
+      if (typeof text !== 'string') return fail('invalid');
+      if (to in tree) return fail('exists');
+      tree[to] = text;
+      queueMicrotask(() => changed(root, to, 'created'));
+      return okData(null) as never;
+    },
+    fsTrash: async (root: string, paths: string[]) => {
+      const tree = treeOf(root);
+      for (const p of paths)
+        for (const key of Object.keys(tree))
+          if (key === p || key.startsWith(`${p}/`)) Reflect.deleteProperty(tree, key);
+      queueMicrotask(() => paths.forEach((p) => changed(root, p, 'removed')));
+      return okData(null) as never;
+    },
+    watchRoot: async (root: string, on: (batch: FsChangeBatch) => void) => {
+      const id = nextWatch++;
+      watchers.set(id, { root, on });
+      return id;
+    },
+    wsUnwatch: async (id: number) => {
+      watchers.delete(id);
+      return okData(null) as never;
+    },
+    openExternal: async () => okData(null) as never,
   };
 }
 

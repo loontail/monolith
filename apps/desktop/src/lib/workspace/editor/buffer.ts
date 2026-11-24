@@ -1,0 +1,494 @@
+// An open file's text (W3-14): its CodeMirror state, the version the disk had when it was
+// read or saved, and the save, reload and conflict paths. A buffer outlives its view: the
+// tab strip unmounts hidden tabs, and the state (undo history included) waits here until
+// the tab shows again.
+//
+// - Save: the lines joined with their own breaks (`eol.ts`), written by `fs_write_text`
+//   with the file's encoding and BOM and the version it was read at. The core refuses a
+//   lossy encode, and returns `conflict` and writes nothing when the disk changed.
+// - Disk changes (the watcher): a clean buffer reloads by diff (`reload.ts`) with the
+//   changed lines marked; a dirty one keeps its text and raises the banner (Keep mine,
+//   Take disk, Compare). Keep mine is a version-checked write, only on the click.
+
+import {
+  countColumn,
+  EditorState,
+  type StateEffect,
+  type Text,
+  Transaction,
+  type TransactionSpec,
+} from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import type { FileVersion, TextFile, TextMeta } from '$lib/ipc/bindings';
+import { layout } from '$lib/stores';
+import { parseOpenedText, workspace } from '$lib/workspace';
+import {
+  type EolKind,
+  eolExtension,
+  eolField,
+  eolMapOf,
+  sameBreaks,
+  serialize,
+  summarize,
+  summaryLabel,
+} from '../eol';
+import { DEFAULT_INDENT, detectIndent, type Indentation } from '../indent';
+import { languageFor, loadLanguage } from './languages';
+import { planReload } from '../reload';
+import type { BufferHandle, FileDoc, FilesStore, SaveOutcome } from '../store.svelte';
+import { changedLineStarts, clearChanged, flashLine, markChanged, marks } from './marks';
+import {
+  type Band,
+  bandFor,
+  compartments,
+  type Compartments,
+  EDIT_MAX_BYTES,
+  indentExtension,
+  languageExtension,
+  longestLine,
+  pageNonce,
+  readOnlyExtension,
+  setup,
+  whitespaceExtension,
+  wrapExtension,
+} from './setup';
+
+const fallbackEol = (meta: TextMeta): EolKind | undefined =>
+  meta.eol === 'lf' || meta.eol === 'crlf' || meta.eol === 'cr' ? meta.eol : undefined;
+
+const indentLabel = (i: Indentation) => (i.tabs ? `Tab size: ${i.size}` : `Spaces: ${i.size}`);
+
+/** Reads a tab's file into a buffer (or sets why it cannot be edited). */
+export async function loadDoc(
+  doc: FileDoc,
+  store: FilesStore,
+  encoding: string | null = null,
+): Promise<void> {
+  doc.status = 'loading';
+  const root = await store.rootOf(doc.target);
+  if (!root) {
+    doc.status = 'gone';
+    return;
+  }
+  doc.root = root;
+  const path = doc.target.path;
+  try {
+    // One call, with the text as a raw body (no JSON for 5 MB of text); files over the
+    // editor's limit are refused before they are read.
+    const opened = await workspace.fsOpenText(root.id, path, encoding, EDIT_MAX_BYTES);
+    if (opened.status !== 'ok') {
+      const code = opened.error.code ?? '';
+      if (code === 'tooLarge') {
+        const stat = await workspace.fsStat(root.id, [path]);
+        doc.bytes = stat.status === 'ok' ? (stat.data[0]?.stat?.size ?? 0) : 0;
+      }
+      doc.status =
+        code === 'binary'
+          ? 'binary'
+          : code === 'notFound'
+            ? 'gone'
+            : code === 'tooLarge'
+              ? 'tooLarge'
+              : 'failed';
+      return;
+    }
+    const file = parseOpenedText(opened.data);
+    doc.bytes = file.version.size;
+    doc.access = file.access;
+    doc.buffer?.dispose();
+    doc.buffer = new Buffer(doc, store, file);
+    doc.status = 'ready';
+    store.track(doc);
+  } catch {
+    doc.status = 'failed';
+  }
+}
+
+export class Buffer implements BufferHandle {
+  doc: FileDoc;
+  readonly store: FilesStore;
+  state: EditorState;
+  view: EditorView | null = null;
+  readonly c: Compartments = compartments();
+  /** The disk as last read or written. */
+  disk: { version: FileVersion; meta: TextMeta };
+  /** The disk's text while a conflict waits for the user. */
+  pending: TextFile | null = null;
+  #savedDoc: Text;
+  #savedBreaks: Uint8Array;
+  /** Where the view was scrolled when it went (mapped through changes meanwhile). */
+  #scroll: StateEffect<unknown> | null = null;
+  band: Band;
+  indentation: Indentation;
+  #saveAgain = false;
+  #checkAgain = false;
+  #checking: Promise<void> | null = null;
+  #disposed = false;
+
+  constructor(doc: FileDoc, store: FilesStore, file: TextFile) {
+    this.doc = doc;
+    this.store = store;
+    this.disk = { version: file.version, meta: file.meta };
+    const text = file.text;
+    this.band = bandFor(doc.bytes || text.length, longestLine(text));
+    this.indentation = detectIndent(text, DEFAULT_INDENT);
+    const map = eolMapOf(text, fallbackEol(file.meta));
+    const readOnly = !this.#canWrite(file.meta);
+    this.state = EditorState.create({
+      doc: text,
+      extensions: [
+        setup(this.c, {
+          band: this.band,
+          readOnly,
+          indent: this.indentation,
+          language: null,
+          wrap: false,
+          whitespace: false,
+          name: doc.name,
+          nonce: pageNonce(),
+        }),
+        eolExtension(map),
+        marks(),
+      ],
+    });
+    this.#savedDoc = this.state.doc;
+    this.#savedBreaks = map.breaks;
+    doc.meta = file.meta;
+    doc.lossy = file.meta.lossy;
+    doc.band = this.band;
+    doc.indent = indentLabel(this.indentation);
+    doc.isDirty = false;
+    this.#footer(true);
+    void this.#language(text);
+  }
+
+  #canWrite(meta: TextMeta): boolean {
+    const a = this.doc.access;
+    return (
+      !meta.lossy && (a === 'writable' || a === 'readOnlyAttribute') && !(this.doc.root?.readOnly ?? false)
+    );
+  }
+
+  async #language(text: string): Promise<void> {
+    const firstLine = text.slice(0, Math.min(text.length, 200)).split(/\r\n?|\n/u)[0] ?? '';
+    const desc = languageFor(this.doc.name, firstLine);
+    this.doc.language = desc?.name ?? null;
+    if (!desc || this.band !== 'full') return;
+    const support = await loadLanguage(desc);
+    if (this.#disposed || !support) return;
+    this.apply({ effects: this.c.language.reconfigure(languageExtension(this.band, support)) });
+  }
+
+  // ---- The view ----
+
+  attach(view: EditorView): void {
+    this.view = view;
+    if (this.#scroll) view.dispatch({ effects: this.#scroll });
+    this.#scroll = null;
+  }
+
+  detach(): void {
+    const view = this.view;
+    if (!view) return;
+    this.state = view.state;
+    this.#scroll = view.scrollSnapshot();
+    this.view = null;
+  }
+
+  /** Every transaction goes through here, with or without a view. */
+  apply(spec: TransactionSpec): void {
+    if (this.#disposed) return;
+    if (this.view) {
+      this.view.dispatch(spec);
+      return;
+    }
+    const tr = this.state.update(spec);
+    this.state = tr.state;
+    if (this.#scroll && tr.docChanged) this.#scroll = this.#scroll.map(tr.changes) ?? null;
+    this.afterUpdate([tr]);
+  }
+
+  /** The view's (or `apply`'s) transactions were applied. */
+  afterUpdate(trs: readonly Transaction[]): void {
+    if (this.view) this.state = this.view.state;
+    let edited = false;
+    let changed = false;
+    let moved = false;
+    for (const tr of trs) {
+      if (tr.docChanged) changed = true;
+      if (tr.selection) moved = true;
+      if (tr.docChanged && !tr.isUserEvent('reload')) edited = true;
+    }
+    if (changed) this.#refreshDirty();
+    if (changed || moved) this.#footer(changed);
+    if (edited) {
+      // Editing a preview tab keeps it (as a double click does).
+      const tab = layout.set.tabs.find((t) => t.id === this.doc.key);
+      if (tab?.preview) layout.keep(tab.id);
+      if (this.doc.saveError) this.doc.saveError = null;
+      if (this.doc.isDirty) this.store.autosave.edited(this.doc);
+    }
+  }
+
+  #refreshDirty(): void {
+    const state = this.state;
+    const same = state.doc.eq(this.#savedDoc) && sameBreaks(state.field(eolField).breaks, this.#savedBreaks);
+    this.doc.isDirty = !same;
+  }
+
+  #footer(eols: boolean): void {
+    const state = this.state;
+    const sel = state.selection;
+    const main = sel.main;
+    const line = state.doc.lineAt(main.head);
+    this.doc.cursor = {
+      line: line.number,
+      col: countColumn(line.text.slice(0, main.head - line.from), state.tabSize) + 1,
+      ranges: sel.ranges.length,
+      selected: sel.ranges.reduce((n, r) => n + (r.to - r.from), 0),
+    };
+    if (eols) this.doc.eol = summaryLabel(summarize(state.field(eolField)));
+  }
+
+  /** The first line on screen (kept by a crude reload). */
+  #topLine(): number | undefined {
+    const view = this.view;
+    if (!view) return undefined;
+    const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop);
+    return view.state.doc.lineAt(block.from).number;
+  }
+
+  // ---- Saving ----
+
+  async save(options: { overwriteReadOnly?: boolean } = {}): Promise<SaveOutcome> {
+    const doc = this.doc;
+    if (this.#disposed || !doc.root || !this.#canWrite(this.disk.meta)) return 'skipped';
+    if (doc.saving) {
+      this.#saveAgain = true;
+      return 'skipped';
+    }
+    const state = this.state;
+    const text = serialize(state);
+    const savedDoc = state.doc;
+    const savedBreaks = state.field(eolField).breaks;
+    doc.saving = true;
+    doc.saveError = null;
+    this.store.autosave.cancel(doc.key);
+    const expected = doc.deleted ? null : this.disk.version;
+    let outcome: SaveOutcome;
+    try {
+      const r = await workspace.fsWriteText(
+        doc.root.id,
+        doc.target.path,
+        text,
+        { encoding: this.disk.meta.encoding, bom: this.disk.meta.bom },
+        expected,
+        options.overwriteReadOnly === true,
+      );
+      doc.saving = false;
+      if (r.status === 'ok') {
+        this.disk = { version: r.data, meta: this.disk.meta };
+        this.#savedDoc = savedDoc;
+        this.#savedBreaks = savedBreaks;
+        doc.deleted = false;
+        doc.conflict = null;
+        doc.askOverwrite = false;
+        this.pending = null;
+        if (options.overwriteReadOnly) doc.access = 'writable';
+        this.#refreshDirty();
+        outcome = 'saved';
+      } else {
+        const code = r.error.code ?? 'unavailable';
+        if (code === 'conflict') {
+          await this.#checkDisk(true);
+          outcome = 'conflict';
+        } else if (code === 'readOnly') {
+          doc.askOverwrite = true;
+          outcome = 'readOnly';
+        } else {
+          doc.saveError = code;
+          outcome = 'failed';
+        }
+      }
+    } catch {
+      doc.saving = false;
+      doc.saveError = 'unavailable';
+      outcome = 'failed';
+    }
+    if (this.#saveAgain) {
+      this.#saveAgain = false;
+      if (doc.isDirty && outcome === 'saved') this.store.autosave.edited(doc);
+    }
+    if (this.#checkAgain) {
+      this.#checkAgain = false;
+      void this.diskChanged();
+    }
+    return outcome;
+  }
+
+  /** Keep mine: write the buffer over the disk version the banner showed (a click only). */
+  async keepMine(): Promise<SaveOutcome> {
+    const doc = this.doc;
+    if (doc.conflict === 'changed' && this.pending)
+      this.disk = { version: this.pending.version, meta: this.disk.meta };
+    if (doc.conflict === 'deleted') doc.deleted = true;
+    doc.conflict = null;
+    this.pending = null;
+    return this.save();
+  }
+
+  /** Take disk: the disk's text replaces the buffer's (an undo brings the edits back). */
+  takeDisk(): void {
+    const file = this.pending;
+    if (!file) return;
+    this.pending = null;
+    this.doc.conflict = null;
+    this.#reload(file, true);
+  }
+
+  /** Compare's right side becomes the buffer (one undoable edit; the breaks map through it). */
+  applyText(text: string): void {
+    const plan = planReload(this.state, text, { edit: true, topLine: this.#topLine() });
+    this.apply(plan.spec);
+  }
+
+  // ---- The disk ----
+
+  diskChanged(): Promise<void> {
+    if (this.#disposed) return Promise.resolve();
+    if (this.doc.saving || this.#checking) {
+      this.#checkAgain = true;
+      return this.#checking ?? Promise.resolve();
+    }
+    this.#checking = this.#checkDisk(false).finally(() => {
+      this.#checking = null;
+      if (this.#checkAgain && !this.doc.saving) {
+        this.#checkAgain = false;
+        void this.diskChanged();
+      }
+    });
+    return this.#checking;
+  }
+
+  async #checkDisk(afterConflict: boolean): Promise<void> {
+    const doc = this.doc;
+    const root = doc.root;
+    if (!root) return;
+    try {
+      const stat = await workspace.fsStat(root.id, [doc.target.path]);
+      const item = stat.status === 'ok' ? stat.data[0] : null;
+      if (!item?.stat) {
+        if (item?.error === 'notFound') {
+          doc.deleted = true;
+          if (doc.isDirty || afterConflict) doc.conflict = 'deleted';
+        }
+        return;
+      }
+      if (!afterConflict && !doc.deleted && item.stat.version.tag === this.disk.version.tag) return;
+      const encoding = this.disk.meta.source === 'requested' ? this.disk.meta.encoding : null;
+      const opened = await workspace.fsOpenText(root.id, doc.target.path, encoding, null);
+      if (opened.status !== 'ok' || this.#disposed) return;
+      const file = { data: parseOpenedText(opened.data) };
+      doc.deleted = false;
+      const same = !!file.data.version.sha256 && file.data.version.sha256 === this.disk.version.sha256;
+      if (same) {
+        this.disk = { version: file.data.version, meta: this.disk.meta };
+        if (doc.conflict === 'deleted') doc.conflict = null;
+        return;
+      }
+      if (!doc.isDirty && !doc.conflict) {
+        this.#reload(file.data, false);
+        return;
+      }
+      this.pending = file.data;
+      doc.conflict = 'changed';
+    } catch {
+      // The next change or the next save looks again.
+    }
+  }
+
+  #reload(file: TextFile, undoable: boolean): void {
+    const plan = planReload(this.state, file.text, {
+      topLine: this.#topLine(),
+      fallbackEol: fallbackEol(file.meta),
+    });
+    const spec = undoable
+      ? { ...plan.spec, annotations: [Transaction.userEvent.of('reload.takeDisk')] }
+      : plan.spec;
+    this.apply(spec);
+    if (!plan.crude && plan.changed.length && !undoable)
+      this.apply({
+        effects: markChanged.of(changedLineStarts(this.state.doc, plan.changed)),
+        annotations: Transaction.addToHistory.of(false),
+      });
+    this.disk = { version: file.version, meta: file.meta };
+    this.#savedDoc = this.state.doc;
+    this.#savedBreaks = this.state.field(eolField).breaks;
+    const doc = this.doc;
+    doc.meta = file.meta;
+    doc.lossy = file.meta.lossy;
+    doc.isDirty = false;
+    this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
+    this.#footer(true);
+  }
+
+  #readOnlyExt() {
+    return readOnlyExtension(!this.#canWrite(this.disk.meta));
+  }
+
+  // ---- Toggles and navigation ----
+
+  setWrap(on: boolean): void {
+    this.doc.wrap = on;
+    this.apply({ effects: this.c.wrap.reconfigure(wrapExtension(on)) });
+  }
+
+  setWhitespace(on: boolean): void {
+    this.doc.whitespace = on;
+    this.apply({ effects: this.c.whitespace.reconfigure(whitespaceExtension(on)) });
+  }
+
+  setIndent(indent: Indentation): void {
+    this.indentation = indent;
+    this.doc.indent = indentLabel(indent);
+    this.apply({ effects: this.c.indent.reconfigure(indentExtension(indent)) });
+  }
+
+  /** The access changed (Overwrite cleared the read-only attribute). */
+  refreshAccess(): void {
+    this.apply({ effects: this.c.readOnly.reconfigure(this.#readOnlyExt()) });
+  }
+
+  /** Puts the cursor at the start of `line` and marks it for a moment (a path link). */
+  reveal(line: number): void {
+    const doc = this.state.doc;
+    const at = doc.line(Math.min(Math.max(1, line), doc.lines)).from;
+    this.apply({
+      selection: { anchor: at },
+      effects: [EditorView.scrollIntoView(at, { y: 'center' }), flashLine.of(at)],
+      annotations: Transaction.addToHistory.of(false),
+    });
+    setTimeout(() => this.apply({ effects: flashLine.of(null) }), 1600);
+  }
+
+  /** The first line holding `text` (an Edit's new text), 1-based, or null. */
+  find(text: string): number | null {
+    const needle = text
+      .trim()
+      .split(/\r\n?|\n/u)[0]
+      ?.trim();
+    if (!needle) return null;
+    const at = this.state.doc.toString().indexOf(needle);
+    return at < 0 ? null : this.state.doc.lineAt(at).number;
+  }
+
+  clearMarks(): void {
+    this.apply({ effects: clearChanged.of(null) });
+  }
+
+  dispose(): void {
+    this.#disposed = true;
+    this.store.autosave.cancel(this.doc.key);
+    this.view = null;
+  }
+}

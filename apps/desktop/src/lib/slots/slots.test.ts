@@ -67,7 +67,7 @@ describe('slots (W2-00b)', () => {
     expect(CHAT_ROW_SLOTS.glyphs.map((e) => e.id)).toEqual(['worktree', 'branch']);
     // W3-03 marks a bypass chat in the header, the sidebar row and the title bar.
     expect(CHAT_ROW_SLOTS.trailing.map((e) => e.id)).toEqual(['bypass', 'background']);
-    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'policy', 'background', 'inbox', 'warnings']);
+    expect(TITLEBAR_BADGES.map((e) => e.id)).toEqual(['bypass', 'background', 'inbox', 'warnings']);
     expect(ACCOUNT_ROW_BADGES.map((e) => e.id)).toEqual(['policy']);
     expect(PROJECT_COUNTS.map((e) => e.id)).toEqual(['waiting', 'working', 'failed', 'background']);
   });

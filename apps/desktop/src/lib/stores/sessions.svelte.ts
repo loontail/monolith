@@ -187,8 +187,9 @@ export interface TrustPrompt {
    * What the user was doing; it continues after "Trust this folder" (the same click).
    * `worktree`: the worktree dialog's "Review folder…" (nothing starts; the dialog returns).
    * `branch`: Branch chat (W3-12): the new chat starts, then its first message if typed.
+   * `git`: the Git view's hooks dialog (W4-04): nothing runs; the dialog returns.
    */
-  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch';
+  then: 'start' | 'send' | 'retry' | 'worktree' | 'branch' | 'git';
 }
 
 export interface SessionHooks {
@@ -218,6 +219,15 @@ export interface SessionHooks {
   resultArrived?(id: SessionId): void;
 }
 
+/** Stored statuses of a chat whose process may still run (after a webview reload). */
+const LIVE_STATUSES: ReadonlySet<SessionStatus['state']> = new Set([
+  'starting',
+  'idle',
+  'working',
+  'blocked',
+  'background',
+]);
+
 const outgoing = (text: string, attachments: readonly DraftAttachment[]): OutgoingMessage => ({
   text,
   attachments: attachments.map((a) => ({ name: a.name, mediaType: a.mediaType, dataBase64: a.dataBase64 })),
@@ -244,6 +254,8 @@ export class SessionsStore {
   readonly #schedule: Schedule | undefined;
   /** The sub-stores that read chat events, in this order, after this store's own. */
   readonly #parts: readonly SessionPart[];
+  /** Readers from outside the session store (`observe`; W3-11's attention), after the parts. */
+  readonly #observers: SessionPart[] = [];
   /** What continues after the trust gate: one action, run only on the user's click. */
   #afterTrust: (() => Promise<unknown>) | null = null;
 
@@ -286,6 +298,11 @@ export class SessionsStore {
 
   get available(): boolean {
     return this.#rt().available;
+  }
+
+  /** Another reader of every chat's events, after the sub-stores (W3-11's attention). */
+  observe(part: SessionPart): void {
+    if (!this.#observers.includes(part)) this.#observers.push(part);
   }
 
   get(id: SessionId): LiveSession | undefined {
@@ -427,6 +444,30 @@ export class SessionsStore {
     // The replay rebuilt every card of the chat's history; the open ones come back below.
     this.cards.closeOpen(session, 'sessionEnded', true);
     await this.refreshCards(id);
+  }
+
+  /**
+   * The chats that still run after a webview reload (their stored status is a live one):
+   * each is attached as the chat view would attach it, so their cards, background counts
+   * and finished turns are known without opening them (W3-01b follow-up, W3-11). One at a
+   * time, the chat on screen first. Reads only: nothing is written to any CLI.
+   */
+  async attachRunning(
+    chats: readonly { session: { id: SessionId; status: SessionStatus } }[],
+    first: SessionId | null = null,
+  ): Promise<SessionId[]> {
+    if (!this.available) return [];
+    const live = chats
+      .filter((c) => LIVE_STATUSES.has(c.session.status.state))
+      .map((c) => c.session.id)
+      .sort((a, b) => Number(b === first) - Number(a === first));
+    const attached: SessionId[] = [];
+    for (const id of live) {
+      if (this.live.get(id)?.attached) continue;
+      await this.open(id);
+      if (this.live.get(id)?.attached) attached.push(id);
+    }
+    return attached;
   }
 
   /**
@@ -1012,6 +1053,7 @@ export class SessionsStore {
         break;
     }
     for (const part of this.#parts) part.onEvent?.(session, event);
+    for (const part of this.#observers) part.onEvent?.(session, event);
   }
 
   /** Forgets a chat's live state. */

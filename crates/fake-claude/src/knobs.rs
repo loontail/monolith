@@ -39,6 +39,7 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_LOGIN", "tty", "off", "`auth login` exits 1 when stdin is not a console"),
     knob("FAKE_CLAUDE_LOGIN_MS", "<ms> (at most 120000)", "200", "`auth login` waits this long before it succeeds"),
     knob("FAKE_CLAUDE_LOGIN_EXIT", "<exit code>", "0", "exit code of `auth login`"),
+    knob("FAKE_CLAUDE_PLUGIN_LIST", "refuse|garbage", "answers", "`plugin list` exits 1 with an error on stderr (refuse) or prints text that is not JSON (garbage)"),
     // Interactive TUI (tui.rs).
     knob("FAKE_CLAUDE_STEP_MS", "<ms>", "30", "delay between TUI turn steps (tests use 0)"),
     knob("FAKE_CLAUDE_PROBE_MS", "<ms>", "300", "TUI wait for the OSC 7501 probe reply"),

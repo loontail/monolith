@@ -71,6 +71,11 @@ pub struct ChatOptions {
     /// `foldersChanged` event) and shrinks through `session_remove_folder`.
     #[serde(default)]
     pub add_dirs: Option<Vec<String>>,
+    /// The chat's extension choices (W3-02b; docs/design/extensions.md "Per-chat choices"),
+    /// written into every launch's generated settings; changed only through
+    /// `session_extensions_choose` and `session_mcp_toggle` (`None`: none).
+    #[serde(default)]
+    pub extensions: Option<dardanus_core::ExtensionChoices>,
 }
 
 /// The effort settings of a chat, always both (spec §4 `session_apply_settings`).
@@ -147,7 +152,7 @@ pub(crate) fn load_options(rt: &Runtime, id: &SessionId) -> ChatOptions {
         .unwrap_or_default()
 }
 
-pub(super) fn save_options(rt: &Runtime, id: &SessionId, o: &ChatOptions) {
+pub(crate) fn save_options(rt: &Runtime, id: &SessionId, o: &ChatOptions) {
     if let Ok(v) = serde_json::to_value(o)
         && let Err(e) = rt.store.setting_set(&options_key(id), &v)
     {
@@ -304,10 +309,11 @@ mod tests {
             effort: None,
             ultracode: Some(true),
             add_dirs: Some(vec![r"C:\notes".into()]),
+            extensions: None,
         };
         assert_eq!(
             serde_json::to_value(&o).unwrap(),
-            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true, "addDirs": [r"C:\notes"] })
+            serde_json::json!({ "model": null, "permissionMode": "plan", "effort": null, "ultracode": true, "addDirs": [r"C:\notes"], "extensions": null })
         );
         // Options stored before Ultracode existed still read.
         let old: ChatOptions =
@@ -315,6 +321,7 @@ mod tests {
                 .unwrap();
         assert_eq!(old.ultracode, None);
         assert_eq!(old.add_dirs, None, "options stored before Folders existed still read");
+        assert_eq!(old.extensions, None, "options stored before W3-02b still read");
         let m: SendMessage = serde_json::from_value(serde_json::json!({ "text": "hi" })).unwrap();
         assert!(m.attachments.is_empty());
     }
@@ -400,7 +407,8 @@ mod tests {
                 permission_mode: None,
                 effort: Some("high".into()),
                 ultracode: None,
-                add_dirs: None
+                add_dirs: None,
+                extensions: None
             }
         );
         assert_eq!(serde_json::to_value(&stored).unwrap()["model"], "opus");

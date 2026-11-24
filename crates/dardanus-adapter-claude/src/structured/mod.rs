@@ -62,6 +62,7 @@ use crate::{trust, vendor};
 
 mod actions;
 mod bypass;
+mod choices;
 mod control;
 mod extensions;
 mod init;
@@ -72,6 +73,7 @@ mod suggestions;
 mod tasks;
 
 pub use bypass::BypassOptIn;
+pub use choices::{CacheImpact, ChoiceApplied, ChoiceResult, MCP_TOGGLE_LIVE, PluginReload, ReloadKind, plugin_reload};
 pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
@@ -169,6 +171,10 @@ pub struct ChatRequest {
     /// [`ChatSession::set_bypass_opt_in`]): a launch passes the bypass flag only with it,
     /// in any folder, where policy allows ([`crate::bypass`]). `false` for a new chat.
     pub bypass_opt_in: bool,
+    /// The chat's extension choices as stored (W3-02b): every launch writes them into its
+    /// generated settings ([`crate::choices`]); they change only on the user's click
+    /// ([`ChatSession::choose`]).
+    pub extensions: dardanus_core::ExtensionChoices,
 }
 
 /// One file the user attached (base64 as the UI sends it).
@@ -444,8 +450,12 @@ struct Proc {
     /// message sent while it may close (ADR 0011).
     bypass: crate::bypass::BypassLaunch,
     /// The launch registered the plugin's `Elicitation` hook (W3-07); without it nothing on
-    /// the bridge becomes a card.
+    /// the bridge becomes a card. It also means the launch passed `--plugin-dir`, so the
+    /// bridge entry belongs in a live `enabledPlugins` map (W3-02b, L20).
     hook_route: bool,
+    /// The extension choices this process runs with (W3-02b): the launch's, then what a
+    /// click applied live. A chat whose choices differ offers "Apply now".
+    choices: Mutex<dardanus_core::ExtensionChoices>,
     /// A branch's first launch: the parent conversation it forks into its own (W3-12). The
     /// first init that names a conversation is checked against both ([`init::fork_verdict`]).
     fork: Option<ForkLaunch>,
@@ -479,6 +489,8 @@ struct ChatState {
     bypass_opt_in: bool,
     /// The Folders list, passed as `--add-dir` on every launch ([`ChatRequest::add_dirs`]).
     add_dirs: Vec<String>,
+    /// The chat's extension choices ([`ChatRequest::extensions`]; the next launch's).
+    extensions: dardanus_core::ExtensionChoices,
     proc: Option<Arc<Proc>>,
     generation: u64,
     launching: bool,
