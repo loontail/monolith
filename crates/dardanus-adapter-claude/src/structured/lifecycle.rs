@@ -257,7 +257,7 @@ impl ChatShared {
         // Ultracode with a level of its own goes in the generated settings.
         let settings_ultracode = ultracode && req.start.effort.is_some();
         let prepared = self.adapter.prepare(&req, true, &extra, settings_ultracode).await?;
-        let (mode, policy_events) = self.apply_policy(&prepared.policy, mode);
+        let (mode, policy_events) = self.launch_policy(&prepared.policy, mode);
         let mut args: Vec<String> = STREAM_FLAGS.iter().map(|s| (*s).to_string()).collect();
         args.extend(prepared.session_args());
         args.extend(["--permission-mode".to_string(), mode.clone()]);
@@ -282,6 +282,7 @@ impl ChatShared {
             generated,
             child_env,
             undo,
+            policy,
             ..
         } = prepared;
         let config = PipeConfig::new(cli.exe.clone(), args, child_env.into_pairs(), cwd.clone());
@@ -369,6 +370,7 @@ impl ChatShared {
         )];
         initial.extend(crate::adapter::runtime_warnings(&session_id, ts, &generated));
         initial.extend(policy_events);
+        *lock(&self.policy) = Some(policy);
         self.publish(initial);
         tracing::info!(session = %session_id, pid, resumed, "chat process started");
 
@@ -385,11 +387,12 @@ impl ChatShared {
 
     /// The launch under the policy read for it (roadmap W2-12): Auto falls back to Manual
     /// where `disableAutoMode` applies (the CLI refuses `--permission-mode auto` there), and
-    /// the chat gets a `policyViewChanged` event when the policy differs from its last
-    /// launch. Returns the mode to launch with and the events.
-    fn apply_policy(&self, view: &PolicyView, mode: &str) -> (String, Vec<Event>) {
+    /// the chat gets a `policyViewChanged` event when the policy differs from the one of its
+    /// last launch. Returns the mode to launch with and the events; the view becomes the
+    /// chat's once the process started.
+    fn launch_policy(&self, view: &PolicyView, mode: &str) -> (String, Vec<Event>) {
         let mut events = Vec::new();
-        let changed = match lock(&self.policy).replace(view.clone()) {
+        let changed = match lock(&self.policy).as_ref() {
             Some(last) => !last.same_policy(view),
             None => !view.is_clear(),
         };
