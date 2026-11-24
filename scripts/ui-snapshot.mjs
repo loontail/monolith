@@ -1469,6 +1469,18 @@ const SCENARIOS = {
     await page.locator('[data-subagent][data-background]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   },
+  // W3-13 phase A: the static IDE layout mock (docs/design/ide-layout.md), rendered by the
+  // real shell around the demo chat (`ide:<scene>`, apps/desktop/src/lib/dev/ide). The
+  // reviewed copies live in docs/design/ide-layout/.
+  'ide-chat': mock('demo,open:m1,ide:chat', (page) => pause(page, 900)),
+  'ide-files': mock('demo,open:m1,ide:files', (page) => pause(page, 900)),
+  'ide-split': mock('demo,open:m1,ide:split', (page) => pause(page, 900)),
+  'ide-terminal': mock('demo,open:m1,ide:terminal', (page) => pause(page, 900)),
+  'ide-git': mock('demo,open:m1,ide:git', (page) => pause(page, 900)),
+  'ide-narrow': mock('demo,open:m1,ide:narrow', async (page) => {
+    await emulateSize(page, 900, 560);
+    await pause(page, 900);
+  }),
 };
 
 // One raw CDP session for viewport emulation, so it can be cleared again (Playwright's
