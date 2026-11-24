@@ -8,6 +8,8 @@ Last updated: 2026-11-24
 
 Wave 2 is merged except W2-02 (V1 real-CLI spike), the only outstanding item; it waits for the user to sign in to `spike-a` and `spike-b` (D6). `stable` is not fast-forwarded past 22a76f6 yet.
 
+Merged: ide-program-2 (2c4023b), docs only. Revision 2 of [design/ide-program.md](design/ide-program.md) records the user's answers to U1-U5, adds W4-12 (the language-server manager) and makes W3-13, W3-14 and W3-15 ready to dispatch. Fast gate green (8/8) at 2c4023b.
+
 Merged: W3-03b (02b2a1a), bypass in any folder, per the user's decision of 2026-11-24 (report: [reports/w3-03b.md](reports/w3-03b.md)). Gate green (12/12).
 - **Adapter:** `place_block` now refuses only a removed worktree's chat (`worktreeRemoved`); any other folder passes, the project's own checkout included. `notWorktree` and `notDardanusWorktree` are gone.
 - **Unchanged from W3-03:** the per-chat opt-in confirmed in the dialog each time, never a default, the policy pre-check with the CLI's refusal authoritative, `--allow-dangerously-skip-permissions` only with the opt-in, `--dangerously-skip-permissions` / `defaultMode: bypassPermissions` / `skipDangerousModePermissionPrompt` forbidden, the transparent restart, and the end on a runtime-file change.
@@ -66,6 +68,7 @@ Roadmap decisions §9, taken by the lead under the user's delegation (2026-11-22
   - (5) `--thinking-display summarized` if V1 confirms it;
   - (6) `--resume-session-at` only on a rewind click after V3.
 - **D8:** the user's daily app stays on `%LOCALAPPDATA%\Dardanus-dev`. Agents use per-worktree data roots and other ports (W2-00b), with fake-claude only.
+- **U5 (IDE program, [design/ide-program.md](design/ide-program.md) §5):** no LGPL exceptions.
 
 Merged in wave 2: W2-00b (52a3248), covering:
 - split UI files (events, i18n, dev mocks) with registries;
@@ -250,10 +253,12 @@ W2-14's main results:
 
 Gate green (12/12) at c778747.
 
-Running (wave 3):
+Running (wave 3, plus W4-12 early):
 - **W3-01a (Activity line, tab and Stop):** `w3-01a`, started on top of W2-10.
 - **W3-08 (chat menu, archive, export, compact, queue Take back / Send now):** `w3-08`.
-- **ide-program-2 (planning):** an update of `docs/design/ide-program.md` with the user's IDE decisions.
+- **W3-13 phase A (IDE shell, the tabbed layout):** a design note and mock screenshots for the user's review, before any build-out.
+- **W3-15 (terminal panel).**
+- **W4-12 (language-server manager: download, verify and host).**
 - **W3-04 (per-chat accounts):** `w3-04`, ports 1483/9283.
 - **W3-05 (context, usage, effective settings):** `w3-05`, ports 1485/9285. It builds ADR 0009's "view open" `ReadGrant`.
 - **W3-06a (workspace service and the `dardanus-fs` protocol):** `w3-06a`, ports 1487/9287.
@@ -376,6 +381,10 @@ Phase 0 (bootstrap and spikes). B0-B2 done; S1 automated parts done; S2 harness 
   - managed policy respected.
 
   Worktrees stay a separate feature, recommended in the dialog. This supersedes D2 and amends hard constraint 7 (brief §3, CLAUDE.md, ADR 0011). |
+| 2026-11-24 | IDE editor: CodeMirror 6 (L8 stands). |
+| 2026-11-24 | Language servers: Dardanus downloads and hosts them itself, on a click or after a one-time prompt per language. Downloads come only from official sources, with checksum verification and no automatic update checks. New WP W4-12. |
+| 2026-11-24 | Terminal panel: a shell panel on Ctrl+`, hidden at start and never used for Claude chats. This does not revert "no terminal chat view". |
+| 2026-11-24 | Layout: tabs. The agent chat is the default pinned tab; files, previews, diffs, git and the browser open as tabs beside it, like VS Code. Owned by W3-13; the user reviews a design note and mocks first. |
 
 ## Real-CLI usage (Phase 0 ceiling: about 40 short model turns)
 
