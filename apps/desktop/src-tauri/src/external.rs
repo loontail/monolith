@@ -1,0 +1,463 @@
+//! Handing a workspace file to another program, only on the user's click (ide §5.6, I9,
+//! I14; roadmap W3-06a `open_external`), and the one-file open dialog for `pick` roots.
+//!
+//! - **Editors** (VS Code, Cursor, Zed) through their URL handlers
+//!   (`vscode://file/<path>:<line>:<column>`) with `ShellExecuteExW`, never `code.cmd` or
+//!   `cmd.exe` (argument injection, BatBadBut). The path is percent-encoded, so no quote or
+//!   space reaches the handler's command line. A handler that is not registered is
+//!   `notInstalled`, without a dialog.
+//! - **Show in Explorer** selects the item in its folder (`SHOpenFolderAndSelectItems`).
+//! - **The default app** for documents and media only: executable and script types (the
+//!   ide §5.6 list, script interpreters, and whatever `AssocIsDangerous` names) are refused
+//!   with `executable`, and the UI offers Show in Explorer instead. Folders go to Explorer.
+//!
+//! The path comes from the workspace guard (inside the chat's roots, not protected); the
+//! webview never names one.
+
+use std::path::Path;
+
+use serde::Deserialize;
+
+/// Where to open a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ExternalTarget {
+    Vscode,
+    Cursor,
+    Zed,
+    Explorer,
+    Default,
+}
+
+impl ExternalTarget {
+    /// The URL scheme of an editor's handler.
+    pub fn scheme(self) -> Option<&'static str> {
+        match self {
+            ExternalTarget::Vscode => Some("vscode"),
+            ExternalTarget::Cursor => Some("cursor"),
+            ExternalTarget::Zed => Some("zed"),
+            ExternalTarget::Explorer | ExternalTarget::Default => None,
+        }
+    }
+}
+
+/// Never opened with the default app (ide §5.6, plus script interpreters): a cloned
+/// repository's files carry no Mark of the Web.
+pub const BLOCKED_EXTENSIONS: &[&str] = &[
+    "exe",
+    "com",
+    "bat",
+    "cmd",
+    "ps1",
+    "psm1",
+    "psd1",
+    "ps1xml",
+    "psc1",
+    "vbs",
+    "vbe",
+    "vb",
+    "js",
+    "jse",
+    "mjs",
+    "cjs",
+    "wsf",
+    "wsh",
+    "ws",
+    "wsc",
+    "msi",
+    "msp",
+    "mst",
+    "msc",
+    "lnk",
+    "url",
+    "website",
+    "scr",
+    "pif",
+    "hta",
+    "cpl",
+    "reg",
+    "inf",
+    "ins",
+    "isp",
+    "jar",
+    "application",
+    "appref-ms",
+    "settingcontent-ms",
+    "library-ms",
+    "search-ms",
+    "searchconnector-ms",
+    "chm",
+    "scf",
+    "sct",
+    "shb",
+    "shs",
+    "gadget",
+    "appx",
+    "appxbundle",
+    "msix",
+    "msixbundle",
+    "diagcab",
+    "xbap",
+    "xll",
+    "py",
+    "pyw",
+    "pyz",
+    "pyzw",
+    "pyc",
+    "pyo",
+    "rb",
+    "rbw",
+    "pl",
+    "php",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "lua",
+    "tcl",
+    "ahk",
+    "au3",
+    "sys",
+    "dll",
+    "ocx",
+    "drv",
+    "efi",
+    "mof",
+    "job",
+    "theme",
+    "themepack",
+    "desktopthemepack",
+    "deskthemepack",
+    "iqy",
+    "slk",
+    "elf",
+    // Remote sessions, installers, sandboxes, Java Web Start.
+    "rdp",
+    "appinstaller",
+    "wsb",
+    "jnlp",
+    // Disk images mount and their files lose the Mark of the Web.
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
+    // Office files with macros: a cloned file has no Mark of the Web, so Office would run them.
+    "docm",
+    "dotm",
+    "xlsm",
+    "xltm",
+    "xlam",
+    "pptm",
+    "potm",
+    "ppam",
+    "ppsm",
+    "sldm",
+    "one",
+    "mht",
+    "mhtml",
+];
+
+/// Why a target was refused.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ExternalError {
+    #[error("this file type can run code: it is not opened with its default app")]
+    Executable,
+    #[error("the editor's link handler is not installed")]
+    NotInstalled,
+    #[error("a folder opens in Explorer")]
+    Folder,
+    #[error("the system refused: {0}")]
+    System(String),
+}
+
+/// The editor URL for a path: `<scheme>://file/C:/dir/file.txt:12:3`, every byte outside
+/// letters, digits and `-._~/:` percent-encoded.
+pub fn editor_url(scheme: &str, path: &Path, line: Option<u32>, column: Option<u32>) -> String {
+    let p = path.to_string_lossy().replace('\\', "/");
+    let mut out = format!("{scheme}://file/");
+    for b in p.trim_start_matches('/').bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/' | b':') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    if let Some(l) = line {
+        out.push_str(&format!(":{}", l.max(1)));
+        if let Some(c) = column {
+            out.push_str(&format!(":{}", c.max(1)));
+        }
+    }
+    out
+}
+
+/// The default app may open this name (by its extension; no extension is fine: Windows
+/// asks the user).
+pub fn default_app_allowed(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    // `a.txt.` and `a.txt ` open as `a.txt` would; the guard refuses such names anyway.
+    let trimmed = lower.trim_end_matches(['.', ' ']);
+    match trimmed.rsplit_once('.') {
+        Some((_, ext)) => !BLOCKED_EXTENSIONS.contains(&ext) && !platform::assoc_is_dangerous(ext),
+        None => true,
+    }
+}
+
+/// Opens `path` (a final path from the guard) with `target`. Blocking: call it off the UI
+/// thread.
+pub fn open(
+    target: ExternalTarget,
+    path: &Path,
+    is_dir: bool,
+    line: Option<u32>,
+    column: Option<u32>,
+) -> Result<(), ExternalError> {
+    match target {
+        ExternalTarget::Explorer => platform::show_in_explorer(path).map_err(|e| ExternalError::System(e.to_string())),
+        ExternalTarget::Default => {
+            if is_dir {
+                return Err(ExternalError::Folder);
+            }
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if !default_app_allowed(&name) {
+                return Err(ExternalError::Executable);
+            }
+            platform::open_default(path).map_err(|e| ExternalError::System(e.to_string()))
+        }
+        editor => {
+            let scheme = editor.scheme().unwrap_or("vscode");
+            if !platform::url_handler_registered(scheme) {
+                return Err(ExternalError::NotInstalled);
+            }
+            let (line, column) = if is_dir { (None, None) } else { (line, column) };
+            platform::open_url_handler(&editor_url(scheme, path, line, column))
+                .map_err(|e| ExternalError::System(e.to_string()))
+        }
+    }
+}
+
+#[cfg(windows)]
+pub mod platform {
+    use std::ffi::OsString;
+    use std::io;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use std::path::{Path, PathBuf};
+
+    use windows::Win32::Foundation::{ERROR_CANCELLED, HWND, RPC_E_CHANGED_MODE};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        AssocIsDangerous, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FileOpenDialog, IFileOpenDialog,
+        ILCreateFromPathW, ILFree, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+        SHOpenFolderAndSelectItems, SIGDN_FILESYSPATH, ShellExecuteExW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    use crate::platform::{Hive, registry_value_exists};
+
+    struct Com(bool);
+
+    impl Com {
+        fn enter() -> io::Result<Com> {
+            // SAFETY: balanced in Drop on the same thread (the guard is not Send).
+            let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+            if hr.is_err() && hr != RPC_E_CHANGED_MODE {
+                return Err(io::Error::other(format!("CoInitializeEx failed: {hr:?}")));
+            }
+            Ok(Com(hr.is_ok()))
+        }
+    }
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: balances the successful CoInitializeEx above.
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    fn wide(p: &Path) -> Vec<u16> {
+        p.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    /// Whether `<scheme>:` has a handler (`HKCU` or `HKLM` `Software\Classes\<scheme>` with
+    /// a `URL Protocol` value). Read only.
+    pub fn url_handler_registered(scheme: &str) -> bool {
+        let key = format!(r"Software\Classes\{scheme}");
+        [Hive::CurrentUser, Hive::LocalMachine]
+            .into_iter()
+            .any(|h| registry_value_exists(h, &key, "URL Protocol").unwrap_or(false))
+    }
+
+    /// `AssocIsDangerous(".<ext>")`.
+    pub fn assoc_is_dangerous(ext: &str) -> bool {
+        let assoc = HSTRING::from(format!(".{ext}"));
+        // SAFETY: a valid NUL-terminated string.
+        unsafe { AssocIsDangerous(&assoc) }.as_bool()
+    }
+
+    fn shell_execute(file: &[u16], no_ui: bool) -> io::Result<()> {
+        let _com = Com::enter()?;
+        let mut mask = SEE_MASK_NOASYNC;
+        if no_ui {
+            mask |= SEE_MASK_FLAG_NO_UI;
+        }
+        let mut info = SHELLEXECUTEINFOW {
+            cbSize: u32::try_from(size_of::<SHELLEXECUTEINFOW>()).map_err(io::Error::other)?,
+            fMask: mask,
+            lpVerb: w!("open"),
+            lpFile: PCWSTR(file.as_ptr()),
+            nShow: SW_SHOWNORMAL.0,
+            ..Default::default()
+        };
+        // SAFETY: `info` and the strings it points to outlive the call.
+        unsafe { ShellExecuteExW(&mut info) }.map_err(|e| io::Error::other(e.message()))
+    }
+
+    /// An editor URL, to its registered handler; no dialog if there is none.
+    pub fn open_url_handler(url: &str) -> io::Result<()> {
+        let w: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        shell_execute(&w, true)
+    }
+
+    /// A document with the app Windows associates with it (Windows may ask which).
+    pub fn open_default(path: &Path) -> io::Result<()> {
+        if std::fs::metadata(path)?.is_dir() {
+            return Err(io::Error::other("a folder"));
+        }
+        shell_execute(&wide(path), false)
+    }
+
+    /// Opens Explorer on the item's folder with the item selected.
+    pub fn show_in_explorer(path: &Path) -> io::Result<()> {
+        let _com = Com::enter()?;
+        let w = wide(path);
+        // SAFETY: a NUL-terminated path; the returned list is freed below.
+        let pidl = unsafe { ILCreateFromPathW(PCWSTR(w.as_ptr())) };
+        if pidl.is_null() {
+            return Err(io::Error::other("the shell cannot name this item"));
+        }
+        // SAFETY: `pidl` is a valid absolute item id list.
+        let r = unsafe { SHOpenFolderAndSelectItems(pidl, None, 0) };
+        // SAFETY: frees the list ILCreateFromPathW allocated, exactly once.
+        unsafe { ILFree(Some(pidl)) };
+        r.map_err(|e| io::Error::other(e.message()))
+    }
+
+    /// The system's open dialog for one existing file, modal to `owner` (an HWND as an
+    /// integer, 0 for none). Blocking with its own message loop: call it on a blocking-pool
+    /// thread.
+    pub fn pick_file(owner: isize, title: &str) -> io::Result<Option<PathBuf>> {
+        let _com = Com::enter()?;
+        // SAFETY: COM is initialized on this thread for the guard's lifetime; every
+        // interface is released before it.
+        unsafe {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            let options = dialog.GetOptions()?;
+            dialog.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)?;
+            dialog.SetTitle(&HSTRING::from(title))?;
+            let owner = (owner != 0).then_some(HWND(owner as *mut std::ffi::c_void));
+            if let Err(e) = dialog.Show(owner) {
+                return if e.code() == ERROR_CANCELLED.to_hresult() { Ok(None) } else { Err(e.into()) };
+            }
+            let item = dialog.GetResult()?;
+            let raw = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = PathBuf::from(OsString::from_wide(raw.as_wide()));
+            CoTaskMemFree(Some(raw.0.cast_const().cast()));
+            Ok(Some(path))
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub mod platform {
+    use std::io;
+    use std::path::{Path, PathBuf};
+
+    fn unsupported() -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, "not ported to this platform yet")
+    }
+    pub fn url_handler_registered(_scheme: &str) -> bool {
+        false
+    }
+    pub fn assoc_is_dangerous(_ext: &str) -> bool {
+        true
+    }
+    pub fn open_url_handler(_url: &str) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn open_default(_path: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn show_in_explorer(_path: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn pick_file(_owner: isize, _title: &str) -> io::Result<Option<PathBuf>> {
+        Err(unsupported())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use std::path::PathBuf;
+
+    use super::*;
+
+    #[test]
+    fn editor_urls_are_percent_encoded() {
+        let p = PathBuf::from(r#"C:\Users\u\My Proj\a "b"&c%.rs"#);
+        let url = editor_url("vscode", &p, Some(12), Some(3));
+        assert_eq!(url, "vscode://file/C:/Users/u/My%20Proj/a%20%22b%22%26c%25.rs:12:3");
+        assert!(!url.contains('"') && !url.contains(' '));
+        assert_eq!(editor_url("zed", &PathBuf::from(r"D:\x"), None, Some(4)), "zed://file/D:/x");
+        assert_eq!(editor_url("cursor", &PathBuf::from(r"D:\x"), Some(0), None), "cursor://file/D:/x:1");
+        let unicode = editor_url("vscode", &PathBuf::from(r"C:\п.txt"), None, None);
+        assert_eq!(unicode, "vscode://file/C:/%D0%BF.txt");
+    }
+
+    #[test]
+    fn executables_and_scripts_never_open_with_the_default_app() {
+        for name in [
+            "setup.exe",
+            "RUN.BAT",
+            "x.cmd",
+            "a.ps1",
+            "a.js",
+            "a.vbs",
+            "a.lnk",
+            "a.url",
+            "a.msi",
+            "a.py",
+            "a.hta",
+            "a.scr",
+            "a.cpl",
+            "a.reg",
+            "a.jar",
+            "a.exe.",
+            "a.ps1 ",
+        ] {
+            assert!(!default_app_allowed(name), "{name}");
+        }
+        for name in ["report.pdf", "photo.JPG", "clip.mp4", "notes.txt", "doc.docx", "README"] {
+            assert!(default_app_allowed(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn folders_and_blocked_types_are_refused_before_anything_runs() {
+        let p = PathBuf::from(r"C:\nowhere\tool.exe");
+        assert_eq!(open(ExternalTarget::Default, &p, false, None, None), Err(ExternalError::Executable));
+        assert_eq!(
+            open(ExternalTarget::Default, &PathBuf::from(r"C:\nowhere"), true, None, None),
+            Err(ExternalError::Folder)
+        );
+        assert_eq!(ExternalTarget::Vscode.scheme(), Some("vscode"));
+        assert_eq!(ExternalTarget::Explorer.scheme(), None);
+    }
+}
