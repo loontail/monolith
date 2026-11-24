@@ -5,7 +5,7 @@
 //! nothing: the result only says so); a Bash `git commit` and `git push` whose result
 //! carries `gitOperation` and whose output names a path and a web address. The closing
 //! reply has code spans naming files, a local and a remote Markdown image, formulas and a
-//! hostile one.
+//! hostile one, and the cwd's files a preview shows (by their endings) as code spans.
 //!
 //! Also the `@` picker's `file_suggestions` answer (`suggestions`): the cwd's files and
 //! folders (four levels, `node_modules`, `target` and `.git` left out) whose path holds the
@@ -62,6 +62,10 @@ fn walk(dir: &Path, rel: &str, depth: usize, out: &mut Vec<(String, bool)>) {
 }
 
 const PLAN: &str = "# Plan\n\n1. Read the entry point.\n2. Tidy the README.\n";
+
+/// Endings of the files the closing reply names (one per preview kind).
+const PREVIEW_EXT: &[&str] =
+    &[".png", ".svg", ".md", ".json", ".csv", ".log", ".bin", ".webm", ".mp4", ".wav", ".mp3", ".pdf"];
 
 impl Chat {
     pub(super) fn previews(&mut self, acc: &mut Acc, notes: &mut Vec<String>) -> Result<(), Stop> {
@@ -149,6 +153,18 @@ impl Chat {
             "gitOperation": { "commit": { "sha": "3f9c2ab5d41e7f0a", "kind": "committed", "branch": "main" }, "push": { "branch": "main" } } });
         self.tool_result(&id, json!(stdout), false, None, structured);
 
+        // The cwd's files a preview shows, as code spans (each opens its viewer).
+        let mut found: Vec<(String, bool)> = Vec::new();
+        walk(&cwd, "", 0, &mut found);
+        let shown: Vec<String> = found
+            .iter()
+            .filter(|(p, dir)| !dir && PREVIEW_EXT.iter().any(|e| p.to_lowercase().ends_with(e)))
+            .take(16)
+            .map(|(p, _)| format!("`{p}`"))
+            .collect();
+        if !shown.is_empty() {
+            notes.push(format!("\n\nFiles to look at: {}.", shown.join(", ")));
+        }
         notes.push(format!(
             "\n\nI read `{source}` and tidied `README.md`; the plan is in `notes/plan.md`.\n\n\
              The chart: ![chart](docs/chart.png)\n\n\
