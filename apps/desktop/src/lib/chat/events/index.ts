@@ -31,7 +31,16 @@ export type { ChatState, LifecycleEvent } from './lifecycle';
 export { chatStateOf, optionsOf, stateOf, storedStatus } from './lifecycle';
 export type { OptionsEvent } from './options';
 export { kindName } from './read';
-export type { TaskEndStatus, TaskEvent } from './tasks';
+export type {
+  LiveTask,
+  ScheduledJob,
+  TaskEndStatus,
+  TaskEvent,
+  TaskKind,
+  TaskState,
+  TaskUsage,
+} from './tasks';
+export { taskKindOf } from './tasks';
 export type {
   BackgroundLaunch,
   Denial,

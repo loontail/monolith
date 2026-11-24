@@ -19,6 +19,7 @@
   import ChatHeader from './chat/ChatHeader.svelte';
   import ChatPanel from './chat/ChatPanel.svelte';
   import ChatRowView from './chat/rows/ChatRowView.svelte';
+  import StopConfirm from './chat/StopConfirm.svelte';
   import TailRow from './chat/rows/TailRow.svelte';
   import UserBubble from './chat/rows/UserBubble.svelte';
   import TodoCard from './chat/TodoCard.svelte';
@@ -199,6 +200,9 @@
             <TodoCard {todos} bind:open={todosOpen} />
           </div>
         {/if}
+
+        <!-- W2-10: Esc and Stop confirm what ends while background work runs. -->
+        <StopConfirm session={live} />
 
         {#if live.actionError}
           <div

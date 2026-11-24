@@ -6,6 +6,7 @@
 // import and one line in EN_AREAS; `en` and MessageKey follow from it.
 
 import { accounts } from './accounts';
+import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
 import { bypass } from './bypass';
@@ -38,6 +39,7 @@ export const EN_AREAS = {
   policy,
   attachments,
   worktrees,
+  activity,
   bypass,
 };
 

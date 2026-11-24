@@ -1,7 +1,8 @@
 //! The control protocol: the host-to-CLI control requests the fake answers (`initialize`,
 //! `interrupt`, `set_model`, `set_permission_mode`, `apply_flag_settings`,
-//! `get_settings`; any other subtype gets an error response) and the `can_use_tool`
-//! requests it sends to the permission host.
+//! `get_settings`, and the task controls `stop_task`, `background_tasks`,
+//! `get_task_output`, `cancel_async_message`; any other subtype gets an error response)
+//! and the `can_use_tool` requests it sends to the permission host.
 
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
@@ -184,8 +185,71 @@ impl Chat {
         }
         match req.get("subtype").and_then(Value::as_str) {
             Some("initialize") => {
+                // The host's declarations (sdk.d.ts:4902-4984); first-attached client wins.
+                self.per_task_stop = req.get("perTaskStopAffordance").and_then(Value::as_bool) == Some(true);
+                if req.get("forwardSubagentText").and_then(Value::as_bool) == Some(true) {
+                    self.forward_text = true;
+                }
+                log(
+                    "initialize",
+                    json!({ "per_task_stop": self.per_task_stop, "forward_subagent_text": req.get("forwardSubagentText"),
+                            "keys": req.as_object().map(|m| m.keys().cloned().collect::<Vec<_>>()) }),
+                );
                 self.initialize_delay();
                 emit(&self.initialize_reply(&id));
+            }
+            Some("stop_task") => {
+                // shape: sdk.d.ts:5657 `{task_id}`; Python SDK `stop_task`. The answer is `{}`.
+                let task = req.get("task_id").and_then(Value::as_str).unwrap_or("").to_string();
+                let stopped = self.stop_background(&task, "stop_task") || self.stop_live_task(&task);
+                log("stop_task", json!({ "task_id": task, "stopped": stopped }));
+                if stopped {
+                    ok(json!({}));
+                } else {
+                    emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": format!("No task found with ID: {task}") } }),
+                    );
+                }
+            }
+            Some("background_tasks") => {
+                // shape: sdk.d.ts:4185-4194 `{tool_use_id?}` -> `{backgrounded}` (Ctrl+B). The
+                // fake moves nothing; it names the running main-thread call.
+                let asked = req.get("tool_use_id").and_then(Value::as_str).map(str::to_string);
+                let running = self.running.as_ref().map(|r| r.tool_use_id.clone());
+                log("background_tasks", json!({ "tool_use_id": asked, "running": running.is_some() }));
+                match running.filter(|r| asked.as_ref().is_none_or(|a| a == r)) {
+                    Some(call) => ok(json!({ "backgrounded": [call] })),
+                    None => emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "Nothing is running in the foreground" } }),
+                    ),
+                }
+            }
+            Some("get_task_output") => {
+                let task = req.get("task_id").and_then(Value::as_str).unwrap_or("").to_string();
+                let r = self.task_output(&task);
+                log("get_task_output", json!({ "task_id": task, "ok": r.is_ok() }));
+                match r {
+                    Ok(v) => ok(v),
+                    Err(e) => emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": e } }),
+                    ),
+                }
+            }
+            Some("cancel_async_message") => {
+                // shape: sdk.d.ts:4196-4199 `{message_uuid}`: drops a queued user message.
+                let uuid = req.get("message_uuid").and_then(Value::as_str).unwrap_or("").to_string();
+                let before = self.queue.len();
+                self.queue.retain(|m| m.get("uuid").and_then(Value::as_str) != Some(uuid.as_str()));
+                let cancelled = self.queue.len() < before;
+                log("cancel_async_message", json!({ "cancelled": cancelled }));
+                if cancelled {
+                    self.lifecycle(&uuid, "cancelled");
+                    ok(json!({}));
+                } else {
+                    emit(
+                        &json!({ "type": "control_response", "response": { "subtype": "error", "request_id": id, "error": "No queued message with that uuid" } }),
+                    );
+                }
             }
             Some("interrupt") => {
                 let receipt = self.interrupt(&req);
@@ -292,6 +356,13 @@ impl Chat {
         let queued: Vec<String> =
             self.queue.iter().filter_map(|m| m.get("uuid").and_then(Value::as_str).map(str::to_string)).collect();
         log("interrupt", json!({ "in_turn": in_turn, "cancel_queued": asked, "queued": queued.len() }));
+        // Without `perTaskStopAffordance` the CLI "fails closed": the interrupt also ends the
+        // background agents (sdk.d.ts:1929-1948); background shells live on.
+        if in_turn && !self.per_task_stop {
+            for task in self.background_ids() {
+                self.stop_background(&task, "interrupt");
+            }
+        }
         if self.legacy.interrupt {
             return json!({ "still_queued": [] });
         }

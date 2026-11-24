@@ -57,6 +57,10 @@ Merged in wave 2: W2-00b (52a3248), covering:
 
 The activity sub-store lives at `stores/activity.svelte.ts`, not at W3-01a's `lib/chat/activity.svelte.ts`.
 
+Merged: ide-program (cd015c8), docs only. The IDE program is at [design/ide-program.md](design/ide-program.md), which proposes the new IDE work packages W3-13, W3-14 and W3-15. Fast gate green (8/8) at cd015c8.
+
+The lead fast-forwarded `stable` to 22a76f6.
+
 Merged: W3-03 (b08e528), bypass in Dardanus worktree chats (D2), ADR 0011 (accepted). Gate green (12/12).
 - **Launch flags** (`bypass::place_block`): `--allow-dangerously-skip-permissions` only for an opted-in chat in a registered, not removed Dardanus worktree where no readable scope sets `permissions.disableBypassPermissionsMode`; `--permission-mode bypassPermissions` only with that flag and the chat's last pick; `--dangerously-skip-permissions` never.
 - **Opt-in:** per chat, stored apart from ChatOptions (`chat.bypass.<id>`), set only by the click-only `session_set_bypass_opt_in`, restored on reopen and replayed in `replayDone`. A new chat never starts with it or in Bypass.

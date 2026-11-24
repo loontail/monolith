@@ -40,6 +40,15 @@ const VARIANTS = new Set([
   'turnFailed',
   'processExited',
   'warning',
+  // Reserved by W2-00a, emitted since W2-13 and W2-10 (docs/design/activity.md).
+  'backgroundTasksChanged',
+  'taskStarted',
+  'taskUpdated',
+  'taskEnded',
+  'taskProgress',
+  'toolProgress',
+  'sessionStateChanged',
+  'scheduleChanged',
   'permissionDenied',
   'toolInputProgress',
 ]);
