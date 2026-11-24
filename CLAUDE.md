@@ -35,6 +35,10 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Dardanus data.
 - Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
 - Research notes and fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
+- Portability (the app will be ported to macOS and Linux):
+  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in `dardanus-platform` (once it exists, P-06) or the allowlisted files in `docs/design/portability.md` §2.
+  - Never compare paths by `cfg!(windows)`.
+  - A non-Windows function without a real implementation returns a typed error, never an empty or default value.
 
 ## Dev loop
 - Scripts: `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`.
