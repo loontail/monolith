@@ -196,6 +196,37 @@ pub struct TextMeta {
     pub lossy: bool,
 }
 
+/// How a save encodes the text (W3-14): the encoding and BOM a read reported in its
+/// [`TextMeta`]. Line breaks are not part of it: a save writes them exactly as the text
+/// carries them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct SaveEncoding {
+    /// A WHATWG name or label ("UTF-8", "UTF-16LE", "windows-1251", "IBM866", …).
+    pub encoding: String,
+    pub bom: bool,
+}
+
+/// Whether the editor may save a file (W3-14), as the write path would decide it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FileAccess {
+    /// Saves go through.
+    Writable,
+    /// The read-only attribute is set: a save asks first.
+    ReadOnlyAttribute,
+    /// The root is read-only (attachments, a picked file).
+    ReadOnlyRoot,
+    /// The file changes what Claude runs (`.mcp.json`, `.claude/settings*.json`, managed
+    /// settings): it is never written here.
+    ViewOnly,
+    /// The file is reached through a symbolic link or a junction. Writes never pass through
+    /// links, so it opens read-only.
+    Linked,
+}
+
 /// A text file, decoded.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -295,13 +326,19 @@ pub enum FsErrorCode {
     /// The UI does not say which.
     Denied,
     NotFound,
-    /// The file changed since the version the caller holds (W4-02).
+    /// The file changed since the version the caller holds (W3-14's version-checked write).
     Conflict,
     TooLarge,
     /// Not text.
     Binary,
     /// Another program holds the file without sharing it.
     InUse,
+    /// The read-only attribute is set: a save asks first, then passes `overwriteReadOnly`.
+    ReadOnly,
+    /// The text has characters the file's encoding cannot store; nothing was written.
+    Lossy,
+    /// The target of a create, rename or copy exists already.
+    Exists,
     /// The request itself is malformed (an unknown root, a bad range, an unknown encoding).
     Invalid,
     /// The system call failed for another reason.
@@ -317,6 +354,9 @@ impl FsErrorCode {
             FsErrorCode::TooLarge => "tooLarge",
             FsErrorCode::Binary => "binary",
             FsErrorCode::InUse => "inUse",
+            FsErrorCode::ReadOnly => "readOnly",
+            FsErrorCode::Lossy => "lossy",
+            FsErrorCode::Exists => "exists",
             FsErrorCode::Invalid => "invalid",
             FsErrorCode::Unavailable => "unavailable",
         }
@@ -344,11 +384,22 @@ mod tests {
             FsErrorCode::TooLarge,
             FsErrorCode::Binary,
             FsErrorCode::InUse,
+            FsErrorCode::ReadOnly,
+            FsErrorCode::Lossy,
+            FsErrorCode::Exists,
             FsErrorCode::Invalid,
             FsErrorCode::Unavailable,
         ] {
             assert_eq!(serde_json::to_value(code).unwrap(), serde_json::json!(code.as_str()));
         }
+    }
+
+    #[test]
+    fn access_and_save_encoding_are_camel_case() {
+        assert_eq!(serde_json::to_value(FileAccess::ReadOnlyAttribute).unwrap(), serde_json::json!("readOnlyAttribute"));
+        assert_eq!(serde_json::to_value(FileAccess::ViewOnly).unwrap(), serde_json::json!("viewOnly"));
+        let enc = SaveEncoding { encoding: "UTF-8".into(), bom: true };
+        assert_eq!(serde_json::to_value(&enc).unwrap(), serde_json::json!({"encoding": "UTF-8", "bom": true}));
     }
 
     #[test]

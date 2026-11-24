@@ -50,6 +50,8 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
         user_home,
         names_anywhere: dardanus_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
         config_entry_protected: Arc::new(dardanus_adapter_claude::profiles::is_protected_entry),
+        // The machine's managed settings are read (policy.rs) and never written (W3-14).
+        view_only_trees: vec![PathBuf::from(dardanus_adapter_claude::policy::MANAGED_DIR)],
     }
 }
 
@@ -67,6 +69,9 @@ pub fn fs_error(code: FsErrorCode) -> CommandError {
         FsErrorCode::TooLarge => (CommandErrorKind::Refused, "the file is too large for this view"),
         FsErrorCode::Binary => (CommandErrorKind::Refused, "the file is not text"),
         FsErrorCode::InUse => (CommandErrorKind::Refused, "another program holds the file"),
+        FsErrorCode::ReadOnly => (CommandErrorKind::Refused, "the file is marked read-only"),
+        FsErrorCode::Lossy => (CommandErrorKind::Refused, "the file's encoding cannot store this text"),
+        FsErrorCode::Exists => (CommandErrorKind::Refused, "a file or folder of that name exists"),
         FsErrorCode::Invalid => (CommandErrorKind::InvalidValue, "invalid request"),
         FsErrorCode::Unavailable => (CommandErrorKind::Platform, "the file system call failed"),
     };
@@ -286,7 +291,15 @@ mod tests {
 
     #[test]
     fn error_messages_name_no_path() {
-        for code in [FsErrorCode::Denied, FsErrorCode::NotFound, FsErrorCode::InUse, FsErrorCode::Unavailable] {
+        for code in [
+            FsErrorCode::Denied,
+            FsErrorCode::NotFound,
+            FsErrorCode::InUse,
+            FsErrorCode::ReadOnly,
+            FsErrorCode::Lossy,
+            FsErrorCode::Exists,
+            FsErrorCode::Unavailable,
+        ] {
             let e = fs_error(code);
             assert_eq!(e.code.as_deref(), Some(code.as_str()));
             assert!(!e.message.contains('\\') && !e.message.contains('/'));
