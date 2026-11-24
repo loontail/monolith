@@ -158,7 +158,7 @@ Spec: roadmap W3-01b, mapped onto W3-13's layout (the chat header row is gone; t
 ## fake-claude
 
 Scenario words (`crates/fake-claude/README.md`, `chat/scenarios/{background,work}.rs`):
-- `background`: an Explore agent launched in the background (W2-13), now with `run_id`, `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS` while it runs, and a `task-notification` turn whose `origin` has `runId`; `nested` adds a child agent (`parent_task_id`, `spawn_depth: 2`).
+- `background`: an Explore agent launched in the background (W2-13), now with `run_id`, `task_progress` every `FAKE_CLAUDE_TASK_PROGRESS_MS` while it runs, and a `task-notification` turn (an init, no user message, V1) whose `origin` has `runId`; `nested` adds a child agent (`parent_task_id`, `spawn_depth: 2`).
 - `bgshell`: `task_started` (`local_bash`), the live set, and its output file under an explicit `CLAUDE_CODE_TMPDIR` (`FAKE_CLAUDE_TASK_OUTPUT=cli` writes none).
 - `watcher` (ambient), `cron` (CronCreate, a 5-minute recurring session cron), `wakeup` (ScheduleWakeup, fires after `FAKE_CLAUDE_WAKEUP_S`, 600; `soon`: 3 s; `stale`: 298 s in the past, never fires), `peer` (an injected `isReplay` turn).
 - Controls: `stop_task` (an agent: `task_updated killed`, `task_notification stopped`, the smaller set, no turn; a shell or watcher likewise; unknown: an error), `background_tasks` (names the running main-thread call, else an error), `get_task_output` (shells and watchers; an agent or unknown id: an error), `cancel_async_message` (drops a queued message with a `cancelled` `command_lifecycle`). `initialize` reads `perTaskStopAffordance` and `forwardSubagentText`; without the first, an interrupt ends the background agents.

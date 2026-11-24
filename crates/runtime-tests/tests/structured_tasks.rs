@@ -340,8 +340,13 @@ async fn a_one_shot_cron_is_marked_fired_by_its_turn() {
         e.kind == EventKind::TurnCompleted && e.payload["origin"]["kind"] == "cron"
     })
     .await;
-    let mark = rec.mark();
-    rec.wait_from(mark.saturating_sub(2), "idle", |e| state(e, "idle")).await;
+    // The CLI's own `idle` follows the result.
+    for _ in 0..100 {
+        if chat.may_close() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert!(chat.may_close(), "{:?}", chat.close_facts());
     chat.terminate().await.unwrap();
 }

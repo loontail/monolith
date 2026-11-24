@@ -367,20 +367,18 @@ impl Chat {
         }
     }
 
-    /// The turn the CLI starts on its own to deliver a task notification to the model.
+    /// The turn the CLI starts on its own to deliver a task notification to the model: an init
+    /// without uuids and a result that names the run. No user message is printed (V1,
+    /// b3-background:53-73).
     fn notification_turn(&mut self, b: &Background, status: &str, summary: &str) {
         let started = Instant::now();
         self.in_turn = true;
         self.interrupted = false;
         self.session_state("running");
-        let origin = json!({ "kind": "task-notification", "runId": b.run_id });
-        let note = format!(
-            "<task-notification>\n<task-id>{}</task-id>\n<tool-use-id>{}</tool-use-id>\n<status>{status}</status>\n<summary>{summary}</summary>\n</task-notification>",
-            b.task_id, b.tool_use_id
-        );
-        let uuid = self.s.uuid();
-        emit(&json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": note }] },
-                      "parent_tool_use_id": null, "origin": origin, "session_id": self.s.session_id, "uuid": uuid }));
+        let origin = json!({ "kind": "task-notification", "producer": "session-task", "runId": b.run_id });
+        if !self.init_sent || self.init_mode == crate::chat::InitMode::PerMessage {
+            self.emit_init();
+        }
         let mut acc = Acc::default();
         let text = match b.kind {
             Kind::Agent => format!("The background agent ended ({status}): {summary}."),
