@@ -319,6 +319,10 @@ export const ipcRuntime: Runtime = {
     taskOutput: (sessionId, taskId, visible) =>
       run(() => commands.sessionTaskOutput(sessionId, taskId, visible)),
     cancelQueued: (sessionId, itemId) => run(() => commands.sessionCancelQueued(sessionId, itemId)),
+    sendNow: (sessionId, itemId) => map(() => commands.sessionSendNow(sessionId, itemId), sendResultOf),
+    archive: (sessionId, archived) => run(() => commands.sessionArchive(sessionId, archived)),
+    remove: (sessionId) => run(() => commands.sessionDelete(sessionId)),
+    exportMarkdown: (sessionId) => run(() => commands.sessionExportMarkdown(sessionId)),
     thumbnail: (sessionId, hash) => run(() => commands.attachmentThumbnail(sessionId, hash)),
   },
   trust: {

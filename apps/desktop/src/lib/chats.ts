@@ -81,6 +81,11 @@ export function chatsByProject(items: readonly SessionListItem[]): Map<ProjectId
   return groups;
 }
 
+/** The archived chats (the sidebar's Archived section, W3-08), most recently active first. */
+export function archivedChats(items: readonly SessionListItem[]): SessionListItem[] {
+  return items.filter((item) => item.session.archived).sort(byActivity);
+}
+
 /** How many chats an expanded project shows before "Show all (N)". */
 export const VISIBLE_CHATS = 5;
 

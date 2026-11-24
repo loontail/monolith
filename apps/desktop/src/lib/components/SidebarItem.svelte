@@ -1,6 +1,6 @@
 <script lang="ts">
   // One 32px navigation row of the sidebar.
-  import type { Component } from 'svelte';
+  import type { Component, Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { cn } from '$lib/utils';
 
@@ -9,6 +9,7 @@
     label,
     count,
     active = false,
+    trailing,
     class: className,
     ...rest
   }: HTMLButtonAttributes & {
@@ -16,6 +17,8 @@
     label: string;
     count?: number;
     active?: boolean;
+    /** After the count (the Archived section's chevron, W3-08). */
+    trailing?: Snippet;
   } = $props();
 </script>
 
@@ -34,4 +37,5 @@
   {#if count !== undefined}
     <span class="text-[12px] text-faint tabular-nums">{count}</span>
   {/if}
+  {@render trailing?.()}
 </button>

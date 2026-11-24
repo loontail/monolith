@@ -92,7 +92,7 @@ export function baseViews(now: number, accounts: boolean): ProfileView[] {
       message:
         'The CLI reports a Console (API key) sign-in; sessions start only with a claude.ai subscription sign-in.',
     }),
-    mockView(mockProfile('mockgone', 'Archive', '#a3a3a3', false, now), 'signedOut', now, { removed: true }),
+    mockView(mockProfile('mockgone', 'Retired', '#a3a3a3', false, now), 'signedOut', now, { removed: true }),
   ];
 }
 

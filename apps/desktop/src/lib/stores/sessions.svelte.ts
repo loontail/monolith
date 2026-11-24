@@ -189,7 +189,13 @@ export interface SessionHooks {
    */
   patchSession(
     id: SessionId,
-    patch: { status?: SessionStatus; title?: string; openInteractions?: number; ts?: number },
+    patch: {
+      status?: SessionStatus;
+      title?: string;
+      openInteractions?: number;
+      ts?: number;
+      archived?: boolean;
+    },
   ): void;
   /** The project of a chat (for the trust gate of a send or retry). */
   projectOf(id: SessionId): ProjectId | null;
@@ -494,6 +500,17 @@ export class SessionsStore {
     } finally {
       session.sending = false;
     }
+  }
+
+  /**
+   * A session command from the chat menu (W3-08: Compact now, Recap, the goal chip's
+   * Clear), sent on that click as the user's visible message. The draft stays as it is; a
+   * refusal shows like a send's, and the trust gate continues this same text.
+   */
+  async sendText(id: SessionId, text: string): Promise<boolean> {
+    const session = this.#ensure(id);
+    if (session.pending || session.sending || text.trim() === '') return false;
+    return this.#send(session, text, [], 'retry');
   }
 
   editDraft(id: SessionId, text: string): void {

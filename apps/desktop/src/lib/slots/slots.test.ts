@@ -51,6 +51,8 @@ describe('slots (W2-00b)', () => {
       'stop',
       'worktreeOpenFolder',
       'worktreeRemove',
+      // W3-08: the lifecycle part of the chat menu.
+      'lifecycle',
     ]);
     // W2-11 registers its parts through the slots only.
     expect(HOME_COMPOSER_CHIPS.map((e) => e.id)).toEqual(['worktree']);

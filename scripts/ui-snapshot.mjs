@@ -92,7 +92,7 @@ const expandDardanus = async (page) => {
 };
 const openFirstChat = async (page, nth = 0) => {
   await expandDardanus(page);
-  await page.locator('[aria-labelledby="projects-heading"] ul ul button').nth(nth).click();
+  await page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]').nth(nth).click();
   await pause(page);
 };
 
@@ -128,7 +128,7 @@ const openChatMenu = async (page) => {
 };
 /** Opens the first chat of the sidebar that is (or is not) a worktree chat (live scenarios). */
 const openLiveChat = async (page, worktree) => {
-  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+  const rows = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
   if ((await rows.count()) === 0) {
     await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
     await pause(page);
@@ -1059,7 +1059,7 @@ const SCENARIOS = {
     await pause(page, 5000);
   },
   'live-chat': async (page) => {
-    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button');
+    const chats = page.locator('[aria-labelledby="projects-heading"] ul ul button[data-chat-row]');
     if ((await chats.count()) === 0) {
       await page.locator('[aria-labelledby="projects-heading"] button[aria-expanded="false"]').first().click();
       await pause(page);

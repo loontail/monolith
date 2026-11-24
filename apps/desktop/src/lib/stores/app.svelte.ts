@@ -82,6 +82,8 @@ export class AppStore {
       title?: string;
       openInteractions?: number;
       ts?: number;
+      /** Archived or back (W3-08); not a sign of activity. */
+      archived?: boolean;
     },
   ): void {
     const index = this.sessions.findIndex((s) => s.session.id === id);
@@ -90,6 +92,7 @@ export class AppStore {
     const session = { ...item.session };
     if (patch.status) session.status = patch.status;
     if (patch.title !== undefined && patch.title !== '') session.title = patch.title;
+    if (patch.archived !== undefined) session.archived = patch.archived;
     const last = item.lastEventAt ?? null;
     const next: SessionListItem = {
       ...item,
@@ -98,6 +101,11 @@ export class AppStore {
       lastEventAt: patch.ts !== undefined && (last === null || patch.ts > last) ? patch.ts : last,
     };
     this.sessions = this.sessions.with(index, next);
+  }
+
+  /** A deleted chat leaves the list (W3-08). */
+  removeSession(id: string): void {
+    this.sessions = this.sessions.filter((s) => s.session.id !== id);
   }
 
   project(id: string): ProjectItem | undefined {

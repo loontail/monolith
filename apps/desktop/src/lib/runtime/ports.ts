@@ -227,8 +227,34 @@ export interface SessionPort {
    * Never from a chip, a hidden chat or a timer of its own.
    */
   taskOutput(sessionId: SessionId, taskId: string, visible: boolean): Promise<Result<TaskOutputView>>;
-  /** -> `session_cancel_queued(sessionId, itemId)`: take back a queued message on the click. */
+  /**
+   * -> `session_cancel_queued(sessionId, itemId)`: take back a queued message on the click
+   * (`cancel_async_message`); after the CLI's receipt `messagesCancelled` with `reason:
+   * "takenBack"` removes the bubble. `notQueued` when it no longer waits.
+   */
   cancelQueued(sessionId: SessionId, itemId: string): Promise<Result<null>>;
+  /**
+   * -> `session_send_now(sessionId, itemId)`: Send now on a queued message (W3-08, one
+   * click): taken back as above, then the same message with `priority: "now"`; the result
+   * names the new message. `notQueued` when it no longer waits (nothing is sent again).
+   */
+  sendNow(sessionId: SessionId, itemId: string): Promise<Result<ChatSendResult>>;
+  /**
+   * -> `session_archive(sessionId, archived)`: the chat moves to the sidebar's Archived
+   * section, or back (W3-08). Nothing reaches a CLI.
+   */
+  archive(sessionId: SessionId, archived: boolean): Promise<Result<null>>;
+  /**
+   * -> `session_delete(sessionId)`: Delete… after the user confirmed it (W3-08): a running
+   * process is stopped first; the chat, its history and attachments leave Dardanus. The
+   * CLI's own transcript follows its retention.
+   */
+  remove(sessionId: SessionId): Promise<Result<null>>;
+  /**
+   * -> `session_export_markdown(sessionId)`: the system save dialog picks the file; the
+   * path written, or null when the user cancelled (W3-08). Nothing reaches a CLI.
+   */
+  exportMarkdown(sessionId: SessionId): Promise<Result<string | null>>;
   /**
    * -> `attachment_thumbnail(sessionId, hash)`: the thumbnail of an image the chat stored
    * (a sent image, a tool-result screenshot), as raw bytes. A read only (W2-09).

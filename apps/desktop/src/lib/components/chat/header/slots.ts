@@ -9,6 +9,7 @@ import HeaderBypassBadge from '../../bypass/HeaderBypassBadge.svelte';
 import BranchBadge from '../../worktrees/BranchBadge.svelte';
 import OpenFolderItem from '../../worktrees/OpenFolderItem.svelte';
 import RemoveWorktreeItem from '../../worktrees/RemoveWorktreeItem.svelte';
+import HeaderLifecycleItems from '../lifecycle/HeaderLifecycleItems.svelte';
 import RenameItem from './RenameItem.svelte';
 import StopItem from './StopItem.svelte';
 
@@ -36,4 +37,6 @@ export const HEADER_MENU_ITEMS: Slot<HeaderMenuProps> = [
   // W2-11: worktree chats only.
   { id: 'worktreeOpenFolder', component: OpenFolderItem },
   { id: 'worktreeRemove', component: RemoveWorktreeItem },
+  // W3-08: Compact now…, Recap, Copy session id, Open folder, Export, Archive, Delete….
+  { id: 'lifecycle', component: HeaderLifecycleItems },
 ];
