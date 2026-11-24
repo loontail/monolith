@@ -8,23 +8,29 @@
   // a card asks about it, "Waiting for approval" (E8); when the CLI denied it without a
   // card, "Denied by auto mode: <tool> <target> · <reason>". Rows that ran inside the call
   // (a forked Skill, G19) show when it expands.
+  //
+  // W3-02c: an MCP call carries a chip with its server and the server's source ("tracker ·
+  // Plugin issue-kit"); a skill reads "Used skill triage (issue-kit)".
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { formatBytes } from '$lib/chat/composer';
   import { chatRows, type ToolItem } from '$lib/chat/timeline.svelte';
-  import { denialLabel, toolStatus, toolView } from '$lib/chat/tools';
+  import { denialLabel, mcpServerName, toolStatus, toolView, type ToolView } from '$lib/chat/tools';
+  import { serverChip, skillChip } from '$lib/extensions/chips';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
   import ChatRowView from './ChatRowView.svelte';
+  import { rowSources } from './sources';
   import ToolDetails from './ToolDetails.svelte';
   import ToolIcon from './ToolIcon.svelte';
 
   let { tool, cwd }: { tool: ToolItem; cwd: string | null } = $props();
   const t = i18n.t;
+  const sources = rowSources();
   let open = $state(false);
 
-  let view = $derived(
+  let base = $derived(
     toolView(
       {
         name: tool.name,
@@ -38,6 +44,20 @@
       tool.toolKind === 'edit' || tool.toolKind === 'write' ? tool.diffs : null,
     ),
   );
+  // An MCP call's server as a chip with its source, instead of the plain "on <server>".
+  let server = $derived.by(() => {
+    if (tool.toolKind !== 'mcp') return null;
+    const name = mcpServerName(tool.name, tool.mcpServer);
+    return name ? serverChip(name, sources?.servers() ?? []) : null;
+  });
+  // A plain skill name gets the source a context breakdown reported for it.
+  let view = $derived.by((): ToolView => {
+    if (server) return { ...base, note: null };
+    if (tool.toolKind !== 'skill' || base.note || !sources) return base;
+    const from = skillChip(base.title, sources.report()).from;
+    return from ? { ...base, note: from } : base;
+  });
+  let serverSource = $derived(server?.source ? t(server.source.key, { name: server.source.name ?? '' }) : '');
   const FOLD: Record<string, MessageKey> = {
     allowOnce: 'card.fold.allowOnce',
     allowSession: 'card.fold.allowSession',
@@ -113,6 +133,19 @@
           <code class="min-w-0 truncate font-mono text-[12.5px] text-body">
             <VisibleText text={view.target} />
           </code>
+        {/if}
+        {#if server && status !== 'denied'}
+          <span
+            class="min-w-0 truncate self-center rounded-full border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground"
+            title={serverSource
+              ? t('extensions.chip.serverFrom', { name: server.full, source: serverSource })
+              : t('extensions.chip.server', { name: server.full })}
+            data-mcp-chip={server.full}
+          >
+            <VisibleText text={server.name} />{#if serverSource}<span class="text-faint"
+                >{` · ${serverSource}`}</span
+              >{/if}
+          </span>
         {/if}
         {#if status === 'denied'}
           {#if reason}
