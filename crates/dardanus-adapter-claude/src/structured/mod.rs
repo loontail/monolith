@@ -20,7 +20,8 @@
 //! the launch the user started (its `initialize` request and one read-only `get_settings`
 //! for the effort the CLI applies) and a view the user opened (decision D1:
 //! `get_context_usage {detail:"summary"}` and `get_settings`, on open and at most once per
-//! finished turn, [`ChatSession::view_reads`]). A model, mode or effort change made while a launch runs waits inside
+//! finished turn, [`ChatSession::view_reads`]; `mcp_status` on open and at 2, 5 and 15 s
+//! while a server is pending, [`ChatSession::mcp_view`]). A model, mode or effort change made while a launch runs waits inside
 //! the same call until the process is ready and then goes out (BT-04); the launch also
 //! re-reads the mode and model just before it builds its arguments. The only other writes are refusals: the denial of a card whose
 //! time ran out and an error reply to a control request Dardanus does not serve. The idle
@@ -59,6 +60,7 @@ use crate::{trust, vendor};
 
 mod bypass;
 mod control;
+mod extensions;
 mod init;
 mod interactions;
 mod lifecycle;
@@ -69,6 +71,7 @@ pub use control::{
     ControlClass, ControlError, ControlSubtype, FLAG_SETTINGS_KEYS, FORWARD_SUBAGENT_TEXT, FlagSettings,
     PER_TASK_STOP_AFFORDANCE, ReadGrant, ReadRequest, Requirement, UserAction, UserRequest, VIEW_READS, ViewOpen,
 };
+pub use extensions::{MCP_WATCH_STEPS, MCP_WATCH_WINDOW, McpViewRead};
 use interactions::{Card, Route};
 use lifecycle::Tail;
 pub use lifecycle::{BACKGROUND_WORK_WAIT, CloseFacts, EXIT_GRACE, end_all};
@@ -423,6 +426,8 @@ struct Proc {
     /// The turn rate of a Usage view's reads: what was read since which finished turn
     /// ([`ChatSession::view_reads`], D1).
     view_reads: Mutex<control::ViewLedger>,
+    /// An open Extensions view's `mcp_status` schedule ([`ChatSession::mcp_view`], D1).
+    mcp_watch: Mutex<extensions::McpWatch>,
     /// The `capabilities` of this process's latest `system/init` (`None` before the first);
     /// the control client gates subtypes on them.
     capabilities: Mutex<Option<Vec<String>>>,
@@ -516,6 +521,9 @@ pub(crate) struct ChatShared {
     outputs: Mutex<HashMap<String, (Timestamp, TaskOutput)>>,
     /// When each rate-bounded read-only request last went out (`ControlClient::read`).
     read_rates: Mutex<HashMap<String, Timestamp>>,
+    /// The servers of the chat's last `mcpStatusChanged` (W3-02a): a new answer is
+    /// published only when it differs.
+    mcp_last: Mutex<Option<Vec<Value>>>,
 }
 
 /// A chat on the structured transport.

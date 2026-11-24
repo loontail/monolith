@@ -18,13 +18,8 @@ impl StreamMapper {
                 .map(|n| Value::String(clean_text(n)))
                 .collect()
         };
-        let servers: Vec<Value> = v
-            .get("mcp_servers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|m| json!({ "name": s(m, "name").map(clean_text), "status": s(m, "status") }))
-            .collect();
+        let servers = super::extensions::init_servers(v.get("mcp_servers"));
+        self.mcp.learn_names(&servers);
         let plugins: Vec<Value> = v
             .get("plugins")
             .and_then(Value::as_array)
@@ -53,6 +48,13 @@ impl StreamMapper {
                 "capabilities": capabilities,
                 "outputStyle": s(v, "output_style"),
                 "effort": v.get("effort").cloned().unwrap_or(Value::Null),
+                // What the chat loaded (W3-02a; docs/design/extensions.md).
+                "loadedPlugins": super::extensions::loaded_plugins(v.get("plugins")),
+                "pluginErrors": super::extensions::plugin_errors(v.get("plugin_errors")),
+                "skills": super::extensions::names(v.get("skills")),
+                "agents": super::extensions::names(v.get("agents")),
+                "terminalSlashCommands": super::extensions::names(v.get("terminal_slash_commands")),
+                "fastModeState": s(v, "fast_mode_state").map(|f| clean_text(truncate(f, 32).0)),
         });
         // 2.1.330 sends init every turn (protocol.md §0 item 1): stored once per process and
         // when it changes, else a transient with the same payload (E11 = P8).
@@ -79,14 +81,17 @@ impl StreamMapper {
     }
 }
 
-/// `[{name, description, argumentHint}]` from SlashCommand objects (or plain names).
+/// `[{name, description, argumentHint, aliases?, builtin, origin}]` from SlashCommand
+/// objects (or plain names; `origin` from [`super::extensions::command_origin`]).
 pub fn commands(v: Option<&Value>) -> Vec<Value> {
     v.and_then(Value::as_array)
         .into_iter()
         .flatten()
         .take(500)
         .filter_map(|c| match c {
-            Value::String(n) => Some(json!({ "name": clean_text(n) })),
+            Value::String(n) => {
+                Some(json!({ "name": clean_text(n), "origin": super::extensions::command_origin(n, false) }))
+            }
             Value::Object(m) => {
                 let name = m.get("name").and_then(Value::as_str)?;
                 let mut o = Map::new();
@@ -97,6 +102,23 @@ pub fn commands(v: Option<&Value>) -> Vec<Value> {
                 if let Some(h) = m.get("argumentHint").or_else(|| m.get("argument_hint")).and_then(Value::as_str) {
                     o.insert("argumentHint".into(), Value::String(clean_text(truncate(h, 200).0)));
                 }
+                let aliases: Vec<Value> = m
+                    .get("aliases")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(|a| clean_text(truncate(a, 100).0))
+                    .filter(|a| !a.is_empty())
+                    .take(10)
+                    .map(Value::String)
+                    .collect();
+                if !aliases.is_empty() {
+                    o.insert("aliases".into(), Value::Array(aliases));
+                }
+                let builtin = m.get("builtin").and_then(Value::as_bool).unwrap_or(false);
+                o.insert("builtin".into(), Value::Bool(builtin));
+                o.insert("origin".into(), Value::String(super::extensions::command_origin(name, builtin).into()));
                 Some(Value::Object(o))
             }
             _ => None,

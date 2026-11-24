@@ -195,7 +195,7 @@ fn not_available(message: impl std::fmt::Display) -> CoreError {
 
 impl ChatShared {
     /// The running process, ready for input, or `notRunning`.
-    fn live_proc(&self) -> Result<Arc<Proc>, CoreError> {
+    pub(super) fn live_proc(&self) -> Result<Arc<Proc>, CoreError> {
         self.current()
             .filter(|p| *p.ready.borrow() && !*p.exited.borrow() && lock(&p.stdin).is_some())
             .ok_or_else(|| policy("notRunning", "no process runs"))

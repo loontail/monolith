@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 
 mod assistant;
 mod checklist;
+pub mod extensions;
 mod init;
 mod result;
 pub mod results;
@@ -374,6 +375,9 @@ pub struct StreamMapper {
     schedule: Vec<ScheduledJob>,
     /// Claude's checklist from the task tools (`checklist.rs`).
     checklist: Vec<ChecklistItem>,
+    /// Which MCP server each tool belongs to (init's server names, `mcp_status`'s tool
+    /// lists; W3-02a G10). Kept across processes: a resumed conversation names the same.
+    mcp: extensions::McpTools,
 }
 
 impl StreamMapper {
@@ -406,7 +410,19 @@ impl StreamMapper {
             call_info: HashMap::new(),
             schedule: Vec::new(),
             checklist: Vec::new(),
+            mcp: extensions::McpTools::default(),
         }
+    }
+
+    /// The servers of an `mcp_status` answer ([`extensions::mcp_status`] rows): later MCP
+    /// tool calls name their server from these tool lists.
+    pub fn learn_mcp_status(&mut self, servers: &[Value]) {
+        self.mcp.learn_status(servers);
+    }
+
+    /// Which MCP servers this chat's CLI reported (init and `mcp_status`).
+    pub fn mcp_tools(&self) -> &extensions::McpTools {
+        &self.mcp
     }
 
     /// Notes what the task, schedule and checklist mapping needs of a `tool_use` block.
