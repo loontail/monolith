@@ -175,6 +175,10 @@ pub enum AdapterError {
         "Claude Code has no saved history of the conversation this chat continues in this account's folder (its retention may have deleted it)"
     )]
     NoTranscript,
+    /// A library command refused before it ran (W4-06, [`crate::extcli`]): `code` is one of
+    /// `ownSetupConfirm`, `policyLocked`, `needsProject`, `commandNotShown`.
+    #[error("{message}")]
+    Library { code: &'static str, message: String },
 }
 
 impl AdapterError {
@@ -206,6 +210,7 @@ impl AdapterError {
             AdapterError::PolicyVersionBlocked(_) => "policyVersionBlocked",
             AdapterError::Io(_) => "io",
             AdapterError::NoTranscript => "noTranscript",
+            AdapterError::Library { code, .. } => code,
         }
     }
 
@@ -304,6 +309,8 @@ pub struct ClaudeAdapter {
     /// default): their structured launches carry [`plugin::CHECKLIST_ENV`] in the settings
     /// env. Read at every launch, so a change applies from the next start.
     checklist: std::sync::Mutex<std::collections::HashSet<ProfileId>>,
+    /// The marketplace-declared commands the UI was given to show (W4-06).
+    pub(crate) ext_shown: crate::extcli::Shown,
 }
 
 impl std::fmt::Debug for ClaudeAdapter {
@@ -341,6 +348,7 @@ impl ClaudeAdapter {
             cli_reports: CliReports::default(),
             thinking_summaries: AtomicBool::new(true),
             checklist: std::sync::Mutex::new(std::collections::HashSet::new()),
+            ext_shown: crate::extcli::Shown::default(),
         }
     }
 

@@ -114,6 +114,7 @@ pub fn auth_report_held(
         timeout,
         kill_on_timeout: false,
         hold,
+        stdin: None,
     };
     let out = runner.run(&request).map_err(|e| match e {
         RunError::Timeout(d) => AuthError::StillRunning(d),

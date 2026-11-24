@@ -38,7 +38,7 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 | `permissions.denyInsteadOfPrompting` | `true` | managed or the profile's settings | `noPrompts`: a chat notice that no cards appear; AskUserQuestion and plan tools unavailable | W2-05, W2-06 |
 | `allowManagedHooksOnly` | `true` | managed | `noHookRoute`: no Elicitation hook route; a structured chat loads no plugin (no `--plugin-dir`, no bridge address or token) and takes MCP elicitations as `elicitation` control requests (ADR 0016) | W3-07 |
 | `disableAllHooks` | `true` | managed | `noHookRoute` (as above) | W3-07 |
-| `strictPluginOnlyCustomization` | `true` or a non-empty list | managed | `extensionsReadOnly` | W3-02b, W4-06 |
+| `strictPluginOnlyCustomization` | `true` or a non-empty list | managed | `extensionsReadOnly`: plugins and skills read-only in a chat; every plugin and marketplace change of the library refused (`policyLocked`) before anything runs | W3-02b, W4-06 |
 | `enabledPlugins` | an object | managed | `extensionsReadOnly` | W3-02b, W4-06 |
 | `managed-mcp.json` | the file exists | managed folder | `mcpRestricted`: `--mcp-config` blocked or filtered | W4-07, W5-01, W5-06 |
 | `managedMcpServers` | set | managed | `mcpRestricted` | W4-07, W5-01, W5-06 |
@@ -49,7 +49,7 @@ One reader, `crates/dardanus-adapter-claude/src/policy.rs` (`read_view`), types 
 | `enforceAnthropicSignIn` | `true` | admin | `signInEnforced`: shown | W2-12 |
 | `policyHelper` | set | managed | `unknownManaged`: policy may apply | W2-12 |
 
-Tests: one per key in `policy.rs` over fixture files in a temporary managed folder and a fake registry; the ranking, drop-ins, merge, caps, the never-read names, "reading writes nothing" and the log capture beside them. Spawn behaviour in `crates/runtime-tests/tests/structured_policy.rs`.
+Tests: one per key in `policy.rs` over fixture files in a temporary managed folder and a fake registry; the ranking, drop-ins, merge, caps, the never-read names, "reading writes nothing" and the log capture beside them. Spawn behaviour in `crates/runtime-tests/tests/structured_policy.rs`; the library's refusal in `tests/library.rs` (W4-06).
 
 ## When the policy is read
 

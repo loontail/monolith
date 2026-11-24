@@ -1,6 +1,6 @@
 # Extensions: what a chat loaded, per-chat choices and the library
 
-Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 and W4-07 add their parts.
+Date: 2026-11-24. Status: W3-02a built (what a chat loaded, MCP status, MCP sign-in); W3-02c built (the `/` menu and timeline chips); W3-02b built (per-chat choices); W4-06 built (the library: plugins and marketplaces); W4-07 adds its part.
 
 Owned by W3-02a, W3-02b and W3-02c (`docs/research/discovery-2026-11-22/roadmap.md` §4) and by W4-06 and W4-07 (roadmap §5); W3-02a and W4-06 name this file. Contract goes here: events (kind, payload, transient or stored), IPC commands, dev mocks (`apps/desktop/src/lib/dev/mocks/extensions.ts`), and the fake-claude scenario. New events of this area are documented here, not in `chat-structured.md` §2.
 
@@ -224,6 +224,57 @@ Also: servers of the launch folder's `.mcp.json` join the set (project source; s
 
 W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (the `/` menu's test fixture: 36 built-ins, 10 of the user's and the project's, 30 of eleven plugins, 12 of the account, 8 MCP prompts, plus the four terminal-only built-ins) and rows with a plugin server's tool, a plugin's and the account's skills and a plugin's agent. Scenarios `slash-grouped`, `slash-search`, `slash-fuzzy`, `slash-alias`, `slash-recent`, `ext-chips`; live (fake-claude) `live-chips`, `live-chips-usage`, `live-slash`, `live-slash-recent`.
 
+## Library (W4-06)
+
+Settings › Accounts › <account> › Extensions: what an account has, and the changes a click makes, each through the CLI's own command (extensions research §3.2, §3.3, §4.4-§4.6; D5; ADR 0021). Plugins and marketplaces; MCP servers are shown (W4-07 adds and removes them).
+
+### What runs when
+
+| What | When | Starts |
+|---|---|---|
+| Extension folders and settings keys (`library_open`, adapter `extfiles`) | the view opens | nothing |
+| What a click would run (`library_preview`) | a dialog opens, or its scope changes | nothing |
+| `plugin list --json --available`, then `plugin marketplace list --json` (`library_lists`) | Load or Refresh | the CLI, one command at a time |
+| One change (`library_run`), a plugin's options (`library_options`, `library_options_save`) | the dialog's button | the CLI, once (options: a read, then the save) |
+| `mcp list` (`library_mcp_list`); the probe (`library_mcp_probe`) | their own buttons | the CLI |
+| `reload_plugins` in open chats (`library_reload_chats`) | its button | a control request per running chat |
+
+- `LISTS_OFFLINE_VERIFIED = false` (adapter `extcli`, mirrored by `lib/library/model.ts`, pinned by a desktop test) until V2 shows that the two lists make no request. While it is false the lists wait for a click, and a change made here patches the rows ("Changed since it was read"). With it true, the view lists on open and after a change. The MCP servers stay a click either way.
+- **Network (C12).** Dardanus fetches nothing. The official marketplace is offered once per account (`library.officialOffered.<id>`), and nothing is contacted until the user adds it.
+
+### A change
+
+1. **Review.** The exact command line from the core (`ext_preview`; the UI never builds arguments), where it runs, what it writes, whether the CLI may go online, and a warning. Scope: user, or local and project when a project is known; project only with the explicit share (`shareRequired`).
+2. **Own setup (D5).** On the adopted default login: "This changes your own Claude Code setup outside Dardanus.", before every run. The core refuses without it (`ownSetupConfirm`).
+3. **Run.** One CLI command. It is never cut short: the dialog cannot be closed meanwhile.
+4. **A declared command.** A `shownCommand` is shown in full, with every hidden or control character as `⟨U+XXXX⟩`, above the `--accept-command <sha256>` line that its own click runs. The core accepts only the hash of the CLI's latest report for that account and plugin, once (`commandNotShown`). A command longer than 8,000 characters cannot be accepted here.
+5. **Result.** The CLI's message, options still unset, plugins a removal took along, and "Reload in open chats of this account" (with `hold_on_cache_impact`: a held chat asks in its own Extensions tab).
+
+### The CLI (`extcli.rs`)
+
+- **Arguments** are built in `ExtCommand::args` only and checked against `FORBIDDEN_ARGS`: never `-y`, `--yes`, `--prune`, `--all`, `--config`, `--marketplace`, `--claudeai`. Ids, names, sources and hashes are validated; a value never starts with `-`.
+- **Results** come from the last stdout line only. An earlier line that looks like JSON is ignored, and a run without a result line is not a success. `already_in_goal_state` counts as done. Lists are whole-output JSON.
+- **Hostile text.** Escape sequences, control, bidirectional and hidden characters are removed from messages and descriptions, and every text is capped. Plugin MCP definitions keep their names; marketplace URLs lose credentials, query and fragment; `installPath` and account identifiers are dropped.
+- **Secrets** go on stdin (`runner::Stdin`, whose `Debug` shows a byte count). A value the CLI repeats in an error is replaced before it is returned. The UI clears the form whatever the answer. `mcp list` text is shown, never logged or kept.
+- **Guards, before anything runs:** `policyLocked` (`extensionsReadOnly`, C8; a confirmation never overrides it), `ownSetupConfirm`, `needsProject`, `trustRequired` (a project folder only while Dardanus's trust matches, C10). A user-scope change runs in the account's own empty folder `<profile>\extensions`, so no project file loads.
+- **One command per account at a time**, under the profile's CLI lock, never killed (`CHANGE_TIMEOUT` 300 s; the lock stays until the process exits). `ProfileOp::Library` never overlaps a sign-in, a logout or a removal.
+
+### Inventory and MCP servers
+
+- **Folders:** `skills` (with `skills\synced`), `agents`, `commands`, `output-styles` and `workflows` of the account, and of `.claude` in the project and its parents up to the repository root. Frontmatter through the trust gate's bounded parser. Links are named, not followed. Never a brief §3.2 name.
+- **Settings keys:** `enabledPlugins` ("set by", local over project over user), `skillOverrides`, `outputStyle`, `extraKnownMarketplaces` (name and `autoUpdate` only), MCP switches by name, and hooks as event, count and the first program's name (no arguments).
+- **Auto-update:** a settings file's `autoUpdate`, else the documented default. A choice made in Claude Code's own plugin view is not visible here, and the row says so.
+- **MCP servers:** from open chats' latest `mcp_status` (no request); the probe (`extprobe`: a chat launch without a message, at most 20 s, whose only writes are `initialize`, the launch's `get_settings` readback and `mcp_status`); and `claude mcp list` as printed. Each has its "as of".
+- **Changed outside Dardanus (rule 11):** a Refresh marks plugins and marketplaces that differ from the last lists and that no change made here explains, and says when a chat of the account ran meanwhile. The lists of one app run only.
+
+### IPC (`apps/desktop/src-tauri/src/library.rs`; all in `ipc/acl_commands.rs`)
+
+`library_open`, `library_lists`, `library_preview`, `library_run(profile, project?, action, share, ownSetupConfirmed)`, `library_options`, `library_options_save`, `library_official_dismiss`, `library_reload_chats`, `library_mcp_list`, `library_mcp_probe`. Types: `dardanus_core::library`. No event kinds. The click-proof scan (`user_actions_come_only_from_click_handlers`) covers every adapter call that runs the CLI; the UI store takes the DOM event and refuses one that is not the user's (`isTrusted`).
+
+### Tests, mocks and fake-claude
+
+`crates/runtime-tests/tests/library.rs` (13), adapter `extcli`, `extfiles`, `extprobe`, `lib/library/library.test.ts`. fake-claude's `library.rs` simulates the commands (README "Library (W4-06)"; knobs `FAKE_CLAUDE_LIBRARY_{MARKETS,DELAY_MS,FAIL,NOISE,CATALOG_MOVED}`); a structured chat does not load its installs. Dev mock `library` (`library-changed`), snapshot scenarios `library-*`.
+
 ## Decisions taken here
 
 - **`mcp_toggle` is built before V2.** The live check asks for it, so the row offers "Turn off" with the note "Claude Code may remember this for the project" instead of "Off for this chat". W3-02b: the switch now also records the chat's choice (`deniedMcpServers` at the next start); the live part stays behind `MCP_TOGGLE_LIVE` (Rust and `model.ts`). If V2 shows that `mcp_toggle` persists into `.claude.json`, set both to `false` (`rowActions`' `next` then offers the switch as the next-start route).
@@ -241,8 +292,16 @@ W3-02c: `ext` also gives m1 the 96-command list of `lib/dev/mocks/commands.ts` (
 - **W3-02c: the 96-command fixture is synthetic.** No scrubbed capture of a real command list is in the repository; the fixture follows the real chat's composition (extensions research §0) and the runtime's `commandsChanged` shape, and a runtime test covers that shape against fake-claude.
 - **W3-02c: the rows read their chat's sources through a Svelte context** set by `ChatView` (one line), so nested rows (subagents, forked skills) get them too and another chat view gets its own.
 
+- **W4-06: the preview comes from the core.** The dialog shows the arguments the adapter will pass, not a copy built in the UI, so what is shown is what runs (the live check compares them).
+- **W4-06: only a hash this app showed can be accepted.** The CLI checks the hash too; this also covers a caller that skips the dialog.
+- **W4-06: the own-setup question is asked before every run**, so again before a declared command runs, although the first run changed nothing.
+- **W4-06: "Options…" is a button, not a menu item.** A menu item's Enter is a scripted click, which the store refuses.
+- **W4-06: policy is all or nothing.** A `PolicyView` has no values, so `extensionsReadOnly` locks every plugin and marketplace change, not only the listed ids.
+- **W4-06: not built:** loose skills through a Dardanus-owned local marketplace (L15, later); `plugin update` (not in the spec's "In"); `strictKnownMarketplaces` and `blockedMarketplaces` in the policy table (the CLI refuses such an add itself, and its message is shown).
+
 ## Open questions
 
 - Whether `mcp_toggle` persists into `.claude.json` (V2, extensions.md §8 item 3). Until then the row says "Turn off" with "Claude Code may remember this for the project", not "Off for this chat"; if V2 shows it persists, the action moves to W3-02b's next-start route.
 - `mcp_status` shapes for raw clients, `liveReply`, the name normalization of qualified tool names, and `claude mcp login` in browser mode (V2).
 - W3-02b (V2): `enabledPlugins` through `apply_flag_settings` plus `reload_plugins` (the `held` and `cache_impact` shapes, the wire field names), the label and start behaviour of a `deniedMcpServers` entry from `--settings`, `skillOverrides` timing, the `reload_skills` and `reload_output_styles` responses, and the `settings_not_in_effect` text for a refused key.
+- W4-06 (V2): see the list in [reports/w4-06.md](../reports/w4-06.md) "V2 must confirm".

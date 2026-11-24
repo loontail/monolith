@@ -21,6 +21,7 @@ import { git } from './git';
 import { home } from './home';
 import { intel } from './intel';
 import { layout } from './layout';
+import { library } from './library';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
@@ -62,6 +63,7 @@ export const EN_AREAS = {
   layout,
   editor,
   lsp,
+  library,
   intel,
   previews,
   permissions,

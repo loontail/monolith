@@ -15,6 +15,7 @@ mod fsproto;
 mod git;
 mod instance;
 mod ipc;
+mod library;
 mod links;
 mod logging;
 mod lsp_manager;

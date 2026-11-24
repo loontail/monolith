@@ -72,6 +72,18 @@ const openSettings = async (page, section) => {
   if (section) await page.getByRole('navigation', { name: 'Settings sections' }).getByText(section).click();
   await pause(page);
 };
+/** Settings › Accounts › <account> › Extensions (W4-06). */
+const openLibrary = async (page, account = 'Work') => {
+  await openSettings(page, 'Accounts');
+  await page.getByRole('button', { name: `Actions for ${account}`, exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Extensions…' }).click();
+  await pause(page, 500);
+};
+const loadLibrary = async (page, account) => {
+  await openLibrary(page, account);
+  await page.locator('[data-library-load]').click();
+  await pause(page, 600);
+};
 const setTheme = async (page, name) => {
   await openPalette(page, `theme ${name}`);
   await page.keyboard.press('Enter');
@@ -1556,6 +1568,97 @@ const SCENARIOS = {
   'settings-cli-old': mock('cli-old', (page) => openSettings(page, 'Command line')),
   'settings-cli-missing': mock('cli-missing', (page) => openSettings(page, 'Command line')),
   // W4-12: Settings › Language servers, a download in progress, and the first-open prompt.
+  // W4-06 (docs/design/extensions.md "Library"): an account's library. Opened; loaded; the
+  // review of an install; the declared command; done; options; the own-setup question; tabs.
+  'library-open': mock('demo,library', (page) => openLibrary(page)),
+  'library-loaded': mock('demo,library', (page) => loadLibrary(page)),
+  'library-search': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.getByLabel('Search plugins').fill('review');
+    await pause(page, 300);
+  }),
+  'library-install': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await pause(page, 500);
+  }),
+  'library-command': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="deploy-helper@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-command-hostile': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="trojan@hostile-market"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-done': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-install="formatter@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 700);
+  }),
+  'library-options': mock('demo,library', async (page) => {
+    await SCENARIOS['library-done'].run(page);
+    await page.locator('[data-configure-now]').click();
+    await pause(page, 500);
+  }),
+  'library-own-setup': mock('demo,accounts,library', async (page) => {
+    await openLibrary(page, 'Claude Code (existing)');
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-install="lint-rules@acme-tools"]').click();
+    await page.locator('[data-library-run]').click();
+    await pause(page, 500);
+  }),
+  'library-plugins': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
+  'library-uninstall': mock('demo,library', async (page) => {
+    await SCENARIOS['library-plugins'].run(page);
+    await page.locator('[data-plugin-row="issue-kit@acme-tools"] [aria-label^="Actions"]').click();
+    await page.getByRole('menuitem', { name: 'Uninstall' }).click();
+    await pause(page, 500);
+  }),
+  'library-marketplaces': mock('demo,library', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="marketplaces"]').click();
+    await pause(page, 300);
+  }),
+  'library-servers': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="servers"]').click();
+    await page.locator('[data-mcp-probe]').click();
+    await pause(page, 500);
+    await page.locator('[data-mcp-list]').click();
+    await pause(page, 500);
+  }),
+  'library-skills': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="skills"]').click();
+    await pause(page, 300);
+  }),
+  'library-hooks': mock('demo,library', async (page) => {
+    await openLibrary(page);
+    await page.locator('[data-library-tab="hooks"]').click();
+    await pause(page, 300);
+  }),
+  'library-policy': mock('demo,library,ext-policy', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
+  'library-changed': mock('demo,library,library-changed', async (page) => {
+    await loadLibrary(page);
+    await page.locator('[data-library-load]').click();
+    await pause(page, 500);
+    await page.locator('[data-library-tab="plugins"]').click();
+    await pause(page, 300);
+  }),
   'settings-lsp': mock('demo,lsp', (page) => openSettings(page, 'Language servers')),
   'settings-lsp-download': mock('demo,lsp', async (page) => {
     await openSettings(page, 'Language servers');

@@ -264,6 +264,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::extensions::session_extensions_plugins,
             crate::extensions::session_extensions_reload,
             crate::extensions::session_extensions_restart,
+            // ---- Extension library (library.rs; W4-06) ----
+            crate::library::library_open,
+            crate::library::library_lists,
+            crate::library::library_preview,
+            crate::library::library_run,
+            crate::library::library_options,
+            crate::library::library_options_save,
+            crate::library::library_official_dismiss,
+            crate::library::library_reload_chats,
+            crate::library::library_mcp_list,
+            crate::library::library_mcp_probe,
             // ---- Permissions (sessions/permissions.rs; W3-07): read-only, no write path ----
             crate::sessions::permissions::session_permission_rules,
             // ---- Worktrees (worktrees.rs) ----
