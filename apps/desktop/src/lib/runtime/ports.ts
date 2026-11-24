@@ -25,12 +25,15 @@ import type {
   IdleChat,
   InteractionAnswer,
   InteractionRequest,
+  LineageLink,
+  LineagePage,
   BypassResult,
   ChatMode,
   ModelInfo,
   OutgoingMessage,
   PlanWindow,
   PolicyView,
+  ProfileFeature,
   ProfileId,
   ProfileView,
   ProjectId,
@@ -150,6 +153,12 @@ export interface ProfilePort {
   setProjectDefault(projectId: ProjectId, profileId: ProfileId | null): Promise<Result<AccountSettings>>;
   /** -> `account_rules_set(rules)`: Settings › Accounts › Folder rules, on Save. */
   setRules(rules: FolderRule[]): Promise<Result<AccountSettings>>;
+  /**
+   * -> `profile_set_feature(profileId, feature, on)`: a switch the user sets per account in
+   * Settings › Accounts ("Show Claude's checklist", W3-01c); it applies from each chat's
+   * next start.
+   */
+  setFeature(profileId: ProfileId, feature: ProfileFeature, on: boolean): Promise<Result<ProfileView>>;
   /** -> `profile_set_kind(...)`: the kind the user confirms, with the organization answers. */
   setKind(
     profileId: ProfileId,
@@ -293,6 +302,27 @@ export interface SessionPort {
    * holds the conversation. A read; the UI shows the line, the user copies it.
    */
   terminalCommand(sessionId: SessionId): Promise<Result<TerminalCommand>>;
+  /**
+   * -> `session_branch(sessionId, fromItem, onEvents)`: Branch chat, or Branch from here on
+   * the latest user message (`fromItem`, its item id), on the user's click (W3-12). A new chat
+   * of the same account continues this one's conversation; the original stays as it is. It
+   * launches on the same click (only the handshake reaches the CLI); the caller sends the
+   * first message only when the user typed one. Refused with `sourceBusy`, `noTranscript`,
+   * `chatIdentityChanged`, `branchPointUnavailable`, `trustRequired`, or a launch refusal;
+   * none leaves a chat behind.
+   */
+  branch(
+    sessionId: SessionId,
+    fromItem: string | null,
+    onEvents: EventsHandler,
+  ): Promise<Result<{ sessionId: SessionId }>>;
+  /** -> `session_lineage(sessionId)`: the parents a branch continues, oldest first. A read. */
+  lineage(sessionId: SessionId): Promise<Result<LineageLink[]>>;
+  /**
+   * -> `session_lineage_events(sessionId, parentId, afterSeq)`: one page of a parent's stored
+   * events up to its fork point (by reference: the parent's retention applies). A read.
+   */
+  lineageEvents(sessionId: SessionId, parentId: SessionId, afterSeq: number): Promise<Result<LineagePage>>;
 }
 
 export interface TrustPort {

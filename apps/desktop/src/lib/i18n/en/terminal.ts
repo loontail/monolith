@@ -14,6 +14,8 @@ export const terminal = area(['terminal.', 'settings.terminal.'], {
   'terminal.clear': 'Clear terminal',
   'terminal.kill': 'Kill terminal',
   'terminal.hide': 'Hide panel',
+  'terminal.maximize': 'Maximize panel',
+  'terminal.restore': 'Restore panel size',
   'terminal.closeTab': 'Close {name}',
   'terminal.rename': 'Rename terminal',
   'terminal.renameLabel': 'Terminal name',

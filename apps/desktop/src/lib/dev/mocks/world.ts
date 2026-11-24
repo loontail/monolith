@@ -4,6 +4,7 @@
 
 import type { Api, Value } from '$lib/ipc/client';
 import { bindings } from '$lib/ipc/client';
+import { workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import type { EventKind } from '$lib/ipc/bindings';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type {
@@ -231,6 +232,11 @@ export class MockWorld {
 
   api(): Api {
     return Object.assign({ ...bindings }, ...this.areas.map((a) => a.api?.(this) ?? {}));
+  }
+
+  /** The workspace commands: the areas' fakes over the bindings (W3-13 phase B). */
+  workspace(): WorkspaceApi {
+    return Object.assign({ ...workspaceBindings }, ...this.areas.map((a) => a.workspace?.(this) ?? {}));
   }
 
   runtime(): Runtime {

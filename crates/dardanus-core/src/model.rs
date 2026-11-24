@@ -214,9 +214,59 @@ pub struct Session {
     /// chats stored before it existed, until their profile's stored pin fills it in.
     #[serde(default)]
     pub started_identity: Option<String>,
+    /// Where this chat continues another one from (W3-12 "Branch chat"; W4-09 adds copies
+    /// into another account). `None` for every other chat and for rows stored before it
+    /// existed. `parent_session_id` names the same parent.
+    #[serde(default)]
+    pub fork: Option<ForkOrigin>,
+}
+
+/// How a chat came from another one (profiles.md §4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum ForkKind {
+    /// "Branch chat": a new chat of the same account (W3-12).
+    Branch,
+    /// "Continue in another account…" (W4-09).
+    Account,
+}
+
+/// The parent a chat continues from (W3-12; profiles.md §3.5, §4.1). The new chat's first
+/// launch forks the parent's Claude Code conversation (`--resume <parent conversation>
+/// --fork-session --session-id <own>`), and its view shows the parent's stored events up to
+/// `fork_point_seq` by reference, never copied (the parent's retention still applies).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ForkOrigin {
+    pub parent: SessionId,
+    pub parent_profile: ProfileId,
+    /// The parent's Claude Code conversation the fork starts from (a canonical UUID).
+    pub parent_vendor_session: String,
+    /// The parent's last stored event when the fork was taken (its latest fork launch).
+    pub fork_point_seq: u64,
+    /// The parent's title then: the divider still names it after the parent was deleted.
+    pub parent_title: String,
+    pub kind: ForkKind,
+    pub at: Timestamp,
+    /// The CLI did not fork (its init kept the parent's id): the chat was stopped before it
+    /// could continue the parent's conversation, and its launches are refused from then on.
+    #[serde(default)]
+    pub failed: bool,
 }
 
 impl Session {
+    /// The fork the next launch still has to make: this chat continues another one and has
+    /// not run its own conversation yet (it still follows the id Dardanus assigned, and the
+    /// fork did not fail). Whether that conversation has a transcript is the caller's check.
+    pub fn pending_fork(&self) -> Option<&ForkOrigin> {
+        let fork = self.fork.as_ref().filter(|f| !f.failed)?;
+        let first = self.vendor_sessions.first()?;
+        let current = self.current_vendor_session()?;
+        (first.vendor_session_id == current.vendor_session_id).then_some(fork)
+    }
+
     /// The vendor conversation the session currently follows (the latest one, A.9).
     pub fn current_vendor_session(&self) -> Option<&VendorSessionRef> {
         self.vendor_sessions.last()
@@ -284,7 +334,52 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         }
+    }
+
+    fn origin() -> ForkOrigin {
+        ForkOrigin {
+            parent: SessionId::new("s0"),
+            parent_profile: ProfileId::new("ab12cd34"),
+            parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
+            fork_point_seq: 12,
+            parent_title: "Fix login bug".into(),
+            kind: ForkKind::Branch,
+            at: Timestamp(5),
+            failed: false,
+        }
+    }
+
+    #[test]
+    fn a_fork_is_pending_until_the_chat_runs_a_conversation_of_its_own() {
+        let mut s = session();
+        assert!(s.pending_fork().is_none(), "not a branch");
+        s.fork = Some(origin());
+        assert_eq!(s.pending_fork().map(|f| f.fork_point_seq), Some(12));
+        // A path for the assigned conversation changes nothing.
+        s.record_vendor_session("a", Some(PathBuf::from(r"C:\c\projects\x\a.jsonl")), Timestamp(6));
+        assert!(s.pending_fork().is_some());
+        // The CLI moved on to another conversation (`/clear`, or an id it chose itself).
+        s.record_vendor_session("b", None, Timestamp(7));
+        assert!(s.pending_fork().is_none());
+        let mut failed = session();
+        failed.fork = Some(ForkOrigin { failed: true, ..origin() });
+        assert!(failed.pending_fork().is_none(), "a failed fork is never made again");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn sessions_stored_before_the_fork_field_read_without_one() {
+        let mut v = serde_json::to_value(session()).unwrap();
+        v.as_object_mut().unwrap().remove("fork");
+        let s: Session = serde_json::from_value(v).unwrap();
+        assert_eq!(s.fork, None);
+        let mut o = serde_json::to_value(origin()).unwrap();
+        o.as_object_mut().unwrap().remove("failed");
+        let o: ForkOrigin = serde_json::from_value(o).unwrap();
+        assert!(!o.failed);
+        assert_eq!(serde_json::to_value(ForkKind::Branch).unwrap(), "branch");
     }
 
     #[test]

@@ -87,6 +87,32 @@ pub(super) fn todo_write(new_todos: &Value) -> Value {
     json!({ "oldTodos": [], "newTodos": new_todos })
 }
 
+// shape: TS:4625-4689 (`TaskCreateOutput`).
+pub(super) fn task_create(id: &str, subject: &str) -> Value {
+    json!({ "task": { "id": id, "subject": subject } })
+}
+
+// shape: TS:4625-4689 (`TaskUpdateOutput`), a status change.
+pub(super) fn task_update(id: &str, from: &str, to: &str) -> Value {
+    json!({ "success": true, "taskId": id, "updatedFields": ["status"], "statusChange": { "from": from, "to": to } })
+}
+
+// shape: TS:4552-4581 (`WorkflowOutput`, `status: "async_launched"`); the paths are the
+// fake's (it writes neither).
+pub(super) fn workflow_launched(
+    task_id: &str,
+    name: &str,
+    run_id: &str,
+    summary: &str,
+    transcript_dir: &str,
+    script_path: &str,
+) -> Value {
+    json!({
+        "status": "async_launched", "taskId": task_id, "taskType": "local_workflow", "workflowName": name,
+        "runId": run_id, "summary": summary, "transcriptDir": transcript_dir, "scriptPath": script_path
+    })
+}
+
 // shape: TS:4696-4704 (`ExitPlanModeOutput`).
 pub(super) fn exit_plan(plan: &str) -> Value {
     json!({ "plan": plan, "isAgent": false })
@@ -300,6 +326,13 @@ mod tests {
         let a = agent_completed("a1", "Explore", "p", "found", 10);
         assert_eq!((a["status"].as_str(), a["agentId"].as_str()), (Some("completed"), Some("a1")));
         assert_eq!(todo_write(&json!([]))["newTodos"], json!([]));
+        assert_eq!(task_create("1", "Read the code"), json!({ "task": { "id": "1", "subject": "Read the code" } }));
+        let u = task_update("2", "pending", "in_progress");
+        assert_eq!((u["success"].as_bool(), u["taskId"].as_str()), (Some(true), Some("2")));
+        assert_eq!(u["statusChange"], json!({ "from": "pending", "to": "in_progress" }));
+        let w = workflow_launched("w1", "audit-routes", "wf_1", "Audit", "C:\\t", "C:\\s.js");
+        assert_eq!((w["status"].as_str(), w["taskType"].as_str()), (Some("async_launched"), Some("local_workflow")));
+        assert_eq!((w["workflowName"].as_str(), w["runId"].as_str()), (Some("audit-routes"), Some("wf_1")));
         assert_eq!(exit_plan("x")["plan"], "x");
         assert_eq!(grep_content("x")["mode"], "content");
     }

@@ -1,10 +1,13 @@
 <script lang="ts">
-  // The custom title bar of the frameless window (docs/design/ui-v2.md 2.1). The whole bar
-  // is a drag region (Tauri's data-tauri-drag-region="deep"; buttons opt out on their own)
-  // and double-clicking it toggles maximize. Badges right of the search box come from the
-  // title-bar slot (./titlebar/slots.ts).
+  // The custom title bar of the frameless window (docs/design/ui-v2.md 2.1) and, since W3-13
+  // phase B, the window's one tab strip (docs/design/ide-layout.md §3): the brand zone, the
+  // project's tabs with the chat first, a gap that always drags the window, then search, the
+  // badges (./titlebar/slots.ts), the context panel's toggle and the window controls. The
+  // whole bar is a drag region (Tauri's data-tauri-drag-region="deep"): buttons and tabs opt
+  // out on their own, and double-clicking free space toggles maximize.
   import PanelLeft from '@lucide/svelte/icons/panel-left';
   import PanelRight from '@lucide/svelte/icons/panel-right';
+  import Plus from '@lucide/svelte/icons/plus';
   import Search from '@lucide/svelte/icons/search';
   import * as Tooltip from '$lib/components/ui/tooltip/index.js';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -14,15 +17,16 @@
   import type { Slot } from '$lib/slots';
   import IconButton from './IconButton.svelte';
   import Mark from './Mark.svelte';
-  import Shortcut from './Shortcut.svelte';
   import { TITLEBAR_BADGES } from './titlebar/slots';
   import WindowControls from './WindowControls.svelte';
+  import TabStrip from './layout/TabStrip.svelte';
 
   let { badges = TITLEBAR_BADGES }: { badges?: Slot } = $props();
   const t = i18n.t;
 
   let chat = $derived(ui.chatId ? app.chat(ui.chatId) : undefined);
-  let project = $derived(chat ? app.project(chat.session.projectId) : undefined);
+  /** The project in view: the chat's, else the home composer's. */
+  let projectId = $derived(chat?.session.projectId ?? ui.composerProjectId);
   let dim = $derived(!win.focused);
 </script>
 
@@ -78,42 +82,36 @@
     </div>
   </div>
 
-  <div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-3">
-    <nav
-      aria-label={t('titlebar.breadcrumb')}
-      class={cn(
-        'flex min-w-0 items-center gap-1.5 pl-4 text-[13px] transition-opacity duration-200',
-        dim && 'opacity-50',
-      )}
+  <div class="flex min-w-0 flex-1 items-center pl-2">
+    <TabStrip />
+    <IconButton
+      label={t('layout.tab.newChat')}
+      keys={SHORTCUT_KEYS.newChat}
+      size="icon-xs"
+      class="ml-0.5 shrink-0 text-faint"
+      onclick={() => ui.newChat(projectId)}
     >
-      {#if chat}
-        <span class="max-w-[40%] shrink-0 truncate text-muted-foreground">{project?.name ?? ''}</span>
-        <span class="text-faint" aria-hidden="true">/</span>
-        <span class="min-w-0 truncate font-medium text-foreground" aria-current="page">
-          {chat.session.title}
-        </span>
-      {/if}
-    </nav>
+      <Plus />
+    </IconButton>
+    <!-- Always free for dragging the window, however many tabs are open (ide-layout.md 3.3). -->
+    <div class="h-full min-w-14 flex-1" aria-hidden="true" data-drag-gap></div>
 
-    <button
-      type="button"
-      class="group flex h-7 w-[clamp(150px,28vw,400px)] items-center gap-2 rounded-md border border-border bg-hover pr-1 pl-2.5 text-left text-[12.5px] text-faint transition-colors duration-150 hover:border-border-strong hover:text-muted-foreground"
-      aria-label={t('titlebar.searchLabel')}
-      onclick={() => ui.openPalette()}
-    >
-      <Search class="size-3.5" />
-      <span class="flex-1 truncate">{t('titlebar.search')}</span>
-      <Shortcut keys={SHORTCUT_KEYS.palette} />
-    </button>
-
-    <div class="flex h-full min-w-0 items-center justify-end">
+    <div class="flex h-full shrink-0 items-center">
       <div class="flex items-center gap-0.5 pr-2">
+        <IconButton
+          label={t('titlebar.searchLabel')}
+          keys={SHORTCUT_KEYS.palette}
+          onclick={() => ui.openPalette()}
+        >
+          <Search />
+        </IconButton>
         {#each badges as badge (badge.id)}
           <badge.component />
         {/each}
-        {#if chat}
+        {#if projectId}
           <IconButton
             label={ui.panelOpen ? t('titlebar.hidePanel') : t('titlebar.showPanel')}
+            keys={SHORTCUT_KEYS.panel}
             aria-pressed={ui.panelOpen}
             onclick={() => (ui.panelOpen = !ui.panelOpen)}
           >

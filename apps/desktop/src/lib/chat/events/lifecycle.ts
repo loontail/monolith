@@ -38,6 +38,11 @@ export type LifecycleEvent =
        * background tasks. Absent when the event does not say.
        */
       perTaskStop?: boolean;
+      /**
+       * The process has Claude's task tools: its account's "Show Claude's checklist" was on
+       * at the start (W3-01c, D7 (3)). Absent when the event does not say.
+       */
+      checklist?: boolean;
     }
   | {
       type: 'processExited';
@@ -154,6 +159,7 @@ export const lifecycleParsers: EventParsers<LifecycleEvent> = {
       type: 'processStarted',
       ...(b ? { bypass: { optIn: b.optIn === true, flag: b.flag === true } } : {}),
       ...(typeof p.perTaskStopAffordance === 'boolean' ? { perTaskStop: p.perTaskStopAffordance } : {}),
+      ...(typeof p.checklist === 'boolean' ? { checklist: p.checklist } : {}),
     };
   },
   processExited: ({ p, base }) => ({

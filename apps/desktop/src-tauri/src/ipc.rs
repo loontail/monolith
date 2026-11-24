@@ -198,6 +198,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::profiles::profile_adopt_default_detect,
             crate::profiles::profile_adopt_default,
             crate::profiles::profile_update,
+            crate::profiles::profile_set_feature,
             crate::profiles::profile_logout,
             crate::profiles::profile_remove,
             // ---- Terminals (terminals.rs) ----
@@ -234,6 +235,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::sessions::manage::session_delete,
             crate::sessions::manage::session_export_markdown,
             crate::sessions::manage::session_send_now,
+            // W3-12: Branch chat and the lineage view (sessions/branch.rs).
+            crate::sessions::branch::session_branch,
+            crate::sessions::branch::session_lineage,
+            crate::sessions::branch::session_lineage_events,
             // ---- Attachments (attachments.rs) ----
             crate::attachments::attachment_thumbnail,
             // ---- Trust (trust.rs) ----
@@ -415,6 +420,9 @@ mod tests {
             "sessionDelete",
             "sessionExportMarkdown",
             "sessionSendNow",
+            "sessionBranch",
+            "sessionLineage",
+            "sessionLineageEvents",
             "projectTrustStatus",
             "projectTrustAccept",
             "interactionsOpen",

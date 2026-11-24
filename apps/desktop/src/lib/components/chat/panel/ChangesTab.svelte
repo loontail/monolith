@@ -3,15 +3,34 @@
   // newest first, each with its diffs.
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import FileDiff from '@lucide/svelte/icons/file-diff';
+  import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
   import DiffView from '$lib/components/cards/DiffView.svelte';
   import type { ToolItem } from '$lib/chat/timeline.svelte';
   import { baseName, relativePath, totalCounts } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { targetId } from '$lib/layout/tabs';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import PanelEmpty from './PanelEmpty.svelte';
   import type { PanelTabProps } from './tabs';
 
   let { session, cwd }: PanelTabProps = $props();
+
+  /** This chat's edits of path as a tab beside the chat (W3-13 phase B; W4-03 deepens it). */
+  function openDiff(path: string): void {
+    if (!session) return;
+    const full = path.replaceAll('/', '\\');
+    const at = full.lastIndexOf('\\');
+    const target = {
+      scope: { kind: 'chat' as const, id: session.id },
+      base: at > 0 ? full.slice(0, at) : full,
+      path: at > 0 ? full.slice(at + 1) : '',
+    };
+    layout.open(
+      { id: targetId('diff', target), kind: 'diff', title: baseName(path), chatId: session.id, target },
+      { keep: true },
+    );
+  }
   const t = i18n.t;
 
   interface FileChanges {
@@ -76,6 +95,14 @@
         </button>
         {#if openFile === file.path}
           <div class="flex flex-col gap-2 px-1 pt-1 pb-3">
+            <button
+              type="button"
+              class="ml-1 flex items-center gap-1.5 self-start text-[12px] text-muted-foreground hover:text-foreground"
+              onclick={() => openDiff(file.path)}
+              data-open-diff
+            >
+              <SquareArrowOutUpRight class="size-3" />{t('layout.diff.open')}
+            </button>
             {#each file.tools as tool (tool.key)}
               {#if tool.diffs}<DiffView
                   diffs={tool.diffs.map((d) => ({ ...d, file: relativePath(d.file, cwd) }))}

@@ -14,6 +14,10 @@
 //! child agent the background one spawned (`parent_task_id`, `spawn_depth: 2`). Shapes: Agent
 //! SDK reference (`AgentOutput`, `SDKTaskStartedMessage`, `SDKTaskProgressMessage`,
 //! `SDKTaskUpdatedMessage`, `SDKTaskNotificationMessage`, `SDKBackgroundTasksChangedMessage`).
+//!
+//! A `workflow` run (`workflow.rs`) lives here too (`Kind::Workflow`): the same idle time,
+//! progress, end status, `stop_task` and interrupt rules, its own `task_type`
+//! (`local_workflow`) in the live set, and no work of its own at its end.
 
 use std::time::{Duration, Instant};
 
@@ -26,17 +30,28 @@ use crate::log::log;
 
 #[rustfmt::skip]
 pub(super) const KNOBS: &[Knob] = &[
-    knob("FAKE_CLAUDE_BACKGROUND_MS", "<ms>", "400", "structured mode: idle time before the `background` agent ends (its task_notification)"),
-    knob("FAKE_CLAUDE_BACKGROUND_STATUS", "completed|failed|stopped", "completed", "structured mode: the status of the `background` agent's task_notification"),
-    knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "<ms> (0: none)", "0", "structured mode: a running `background` agent sends system/task_progress this often"),
+    knob("FAKE_CLAUDE_BACKGROUND_MS", "<ms>", "400", "structured mode: idle time before the `background` agent or the `workflow` run ends (its task_notification)"),
+    knob("FAKE_CLAUDE_BACKGROUND_STATUS", "completed|failed|stopped", "completed", "structured mode: the status of the `background` agent's or the `workflow` run's task_notification"),
+    knob("FAKE_CLAUDE_TASK_PROGRESS_MS", "<ms> (0: none)", "0", "structured mode: a running `background` agent or `workflow` run sends system/task_progress this often"),
 ];
 
 const DESCRIPTION: &str = "Map the crates";
 const PROMPT: &str = "List the crates and what each one does";
 const CHILD_DESCRIPTION: &str = "Read the manifests";
 
-/// A background agent that has not ended yet.
+/// What runs in the background.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A subagent (`local_agent`): it reads a file at its end.
+    Agent,
+    /// A Workflow run (`local_workflow`) with its `meta.name`. Its agents have no task id of
+    /// their own (orchestration.md §2.5), so it does no work of its own in the stream.
+    Workflow(&'static str),
+}
+
+/// A background agent or workflow that has not ended yet.
 pub(in crate::chat) struct Background {
+    kind: Kind,
     task_id: String,
     tool_use_id: String,
     run_id: String,
@@ -50,6 +65,49 @@ pub(in crate::chat) struct Background {
     /// The agent that spawned it (a nested agent), with its depth.
     parent: Option<String>,
     description: &'static str,
+}
+
+impl Background {
+    /// A Workflow run launched now (`workflow.rs`): it ends after the same idle time as a
+    /// background agent, reports progress at the same rate and stops the same way.
+    pub(super) fn workflow(
+        task_id: String,
+        tool_use_id: String,
+        run_id: String,
+        output_file: String,
+        name: &'static str,
+        description: &'static str,
+    ) -> Background {
+        let now = Instant::now();
+        Background {
+            kind: Kind::Workflow(name),
+            task_id,
+            tool_use_id,
+            run_id,
+            output_file,
+            started: now,
+            due: now + idle_time(),
+            progress: progress_interval().map(|d| now + d),
+            reports: 0,
+            parent: None,
+            description,
+        }
+    }
+
+    /// How its summaries name it.
+    fn label(&self) -> String {
+        match self.kind {
+            Kind::Agent => format!("Agent \"{}\"", self.description),
+            Kind::Workflow(name) => format!("Workflow \"{name}\""),
+        }
+    }
+
+    fn kind_name(&self) -> &'static str {
+        match self.kind {
+            Kind::Agent => "agent",
+            Kind::Workflow(_) => "workflow",
+        }
+    }
 }
 
 fn idle_time() -> Duration {
@@ -94,6 +152,7 @@ impl Chat {
         let output_file = self.task_output_path(&agent_id);
         let now = Instant::now();
         self.background.push(Background {
+            kind: Kind::Agent,
             task_id: agent_id.clone(),
             tool_use_id: call.clone(),
             run_id,
@@ -126,6 +185,7 @@ impl Chat {
                 "is_backgrounded": true, "spawn_depth": 2, "parent_task_id": agent_id
             }));
             self.background.push(Background {
+                kind: Kind::Agent,
                 task_id: child.clone(),
                 tool_use_id: child_call,
                 run_id: child_run,
@@ -201,11 +261,18 @@ impl Chat {
             if b.progress.is_some_and(|t| t <= now) {
                 b.reports += 1;
                 b.progress = Some(now + every);
-                frames.push(json!({
+                let mut f = json!({
                     "subtype": "task_progress", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
-                    "description": b.description, "subagent_type": "Explore", "last_tool_name": "Read",
+                    "description": b.description,
                     "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": b.started.elapsed().as_millis() as u64 }
-                }));
+                });
+                // A workflow's own frames name no subagent type and no last tool (its agents
+                // have no task of their own).
+                if b.kind == Kind::Agent {
+                    f["subagent_type"] = json!("Explore");
+                    f["last_tool_name"] = json!("Read");
+                }
+                frames.push(f);
             }
         }
         for f in frames {
@@ -234,11 +301,11 @@ impl Chat {
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": { "status": "killed" } }));
         self.system(json!({
             "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id,
-            "status": "stopped", "output_file": b.output_file, "summary": format!("Agent \"{}\" was stopped", b.description),
+            "status": "stopped", "output_file": b.output_file, "summary": format!("{} was stopped", b.label()),
             "usage": { "total_tokens": 100 * b.reports, "tool_uses": b.reports, "duration_ms": ms }
         }));
         self.background_set();
-        log("background_agent_stopped", json!({ "task_id": b.task_id, "why": why }));
+        log("background_agent_stopped", json!({ "task_id": b.task_id, "why": why, "kind": b.kind_name() }));
         true
     }
 
@@ -253,7 +320,7 @@ impl Chat {
     }
 
     fn end_background(&mut self, b: &Background) {
-        if b.parent.is_none() {
+        if b.parent.is_none() && b.kind == Kind::Agent {
             // The subagent's own work, then its task's end.
             let read = self.tool_id();
             let input = json!({ "file_path": self.s.cwd.join("Cargo.toml").to_string_lossy() });
@@ -279,16 +346,21 @@ impl Chat {
         let status = end_status();
         let ms = b.started.elapsed().as_millis() as u64;
         self.system(json!({ "subtype": "task_updated", "task_id": b.task_id, "run_id": b.run_id, "patch": { "status": status } }));
-        let summary = format!("Agent \"{}\" {status}", b.description);
+        let summary = format!("{} {status}", b.label());
+        // A workflow's usage counts its agents (the fake's: three phases, one agent each).
+        let (tokens, uses) = match b.kind {
+            Kind::Agent => (1200, 1),
+            Kind::Workflow(_) => (4800, 3),
+        };
         self.system(json!({
             "subtype": "task_notification", "task_id": b.task_id, "run_id": b.run_id, "tool_use_id": b.tool_use_id, "status": status,
             "output_file": b.output_file, "summary": summary,
-            "usage": { "total_tokens": 1200, "tool_uses": 1, "duration_ms": ms }
+            "usage": { "total_tokens": tokens, "tool_uses": uses, "duration_ms": ms }
         }));
         self.background_set();
         log(
             "background_agent_ended",
-            json!({ "task_id": b.task_id, "status": status, "turn": !self.eof && b.parent.is_none() }),
+            json!({ "task_id": b.task_id, "status": status, "turn": !self.eof && b.parent.is_none(), "kind": b.kind_name() }),
         );
         if !self.eof && b.parent.is_none() {
             self.notification_turn(b, status, &summary);
@@ -310,7 +382,10 @@ impl Chat {
         emit(&json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": note }] },
                       "parent_tool_use_id": null, "origin": origin, "session_id": self.s.session_id, "uuid": uuid }));
         let mut acc = Acc::default();
-        let text = format!("The background agent ended ({status}): {summary}.");
+        let text = match b.kind {
+            Kind::Agent => format!("The background agent ended ({status}): {summary}."),
+            Kind::Workflow(_) => format!("The workflow ended ({status}): {summary}."),
+        };
         let r = self.model_call(&mut acc, vec![json!({ "type": "text", "text": text })], "end_turn", 2);
         self.in_turn = false;
         let mut result = match r {
@@ -337,8 +412,14 @@ impl Chat {
             .background
             .iter()
             .map(|b| {
-                let mut t = json!({ "task_id": b.task_id, "run_id": b.run_id, "task_type": "local_agent",
-                                    "subagent_type": "Explore", "description": b.description });
+                let mut t = json!({ "task_id": b.task_id, "run_id": b.run_id, "description": b.description });
+                match b.kind {
+                    Kind::Agent => {
+                        t["task_type"] = json!("local_agent");
+                        t["subagent_type"] = json!("Explore");
+                    }
+                    Kind::Workflow(_) => t["task_type"] = json!("local_workflow"),
+                }
                 if let Some(p) = &b.parent {
                     t["parent_task_id"] = json!(p);
                 }

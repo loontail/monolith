@@ -9,10 +9,16 @@
   // card, "Denied by auto mode: <tool> <target> · <reason>". Rows that ran inside the call
   // (a forked Skill, G19) show when it expands.
   //
+  // W3-01c: a Workflow call's row follows its run ("Running in background · 3 tools · 9k ·
+  // 1:02", then how it ended), and a scheduling call's row says when its job fires next
+  // while it is pending (from the chat's Activity store; display only).
+  //
   // W3-02c: an MCP call carries a chip with its server and the server's source ("tracker ·
   // Plugin issue-kit"); a skill reads "Used skill triage (issue-kit)".
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import { formatElapsed, taskFacts } from '$lib/activity/model';
   import { formatBytes } from '$lib/chat/composer';
+  import { formatClock, formatTokens } from '$lib/chat/format';
   import { chatRows, type ToolItem } from '$lib/chat/timeline.svelte';
   import { denialLabel, mcpServerName, toolStatus, toolView, type ToolView } from '$lib/chat/tools';
   import { serverChip, skillChip } from '$lib/extensions/chips';
@@ -20,6 +26,8 @@
   import { sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
+  import { pathCandidate } from '$lib/workspace/links';
+  import { chatPaths } from '../paths';
   import ChatRowView from './ChatRowView.svelte';
   import { rowSources } from './sources';
   import ToolDetails from './ToolDetails.svelte';
@@ -86,7 +94,69 @@
     return ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 1000)}s`;
   });
   let rows = $derived(open && tool.children.length > 0 ? chatRows(tool.children) : []);
+
+  // W3-01c: the workflow's run, and the job a scheduling call made.
+  let owner = $derived(tool.toolKind === 'workflow' ? sessions.taskOwner(null, tool.key) : null);
+  let run = $derived(owner?.parts.activity.taskOf(null, tool.key) ?? null);
+  let job = $derived(tool.toolKind === 'schedule' ? sessions.jobForTool(tool.key) : null);
+  let now = $state(Date.now());
+  $effect(() => {
+    if (run?.status !== 'running') return;
+    now = Date.now();
+    const timer = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(timer);
+  });
+  const RUN_STATUS: Record<string, MessageKey> = {
+    running: 'tool.workflow.run.running',
+    completed: 'activity.status.completed',
+    failed: 'activity.status.failed',
+    stopped: 'activity.status.stopped',
+  };
+  let runFacts = $derived.by((): string[] => {
+    if (!run) return [];
+    const facts = taskFacts(run, now);
+    const out = [t(RUN_STATUS[run.status] ?? 'activity.status.stopped')];
+    if (facts.tools !== null)
+      out.push(t(facts.tools === 1 ? 'activity.tools.one' : 'activity.tools', { count: facts.tools }));
+    if (facts.tokens !== null) out.push(t('activity.tokens', { tokens: formatTokens(facts.tokens) }));
+    if (facts.elapsedMs >= 1000) out.push(formatElapsed(facts.elapsedMs));
+    return out;
+  });
   let reason = $derived(tool.denial ? tool.denial.reason || tool.denial.message : '');
+
+  // The file a Read, Edit or Write names opens in a tab from its target (W3-13 phase B):
+  // an Edit at its new text, Ctrl+click keeps the tab. The row itself still expands.
+  const paths = chatPaths();
+  let file = $derived.by(() => {
+    if (!paths || !['read', 'edit', 'write'].includes(tool.toolKind)) return null;
+    const input = tool.input as Record<string, unknown> | null;
+    const path = input?.file_path ?? input?.notebook_path;
+    return typeof path === 'string' && pathCandidate(path) ? path : null;
+  });
+  let find = $derived.by(() => {
+    const input = tool.input as Record<string, unknown> | null;
+    const edits = Array.isArray(input?.edits) ? (input.edits as Record<string, unknown>[]) : [];
+    const text = input?.new_string ?? edits[0]?.new_string;
+    const before = input?.old_string ?? edits[0]?.old_string;
+    if (typeof text !== 'string') return null;
+    // The first line the edit added, else its first line.
+    const old = new Set(typeof before === 'string' ? before.split('\n') : []);
+    const lines = text.split('\n').filter((l) => l.trim());
+    return lines.find((l) => !old.has(l)) ?? lines[0] ?? null;
+  });
+
+  async function openFile(event: MouseEvent): Promise<void> {
+    if (!paths || !file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const resolved = await paths.resolve(file);
+    if (resolved)
+      paths.open(resolved, null, {
+        keep: event.ctrlKey || event.metaKey,
+        background: event.button === 1,
+        find,
+      });
+  }
 </script>
 
 <div data-tool-row={tool.toolKind} data-phase={tool.phase} data-status={status}>
@@ -130,7 +200,20 @@
           </span>
         {/if}
         {#if view.target}
-          <code class="min-w-0 truncate font-mono text-[12.5px] text-body">
+          <!-- The path is a mouse shortcut inside the row's button (its keys expand the row); the
+               same file opens by keyboard from Changes and Files (W3-13 phase B). -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <code
+            class={cn('min-w-0 truncate font-mono text-[12.5px] text-body', file && 'path-link')}
+            title={file ? t('layout.tab.openHint', { path: file }) : undefined}
+            data-path-link={file ? 'tool' : undefined}
+            onclick={file ? (e) => void openFile(e) : undefined}
+            onauxclick={file
+              ? (e) => {
+                  if (e.button === 1) void openFile(e);
+                }
+              : undefined}
+          >
             <VisibleText text={view.target} />
           </code>
         {/if}
@@ -154,7 +237,7 @@
             </span>
           {/if}
         {:else}
-          {#if view.note}
+          {#if view.note && !run}
             <span class="shrink-0 text-faint">
               {t(view.note.key, {
                 count: view.note.count ?? 0,
@@ -163,9 +246,24 @@
               })}
             </span>
           {/if}
-          {#if view.detail}
+          {#if view.detail && !run}
             <span class="min-w-0 truncate text-faint" data-tool-detail>
               · <VisibleText text={view.detail} />
+            </span>
+          {/if}
+          {#if runFacts.length > 0}
+            <span
+              class={cn('shrink-0 text-faint tabular-nums', run?.status === 'failed' && 'text-state-error')}
+              data-workflow-run={run?.status}
+            >
+              · {runFacts.join(' · ')}
+            </span>
+          {/if}
+          {#if job && job.nextFireAt !== null}
+            <span class="shrink-0 text-faint tabular-nums" data-job-next>
+              · {t(job.recurring ? 'activity.job.next' : 'activity.job.at', {
+                time: formatClock(job.nextFireAt),
+              })}
             </span>
           {/if}
           {#if tool.toolCount > 0}

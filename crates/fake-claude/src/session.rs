@@ -102,6 +102,28 @@ pub fn bypass_disabled() -> bool {
     std::env::var("FAKE_CLAUDE_BYPASS_DISABLED").is_ok_and(|v| !v.trim().is_empty() && v.trim() != "0")
 }
 
+fn knob_on(name: &str) -> bool {
+    std::env::var(name).is_ok_and(|v| !v.trim().is_empty() && v.trim() != "0")
+}
+
+/// `FAKE_CLAUDE_FORK_KEEPS_ID`: `--fork-session` is ignored and the resumed conversation
+/// keeps its id (a CLI that did not fork; Dardanus's init guard stops it, W3-12).
+fn fork_keeps_id() -> bool {
+    knob_on("FAKE_CLAUDE_FORK_KEEPS_ID")
+}
+
+/// `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID`: a fork takes an id of its own instead of
+/// `--session-id` (the host adopts it).
+fn fork_ignores_session_id() -> bool {
+    knob_on("FAKE_CLAUDE_FORK_IGNORES_SESSION_ID")
+}
+
+/// `FAKE_CLAUDE_FORK_TRANSCRIPT=first-message`: the fork's transcript is written with its
+/// first message, not at start (whether the real CLI writes it at start is V2's).
+fn fork_lazy() -> bool {
+    std::env::var("FAKE_CLAUDE_FORK_TRANSCRIPT").is_ok_and(|v| v.trim() == "first-message")
+}
+
 /// What a start in bypass prints before exiting 1 under `FAKE_CLAUDE_BYPASS_DISABLED`.
 // shape: the CLI's own text is undocumented (settings.md SET-58 (b): "whether the CLI exits
 // on a rejected flag is undocumented"); W3-09 (V2) records the real one.
@@ -150,6 +172,7 @@ impl Session {
         let model = p.value("model").filter(|m| *m != "default").map(str::to_string).unwrap_or_else(default_model);
 
         let in_config = |path: &PathBuf| explicit && path.starts_with(&config_dir);
+        let mut fork_seed: Option<PathBuf> = None;
         let (session_id, path, source) = match p.value("resume") {
             Some("") => {
                 return Err("fake-claude: the --resume session picker is not simulated; pass a session ID or an absolute .jsonl path".into());
@@ -168,15 +191,24 @@ impl Session {
                 let Some((old_id, old_path)) = found else {
                     return Err(format!("No conversation found with session ID: {r}"));
                 };
-                if p.flag("fork-session") {
-                    let id = p.value("session-id").map(str::to_string).unwrap_or_else(|| rng.uuid());
+                if p.flag("fork-session") && fork_keeps_id() {
+                    // `FAKE_CLAUDE_FORK_KEEPS_ID`: a CLI that did not fork (the host's init guard).
+                    log("fork_kept_id", json!({ "session_id": old_id }));
+                    (old_id, old_path, "resume")
+                } else if p.flag("fork-session") {
+                    // `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID`: a fork under an id of its own choosing.
+                    let id = match p.value("session-id") {
+                        Some(given) if !fork_ignores_session_id() => given.to_string(),
+                        _ => rng.uuid(),
+                    };
                     let path = paths::transcript_path(&config_dir, &cwd, &id);
-                    if in_config(&path) {
+                    if in_config(&path) && !fork_lazy() {
                         if let Some(dir) = path.parent() {
                             let _ = std::fs::create_dir_all(dir);
                         }
                         let _ = std::fs::copy(&old_path, &path);
                     }
+                    fork_seed = fork_lazy().then(|| old_path.clone());
                     (id, path, "fork")
                 } else {
                     (old_id, old_path, "resume")
@@ -235,7 +267,10 @@ impl Session {
             None => (default_end.max(settings_max.min(Duration::from_secs(60))), default_end),
         };
 
-        let transcript = Transcript::new(path, writes);
+        let transcript = match fork_seed {
+            Some(seed) => Transcript::seeded(path, writes, seed),
+            None => Transcript::new(path, writes),
+        };
         let s = Session {
             version,
             cwd,

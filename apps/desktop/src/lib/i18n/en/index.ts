@@ -9,12 +9,14 @@ import { accounts } from './accounts';
 import { activity } from './activity';
 import { app } from './app';
 import { attachments } from './attachments';
+import { branch } from './branch';
 import { bypass } from './bypass';
 import { cards } from './cards';
 import { chat } from './chat';
 import { composer } from './composer';
 import { extensions } from './extensions';
 import { home } from './home';
+import { layout } from './layout';
 import { lifecycle } from './lifecycle';
 import { lsp } from './lsp';
 import { panel } from './panel';
@@ -47,7 +49,9 @@ export const EN_AREAS = {
   bypass,
   extensions,
   lifecycle,
+  branch,
   terminal,
+  layout,
   lsp,
 };
 

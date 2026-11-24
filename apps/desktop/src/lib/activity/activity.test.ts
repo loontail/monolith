@@ -479,7 +479,8 @@ describe('the Activity tab (W3-01a)', () => {
       }),
     ]);
     const text = textOf(render(ActivityTab, { props: { session, cwd: null } }).body);
-    expect(text).toContain('Scheduled Wakeup at');
+    // W3-01c: the row's name, "Ask to cancel" while the chat runs, then when it fires.
+    expect(text).toMatch(/Scheduled Wakeup (Ask to cancel )?at \d{1,2}:\d{2}/u);
     expect(text).toContain('Finished (1)');
     expect(text).toContain('Done · 6 tools · 18k tokens · 41s');
   });

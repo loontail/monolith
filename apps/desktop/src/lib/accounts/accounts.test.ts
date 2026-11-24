@@ -63,6 +63,7 @@ function ports(over: Partial<ProfilePort> = {}) {
     setProjectDefault: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
     setRules: vi.fn(async () => ok({ rules: [], projectDefaults: [] })),
     setKind: vi.fn(async () => ok(view('x', 'signedIn'))),
+    setFeature: vi.fn(async () => ok(view('x', 'signedIn'))),
     ...over,
   };
   return { port, terminal, closeSpy, handle, signInEvents };
@@ -396,5 +397,41 @@ describe('signing in again to the default login (session-runtime.md, finding 15)
     other.signInAgain(view('ab12cd34', 'signedOut'));
     expect(other.reloginConfirm).toBeNull();
     expect(other.flow.open).toBe(true);
+  });
+});
+
+describe('"Show Claude’s checklist" per account (W3-01c, D7 (3))', () => {
+  it('is off by default and set only by the user’s switch, for that account', async () => {
+    const { AccountsStore } = await import('$lib/stores/accounts.svelte');
+    const { notConnected } = await import('$lib/runtime');
+    const work = view('ab12cd34', 'signedIn');
+    const home = view('cd34ef56', 'signedIn');
+    expect(work.features.checklist).toBe(false);
+    const setFeature = vi.fn(async (id: string, _feature: 'checklist', on: boolean) =>
+      ok({ ...(id === work.profile.id ? work : home), features: { checklist: on } }),
+    );
+    const { port } = ports({ list: vi.fn(async () => ok([work, home])), setFeature });
+    const rt = { ...notConnected, available: true, profiles: port };
+    const push = vi.fn();
+    const store = new AccountsStore(
+      () => rt,
+      { profiles: [], reloadProfiles: async () => {} },
+      { push } as never,
+      (key) => key,
+    );
+    await store.loadViews();
+    expect(setFeature).not.toHaveBeenCalled();
+    expect(await store.setFeature('ab12cd34', 'checklist', true)).toBe(true);
+    expect(setFeature).toHaveBeenCalledWith('ab12cd34', 'checklist', true);
+    expect(store.view('ab12cd34')?.features.checklist).toBe(true);
+    expect(store.view('cd34ef56')?.features.checklist).toBe(false);
+    // A refusal keeps the list as it was and says why.
+    setFeature.mockResolvedValueOnce({
+      status: 'error',
+      error: { kind: 'refused', code: 'profileRemoved', message: 'the profile was removed' },
+    } as never);
+    expect(await store.setFeature('cd34ef56', 'checklist', true)).toBe(false);
+    expect(store.view('cd34ef56')?.features.checklist).toBe(false);
+    expect(push).toHaveBeenCalledWith('error', 'account.error.feature');
   });
 });

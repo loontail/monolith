@@ -20,7 +20,7 @@ const DONE = 'c42e8b1f9d0a6e573';
 const MOVED = 'bash_2';
 const WAKEUP_IN = 9 * 60_000;
 
-interface Row {
+export interface Row {
   taskId: string;
   kind: string;
   taskType: string;
@@ -74,6 +74,12 @@ function started(s: Script, row: Row, call: string, depth: number): void {
     },
     40,
   );
+}
+
+/** A task another scene started joins the live set, so its Stop ends it (W3-01c's `wf`). */
+export function track(world: MockWorld, row: Row): void {
+  const l = state(world);
+  l.rows = [...l.rows.filter((r) => r.taskId !== row.taskId), row];
 }
 
 /** The `act` history of m1: an agent that finished earlier. */
@@ -270,7 +276,7 @@ export function startProgress(world: MockWorld, s: MockSession, every: number): 
   l.timer = setInterval(() => {
     if (!s.running || l.rows.length === 0) return;
     for (const row of l.rows) {
-      if (row.kind !== 'agent') continue;
+      if (row.kind !== 'agent' && row.kind !== 'workflow') continue;
       const n = (l.uses.get(row.taskId) ?? 0) + 1;
       l.uses.set(row.taskId, n);
       s.emit(

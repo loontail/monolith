@@ -1,12 +1,16 @@
-// Chat header slots (W2-00b): badges before the state pill, and the items of the chat menu
-// ("…"). A WP adds its component and one line in a list (e.g. a running-work chip, Branch
-// chat, Archive). Menu items are DropdownMenu.Item elements, run only on the user's click.
+// Chat header slots (W2-00b): badges, and the items of the chat menu. Since W3-13 phase B the
+// header row is gone and the chat tab in the title bar renders both (components/layout/
+// ChatTab.svelte): badges as small glyphs (compact), the items in the tab's menu. The names
+// stay so work packages that register here need no rebase. A WP adds its component and one
+// line in a list (e.g. Branch chat, Archive). Menu items are DropdownMenu.Item elements, run
+// only on the user's click.
 
 import type { SessionListItem } from '$lib/ipc/client';
 import type { Slot } from '$lib/slots';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import ContinueAccountItem from '../../accounts/ContinueAccountItem.svelte';
 import TerminalItem from '../../accounts/TerminalItem.svelte';
+import BranchItem from '../branch/BranchItem.svelte';
 import HeaderBypassBadge from '../../bypass/HeaderBypassBadge.svelte';
 import BranchBadge from '../../worktrees/BranchBadge.svelte';
 import OpenFolderItem from '../../worktrees/OpenFolderItem.svelte';
@@ -19,10 +23,12 @@ export interface HeaderProps {
   chat: SessionListItem;
   /** The chat's live state, once the view opened it. */
   session: LiveSession | undefined;
+  /** In the chat tab: a glyph only, its words in the tooltip and the label. */
+  compact?: boolean;
 }
 
 export interface HeaderMenuProps extends HeaderProps {
-  /** Starts the title edit in the header. */
+  /** Starts the title edit in the chat tab. */
   rename: () => void;
 }
 
@@ -39,6 +45,8 @@ export const HEADER_MENU_ITEMS: Slot<HeaderMenuProps> = [
   // W2-11: worktree chats only.
   { id: 'worktreeOpenFolder', component: OpenFolderItem },
   { id: 'worktreeRemove', component: RemoveWorktreeItem },
+  // W3-12: Branch chat, a new chat of the same account (its dialog, then the branch).
+  { id: 'branch', component: BranchItem },
   // W3-04: the chat's account (profiles.md 3.3); the copy itself is W4-09.
   { id: 'continueAccount', component: ContinueAccountItem },
   { id: 'terminal', component: TerminalItem },

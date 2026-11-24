@@ -80,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             created_at: Timestamp(now - minutes_ago * MINUTE),
             archived,
             started_identity: None,
+            fork: None,
         })?;
     }
 

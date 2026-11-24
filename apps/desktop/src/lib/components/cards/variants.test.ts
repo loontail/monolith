@@ -11,6 +11,8 @@ import InteractionCard from './InteractionCard.svelte';
 import { CARD_VARIANTS } from './variants';
 
 const KINDS: CardKind[] = ['permission', 'question', 'plan', 'elicitation', 'other'];
+/** The registry's keys: every kind, and the tools with a card of their own (W3-01c). */
+const VARIANTS = [...KINDS, 'workflow'] as const;
 const entry = (): CardEntry => ({
   request: permissionCard('s1', Date.now()),
   status: 'open',
@@ -22,12 +24,13 @@ const card = (props: Record<string, unknown>) =>
 
 describe('card variant registry (W2-00b)', () => {
   it('has a label and an icon for every card kind', () => {
-    expect(Object.keys(CARD_VARIANTS).sort()).toEqual([...KINDS].sort());
-    for (const kind of KINDS) {
+    expect(Object.keys(CARD_VARIANTS).sort()).toEqual([...VARIANTS].sort());
+    for (const kind of VARIANTS) {
       expect(en[CARD_VARIANTS[kind].label], kind).toBeTypeOf('string');
       expect(CARD_VARIANTS[kind].icon, kind).toBeTypeOf('function');
-      // Permission and plan cards have bodies of their own; the others use the built-in form.
-      if (kind === 'permission' || kind === 'plan')
+      // Permission, plan and Workflow cards have bodies of their own; the others use the
+      // built-in form.
+      if (kind === 'permission' || kind === 'plan' || kind === 'workflow')
         expect(CARD_VARIANTS[kind].body, kind).toBeTypeOf('function');
       else expect(CARD_VARIANTS[kind].body, kind).toBeUndefined();
     }

@@ -45,6 +45,11 @@ export const accounts = area(['account.', 'addAccount.', 'signIn.'], {
   'account.error.remove': 'The account could not be removed: {message}',
   'account.error.projectDefault': 'The project’s account could not be saved: {message}',
   'account.error.kind': 'The account kind could not be saved: {message}',
+  'account.error.feature': 'The setting could not be saved: {message}',
+  'account.checklist.title': 'Show Claude’s checklist',
+  'account.checklist.body':
+    'Gives Claude its task tools, so it keeps a checklist you can follow in the Activity tab. It uses a little more context in every turn. Off by default; applies when a chat starts next.',
+  'account.checklist.switch': 'Show Claude’s checklist for {label}',
 
   // The home composer's account chip (W3-04, profiles.md 3.2): this draft only.
   'account.chip.heading': 'Account for this chat',

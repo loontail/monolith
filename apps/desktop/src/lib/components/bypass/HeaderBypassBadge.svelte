@@ -6,8 +6,8 @@
   import type { HeaderProps } from '../chat/header/slots';
   import BypassBadge from './BypassBadge.svelte';
 
-  let { chat, session }: HeaderProps = $props();
+  let { chat, session, compact = false }: HeaderProps = $props();
   let on = $derived(isBypassChat(chat, liveBypass(session)));
 </script>
 
-{#if on}<BypassBadge />{/if}
+{#if on}<BypassBadge iconOnly={compact} />{/if}

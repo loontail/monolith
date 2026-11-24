@@ -1,9 +1,9 @@
 // The chat menu and the sidebar row actions (W3-08; docs/design/chat-structured.md 15):
 // Archive and Unarchive, Delete… (after the dialog), Export as Markdown, Copy session id,
-// Open folder, Compact now (after its dialog) and Recap, the goal chip's Clear, and the
-// queued bubble's Take back and Send now. Every method runs on the user's click; the
-// session commands go out as the user's visible message (C4). Nothing here offers another
-// account (C5).
+// Open folder, Compact now (after its dialog) and Recap, the goal chip's Clear, the queued
+// bubble's Take back and Send now, and Branch chat (W3-12, after its dialog). Every method
+// runs on the user's click; the session commands go out as the user's visible message (C4).
+// Nothing here offers another account (C5): a branch runs under the chat's own.
 
 import { SvelteSet } from 'svelte/reactivity';
 import { cliSessionId, compactText, GOAL_CLEAR_TEXT, RECAP_TEXT } from '$lib/chat/lifecycle';
@@ -15,7 +15,7 @@ import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import type { CommandError, Result, SessionId } from '$lib/runtime/types';
 import type { NoticeKind } from './notices.svelte';
-import type { LiveSession } from './sessions.svelte';
+import type { BranchRequest, LiveSession } from './sessions.svelte';
 
 /** What the actions use of the other stores (the app wires the real ones). */
 export interface ChatActionsDeps {
@@ -35,6 +35,10 @@ export interface ChatActionsDeps {
   copy(text: string): Promise<boolean>;
   notify(kind: NoticeKind, text: string): void;
   t(key: MessageKey, params?: Params): string;
+  /** Branch chat (W3-12): `sessions.branch`. */
+  branch(request: BranchRequest): Promise<Result<SessionId> | null>;
+  /** Opens a chat's view (the new branch). */
+  openChat(id: SessionId, projectId: string): void;
 }
 
 /** The Delete… dialog: the chat it asks about. */
@@ -52,9 +56,26 @@ export interface CompactPrompt {
   focus: string;
 }
 
+/** The Branch chat dialog (W3-12): the chat it branches, under that chat's own account. */
+export interface BranchPrompt {
+  id: SessionId;
+  title: string;
+  /** The chat's own account, as text (nothing to pick, C5). */
+  account: string;
+  /** A chat from the terminal days: the branch goes on with it as a chat. */
+  terminal: boolean;
+  /** Branch from here: the latest user message's item id. */
+  fromItem: string | null;
+  /** The optional first message. */
+  text: string;
+  busy: boolean;
+  error: CommandError | null;
+}
+
 export class ChatActionsStore {
   deleting = $state.raw<DeletePrompt | null>(null);
   compacting = $state.raw<CompactPrompt | null>(null);
+  branching = $state.raw<BranchPrompt | null>(null);
   /** Chats with an archive change or an export on its way (their items wait). */
   readonly busy = new SvelteSet<SessionId>();
 
@@ -207,6 +228,66 @@ export class ChatActionsStore {
     if (!prompt) return false;
     this.compacting = null;
     return this.#d.sendText(prompt.id, compactText(prompt.focus));
+  }
+
+  /**
+   * Branch chat… or Branch from here (`fromItem`): opens the dialog; nothing runs before its
+   * button. The dialog names the chat's own account; it offers none to pick (C5).
+   */
+  askBranch(id: SessionId, fromItem: string | null = null): void {
+    const chat = this.#d.chat(id);
+    if (!chat) return;
+    this.branching = {
+      id,
+      title: chat.session.title,
+      account: chat.profileLabel,
+      terminal: chat.session.transport === 'pty',
+      fromItem,
+      text: '',
+      busy: false,
+      error: null,
+    };
+  }
+
+  editBranch(text: string): void {
+    if (this.branching && !this.branching.busy) this.branching = { ...this.branching, text, error: null };
+  }
+
+  cancelBranch(): void {
+    if (!this.branching?.busy) this.branching = null;
+  }
+
+  /**
+   * The dialog's Branch: the new chat starts on this click, its first message goes on the
+   * same click only when one was typed, and its view opens. A refusal stays in the dialog;
+   * one that needs the folder's trust hands over to the trust gate, which continues it.
+   */
+  async confirmBranch(): Promise<boolean> {
+    const prompt = this.branching;
+    if (!prompt || prompt.busy) return false;
+    const chat = this.#d.chat(prompt.id);
+    if (!chat) return false;
+    const projectId = chat.session.projectId;
+    this.branching = { ...prompt, busy: true, error: null };
+    const r = await this.#d.branch({
+      sourceId: prompt.id,
+      projectId,
+      worktreeId: chat.session.worktreeId ?? null,
+      fromItem: prompt.fromItem,
+      text: prompt.text,
+      onBranched: (id) => this.#d.openChat(id, projectId),
+    });
+    if (r === null) {
+      // The trust gate took it over (or a branch was already on its way).
+      this.branching = null;
+      return false;
+    }
+    if (r.status === 'error') {
+      this.branching = { ...prompt, busy: false, error: r.error };
+      return false;
+    }
+    this.branching = null;
+    return true;
   }
 
   /** Recap: `/recap` as the user's visible message. */

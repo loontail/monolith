@@ -30,6 +30,9 @@ const KNOBS: &[Knob] = &[
     knob("FAKE_CLAUDE_AUTH", "claude.ai|none|api_key|<authMethod>", "claude.ai", "signed-in state (never read from credential files)"),
     knob("FAKE_CLAUDE_MODEL", "<model>", "fake-model", "model when --model is absent"),
     knob("FAKE_CLAUDE_BYPASS_DISABLED", "1", "off", "bypass is turned off as by a policy the host cannot read (server-managed, --restricted): starting in bypassPermissions exits 1, set_permission_mode bypassPermissions is refused"),
+    knob("FAKE_CLAUDE_FORK_KEEPS_ID", "1", "off", "--resume <id> --fork-session ignores --fork-session: the conversation keeps the resumed id (a CLI that did not fork)"),
+    knob("FAKE_CLAUDE_FORK_IGNORES_SESSION_ID", "1", "off", "--fork-session takes an id of its own instead of --session-id"),
+    knob("FAKE_CLAUDE_FORK_TRANSCRIPT", "start|first-message", "start", "when a fork's transcript (a copy of the resumed one) is written: at start, or with its first message"),
     // One-shot commands (commands.rs).
     knob("FAKE_CLAUDE_AUTH_DELAY_MS", "<ms> (at most 120000)", "no delay", "`auth status` sleeps this long before it answers"),
     knob("FAKE_CLAUDE_AGENTS", "<file>", "prints []", "file that `agents --json` echoes verbatim"),

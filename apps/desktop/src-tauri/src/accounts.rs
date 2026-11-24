@@ -682,6 +682,7 @@ mod tests {
             created_at: Timestamp(1),
             archived: false,
             started_identity: None,
+            fork: None,
         };
         rt.db().unwrap().upsert_session(&session).unwrap();
         let none = terminal_command(&rt, &id).unwrap();

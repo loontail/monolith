@@ -15,7 +15,10 @@ import type {
   InteractionAnswer_Serialize,
   InteractionOption_Serialize,
   InteractionRequest_Serialize,
+  LineagePage_Serialize,
   PolicyView_Serialize,
+  ProfileFeature,
+  ProfileFeatures_Serialize,
   ProfileView_Serialize,
   RuntimeStatus_Serialize,
   RuntimeWarning_Serialize,
@@ -39,8 +42,10 @@ export type {
   CommandErrorKind,
   EventKind,
   EventSource,
+  ForkKind,
   IdleChat,
   InteractionKind,
+  LineageLink,
   OptionKind,
   PolicyEffect,
   PolicyKey,
@@ -81,6 +86,8 @@ export type DefaultLoginView = DefaultLoginView_Serialize;
 export type TerminalEvent = TerminalEvent_Serialize;
 /** A core event of one session (the timeline channel delivers them in batches). */
 export type SessionEvent = Event_Serialize;
+/** One page of a parent's events above a branch's divider (W3-12). */
+export type LineagePage = LineagePage_Serialize;
 export type CliInfo = CliInfo_Serialize;
 export type InstallCandidate = InstallCandidate_Serialize;
 export type RuntimeStatus = RuntimeStatus_Serialize;
@@ -108,6 +115,10 @@ export type RemovalItem = RemovalItem_Serialize;
  */
 export type AccountMeta = AccountMeta_Serialize;
 export const NO_ACCOUNT_META: AccountMeta = { plan: null, planAt: null, kind: null, zdr: null, hipaa: null };
+/** The switches the user turned on for an account (W3-01c: "Show Claude's checklist"). */
+export type ProfileFeatures = ProfileFeatures_Serialize;
+export type { ProfileFeature };
+export const NO_PROFILE_FEATURES: ProfileFeatures = { checklist: false };
 /** A folder rule: new chats in a matching folder start with its account. */
 export type FolderRule = FolderRule_Serialize;
 /** The folder rules and the project defaults the user set. */
