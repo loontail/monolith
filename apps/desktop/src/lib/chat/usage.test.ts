@@ -15,7 +15,7 @@ import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextRing from '$lib/components/usage/ContextRing.svelte';
 import { sessions, settings } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import { chatEvent, type ChatEvent, type RateLimit } from './events';
+import { chatEvent, contextReportOf, type ChatEvent, type RateLimit } from './events';
 import { ChatTimeline, TextItem, TurnItem } from './timeline.svelte';
 import {
   contextFill,
@@ -90,7 +90,7 @@ describe('the context ring (no request)', () => {
     plain.apply([parse(turn(5_000, null))]);
     expect(contextFill(plain.usage, null)).toMatchObject({ window: null, share: null, warn: false });
     // A breakdown a Usage view read gives the window and where auto-compact starts.
-    const report = (parse(ev('contextUsageReported', BREAKDOWN)) as { report: never }).report;
+    const report = contextReportOf(BREAKDOWN);
     expect(contextFill(plain.usage, report)).toMatchObject({ window: 200_000, autoCompactAt: 167_000 });
   });
 
