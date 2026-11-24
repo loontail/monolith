@@ -360,7 +360,32 @@ impl FlagSettings {
         m.insert("ultracode".into(), if ultracode { Value::Bool(true) } else { Value::Null });
         FlagSettings(m)
     }
+
+    /// A chat's plugin choices (W3-02b): the FULL `enabledPlugins` map, since the flag layer
+    /// is replaced per top-level key ([`crate::choices::plugin_map`]: the bridge entry while
+    /// the process loaded it, `false` for plugins turned off, `true` only for installed ones).
+    pub fn plugins(map: serde_json::Map<String, Value>) -> FlagSettings {
+        let mut m = serde_json::Map::new();
+        m.insert("enabledPlugins".into(), Value::Object(map));
+        FlagSettings(m)
+    }
+
+    /// A chat's skill states (W3-02b): the FULL `skillOverrides` map (documented live; it
+    /// applies from the next turn, `pages/agent-sdk__typescript.md:778`).
+    pub fn skills(map: serde_json::Map<String, Value>) -> FlagSettings {
+        let mut m = serde_json::Map::new();
+        m.insert("skillOverrides".into(), Value::Object(map));
+        FlagSettings(m)
+    }
+
+    /// The top-level keys it carries (tests and logs).
+    pub fn keys(&self) -> Vec<&str> {
+        self.0.keys().map(String::as_str).collect()
+    }
 }
+
+/// The capability `reload_plugins`' `refuse_if_busy` needs (2.1.330's init lists it).
+pub const RELOAD_REFUSE_IF_BUSY_CAPABILITY: &str = "reload_plugins_refuse_if_busy_v1";
 
 /// The capability Stop's `cancel_queued` needs (protocol.md §1.8).
 pub const CANCEL_QUEUED_CAPABILITY: &str = "interrupt_cancel_queued_v1";
@@ -429,6 +454,18 @@ pub enum UserRequest {
     McpReconnect {
         server: String,
     },
+    /// Reloads the chat's plugins after a plugin choice (W3-02b). With
+    /// `hold_on_cache_impact` a reload that would invalidate the prompt cache is held and
+    /// described instead (the user then picks "Apply now" or "At the next start");
+    /// `refuse_if_busy` (where offered) keeps it from landing in a running turn.
+    ReloadPlugins {
+        hold_on_cache_impact: bool,
+        refuse_if_busy: bool,
+    },
+    /// Rescans the skill files (W3-02b, Reload on a click).
+    ReloadSkills,
+    /// Rescans the output style files (W3-02b, Reload on a click).
+    ReloadOutputStyles,
 }
 
 impl UserRequest {
@@ -445,6 +482,9 @@ impl UserRequest {
             UserRequest::GetUsage => ControlSubtype::GetUsage,
             UserRequest::McpToggle { .. } => ControlSubtype::McpToggle,
             UserRequest::McpReconnect { .. } => ControlSubtype::McpReconnect,
+            UserRequest::ReloadPlugins { .. } => ControlSubtype::ReloadPlugins,
+            UserRequest::ReloadSkills => ControlSubtype::ReloadSkills,
+            UserRequest::ReloadOutputStyles => ControlSubtype::ReloadOutputStyles,
         }
     }
 
@@ -479,6 +519,22 @@ impl UserRequest {
                 json!({ "subtype": "mcp_toggle", "serverName": server, "enabled": enabled })
             }
             UserRequest::McpReconnect { server } => json!({ "subtype": "mcp_reconnect", "serverName": server }),
+            // shape: sdk.d.ts `reload_plugins` (extensions research 1.5;
+            // `pages/agent-sdk__typescript.md` SDKControlReloadPluginsResponse). A field that is
+            // off is left out (without the hold, the reload applies).
+            UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy } => {
+                let mut body = json!({ "subtype": "reload_plugins" });
+                if *hold_on_cache_impact {
+                    body["hold_on_cache_impact"] = Value::Bool(true);
+                }
+                if *refuse_if_busy {
+                    body["refuse_if_busy"] = Value::Bool(true);
+                }
+                body
+            }
+            // shape: sdk.d.ts, no fields (the responses are undocumented).
+            UserRequest::ReloadSkills => json!({ "subtype": "reload_skills" }),
+            UserRequest::ReloadOutputStyles => json!({ "subtype": "reload_output_styles" }),
         }
     }
 }
@@ -642,6 +698,11 @@ impl ControlClient<'_> {
             UserRequest::Interrupt { cancel_queued: true } if !self.offers(CANCEL_QUEUED_CAPABILITY) => {
                 tracing::debug!(session = %self.shared.id, "cancel_queued is not offered; a plain interrupt");
                 UserRequest::Interrupt { cancel_queued: false }
+            }
+            UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy: true }
+                if !self.offers(RELOAD_REFUSE_IF_BUSY_CAPABILITY) =>
+            {
+                UserRequest::ReloadPlugins { hold_on_cache_impact, refuse_if_busy: false }
             }
             other => other,
         };
@@ -1239,6 +1300,11 @@ mod tests {
             UserRequest::GetUsage,
             UserRequest::McpToggle { server: "docs".into(), enabled: false },
             UserRequest::McpReconnect { server: "docs".into() },
+            UserRequest::ApplyFlagSettings(FlagSettings::plugins(serde_json::Map::new())),
+            UserRequest::ApplyFlagSettings(FlagSettings::skills(serde_json::Map::new())),
+            UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: true },
+            UserRequest::ReloadSkills,
+            UserRequest::ReloadOutputStyles,
         ];
         for r in &user {
             assert_eq!(r.subtype().class(), ControlClass::UserAction, "{r:?}");
@@ -1451,6 +1517,55 @@ mod tests {
             wire("r1", UserRequest::RenameSession { title: "Fix the build".into() }.body()),
             "{\"request\":{\"source\":\"host\",\"subtype\":\"rename_session\",\"title\":\"Fix the build\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
         );
+        // W3-02b: plugin choices (the full map), the held reload, and the rescans.
+        let mut plugins = serde_json::Map::new();
+        plugins.insert("dardanus-bridge@inline".into(), json!(true));
+        plugins.insert("ship@market".into(), json!(false));
+        assert_eq!(
+            wire("r1", UserRequest::ApplyFlagSettings(FlagSettings::plugins(plugins)).body()),
+            "{\"request\":{\"settings\":{\"enabledPlugins\":{\"dardanus-bridge@inline\":true,\"ship@market\":false}},\"subtype\":\"apply_flag_settings\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: true }.body()),
+            "{\"request\":{\"hold_on_cache_impact\":true,\"refuse_if_busy\":true,\"subtype\":\"reload_plugins\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::ReloadPlugins { hold_on_cache_impact: false, refuse_if_busy: false }.body()),
+            "{\"request\":{\"subtype\":\"reload_plugins\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+        assert_eq!(
+            wire("r1", UserRequest::ReloadSkills.body()),
+            "{\"request\":{\"subtype\":\"reload_skills\"},\"request_id\":\"r1\",\"type\":\"control_request\"}\n"
+        );
+    }
+
+    /// W3-02b: `permissions` is never sent live (it would replace the generated deny rules,
+    /// cli-features.md 3.2): every `apply_flag_settings` the code can build carries only
+    /// [`FLAG_SETTINGS_KEYS`], the choices' builders only their one key, and production code
+    /// builds the request only through those builders.
+    #[test]
+    fn permissions_are_never_sent_live() {
+        let builders = [
+            FlagSettings::effort(Some("high"), true),
+            FlagSettings::plugins(serde_json::Map::new()),
+            FlagSettings::skills(serde_json::Map::new()),
+        ];
+        for f in &builders {
+            assert!(f.keys().iter().all(|k| FLAG_SETTINGS_KEYS.contains(k)), "{:?}", f.keys());
+            let body = UserRequest::ApplyFlagSettings(f.clone()).body();
+            assert!(body["settings"].get("permissions").is_none());
+            assert!(body["settings"].get("outputStyle").is_none(), "not a live key");
+        }
+        assert_eq!(FlagSettings::plugins(serde_json::Map::new()).keys(), ["enabledPlugins"]);
+        assert_eq!(FlagSettings::skills(serde_json::Map::new()).keys(), ["skillOverrides"]);
+        assert!(!FLAG_SETTINGS_KEYS.contains(&"permissions"));
+        let mut m = serde_json::Map::new();
+        m.insert("permissions".into(), json!({ "deny": ["Agent(reviewer)"] }));
+        assert!(FlagSettings::new(m).is_err(), "an agent choice cannot go live");
+        // Production code builds the live settings only through the typed builders.
+        for (path, code) in production_sources() {
+            assert!(!code.contains("FlagSettings::new("), "{path}: only the typed builders");
+        }
     }
 
     /// The thinking display has no control request (ADR 0009: D1 part (b) is declined; the
@@ -1470,6 +1585,9 @@ mod tests {
         ];
         assert!(reads.iter().all(|r| r.subtype() != ControlSubtype::SetMaxThinkingTokens));
         let users = [
+            UserRequest::ReloadPlugins { hold_on_cache_impact: true, refuse_if_busy: false },
+            UserRequest::ReloadSkills,
+            UserRequest::ReloadOutputStyles,
             UserRequest::Interrupt { cancel_queued: true },
             UserRequest::SetModel { model: None },
             UserRequest::SetPermissionMode { mode: "plan".into() },

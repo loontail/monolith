@@ -1589,6 +1589,8 @@ mod tests {
             structured: false,
             ultracode: false,
             checklist: false,
+            choices: None,
+            installed_plugins: None,
         };
         let generated = crate::plugin::generate_session(&plan).unwrap();
         let hooks = generated.plugin_dir.clone().unwrap().join("hooks").join("hooks.json");

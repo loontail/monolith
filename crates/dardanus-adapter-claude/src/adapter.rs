@@ -712,6 +712,7 @@ impl ClaudeAdapter {
         structured: bool,
         extra_env: &[(String, String)],
         ultracode: bool,
+        choices: Option<&dardanus_core::ExtensionChoices>,
     ) -> Result<Prepared, AdapterError> {
         let hub = self.hub.clone().ok_or_else(|| AdapterError::BridgeUnavailable(self.hub_error.clone()))?;
         let start = &req.start;
@@ -801,6 +802,27 @@ impl ClaudeAdapter {
         let bridge_port = hook_route.then(|| hub.port());
         // D7 (3): only structured chats, only while the profile's switch is on.
         let checklist = structured && self.checklist(&profile.id);
+        // W3-02b: a plugin the chat turned on is written `true` only when the CLI lists it as
+        // installed now (a `true` would make the CLI fetch it): `plugin list --json` with
+        // the profile's environment in the chat's folder, under the CLI lock this launch
+        // holds. A failed list leaves every turned-on plugin out; a list that outlives the
+        // wait refuses the launch like a slow `auth status`.
+        let choices = choices.filter(|c| !c.is_empty());
+        let installed = match choices {
+            Some(c) if c.plugins.values().any(|on| *on) => {
+                let me = Arc::clone(self);
+                let (exe, p, dir, handle) = (cli.exe.clone(), profile.clone(), cwd.clone(), cli_hold.handle());
+                match join(tokio::task::spawn_blocking(move || me.plugin_list_held(&exe, &p, &dir, handle)).await)? {
+                    Ok(list) => Some(crate::choices::ids(&list)),
+                    Err(e @ AdapterError::Auth(_)) => return Err(e),
+                    Err(e) => {
+                        tracing::info!(session = %session_id, error = %e, "the plugin list failed; plugins turned on are left out");
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
         let generated = {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
@@ -828,6 +850,8 @@ impl ClaudeAdapter {
                     worktree: &w.path,
                     in_settings: !policy.has(PolicyEffect::NoRememberRules),
                 }),
+                choices,
+                installed_plugins: installed.as_ref(),
             };
             plugin::generate_session(&plan)?
         };
@@ -872,7 +896,7 @@ impl ClaudeAdapter {
 
     /// Starts or resumes a session (the sequence in the module docs).
     pub async fn launch(self: &Arc<Self>, req: LaunchRequest) -> Result<ClaudeSession, AdapterError> {
-        let prepared = self.prepare(&req, false, &[], false).await?;
+        let prepared = self.prepare(&req, false, &[], false, None).await?;
         let start = &req.start;
         let mut args = prepared.session_args();
         if let Some(mode) = &start.permission_mode {
@@ -1134,6 +1158,9 @@ pub(crate) fn runtime_warnings(
         .map(|code| {
             let message = match code.as_str() {
                 "statuslineOff" => "The statusline is off: the relay's path cannot be passed to a shell safely.",
+                "pluginChoiceSkipped" => {
+                    "A plugin you turned on for this chat is not installed in this account, so it stays off."
+                }
                 _ => "A runtime feature is off.",
             };
             Event::new(
