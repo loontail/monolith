@@ -265,12 +265,14 @@ mod tests {
     fn post(port: u16, path: &str, token: Option<&str>, body: &str) -> u16 {
         let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
         let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
-        write!(
-            s,
+        // One write: `write!` sends each formatted piece separately, and under load the body
+        // could arrive after the server answered an unauthenticated head with 404 and closed,
+        // which resets the connection and loses that answer (Windows discards it on reset).
+        let request = format!(
             "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n{auth}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
-        )
-        .unwrap();
+        );
+        s.write_all(request.as_bytes()).unwrap();
         let mut out = String::new();
         let _ = s.read_to_string(&mut out);
         out.split(' ').nth(1).and_then(|c| c.parse().ok()).unwrap_or(0)
