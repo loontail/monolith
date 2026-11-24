@@ -322,6 +322,28 @@ describe('the tokens of an agent', () => {
     expect(tokens(session)).toBe(49_000);
   });
 
+  it('go on when it is resumed, under whatever call that was', async () => {
+    const { session, emit } = await chat();
+    emit(...launch(), response('m1'));
+    emit(ev('taskEnded', { taskId: 'a1', status: 'completed', summary: 'Done' }));
+    emit(
+      ev('taskStarted', {
+        taskId: 'a1',
+        runId: 'r2',
+        toolUseId: 'call2',
+        rootToolUseId: 'call1',
+        kind: 'agent',
+        background: true,
+      }),
+    );
+    expect(tokens(session)).toBe(20_608);
+    emit(response('m2', { toolUseId: 'call2', usage: usage(2, 4_000, 8, 20_600) }));
+    expect(tokens(session)).toBe(24_602 + 16);
+    emit(response('m2', { toolUseId: 'call2', usage: usage(2, 4_000, 30, 20_600) }));
+    expect(tokens(session)).toBe(24_602 + 38);
+    expect([...session.parts.activity.agentUsage.keys()]).toEqual(['call1']);
+  });
+
   it('survive a reload: the stored responses give them back before the next progress', async () => {
     const before = await chat();
     const stored = [...launch(), response('m1'), response('m2', { usage: usage(2, 4_000, 8, 20_600) })];

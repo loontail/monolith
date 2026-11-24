@@ -160,7 +160,7 @@ export class SessionActivity {
   live = $state.raw<{ ids: readonly string[]; ambient: number }>({ ids: [], ambient: 0 });
   /** The live set's rows (their kinds give the counts, brief §8.5). */
   liveTasks = $state.raw<readonly LiveTask[]>([]);
-  /** What the responses inside a call used, by the call (a row follows its own only). */
+  /** What the responses inside a call used, by the call; a task's are under its `toolUseId`. */
   readonly agentUsage = new SvelteMap<string, AgentUsage>();
   /** The process declared `perTaskStopAffordance`: an interrupt spares the background tasks. */
   perTaskStop = $state(PER_TASK_STOP_AFFORDANCE);
@@ -352,14 +352,13 @@ export class ActivityStore implements SessionPart {
         break;
       }
       case 'agentUsage': {
-        const usage = agentResponse(
-          activity.agentUsage.get(event.toolUseId),
-          event.messageId,
-          event.model,
-          event.usage,
-        );
-        activity.agentUsage.set(event.toolUseId, usage);
         const task = activity.taskOf(event.agentId, event.toolUseId);
+        // A resumed agent answers under the call that resumed it; its usage goes on in its own.
+        const call = task?.toolUseId ?? event.toolUseId;
+        activity.agentUsage.set(
+          call,
+          agentResponse(activity.agentUsage.get(call), event.messageId, event.model, event.usage),
+        );
         if (task?.kind === 'agent' && event.model && task.model !== event.model)
           activity.put({ ...task, model: event.model });
         break;

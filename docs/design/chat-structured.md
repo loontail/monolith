@@ -373,7 +373,7 @@ Text changes only; no code changed with them. New events of later work packages 
   - A new process may go on from its conversation's totals or start from nothing (V1: b2 and b4 went on; what it does after a hard end, or after another session of the folder, is not recorded: V2). Its first report is compared, model by model, with nothing and with the totals the chat's earlier processes ended with; what the CLI does not have stays counted.
   - A response of a background agent that is under way when a turn ends was seen, but is not in that turn's totals: it stays counted over one turn's end.
   - `/clear` starts over.
-- **An agent's tokens** (`agentTokens`) are the CLI's `total_tokens` (`taskProgress`, `taskEnded`, else `structured.totalTokens`); while it runs, its responses (`SessionActivity.agentUsage`: the last context plus the output so far) when that is more. They are stored, so a reload keeps them; `taskProgress` is not.
+- **An agent's tokens** (`agentTokens`) are the CLI's `total_tokens` (`taskProgress`, `taskEnded`, else `structured.totalTokens`); while it runs, its responses (`SessionActivity.agentUsage`: the last context plus the output so far, under the task's own call, also when another call resumed it) when that is more. They are stored, so a reload keeps them; `taskProgress` is not.
 - **An agent's model** is its launch's `resolvedModel` (`SubagentItem.launch`), then the one its responses name.
 - To check with the real CLI (V2): the usage of an agent's response with several blocks (b3's has one), frames of depth 2, `modelUsage` after a resume when the last process was ended hard or another session of the folder ran in between, and whether a response that was under way at a `result` is in its totals.
 
